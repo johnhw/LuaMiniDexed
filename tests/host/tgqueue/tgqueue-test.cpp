@@ -264,6 +264,79 @@ static void Ends (void)
 		}
 }
 
+// The TG's volume: there in 5 ms, whatever the note, and in silence too (a low note took
+// seconds, by a step at each zero crossing)
+static void Volume (void)
+{
+	for (unsigned nOver : { 1u, 8u })
+	{
+		CToneGenerator P (16, 48000, nOver);
+		P.SetGain (0.1f);
+		P.keydown (84, 127);			// (a high one, which had the volume soon)
+		Peak (&P, 100);
+		P.keyup (84);
+		Peak (&P, 100);
+		P.SetGain (1.0f);
+		Peak (&P, 4);
+		P.keydown (28, 127);
+		Peak (&P, 20);
+		const float fFirst = Peak (&P, 10), fFull = (Peak (&P, 400), Peak (&P, 10));
+		Check (fFirst > 0.95f * fFull, "a new volume in a silence: the next note, a low one, has it");
+		const float fSame = s_fStep;
+		P.SetGain (0);
+		Peak (&P, 2);
+		const float fStep = s_fStep;
+		Check (Peak (&P, 1) == 0 && fStep < 4 * fSame, "the volume to 0 under it: silent in 11 ms, no click");
+	}
+}
+
+// A panic (a new performance) leaves no gain reduction of the notes before, and still does not click
+static void Compressors (void)
+{
+	auto Make = []
+	{
+		CToneGenerator *p = new CToneGenerator (16, 48000);
+		p->setCompressor (true);
+		return p;
+	};
+	auto Hard = [] (CToneGenerator *p, bool bHard)
+	{
+		if (bHard) p->setCompressorParameters (20, -40, 20, 0.001f, 1); else p->setCompressorParameters (0, -20, 5, 0.005f, 0.2f);
+	};
+	auto Run = [] (CToneGenerator *p, unsigned n)	// (Peak, with the compressor a chunk leaves to its caller)
+	{
+		float fPeak = 0;
+		static float s_fLast;
+		s_fStep = 0;
+		for (unsigned c = 0; c < n; c++)
+		{
+			if (p->Render (s_Buffer, 256)) p->FinishChunk (s_Buffer, 256);
+			for (float f : s_Buffer)
+			{
+				fPeak = fmaxf (fPeak, fabsf (f));
+				s_fStep = fmaxf (s_fStep, fabsf (f - s_fLast));
+				s_fLast = f;
+			}
+		}
+		return fPeak;
+	};
+	CToneGenerator *pAlone = Make (), *p = Make ();
+	Hard (pAlone, false); Hard (p, true);
+	Run (p, 1);
+	p->keydown (48, 110);
+	Run (p, 200);
+	const float fSame = s_fStep;
+	p->Control (CToneGenerator::ControlPanic, 0);
+	Run (p, 1);
+	Check (s_fStep < 2.5f * fSame, "a panic with a hard compressor: no click");
+	Hard (p, false);
+	Run (p, 8);
+	pAlone->keydown (48, 110); p->keydown (48, 110);
+	const float fAlone = Run (pAlone, 10), fAfter = Run (p, 10);
+	Check (fabsf (fAfter / fAlone - 1) < 0.05f, "the next note is as loud as with nothing before");
+	delete pAlone; delete p;
+}
+
 static void Gains (void)
 {
 	float fFirst[3], fLater[3];
@@ -300,6 +373,8 @@ int main (void)
 {
 	Pedals ();
 	Ends ();
+	Volume ();
+	Compressors ();
 	Gains ();
 	Check (Flood (10, [] (CToneGenerator *p) { p->keyup (72); p->keyup (74); }) == 0,
 	       "key ups after a few controls");

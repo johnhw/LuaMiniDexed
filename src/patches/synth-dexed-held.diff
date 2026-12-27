@@ -1,3 +1,62 @@
+--- a/src/PluginFx.cpp
++++ b/src/PluginFx.cpp
+@@ -33,8 +33,6 @@
+ 
+ const float dc = 1e-18;
+ 
+-const float ramp_dt = 1.0 / 254;
+-const float ramp_eps = 1.0 / 127;
+ 
+ inline static float tptpc(float& state, float inp, float cutoff) {
+   float v = (inp - state) * cutoff / (1 + cutoff);
+@@ -128,18 +126,20 @@
+   dc_id = in;
+   dc_od = out;
+ 
+-  // Gain ramp and zero cross detection
++  // MiniDexed: the gain goes to a new one in a line, 5 ms from nothing to
++  // full. (By a 254th at each zero crossing it took a low note seconds, and
++  // while the TG was silent it stood still, until the next note)
+   if (Gain != aGain)
+   {
++    const float to = Gain, step = 200.0f * sampleRateInv;
++    float g = aGain;
+     for (uint16_t i = 0; i < sampleSize; i++ )
+     {
+-      if (i != 0 && aGain != Gain && (work[i] >= 0 && work[i-1] <= 0 || work[i] <= 0 && work[i-1] >= 0))
+-      {
+-        aGain += Gain > aGain ? ramp_dt : -ramp_dt;
+-        if (fabs(aGain - Gain) < ramp_eps) aGain = Gain;
+-      }
+-      work[i] *= aGain;
++      const float left = to - g;
++      g = left > step ? g + step : left < -step ? g - step : to;
++      work[i] *= g;
+     }
++    aGain = g;
+   }
+   else
+   {
+--- a/src/compressor.h
++++ b/src/compressor.h
+@@ -367,7 +367,7 @@
+ 
+     //methods to set parameters of this module
+     void resetStates(void) {
+-      prev_level_lp_pow = 1.0f;
++      prev_level_lp_pow = 1.0E-13f;   // MiniDexed: silence (1, full scale, held the first 0.4 s down by 6 dB)
+       prev_gain_dB = 0.0f;
+       
+       //initialize the HP filter.  (This also resets the filter states,)
+@@ -424,7 +424,7 @@
+   private:
+     //state-related variables
+     float *inputQueueArray_f32[1]; //memory pointer for the input to this module
+-    float prev_level_lp_pow = 1.0;
++    float prev_level_lp_pow = 1.0E-13f;
+     float prev_gain_dB = 0.0; //last gain^2 used
+ 
+     //HP filter state-related variables
 --- a/src/dexed.cpp
 +++ b/src/dexed.cpp
 @@ -74,6 +74,7 @@
@@ -16,7 +75,7 @@
        voices[i].keydown = false;
        voices[i].sustained = false;
        voices[i].sostenuted = false;
-@@ -368,6 +370,19 @@
+@@ -368,6 +370,34 @@
  }
  #endif
  
@@ -33,10 +92,25 @@
 +  last_out = buffer[n_samples - 1];
 +}
 +
++// MiniDexed: the compressor as after a silence, but not under a note struck
++// since (its gain would jump: that one has the gain come back as it does)
++void Dexed::startCompressor(void)
++{
++  if (!reset_compressor || cut_from != 0)
++    return;
++  reset_compressor = false;
++  for (uint8_t i = 0; i < used_notes; i++)
++    if (voices[i].live)
++      return;
++#if !defined(TEENSYDUINO)
++  compressor->resetStates();
++#endif
++}
++
  // MiniDexed: what a TG's notes go through, together: the overdrive, the
  // volume and the filter
  inline void Dexed::effects(float *buffer, uint16_t n_samples)
-@@ -396,6 +411,7 @@
+@@ -396,6 +426,7 @@
  // core that renders, its chunk done
  void Dexed::clearSound(void)
  {
@@ -44,7 +118,7 @@
    fx_drive.stop();
    fx.clearAll();
    fx_nl.reset();
-@@ -619,6 +635,7 @@
+@@ -619,6 +650,7 @@
      }
    }
  
@@ -52,7 +126,7 @@
    effects(buffer, n_samples);
  
  #ifndef TEENSYDUINO
-@@ -635,6 +652,7 @@
+@@ -635,6 +667,7 @@
    for (uint16_t i = 0; i < n_samples; i += _N_)
    {
      notesOver(work);
@@ -60,7 +134,7 @@
      effects(work, _N_ * over);
      fx_down.process(work, buffer + i, _N_, lg_over);
    }
-@@ -936,6 +954,7 @@
+@@ -936,6 +969,7 @@
          voices[i].midi_note = pitch;
          voices[i].key = key;
          voices[i].velocity = velo;
@@ -68,7 +142,7 @@
          voices[i].keydown = true;
          voices[i].sustained = sustain;
          voices[i].held = hold;
-@@ -1019,8 +1038,10 @@
+@@ -1019,8 +1053,10 @@
            {
              if (voices[i].held)
              {
@@ -80,7 +154,7 @@
              }
            }
          }
-@@ -1031,6 +1052,7 @@
+@@ -1031,6 +1067,7 @@
        voices[note].midi_note = pitch;
        voices[note].key = key;
        voices[note].velocity = velo;
@@ -88,7 +162,7 @@
        voices[note].sustained = sustain;
        voices[note].sostenuted = false;
        voices[note].held = hold;
-@@ -1059,6 +1081,10 @@
+@@ -1059,6 +1096,10 @@
    if ( monoMode ) {
      for (uint8_t i = 0; i < used_notes; i++) {
        if ( voices[i].live ) {
@@ -99,7 +173,7 @@
          // all keys are up, only transfer signal
          if ( ! voices[i].keydown ) {
            voices[i].live = false;
-@@ -1114,6 +1140,9 @@
+@@ -1114,6 +1155,9 @@
        voices[note].key_pressed_timer = 0;
        voices[target].live = true;
        voices[target].dx7_note->transferState(*voices[note].dx7_note);
@@ -109,7 +183,7 @@
        voices[target].gain_now = voices[note].gain_now;
      }
    }
-@@ -1267,9 +1296,10 @@
+@@ -1267,9 +1311,10 @@
  }
  
  // MiniDexed: the pedals stay as they are (a voice loaded with one down must
@@ -121,7 +195,7 @@
    for (uint8_t i = 0; i < max_notes; i++)
    {
      const bool live = voices[i].live;
-@@ -1302,6 +1332,7 @@
+@@ -1302,6 +1347,7 @@
  }
  
  void Dexed::notesOff(void) {
@@ -140,7 +214,7 @@
    bool keydown;
    bool sustained;
    bool sostenuted;
-@@ -523,6 +523,11 @@
+@@ -523,6 +523,16 @@
      int over, lg_over;
      int32_t *fb_over = NULL;    // (the notes' feedback: Dx7Note::setOver)
      PluginFxDown fx_down;
@@ -148,7 +222,12 @@
 +    // from where their sum was (last_out) to 0 over a block
 +    void endCut(void) { cut_from += last_out; last_out = 0; }
 +    void smoothCut(float *buffer, int n_samples, int block);
++    // (the compressor's gain goes with the notes, once that is through it:
++    // startCompressor, before a chunk, after resetCompressor)
++    void resetCompressor(void) { reset_compressor = true; }
++    void startCompressor(void);
 +    float last_out = 0, cut_from = 0;
++    bool reset_compressor = false;
  };
  
  #endif

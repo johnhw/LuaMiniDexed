@@ -229,6 +229,23 @@ int main (void)
 		}
 	}
 
+	// a TG's compressor new, or reset: the next note as after a silence
+	{
+		Compressor a (Rate), b (Rate), d (Rate);
+		std::vector<float> loud = Sine (1.0f, 48000), quiet (15 * 48000), x = Sine (0.2f, 4800, 440.0f), y = x, z = x;
+		auto Play = [] (Compressor &c, std::vector<float> &v)
+		{
+			for (size_t i = 0; i < v.size (); i += Block) c.doCompression (&v[i], v.size () - i < Block ? v.size () - i : Block);
+		};
+		Play (a, quiet);
+		Play (b, loud);
+		b.resetStates ();
+		Play (a, x); Play (b, y); Play (d, z);
+		float most = 0;
+		for (size_t i = 0; i < x.size (); i++) most = fmaxf (most, fmaxf (fabsf (x[i] - y[i]), fabsf (x[i] - z[i])));
+		check (most < 0.002f, "a TG's compressor new, or reset: the first 0.1 s as after a silence");
+	}
+
 	// the TGs' DC blocker at a rate its table had wrong (96000) and one it
 	// did not have (32000): stable, and blocking (synth-dexed-compressor.diff)
 	for (float fRate : { 96000.0f, 32000.0f })

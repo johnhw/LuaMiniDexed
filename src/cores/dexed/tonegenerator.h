@@ -264,6 +264,7 @@ public:
 	bool Render (float *pBuffer, unsigned nFrames)
 	{
 		m_SpinLock.Acquire ();
+		startCompressor ();
 		Take ();
 		bool bShrink = m_nVoicesTo != 0 && m_nVoicesTo < used_notes;
 		if (bShrink)
@@ -380,6 +381,7 @@ private:
 			if (uchValue == 0)
 			{
 				panic ();
+				resetCompressor ();	// (the performance before's held the next notes down)
 				setSustain (false);
 				setSostenuto (false);
 				setHold (false);
