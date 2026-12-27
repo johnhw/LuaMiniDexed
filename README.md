@@ -4,7 +4,7 @@
 
 **Turn a Raspberry Pi into a DX7-style FM synthesizer: dozens of emulated DX7s at once, layered, with modern effects and powerful modulation and control.**
 
-With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plug in a MIDI keyboard and start playing a powerful FM synthesizer. There is no operating system and the device acts like a hardware instrument: near instant boot, constant low-latency playback without glitches. If you wish to tinker, everything but the sound engine is an editable Lua script on the card: the menus, the controls, the MIDI handling and the settings can all be changed, even during playback.
+With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plug in a MIDI keyboard and start playing a powerful FM synthesizer. (FM is the sound of the Yamaha DX7 of 1983: glassy electric pianos, bells, punchy basses, and much that sounds like nothing else.) There is no operating system and the device acts like a hardware instrument: near instant boot, constant low-latency playback without glitches. If you wish to tinker, everything but the sound engine is an editable Lua script on the card: the menus, the controls, the MIDI handling and the settings can all be changed, even during playback.
 
 **LuaMiniDexed** is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed) ([what differs](#coming-from-minidexed)).
 
@@ -17,7 +17,7 @@ With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plu
 | Feature | What you get |
 |---|---|
 | **DX7 sound** | Plays DX7 voices and `.syx` banks exactly as the DX7 would. |
-| **Many at once** | 32 independent DX7s at once ("tone generators") on a Pi 4, to layer, split or play on separate MIDI channels. |
+| **Many at once** | 32 independent DX7s at once ("tone generators", or TGs) on a Pi 4, to layer, split or play on separate MIDI channels. |
 | **Beyond the DX7** | The TX81Z's waves, CZ-style morphing waves, noise, more algorithms, DX7II features |
 | **Filters and effects** | Filter and saturation on each TG. Two reverbs, delay, chorus, EQ, stereo width, compressors |
 | **Modulation** | LFOs, envelopes, velocity, pedals and any controller, to nearly any parameter |
@@ -78,7 +78,7 @@ Save it in `lua/scripts/` on the card and it runs from the next start, or send i
 
 - **A Raspberry Pi, ideally a Pi 4** (16 TGs as the card comes, 32 and more by a setting). A Pi 400 or 5 is as good, a Pi 2, 3 or Zero 2 plays 8, and a Pi 1 or Zero plays one. Testing has focused on the Pi 4, so other models may have issues.
 - **A microSD card** of 8 GB or more, and the Pi's power supply.
-- **Something to listen through.** Best is a [DAC board](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac) (PCM5102A or PCM5122), which the card is set up for. The headphone jack is good on a Pi 4 and noisy on older ones (the Pi 5, 400 and Zero have none); HDMI works too, except on a Pi 5, directly or through an [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio).
+- **Something to listen through.** Best is a [DAC board](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac) (PCM5102A or PCM5122), which the card is set up for. The headphone jack is good on a Pi 4 and noisy on older ones (the Pi 5, 400 and Zero have none); HDMI works too, directly or through an [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio), but not on a Pi 5, which therefore needs a DAC.
 - **A USB MIDI keyboard.** A computer keyboard plays notes too.
 - **Optional:** a 16x2 LCD and two rotary encoders ([how to wire them](#pinout)), or a monitor.
 
@@ -89,7 +89,12 @@ Save it in `lua/scripts/` on the card and it runs from the next start, or send i
 3. Put the card in the Pi, connect the keyboard and the DAC, and switch it on.
 4. Play. It starts quiet on purpose: turn it up with Master Volume in the menus, or on your amplifier.
 
-No DAC? Set `sound.device = "pwm"` (the headphone jack) or `"hdmi"` in `minidexed.lua` on the card.
+No DAC, or no display to turn it up with? Put the card in your computer, open `minidexed.lua` in a plain text editor, and add lines at its end:
+
+```lua
+sound.device = "pwm"         -- the headphone jack; "hdmi" for a monitor's or a TV's speakers
+sound.master_volume = 64     -- as it starts, 0 to 127; it comes as 27
+```
 
 ### Built your own hardware? Let it check itself
 
@@ -117,11 +122,15 @@ The **[Quick start](docs/quickstart.md)** has all this step by step, with the me
 |---|---|
 | set it up and play | [Quick start](docs/quickstart.md) |
 | change settings, controls, performances and voices | [Configuring](docs/configuring.md), and [every setting](docs/settings.md) |
+| find out why a knob, a display or the sound does not work | [Wiring](docs/wiring.md), and the [guide for a small display](docs/lcd_guide.md) |
 | make sounds in a browser | [The patch editor](docs/patch_editor.md) |
+| use the scripts that come with it | [The example scripts](examples/scripts/README.md): an arpeggiator, chords, a looper, a set list... |
 | write scripts | [Using Lua](docs/using_lua.md), and the [Lua API at a glance](docs/lua_api.md) |
 | change scripts while you play | [Live coding](docs/live_coding.md) |
 | see what is new | [What changed](docs/changes.md) |
 | build or develop it | [Development notes](notes/README.md) |
+
+These pages are the newest source's, and may be ahead of the last release. Each release has its own copy, in `docs/` in its zip.
 
 ## Pinout
 
@@ -154,7 +163,7 @@ An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, o
 - **Overdrive:** up to 60 dB of gain into a warm saturation for each TG, before its volume and filter, with the level made up again.
 - **Effects:** a plate and a Dattorro reverb (long tails, freeze), a feedback delay, chorus, a five-band EQ, stereo width and position, and a compressor on the whole mix. Parameters are in ms, Hz and dB. Each performance can have its own, and they can be reordered.
 - **Expression:** velocity layers and splits, hard or [cross-faded](docs/configuring.md#soft-layers), response curves for velocity and each controller, poly aftertouch for each note, a delay for each TG, and [MPE](examples/scripts/mpe.lua) from a script.
-- **Microtuning** from Scala files (`.scl`, `.kbm`), and unison from one menu item.
+- **Microtuning** from Scala files (`.scl`, `.kbm`), and unison from a TG's menu.
 
 ### Beyond the DX7
 

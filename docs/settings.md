@@ -6,6 +6,8 @@ What `minidexed.lua` may have: each setting, its default and what it may be. `fa
 setting with no default takes a [board's](configuring.md#board-presets) away. How to use them, with examples, is in
 [Configuring](configuring.md). A nil below means that the file does not set it.
 
+**In this page:** [board](#board), [unit](#unit), [boot](#boot), [sound](#sound), [engine](#engine), [synth](#synth), [reverb](#reverb), [delay](#delay), [chorus](#chorus), [eq](#eq), [stereo](#stereo), [compressor](#compressor), [midi](#midi), [tempo](#tempo), [performance](#performance), [record](#record), [display](#display), [screen](#screen), [hd44780](#hd44780), [ssd1306](#ssd1306), [spi](#spi), [st7789](#st7789), [controls](#controls), [network](#network), [usb](#usb), [gamepad](#gamepad), [lua](#lua), [reset_button](#reset_button), [midi_led](#midi_led), [fault_led](#fault_led), [tuning](#tuning), [debug](#debug), [modules](#modules).
+
 ## board
 
 Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's (false takes a pin or an address of it away).
@@ -39,7 +41,7 @@ Sound output.
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `sound.compressor` | not set | `true` or `false` | nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs) |
-| `sound.device` | `"pwm"` | `"pwm"`, `"i2s"`, `"hdmi"`, `"null"` | pwm (headphone jack), i2s (DAC), hdmi or null |
+| `sound.device` | `"pwm"` | `"pwm"`, `"i2s"`, `"hdmi"`, `"null"` | pwm (the headphone jack), i2s (a DAC board), hdmi (not on a Pi 5), or null (none: for a USB interface alone, or tests) |
 | `sound.sample_rate` | not set | 22050 to 192000 | Hz; nil: engine.preset's, else 48000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000 (the nearest is used), a DAC on a Pi 5 the same but for 24000 |
 | `sound.chunk_size` | not set | 64 to 4096 | samples per audio buffer, all channels counted: smaller is less latency and more CPU; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1 |
 | `sound.dac_i2c_address` | not set | an address, 0x03-0x77 | the I2C address of a DAC that needs setting up over I2C (a PCM5122, say); nil: it is looked for |
@@ -66,11 +68,11 @@ Synthesizer.
 
 ## synth
 
-The synth core's own (src/cores/README.md).
+The voices' parameters: what the menus call them, how far they go, what a new voice starts with (docs/configuring.md, The voice's parameters).
 
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
-| `synth.params` | `{}` |  | the parameters your way: { width = { label = "Duty", init = 20, min = 5, max = 60, step = 5, hide = true } } |
+| `synth.params` | `{}` |  | by a parameter's name (an operator's: op.NAME), any of label, init, min, max, step and hide, e.g. { ["op.level"] = { label = "Volume", init = 90 }, ["op.coarse"] = { max = 8 } } |
 
 ## reverb
 
@@ -79,7 +81,7 @@ Reverb: the type, what both types take (0-1), and Dattorro's own; each performan
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `reverb.type` | `"plate"` | `"plate"`, `"dattorro"` | plate, or dattorro (Jon Dattorro's, from his 1997 paper) |
-| `reverb.size` | `0.7` | 0 to 1 | each of the reverb's settings (both types take them) |
+| `reverb.size` | `0.7` | 0 to 1 | how long the tail is: higher is longer |
 | `reverb.high_damp` | `0.5` | 0 to 1 | the loss of highs in the tail |
 | `reverb.low_damp` | `0.5` | 0 to 1 | the loss of lows in the tail: the plate only |
 | `reverb.low_pass` | `0.3` | 0 to 1 | darkens the reverb: the plate's output filter, Dattorro's input bandwidth (lower is darker) |
@@ -251,7 +253,7 @@ HDMI screen: panes of the log and of scripts' text, at a fixed frame rate (lua/s
 
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
-| `screen.enabled` | `true` | `true` or `false` | the HDMI screen (1920x1080) shows the log; false: no framebuffer at all, no cost to the sound (at the next boot) |
+| `screen.enabled` | `true` | `true` or `false` | the HDMI screen (1920x1080): the dashboard, or the log without one (screen.dashboard); false: no framebuffer at all, no cost to the sound (at the next boot) |
 | `screen.fps` | `30` | 1 to 60 | frames a second the screen is drawn at |
 | `screen.budget_us` | `4000` | 200 to 30000 | us a frame may spend drawing; what is left waits for the next frame |
 | `screen.margin_x` | `4` | 0 to 40 | columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside |
@@ -274,7 +276,7 @@ HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C bac
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `hd44780.i2c_address` | not set | an address, 0x03-0x77 | nil: on GPIO pins; an I2C backpack is often 0x27 |
-| `hd44780.pin_enable` | `17` | a GPIO pin, 1-27 | without a backpack, the LCD's E |
+| `hd44780.pin_enable` | `17` | a GPIO pin, 1-27 | without a backpack: the pin of the LCD's E |
 | `hd44780.pin_register_select` | `4` | a GPIO pin, 1-27 | its RS |
 | `hd44780.pin_read_write` | not set | a GPIO pin, 1-27 | nil: not connected |
 | `hd44780.pin_data4` | `22` | a GPIO pin, 1-27 | its D4 to D7: the LCD is driven by four data lines |
@@ -312,7 +314,7 @@ ST7789 colour display on SPI (display.type = "st7789").
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `st7789.data` | not set | a GPIO pin, 1-27 | the D/C pin |
-| `st7789.select` | `0` | 0 to 1 | CE0 or CE1 |
+| `st7789.select` | `0` | 0 to 1 | the chip select: 0 is CE0 (GPIO 8 on bus 0), 1 is CE1 (GPIO 7) |
 | `st7789.reset` | not set | a GPIO pin, 1-27 | nil: none |
 | `st7789.backlight` | not set | a GPIO pin, 1-27 | nil: none |
 | `st7789.width` | `240` | 1 to 480 | pixels |
@@ -326,12 +328,12 @@ Controls: buttons and rotary encoders whose triggers (click, double_click, long_
 
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
-| `controls.double_click` | `400` | 10 to 5000 | ms |
-| `controls.long_press` | `400` | 10 to 5000 | ms |
+| `controls.double_click` | `400` | 10 to 5000 | ms from the first press in which a second one makes it a double click |
+| `controls.long_press` | `400` | 10 to 5000 | ms a button is held for a long press |
 | `controls.midi_channel` | `"omni"` | 1-16, `"omni"` or `"off"` | the channel of midi.cc's actions and buttons |
 | `controls.midi_notes` | `false` | `true` or `false` | midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs |
 | `controls.guard` | `true` | `true` or `false` | bad wiring kept from doing harm: a shorted LED's or display's pin is not driven, a button that chatters or an encoder pin with a signal on it is switched off (each is a problem: the menu's Problems); false: nothing is looked at |
-| `controls.encoders` | a list: `minidexed.lua` has it |  | rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter |
+| `controls.encoders` | a list: `minidexed.lua` has it |  | rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: "full" (the default); "half" for a knob that takes two detents to move one step, "quarter" for one that takes four |
 | `controls.buttons` | `{}` |  | GPIO buttons, e.g. { pin = 5, click = "mute", long_press = "tune_reset" }; hold (with hold_time, ms) fires once when held that long |
 
 ## network
@@ -341,7 +343,7 @@ Network.
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `network.enabled` | `false` | `true` or `false` | the master switch: false, no network at all (the device is not started, nor any service below) |
-| `network.type` | `"wlan"` | `"wlan"`, `"ethernet"` | wlan or ethernet |
+| `network.type` | `"wlan"` | `"wlan"`, `"ethernet"` | wlan (Wi-Fi) or ethernet (a cable) |
 | `network.hostname` | `"MiniDexed"` | a text | the name on the network (DHCP, mDNS): letters, digits and - |
 | `network.dhcp` | `true` | `true` or `false` | false: the addresses below |
 | `network.ip_address` | not set | `"a.b.c.d"` | the Pi's address, with dhcp = false |
@@ -415,7 +417,7 @@ Reset button: held, it resets the system in safe mode; held on while the SD card
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `reset_button.pin` | not set | a GPIO pin, 1-27 | to ground; nil: none. Held down as the Pi is switched on, the boot is a safe one |
-| `reset_button.hold` | `3000` | 100 to 60000 | ms |
+| `reset_button.hold` | `3000` | 100 to 60000 | ms it is held to reset |
 | `reset_button.unlock_hold` | `10000` | 0 to 60000 | ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never |
 
 ## midi_led
