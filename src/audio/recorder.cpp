@@ -34,6 +34,7 @@ CRecorder::CRecorder (unsigned (*pfnMicros) (void))
 	m_nTotal (0),
 	m_nClips (0),
 	m_fPeak (0.0f),
+	m_bResetPeak (false),
 	m_nClock (0),
 	m_nStartClock (0),
 	m_nStampSeq (0),
@@ -91,6 +92,7 @@ bool CRecorder::Start (void)
 	m_nTotal = 0;
 	m_nClips = 0;
 	m_fPeak = 0.0f;
+	m_bResetPeak = false;
 	m_State = StateRecording;
 	m_bAcked = false;
 	DataMemBarrier ();
@@ -202,6 +204,29 @@ bool CRecorder::GetPiece (unsigned nPiece, const float **ppSamples, size_t *pFra
 	return true;
 }
 
+size_t CRecorder::GetSpan (uint64_t nFrame, size_t nMost, const float **ppSamples) const
+{
+	const uint64_t nTotal = GetTotalFrames ();
+	DataMemBarrier ();			// (the samples after the count that shows them)
+	if (m_pBuffer == 0 || m_nLimit == 0 || nFrame >= nTotal)
+	{
+		return 0;
+	}
+	const size_t nAt = (size_t) (nFrame % m_nLimit);
+	size_t n = m_nLimit - nAt;
+	if (n > nTotal - nFrame) n = (size_t) (nTotal - nFrame);
+	if (n > nMost) n = nMost;
+	*ppSamples = m_pBuffer + nAt * m_nChannels;
+
+	return n;
+}
+
+bool CRecorder::Holds (uint64_t nFrame) const
+{
+	DataMemBarrier ();
+	return nFrame + m_nLimit >= GetTotalFrames () + (m_bRun ? MostWrite : 0);
+}
+
 void CRecorder::Stamp (unsigned nMicros, unsigned nFrames)
 {
 	m_nStampSeq = m_nStampSeq + 1;		// (odd: being written)
@@ -275,6 +300,12 @@ void CRecorder::Write (const float *pSamples, unsigned nChannels, unsigned nFram
 	if (!m_bLoop && nTotal + nFramesLeft > m_nLimit)
 	{
 		nFramesLeft = (size_t) (m_nLimit - nTotal);
+	}
+	if (m_bResetPeak)
+	{
+		m_bResetPeak = false;
+		m_fPeak = 0.0f;
+		m_nClips = 0;
 	}
 	unsigned nClips = 0;
 	float fPeak = m_fPeak;

@@ -6,7 +6,8 @@
 # saved to it (record.target "auto" picks it) and read back there, then the
 # image is read on the host (mtools): the file, its size, RIFF. It is pulled
 # out while a task reads it. A save with a full reset as it begins (Lua mounted
-# the drive again under it: the file was empty) is finished, and its end said. Then a
+# the drive again under it: the file was empty) is finished, and its end said. Recordings in the
+# background: whole, cut by the power, the drive pulled out. Then a
 # drive with no file system: not mounted, the reason logged, recordings to the card.
 #
 # Usage: tests/run-usbdrive.sh   (after qemu/build.sh)
@@ -86,6 +87,122 @@ rm -f "$MON"
 check "pulled out while it is read: the reader ends" "$LOG" "usbreader: ended after [0-9]+ reads"
 check "pulled out while it is read: the rest goes on" "$LOG" "USBPULLED	nil"
 
+# In the background (record.save), by the task beside the main loop: a recording to the drive while notes come; it is
+# whole on the host. Then one whose power goes in the middle (QEMU killed): the next start says so, and what
+# there is of it, all that its header had said, is as long as it says. Then one whose drive is pulled out: told, and the rest goes on
+BEGIN='lua local c=require("util").copy(require("config").current.record) c.mode, c.save, c.target, c.naming = "once", "background", "auto", "basic" require("record").configure({record=c}) print("BEGUN", require("record").start())'
+# (what Problems says of a recording)
+SAID='lua function _G.SAID() for _, p in ipairs(require("fault").problems) do local t = tostring(type(p) == "table" and p.text or p) if t:find("recordings/", 1, true) then return t end end end'
+fetch() { mcopy -o -i "$IMG" "$1" "$2" 2>/dev/null; }
+wav_ok() {	# FILE SECONDS: a WAV as long as its header says, of so many seconds at least
+	python3 - "$1" "$2" <<'PY'
+import struct, sys
+b = open(sys.argv[1], "rb").read()
+n = struct.unpack("<I", b[1020:1024])[0]
+rate = struct.unpack("<I", b[24:28])[0] * struct.unpack("<H", b[32:34])[0]
+print("  %d bytes, %.1f s" % (len(b), n / rate))
+sys.exit(not (b[:4] == b"RIFF" and b[1016:1020] == b"data" and len(b) == 1024 + n and n / rate >= float(sys.argv[2])))
+PY
+}
+rm -f "$IMG"
+truncate -s 64M "$IMG"
+mkfs.vfat -F 32 -n USBTEST "$IMG" >/dev/null
+card
+cat > "$OUT/usbdrive-background.cmd" <<EOF
+$SAID
+wait until 30000 require("storage").mounted("USB:")
+$BEGIN
+lua local n=require("native") _G.P = 0 for i=1,20 do require("sched").after(i*200, function() require("midi").note_on(1, 48+i, 100) end) end
+wait until 60000 require("record").status().seconds > 5
+lua print("WHILE", require("record").status().state, require("record").status().writing, require("lfs").attributes("USB:/recordings/0001.wav", "size") > 1000000)
+lua print("STOP", require("record").stop())
+wait until 60000 not require("rectake").busy() and not require("jobs").busy()
+lua print("AFTER", require("record").status().state, require("record").status().file, _G.SAID())
+quit 0
+EOF
+RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 200 "$OUT/usbdrive-background.cmd" >/dev/null 2>&1 || STATUS=1
+LOG=$OUT/usbdrive-background.log
+check "in the background: on the drive as it goes on" "$LOG" "WHILE	recording	USB:/recordings/0001.wav	true"
+check "in the background: saved" "$LOG" "AFTER	saved	USB:/recordings/0001.wav.?$"
+fetch ::/recordings/0001.wav "$OUT/usbdrive.wav"
+if wav_ok "$OUT/usbdrive.wav" 5 && mdir -i "$IMG" -b ::/recordings | grep -q 0001.mid && ! mdir -i "$IMG" -b ::/ | grep -q unfinished; then
+	echo "usbdrive: in the background: the file on the host, its MIDI file: as expected"
+else
+	echo "usbdrive: in the background: the file on the host, its MIDI file: FAILED"
+	STATUS=1
+fi
+
+cat > "$OUT/usbdrive-cut.cmd" <<EOF
+wait until 30000 require("storage").mounted("USB:")
+$BEGIN
+wait until 90000 require("record").status().seconds > 13
+lua print("NOW IT GOES")
+wait 100000
+quit 0
+EOF
+LOG=$OUT/usbdrive-cut.log
+rm -f "$LOG"
+{
+	for _ in $(seq 900); do grep -aq "lua: NOW IT GOES" "$LOG" 2>/dev/null && break; sleep 0.2; done
+	pkill -9 -f "^qemu-system-aarch64.*$IMG"
+} &
+RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 200 "$OUT/usbdrive-cut.cmd" >/dev/null 2>&1 || true
+wait
+cat > "$OUT/usbdrive-mend.cmd" <<EOF
+$SAID
+wait until 30000 _G.SAID()
+lua print("SAID", _G.SAID())
+quit 0
+EOF
+RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 100 "$OUT/usbdrive-mend.cmd" >/dev/null 2>&1 || true
+check "the power gone: said at the next start" "$OUT/usbdrive-mend.log" "USB:/recordings/0002.wav: the power went while it was recorded: it has 0:(0[89]|1[0-9])"
+fetch ::/recordings/0002.wav "$OUT/usbdrive.wav"
+if wav_ok "$OUT/usbdrive.wav" 8 && fsck.vfat -n "$IMG" | grep -q "0002" ; then
+	echo "usbdrive: the power gone: the file system complains of the file: FAILED"
+	STATUS=1
+elif wav_ok "$OUT/usbdrive.wav" 8 >/dev/null; then
+	echo "usbdrive: the power gone: at most ten seconds lost, the rest whole: as expected"
+else
+	echo "usbdrive: the power gone: at most ten seconds lost, the rest whole: FAILED"
+	STATUS=1
+fi
+
+cat > "$OUT/usbdrive-gone.cmd" <<EOF
+wait until 30000 require("storage").mounted("USB:")
+$BEGIN
+wait until 60000 require("record").status().seconds > 3
+lua print("PULLIT")
+$SAID
+wait until 60000 _G.SAID()
+wait 2000
+lua print("GONE", require("record").status().state, require("storage").mounted("USB:"), _G.SAID())
+lua print("AGAIN", require("record").start(), require("record").status().writing) require("record").stop()
+wait until 60000 not require("rectake").busy() and not require("jobs").busy()
+lua print("CARD", require("record").status().file)
+quit 0
+EOF
+LOG=$OUT/usbdrive-gone.log
+MON=$(mktemp -u "${TMPDIR:-/tmp}/usbdrive.XXXXXX")
+for _ in 1 2 3; do	# (QEMU itself ends on an assert at times, as a device goes that is in a transfer: again)
+	rm -f "$LOG"
+	{
+		for _ in $(seq 900); do grep -aq "lua: PULLIT" "$LOG" 2>/dev/null && break; sleep 0.2; done
+		python3 -c '
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+time.sleep(0.2)
+s.sendall(b"device_del usbstick\n")
+time.sleep(0.5)' "$MON"
+	} &
+	RUN_OPTS="-u $IMG -m $MON" "$TESTS/run-qemu.sh" -t 200 "$OUT/usbdrive-gone.cmd" >/dev/null 2>&1 || true
+	wait
+	grep -aq "usb/core.c.*Assertion" "$LOG" || break
+done
+rm -f "$MON"
+check "pulled out while it is recorded: told, and let go" "$LOG" "GONE	(idle|saved)	nil	.*USB:/recordings/000[3-5].wav ended early: .* It has 0:0[1-9]"
+check "pulled out while it is recorded: the next goes to the card" "$LOG" "AGAIN	true	.*SD:/recordings/0001.wav"
+
 # A drive with no file system
 rm -f "$IMG"
 truncate -s 16M "$IMG"
@@ -100,6 +217,6 @@ RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 120 "$OUT/usbdrive-blank.cmd" >/dev/n
 LOG=$OUT/usbdrive-blank.log
 check "no file system: not mounted, why" "$LOG" "USBBLANK	false	[a-z]"
 check "no file system: the log says so" "$LOG" "storage: USB: \(umsd1\) not mounted"
-check "no file system: recordings to the card" "$LOG" "USBNEXT	SD:/recordings/0001.wav"
+check "no file system: recordings to the card" "$LOG" "USBNEXT	SD:/recordings/0002.wav"
 rm -f "$IMG"
 exit $STATUS

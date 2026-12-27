@@ -124,6 +124,12 @@ class CScreenConsole;
 					/* (frames since the boot) */	\
 		double clock;		/* the session's clock: frames */ \
 					/* through the recorder so far */ \
+		uint32_t take;		/* 1: save and its fields are of */ \
+					/* md_record_take (save_total 0 while */ \
+					/* it has no end), 2: md_record_mend */ \
+		double take_from;	/* the take's first frame, */	\
+		double take_frames;	/* how many are written, */	\
+		double take_good;	/* and how many its file plays */ \
 	} md_record_info;						\
 									\
 	/* What a TG was given, kept while recording (md_record_tg_log_read, */ \
@@ -757,7 +763,22 @@ extern "C"
 	/* sample in samples since the boot). 0, or an error as */ \
 	/* md_record_info's save_error */ \
 	X (int, md_record_save, (const char *pPath, int b16, const char *pDescription, const char *pReference)) \
-	/* The file being saved ("" if none is) */ \
+	/* In the background: the recorder's frames fFrom to fTo (below 0: */ \
+	/* until md_record_take_end) written to pPath by a task, while the */ \
+	/* recorder, a loop, goes on and nothing is muted; frames as */ \
+	/* md_record_info's total counts them. 0, or an error as for */ \
+	/* md_record_save; how it goes: md_record_info. Done with a save_error: */ \
+	/* it ended early, -7 no room, -105 too slow, -106 4 GB. */ \
+	/* md_record_mark: total, where a take begins; its peak and clips from 0 */ \
+	X (int, md_record_take, (const char *pPath, int b16, const char *pDescription, const char *pReference, \
+				 double fFrom, double fTo)) \
+	X (void, md_record_take_end, (double fTo)) \
+	X (double, md_record_mark, (void)) \
+	/* The take that was being written on a volume ("SD:") as the power */ \
+	/* went is cut to the sound it has, by the same task: save 2, and */ \
+	/* save_file, take_good and rate say of what. 0 if there was none */ \
+	X (int, md_record_mend, (const char *pVolume)) \
+	/* The file being saved, or mended last ("" if none is) */ \
 	X (const char *, md_record_save_file, (void)) \
 	X (void, md_record_abort, (void)) \
 	/* A panic message (CC 120 or 123, System Reset) aborts a save */ \
@@ -775,7 +796,7 @@ extern "C"
 	/* its frame: nMode 1 from empty (room for nEvents, the oldest */ \
 	/* going when it is full; 0 if there is no memory), 0 no more kept. */ \
 	/* md_record_tg_log_read: up to nMax of what is kept, the oldest */ \
-	/* first (once it is no longer kept): how many. */ \
+	/* first: how many. */ \
 	X (int, md_record_tg_log, (int nMode, unsigned nEvents)) \
 	X (unsigned, md_record_tg_log_count, (void)) \
 	X (unsigned, md_record_tg_log_read, (md_tg_logged *pOut, unsigned nMax)) \

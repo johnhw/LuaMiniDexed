@@ -22,6 +22,7 @@
 #include "luaapi.h"
 #include "minidexed.h"
 #include <circle/synchronize.h>
+#include <circle/sched/scheduler.h>
 #include <circle/timer.h>
 #include <math.h>
 #include <stddef.h>
@@ -60,7 +61,7 @@ double md_record_alloc (double fSeconds, unsigned nReserveMB)
 
 int md_record_configure (int bLoop, double fSeconds)
 {
-	if (Recording () == 0 || Recording ()->IsSaving ())	// (the save reads the buffer)
+	if (Recording () == 0 || Recording ()->IsReading ())	// (the save reads the buffer)
 	{
 		return 0;
 	}
@@ -74,7 +75,7 @@ int md_record_dry (int bDry)
 
 int md_record_start (void)
 {
-	if (Recording () == 0 || Recording ()->IsSaving ())
+	if (Recording () == 0 || Recording ()->IsReading ())
 	{
 		return 0;
 	}
@@ -91,7 +92,7 @@ void md_record_stop (void)
 
 void md_record_clear (void)
 {
-	if (Recording () != 0 && !Recording ()->IsSaving ())
+	if (Recording () != 0 && !Recording ()->IsReading ())
 	{
 		Recording ()->GetRecorder ()->Clear ();
 	}
@@ -131,7 +132,32 @@ void md_record_status (md_record_info *pInfo)
 	pInfo->held_start = pR->GetState () != CRecorder::StateRecording
 			    ? (double) pR->GetHeldStart () : 0.0;
 	pInfo->clock = (double) pR->GetClock ();
+
+	CTakeWriter *pTake = pRec->GetTake ();
+	pInfo->take = !pRec->IsBackground () ? 0 : pTake->IsMend () ? 2 : 1;
+	pInfo->take_from = (double) pTake->GetFrom ();
+	pInfo->take_frames = (double) pTake->GetFrames ();
+	pInfo->take_good = (double) pTake->GetGoodFrames ();
+	if (pInfo->take != 0)
+	{
+		pInfo->save = pTake->GetState ();	// (the same numbers)
+		pInfo->save_error = pTake->GetError ();
+		pInfo->save_done = (double) pTake->GetBytes ();
+		pInfo->save_total = (double) pTake->GetBytesAsked ();
+		pInfo->save_reserved = 0.0;
+		pInfo->save_clips = pTake->GetClips ();
+		pInfo->save_runs = 1;
+		pInfo->save_us = 0;
+	}
+	if (pInfo->take == 2)
+	{
+		pInfo->rate = pTake->GetRate ();	// (the file's)
+	}
 }
+
+static_assert (   (int) CTakeWriter::StateRunning == CRecording::SaveRunning && (int) CTakeWriter::StateDone == CRecording::SaveDone
+	       && (int) CTakeWriter::StateFailed == CRecording::SaveFailed && (int) CTakeWriter::StateAborted == CRecording::SaveAborted,
+	       "md_record_info's save");
 
 double md_record_clock_at (uint32_t nMicros)
 {
@@ -196,11 +222,21 @@ unsigned md_record_tg_log_read (md_tg_logged *pOut, unsigned nMax)
 		return 0;
 	}
 	CEventLog *pLog = Recording ()->GetEventLog ();
-	if (pOut == 0 || pLog->IsOn ())
+	if (pOut == 0)
 	{
 		return 0;
 	}
 	return (unsigned) pLog->Read ((TLoggedEvent *) pOut, nMax);
+}
+
+static CWavSave::TBroadcast *MakeBroadcast (const char *pDescription, const char *pReference)
+{
+	static CWavSave::TBroadcast Broadcast;		// (the main loop's alone)
+	memset (&Broadcast, 0, sizeof Broadcast);
+	strncpy (Broadcast.Description, pDescription ? pDescription : "", sizeof Broadcast.Description - 1);
+	strncpy (Broadcast.Originator, "MiniDexed", sizeof Broadcast.Originator - 1);
+	strncpy (Broadcast.OriginatorReference, pReference ? pReference : "", sizeof Broadcast.OriginatorReference - 1);
+	return &Broadcast;
 }
 
 int md_record_save (const char *pPath, int b16, const char *pDescription, const char *pReference)
@@ -209,22 +245,65 @@ int md_record_save (const char *pPath, int b16, const char *pDescription, const 
 	{
 		return CRecording::ErrorFormat;
 	}
-	static CWavSave::TBroadcast Broadcast;		// (the main loop's alone)
-	memset (&Broadcast, 0, sizeof Broadcast);
-	strncpy (Broadcast.Description, pDescription ? pDescription : "", sizeof Broadcast.Description - 1);
-	strncpy (Broadcast.Originator, "MiniDexed", sizeof Broadcast.Originator - 1);
-	strncpy (Broadcast.OriginatorReference, pReference ? pReference : "", sizeof Broadcast.OriginatorReference - 1);
-	return Synth ()->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32, &Broadcast);
+	return Synth ()->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32,
+				     MakeBroadcast (pDescription, pReference));
+}
+
+// A frame as Lua has it; below 0, or no number: the end is not known
+static uint64_t ToFrame (double f)
+{
+	return f >= 0.0 && f < 9e15 ? (uint64_t) f : CTakeWriter::Open;
+}
+
+int md_record_take (const char *pPath, int b16, const char *pDescription, const char *pReference, double fFrom, double fTo)
+{
+	if (pPath == 0 || Recording () == 0 || !(fFrom >= 0.0 && fFrom < 9e15))
+	{
+		return CRecording::ErrorFormat;
+	}
+	return Recording ()->BeginTake (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32,
+					Synth ()->GetSampleRate (), ToFrame (fFrom), ToFrame (fTo),
+					MakeBroadcast (pDescription, pReference));
+}
+
+void md_record_take_end (double fTo)
+{
+	if (Recording () != 0)
+	{
+		Recording ()->GetTake ()->EndAt (ToFrame (fTo));
+	}
+}
+
+double md_record_mark (void)
+{
+	if (Recording () == 0)
+	{
+		return 0.0;
+	}
+	Recording ()->GetRecorder ()->ResetPeak ();
+	return (double) Recording ()->GetRecorder ()->GetTotalFrames ();
+}
+
+int md_record_mend (const char *pVolume)
+{
+	return Recording () != 0 ? Recording ()->BeginMend (pVolume) : CRecording::ErrorFormat;
 }
 
 const char *md_record_save_file (void)
 {
-	return Recording () != 0 && Recording ()->IsSaving () ? Recording ()->GetSavePath () : "";
+	CRecording *pRec = Recording ();
+	return   pRec == 0 ? ""
+	       : pRec->IsBackground () ? (pRec->GetTake ()->IsRunning () || pRec->GetTake ()->IsMend () ? pRec->GetTake ()->GetPath () : "")
+	       : pRec->IsSaving () ? pRec->GetSavePath () : "";
 }
 
 void md_record_abort (void)
 {
-	if (Recording () != 0)
+	if (Recording () != 0 && Recording ()->IsBackground ())
+	{
+		Recording ()->GetTake ()->Abort ();
+	}
+	else if (Recording () != 0)
 	{
 		Recording ()->RequestAbort ();
 	}
@@ -244,6 +323,14 @@ int md_test_record_slice (void)
 	{
 		return 0;
 	}
+	if (Recording ()->GetTake ()->IsRunning ())
+	{
+		if (Recording ()->GetTake ()->IsInStep ())
+		{
+			CScheduler::Get ()->Yield ();	// (the task's step waits for the card)
+		}
+		Recording ()->TakeStep ();
+	}
 	Synth ()->RecordSlice ();
-	return Recording ()->IsSaving () ? 1 : 0;
+	return Recording ()->IsBusy () ? 1 : 0;
 }

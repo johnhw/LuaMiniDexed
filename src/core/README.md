@@ -11,6 +11,7 @@
 | [`tgparam.h`](tgparam.h) | the parameters of a TG, a row each |
 | [`effects`](effects.h) | the effects and the route between them |
 | [`recording`](recording.h) | a recording's memory, and its save a slice at a time |
+| [`takewriter`](takewriter.h) | a recording written while it is played, by a task beside the main loop: from the recorder's loop to a file that is whole at any moment |
 | [`driftresampler.h`](driftresampler.h) | the sound for a second output, whose clock differs from the first's |
 | [`secondoutput`](secondoutput.h) | the sound to HDMI or a USB audio interface as well: the chunk resampled into its queue |
 | [`userinterface`](userinterface.h) | the text display: opened and written as Lua says |

@@ -1,0 +1,140 @@
+circle-fatfs-grow: a file can grow by clusters while it is written, and be ended in a safe order
+
+`f_grow` gives a file more clusters and says which, `f_shorten` ends it: the folder has the new size before the
+clusters behind it are freed.
+
+Why: a recording that is written while it is played (`record.save = "background"`) does not know its end. `f_lseek`
+past the end makes the room, but where it is has then to be read from the chain's start, seconds for a long file.
+And after a power cut inside `f_truncate` and `f_sync` the folder said more than the chain had.
+
+Checked by: host test `growfile` (a cut after every sector written, on FAT16, FAT32 and exFAT).
+
+diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
+index 96e7eb9fc8..10dc21c511 100644
+--- a/addon/fatfs/ff.c
++++ b/addon/fatfs/ff.c
+@@ -4395,6 +4395,111 @@ FRESULT f_write_sectors (
+ 
+ 
+ 
++#if !FF_FS_READONLY
++/*-----------------------------------------------------------------------*/
++/* MiniDexed: Room for a File Whose End Is Not Known Yet                 */
++/*-----------------------------------------------------------------------*/
++/* A file made by f_open and grown by this alone gets up to nclst clusters more, and is that much longer. The clusters
++/  are given as runs, { first, how many }, so that who writes them (f_write_sectors) need not look the chain up again:
++/  a long file's is read from its start each time. Fewer if the runs are full, the volume is, or FAT has no larger
++/  file: then *nrun may be 0, which is no error. The folder says so after f_sync. */
++
++FRESULT f_grow (
++	FIL* fp,
++	DWORD nclst,
++	DWORD* run,			/* { first cluster, clusters } ... */
++	UINT* nrun			/* In: room for so many; out: as many are there */
++)
++{
++	FRESULT res;
++	FATFS *fs;
++	DWORD clst, bcs;
++	UINT n = 0, room = *nrun;
++
++
++	*nrun = 0;
++	res = validate(&fp->obj, &fs);
++	if (res != FR_OK || (res = (FRESULT)fp->err) != FR_OK) LEAVE_FF(fs, res);
++	if (!(fp->flag & FA_WRITE)) LEAVE_FF(fs, FR_DENIED);
++	bcs = (DWORD)fs->csize * SS(fs);
++	for ( ; nclst > 0; nclst--) {
++		if (fs->fs_type != FS_EXFAT && fp->obj.objsize + bcs > 0xFFFFFFFF) break;
++		/* (the next may be apart from the last: a run of its own) */
++		if (n == room) break;
++		clst = create_chain(&fp->obj, fp->obj.sclust ? fp->clust : 0);
++		if (clst == 0) break;
++		if (clst == 1) ABORT(fs, FR_INT_ERR);
++		if (clst == 0xFFFFFFFF) ABORT(fs, FR_DISK_ERR);
++		if (fp->obj.sclust == 0) fp->obj.sclust = clst;
++		fp->clust = clst;
++		fp->obj.objsize += bcs;
++		fp->fptr = fp->obj.objsize;
++		fp->flag |= FA_MODIFIED;
++		if (n > 0 && clst == run[2 * n - 2] + run[2 * n - 1]) {
++			run[2 * n - 1]++;
++		} else {
++			run[2 * n] = clst; run[2 * n + 1] = 1;
++			n++;
++		}
++	}
++	*nrun = n;
++
++	LEAVE_FF(fs, FR_OK);
++}
++
++
++
++
++/*-----------------------------------------------------------------------*/
++/* MiniDexed: Shorten a File That f_grow Made                            */
++/*-----------------------------------------------------------------------*/
++/* f_truncate frees the clusters, and the folder has the new size with the next f_sync: after a power cut between them
++/  the folder says more than the chain has. Here the size goes first. clst is the cluster that then is the last,
++/  which the caller knows. */
++
++FRESULT f_shorten (
++	FIL* fp,
++	FSIZE_t size,		/* Above 0, and not over its size */
++	DWORD clst
++)
++{
++	FRESULT res;
++	FATFS *fs;
++	DWORD ncl;
++	FSIZE_t was = fp->obj.objsize;
++
++
++	if (size == 0 || size > was) return FR_INVALID_PARAMETER;
++	fp->obj.objsize = size;
++	fp->flag |= FA_MODIFIED;
++	res = f_sync(fp);
++	fp->obj.objsize = was;		/* (exFAT finds the clusters by it) */
++	if (res != FR_OK) return res;
++
++	res = validate(&fp->obj, &fs);
++	if (res != FR_OK) LEAVE_FF(fs, res);
++	ncl = get_fat(&fp->obj, clst);
++	if (ncl == 0xFFFFFFFF) res = FR_DISK_ERR;
++	if (ncl == 1) res = FR_INT_ERR;
++	if (res == FR_OK && ncl < fs->n_fatent) {
++		if (fs->fs_type == FS_EXFAT) {
++			res = remove_chain(&fp->obj, ncl, clst);
++		} else {
++			res = put_fat(fs, clst, 0xFFFFFFFF);
++			if (res == FR_OK) res = free_chain(&fp->obj, ncl);
++		}
++	}
++	fp->obj.objsize = fp->fptr = size;
++	fp->clust = clst;
++	fp->flag |= FA_MODIFIED;
++	if (res != FR_OK) ABORT(fs, res);
++	LEAVE_FF(fs, FR_OK);
++}
++#endif
++
++
++
++
+ /*-----------------------------------------------------------------------*/
+ /* API: Close File                                                       */
+ /*-----------------------------------------------------------------------*/
+diff --git a/addon/fatfs/ff.h b/addon/fatfs/ff.h
+index 30046c9840..49d6842ca3 100644
+--- a/addon/fatfs/ff.h
++++ b/addon/fatfs/ff.h
+@@ -337,6 +337,8 @@ FRESULT f_unlink (const TCHAR* path);								/* Delete an existing file or direc
+ FRESULT f_rename (const TCHAR* path_old, const TCHAR* path_new);	/* Rename/Move a file or directory */
+ FRESULT f_replace (const TCHAR* path_tmp, const TCHAR* path);		/* MiniDexed: Put a file in place of another (or of none) */
+ FRESULT f_write_sectors (FIL* fp, const void* buff, LBA_t sect, UINT count);	/* MiniDexed: Write sectors of an open file */
++FRESULT f_grow (FIL* fp, DWORD nclst, DWORD* run, UINT* nrun);		/* MiniDexed: Give a file more clusters, and say which */
++FRESULT f_shorten (FIL* fp, FSIZE_t size, DWORD clst);				/* MiniDexed: End a file that f_grow made */
+ FRESULT f_stat (const TCHAR* path, FILINFO* fno);					/* Get file status */
+ FRESULT f_chmod (const TCHAR* path, BYTE attr, BYTE mask);			/* Change attribute of a file/dir */
+ FRESULT f_utime (const TCHAR* path, const FILINFO* fno);			/* Change timestamp of a file/dir */

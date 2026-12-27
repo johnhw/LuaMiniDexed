@@ -388,7 +388,14 @@ M.schema = {
   { "performance.select_to_load",               "bool",   false,        "the menu loads a performance only when it is selected", live = true },
   { "performance.fade_ms",              "real",   20,           "ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
   { "record.mode",                      "choice", "off",        "off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds", choices = { "off", "once", "loop" } },
-  { "record.seconds",                   "number", 600,          "the longest recording (once), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)", min = 1, max = 10800 },
+  { "record.seconds",                   "number", 600,          "the longest recording (once; not with record.save = \"background\"), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)", min = 1, max = 10800 },
+  { "record.save",                      "choice", "stop",       "stop: the sound is muted while a recording is written, once it has stopped; background: it is written while you play, and nothing waits for it. Once: as it is recorded, so it is as long as the card has room (record.seconds, save_on_stop and abort_on_panic do not matter then); loop: a save writes the last record.seconds, and the next goes on where it ended. From the next recording. Not on a Pi with one core", choices = { "stop", "background" },
+    unless = function(c, platform)
+      return c.record.save == "background"
+        and (not platform.MultiCore and "this Pi has one core: \"stop\" is used"
+          or c.boot.sdram and c.record.target == "SD:"
+            and "the SD card is in RAM (boot.sdram), and record.target is the card: \"stop\" is used")
+    end },
   { "record.format",                    "choice", "float",      "float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time", choices = { "float", "16" } },
   { "record.source",                    "choice", "mix",        "mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start", choices = { "mix", "dry" } },
   { "record.target",                    "choice", "auto",       "where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that", choices = { "auto", "SD:", "USB:" } },

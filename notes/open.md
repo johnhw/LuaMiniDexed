@@ -81,6 +81,15 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 - **Sound to a USB audio interface** (`sound.also_usb`, built on 27 December 2026): on no real controller and no real interface. A C-Media dongle first, then a class 2.0 interface, then one
   with MIDI; the steps, in order, are in [`usb-audio.md`](usb-audio.md#the-day-that-one-is-plugged-in). What decides is what its interrupts take from the notes under load.
+- **Recordings in the background** (`record.save = "background"`; why and how: [`background-saving.md`](background-saving.md)): on no Pi yet. On the Pi 4, in this order:
+  1. `test rectake` on the console, then [`tests/hw/record.sh`](../tests/hw/record.sh) as ever (`"stop"` is to be as it was).
+  2. `set record.mode once`, `set record.save background`, and play for 10 minutes to the SD card (.233's has room for 5, with `record.format 16`): no gap by ear in what is heard, nor in the file; Problems empty; `perf stats` for the longest pass. Then with
+     [`notelag.lua`](../tests/hw/notelag.lua) while it records, and an FTP upload at the same time.
+  3. A loop saved three times while playing: the three files, end to end in a DAW, have no seam.
+  4. The plug pulled in the middle: the next start's Problems, and the file on a PC.
+  5. The same to a USB stick, a cheap one too; one pulled out in the middle, with notes held; a USB keyboard on the same hub.
+  6. If all is well: is `"background"` to be the default, and the release's (which records a loop)?
+  7. A Pi 3 or Zero 2, whose card driver gives way since [`circle-sdhost-yield.diff`](../src/patches/circle-sdhost-yield.diff): first that it starts and saves a performance, then the above.
 - **The card in RAM** (`boot.sdram`): tried on a Pi 4 on 27 December 2026 ([`performance.md`](performance.md#the-card-in-ram)). Not yet: a card with 200 MB to load; a sync with a new kernel in it, and
   `deploy.py try` with it on; the card really pulled out while it plays, put back, and a sync then (the driver takes it up again after one error: is that so for a card that was not asked anything for hours?);
   another card in, and a sync (refused?); the power cut in a sync. And undecided: whether the card's clock should be stopped as well.

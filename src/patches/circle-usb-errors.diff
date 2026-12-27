@@ -966,7 +966,7 @@ index 5fa62c592c..a6343e9cb1 100644
  {
  	assert (m_bPlugAndPlay);
 diff --git a/lib/usb/usbmassdevice.cpp b/lib/usb/usbmassdevice.cpp
-index 952219f73e..31b51cfed3 100644
+index 952219f73e..c3d5e63a8f 100644
 --- a/lib/usb/usbmassdevice.cpp
 +++ b/lib/usb/usbmassdevice.cpp
 @@ -19,6 +19,7 @@
@@ -1016,7 +1016,8 @@ index 952219f73e..31b51cfed3 100644
 -	unsigned nTries = MAX_TRIES;
 +	return Transfer (pBuffer, nCount, TRUE);
 +}
-+
+ 
+-	int nResult;
 +int CUSBBulkOnlyMassStorageDevice::Write (const void *pBuffer, size_t nCount)
 +{
 +	return Transfer ((void *) pBuffer, nCount, FALSE);
@@ -1028,8 +1029,7 @@ index 952219f73e..31b51cfed3 100644
 +	const u64 ullOffset = m_ullOffset;
 +	size_t nDone = 0;
 +	int nResult = 0;
- 
--	int nResult;
++
 +	m_nInUse++;
  
  	do
@@ -1153,7 +1153,19 @@ index 952219f73e..31b51cfed3 100644
  {
  	assert (pCmdBlk != 0);
  	assert (6 <= nCmdBlkLen && nCmdBlkLen <= 16);
-@@ -705,6 +777,19 @@ int CUSBBulkOnlyMassStorageDevice::Command (void *pCmdBlk, size_t nCmdBlkLen,
+@@ -654,6 +726,11 @@ int CUSBBulkOnlyMassStorageDevice::Command (void *pCmdBlk, size_t nCmdBlkLen,
+ 	{
+ 		CLogger::Get ()->Write (FromUmsd, LogError, "CSW transfer failed");
+ 
++		if (m_bGone)		// MiniDexed: pulled out meanwhile: who deletes it waits for this
++		{
++			return -1;
++		}
++
+ 		if (pHost->ControlMessage (GetEndpoint0 (),
+ 					   REQUEST_TO_ENDPOINT | REQUEST_OUT, CLEAR_FEATURE,
+ 					   ENDPOINT_HALT, m_pEndpointIn->GetNumber () | 0x80,
+@@ -705,6 +782,19 @@ int CUSBBulkOnlyMassStorageDevice::Command (void *pCmdBlk, size_t nCmdBlkLen,
  }
  
  int CUSBBulkOnlyMassStorageDevice::Reset (void)

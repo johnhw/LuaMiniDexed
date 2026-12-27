@@ -106,6 +106,7 @@ edit).
 | [`record`](record.lua) **S** | Recording the output to memory, and saving it as a WAV |
 | [`held`](held.lua) | The notes and pedals a stream of MIDI leaves held, to be let go |
 | [`recmidi`](recmidi.lua) | The MIDI file beside a recording |
+| [`rectake`](rectake.lua) | Recordings written while they are played (`record.save = "background"`): the files one after another, how each ended, what a power cut left |
 | [`smfplay`](smfplay.lua) **S** | Plays a MIDI file in, as if it came in |
 | [`storage`](storage.lua) | USB drives: mounted as they are plugged in |
 | [`fxparams`](fxparams.lua) **G** | The effects' parameter tables, from the C++ ([`tools/generate.lua`](../../tools/generate.lua)) |

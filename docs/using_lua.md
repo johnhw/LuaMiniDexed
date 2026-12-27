@@ -1136,7 +1136,8 @@ record.save("take 2")           -- or to take 2.wav (in the same folder: record.
 record.abort()                  -- a save stopped, its file removed, the recording kept
 local s = record.status()       -- s.state, s.seconds, s.max_seconds, s.peak, s.clips,
                                 -- s.file (the last saved), s.next_file, s.saving.done/.total,
-                                -- s.midi (MIDI messages that came in, kept for the .mid)
+                                -- s.midi (MIDI messages that came in, kept for the .mid),
+                                -- s.writing (the file a recording goes to as it is made)
 local hardware = require "hardware"
 print(hardware.name(), hardware.session, hardware.session_name)  -- tiger 5a0f... acre-ruby
 ```
@@ -1153,7 +1154,12 @@ end)
 
 `record.save` returns at once; the file is written over the next moments with the sound
 muted, and the main loop runs about four times a second meanwhile (the display, an
-abort). The settings are in [Configuring: Recording](configuring.md#recording).
+abort).
+
+With the setting `record.save = "background"` nothing is muted and all goes on. In once mode the file is begun by
+`record.start`, which gives `nil` and why if there is nowhere to write; a second `record.start` goes on in another file with
+the next sample; `record.stop` ends it, and `record.save` and `record.abort` are refused, as it is in its file already.
+`max_seconds` is then 0 (as long as there is room). In loop mode `record.save` works as above, while the loop goes on. The settings are in [Configuring: Recording](configuring.md#recording).
 
 ### Playing a MIDI file
 
