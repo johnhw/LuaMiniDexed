@@ -679,8 +679,8 @@ int CMaker::Step (float &rDone)
 		if (FFTStep (AnalysisBits, m_n++, 0, 0)) Go (Powers);
 		return 0;
 
-	case Powers: {				// (none below 20 Hz: an offset, a rumble)
-		const unsigned nLow = (unsigned) (20 * A / m_fFileRate);
+	case Powers: {				// (none below 20 Hz: an offset, a rumble; of one cycle, which has no pitch: the offset)
+		const unsigned nLow = m_nFrames <= CycleFrames ? A / m_nFrames / 2 : (unsigned) (20 * A / m_fFileRate);
 		for (unsigned nTo = m_n + Piece; m_n < nTo; m_n++)
 		{
 			const TComplex c = m_pWork[At (m_n, AnalysisBits)];
