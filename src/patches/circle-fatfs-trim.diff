@@ -1,0 +1,52 @@
+circle-fatfs-trim: FatFs says which clusters it gives up
+
+FatFs calls disk_ioctl with CTRL_TRIM for the clusters of a file that is removed or
+shortened (`FF_USE_TRIM`).
+
+Why: with `boot.sdram` the card's sectors are in RAM (`support/ramcard.cpp`): what a removed
+file had is let go, and is not written at the next sync. `support/diskio.cpp` does nothing
+with it otherwise: no command goes to a card.
+
+Checked by: host test `fatfs` (ramcard-test.cpp).
+
+diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
+index fbb9b8efd3..96e7eb9fc8 100644
+--- a/addon/fatfs/ff.c
++++ b/addon/fatfs/ff.c
+@@ -1558,6 +1558,9 @@ static FRESULT free_chain (	/* The volume is locked at the call, and at the retu
+ 	FATFS *fs = obj->fs;
+ 	DWORD nxt;
+ 	UINT n;
++#if FF_USE_TRIM
++	LBA_t rt[2];
++#endif
+ 
+ 
+ 	if (fs->fs_type == FS_EXFAT) return remove_chain(obj, clst, 0);	/* (a bitmap: soon done) */
+@@ -1572,6 +1575,11 @@ static FRESULT free_chain (	/* The volume is locked at the call, and at the retu
+ 				fs->free_clst++;
+ 				fs->fsi_flag |= 1;
+ 			}
++#if FF_USE_TRIM
++			rt[0] = clst2sect(fs, clst);
++			rt[1] = rt[0] + fs->csize - 1;
++			if (res == FR_OK) disk_ioctl(fs->pdrv, CTRL_TRIM, rt);
++#endif
+ 			clst = nxt;
+ 		}
+ 		if (res != FR_OK || clst < 2 || clst >= fs->n_fatent) return res;
+diff --git a/addon/fatfs/ffconf.h b/addon/fatfs/ffconf.h
+index 34b90d2130..e5571e8b85 100644
+--- a/addon/fatfs/ffconf.h
++++ b/addon/fatfs/ffconf.h
+@@ -229,7 +229,9 @@
+ /  f_fdisk(). 2^32 sectors maximum. This option has no effect when FF_LBA64 == 0. */
+ 
+ 
+-#define FF_USE_TRIM		0
++#define FF_USE_TRIM		1
++/* MiniDexed: disk_ioctl is told of clusters given up (CTRL_TRIM), so the card in
++/  RAM (support/ramcard.h) lets their memory go. Nothing is sent to a card. */
+ /* This option switches support for ATA-TRIM. (0:Disable or 1:Enable)
+ /  To enable this feature, also CTRL_TRIM command should be implemented to
+ /  the disk_ioctl(). */
