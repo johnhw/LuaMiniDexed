@@ -76,7 +76,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `midi.input(device, status, d1, d2)`, `midi.input(device, bytes)` | A message through the hooks, as if from `device` |
 | `send.midi{ note_on = 64, length = 500 }`, `send.osc("/tg1/cutoff", 70)` | A MIDI message by name, or an OSC one, as if it came in; `send_midi` and `send_osc` in the screen's Lua consoles ([in a line](using_lua.md#midi-and-osc-to-the-synth-in-a-line)) |
 | `midi.send(device, data, n)` | Sends a message out (`"umidi1"`, `"ttyS1"`, ...) |
-| `midi.panic()` | Every TG silent |
+| `midi.panic()` | Every TG silent, the effects' tails gone, and the `midi.panic` hooks run: what makes notes stops |
 | `midi.tg_device(tg, "umidi1,ttyS1")` | The inputs a TG listens to (`""`: any) |
 | `midi.add_sysex(entry)` | A SysEx handler of your own |
 | `require("events").devices()` | The input devices' names |

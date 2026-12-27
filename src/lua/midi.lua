@@ -24,7 +24,10 @@
 --                                  value)   the same, the channel 1-16
 --                                  A script's notes still on are let go when
 --                                  it is unloaded or something of it fails
---   midi.panic()                   silence every TG and reset its controllers
+--   midi.panic()                   the panic: every TG silent, its controllers and the matrix's at
+--                                  rest, the effects' tails gone, and what makes notes told (the
+--                                  midi.panic hooks: an arpeggio, a file being played). A
+--                                  midi.panic handler may call it: they are not run again then
 --   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
 --   midi.send_voice(tg, device [, cable])   a TG's voice out: its DX7
 --                                  dump, then its extension's if it has
@@ -46,7 +49,8 @@
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
--- TG; System Reset also unmutes, puts the master volume back to its
+-- TG. All Sound Off (on a channel that a TG hears) and System Reset clear the
+-- effects' tails too; All Notes Off lets them ring. System Reset also unmutes, puts the master volume back to its
 -- setting (sound.master_volume), cancels every timed task (sched.lua, tempo.lua),
 -- stops every curve (curves.lua), puts the modulation back to the performance's
 -- (modmatrix.lua) and the tuning to the settings' (tuning.lua), and
@@ -595,14 +599,26 @@ function M.tg_device_text(tg)
   return tg_device_text[tg] or ""
 end
 
+-- A panic message to the TGs (CMiniDexed::Panic, which has the same rule of which TG hears it), and the
+-- effects' tails with it, but for All Notes Off
+local function silence(data, n)
+  native.md_midi_panic(data, n)
+  local ch = band(data[0], 15) + 1
+  if n > 1 and data[1] ~= 120 then return end
+  for tg = 1, md_tg_count() do
+    local own = tg_channel(tg)
+    if n == 1 or own == ch or own == Omni or own == Disabled then return native.md_fx_clear() end
+  end
+end
+
 local function base(device, data, n, cable)
   local status = data[0]
-  if status == SystemReset then return native.md_midi_panic(data, 1) end
+  if status == SystemReset then return silence(data, 1) end
   if n < 2 then return end
 
   local kind, ch = rshift(status, 4), band(status, 15) + 1
   if kind == ControlChange and n >= 3 and PanicCC[data[1]] then -- (played: midi.play)
-    return native.md_midi_panic(data, 3)
+    return silence(data, 3)
   end
 
   if status == SysEx then
@@ -703,17 +719,29 @@ local function typed(device, data, n, cable)
   return r and true or point
 end
 
--- Every TG silent and its controllers at rest (System Reset)
-local reset_buf = ffi.new("uint8_t[1]", 0xFF)
-function M.panic() native.md_midi_panic(reset_buf, 1) end
-
--- The demo stopped (debug.demo): by a panic asked for (the panic action,
--- a MIDI panic), not by M.panic's other callers (a performance applied)
+-- The demo stopped (debug.demo), by any panic
 local function stop_demo()
   local demo = package.loaded.demo
   if demo and demo.running() then demo.stop() end
 end
-M.stop_demo = stop_demo
+
+-- The midi.panic hooks: one that panics in turn does not run them again
+local panicking = false
+local function tell_panic(...)
+  if panicking or not hook_lists["midi.panic"] then return end
+  panicking = true
+  run("midi.panic", ...)
+  panicking = false
+end
+
+local reset_buf = ffi.new("uint8_t[1]", 0xFF)
+function M.panic()
+  silence(reset_buf, 1)
+  stop_demo()
+  modmatrix.rest()
+  nrpn.reset()
+  tell_panic()
+end
 
 -- What System Reset puts back, in order, after the TGs: { name, fn }, and
 -- "modules": each module's reset (hooks.on_release). Each
@@ -761,7 +789,7 @@ local function panic(device, data, n)
   -- (a device's was applied as it arrived, before the messages ahead of
   -- it that Lua had not yet played: again here, in order, or a note on
   -- just before an All Notes Off, a DAW's stop, played after it and hung)
-  native.md_midi_panic(data, n)
+  silence(data, n)
   if status == SystemReset or data[1] ~= 121 then stop_demo() end   -- (not Reset All Controllers)
   -- (the modulation's own copies of the controllers C++ put to rest)
   if status == SystemReset or data[1] == 121 then
@@ -785,11 +813,10 @@ local function panic(device, data, n)
       reset_steps()
     end
   end
-  if not hook_lists["midi.panic"] then return end
   if status == SystemReset then
-    run("midi.panic", nil, nil, device)
+    tell_panic(nil, nil, device)
   elseif data[1] == 120 or (data[1] == 123 and not settings.ignore_all_notes_off) then
-    run("midi.panic", band(status, 15) + 1, data[1], device)    -- (only if it ended notes)
+    tell_panic(band(status, 15) + 1, data[1], device)           -- (only if it ended notes)
   end
 end
 
@@ -972,7 +999,7 @@ end
 -- After the watchdog stopped a pass (main.interrupted): what play and the
 -- hooks put back as they end
 function M.recover()
-  play_delay, depth, msg_depth = 0, 0, 0
+  play_delay, depth, msg_depth, panicking = 0, 0, 0, false
 end
 
 -- midi.play's messages by channel (1-16), as everywhere in Lua
@@ -1133,7 +1160,7 @@ local function lost()
     S.release_pedals(tg)
     md_tg_control(tg, C.notes_off, 0)
   end
-  if hook_lists["midi.panic"] then run("midi.panic") end
+  tell_panic()
 end
 
 local function raw(event, data, n)

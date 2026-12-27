@@ -313,7 +313,7 @@ builtin = {
     menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Error",
                  bank and ("%03d:%03d %s"):format(bank, voice, synth.voice_name(tg)) or tostring(voice))
   end,
-  panic = function() local midi = require "midi"; midi.panic(); midi.stop_demo() end,
+  panic = function() require("midi").panic() end,
   menu = menu_steps("up", "down"),
   menu_press = menu_steps("press_up", "press_down"),
   reset = function() native.md_system_reset(0) end,

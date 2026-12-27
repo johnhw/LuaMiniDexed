@@ -96,7 +96,8 @@
 --       notes were ended by a panic message (always handled, before any
 --       hook): All Sound Off or All Notes Off (cc 120, 123) on channel, or
 --       System Reset (channel and cc nil: every channel; the scripts are as
---       at boot by then: scripts.reset); or by a flood that lost note offs
+--       at boot by then: scripts.reset); or by midi.panic (the panic action:
+--       nil too); or by a flood that lost note offs
 --       (nil too), or the script's MIDI handlers went, as one failed (channel
 --       and cc nil too, only that script's run, with device "script").
 --       Drop the notes held on channel. Not

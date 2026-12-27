@@ -938,7 +938,7 @@ a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
 | Back (Select, Share) | home |
 | LB, RB | the TG before, after |
 | LT, RT | the program before, after |
-| Start | **panic**: every note off, every TG silent |
+| Start | **panic**: every note off, every TG and effect silent; an arpeggio or a MIDI file being played stops |
 | Y with up, down | as turned with the switch held |
 | Guide (Xbox, PS) | the help page on the HDMI screen |
 
