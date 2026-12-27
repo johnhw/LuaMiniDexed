@@ -8,8 +8,9 @@
 # The patches stack (each is a diff against the tree with the ones before it
 # applied), so they are applied together: a stamp in the submodule's git
 # directory records the set applied. When it differs (a patch was added or
-# changed), the submodule's tracked files are reset and every patch applied
-# again. Local edits to the submodule are lost then: make them in a patch.
+# changed), or the tree is as upstream has it (a checkout took the patches off:
+# git submodule update -f, tools/submod.sh), the submodule's tracked files are
+# reset and every patch applied again. Local edits to the submodule are lost then: make them in a patch.
 #
 W=
 [ "$1" = -w ] && { W=--ignore-whitespace; shift; }
@@ -18,7 +19,7 @@ cd "$1" || { echo no; exit; }
 shift
 STAMP=$(git rev-parse --git-path minidexed-patches) || { echo no; exit; }
 WANT=$(cat "$@" | git hash-object --stdin)
-if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ]; then
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ] && ! git diff --quiet; then
 	echo yes
 	exit
 fi

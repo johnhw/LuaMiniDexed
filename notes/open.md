@@ -141,8 +141,6 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
 A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
 - **More synths, and a folder for each** ([`synthcores.md`](synthcores.md)): planned in steps, the move of the folders first, then an electric piano. Not begun.
-- **A core's patches lost unnoticed:** [`tools/submod.sh`](../tools/submod.sh) in a clone that was built takes the diffs of Synth_Dexed, reSID and TinySoundFont off, and [`apply-patches.sh`](../src/patches/apply-patches.sh) still takes them for applied (tried in a small
-  repository, 27 December 2026; what the build then says was not). Until it is mended: delete `minidexed-patches` in the submodule's git directory. The plan's first step.
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
   All five fit into one kernel (5.9 of the 6.3 MB there may be, on a Pi 3 and 4). To do before a release has them: build it for every Pi, and measure on one that is no 4.
 

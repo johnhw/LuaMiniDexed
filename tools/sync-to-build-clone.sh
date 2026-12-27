@@ -8,8 +8,9 @@
 # whose content differs are written, so make does not rebuild everything.
 # Files deleted from this tree are deleted from the clone too: those the
 # clone's git tracks, and those an earlier sync copied (.git/synced-files).
-# Submodules (circle-stdlib, Synth_Dexed) are not touched: the clone
-# has its own, set up with tools/submod.sh.
+# Submodules (circle-stdlib, LuaJIT, the synth cores') are not touched: the clone
+# has its own, set up with tools/submod.sh. If one is not there, or not at the commit
+# that this tree has, it says what to do and copies nothing.
 #
 # Usage: tools/sync-to-build-clone.sh [DEST]   (default DEST: ~/build/MiniDexed-qemu)
 #
@@ -31,8 +32,24 @@ def files(repo):
                          capture_output=True, check=True).stdout
     subs = set(subprocess.run(['git', '-C', repo, 'config', '--file', '.gitmodules',
                                '--get-regexp', 'path'], capture_output=True).stdout.decode().split()[1::2])
-    return {f for f in out.decode().split('\0') if f and f.split('/')[0] not in subs
+    return {f for f in out.decode().split('\0') if f and not any(f.startswith(s + '/') for s in subs)
             and os.path.isfile(os.path.join(repo, f))}
+# (circle-stdlib's commit is submod.sh's, not the one recorded: only that it is there)
+wrong = []
+for line in subprocess.run(['git', '-C', src, 'ls-files', '-s', '-z'], capture_output=True,
+                           check=True).stdout.decode().split('\0'):
+    if not line.startswith('160000'):
+        continue
+    commit, path = line.split()[1], line.split('\t')[1]
+    sub = os.path.join(dst, path)
+    has = os.path.exists(os.path.join(sub, '.git')) and subprocess.run(
+        ['git', '-C', sub, 'rev-parse', 'HEAD'], capture_output=True).stdout.decode().strip()
+    if not has or has != commit and path != 'circle-stdlib':
+        wrong.append(path)
+if wrong:
+    sys.exit(f'''sync: {dst} has not the submodules of this tree: {', '.join(wrong)}
+Bring the clone up to date first (what is not committed there is lost):
+  cd {dst} && git fetch {src} HEAD && git checkout -f --detach FETCH_HEAD && bash tools/submod.sh''')
 written = removed = 0
 srcfiles = files(src)
 for f in sorted(srcfiles):
