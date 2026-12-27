@@ -315,7 +315,7 @@ end
 local function show_small(v, now)
   if config.current.display.type == "none" or now < frame_till then return end
   local say = { knob = a.knob ~= nil, switch = a.knob_switch, button = a.button ~= nil, midi = a.midi,
-                keyboard = (hardware.usb("keyboard")) == true, at = a.at, moved = now < choice_till, hold = hold_with(v) }
+                keyboard = (hardware.usb("keyboard")) == true, pad = a.pad, at = a.at, moved = now < choice_till, hold = hold_with(v) }
   local frames = small.frames(v, say, display.columns(), display.rows())
   frame_at = frame_at % #frames + 1
   local f = frames[frame_at]
@@ -379,7 +379,7 @@ end
 
 -- Someone could answer a question: one of these works
 local function can_answer()
-  return a:can() or (hardware.usb("keyboard")) == true or net.clients("telnet") > 0 or shared.serial_console()
+  return a:can() or a.pad or (hardware.usb("keyboard")) == true or net.clients("telnet") > 0 or shared.serial_console()
 end
 
 local function begin()
@@ -391,6 +391,7 @@ end
 local last_step
 local function pass()
   local now = now_ms()
+  a.pad = (hardware.usb("gamepad")) == true
   if w:step() ~= last_step then
     last_step = w:step()
     a:begin()
@@ -430,13 +431,12 @@ local function tick() guarded(pass) end
 local Ends = { done = "all tried", nobody = "nothing came in for a while, so it stops here. The report has what to look at" }
 -- (on the small display, where the last question did not say it)
 local SmallEnds = { done = { "All tried", "" }, nobody = { "Stopped:", "no one there" } }
-local States = { works = "works", off = "SWITCHED OFF", unsure = "not known", skipped = "not tried" }
 
 -- How each step went, and what was found and is not in the settings file
 function M.course()
   local out = {}
   for _, r in ipairs(w.results) do
-    out[#out + 1] = ("%s: %s%s"):format(r.title, States[r.state], r.text and " (" .. r.text .. ")" or "")
+    out[#out + 1] = ("%s: %s%s"):format(r.title, walk.States[r.state].log, r.text and " (" .. r.text .. ")" or "")
   end
   for _, title in ipairs(w:rest()) do out[#out + 1] = title .. ": not tried yet" end
   local lines = env.lines()

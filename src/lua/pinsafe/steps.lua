@@ -322,8 +322,7 @@ local function knob_step(env, slot, first, tried)
   function s:help(now)
     local k = e()
     return with_advice(env, self, now, "knob " .. slot, {
-      ("Its wires: clock (CLK) on %s, data (DT) on %s%s; + to 3.3 V, GND to ground."):format(name(k.clock),
-        name(k.data), k.switch and ", switch (SW) on " .. name(k.switch) or "") })
+      advice.Wires.knob(k) })
   end
   function s:yes()
     if self.phase == "turn" then return false end       -- (it must be seen to turn: what it does is asked of it later)
@@ -411,7 +410,7 @@ local function button_step(env, i, b)
   local base
   return seen_step(env, { title = "Button " .. i, pin = b.pin, pins = { b.pin }, id = "button " .. b.pin,
     brief = M.Briefs.button, text = "Press it, and let go.",
-    wires = ("One side of it to %s, the other to ground."):format(name(b.pin)),
+    wires = advice.Wires.button(b.pin),
     skip = function() if not env.in_use("controls.buttons", i) then return LeftOut, "off" end end,
     begin = function() base = env.moved(b.pin) end,
     seen = function(s)
@@ -448,7 +447,7 @@ end
 
 local function serial_step(env)
   return seen_step(env, { title = "MIDI IN socket", small = "MIDI IN", midi = "serial", pins = { 15 }, id = "midi in",
-    wires = ("Its circuit (an optocoupler) gives its output to %s."):format(name(15)),
+    wires = advice.Wires.midi_in(),
     skip = function() if env.errors() == nil then return "the serial console has its pins" end end,
     optional = function() return env.state(15) == "open" and env.state(14) ~= "high" end,
     begin = function(s) s.base, s.bad = env.midi("serial"), env.errors() or 0 end,
@@ -488,7 +487,7 @@ local function led_step(env, setting, title)
       if s.tried == 0 then return { title .. ":", unpack(M.Briefs.led) } end
       return { M.Briefs.led_again[1], M.Briefs.led_again[2], "GPIO " .. pin }
     end,
-    help = { ("%s, a resistor (330 Ohm), the LED's long leg; its short leg to ground."):format(name(pin)),
+    help = { advice.Wires.led(pin),
              "Dark whatever you try: turn the LED round, then look at the resistor." },
     off = function() env.leave_out { pin } end })
 end
@@ -527,8 +526,7 @@ end
 -- The sound: louder at each try. A DAC that is not used is asked of first
 local Outputs = { i2s = "the DAC", pwm = "the Pi's headphone socket", hdmi = "the monitor's speakers" }
 local SoundHelp = {
-  i2s = { ("The DAC: BCK to %s, LCK to %s, DIN to %s, GND to ground, VIN to 5 V (pin 2)."):format(name(18), name(19), name(21)),
-          "A PCM5102A: its SCK to ground. Is the amplifier on, and turned up?" },
+  i2s = { "The DAC: " .. advice.Wires.dac(), advice.Wires.pcm5102, "Is the amplifier on, and turned up?" },
   pwm = { "Headphones or an amplifier in the Pi's own socket. A Pi 5, 400 and Zero have none." },
   hdmi = { "The monitor's own volume, and whether it has speakers." },
 }
@@ -550,7 +548,7 @@ local function sound_step(env)
     brief = function(s)
       if s.use_dac then return M.Briefs.dac end
       if s.tried == 0 then return M.Briefs.sound end
-      return device == "i2s" and { M.Briefs.sound_again, "GPIO 18 19 21" } or M.Briefs.sound_again
+      return device == "i2s" and { M.Briefs.sound_again, ("GPIO %d %d %d"):format(header.DAC.bck, header.DAC.lck, header.DAC.din) } or M.Briefs.sound_again
     end,
     text = function(s)
       if s.use_dac then

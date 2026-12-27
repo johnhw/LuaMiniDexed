@@ -3,6 +3,8 @@
 -- told, with what to do about it. Only data in and out: no natives, so that the
 -- host test gives it made-up circuits.
 --
+--   advice.Wires            how each part is wired, in words: .knob(e), .button(pin), .led(pin),
+--                           .dac(), .pcm5102, .midi_in()
 --   advice.wiring(facts)    a list of findings. facts:
 --       cfg       the settings (config.current)
 --       used      { [gpio] = whose }: config.pins_used
@@ -84,6 +86,28 @@ end
 
 local Ground = "ground (pin 6, 9 or 14, say)"
 local Supply = "3.3 V (pin 1 or 17)"
+-- How a part is wired, a line of help: for the findings here, and the walkthrough's steps
+M.Wires = {
+  knob = function(e)
+    return ("Its wires: clock (CLK, or A) on %s, data (DT, or B) on %s%s, + to %s, GND to %s."):format(name(e.clock),
+      name(e.data), e.switch and ", switch (SW) on " .. name(e.switch) or "", Supply, Ground)
+  end,
+  button = function(pin)
+    return ("One side of it goes to %s, the other to %s, and to no supply."):format(name(pin), Ground)
+  end,
+  led = function(pin)
+    return ("%s, a resistor (330 Ohm), the LED's long leg; its short leg to %s."):format(name(pin), Ground)
+  end,
+  dac = function()
+    local d = header.DAC
+    return ("its BCK to %s, its LCK to %s, its DIN to %s, its GND to %s, its VIN to 5 V (pin 2 or 4)."):format(
+      name(d.bck), name(d.lck), name(d.din), Ground)
+  end,
+  pcm5102 = "A PCM5102A board: its SCK pin to ground (a wire, or the solder bridge beside it).",
+  midi_in = function()
+    return ("The input needs an optocoupler (6N138, H11L1), its output on %s and pulled up to 3.3 V, not 5 V."):format(name(15))
+  end,
+}
 local DisplayNames = { hd44780 = "LCD", ssd1306 = "OLED", st7789 = "SPI display" }
 
 local function hex(a) return ("0x%02X"):format(a) end
@@ -226,7 +250,9 @@ end
 ---------------------------------------------------------------------------
 -- The sound
 
-local DACPins = { [18] = "BCK (the bit clock)", [19] = "LCK (the word clock, also LRCK or WS)", [21] = "DIN (the data)" }
+local DAC = header.DAC
+local DACPins = { { DAC.bck, "BCK (the bit clock)" }, { DAC.lck, "LCK (the word clock, also LRCK or WS)" },
+                  { DAC.din, "DIN (the data)" } }
 
 -- pin tied to the supply or ground
 local function tied(pins, pin)
@@ -259,18 +285,19 @@ local function sound(facts, add)
     return
   end
   local fault = false
-  for _, pin in ipairs { 18, 19, 21 } do
+  for _, wire in ipairs(DACPins) do
+    local pin, what = wire[1], wire[2]
     local to = tied(pins, pin)
     if to then
       fault = true
       add { id = "dac " .. pin, level = "bad", told = facts.bad[pin] ~= nil, area = "Sound",
-        text = ("the DAC's %s, %s, is shorted to %s: no sound"):format(DACPins[pin], name(pin), to),
+        text = ("the DAC's %s, %s, is shorted to %s: no sound"):format(what, name(pin), to),
         short = ("GPIO %d is shorted to %s"):format(pin, to),
         fix = { "Switch off, and look for a wire or a blob of solder that touches the pin next to it.",
-                ("The DAC's %s goes to %s and nowhere else."):format(DACPins[pin], name(pin)) } }
+                ("The DAC's %s goes to %s and nowhere else."):format(what, name(pin)) } }
     end
   end
-  for _, two in ipairs { { 18, 19 }, { 19, 21 }, { 18, 21 } } do
+  for _, two in ipairs { { DAC.bck, DAC.lck }, { DAC.lck, DAC.din }, { DAC.bck, DAC.din } } do
     if linked(pins, two[1], two[2]) then
       fault = true
       add { id = "dac link", level = "bad", area = "Sound",
@@ -287,9 +314,7 @@ local function sound(facts, add)
     add { id = "dac", level = "info", area = "Sound",
       text = "the sound goes to a DAC on I2S. Most (a PCM5102A) cannot be asked if they are there: do you hear the "
         .. "demo's scale?",
-      fix = { ("No sound: its BCK to %s, its LCK to %s, its DIN to %s, its GND to %s, its VIN to 5 V (pin 2 or 4)."):format(
-                name(18), name(19), name(21), Ground),
-              "A PCM5102A board: its SCK pin to ground (a wire, or the solder bridge beside it).",
+      fix = { "No sound: " .. M.Wires.dac(), M.Wires.pcm5102,
               "No DAC? The Pi's own headphone socket is sound.device = \"pwm\" in minidexed.lua, a monitor's "
               .. "speakers \"hdmi\"." } }
   end
@@ -463,8 +488,7 @@ local function encoder(facts, add, e, slot)
   if not k.c or not k.d or k.c.state == "skipped" or k.d.state == "skipped" then return end
   k.states, k.both = k.c.state .. " " .. k.d.state, names { e.clock, e.data }
   k.turned, k.pressed = facts.turned[slot], e.switch and facts.pressed[e.switch]
-  k.wires = ("Its wires: clock (CLK, or A) on %s, data (DT, or B) on %s%s, + to %s, GND to %s."):format(name(e.clock), name(e.data),
-    e.switch and ", switch (SW) on " .. name(e.switch) or "", Supply, Ground)
+  k.wires = M.Wires.knob(e)
   k.plus = "Only the knob's + goes to a supply, and that to " .. Supply .. "."
   k.touches = "The wire touches another that carries a signal, or it is long, and its other end is loose."
   local t = facts.taken and facts.taken[slot]          -- (found elsewhere; not once the settings file has it)
@@ -486,7 +510,7 @@ local function button(facts, add, b, i)
   local p = facts.survey.pins[b.pin]
   if not p or p.state == "skipped" then return end
   first(Button, facts_of(facts, { id = "button " .. b.pin, area = "Button " .. i, gpio = b.pin, pressed = facts.pressed[b.pin],
-    wires = ("One side of it goes to %s, the other to %s, and to no supply."):format(name(b.pin), Ground),
+    wires = M.Wires.button(b.pin),
     touches = "Its wire touches another that carries a signal." }, { b.pin }), add)
 end
 
@@ -555,8 +579,7 @@ local function leds(facts, add)
       add { id = whose, level = "bad", area = "LED", told = true,
         text = ("%s, %s, is %s: it is not driven, so as not to harm the Pi"):format(name(pin), whose, why),
         short = ("GPIO %d is shorted"):format(pin),
-        fix = { ("An LED needs a resistor (330 Ohm) in line: %s, the resistor, the LED's long leg, its short leg to %s.")
-                :format(name(pin), Ground) } }
+        fix = { "An LED needs a resistor in line: " .. M.Wires.led(pin) } }
     end
   end
   -- (an LED to ground, through its resistor, may hold its pin low, and one to the supply
@@ -581,7 +604,7 @@ local function serial_midi(facts, add)
   local pins, s = facts.survey.pins, facts.serial
   local rx, tx = pins[15], pins[14]
   if not rx or rx.state == "skipped" then return end
-  local circuit = "The input needs an optocoupler (6N138, H11L1) with its output pulled up to 3.3 V, not 5 V."
+  local circuit = M.Wires.midi_in()
   if s and s.errors >= 5 and s.errors * 4 >= s.bytes then
     add { id = "midi in", level = "bad", area = "MIDI IN",
       text = ("what comes in on %s is damaged (%d errors)"):format(name(15), s.errors), short = "damaged bytes",

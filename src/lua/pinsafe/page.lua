@@ -17,12 +17,11 @@ local panels = require "panels"
 local report = require "pinsafe.report"
 local screen = require "screen"
 local util = require "util"
+local walk = require "pinsafe.walk"
 
 local M = {}
 
 M.Keys = { [keycodes.Escape] = true, [keycodes.Enter] = true, [keycodes.KeypadEnter] = true }
-M.Colours = { bad = "bright_red", check = "bright_yellow", ok = "bright_green", info = "white" }
-M.Marks = { bad = "WRONG ", check = "TRY   ", ok = "WORKS ", info = "      " }
 M.RightColumns = 94             -- the header's picture, its frame included; left out
 M.LeftColumns = 80              -- if it does not leave the findings so many
 
@@ -31,12 +30,12 @@ local function lines_of(findings, width, rows)
   local function add(text, colour)
     if #out < rows then out[#out + 1] = panels.label(text, { fg = colour }) end
   end
-  for _, level in ipairs { "bad", "check", "ok", "info" } do
-    for _, f in ipairs(by[level]) do
+  for _, level in ipairs(report.Levels) do
+    for _, f in ipairs(by[level.id]) do
       for i, line in ipairs(util.wrap(("%s: %s"):format(f.area, f.shown or f.text), width - 6)) do
-        add((i == 1 and M.Marks[level] or "      ") .. line, M.Colours[level])
+        add((i == 1 and level.mark or "      ") .. line, level.colour)
       end
-      if level == "bad" or level == "check" then
+      if level.todo then
         for _, step in ipairs(f.fix or {}) do
           for i, line in ipairs(util.wrap(step, width - 10)) do add((i == 1 and "        > " or "          ") .. line) end
         end
@@ -90,8 +89,6 @@ end
 -- was done so far; the header
 local step = panels.overlay()
 local walk_drawn
-local StateColours = { works = "bright_green", off = "bright_yellow", unsure = "bright_yellow", skipped = "white" }
-local StateMarks = { works = "[x] ", off = "[-] ", unsure = "[?] ", skipped = "[ ] " }
 
 function M.walk(v, picture)
   local columns, rows = screen.size()
@@ -106,9 +103,9 @@ function M.walk(v, picture)
   end
   if v.note then
     local n = v.note
+    local state = walk.States[n.state]
     add(now, "")
-    add(now, ("%s: %s"):format(n.title, n.quiet and n.text or n.state == "works" and "it works"
-      or n.state == "off" and "switched off for now" or "not tried"), StateColours[n.state])
+    add(now, ("%s: %s"):format(n.title, n.quiet and n.text or state.note), state.colour)
   else
     add(now, "")
     add(now, v.text, "bright_white")
@@ -130,7 +127,8 @@ function M.walk(v, picture)
   end
   local done = {}
   for _, r in ipairs(v.results or {}) do
-    add(done, ("%s%s%s"):format(StateMarks[r.state], r.title, r.text and ": " .. r.text or ""), StateColours[r.state],
+    local state = walk.States[r.state]
+    add(done, ("%s%s%s"):format(state.mark, r.title, r.text and ": " .. r.text or ""), state.colour,
       math.max(width - M.RightColumns - 4, 40))
   end
   plain = table.concat(plain, "\n") .. table.concat(picture or {})
