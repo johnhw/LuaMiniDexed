@@ -94,6 +94,9 @@ public:
 	void SetDiffusion (float fValue);	// decay diffusion 1
 
 	void Clear (void) override;			// silences the tail
+	// The same a part at a time, as its lines are up to 2 MB (at 192 kHz) and a chunk is short:
+	// true once all is done. Not to be processed until then
+	bool ClearSome (void);
 
 	// Writes the wet signal for the send's input (nFrames in each)
 	void Process (const float *pInL, const float *pInR,
@@ -121,8 +124,8 @@ private:
 
 	static float Interpolated (const CDelayLine &rLine, float fDelay,
 				       float &rState);
-	float ModulatedAllpass (CDelayLine &rLine, float x, float g,
-				    float fDelay, float &rState);
+	template <bool bMoving> void Run (const float *pInL, const float *pInR,
+					  float *pOutL, float *pOutR, unsigned nFrames);
 	unsigned Scaled (unsigned nSamples) const;	// at 29761 Hz, to this size
 	void ApplySize (void);
 	void ApplyDecay (void);
@@ -130,8 +133,18 @@ private:
 private:
 	float m_fSampleRate;
 	CDelayLine m_Line[DelayLines];
-	unsigned m_nLength[DelayLines];	// each line's delay, in samples (at the
-					// current size)
+	unsigned m_nClearLine = 0, m_nClearAt = 0;	// ClearSome's place
+	// Where the lines are read, at the size set. A change goes over a block from the old places
+	// to the new ones: both are read (moved at once, the whole tail clicks)
+	struct TPlaces
+	{
+		unsigned nLength[DelayLines];	// each line's delay, in samples
+		unsigned nTap[OutputTaps];
+		float fExcursion;		// samples
+		float fTankExcursion;		// samples, on the long delays
+	};
+	TPlaces m_Now, m_To;		// as played, and as set
+	bool m_bMoving;			// they differ
 
 	float m_fParameter[ParameterUnknown];
 
@@ -143,12 +156,9 @@ private:
 	float m_fDecayDiffusion2;
 	float m_fInputDiffusion1;
 	float m_fInputDiffusion2;
-	float m_fExcursion;		// samples
-	float m_fTankExcursion;	// samples, on the long delays
 	float m_fLFOStep;		// 2 sin (pi f / fs)
 	float m_fTankLFOStep;	// the same, at 0.618 of the rate
 	float m_fLowCut;		// one-pole coefficient (0: none)
-	unsigned m_nTap[OutputTaps];	// the output taps, scaled
 
 	// The state
 	float m_fInputLowPass;

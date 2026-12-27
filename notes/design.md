@@ -127,7 +127,8 @@ what a file means) is Lua's.
   and so does core 1 when core 0 hangs with its interrupts off (the DMA would play the last
   5 ms round and round: [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff)). A reboot on purpose fades the output
   out. A TG whose sound is no longer a number starts from silence alone
-  (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees.
+  (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees. One over +40 dB is held to that: a number, but
+  the delay and the reverb would have it for minutes.
 - **What came before a crash is kept** ([`support/blackbox.h`](../src/support/blackbox.h), [`blackbox.lua`](../src/lua/blackbox.lua)): events (a time, a kind,
   two numbers) and the end of the log, in the RAM page of `boot.mode` (below), each written out of the caches as it comes, since nobody
   says that a hang is coming. The next boot puts them on the card. A power cut loses them; a second card write for each event would cost more
@@ -306,7 +307,12 @@ How it goes:
     a second worker's memory.
 12. **The menu knob held for two minutes restarts the Pi** (the release's settings), though a
     miswired one could do it by itself: kept.
-13. **The local network is trusted, and the Internet not reached** (`network.local_only`): one check, in the IP
+13. **An effect comes and goes over one chunk** ([`effects.cpp`](../src/core/effects.cpp), `Prepare`): turned on or off, the reverb's type, a panic. What it
+    held is cleared once it is no longer heard, so nothing clicks. A panic clears the reverb and the delay, and they hear nothing for
+    15 ms, in which the stopped notes end; the inserts are left alone, as another TG may be playing through them.
+14. **The plate reverb runs at 44.1 or 48 kHz whatever the sample rate** ([`effect_plate.h`](../src/audio/effect_plate.h)): its lines are in samples, and it was half as
+    long at 96 kHz. Below 44.1 kHz it is still longer than it should be.
+15. **The local network is trusted, and the Internet not reached** (`network.local_only`): one check, in the IP
     layer, and none in the services ([`src/net/README.md`](../src/net/README.md)).
 
 ## Open problems

@@ -69,12 +69,17 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 	m_nPendingSteps (0),
 	m_bRoutePending (false),
 	m_bClearPending (false),
+	m_bClearAllPending (false),
 	m_nNotFinite (0),
+	m_fSampleRate (fSampleRate),
 	m_nReverbType (0),
 	m_fReverbLevelApplied (0.0f),
-	m_nSteps (0)
+	m_nSteps (0),
+	m_nRest (0)
 {
 	memset (m_bPending, 0, sizeof m_bPending);
+	memset (m_fIn, 0, sizeof m_fIn);
+	memset (m_bStale, 0, sizeof m_bStale);
 
 	static_assert (CPlateReverb::MaxFrames >= CConfig::MaxChunkSize, "the plate's buffers");
 	m_pPlate = new CPlateReverb (fSampleRate);
@@ -116,7 +121,7 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 	}
 
 	SetDefaultRoute ();
-	Clear ();
+	m_pPlate->Clear ();	// (the others are so from the start)
 	TakeChanges ();		// (now: the audio core does not run yet)
 }
 
@@ -261,12 +266,7 @@ void CEffects::Apply (unsigned nEffect, const TParam &Param, float fValue)
 	unsigned i = Param.nIndex;
 	if (i == Enabled)
 	{
-		bool bOn = fValue >= 0.5f;
-		if (bOn && !m_bEnabled[nEffect])	// what it holds is stale
-		{
-			ClearEffect (nEffect);
-		}
-		m_bEnabled[nEffect] = bOn;
+		m_bEnabled[nEffect] = fValue >= 0.5f;	// (it comes and goes: BeginSends)
 		return;
 	}
 
@@ -280,12 +280,7 @@ void CEffects::Apply (unsigned nEffect, const TParam &Param, float fValue)
 	m_fReverbApplied[i] = fValue;
 	switch (i)
 	{
-	case ReverbType:
-		if ((unsigned) fValue != m_nReverbType)
-		{
-			m_nReverbType = (unsigned) fValue;
-			ClearEffect (EffectReverb);	// the new one's tail is stale
-		}
+	case ReverbType:			// (BeginSends takes it, once the other has faded)
 		break;
 	case ReverbSize:
 		m_pPlate->size (fValue);
@@ -307,34 +302,40 @@ void CEffects::Apply (unsigned nEffect, const TParam &Param, float fValue)
 		m_pDattorro->SetDiffusion (fValue);
 		break;
 	case ReverbLevel:
-		if (fValue > 0.0f && m_pPlate->get_level () == 0.0f
-		    && m_fReverbLevelApplied == 0.0f)
-		{
-			ClearEffect (EffectReverb);	// the tail stopped at 0: stale
-		}
 		m_pPlate->level (fValue);
 		break;
 	}
 }
 
-void CEffects::ClearEffect (unsigned nEffect)
+// What it holds is gone: true once all is (Dattorro's lines take several chunks)
+bool CEffects::ClearEffect (unsigned nEffect)
 {
-	if (nEffect == EffectReverb)
-	{
-		m_pPlate->Clear ();
-		m_pDattorro->Clear ();
-		m_fReverbLevelApplied = 0.0f;
-	}
-	else if (nEffect != EffectDattorro)	// (it goes with the reverb)
+	if (nEffect != EffectReverb)
 	{
 		m_pEffect[nEffect]->Clear ();
+		return true;
 	}
+	m_fReverbLevelApplied = 0.0f;
+	bool &rUsed = m_bReverbUsed[m_nReverbType];
+	if (!rUsed)
+	{
+		return true;
+	}
+	if (m_nReverbType == 1)
+	{
+		rUsed = !m_pDattorro->ClearSome ();
+		return !rUsed;
+	}
+	m_pPlate->Clear ();
+	rUsed = false;
+	return true;
 }
 
-void CEffects::Clear (void)
+void CEffects::Clear (bool bInserts)
 {
 	m_SpinLock.Acquire ();
 	m_bClearPending = true;
+	m_bClearAllPending = m_bClearAllPending || bInserts;
 	m_SpinLock.Release ();
 }
 
@@ -379,8 +380,8 @@ unsigned CEffects::GetRoute (TStep *pSteps, unsigned nMax) const
 	return m_nSetSteps;
 }
 
-// The audio core: the route in use; an effect out of it is cleared (what
-// it holds would be stale when it comes back)
+// The audio core: the route in use; what an effect out of it holds would be stale when it comes
+// back
 void CEffects::ApplyRoute (const TStep *pSteps, unsigned nSteps)
 {
 	bool bUsed[EffectUnknown] = { false };
@@ -392,9 +393,10 @@ void CEffects::ApplyRoute (const TStep *pSteps, unsigned nSteps)
 	m_nSteps = nSteps;
 	for (unsigned e = 0; e < EffectUnknown; e++)
 	{
-		if (!bUsed[e])
+		if (!bUsed[e] && m_fIn[e] > 0.0f)
 		{
-			ClearEffect (e);
+			m_fIn[e] = 0.0f;
+			m_bStale[e] = true;
 		}
 	}
 }
@@ -412,6 +414,7 @@ void CEffects::TakeChanges (void)
 	bool bParams = m_bParamsPending;
 	bool bRoute = m_bRoutePending;
 	bool bClear = m_bClearPending;
+	const bool bClearAll = m_bClearAllPending;
 	if (bParams)
 	{
 		memcpy (fValue, m_fPending, sizeof fValue);
@@ -425,7 +428,7 @@ void CEffects::TakeChanges (void)
 	}
 	const float fTempo = m_fTempoPending;
 	m_fTempoPending = 0.0f;
-	m_bParamsPending = m_bRoutePending = m_bClearPending = false;
+	m_bParamsPending = m_bRoutePending = m_bClearPending = m_bClearAllPending = false;
 	m_SpinLock.Release ();
 
 	if (fTempo > 0.0f)
@@ -453,8 +456,12 @@ void CEffects::TakeChanges (void)
 	{
 		for (unsigned e = 0; e < EffectUnknown; e++)
 		{
-			ClearEffect (e);
+			if (bClearAll || !Effects[e].bInsert)
+			{
+				m_bStale[e] = e != EffectDattorro;	// (it goes with the reverb)
+			}
 		}
+		m_nRest = (unsigned) (RestTime * m_fSampleRate);
 	}
 }
 
@@ -507,18 +514,43 @@ float CEffects::GetSendPanorama (unsigned nBus, unsigned nTG, unsigned nSide) co
 	return NAN;
 }
 
-// Whether the effect runs in this buffer (on, and not silent)
-bool CEffects::IsActive (unsigned nEffect)
+// It does nothing as it is set: its level is 0, say (and what ramps is there)
+bool CEffects::IsIdle (unsigned nEffect)
 {
-	if (!m_bEnabled[nEffect])
-	{
-		return false;
-	}
 	if (nEffect == EffectReverb)
 	{
-		return m_pPlate->get_level () > 0.0f || m_fReverbLevelApplied > 0.0f;
+		return m_pPlate->get_level () == 0.0f && m_fReverbLevelApplied == 0.0f;
 	}
-	return !m_pEffect[nEffect]->IsOff ();
+	return m_pEffect[nEffect]->IsOff ();
+}
+
+// Whether an effect of the route runs in this chunk. Turned on or off, the reverb's type changed,
+// all cleared: it goes over one chunk, is cleared when it is no longer heard, and comes over one
+bool CEffects::Prepare (unsigned nEffect)
+{
+	float &rIn = m_fIn[nEffect];
+	if (rIn > 0.0f && IsIdle (nEffect))
+	{
+		rIn = 0.0f;
+		m_bStale[nEffect] = true;
+	}
+	const unsigned nType = (unsigned) m_fReverbApplied[ReverbType];
+	const bool bOther = nEffect == EffectReverb && nType != m_nReverbType;
+	if (rIn == 0.0f)
+	{
+		if (bOther)
+		{
+			m_nReverbType = nType;
+			m_bStale[nEffect] = true;
+		}
+		if (m_bStale[nEffect] && m_nRest == 0)
+		{
+			m_bStale[nEffect] = !ClearEffect (nEffect);
+		}
+	}
+	const bool bIn = m_bEnabled[nEffect] && !m_bStale[nEffect] && !(bOther && rIn > 0.0f) && !IsIdle (nEffect);
+	m_fTo[nEffect] = bIn ? 1.0f : 0.0f;
+	return bIn || rIn > 0.0f;
 }
 
 void CEffects::BeginSends (unsigned nFrames)
@@ -540,13 +572,14 @@ void CEffects::BeginSends (unsigned nFrames)
 	for (unsigned i = 0; i < m_nSteps; i++)
 	{
 		const TStep &s = m_Route[i];
-		bActive[s.nEffect] = IsActive (s.nEffect);
+		bActive[s.nEffect] = Prepare (s.nEffect);
 		if (bActive[s.nEffect])
 		{
 			bNeed[s.nFrom] = true;
 			bNeed[s.nTo] = true;	// (one nothing reads is written too: NULL)
 		}
 	}
+	m_nRest = m_nRest > nFrames ? m_nRest - nFrames : 0;
 
 	for (unsigned b = BusReverb; b < BusUnknown; b++)
 	{
@@ -596,15 +629,46 @@ void CEffects::ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames)
 		float **pIn = Bus[s.nFrom];
 		float **pOut = Bus[s.nTo];
 
+		// It comes, or goes (Prepare): an insert's sound goes over from its input to what it
+		// makes of it, or back. Another's input comes in, and what it makes goes out
+		const float fFrom = m_fIn[s.nEffect], fTo = m_fTo[s.nEffect];
+		const bool bInsert = Effects[s.nEffect].bInsert;
+		const float *pFrom[2] = { pIn[0], pIn[1] };
+		m_fIn[s.nEffect] = fTo;
+		if (fFrom != fTo && (bInsert || fTo > fFrom))
+		{
+			for (unsigned c = 0; c < 2; c++)
+			{
+				memcpy (m_Before[c], pIn[c], nFrames * sizeof (float));
+				if (!bInsert) ScaleRamp (m_Before[c], nFrames, fFrom, fTo);
+				pFrom[c] = m_Before[c];
+			}
+		}
+		if (fTo == 0.0f)
+		{
+			m_bStale[s.nEffect] = true;
+		}
+
 		switch (s.nEffect)
 		{
 		default:			// an insert
 			static_cast<CInsert *> (m_pEffect[s.nEffect])->Process (pIn[0], pIn[1], nFrames);
+			for (unsigned n = 0; fFrom != fTo && n < nFrames; n++)
+			{
+				const float fIn = RampGain (fFrom, fTo, n, nFrames);
+				pOut[0][n] = m_Before[0][n] + fIn * (pOut[0][n] - m_Before[0][n]);
+				pOut[1][n] = m_Before[1][n] + fIn * (pOut[1][n] - m_Before[1][n]);
+			}
 			break;
 
 		case EffectDelay: {
 			float (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
-			m_pDelay->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
+			m_pDelay->Process (pFrom[0], pFrom[1], Wet[0], Wet[1], nFrames);
+			if (fTo < fFrom)
+			{
+				ScaleRamp (Wet[0], nFrames, fFrom, fTo);
+				ScaleRamp (Wet[1], nFrames, fFrom, fTo);
+			}
 			dsp::Add (pOut[0], pOut[0], Wet[0], nFrames);
 			dsp::Add (pOut[1], pOut[1], Wet[1], nFrames);
 			// the echoes on into the reverb (if it is to read them)
@@ -621,13 +685,19 @@ void CEffects::ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames)
 
 		case EffectReverb: {
 			float (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
+			m_bReverbUsed[m_nReverbType] = true;
 			if (m_nReverbType == 1)
 			{
-				m_pDattorro->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
+				m_pDattorro->Process (pFrom[0], pFrom[1], Wet[0], Wet[1], nFrames);
 			}
 			else
 			{
-				m_pPlate->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
+				m_pPlate->Process (pFrom[0], pFrom[1], Wet[0], Wet[1], nFrames);
+			}
+			if (fTo < fFrom)
+			{
+				ScaleRamp (Wet[0], nFrames, fFrom, fTo);
+				ScaleRamp (Wet[1], nFrames, fFrom, fTo);
 			}
 			// by the level (a change ramps over the buffer)
 			float fLevel = m_pPlate->get_level ();
@@ -644,7 +714,8 @@ void CEffects::ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames)
 		// does not latch (a panic did not clear the effects)
 		if (nFrames > 0 && (NotFinite (pIn[0], pIn[1], nFrames) || NotFinite (pOut[0], pOut[1], nFrames)))
 		{
-			ClearEffect (s.nEffect);
+			m_fIn[s.nEffect] = 0.0f;
+			m_bStale[s.nEffect] = true;
 			memset (pIn[0], 0, nFrames * sizeof (float));
 			memset (pIn[1], 0, nFrames * sizeof (float));
 			memset (pOut[0], 0, nFrames * sizeof (float));
@@ -671,7 +742,7 @@ unsigned CEffects::Dump (char *pBuffer, unsigned nSize)
 	for (unsigned e = EffectReverb + 1; e < EffectUnknown; e++)	// in thousandths
 	{
 		if (   !m_pEffect[e]->IsSet ()
-		    || (e == EffectDattorro && m_nReverbType != 1)
+		    || (e == EffectDattorro && m_fReverbApplied[ReverbType] != 1.0f)
 		    || (e == EffectCompressor && !m_bEnabled[e]))
 		{
 			continue;

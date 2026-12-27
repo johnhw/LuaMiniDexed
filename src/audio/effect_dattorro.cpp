@@ -102,7 +102,7 @@ CDattorroReverb::CDattorroReverb (float fSampleRate)
 		m_Line[i].Allocate (i == PreDelay
 				    ? (unsigned) (Parameters[ParameterPreDelay].fMax * fSampleRate / 1000.0f)
 				    : (unsigned) (PaperLength[i] * fMost) + nExcursion);
-		m_nLength[i] = 1;
+		m_To.nLength[i] = 1;
 	}
 
 	for (unsigned i = 0; i < ParameterUnknown; i++)
@@ -134,7 +134,8 @@ void CDattorroReverb::SetParameter (unsigned nParam, float fValue)
 	switch (nParam)
 	{
 	case ParameterPreDelay:
-		m_nLength[PreDelay] = (unsigned) (fValue * m_fSampleRate / 1000.0f + 0.5f);
+		m_To.nLength[PreDelay] = (unsigned) (fValue * m_fSampleRate / 1000.0f + 0.5f);
+		m_bMoving = true;
 		break;
 
 	case ParameterBandwidth:
@@ -222,10 +223,23 @@ void CDattorroReverb::SetDiffusion (float fValue)
 
 void CDattorroReverb::Clear (void)
 {
-	for (unsigned i = 0; i < DelayLines; i++)
+	while (!ClearSome ()) {}
+}
+
+bool CDattorroReverb::ClearSome (void)
+{
+	for (unsigned nLeft = 32768; m_nClearLine < DelayLines;)	// (samples: 128 KB)
 	{
-		m_Line[i].Clear ();
+		CDelayLine &rLine = m_Line[m_nClearLine];
+		const unsigned nCount = rLine.Size () - m_nClearAt < nLeft ? rLine.Size () - m_nClearAt : nLeft;
+		rLine.Clear (m_nClearAt, nCount);
+		m_nClearAt += nCount;
+		nLeft -= nCount;
+		if (m_nClearAt < rLine.Size ()) return false;
+		m_nClearLine++;
+		m_nClearAt = 0;
 	}
+	m_nClearLine = 0;
 	m_fInputLowPass = 0.0f;
 	m_fLeftLowPass = 0.0f;
 	m_fRightLowPass = 0.0f;
@@ -243,6 +257,9 @@ void CDattorroReverb::Clear (void)
 	m_fTankInput = 1.0f;
 	m_fTankEnergy = 0.0f;
 	m_fFrozenEnergy = 0.0f;
+	m_Now = m_To;
+	m_bMoving = false;
+	return true;
 }
 
 unsigned CDattorroReverb::Scaled (unsigned nSamples) const
@@ -255,20 +272,21 @@ void CDattorroReverb::ApplySize (void)
 {
 	for (unsigned i = 0; i < PreDelay; i++)
 	{
-		m_nLength[i] = Scaled (PaperLength[i]);
+		m_To.nLength[i] = Scaled (PaperLength[i]);
 	}
 	for (unsigned i = 0; i < OutputTaps; i++)
 	{
-		m_nTap[i] = Scaled (s_OutputTap[i].nSamples);
+		m_To.nTap[i] = Scaled (s_OutputTap[i].nSamples);
 	}
 
 	// At most half the shorter modulated line, so its delay stays positive
 	float fExcursion = m_fParameter[ParameterModulation] * PaperExcursion * m_fSampleRate / PaperRate;
-	float fMost = 0.5f * m_nLength[Left672];
-	m_fExcursion = fExcursion < fMost ? fExcursion : fMost;
+	float fMost = 0.5f * m_To.nLength[Left672];
+	m_To.fExcursion = fExcursion < fMost ? fExcursion : fMost;
 
 	// The long delays' (each much longer than its excursion)
-	m_fTankExcursion = m_fParameter[ParameterTankModulation] * PaperExcursion * m_fSampleRate / PaperRate;
+	m_To.fTankExcursion = m_fParameter[ParameterTankModulation] * PaperExcursion * m_fSampleRate / PaperRate;
+	m_bMoving = true;
 }
 
 // Decay diffusion 2 follows the decay unless it is set (table 1: decay +
@@ -295,19 +313,22 @@ float CDattorroReverb::Interpolated (const CDelayLine &rLine, float fDelay,
 	return rState;
 }
 
-// An allpass whose delay is modulated (fDelay, in samples, not whole)
-float CDattorroReverb::ModulatedAllpass (CDelayLine &rLine, float x, float g,
-					     float fDelay, float &rState)
-{
-	float fDelayed = Interpolated (rLine, fDelay, rState);
-
-	float v = x - g * fDelayed;
-	rLine.Write (v);
-	return fDelayed + g * v;
-}
-
 void CDattorroReverb::Process (const float *pInL, const float *pInR,
 			       float *pOutL, float *pOutR, unsigned nFrames)
+{
+	if (nFrames == 0) return;
+	if (!m_bMoving)
+	{
+		Run<false> (pInL, pInR, pOutL, pOutR, nFrames);
+		return;
+	}
+	Run<true> (pInL, pInR, pOutL, pOutR, nFrames);
+	m_Now = m_To;
+	m_bMoving = false;
+}
+
+template <bool bMoving> void CDattorroReverb::Run (const float *pInL, const float *pInR,
+						   float *pOutL, float *pOutR, unsigned nFrames)
 {
 	// The LFO (a "magic circle" oscillator: two multiplies a sample) drifts
 	// slowly in amplitude: set it back to 1 once a block
@@ -318,13 +339,32 @@ void CDattorroReverb::Process (const float *pInL, const float *pInR,
 	m_fTankSin *= fNorm;
 	m_fTankCos *= fNorm;
 
-	const float fLeftDelay = (float) m_nLength[Left672];
-	const float fRightDelay = (float) m_nLength[Right908];
-	const float fLeftTankDelay = (float) m_nLength[Left4453];
-	const float fRightTankDelay = (float) m_nLength[Right4217];
-	const bool bTankModulated = m_fTankExcursion > 0.0f;
+	const TPlaces &Now = m_Now, &To = m_To;
 	CDelayLine *L = m_Line;
-	const unsigned *n = m_nLength;
+	float fMix = 0.0f;		// how far the reads have gone from Now to To
+	float fNewState[4] = { m_fLeftAllpass, m_fRightAllpass, m_fLeftTank, m_fRightTank };	// To's
+
+	// What a line had its delay ago
+	auto Read = [&] (unsigned i)
+	{
+		const float f = L[i].Tap (Now.nLength[i]);
+		return bMoving ? f + fMix * (L[i].Tap (To.nLength[i]) - f) : f;
+	};
+	auto Allpass = [&] (unsigned i, float x, float g)
+	{
+		const float fDelayed = Read (i);
+		const float v = x - g * fDelayed;
+		L[i].Write (v);
+		return fDelayed + g * v;
+	};
+	// The same, the delay moved by an LFO of excursion pExcursion
+	auto ReadMoved = [&] (unsigned i, float TPlaces::*pExcursion, float fLFO, float &rState, float &rNew)
+	{
+		const float f = Interpolated (L[i], (float) Now.nLength[i] + Now.*pExcursion * fLFO, rState);
+		if (!bMoving) return f;
+		return f + fMix * (Interpolated (L[i], (float) To.nLength[i] + To.*pExcursion * fLFO, rNew) - f);
+	};
+	const bool bTankModulated = Now.fTankExcursion > 0.0f || (bMoving && To.fTankExcursion > 0.0f);
 
 	// Frozen, the tank keeps what it has: its input is shut, its gain all
 	// but 1, and its filters stand aside (the low cut's follows on, to be
@@ -344,30 +384,31 @@ void CDattorroReverb::Process (const float *pInL, const float *pInR,
 				   : m_fTankEnergy > m_fFrozenEnergy ? FreezeTrim : FreezeDecay;
 	float fEnergy = 0.0f;
 	const float fTankInput = bFrozen ? 0.0f : 1.0f;
-	const float fStep = nFrames ? 1.0f / nFrames : 0.0f;
+	const float fStep = 1.0f / nFrames;
 	const float fDecayStep = (fTankDecay - m_fTankDecay) * fStep;
 	const float fInputStep = (fTankInput - m_fTankInput) * fStep;
 
 	for (unsigned i = 0; i < nFrames; i++)
 	{
+		if (bMoving) fMix = (i + 1.0f) / nFrames;
 		float x = 0.5f * (pInL[i] + pInR[i]);
 
 		L[PreDelay].Write (x);
-		x = L[PreDelay].Tap (n[PreDelay]);
+		x = Read (PreDelay);
 		m_fInputLowPass += m_fBandwidth * (x - m_fInputLowPass);
 
-		x = L[Input142].Allpass (m_fInputLowPass, m_fInputDiffusion1, n[Input142]);
-		x = L[Input107].Allpass (x, m_fInputDiffusion1, n[Input107]);
-		x = L[Input379].Allpass (x, m_fInputDiffusion2, n[Input379]);
-		x = L[Input277].Allpass (x, m_fInputDiffusion2, n[Input277]);
+		x = Allpass (Input142, m_fInputLowPass, m_fInputDiffusion1);
+		x = Allpass (Input107, x, m_fInputDiffusion1);
+		x = Allpass (Input379, x, m_fInputDiffusion2);
+		x = Allpass (Input277, x, m_fInputDiffusion2);
 
 		// The tank: each half is fed by the end of the other
 		m_fTankDecay += fDecayStep;
 		m_fTankInput += fInputStep;
 		const float fDecay = m_fTankDecay;
 		x *= m_fTankInput;
-		float fLeft = x + fDecay * L[Right3163].Tap (n[Right3163]);
-		float fRight = x + fDecay * L[Left3720].Tap (n[Left3720]);
+		float fLeft = x + fDecay * Read (Right3163);
+		float fRight = x + fDecay * Read (Left3720);
 
 		m_fSin += m_fLFOStep * m_fCos;
 		m_fCos -= m_fLFOStep * m_fSin;
@@ -376,28 +417,32 @@ void CDattorroReverb::Process (const float *pInL, const float *pInR,
 
 		// The modulated allpasses have the sign of their coefficient
 		// reversed (figure 1)
-		fLeft = ModulatedAllpass (L[Left672], fLeft, -m_fDecayDiffusion1,
-					  fLeftDelay + m_fExcursion * m_fSin, m_fLeftAllpass);
+		float fLeftDelayed = ReadMoved (Left672, &TPlaces::fExcursion, m_fSin, m_fLeftAllpass, fNewState[0]);
+		fLeft += m_fDecayDiffusion1 * fLeftDelayed;
+		L[Left672].Write (fLeft);
+		fLeft = fLeftDelayed - m_fDecayDiffusion1 * fLeft;
 		L[Left4453].Write (fLeft);
 		fLeft = bTankModulated
-			? Interpolated (L[Left4453], fLeftTankDelay + m_fTankExcursion * m_fTankSin, m_fLeftTank)
-			: L[Left4453].Tap (n[Left4453]);
+			? ReadMoved (Left4453, &TPlaces::fTankExcursion, m_fTankSin, m_fLeftTank, fNewState[2])
+			: Read (Left4453);
 		m_fLeftLowPass += fDamping * (fLeft - m_fLeftLowPass);
 		m_fLeftHighPass += m_fLowCut * (m_fLeftLowPass - m_fLeftHighPass);
 		fLeft = m_fLeftLowPass - (bFrozen ? 0.0f : m_fLeftHighPass);
-		fLeft = L[Left1800].Allpass (fDecay * fLeft, m_fDecayDiffusion2, n[Left1800]);
+		fLeft = Allpass (Left1800, fDecay * fLeft, m_fDecayDiffusion2);
 		L[Left3720].Write (fLeft);
 
-		fRight = ModulatedAllpass (L[Right908], fRight, -m_fDecayDiffusion1,
-					   fRightDelay + m_fExcursion * m_fCos, m_fRightAllpass);
+		float fRightDelayed = ReadMoved (Right908, &TPlaces::fExcursion, m_fCos, m_fRightAllpass, fNewState[1]);
+		fRight += m_fDecayDiffusion1 * fRightDelayed;
+		L[Right908].Write (fRight);
+		fRight = fRightDelayed - m_fDecayDiffusion1 * fRight;
 		L[Right4217].Write (fRight);
 		fRight = bTankModulated
-			? Interpolated (L[Right4217], fRightTankDelay + m_fTankExcursion * m_fTankCos, m_fRightTank)
-			: L[Right4217].Tap (n[Right4217]);
+			? ReadMoved (Right4217, &TPlaces::fTankExcursion, m_fTankCos, m_fRightTank, fNewState[3])
+			: Read (Right4217);
 		m_fRightLowPass += fDamping * (fRight - m_fRightLowPass);
 		m_fRightHighPass += m_fLowCut * (m_fRightLowPass - m_fRightHighPass);
 		fRight = m_fRightLowPass - (bFrozen ? 0.0f : m_fRightHighPass);
-		fRight = L[Right2656].Allpass (fDecay * fRight, m_fDecayDiffusion2, n[Right2656]);
+		fRight = Allpass (Right2656, fDecay * fRight, m_fDecayDiffusion2);
 		L[Right3163].Write (fRight);
 		fEnergy += fLeft * fLeft + fRight * fRight;
 
@@ -408,8 +453,15 @@ void CDattorroReverb::Process (const float *pInL, const float *pInR,
 		{
 			const TTap &rLeft = s_OutputTap[j];
 			const TTap &rRight = s_OutputTap[nHalf + j];
-			fOutL += rLeft.fSign * L[rLeft.nLine].Tap (m_nTap[j]);
-			fOutR += rRight.fSign * L[rRight.nLine].Tap (m_nTap[nHalf + j]);
+			float fL = L[rLeft.nLine].Tap (Now.nTap[j]);
+			float fR = L[rRight.nLine].Tap (Now.nTap[nHalf + j]);
+			if (bMoving)
+			{
+				fL += fMix * (L[rLeft.nLine].Tap (To.nTap[j]) - fL);
+				fR += fMix * (L[rRight.nLine].Tap (To.nTap[nHalf + j]) - fR);
+			}
+			fOutL += rLeft.fSign * fL;
+			fOutR += rRight.fSign * fR;
 		}
 		pOutL[i] = (TapGain * OutputGain) * fOutL;
 		pOutR[i] = (TapGain * OutputGain) * fOutR;
@@ -420,12 +472,14 @@ void CDattorroReverb::Process (const float *pInL, const float *pInR,
 		}
 	}
 
+	if (bMoving)
+	{
+		m_fLeftAllpass = fNewState[0], m_fRightAllpass = fNewState[1];
+		m_fLeftTank = fNewState[2], m_fRightTank = fNewState[3];
+	}
 	m_fTankDecay = fTankDecay;	// exactly, as the ramps end
 	m_fTankInput = fTankInput;
 
-	if (nFrames)
-	{
-		float k = nFrames / (EnergyTime * m_fSampleRate);
-		m_fTankEnergy += (k < 1.0f ? k : 1.0f) * (fEnergy / nFrames - m_fTankEnergy);
-	}
+	const float k = nFrames / (EnergyTime * m_fSampleRate);
+	m_fTankEnergy += (k < 1.0f ? k : 1.0f) * (fEnergy / nFrames - m_fTankEnergy);
 }

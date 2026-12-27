@@ -120,6 +120,7 @@ void CChorus::Clear (void)
 	m_fCos = 1.0f;
 	m_fDelay = m_fDelayTo;			// silent: nothing to glide
 	m_fExcursion = m_fExcursionTo;
+	m_bFresh = true;
 }
 
 // Where a value on its way to fTo is, fShare of the way on: there, once within a hundredth of a sample
@@ -153,8 +154,9 @@ void CChorus::Process (float *pL, float *pR, unsigned nFrames)
 
 	for (unsigned i = 0; i < nFrames; i++)
 	{
-		m_Line[0].Write (pL[i]);
-		m_Line[1].Write (pR[i]);
+		const float fIn = m_bFresh ? (i + 1.0f) / nFrames : 1.0f;
+		m_Line[0].Write (fIn * pL[i]);
+		m_Line[1].Write (fIn * pR[i]);
 
 		m_fSin += m_fLFOStep * m_fCos;
 		m_fCos -= m_fLFOStep * m_fSin;
@@ -178,4 +180,5 @@ void CChorus::Process (float *pL, float *pR, unsigned nFrames)
 	}
 
 	m_fLevelApplied = m_fLevel;
+	m_bFresh = false;
 }

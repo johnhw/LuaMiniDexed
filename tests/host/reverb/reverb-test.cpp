@@ -514,6 +514,30 @@ static int Rates (void)
 		       && fabs (t.fHigh / At48.fHigh - 1) < 0.02, "the plate is as long, as loud and as bright as at 44.1 or 48 kHz");
 	}
 
+	// Its size moved, or its predelay: no click (the largest second difference between samples)
+	R r (48000);
+	Defaults (r);
+	float fMost[2] = { 0, 0 }, a = 0, b = 0;
+	for (unsigned n = 0; n < 1500; n++)
+	{
+		float in[Block], outL[Block], outR[Block];
+		for (unsigned i = 0; i < Block; i++) in[i] = 0.3f * sinf (2.0f * (float) M_PI * 110.0f * (n * Block + i) / 48000.0f);
+		if (n >= 700 && n % 25 == 0)
+		{
+			r.SetParameter (R::ParameterSize, n % 50 ? 1.0f : 1.05f);
+			r.SetParameter (R::ParameterPreDelay, n % 100 ? 20.0f : 0.0f);
+			r.SetParameter (R::ParameterModulation, n % 75 ? 1.0f : 3.0f);
+			r.SetParameter (R::ParameterTankModulation, n % 125 ? 0.0f : 3.0f);
+		}
+		r.Process (in, in, outL, outR, Block);
+		for (unsigned i = 0; i < Block; i++)
+		{
+			if (n >= 500) fMost[n >= 700] = fmaxf (fMost[n >= 700], fabsf (outL[i] - 2 * a + b));
+			b = a, a = outL[i];
+		}
+	}
+	printf ("dattorro: largest second difference %.5f steady, %.5f as its size is moved\n", fMost[0], fMost[1]);
+	Check (fMost[1] < 0.002f, "dattorro's size, predelay and modulations do not click");
 	return s_nFailed != 0;
 }
 

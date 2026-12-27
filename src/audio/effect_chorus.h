@@ -87,6 +87,7 @@ private:
 	float m_fLFOStep;		// 2 sin (pi f / fs)
 	float m_fLevel;
 	float m_fLevelApplied;	// ramps to m_fLevel over a block
+	bool m_bFresh;		// cleared: the lines' input comes in over a block
 
 	// The LFO, in quadrature
 	float m_fSin;
