@@ -74,6 +74,7 @@ M.Extension = ".lua"
 local Controllers = { "mod_wheel", "foot_control", "breath_control", "aftertouch" }
 M.Controllers = Controllers
 
+-- (a synth core may not have the name of one: tools/corecheck.lua)
 local HostRows = {
   { "channel", "channel", "off", doc = "1-16, \"omni\" or \"off\"" },
   { "device", "string", "", doc = "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any" },
@@ -136,6 +137,7 @@ if cores.several then
   table.insert(HostRows, 1, { "synth", "choice", "dexed", choices = names, doc = "which synth the TG plays" })
 end
 
+M.HostRows = HostRows
 M.schemas = {}
 for _, core in ipairs(cores.list) do
   local rows = {
