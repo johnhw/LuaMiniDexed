@@ -47,7 +47,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`architecture.md`](architecture.md) | diagrams: the parts and what goes between them, and the way of a note |
 | [`design.md`](design.md) | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | [`core-design.md`](core-design.md) | the synth cores: what is theirs and what the host's, how each TG has one of its own, why a core is described by one file of data; what each core showed, what is left out |
-| [`synthcores.md`](synthcores.md) | a plan, not built: all of a synth in one folder of `synthcores/`; the two ways to bring in another project's synth (submodule and diff, scavenge and wrap); the first by the second, an electric piano |
+| [`synthcores.md`](synthcores.md) | where the cores live, all of a synth in one folder; the two ways to bring in another project's synth (submodule and diff, scavenge and wrap); what keeps it tidy; the first by the second way, an electric piano: a plan, not built |
 | [`compatibility.md`](compatibility.md) | what may never change once it is released: files, names, defaults; what a file holds of a synth; the record of the releases; what other plugin formats teach |
 | [`remote.md`](remote.md) | the synth asked over MIDI for its parameters and values: why it is so, what it takes |
 | [`synth.md`](synth.md) | what the engine has beyond a DX7, and what is not wanted |

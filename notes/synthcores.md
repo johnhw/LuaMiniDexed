@@ -1,29 +1,22 @@
 # Synth cores: where they live, and how new ones come in
 
-A plan of 27 December 2026, **not built yet**: the folders are still as [`src/README.md`](../src/README.md) says. It has the layout that all cores
-move to, the two ways to bring in somebody else's synth, and the first core by the second way, an electric piano.
+How the synth cores are kept in this repository, the two ways to bring in somebody else's synth, and a plan for the first by the second way, an electric piano (**not begun**).
 
-What a core must do is settled, and is not repeated here: [`src/cores/api.md`](../src/cores/api.md) is the contract, [`guide.md`](../src/cores/guide.md) how to write one,
+What a core must do is not repeated here: [`src/cores/api.md`](../src/cores/api.md) is the contract, [`guide.md`](../src/cores/guide.md) how to write one,
 [`core-design.md`](core-design.md) why it is so.
 
 ## In short
 
-- **One folder a synth,** in `synthcores/` at the top of this repository, with everything of that synth: our code, the upstream's code, and our changes to it.
+- **One folder a synth,** in [`src/cores/`](../src/cores/), with everything of that synth: our code, the upstream's code, and our changes to it.
 - **Two ways in.** *Submodule and diff*, if the project is already a library: the SID, the sampler, the DX7. *Scavenge and wrap*, if the synth has to be cut out of an
   application: the part that makes the sound becomes a small library of its own, `engine/`, that knows nothing of MiniDexed.
-- **The order:** the move first, with not a byte of the sound changed. Then the checks that keep it tidy. Then the piano.
-
-## Why not a repository of its own
-
-A core and the host change together: a row's new field, a new member of `CTGNotes`, and every core's test run in one commit. With two repositories each such change is
-two commits and a pin, and a build of an old version has to find the pair that fits. Nobody but us could use a core without the host anyway. What others can use is an
-`engine/`, and it can leave for a repository of its own the day somebody wants it: it depends on nothing here.
+- **What keeps it tidy is tests,** not good intentions.
 
 ## The layout
 
 ```
-synthcores/
-  README.md  quickstart.md  guide.md  faq.md  api.md  cores.sh     (from src/cores/)
+src/cores/
+  README.md  quickstart.md  guide.md  faq.md  api.md  cores.sh  apply-patches.sh
 
   square/                   our own code: nothing of others in it (pad/ too)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
@@ -31,19 +24,26 @@ synthcores/
   sid/                      submodule and diff (sampler/ and dexed/ too)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
     upstream/               the submodule, pinned, never edited in place
-    patches/                resid-*.diff, from src/patches/
+    patches/                our diffs to it: resid-*.diff
 
-  epiano/                   scavenge and wrap
+  epiano/                   scavenge and wrap (planned)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
-    engine/                 the scavenged part: a library, of nobody's but its own
+    engine/                 the scavenged part: a library, that needs nothing of ours
       README.md  LICENSE  PROVENANCE.md  epiano.h  epiano.c  tables.h  tools/
 ```
 
 - **Always the same names:** `upstream/`, `patches/`, `engine/`. A script, a test or a reader finds them in any core without knowing it.
-- **`src/` is the host alone,** and `src/patches/` keeps what is the host's: Circle, circle-stdlib, hostap, LuaJIT. At the top only `circle-stdlib/` and `LuaJIT/` are left as submodules.
-- **The diffs keep their names** (`resid-render.diff`), so the table in [`upstream_patches.md`](upstream_patches.md) stays the one list of them.
+- **[`src/patches/`](../src/patches/) has the host's diffs alone:** Circle, circle-stdlib, hostap, LuaJIT. At the top only `circle-stdlib/` and `LuaJIT/` are left as submodules.
+- **The table in [`upstream_patches.md`](upstream_patches.md)** is still the one list of every diff.
 - **Tests stay in [`tests/`](../tests/)** (`tests/host/NAME`, `tests/core-NAME.sh`): what runs them finds them there. What a core costs, and why its engine was taken, stays in [`engines.md`](engines.md).
 - **A core that is dropped is one folder deleted,** its tests, and its rows in the notes. That is the test of the layout.
+
+**Not a repository of its own:** a core and the host change together (a row's new field, a new member of `CTGNotes`, every core's test), in one commit. What others can use is an `engine/`, and it can leave the day somebody wants it.
+
+**Not a folder at the top** (`synthcores/`), which was the first plan: it would have changed 134 files for a name, and [`lint.py`](../tools/lint.py) takes what is outside `src/` for other people's code.
+
+**A clone from before 27 December 2026** needs [`tools/submod.sh`](../tools/submod.sh) once after it has the new tree. It has the old `Synth_Dexed/`, `reSID/` and `TinySoundFont/` left over, which can be deleted.
+A build clone that is only synced to has old commits of its own: [`sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh) then stops, and says how to bring it up to date.
 
 ## Which way
 
@@ -70,8 +70,8 @@ In doubt, sketch the diff. **If it would touch most functions of the files we us
 
 ## Submodule and diff
 
-As it is done now ([`upstream_patches.md`](upstream_patches.md), and `core.mk` of [`sid`](../src/cores/sid/core.mk)): pinned at a commit, each change of ours a diff with its row and its reason, fixes kept apart from what
-only suits us. Only the places change. The pin, and why that version, goes in the core's row in [`engines.md`](engines.md).
+As the SID has it ([`upstream_patches.md`](upstream_patches.md), and `core.mk` of [`sid`](../src/cores/sid/core.mk)): pinned at a commit, each change of ours a diff with its row and its reason, fixes kept apart from what
+only suits us. The pin, and why that version, goes in the core's row in [`engines.md`](engines.md).
 
 ## Scavenge and wrap
 
@@ -115,8 +115,8 @@ float epiano_render (epiano_voice_t *, float *add_to, unsigned frames, float gai
 void epiano_body_render (epiano_body_t *, float *samples, unsigned frames);	/* after the voices' sum */
 ```
 
-**Rules 1, 2, 3 and 8 are checked by a script, not by a reader:** a host test compiles each `engine/` alone, with only its own folder to include from, and looks at the object with `nm`. A symbol in
-`.data` or `.bss` is state. An undefined one that is not on a short list (`memcpy`, `memset`, `sinf`, `expf` ...) is a dependency. A public name without the prefix is a clash to come.
+**Rules 1, 2, 3 and 8 are checked by a script, not by a reader:** [`tools/corecode.sh`](../tools/corecode.sh), which the host test `corecode` runs on every `engine/` there is. It compiles it alone, with only its own folder to
+include from, and looks at the objects with `nm`. A symbol in `.data` or `.bss` is state. An undefined one that is not on a short list (`memcpy`, `sinf`, `expf` ...) is a dependency. A public name without the prefix is a clash to come.
 
 ### Where it came from
 
@@ -129,8 +129,8 @@ The danger of this way is a copy that sounds *nearly* right, with nobody able to
 
 | Step | What | Done when |
 |---|---|---|
-| 1 Reference | the original, built on a PC at its commit, outside this repository. Notes over the keys, velocities and parameters written as raw samples | a script makes them again; their hashes, and a few short renders, are in `tests/host/NAME/` |
-| 2 Cut | `engine/`, by the rules, still with the original's arithmetic and sample rate | **the same samples as the reference,** the `nm` test passes |
+| 1 Reference | the original, built on a PC at its commit, outside this repository. Notes over the keys, velocities and parameters written as raw samples | a script makes them again; their hashes, and a few short renders, are in `tests/host/NAME/`. What adds noise after the voices (a dither) is not in the reference: it is taken before that |
+| 2 Cut | `engine/`, by the rules, still with the original's arithmetic and sample rate | **the same samples as the reference,** the test `corecode` passes |
 | 3 Cost | a small loop on the real Pi: a note, a block | under 5 us a note for 64 frames, or a known way to get there. If not, stop here: little is lost |
 | 4 Rate | any sample rate, and floats if they are quicker | at the original's rate within a stated error of step 2; at others the same pitch, decay and spectrum, measured |
 | 5 Wrap | [`tools/new-core.sh`](../tools/new-core.sh), then the class and the description, `draft = true` | the core's host test ([`everycore.h`](../tests/host/cores/everycore.h)), `run-core.sh` alone and beside the DX7 |
@@ -149,7 +149,7 @@ electrical load and the cabinet's filters. There are no samples in it: the table
 **Why it cannot be a submodule:** the sound is one file of 2,900 lines (`firmware/src/rhodes.c`) inside 1,357 files of firmware, plugins, effects and screens, and it has 60 variables outside any function, among them its voices and
 every knob. A diff would touch nearly every function.
 
-**Why it is a good first one:** `rhodes.c` compiles by itself on a PC, and needs nothing but `memcpy`. Code and tables are 156 KB, its reed piano's among them; the largest kernel that we build (all five cores) has some 320 KB left. A voice is 568 bytes. On this PC a voice
+**Why it is a good first one:** `rhodes.c` compiles by itself on a PC, and needs nothing but `memcpy`. Code and tables are 156 KB, its reed piano's among them. **That does not fit beside the other five cores** ([below](#what-is-shared-by-all-in-a-kernel)): it should if the sampler, whose own font is 520 KB, is left out (reckoned, not built). A voice is 568 bytes. On this PC a voice
 takes 0.8 us for 64 frames, ten at once. That says nothing sure of a Pi, hence step 3.
 
 | It has | The core `epiano` |
@@ -159,7 +159,7 @@ takes 0.8 us for 64 frames, ten at once. That says nothing sure of a Pi, hence s
 | `int32` and `int64`, as its processor has no floats | kept for steps 2 and 3. In floats four voices or modes at once may be quicker on a Pi; a bass mode's slow decay needs care in 32 bits |
 | bend by a short series, good near the key | worked out from the pitch, once a block and only if it moved: our glides go over octaves |
 | the pickup's load and the cabinet, after the sum | `epiano_body_render`, one for each TG, cleared in `OnClear` |
-| a seed of noise for all voices | one in each voice. So the reference has one note at a time where there is noise |
+| a seed of noise for all voices, and a dither at the end | one seed in each voice, so the reference has one note at a time where there is noise. No dither: our output is floats |
 | stereo by key (SPREAD) | mono first. `Channels` can become 2 later: no file knows of it |
 | compressor, drive, tremolo, phaser, chorus, delay, reverbs | left out: the host's effects and modulation. (A tremolo is a route to the level) |
 | a reed piano, vibraphone and marimba | left out now. The bars are a file of their own upstream, and may be a core of their own |
@@ -185,37 +185,25 @@ key is struck, and act on the next note. Pitch and level get `move = "note"` at 
 - **One function, `rh_retune`, is after another author's** (genkigenki). The upstream has its own version of it as well (`FR_OWN`). We need neither.
 - **The tables' scripts come along** in `engine/tools/` (some 150 KB with their numbers): they are the tables' source, and step 4 has to change what they write. They need numpy and scipy, so the tables are committed and the build does not run them.
 
-## The move, first of all
+## What is shared by all in a kernel
 
-So that it can be checked, nothing else changes in these commits: **the compiled code of a DX7 kernel and of one with all five cores is the same before and after** (the objects compared, but for file names in them).
-
-| Step | What |
-|---|---|
-| 1 | **The patches' stamp, a fault that is there now.** [`apply-patches.sh`](../src/cores/apply-patches.sh) notes in the submodule's git directory which diffs it put on, and believes that note. `git submodule update -f`, which [`tools/submod.sh`](../tools/submod.sh) runs, takes the diffs off and leaves the note: tried in a small repository, the script says "yes" over an unpatched tree. Moving a submodule in a clone that has it does the same. So it has to look at the tree as well |
-| 2 | `src/cores/` to `synthcores/`: the folder, and every path to it. 134 files name it, nearly all of them tests, notes and headers; the ones that work with it are [`src/Makefile`](../src/Makefile), [`src/LuaJIT.mk`](../src/LuaJIT.mk), [`embed.py`](../src/lua/embed.py), [`cores.sh`](../src/cores/cores.sh), `new-core.sh`, `corecheck.lua`, `lint.sh` and the host tests' `lib.sh` |
-| 3 | reSID and TinySoundFont to their cores' `upstream/`, their nine diffs to `patches/` |
-| 4 | Synth_Dexed and its 26 diffs the same. Apart, as it reaches furthest: the patch editor's build and its list of sources (`built-from`), the render tools, a dozen host tests |
-| 5 | the checks below, and this note's layout taken into `synthcores/README.md` |
-
-To know before starting:
-
-- **Every clone needs `git submodule sync` and `tools/submod.sh` after steps 3 and 4,** the build clones too, and is left with the old folders (`reSID/` ...), which git does not remove. `submod.sh` should say so; deleting them is for whoever owns the clone.
-- **[`sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh)** knows submodules by the first part of their path, and clears old `.d` files in `src/` only. Both have to learn of `synthcores/`.
-- **Keep the submodules' names** in `.gitmodules` and change only the path: a clone then uses what it has fetched.
-- **Finish or merge open branches that touch a core first.** Git follows a renamed file, not a new one in an old folder.
-- It reaches every build, so this is one of the times for the full QEMU suite, a build for every Pi, and the Pi with `deploy.py try`.
+| Shared | So | Checked by |
+|---|---|---|
+| **the size:** 6 MB with its static data (`KERNEL_MAX_SIZE`) | **all five cores leave 10 KB** (QEMU's kernel, 27 December 2026; the DX7 alone leaves 1.2 MB). The next core needs the limit raised, which builds Circle anew and has to be tried on every Pi, or the kernel of every core given up: a release needs neither. Large tables go on the card, or are made as the core starts | the build |
+| **the names in C++:** the linker takes one of two classes' inline functions of the same name, without a word. reSID has a `Filter` and a `Voice` outside any namespace | our code is in the core's namespace, an `engine/`'s names have its prefix. Two upstreams that clash: one is included inside its core's namespace, as TinySoundFont is | [`corecode.sh`](../tools/corecode.sh) `clash`, in `run-core.sh` with several cores |
+| **the include folders:** one list for the whole kernel | a core adds as few as it can; two headers of one name are the wrong one for somebody | nothing yet: there are none (looked at on 27 December 2026) |
+| **the names of the Lua modules** | another name | host test `cores` |
 
 ## Keeping it from sprawling
-
-What is only written down is forgotten, so most of it is the host tests' (`cores`, `doclists`, and one for `engine/`):
 
 | Rule | Checked by |
 |---|---|
 | a core's folder has the names above and its own sources, and not both `upstream/` and `engine/` | `cores` |
-| a submodule of a synth is `synthcores/NAME/upstream`; none new at the top | `cores` |
-| each diff has its row, each core its row in the README | `doclists` |
-| `engine/` stands alone, and has `PROVENANCE.md` (with a commit) and `LICENSE` | the new test |
-| the host names nothing of a core's, and no core another's | `cores` (the first half is there now) |
+| a submodule of a synth is `src/cores/NAME/upstream`; none new at the top; no diff of a core's in `src/patches/` | `cores` |
+| each diff has its row, each core its README | `doclists` |
+| the diffs are on, whatever a checkout did | `corepatches`, and each build |
+| `engine/` stands alone, and has `PROVENANCE.md` (with a commit) and `LICENSE` | `corecode` |
+| the host names nothing of a core's, and no core another's files | `cores` |
 | code goes to the host only when two cores need it | review |
 | a core is a `draft` until heard, measured and played; one that nobody finishes is deleted, and [`history.md`](history.md) says where it was | review |
 | a release has the DX7 unless decided otherwise: a core in the repository is no promise of one in the kernel | [`open.md`](open.md#synth-cores) |

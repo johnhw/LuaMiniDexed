@@ -21,6 +21,10 @@ trap 'build "$WAS" || echo "core: the $WAS kernel was not built again (qemu/buil
 
 build "$ALL" || { echo "core: $ALL does not build:"; grep -m 10 "error" "$OUT/core-build.log"; exit 1; }
 STATUS=0
+if [ "$CORE" != "$ALL" ]; then
+	(. "$REPO/tools/toolchain.sh" && use_toolchain aarch64-none-elf && "$REPO/tools/corecode.sh" clash "$REPO/src/cores" aarch64-none-elf-nm) &&
+		echo "core: $ALL: no two define the same: as expected" || STATUS=1
+fi
 card
 TWO="voice = 2"			# (the DX7's settings are beside the host's, another core's in its own table)
 [ "$CORE" = dexed ] || TWO="core = { $CORE = { voice = 2 } }"

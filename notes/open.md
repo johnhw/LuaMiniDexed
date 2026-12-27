@@ -140,9 +140,10 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
 
 A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
-- **More synths, and a folder for each** ([`synthcores.md`](synthcores.md)): planned in steps, the move of the folders first, then an electric piano. Not begun.
+- **An electric piano,** the core `epiano`, cut out of another project ([`synthcores.md`](synthcores.md#the-first-an-electric-piano-after-frodhes)): planned in steps. Not begun.
+- **The kernel's size:** one with all five cores has 10 KB left of its 6 MB. A sixth beside them needs `KERNEL_MAX_SIZE` raised, or that kernel given up ([`synthcores.md`](synthcores.md#what-is-shared-by-all-in-a-kernel)).
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
-  All five fit into one kernel (5.9 of the 6.3 MB there may be, on a Pi 3 and 4). To do before a release has them: build it for every Pi, and measure on one that is no 4.
+  All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
 
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 

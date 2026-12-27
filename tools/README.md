@@ -58,6 +58,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | [`ini2lua.py`](ini2lua.py) | an older MiniDexed's `.ini` files as Lua; it ships on the card, with [`schema.json`](schema.json) |
 | [`export-schema.sh`](export-schema.sh), [`export-schema.lua`](export-schema.lua) | [`schema.json`](schema.json) and [`src/config/minidexed.lua`](../src/config/minidexed.lua), from the settings' schema |
 | [`corecheck.lua`](corecheck.lua) | a synth core's description, checked; the build runs it |
+| [`corecode.sh`](corecode.sh) | the synth cores' C and C++: a scavenged `engine/` stands alone, and no two cores in a kernel define the same thing; `run-core.sh` and the host test `corecode` run it |
 | [`new-core.sh`](new-core.sh) | a new synth core, a copy of the square with its own names |
 | [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
 | [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua) | the patch editor's schema, and its tests' vectors |

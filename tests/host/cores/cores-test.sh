@@ -6,6 +6,7 @@
 #   - the host's Lua requires no module of a core's but core, and knows no operators;
 #   - each core has the files, and gives the functions, that the host uses; its
 #     description is right (tools/corecheck.lua), and the square's has the square's C++'s names;
+#   - all of a core is in its folder, by the names notes/synthcores.md has, and no core names another's files;
 #   - the patch editor's modules import only core.js of site/js/core/;
 #   - a TG that goes to another synth gives back what its voice had named (leave-test.lua);
 #   - the core square's sound (cores-test.cpp): pitch, envelope, pedals, panic.
@@ -56,6 +57,40 @@ for m in $({ ls lua/*.lua lua/3rdparty/*.lua cores/*/lua/*.lua; } | sed 's|.*/||
 grep -nE "op%d|in_operator|[\"']OP[%\"']|\{op\}" lua/*.lua lua/menu/*.lua | grep -vE "^[^:]*:[0-9]+: *--" && bad "the host knows operators"
 # shellcheck disable=SC2086
 grep -nE '\b(Dexed::|FmCore|FmOpKernel|Dx7Note|synth_dexed\.h|dexed\.h|fm_[a-z_]+\.h)' $HOST_CPP && bad "the host names Synth_Dexed's"
+
+# Where things are (notes/synthcores.md): a core's submodule is its upstream/, our diffs to it its patches/, and
+# scavenged code its engine/; what is not a core's is none of these
+layout() {	# (in src/ of a tree)
+	local c d p
+	while read -r p; do
+		case $p in
+		circle-stdlib|LuaJIT|src/cores/*/upstream) ;;
+		*) bad "the submodule $p: a synth core's is src/cores/NAME/upstream" ;;
+		esac
+	done < <(cd .. && git ls-files -s | sed -n 's/^160000.*\t//p')
+	for p in $(git ls-files patches | grep '\.diff$'); do
+		case ${p#patches/} in circle-*|hostap-*|stdlib-*|luajit-*) ;; *) bad "src/$p is not the host's: a core's is in its patches/" ;; esac
+	done
+	for c in $(git ls-files -s cores | cut -f2 | cut -d/ -f2-3 | grep / | cut -d/ -f1 | sort -u); do
+		for d in $(git ls-files -s "cores/$c" | cut -f2 | cut -d/ -f3- | sed 's|/.*|/|' | sort -u); do
+			case $d in lua/|patches/|engine/|upstream) ;; */) bad "src/cores/$c/$d: not a folder that a core has" ;; esac
+		done
+		d=" $(git ls-files -s "cores/$c" | cut -f2 | cut -d/ -f3 | sort -u | tr '\n' ' ')"
+		[[ $d == *" upstream "* && $d == *" engine "* ]] && bad "src/cores/$c has an upstream/ and an engine/"
+		[[ $d == *" patches "* && $d != *" upstream "* ]] && bad "src/cores/$c has patches/ and no upstream/"
+		git grep -hoE "cores/[a-z0-9]+/" -- "cores/$c/*.h" "cores/$c/*.cpp" "cores/$c/*.mk" "cores/$c/*.S" "cores/$c/*.c" | grep -vx "cores/$c/" &&
+			bad "the core $c names another's files"
+	done
+	return 0
+}
+layout
+# (it finds what is wrong: in a small tree, one of each)
+W=$OUT/layout; mkdir -p "$W/src/patches" "$W"/src/cores/{a/{engine,patches,stuff},b/patches}
+(cd "$W" && git init -q . && touch src/patches/{circle-x,a-x}.diff src/cores/a/{engine,patches,stuff}/x src/cores/b/patches/x &&
+	echo '#include "cores/a/x.h"' > src/cores/b/b.cpp && git add . &&
+	for p in LuaJIT a-lib src/cores/a/upstream; do git update-index --add --cacheinfo "160000,$(printf '%040d' 1),$p"; done)
+FOUND=$(cd "$W/src" && layout | grep -c '^FAILED')
+[ "$FOUND" = 6 ] || bad "the layout's check finds $FOUND of 6 mistakes"
 
 # The patch editor: only core/core.js of its core's files
 grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patch_editor/site/js/ui/*.js | grep -v "core/core.js" &&
