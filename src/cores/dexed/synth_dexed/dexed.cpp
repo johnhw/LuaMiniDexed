@@ -98,6 +98,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
     voices = NULL;
 
   used_notes=max_notes;
+  monoMode = false;  // MiniDexed: (setMonoMode read it unset: mono at random)
   setMonoMode(false);
   loadInitVoice();
 
@@ -377,6 +378,12 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
 
   velo=uint8_t((float(velo)/127.0)*velocity_diff+0.5)+velocity_offset;
 
+  // MiniDexed: a key the voice's transpose takes below note 0 plays
+  // nothing (the note wrapped round to 232..255: a thump, or a tuning's
+  // high note)
+  if (pitch + data[144] < TRANSPOSE_FIX)
+    return;
+
   // MiniDexed: the key, as keyup, setNoteGain and setNotePitch find the
   // note by (the transpose may change while it is down)
   uint8_t key = pitch;
@@ -433,15 +440,37 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
       uint32_t min_timer = 0xffffffff;
 
       if (monoMode)
-        break;
-
-      // no free sound slot found, so use the oldest note slot
-      for (uint8_t n = 0; n < used_notes; n++)
       {
-        if (voices[n].key_pressed_timer < min_timer)
+        // MiniDexed: more keys down than voices. The oldest key held
+        // under the note sounding gives its voice up (it will not sound
+        // again when the keys above it go up); with none (one voice),
+        // the note sounding does, played again. Never a voice held by
+        // sostenuto that is not sounding (one SetVoices fades out may
+        // never have played); with only those, no note.
+        int steal = -1;
+        for (uint8_t n = 0; n < used_notes; n++)
         {
-          min_timer = voices[n].key_pressed_timer;
-          note = n;
+          if (voices[n].sostenuted && !voices[n].live)
+            continue;
+          if (   steal < 0 || voices[n].live < voices[steal].live
+              || (   voices[n].live == voices[steal].live
+                  && voices[n].key_pressed_timer < voices[steal].key_pressed_timer))
+            steal = n;
+        }
+        if (steal < 0)
+          return;
+        note = steal;
+      }
+      else
+      {
+        // no free sound slot found, so use the oldest note slot
+        for (uint8_t n = 0; n < used_notes; n++)
+        {
+          if (voices[n].key_pressed_timer < min_timer)
+          {
+            min_timer = voices[n].key_pressed_timer;
+            note = n;
+          }
         }
       }
       voices[note].keydown = false;
@@ -551,7 +580,7 @@ void Dexed::keyup(uint8_t pitch) {
   }
 
   if ( monoMode ) {
-    int8_t highNote = -1;
+    int highNote = -1;  // MiniDexed: not int8_t (a note over 127 was below 0)
     uint8_t target = 0;
     for (int8_t i = 0; i < used_notes; i++) {
       if ( voices[i].keydown && voices[i].midi_note > highNote ) {

@@ -51,8 +51,11 @@ const int32_t coarsemul[] = {
 
 // MiniDexed: a note's logfreq in the tuning (Controllers::tuning)
 static int32_t note_logfreq(int midinote, const Controllers *ctrls) {
-  if (ctrls != NULL && ctrls->tuning != NULL)
-    return ctrls->tuning[midinote & 127];
+  if (ctrls != NULL && ctrls->tuning != NULL) {
+    // above 127 (a transpose up): the octaves below's, an octave up each
+    int octaves = midinote > 127 ? (midinote - 116) / 12 : 0;
+    return ctrls->tuning[(midinote - 12 * octaves) & 127] + octaves * (1 << 24);
+  }
   return midinote_to_logfreq(midinote);
 }
 

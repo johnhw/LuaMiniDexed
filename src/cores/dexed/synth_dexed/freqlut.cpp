@@ -58,5 +58,12 @@ int32_t Freqlut::lookup(int32_t logfreq) {
   int32_t lowbits = logfreq & ((1 << SAMPLE_SHIFT) - 1);
   int32_t y = y0 + ((((int64_t)(y1 - y0) * (int64_t)lowbits)) >> SAMPLE_SHIFT);
   int32_t hibits = logfreq >> 24;
+  // MiniDexed: a shift of 0..31 (any other is undefined: the Pi shifts by
+  // the count mod 32, so an operator far above 1 MHz stopped dead, and
+  // one below 1/2048 Hz would have been a loud alias)
+  if (hibits > MAX_LOGFREQ_INT)
+    hibits = MAX_LOGFREQ_INT;
+  if (hibits < MAX_LOGFREQ_INT - 31)
+    return 0;
   return y >> (MAX_LOGFREQ_INT - hibits);
 }

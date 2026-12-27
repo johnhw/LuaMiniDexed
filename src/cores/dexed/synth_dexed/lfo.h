@@ -18,6 +18,10 @@
 
 class Lfo {
   public:
+    // MiniDexed: the state starts at 0 (was left as memory had it: the
+    // output differed from run to run)
+    Lfo() : phase_(0), delta_(0), waveform_(0), randstate_(0), sync_(false),
+            delaystate_(0), delayinc_(0), delayinc2_(0) {}
     static void init(FRAC_NUM sample_rate);
     void reset(const uint8_t params[6]);
 
