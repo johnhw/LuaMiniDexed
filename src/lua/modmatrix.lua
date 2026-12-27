@@ -335,6 +335,39 @@ local function call_source(src, now)
   return 0
 end
 
+-- The built-in sources with a number in their name, a row each: { the name, what may stand there, fn(n, ch, more)
+-- -> its function (now -> value), or nil and why; how many are listed (M.source_names) }
+local function cc_source(n, ch)
+  if n > 119 then return nil end
+  local t = ch and cc_ch[ch] or cc
+  return function() return t[n] or 0 end
+end
+local Numbered = {
+  { "cc(%d+)", "a CC 0-119", cc_source },
+  { "pad(%d+)_([%w_]+)", "a pad's", function(n, _, control) return require("gamepad").source(n, control) end },
+  { "lfo(%d+)", "an LFO 1-" .. M.LFOs, function(n)
+    return n >= 1 and n <= M.LFOs and function(now) return lfos[n] and lfo_value(lfos[n], now) or 0 end
+  end, M.LFOs },
+  { "eg(%d+)", "an envelope 1-" .. M.EGs, function(n)
+    return n >= 1 and n <= M.EGs and function(now) return egs[n] and eg_value(egs[n], now) or 0 end
+  end, M.EGs },
+  { "macro(%d+)", "a macro 1-" .. M.Macros, function(n)
+    local macro = macros[n]
+    return macro and function() return (macro.moved or macro.value) / 127 end
+  end, M.Macros },
+  { "tg(%d+)_level", "a TG", function(n)        -- (one past the TG count: silent)
+    if n > native.md_tg_max() then return function() return 0 end end
+    return n >= 1 and function(now) return tg_level(n, now) end
+  end, native.md_tg_count() },
+}
+-- The row of a name, its number and what comes after; nil: it is none of these
+local function numbered(name)
+  for _, row in ipairs(Numbered) do
+    local n, more = name:match("^" .. row[1] .. "$")
+    if n then return row, tonumber(n), more end
+  end
+end
+
 -- A source's function (now -> value), or nil and the error
 local function source_fn(name, ch, owner)
   if type(name) == "function" then
@@ -343,47 +376,16 @@ local function source_fn(name, ch, owner)
     return function(now) return call_source(src, now) end
   end
   if type(name) ~= "string" then return nil, "no source" end
-  local n = M.NamedCCs[name] or tonumber(name:match("^cc(%d+)$"))   -- (M.: modules may set it)
-  if n then
-    if n > 119 then return nil, "not a CC 0-119: " .. name end
-    local t = ch and cc_ch[ch] or cc
-    return function() return t[n] or 0 end
-  end
+  if M.NamedCCs[name] then return cc_source(M.NamedCCs[name], ch) end   -- (M.: modules may set it)
   if last[name] then
     local t = ch and last_ch[ch] or last
     return function() return t[name] end
   end
-  local pad, control = name:match("^pad(%d+)_([%w_]+)$")
-  if pad then                           -- a game controller's (gamepad.lua)
-    return require("gamepad").source(tonumber(pad), control)
-  end
-  local g = tonumber(name:match("^eg(%d+)$"))
-  if g then
-    if g < 1 or g > M.EGs then return nil, ("not an envelope 1-%d: %s"):format(M.EGs, name) end
-    return function(now)
-      local e = egs[g]
-      return e and eg_value(e, now) or 0
-    end
-  end
-  local k = tonumber(name:match("^macro(%d+)$"))
-  if k then
-    local macro = macros[k]
-    if not macro then return nil, ("not a macro 1-%d: %s"):format(M.Macros, name) end
-    return function() return (macro.moved or macro.value) / 127 end
-  end
-  local tg = tonumber(name:match("^tg(%d+)_level$"))
-  if tg then                            -- (a TG past the TG count: silent)
-    if tg < 1 then return nil, "no such TG: " .. name end
-    if tg > native.md_tg_max() then return function() return 0 end end
-    return function(now) return tg_level(tg, now) end
-  end
-  local l = tonumber(name:match("^lfo(%d+)$"))
-  if l then
-    if l < 1 or l > M.LFOs then return nil, ("not an LFO 1-%d: %s"):format(M.LFOs, name) end
-    return function(now)
-      local x = lfos[l]
-      return x and lfo_value(x, now) or 0
-    end
+  local row, n, more = numbered(name)
+  if row then
+    local fn, why = row[3](n, ch, more)
+    if not fn then return nil, why or ("not %s: %s"):format(row[2], name) end
+    return fn
   end
   if not name:match("^[%a_][%w_]*$") then return nil, "not a source name: " .. name end
   -- a script's source, looked up each time: it may come later, or go
@@ -398,18 +400,11 @@ function M.value(name, ch, now)
   return fn and fn(now or now_us()) or nil
 end
 
--- A built-in source's name: these cannot be a script's
-local function builtin(name)
-  return M.NamedCCs[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
-    or name:match("^eg%d+$") or name:match("^pad%d+_") or name:match("^macro%d+$")
-    or name:match("^tg%d+_level$")
-end
-
 function M.source(name, fn)
   if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then
     return nil, "a name: letters, digits and _"
   end
-  if builtin(name) then return nil, "a built-in source: " .. name end
+  if M.NamedCCs[name] or last[name] or numbered(name) then return nil, "a built-in source: " .. name end
   if fn == nil then sources[name] = nil return true end
   if type(fn) ~= "function" then return nil, "not a function" end
   sources[name] = { name = name, where = "modmatrix source " .. name, fn = fn,
@@ -423,11 +418,9 @@ function M.source_names()
   for name in pairs(M.NamedCCs) do list[#list + 1] = name end
   table.sort(list, function(a, b) return M.NamedCCs[a] < M.NamedCCs[b] end)
   for _, name in ipairs(Played) do list[#list + 1] = name end
-  local function add(form, count) for n = 1, count do list[#list + 1] = form:format(n) end end
-  add("lfo%d", M.LFOs)
-  add("eg%d", M.EGs)
-  add("macro%d", M.Macros)
-  add("tg%d_level", native.md_tg_count())
+  for _, row in ipairs(Numbered) do
+    for n = 1, row[4] or 0 do list[#list + 1] = (row[1]:gsub("%(%%d%+%)", n)) end
+  end
   for _, src in ipairs(M.sources()) do list[#list + 1] = src.name end
   return list
 end
