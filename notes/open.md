@@ -177,6 +177,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
+- **The editor for every synth,** made from the cores' descriptions: planned in stages ([`editor-cores.md`](editor-cores.md)). Not begun.
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.

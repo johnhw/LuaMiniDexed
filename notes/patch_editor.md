@@ -126,6 +126,8 @@ vectors). Looks are checked by eye, in headless Chromium at 1440 and 393 px.
 
 ## For another synth
 
+The plan to have every synth here, with nothing written for each: [`editor-cores.md`](editor-cores.md). As it is now:
+
 The page is built from the schema, so most of it follows the core by itself. What is the DX7's is in
 [`patch_editor/site/js/core/`](../patch_editor/site/js/core/) ([`core.js`](../patch_editor/site/js/core/core.js) says what the rest uses) and [`wasm/core_dexed.cpp`](../patch_editor/wasm/core_dexed.cpp). Other cores have the
 live page ([`live.html`](../patch_editor/site/live.html)), made of what the synth says it has. Not done, so that this page is the DX7's:
