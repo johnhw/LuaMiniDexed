@@ -110,7 +110,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
       voices[i].held = false;
       voices[i].live = false;
       voices[i].key_pressed_timer = 0;
-      voices[i].gain = 1.0f;
+      voices[i].key_gain = voices[i].gain = 1.0f;
       voices[i].gain_now = 1.0f;
     }
   }
@@ -743,10 +743,9 @@ void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
 }
 
 // MiniDexed: a voice's own gain and pitch offset (setNoteGain, setNotePitch)
-void Dexed::resetNoteControls(uint8_t v)
+void Dexed::resetNoteControls(uint8_t v, float gain)
 {
-  voices[v].gain = 1.0f;
-  voices[v].gain_now = 1.0f;
+  voices[v].key_gain = voices[v].gain = voices[v].gain_now = gain;
   voices[v].dx7_note->setPitchOffset(0);
 }
 
@@ -842,7 +841,7 @@ void Dexed::setNoteGain(uint8_t pitch, float gain)
 {
   for (uint8_t i = 0; i < used_notes; i++)
     if (voices[i].live && voices[i].key == pitch)
-      voices[i].gain = gain;
+      voices[i].gain = voices[i].key_gain * gain;
 }
 
 void Dexed::setNotePitch(uint8_t pitch, int32_t offset)
@@ -888,7 +887,8 @@ uint8_t Dexed::chooseVoice(void)
   return best;
 }
 
-void Dexed::keydown(uint8_t pitch, uint8_t velo) {
+// MiniDexed: gain: the note's, which setNoteGain's multiplies (a soft layer's)
+void Dexed::keydown(uint8_t pitch, uint8_t velo, float gain) {
   if ( velo == 0 ) {
     keyup(pitch);
     return;
@@ -942,7 +942,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
         voices[i].live = true;
         voices[i].dx7_note->init(data, pitch, velo, pitch, porta, &controllers);
         voices[i].key_pressed_timer = ++keyOrder;
-        resetNoteControls(i);
+        resetNoteControls(i, gain);
         return;
       }
     }
@@ -1045,7 +1045,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
       if (sync)
         voices[note].dx7_note->oscSync();
       voices[note].key_pressed_timer = ++keyOrder;
-      resetNoteControls(note);
+      resetNoteControls(note, gain);
       keydown_counter++;
       break;
     }
@@ -1063,11 +1063,13 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
         if ( ! voices[i].keydown ) {
           voices[i].live = false;
           voices[note].dx7_note->transferSignal(*voices[i].dx7_note);
+          voices[note].gain_now = voices[i].gain_now;
           break;
         }
         if ( voices[i].midi_note < pitch ) {
           voices[i].live = false;
           voices[note].dx7_note->transferState(*voices[i].dx7_note);
+          voices[note].gain_now = voices[i].gain_now;   // (MiniDexed: no click)
           break;
         }
         return;
@@ -1112,6 +1114,7 @@ void Dexed::keyup(uint8_t pitch) {
       voices[note].key_pressed_timer = 0;
       voices[target].live = true;
       voices[target].dx7_note->transferState(*voices[note].dx7_note);
+      voices[target].gain_now = voices[note].gain_now;
     }
   }
 
