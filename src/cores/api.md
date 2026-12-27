@@ -189,7 +189,7 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 | `SetTuning` | a table of `log2 (Hz) * (1 << 24)` for the 128 keys, or 0: equal temperament |
 | `GetVoiceCount` | the notes sounding; the keys down and pedals as the events still waiting will leave them (`ReplayWaiting`). A TG that changes channel lets its notes go by it |
 | `CurveTarget`, `CurveTargets` | what a curve or a modulation route may move at audio rate that is no parameter of the voice or the TG (the DX7's `op3.gain`) |
-| `ClearSound` | a sample that was no number came out: forget it (filters, delays) |
+| `ClearSound` | silence, now: a sample that was no number came out, so forget it (filters, delays), or the TG comes back to this synth |
 
 ## Natives
 

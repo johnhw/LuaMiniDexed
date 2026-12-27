@@ -145,6 +145,7 @@ bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 	m_pTG[nTG]->Control (CTG::ControlPanic, 0);
 	memset (m_nKeyPitch[nTG], -1, sizeof m_nKeyPitch[nTG]);
 	m_Curves.StopCores (nTG);
+	pNew->ClearSound ();			// (what its filters still had as the TG left it)
 	for (unsigned n = 0; n < pNew->GetInfo ()->nVoiceParams; n++) pNew->MoveVoiceParam (n, NAN);
 	for (unsigned n = 0; n < pNew->GetInfo ()->nCurveTargets; n++) pNew->ApplyCurveTarget (n, 0.0f);
 	m_nCore[nTG] = nCore;

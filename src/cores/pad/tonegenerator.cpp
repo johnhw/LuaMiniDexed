@@ -145,15 +145,6 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	rPad.Env.Start (bIdle);
 }
 
-void CToneGenerator::ClearSound (void)
-{
-	Locked ([&]
-	{
-		for (unsigned i = 0; i < MaxVoices; i++) End (i);
-		for (CHalfBand &rDown : m_Down) rDown.Clear ();
-	});
-}
-
 float CToneGenerator::GetLevel (unsigned i) const
 {
 	return m_Pad[i].fGainNow * (1.0f / NoteLevel);

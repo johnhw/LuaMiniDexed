@@ -38,6 +38,8 @@
 //	float GetLevel (unsigned i)			how loud it is now, 1 the most
 //	void ReleaseNote (unsigned i)			if it is to know: its key and pedals let it go
 //	void StopNote (unsigned i)			the same: it is given up (below)
+//	void OnClear (void)				if it has more than its notes to forget, a filter
+//							after them: every note has ended (ClearSound)
 //
 // each called under the lock, and public. RenderBlock goes through the notes with IsOn (i),
 // reads m_Note[i], and says End (i) once one is silent.
@@ -190,9 +192,19 @@ public:
 			}
 		});
 	}
+	// Silence, now: a sample that was no number came out, or the TG comes back to this synth
+	void ClearSound (void)
+	{
+		this->Locked ([&]
+		{
+			for (unsigned i = 0; i < nMaxNotes; i++) End (i);
+			Synth ()->OnClear ();
+		});
+	}
 	// What a core may leave out
 	void ReleaseNote (unsigned i) {}
 	void StopNote (unsigned i) {}
+	void OnClear (void) {}
 
 	// How much the sources move the pitch, in 1/127ths, as the DX7's
 	unsigned GetModulation (void) const	{ return (unsigned) (Sourced (SourcePitch) * 127.0f + 0.5f) << 16; }

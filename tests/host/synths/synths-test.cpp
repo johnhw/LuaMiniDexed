@@ -27,7 +27,7 @@ static uint32_t s_nSeed = 1;
 static unsigned Random (unsigned n) { s_nSeed = s_nSeed * 1103515245 + 12345; return (s_nSeed >> 8) % n; }
 
 static const unsigned Frames = 256, Rate = 48000;
-enum { Dexed_, Square, Pad };		// (as synths-test.sh has them)
+enum { Dexed_, Square, Pad, Sampler };		// (as synths-test.sh has them)
 
 // Every parameter of TG nTG's voice at something that sounds
 static void Voice (CSynthEngine &rE, unsigned nTG)
@@ -113,7 +113,7 @@ static std::vector<float> Watched (bool bOthers, unsigned nCore)
 int main (void)
 {
 	Check (!strcmp (CSynthEngine::GetCoreInfo (0)->pName, "dexed") && !strcmp (CSynthEngine::GetCoreInfo (2)->pName, "pad")
-	       && CSynthEngine::GetCoreInfo (3) == 0, "the cores there are");
+	       && !strcmp (CSynthEngine::GetCoreInfo (3)->pName, "sampler") && CSynthEngine::GetCoreInfo (4) == 0, "the cores there are");
 
 	for (unsigned nCore : { (unsigned) Square, (unsigned) Pad })
 	{
@@ -129,7 +129,7 @@ int main (void)
 	CSynthEngine &rE = *new CSynthEngine (4, 16, Rate, Frames, 0);
 	rE.SetMasterVolume (1.0f);
 	float Peaks[8];
-	for (unsigned n : { Square, Pad, Square })
+	for (unsigned n : { Square, Pad, Sampler, Square })
 	{
 		rE.SetTGParam (TGParamVolume, 100, 0);
 		rE.SetTGParam (TGParamPolyphony, 5, 0);
@@ -146,6 +146,13 @@ int main (void)
 		Check (fabsf (S[Frames - 1]) < 1e-3f, "its notes end within a chunk");
 		Run (rE, 2, 0, Peaks);
 		Check (Peaks[0] == 0, "then silence");
+		rE.SetCore (0, n);
+		Run (rE, 1, 0);			// (the last chunk of the other)
+		float fMost = 0;
+		for (float f : Run (rE, 20, 0)) fMost = std::max (fMost, fabsf (f));
+		Check (fMost == 0, "and back, with no key: silence");
+		rE.SetCore (0, nOther);
+		Run (rE, 2, 0);
 	}
 
 	// Far on in time: keys that wait for a frame, on a synth that is made only now

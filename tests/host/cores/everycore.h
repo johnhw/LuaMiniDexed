@@ -105,6 +105,16 @@ template <class TMake, class TCheck> void GivenUp (TMake Make, bool bSmooth, TCh
 	if (bSmooth) Check (fPanic < 1.5f * fPlain, "no click in it", fPanic / fPlain);
 	if (bSmooth) Check (fSteal < 2 * fPlain, "nor where a note takes another's place", fSteal / fPlain);
 
+	{
+		G *p = Make ();
+		p->keydown (48, 100); Play (p, 20);
+		p->ClearSound (); Play (p, 4);
+		Check (Notes (p, nDown) == 0 && Peak (0, Sound.size ()) == 0, "cleared: silent at once, no note is left", Peak (0, Sound.size ()));
+		p->keydown (48, 100); Play (p, 20);
+		Check (Notes (p, nDown) == 1 && Peak (0, Sound.size ()) > 0.01f, "and the next one plays", Peak (0, Sound.size ()));
+		delete p;
+	}
+
 	// a note struck in place of one given up starts as any other
 	G *p = Make ();
 	p->keydown (48, 100); Play (p, 100);

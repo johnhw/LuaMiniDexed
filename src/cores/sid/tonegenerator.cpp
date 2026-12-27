@@ -56,7 +56,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 		rChip.bSettle = true;
 		rChip.fGainNow = 0;
 	}
-	ClearSound ();
+	OnClear ();
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
 	Any[OscWave] = 4, Any[OscWidth] = 2048, Any[OscSustain] = 15, Any[OscRelease] = 5;
 	Any[ParamCutoff] = 1024, Any[ParamLow] = 1;
@@ -104,17 +104,10 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	}
 }
 
-void CToneGenerator::ClearSound (void)
+void CToneGenerator::OnClear (void)
 {
-	Locked ([&]
-	{
-		for (unsigned i = 0; i < MaxVoices; i++)
-		{
-			Reset (m_Chip[i]);
-			End (i);
-		}
-		m_Down.Clear ();
-	});
+	for (TChip &rChip : m_Chip) Reset (rChip);
+	m_Down.Clear ();
 }
 
 float CToneGenerator::GetLevel (unsigned i)

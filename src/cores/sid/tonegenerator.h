@@ -55,7 +55,6 @@ public:
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
-	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
 	// What the base calls, under the lock (a note's gate goes off as it is rendered)
@@ -63,6 +62,7 @@ public:
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void StopNote (unsigned i)	{ m_Chip[i].bReset = true; }
+	void OnClear (void);
 	float GetLevel (unsigned i);
 
 private:

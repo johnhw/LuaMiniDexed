@@ -54,7 +54,6 @@ public:
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
-	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
 	// Core 0: whether any TG has the wave, or a note that still sounds has it; and every TG
@@ -67,6 +66,7 @@ public:
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void ReleaseNote (unsigned i)	{ m_Pad[i].bReleased = true; }
+	void OnClear (void)		{ for (CHalfBand &rDown : m_Down) rDown.Clear (); }
 	float GetLevel (unsigned i) const;
 
 private:
