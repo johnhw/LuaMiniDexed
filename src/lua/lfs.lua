@@ -82,7 +82,7 @@ do
       if why then return nil, why, 13 end
     end
     local f, err, code = open(path, mode, ...)
-    if f and card.in_ram() and real.md_sdram_holds(path) == 0 then
+    if f and card.in_ram() and card.on_card(path) and real.md_sdram_holds(path) == 0 then
       f:close()
       f, err, code = nil, ("not in RAM (boot.sdram): %s"):format(path), 5       -- (EIO)
     end

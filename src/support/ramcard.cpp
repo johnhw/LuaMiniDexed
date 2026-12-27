@@ -703,18 +703,29 @@ const char *CRAMCard::LetGo (void)
 		}
 		s_nSyncSector = FileSector (s_SyncFile);
 	}
-	CVolumeLock Lock;
-	if (s_State != Loading || s_bNoRoom)
+	bool bOK;
 	{
-		return "it was changed as it was read";
+		CVolumeLock Lock;
+		bOK = s_State == Loading && !s_bNoRoom;		// (another task may have written meanwhile)
+		if (bOK)
+		{
+			TakeAsCard ();
+			for (uint32_t c = 2; c < s_pFS->n_fatent; c++)
+			{
+				SetBit (s_pBlank, c, !GetBit (s_pUsed, c));
+			}
+			s_State = On;
+		}
 	}
-	TakeAsCard ();
-	for (uint32_t c = 2; c < s_pFS->n_fatent; c++)
+	if (bOK)
 	{
-		SetBit (s_pBlank, c, !GetBit (s_pUsed, c));
+		return 0;
 	}
-	s_State = On;
-	return 0;
+	if (s_nSyncSector != 0)
+	{
+		f_close (&s_SyncFile);
+	}
+	return "it was changed as it was read";
 }
 
 // ---- What diskio.cpp asks

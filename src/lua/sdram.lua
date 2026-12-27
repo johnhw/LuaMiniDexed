@@ -30,7 +30,7 @@ local M = {}
 -- (A file left out is in the listings still, and can be written whole; not read.) The Wi-Fi's firmware/ is loaded
 M.LeaveOut = { "^kernel[^/]*%.img$", "^start[^/]*%.elf$", "^fixup[^/]*%.dat$", "^bootcode%.bin$", "^[^/]*%.dtb$",
   "^overlays/", "^recordings/", "%.md%-tmp$" }
-M.Sectors = 64                  -- read in a pass (32 KB: about 3 ms, which the notes may wait)
+M.Sectors = 64                  -- read at once (32 KB: about 3 ms; so a pass, and a note, waits 5 at the most)
 M.KeepFree = 0.25               -- of the memory for large blocks: for recordings and samples, and for what is written
 
 local progress = {}             -- { total = , done = }, in KB, while it loads
@@ -70,8 +70,8 @@ function M.text()
   return ("in RAM, %s not on the card"):format(size_text(s.unwritten))
 end
 
--- A folder's or file's sectors, a part in each pass: how many KB were read; or nil, why, and FatFs's error
-local function hold(path)
+-- A folder's or file's sectors (step: a pass ends in it, once it has taken its time): how many KB were read; or nil, why, and FatFs's error
+local function hold(path, step)
   local kb = native.md_sdram_hold(path)
   if kb < 0 then return nil, ("%s: %s"):format(path, lfs.error_text(-kb)), -kb end
   local sectors = 0
@@ -81,7 +81,7 @@ local function hold(path)
     if n < 0 then return nil, n == -2 and "no memory" or "the SD card failed, or was changed" end
     if n == 0 then return sectors / 2 end
     sectors = sectors + n
-    coroutine.yield()
+    step()
   end
 end
 
@@ -91,7 +91,7 @@ local function look(step)
   local i = 1
   while folders[i] do
     local dir = folders[i]
-    local ok, why = hold(dir)
+    local ok, why = hold(dir, step)
     if not ok then return nil, why end
     local base = dir:gsub("/$", "")
     ok, why = lfs.each(dir, function(name, attrs)
@@ -116,7 +116,7 @@ local function load_all(step)
   local room = native.md_sdram_kb(1) * (1 - M.KeepFree)
   local size = native.md_sdram_hold("")
   if size > room then return nil, ("its file table of %s does not fit"):format(size_text(size)) end
-  local ok, err = hold("")
+  local ok, err = hold("", step)
   if not ok then return nil, err end
   -- (again until there is nothing left to read: a folder may be renamed as this goes on)
   for pass = 1, 5 do
@@ -128,7 +128,7 @@ local function load_all(step)
     progress = { total = kb, done = 0 }
     local read, first = 0, pass == 1
     for _, path in ipairs(files) do
-      local n, bad, code = hold(path)
+      local n, bad, code = hold(path, step)
       -- (4, 5: removed since. 16: a script is writing it. Its own handle goes on, but nobody reads it after)
       if code == 16 and first then log.warn("%s: open, and left out", path) end
       if not n and code ~= 4 and code ~= 5 and code ~= 16 then return nil, bad end
