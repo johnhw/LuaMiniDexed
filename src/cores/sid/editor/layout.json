@@ -1,0 +1,29 @@
+{
+	"parts": [["sound", "Sound"], ["osc1", "Osc 1"], ["osc2", "Osc 2"], ["osc3", "Osc 3"], ["movement", "Mod"]],
+	"groups": [
+		{ "group": "", "part": "sound", "items": ["coarse", "fine", "velocity"] },
+		{ "group": "filter", "part": "sound", "items": [
+			{ "setting": "chip" },
+			"filter.cutoff",
+			"filter.resonance",
+			{ "row": [
+				{ "path": "filter.low", "label": "Low", "toggle": true },
+				{ "path": "filter.band", "label": "Band", "toggle": true },
+				{ "path": "filter.high", "label": "High", "toggle": true } ] } ] },
+		{ "group": "response", "title": "Filter curve", "part": "sound", "items": [ { "drawing": "filter" } ] },
+		{ "group": "osc", "part": "osc{n}", "items": [
+			{ "path": "osc{n}.wave", "bits": ["Tri", "Saw", "Pulse"], "alone": ["Noise"] },
+			"osc{n}.width",
+			{ "row": ["osc{n}.coarse", "osc{n}.fine"] },
+			{ "row": [
+				{ "path": "osc{n}.sync", "label": "Sync", "toggle": true },
+				{ "path": "osc{n}.ring", "label": "Ring", "toggle": true },
+				{ "path": "osc{n}.filter", "label": "Filtered", "toggle": true } ] },
+			{ "envelope": "osc{n}" } ] },
+		{ "group": "eg1", "part": "movement" },
+		{ "group": "eg2", "part": "movement" },
+		{ "group": "route", "part": "movement", "rows": 2 },
+		{ "group": "lfo1", "part": "movement" },
+		{ "group": "lfo2", "part": "movement" }
+	]
+}

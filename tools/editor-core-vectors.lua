@@ -63,6 +63,7 @@ for i, p in ipairs(list) do out.paths[i] = p.path end
 local function engine(p, v) return corespec.to_engine(p.row, v.values[p.path], number) end
 local plain = corespec.read_voice(spec, {}, {})
 for _, p in ipairs(list) do if number[p.path] then out.defaults[p.path] = engine(p, plain) end end
+for _, row in ipairs(spec.tg or {}) do out.defaults[row[1]] = corespec.to_engine(row, row[3], number) end
 
 -- What of a voice is got ready first (synthcore.lua's key_of): of names that are there without a card
 local function wants(v)
@@ -170,6 +171,13 @@ if factory then
   tg(mine { bank = 1, voice = 128 }, factory[#factory].name)
   tg(mine { bank = 9999, voice = 0, voice_data = {} }, (spec.banks[core.MaxBank] or spec.banks[1]).voices[1].name)
   tg(mine { voice = "two" }, factory[1].name)
+end
+
+-- Its own settings of a TG: each as it may be, and as it cannot
+for _, row in ipairs(spec.tg or {}) do
+  local values = { "x", false, 1e9, { a = 1 } }
+  for _, v in ipairs(row.choices or { row.min, row.max, true }) do values[#values + 1] = v end
+  for _, v in ipairs(values) do tg(mine { voice_data = first, [row[1]] = v }) end
 end
 
 -- One case a line, so that a change reads as one

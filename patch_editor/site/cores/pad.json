@@ -15,6 +15,7 @@
   "layout": {"groups": [{"group": "", "items": ["level", "width", {"row": ["coarse", "fine"]}, "velocity"], "part": "sound"}, {"group": "wave", "items": [{"path": "wave.file", "when": {"not": "", "path": "wave.file"}}, {"path": "wave.shape", "when": {"is": "", "path": "wave.file"}}, {"row": ["wave.place", "wave.root"], "when": {"not": "", "path": "wave.file"}}, "wave.bandwidth", {"row": ["wave.spread", "wave.stretch"]}, {"row": ["wave.tilt", "wave.odd"]}, "wave.formants"], "part": "sound"}, {"group": "filter", "items": ["filter.type", "filter.cutoff", "filter.resonance", "filter.track", "filter.velocity"], "part": "sound"}, {"group": "env", "part": "envelopes", "title": "Amplitude envelope"}, {"group": "eg1", "part": "envelopes"}, {"group": "eg2", "part": "envelopes"}, {"group": "lfo1", "part": "movement"}, {"group": "lfo2", "part": "movement"}, {"group": "route", "part": "movement"}], "parts": [["sound", "Sound"], ["envelopes", "Envelopes"], ["movement", "LFOs, routes"]]},
   "code": true,
   "max_bank": 1024,
+  "settings": [],
   "omit": ["mod_wheel.amplitude", "foot_control.amplitude", "breath_control.amplitude", "aftertouch.amplitude"],
   "labels": {"aftertouch.eg_bias": "Cutoff", "aftertouch.pitch": "Vibrato", "breath_control.eg_bias": "Cutoff", "breath_control.pitch": "Vibrato", "foot_control.eg_bias": "Cutoff", "foot_control.pitch": "Vibrato", "mod_wheel.eg_bias": "Cutoff", "mod_wheel.pitch": "Vibrato"},
   "banks": [

@@ -25,7 +25,8 @@
 //                             in the list kept
 //   fileVoice(v)              a voice of the edit, as a file has it; played(v, path): (a described one's) what of it is at
 //                             path there, for kept.js
-//   voiceSync(call, tgs)      .sync(t, voice): the engine that plays kept in step; .leave(t): the TG goes to
+//   settings                  (a described one's) its own settings of a TG: Map path -> field
+//   voiceSync(call, tgs)      .sync(t, voice, tg): the engine that plays kept in step; .leave(t): the TG goes to
 //                             another synth
 //   panel(tab)                { tab, schema }: the layout's TG tab as this synth has it, and the schema for it
 //   widgets(state, { preparing, t })   its widgets for the layout's items: { name: fn (item, root, control) }; and a

@@ -173,7 +173,7 @@ export function createSound({ schema, cores, engine: M, call, tgs }) {
 			call('ed_tg_core', t, core.number);
 			s.core = core;
 		}
-		voices.get(core).sync(t, tg.voice_data);
+		voices.get(core).sync(t, tg.voice_data, tg);
 	}
 
 	function sync(root) {

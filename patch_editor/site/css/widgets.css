@@ -75,7 +75,7 @@
 .vroute[hidden], .vroutes .none[hidden] { display: none; }
 .vroute .depth { grid-column: 2 / -1; }
 .vroute select.pick { width: 100%; padding: 0 2px; font-size: var(--slider-font-size); }
-.vroute select.pick.none { color: var(--ink-dim); }
+.vroute select.pick.none { opacity: 0.55; }
 .vroute .out { padding: 0; }
 .vroutes .none { margin: 0; color: var(--ink-dim); line-height: 1.4; }
 .vroutes .add { align-self: start; }

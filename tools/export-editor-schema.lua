@@ -38,8 +38,8 @@
 --        luajit tools/export-editor-schema.lua REPO rom > patch_editor/site/demo/rom.json
 --        luajit tools/export-editor-schema.lua REPO cores    (those synths, a name a line)
 --        luajit tools/export-editor-schema.lua REPO core NAME > patch_editor/site/cores/NAME.json
---        (one of them, by its description: { name, label, name_size, code, groups, omit, labels, max_bank, layout, banks }.
---        groups: its voice's, as remote.lua has them (describe.lua); omit: the TG settings that it does
+--        (one of them, by its description: { name, label, name_size, code, groups, settings, omit, labels, max_bank, layout, banks }.
+--        groups: its voice's, as remote.lua has them (describe.lua); settings: its own of a TG, as rows; omit: the TG settings that it does
 --        nothing by; labels: what it calls some; banks: its factory voices, as described;
 --        layout: src/cores/NAME/editor/layout.json, if there is one; code: true if there is an
 --        editor/code.js, which is copied to site/cores/NAME.js)
@@ -302,6 +302,7 @@ elseif arg[2] == "core" then
   package.path = ("%s/src/cores/%s/lua/?.lua;%s"):format(repo, spec.name, package.path)
   local banks = spec.code and require(spec.code).banks
   io.write(('  "max_bank": %d,\n'):format(spec.max_bank or banks and 1024 or #(spec.banks or {})))
+  io.write('  "settings": ', json(describe.settings(spec)), ",\n")
   io.write('  "omit": ', json(omit), ",\n")
   io.write('  "labels": ', json(require("json").object(labels)), ",\n")
   io.write('  "banks": ', lines(spec.banks or {}), "\n}\n")
