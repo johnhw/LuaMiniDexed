@@ -217,7 +217,7 @@ function M.run(log)
     "sound.sample_rate: 44100.5 is not a whole number from 22050 to 192000",
     "sound.chunk_size: 0 is not a whole number from 64 to 4096: 64",
     'engine.type: "dx7" is not one of msfa, mki, opl',
-    "midi.baud_rate: -5 is not a whole number from 300 to 4000000: 300",
+    "midi.baud_rate: -5 is not a whole number from 300 to 3000000: 300",
     "midi.thru: a table is not a list (32 at most) of { from = , to = }",
     'midi.cc: [120] left out, not valid (the rest is used); the form: { [CC] = "setting", "tgN.setting", "action:NAME" or { click = "action", ... }, ... } (CC 0-119)',
     'performance.select_channel: 17 is not 1-16, "omni" or "off"',

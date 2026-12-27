@@ -223,7 +223,7 @@ M.schema = {
 
   -- (the effects' rows: below, from fxparams.lua)
 
-  { "midi.baud_rate",                   "number", 31250,        "serial MIDI", min = 300, max = 4000000 },
+  { "midi.baud_rate",                   "number", 31250,        "serial MIDI", min = 300, max = 3000000 },
   { "midi.thru",                                "thru",   NONE,         "routes, each message from one device sent on to another as it arrives, e.g. { { from = \"umidi1\", to = \"ttyS1\" } }" },
   { "midi.thru_ignore_clock",           "bool",   false },
   { "midi.thru_ignore_active_sensing",  "bool",   false },
