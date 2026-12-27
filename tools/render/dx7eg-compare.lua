@@ -19,7 +19,7 @@ local Model = loadfile(arg[2])("model")
 ffi.cdef [[
 int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine, unsigned nOver);
 void md_tg_voice_load (unsigned nTG, const uint8_t *pVoice);
-void r_key (unsigned nTG, unsigned nNote, unsigned nVelocity);
+void r_key (unsigned nTG, unsigned nNote, unsigned nVelocity, float fGain);
 void r_run (unsigned nFrames);
 void r_settle (void);
 void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain);
@@ -87,7 +87,7 @@ local function case(name, r, l, opts)
   local pts = Model.curve(target, own, Rate, 60 * Rate / 64, LEAD)
   local tdown = os.clock() - t0
   local npts_down = #pts
-  E.r_key(1, note, vel) E.r_key(2, note, vel)
+  E.r_key(1, note, vel, 1) E.r_key(2, note, vel, 1)
   local frame, released, rel_pts, rel_at = 0, false, nil, 0
   local worst, sum, n, worst_t, gains = 0, 0, 0, 0, {}
   local worst30 = 0
@@ -95,7 +95,7 @@ local function case(name, r, l, opts)
     local ms = frame / Rate * 1000
     if not released and frame >= hold * Rate then
       released = true
-      E.r_key(1, note, 0) E.r_key(2, note, 0)
+      E.r_key(1, note, 0, 1) E.r_key(2, note, 0, 1)
       local blocks = math.floor(frame / 64)
       local t2 = Model.env(r, l, ol, rs, Rate)
       local o2 = Model.env(r2, l2, ol, rs, Rate)
@@ -119,7 +119,7 @@ local function case(name, r, l, opts)
   end
   print(("%-28s points %2d+%-2d  mean %.2f dB  worst %.2f dB at %5.0f ms, %.2f after 30 ms (curve %.2f ms)"):format(
     name, npts_down, rel_pts and #rel_pts or 0, sum / math.max(n, 1), worst, worst_t, worst30, tdown * 1000))
-  E.r_key(1, note, 0) E.r_key(2, note, 0)
+  E.r_key(1, note, 0, 1) E.r_key(2, note, 0, 1)
   E.r_run(Rate * 2)
 end
 

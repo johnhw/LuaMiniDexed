@@ -20,6 +20,8 @@ local sched = require "sched"
 local tempo = require "tempo"
 local fx = require "fx"
 local performance = require "performance"
+local util = require "util"
+local voices = require "voices"
 local hash = require "tests.hash"
 
 local M = {}
@@ -553,6 +555,22 @@ function M.run(log)
     check("dx7eg: the voice as it was", ffi_.string(synth.voice_bytes(1), 156) == before, true)
     check("dx7eg: the operators on as they were, off", synth.tg_state(1).op_mask, 0x3e)
     synth.op_mask(1, 0x3f)
+    -- two TGs, waves in the first: a save has each TG's own
+    synth.set_wave(1, 2, "W5")
+    synth.set_wave(2, 3, "odd", { amount = 40 })
+    local function own() return performance.capture().tg[2] end
+    local as_it_was = own()
+    check("dx7eg: two voices", go("/DX7 EG/Voices"), true)
+    menu.event("up")
+    go("/DX7 EG/On")
+    menu.event("up")
+    local v, t = synth.voice_ext(2), own()
+    check("dx7eg: TG 2 plays the first's", v[2 * voices.ExtSize + voices.ExtWave] == 0 and v[voices.ExtSize + voices.ExtWave] ~= 0, true)
+    check("dx7eg: TG 2 saved as it was, its waves too",
+      util.same(t.ops, as_it_was.ops) and t.voice_data == as_it_was.voice_data and next(t.ops) ~= nil, true)
+    menu.event("down")
+    check("dx7eg: and back, off", util.same(own().ops, as_it_was.ops), true)
+    for tg = 1, 2 do synth.voice_load(tg, synth.voice_bytes(tg)) end
   end)
 
   each("lfos", function()
