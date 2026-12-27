@@ -192,11 +192,10 @@ check("one changed is the user's", c.display.type == "ssd1306")
 c = file('board = "pirate_audio"\n' .. card)
 check("a short file: its own", c.display.type == "hd44780")
 
--- The release's card: the board's lines after the file's (tools/stage-card.sh)
-local lines = io.open(repo .. "/hwconfig/luaminidexed.lua", "rb"):read("*a")
-c = file("engine = { preset = nil }\n" .. lines)
-check("the release's preset", c.engine.preset == "16x32x2x48")
-c = file("engine = { preset = 'TG32 48kHz' }\n" .. lines)
+-- The release's card: its board named
+c = file('board = "luaminidexed"')
+check("the release's preset", c.engine.preset == "16x32x2x48" and c.engine.tone_generators == 16 and #c.controls.encoders == 2)
+c = file('board = "luaminidexed" engine.preset = "TG32 48kHz"')
 check("the user's preset over the release's", c.engine.preset == "TG32 48kHz" and c.engine.tone_generators == 32)
 
 -- What the sound runs with is the boot's: neither config.set nor a file read by a full reset

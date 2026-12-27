@@ -19,5 +19,4 @@ The settings of ready-made boards: sound device, display, buttons and encoders. 
 To add one, copy the nearest. Its name is what users write, so it never changes afterwards. Only what the board fixes belongs in it. The host test
 `ini2lua` loads each and allows no warning.
 
-`luaminidexed.lua` is also read line by line: [`tools/stage-card.sh`](../tools/stage-card.sh) writes each `path = value` into the release's
-`minidexed.lua`, and [`tools/gpio-pinmap.py`](../tools/gpio-pinmap.py) draws its pins. Keep one setting to a line.
+`luaminidexed.lua` is also read line by line: [`tools/gpio-pinmap.py`](../tools/gpio-pinmap.py) draws its pins. Keep one setting to a line.

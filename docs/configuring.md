@@ -25,13 +25,14 @@ network.ip_address = "192.168.1.20"
 Rules:
 
 - **Leaving a setting out** gives its default. The shipped file lists every setting with
-  its default and a comment.
+  its default as a comment (`-- sound.master_volume = 27`): to change one, take the two dashes
+  before it away and write your value.
 - **Text** goes in plain quotes (not curly ones), and `true`/`false` are bare words, in small
   letters. `--` starts a comment.
 - **A whole section** can be set as one table:
-  `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, and the
-  shipped file has every section so: a line such as `network.enabled = true` goes **below**
-  its section, at the file's end, say.
+  `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, so a line
+  such as `sound.master_volume = 100` goes **below** it. The files of releases up to lua-1.6 have
+  every section so: add your lines at the file's end.
 - **A wrong value** is logged, and its default used (or your [board](#board-presets)'s); a number out of its range becomes the
   nearest in it (but `sound.master_volume`, whose default is used: 300 is not
   meant as full volume). In `midi.cc`, `controls.buttons`
@@ -62,9 +63,8 @@ ssd1306.height = 64             -- this one is the taller display
 ssd1306.rotate = false          -- not turned, though the board's file says so
 ```
 
-To take away what a board has and there is no value for (a pin, an address: `nil` is
-as if you had not written it), copy its file to `SD:/boards/mine.lua`, take the line out there,
-and set `board = "mine"`.
+To take a pin or an address of the board's away, write `false`: `hd44780.i2c_address = false`. (`nil`
+is as if you had not written it.)
 
 **The files of releases up to lua-1.6** list every setting, most of them as they came. If you name a
 board in such a file, a value that is the default, or what the release's card had for its
@@ -102,7 +102,7 @@ engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
 | `"8x16x16x48"` | 8 | 48 kHz, TGs at 16x (768) | 256 (2.7 ms) | 16 |
 
 The last five are [oversampled](#oversampling), and named TGs x notes x oversampling x kHz.
-The release's card has `"16x32x2x48"` for a Pi 4, at the end of its `minidexed.lua`.
+The release's card has `"16x32x2x48"` for a Pi 4, from its board (`boards/luaminidexed.lua`).
 
 Names are matched in any case. `"default"` is what a Pi 4 or 5 does with no preset. A
 higher rate costs as much more CPU (96 kHz twice 48 kHz), so 16 TGs at 192 kHz and 32 at

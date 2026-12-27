@@ -130,7 +130,7 @@ All devices on Raspberry Pi GPIOs are **optional**. This map shows one full setu
 ![The GPIO header: a DAC on I2S, MIDI on the UART, two encoders, I2C, SPI, and the free pins](docs/images/gpio-pinmap.svg)
 <!-- docs/images/gpio-pinmap.svg is drawn by tools/gpio-pinmap.py, from the pins of hwconfig/luaminidexed.lua -->
 
-The settings for this wiring are the board preset [`hwconfig/luaminidexed.lua`](hwconfig/luaminidexed.lua) (`boards/luaminidexed.lua` on the card, where `board = "luaminidexed"` sets them): a DAC on I2S, the I2C LCD, and the two encoders, the menus' on GPIO 5, 6 and 13 and the volume's on 12, 16 and 26. The release's card has them already, each in its place in `minidexed.lua`. Without them (a card of your own), the menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
+The settings for this wiring are the board preset [`hwconfig/luaminidexed.lua`](hwconfig/luaminidexed.lua) (`boards/luaminidexed.lua` on the card): a DAC on I2S, the I2C LCD, and the two encoders, the menus' on GPIO 5, 6 and 13 and the volume's on 12, 16 and 26. The release's card has them already, by the line `board = "luaminidexed"` in `minidexed.lua`. Without them (a card of your own), the menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
 
 The other displays, and the free pins, for example:
 

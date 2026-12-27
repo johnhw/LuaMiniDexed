@@ -725,7 +725,7 @@ def convert_config(inputs, defaults, warn):
     values = {path: default(path) for path in paths}
     notes = []
     parts = {}				# THRU_NAMES, SYSTEM_CC_NAMES, DISPLAY_SWITCHES: value
-    raw_keys = set()
+    raw_keys, given = set(), set()	# given: the paths named as this version does
     for label, text in inputs:
         props, err = parse_properties(text)
         raw_keys.update(props)
@@ -736,6 +736,7 @@ def convert_config(inputs, defaults, warn):
             if key in paths:		# this version's name: a Lua value
                 try:
                     values[key] = parse_lua_value(raw)
+                    given.add(key)
                 except (ValueError, IndexError):
                     warn("%s: %s: not a Lua value: %s" % (label, key, raw))
                 continue
@@ -801,25 +802,24 @@ def convert_config(inputs, defaults, warn):
         if b["cc"] <= 119:		# (120-127: the channel mode messages)
             cc_map[b["cc"]] = "action:" + b["click"]
     values["midi.cc"] = dict(sorted(cc_map.items()))
-    return write_config(sections, entries, values, notes)
+    return write_config(sections, entries, values, given, notes)
 
 
-def write_config(sections, entries, values, notes):
+def write_config(sections, entries, values, given, notes):
+    """The settings file: every setting with its default as a comment, and as
+    code those that differ from it or are in given."""
     out = [
         "-- minidexed.lua: MiniDexed's settings",
         "--",
-        "-- Lua: each section below is a table, and a setting left out has its",
-        "-- default (docs/configuring.md, in the release's docs/, has them all). A",
-        "-- file may set only what it changes:",
-        "--   sound = { device = \"i2s\" }",
-        "--   display.type = \"hd44780\"",
-        "-- and may use platform (MultiCore, AllToneGenerators, ...):",
+        "-- What starts with -- is a comment. Below is every setting with its default",
+        "-- as one (docs/configuring.md, in the release's docs/, says more): to change",
+        "-- a setting, take the dashes before it away and write your value.",
+        "-- A setting that is not a comment counts, over the board's (board = ...) too.",
+        "-- This is Lua: platform (MultiCore, AllToneGenerators, ...) says what Pi it is:",
         "--   if platform.MultiCore then engine.tone_generators = 16 end",
         "-- tools/ini2lua.py converts the minidexed.ini of older versions.",
     ]
-    by_section = {}
-    for e in entries:
-        by_section.setdefault(e["path"].split(".")[0], []).append(e)
+
     def describe(e):
         """The comment: the range, then what the setting is."""
         text = e["comment"]
@@ -828,42 +828,23 @@ def write_config(sections, entries, values, notes):
         return text
 
     for section, comment in sections:
-        items = by_section.get(section, [])
-        out.append("")
-        out.append("-- " + comment)
-        if len(items) == 1 and items[0]["path"] == section:	# one setting
-            out.append("-- " + describe(items[0]))
-            out.append("%s = %s" % (section, lua_value(values[section], False, "  ")))
-            continue
-        out.append("%s = {" % section)
-        lines = []			# (indent, code, comment)
-        group = None			# a.group.name: a table of its own
-        for e in items:
-            parts = e["path"].split(".")
-            if group is not None and (len(parts) < 3 or parts[1] != group):
-                lines.append(("  ", "},", ""))
-                group = None
-            if len(parts) == 3 and group is None:
-                group = parts[1]
-                lines.append(("  ", "%s = {" % group, ""))
-            indent = "    " if group is not None else "  "
-            v = values[e["path"]]
-            hexadecimal = e["path"].endswith("i2c_address")
-            lines.append((indent, "%s = %s," % (parts[-1], lua_value(v, hexadecimal, indent + "  ")),
-                          describe(e)))
-        if group is not None:
-            lines.append(("  ", "},", ""))
-        width = max(len(code) for _, code, _ in lines if "\n" not in code)
-        for indent, code, comment in lines:
+        out += ["", "-" * 75, "-- " + comment, ""]
+        lines = []			# (code, comment)
+        for e in entries:
+            path, v = e["path"], values[e["path"]]
+            if path.split(".")[0] != section:
+                continue
+            code = "%s = %s" % (path, lua_value(v, path.endswith("i2c_address"), "  "))
+            if path not in given and v == e["default"] and type(v) == type(e["default"]):
+                code = "-- " + code.replace("\n", "\n-- ")
+            lines.append((code, describe(e)))
+        width = max([len(code) for code, _ in lines if "\n" not in code], default=0)
+        for code, comment in lines:
             if "\n" in code:		# a list: the comment above it
-                if comment:
-                    out.append(indent + "-- " + comment)
-                out.append(indent + code)
-            elif comment:
-                out.append("%s%s%s-- %s" % (indent, code, " " * (width - len(code) + 2), comment))
+                out += ["-- " + comment] if comment else []
+                out.append(code)
             else:
-                out.append(indent + code)
-        out.append("}")
+                out.append(code.ljust(width + 2) + "-- " + comment if comment else code)
     if notes:
         out.append("")
         out.append("-- Not converted (not settings of this version):")

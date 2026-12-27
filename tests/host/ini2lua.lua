@@ -23,15 +23,15 @@ if what == "settings" then
     for _, k in ipairs(keys) do parts[#parts + 1] = tostring(k) .. " = " .. text(v[k]) end
     return "{ " .. table.concat(parts, ", ") .. " }"
   end
-  -- { [path] = text }, for each row of the schema
+  -- { [path] = text }, for each row of the schema: its default, or as the file has it
+  local util = require "util"
   local function settings(path)
     local env = { platform = { Model = 4, MultiCore = true } }
+    for _, row in ipairs(require("configschema").schema) do util.put(env, row[1], util.copy(row[3])) end
     setfenv(assert(loadfile(path)), env)()
     local out = {}
     for _, row in ipairs(require("configschema").schema) do
-      local v = env
-      for name in row[1]:gmatch("[%w_]+") do v = type(v) == "table" and v[name] or nil end
-      out[row[1]] = text(v)
+      out[row[1]] = text(util.lookup(env, row[1]))
     end
     return out
   end
