@@ -56,6 +56,7 @@ applies and still does what it says.
 | [`circle-tcpip-robust.diff`](../src/patches/circle-tcpip-robust.diff) | Circle | the TCP/IP stack's faults: what a packet, a peer or the link can do is refused, not asserted; connections that end; `CSocket::AcceptWithTimeout` (below) | a client that connected and went, or one odd packet, halted the Pi; five halts in a few minutes end in a safe boot without a network |
 | [`circle-tcpip-subnet.diff`](../src/patches/circle-tcpip-subnet.diff) | Circle | `CNetConfig::SetLocalOnly`: packets to and from addresses beyond our subnet are dropped (below) | `network.local_only`: the Pi is kept off the Internet |
 | [`circle-wlan-robust.diff`](../src/patches/circle-wlan-robust.diff) | Circle | the Wi-Fi driver: a limit on each wait for the chip, errors that no one caught, an error stack for each task (below) | a chip that did not answer held up the main loop, or halted the Pi while it played |
+| [`circle-wlan-scan.diff`](../src/patches/circle-wlan-scan.diff) | Circle | `escan SECONDS all NAME...`: a scan of every channel the country allows, 5 GHz too, that asks for hidden networks by name | with [`hostap-wpa-scan.diff`](../src/patches/hostap-wpa-scan.diff) (below): the only scan was of 2.4 GHz, for any name |
 | [`circle-wlan-default.diff`](../src/patches/circle-wlan-default.diff) | Circle | a network named "default" is joined | the driver took that name for none, and said that it had joined |
 | [`circle-readonly.diff`](../src/patches/circle-readonly.diff) | Circle | `CEMMCDevice::SetReadOnly` (every write to the card fails; `GetWrites` counts the blocks written) and `disk_protect` (FatFs's `STA_PROTECT` for a volume) | `boot.mode` ([`support/bootmode.h`](../src/support/bootmode.h)): FatFs refuses before it changes anything, and the driver refuses whoever goes round it (the boot record's and a recording's own sector writes) |
 | [`circle-sector-ahead.diff`](../src/patches/circle-sector-ahead.diff) | Circle | a card read in order (a folder, a file) reads eight sectors at once into the cache | boot time: eight take three times as long as one. It must sort after [`circle-readonly.diff`](../src/patches/circle-readonly.diff): before it, that patch's write check still applied, with its lines moved, but inside `disk_read`, and no card mounted |
@@ -77,6 +78,7 @@ applies and still does what it says.
 | [`hostap-wpa-status.diff`](../src/patches/hostap-wpa-status.diff) | hostap | what the supplicant is doing, how often a network refused it, its country, and the networks heard (name, level, security) | pinsafe says why Wi-Fi does not come up; the supplicant's own messages are for someone who knows it |
 | [`hostap-wpa-pmf.diff`](../src/patches/hostap-wpa-pmf.diff) | hostap | a key for protected management frames is refused, not asserted; `ieee80211w=1` is as off (below) | that line in `wpa_supplicant.conf`, and a router that has them, halted the Pi at each join |
 | [`hostap-wpa-results.diff`](../src/patches/hostap-wpa-results.diff) | hostap | 512 networks a scan, each once (it was 128 results, and one network makes several) | with very many networks around, what came after the 128th was not seen, at any scan |
+| [`hostap-wpa-scan.diff`](../src/patches/hostap-wpa-scan.diff) | hostap | every other scan is of every channel, with the names of the hidden networks (`scan_ssid=1`) (below) | networks on 5 GHz alone, and hidden ones, were never found, though our documents said so |
 | [`hostap-wpa-tries.diff`](../src/patches/hostap-wpa-tries.diff) | hostap | the supplicant is started up to 5 times, a second apart | it sets the country as it starts: if the chip did not answer that one command, there was no Wi-Fi until a reboot |
 | [`circle-tcpip-why.diff`](../src/patches/circle-tcpip-why.diff) | Circle | the DHCP client counts what it sent, the offers and the refusals, and gives the server's address | the same: a router that gives no address looked like one out of reach |
 | [`circle-tcpip-withstand.diff`](../src/patches/circle-tcpip-withstand.diff) | Circle | a SYN that comes twice, a datagram no one listened for, a reader that stopped, and a move to another network while the lease is renewed (below) | a connection reset, a MIDI message not sent, 64 KB kept for good, no address for hours |
@@ -351,6 +353,21 @@ key, so it refuses it, and the network's own "optional" is taken as the supplica
 With `ieee80211w=2` ("always") the network is not joined, and pinsafe says why.
 
 **Checked by:** [`tests/host/wpa`](../tests/host/wpa/): the supplicant and the driver, as the kernel has them, against a made-up chip and access point.
+
+### `circle-wlan-scan.diff` and `hostap-wpa-scan.diff`: 5 GHz and hidden networks
+
+The driver had one scan: the 14 channels of 2.4 GHz, for any name. The supplicant joins only what a scan has, so a network on 5 GHz
+alone, or one that hides its name, was never found.
+
+- **Two kinds of scan take turns** until a network is joined. The first is the one there always was, byte for byte (3 s), so a
+  network that was joined is joined as soon as before. The second (6 s) gives the chip an empty list of channels, which is every one
+  that the country allows (as Linux's brcmfmac asks), and names the hidden networks beside "any name".
+- **A chip that refuses the second, or finds nothing with it,** still has the first, every other time.
+- After a loss of the connection, the kind that found the network goes first.
+- The supplicant asks for one hidden name at a time, and "any" in between: the last two names are sent each time.
+
+**Checked by:** [`tests/host/wpa`](../tests/host/wpa/) (`5ghz`, `hidden`, `hidden-fourth`, `no-scan-all`, `again`; `request`: the bytes for the chip).
+What a real chip makes of them has not been seen yet. To take it out: both diffs, together.
 
 ### `circle-i2c-timeout.diff`: I2C waits with a limit
 

@@ -372,11 +372,76 @@ static void Many ()
 	Check (Runs (Block ("home")), "joined, after 300 others, each reported twice");
 }
 
+static void FiveGHz ()
+{
+	s_Networks = {Home (100)};
+	Check (Runs (Block ("home")), "a network on 5 GHz alone is joined");
+	Check (s_nJoinedAt < 25, "with the second scan", s_nJoinedAt);
+}
+static void Hidden ()
+{
+	s_Networks = {Home (6, true)};
+	Check (Runs (Block ("home", "\tscan_ssid=1\n")), "a hidden network is joined");
+	Check (s_nJoinedAt < 25, "with the second scan", s_nJoinedAt);
+}
+static void HiddenFourth ()			// the fourth of the file's, with a space, the others away
+{
+	s_Networks = {Home (44, true, false, "my home", 5)};
+	Check (Runs (  Block ("office", "\tscan_ssid=1\n") + Block ("caf", "\tscan_ssid=1\n") + Block ("plain")
+		     + Block ("my home", "\tscan_ssid=1\n"), 300), "a hidden network, the fourth of the file's");
+}
+static void NoScanAll ()			// a chip that takes no such scan
+{
+	s_Networks = {};
+	s_bNoScanAll = true;
+	// (the network is switched on after half a minute)
+	s_Later.push_back ({30, [] { s_Networks = {Home (6)}; }});
+	Check (Runs (Block ("home"), 90), "joined with the scan there always was");
+	Check (s_nJoinedAt < 60, "soon", s_nJoinedAt);
+}
+
+// Lost and back: what found it is tried first
+static void Again ()
+{
+	s_Networks = {Home (100)};
+	s_Later.push_back ({60, [] { s_pJoined = 0; s_Chip.Event (ether_event_disassoc); s_Commands.clear (); }});
+	Check (Runs (Block ("home"), 120), "joined again");
+	Check (Count ("escan 5") == 0, "without a scan of 2.4 GHz alone", Count ("escan 5"));
+}
+
 static void Country ()
 {
 	s_Networks = {Home (6)};
 	s_nCountryFails = 3;
 	Check (Runs (Block ("home")), "joined, though the chip failed the first commands");
+}
+
+// The scan of every channel, as the chip gets it
+namespace Plan9
+{
+	typedef unsigned char uchar;
+	enum { WNameLen = 32, Eaddrlen = 6 };
+	struct Ctlr { char scannames[2][2*WNameLen + 1]; };
+	static Bytes Sent;
+	static void wlcmdint (Ctlr *, int, int) {}
+	static uchar *put4 (uchar *p, long v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; return p + 4; }
+	static void wlsetvar (Ctlr *, const char *, void *p, int n) { Sent.assign ((char *) p, n); }
+#define nelem(x) (int) (sizeof (x) / sizeof ((x)[0]))
+	static void
+#include "wlscanall.inc"
+}
+static void Request ()
+{
+	Bytes Fixed =   L32 (1) + L16 (1) + L16 (0x1234) + Bytes (36, 0) + Bytes (6, '\xFF') + "\2" + Bytes (1, 0)
+		      + Bytes (16, '\xFF') + L16 (0);
+	Plan9::Ctlr c = {};
+	wlscanall (&c);
+	Check (Plan9::Sent == Fixed + L16 (1) + Bytes (36, 0), "any name", Plan9::Sent.size ());
+	strcpy (c.scannames[0], "4D7920AF");
+	strcpy (c.scannames[1], (Bytes (62, '4') + "5A").c_str ());
+	wlscanall (&c);
+	Check (Plan9::Sent ==   Fixed + L16 (3) + L32 (4) + Bytes ("My \xAF", 4) + Bytes (28, 0)
+			      + L32 (32) + Bytes (31, 'D') + "Z" + Bytes (36, 0), "two names, and any", Plan9::Sent.size ());
 }
 
 static void Fuzz (unsigned nSeed)
@@ -390,7 +455,8 @@ static void Fuzz (unsigned nSeed)
 static const struct { const char *pName; void (*pCase) (); } Cases[] =
 {
 	{"plain", Plain}, {"pmf", PMF}, {"pmf-optional", PMFOptional}, {"pmf-required", PMFRequired}, {"many", Many},
-	{"country", Country},
+	{"5ghz", FiveGHz}, {"hidden", Hidden}, {"hidden-fourth", HiddenFourth}, {"no-scan-all", NoScanAll},
+	{"again", Again}, {"country", Country}, {"request", Request},
 };
 
 static bool Case (const char *pName, std::function<void ()> f)

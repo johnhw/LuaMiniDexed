@@ -170,7 +170,8 @@ The network is on, and needs only your Wi-Fi's name and password:
 4. Save, put the card back and power the Pi on. About ten seconds later the display shows
    the Pi's address, and the HDMI dashboard's Network panel keeps it.
 
-It joins WPA2 networks, at 2.4 or 5 GHz. If it does not join, the Problems menu says so after
+It joins WPA2 networks, at 2.4 or 5 GHz. One on 5 GHz alone takes about ten seconds more. So does one that
+hides its name, which needs a line `scan_ssid=1` as well, below the `ssid` line. If it does not join, the Problems menu says so after
 half a minute: check the name, the password and the country. A Pi with a network cable
 instead: under `network = {` in `minidexed.lua`, change `type = "wlan"` to `"ethernet"`.
 
