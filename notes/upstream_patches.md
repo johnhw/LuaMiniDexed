@@ -91,6 +91,7 @@ applies and still does what it says.
 | [`synth-dexed-pedals.diff`](../src/patches/synth-dexed-pedals.diff) | Synth_Dexed | a panic and all notes off end every voice, also a key held under a mono note; a pedal let go leaves a note its key or another pedal holds; a voice load keeps the pedals | after a panic in mono the next note let go fell back to the old key and hung; sostenuto up cut notes under the fingers; a program change with the pedal down lost it ([`tests/host/tgqueue`](../tests/host/tgqueue/)) |
 | [`synth-dexed-sequence.diff`](../src/patches/synth-dexed-sequence.diff) | Synth_Dexed | an operator's tables as a list of up to 8 (`setOpTables`, in place of `setOpTable2`), a longer morph's loop, which goes from pair to pair; the sines `build_table` sums worked out once | long morphs ([`notes/waves.md`](waves.md#27-long-morphs-up-to-8-tables-p1-the-place-among-them-p2-the-tables-parameter) §2.7); a morph of two plays as before |
 | [`synth-dexed-layers.diff`](../src/patches/synth-dexed-layers.diff) | Synth_Dexed | a gain that a key goes down with (`keydown`'s third argument), which `setNoteGain` multiplies; in mono the gain goes from the key let go to the one that takes over in a line | soft layers ([`synth.md`](synth.md)); set after the key, the gain was heard to change, and mono jumped from one key's to the next |
+| [`synth-dexed-held.diff`](../src/patches/synth-dexed-held.diff) | Synth_Dexed | a held note goes through an edit of its voice, a glide through a change of key, what ends every note at once does it without a click; the volume is there in 5 ms, and a panic starts the compressor afresh | [below](#synth-dexed-helddiff-held-notes-edits-and-ends) ([`tests/host/voiceedit`](../tests/host/voiceedit/), [`controls`](../tests/host/controls/), [`tgqueue`](../tests/host/tgqueue/)) |
 | [`resid-tables.diff`](../src/patches/resid-tables.diff) | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
 | [`resid-render.diff`](../src/patches/resid-render.diff) | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
 | [`resid-notes.diff`](../src/patches/resid-notes.diff) | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
@@ -735,6 +736,36 @@ checked against a TX816: the zones a real one gives each step are not known here
 **Checked by:** `test quicknotes` (random voices, notes and changes, played the quick way
 and the old way, sample for sample: in QEMU and on a Pi), [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua)'s
 hashes, and 313 random cases against the engine before it (`~/build/opt/run.sh`).
+
+### `synth-dexed-held.diff`: held notes, edits and ends
+
+- **A voice edited under a note.** `Env::update` threw every held envelope to its sustain ("for now we simply reset
+  ourselves at level 3"), at any byte written, a letter of the name too: attacks and decays were cut short, and notes
+  whose level 3 is 0 died. One edit by hand is one glitch; a route of the matrix that moves a voice parameter writes one
+  every 5 ms. Now an envelope goes on in its stage, towards that stage's new level, and a rest between two stages goes
+  on from where it was. An edit that changes nothing for a note leaves its samples as they were, bit for bit.
+- **An operator's output level acts at once** on a held note (the user's decision, 26 December 2026): the envelope's
+  level moves by as much as the output level does, in whatever stage. It used to go there at rate 3, which may be
+  seconds; without the move, a level edited in a decay was not heard at all, and a route on a level ended a rest. The
+  gains go there in a line over a block. An operator at the envelope's floor in a stage before its sustain comes up at that
+  stage's rate. A note already let go keeps its release.
+- **Glides.** `ProcessorVoice::porta` was read by an edit and never written: whatever the heap held was the glide's rate.
+  In mono the pitch reached was not handed on: a key let go jumped back to the one still held, and a key struck in a
+  glide first jumped to the last key's own pitch. An operator's frequency edited moves the glide with it, so that the
+  edit is heard at once with portamento on.
+- **Ends.** A panic, all notes off, mono on or off and a voice load stopped the notes from one sample to the next, a click
+  as loud as the sound was. Their sum now goes from where it was to 0 over a block (1.3 ms at 48 kHz; `smoothCut`): the last
+  sample kept, as the voice may be another by then. A block with nothing cut is as it was.
+- **The volume** went to a new one by a 254th at each zero crossing of the sound: a pedal or a fade lagged by up to 5 s on
+  a bass (key 28), and while the TG was silent it stood still, so that the first notes of a performance had the one before's.
+  It goes in a line now, 5 ms from nothing to full at any rate. Only the samples while a volume moves differ.
+- **The compressor.** A panic (each performance load has one) resets it: the last performance's gain reduction held the next
+  notes down, by 20 dB at the worst. It is done a chunk later, once the notes' end is through it, and not under a note struck
+  since. And it starts from silence: `resetStates` took full scale for the level before, so a new TG's first 0.4 s was 6 dB down.
+- **Hold (CC 69)** let its notes go at the next key though sustain or sostenuto held them too.
+
+New state is at the end of `Dexed`. The quick path and the plain one still give the same samples: 200 random runs with edits
+in them on a PC, with C++ in place of the NEON loops.
 
 ## reSID
 

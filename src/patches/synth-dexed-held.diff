@@ -1,0 +1,336 @@
+--- a/src/PluginFx.cpp
++++ b/src/PluginFx.cpp
+@@ -33,8 +33,6 @@
+ 
+ const float dc = 1e-18;
+ 
+-const float ramp_dt = 1.0 / 254;
+-const float ramp_eps = 1.0 / 127;
+ 
+ inline static float tptpc(float& state, float inp, float cutoff) {
+   float v = (inp - state) * cutoff / (1 + cutoff);
+@@ -128,18 +126,20 @@
+   dc_id = in;
+   dc_od = out;
+ 
+-  // Gain ramp and zero cross detection
++  // MiniDexed: the gain goes to a new one in a line, 5 ms from nothing to
++  // full. (By a 254th at each zero crossing it took a low note seconds, and
++  // while the TG was silent it stood still, until the next note)
+   if (Gain != aGain)
+   {
++    const float to = Gain, step = 200.0f * sampleRateInv;
++    float g = aGain;
+     for (uint16_t i = 0; i < sampleSize; i++ )
+     {
+-      if (i != 0 && aGain != Gain && (work[i] >= 0 && work[i-1] <= 0 || work[i] <= 0 && work[i-1] >= 0))
+-      {
+-        aGain += Gain > aGain ? ramp_dt : -ramp_dt;
+-        if (fabs(aGain - Gain) < ramp_eps) aGain = Gain;
+-      }
+-      work[i] *= aGain;
++      const float left = to - g;
++      g = left > step ? g + step : left < -step ? g - step : to;
++      work[i] *= g;
+     }
++    aGain = g;
+   }
+   else
+   {
+--- a/src/compressor.h
++++ b/src/compressor.h
+@@ -367,7 +367,7 @@
+ 
+     //methods to set parameters of this module
+     void resetStates(void) {
+-      prev_level_lp_pow = 1.0f;
++      prev_level_lp_pow = 1.0E-13f;   // MiniDexed: silence (1, full scale, held the first 0.4 s down by 6 dB)
+       prev_gain_dB = 0.0f;
+       
+       //initialize the HP filter.  (This also resets the filter states,)
+@@ -424,7 +424,7 @@
+   private:
+     //state-related variables
+     float *inputQueueArray_f32[1]; //memory pointer for the input to this module
+-    float prev_level_lp_pow = 1.0;
++    float prev_level_lp_pow = 1.0E-13f;
+     float prev_gain_dB = 0.0; //last gain^2 used
+ 
+     //HP filter state-related variables
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -74,6 +74,7 @@
+   phaseRand = 1;
+   controllers.opSwitch = 0x3f; // enable all operators
+   lastKeyDown = -1;
++  memset(data, 0, sizeof data); // MiniDexed: (no voice yet: loadInitVoice)
+   lfo.reset(data + 137);
+   sustain = false;
+   sostenuto = false;
+@@ -104,6 +105,7 @@
+       voices[i].dx7_note->setOpTables(op_seq);
+       if (over > 1)
+         voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
++      voices[i].porta = -1;
+       voices[i].keydown = false;
+       voices[i].sustained = false;
+       voices[i].sostenuted = false;
+@@ -368,6 +370,34 @@
+ }
+ #endif
+ 
++// MiniDexed: after endCut, down to 0 from where the notes ended, over the
++// first block of the buffer
++inline void Dexed::smoothCut(float *buffer, int n_samples, int block)
++{
++  if (cut_from != 0)
++  {
++    for (int j = 0; j < block; j++)
++      buffer[j] += cut_from * (block - 1 - j) / block;
++    cut_from = 0;
++  }
++  last_out = buffer[n_samples - 1];
++}
++
++// MiniDexed: the compressor as after a silence, but not under a note struck
++// since (its gain would jump: that one has the gain come back as it does)
++void Dexed::startCompressor(void)
++{
++  if (!reset_compressor || cut_from != 0)
++    return;
++  reset_compressor = false;
++  for (uint8_t i = 0; i < used_notes; i++)
++    if (voices[i].live)
++      return;
++#if !defined(TEENSYDUINO)
++  compressor->resetStates();
++#endif
++}
++
+ // MiniDexed: what a TG's notes go through, together: the overdrive, the
+ // volume and the filter
+ inline void Dexed::effects(float *buffer, uint16_t n_samples)
+@@ -396,6 +426,7 @@
+ // core that renders, its chunk done
+ void Dexed::clearSound(void)
+ {
++  last_out = cut_from = 0;
+   fx_drive.stop();
+   fx.clearAll();
+   fx_nl.reset();
+@@ -619,6 +650,7 @@
+     }
+   }
+ 
++  smoothCut(buffer, n_samples, _N_);
+   effects(buffer, n_samples);
+ 
+ #ifndef TEENSYDUINO
+@@ -635,6 +667,7 @@
+   for (uint16_t i = 0; i < n_samples; i += _N_)
+   {
+     notesOver(work);
++    smoothCut(work, _N_ * over, _N_ * over);
+     effects(work, _N_ * over);
+     fx_down.process(work, buffer + i, _N_, lg_over);
+   }
+@@ -936,6 +969,7 @@
+         voices[i].midi_note = pitch;
+         voices[i].key = key;
+         voices[i].velocity = velo;
++        voices[i].porta = porta;
+         voices[i].keydown = true;
+         voices[i].sustained = sustain;
+         voices[i].held = hold;
+@@ -1019,8 +1053,10 @@
+           {
+             if (voices[i].held)
+             {
+-              voices[i].dx7_note->keyup();
+               voices[i].held = false;
++              // MiniDexed: (unless another pedal has it: pedalUp)
++              if (!voices[i].sustained && !voices[i].sostenuted)
++                voices[i].dx7_note->keyup();
+             }
+           }
+         }
+@@ -1031,6 +1067,7 @@
+       voices[note].midi_note = pitch;
+       voices[note].key = key;
+       voices[note].velocity = velo;
++      voices[note].porta = porta;
+       voices[note].sustained = sustain;
+       voices[note].sostenuted = false;
+       voices[note].held = hold;
+@@ -1059,6 +1096,10 @@
+   if ( monoMode ) {
+     for (uint8_t i = 0; i < used_notes; i++) {
+       if ( voices[i].live ) {
++        // MiniDexed: a glide starts from the pitch heard, not from the last
++        // key's (a glide it cuts short, or a key that did not sound)
++        if (porta >= 0 && (!voices[i].keydown || voices[i].midi_note < pitch))
++          voices[note].dx7_note->transferPortamento(*voices[i].dx7_note, porta);
+         // all keys are up, only transfer signal
+         if ( ! voices[i].keydown ) {
+           voices[i].live = false;
+@@ -1114,6 +1155,9 @@
+       voices[note].key_pressed_timer = 0;
+       voices[target].live = true;
+       voices[target].dx7_note->transferState(*voices[note].dx7_note);
++      // MiniDexed: and glides back
++      voices[target].porta = controllers.portamento_enable_cc ? controllers.portamento_cc : -1;
++      voices[target].dx7_note->transferPortamento(*voices[note].dx7_note, voices[target].porta);
+       voices[target].gain_now = voices[note].gain_now;
+     }
+   }
+@@ -1267,9 +1311,10 @@
+ }
+ 
+ // MiniDexed: the pedals stay as they are (a voice loaded with one down must
+-// not lose it; a MIDI panic puts them up: CDexedAdapter)
++// not lose it; a MIDI panic puts them up: CToneGenerator)
+ void Dexed::panic(void)
+ {
++  endCut();
+   for (uint8_t i = 0; i < max_notes; i++)
+   {
+     const bool live = voices[i].live;
+@@ -1302,6 +1347,7 @@
+ }
+ 
+ void Dexed::notesOff(void) {
++  endCut();
+   for (uint8_t i = 0; i < max_notes; i++)
+     endNote(voices[i]);
+ }
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -54,7 +54,7 @@
+   uint8_t midi_note;
+   uint8_t key;       // MiniDexed: the key it went down as (before the transpose)
+   uint8_t velocity;
+-  int16_t porta;
++  int16_t porta;     // (the glide it went down with: Dx7Note::init's; -1: none)
+   bool keydown;
+   bool sustained;
+   bool sostenuted;
+@@ -523,6 +523,16 @@
+     int over, lg_over;
+     int32_t *fb_over = NULL;    // (the notes' feedback: Dx7Note::setOver)
+     PluginFxDown fx_down;
++    // MiniDexed: notes ended all at once (panic, notesOff) without a click:
++    // from where their sum was (last_out) to 0 over a block
++    void endCut(void) { cut_from += last_out; last_out = 0; }
++    void smoothCut(float *buffer, int n_samples, int block);
++    // (the compressor's gain goes with the notes, once that is through it:
++    // startCompressor, before a chunk, after resetCompressor)
++    void resetCompressor(void) { reset_compressor = true; }
++    void startCompressor(void);
++    float last_out = 0, cut_from = 0;
++    bool reset_compressor = false;
+ };
+ 
+ #endif
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -844,17 +844,13 @@
+     int off = op * 21;
+     int mode;
+     int32_t freq = opFreq(patch, op, note, &mode);
++    // MiniDexed: a glide goes on, as far from the note as it was
++    porta_curpitch_[op] = porta < 0 ? freq : porta_curpitch_[op] + freq - basepitch_[op];
+     basepitch_[op] = freq;
+     amp_sens_[op] = patch[off + 14] & 3;
+     amp_any_ = op == 0 ? amp_sens_[op] != 0 : amp_any_ || amp_sens_[op] != 0;
+     opMode[op] = mode;
+ 
+-    // Always set porta_curpitch_ to basepitch_ if no portamento transition
+-    if (porta < 0 || porta >= 128) {
+-      porta_curpitch_[op] = freq;
+-    }
+-    // else: porta_curpitch_ will be handled by portamento logic
+-
+     int outlevel = outLevel(patch, op, midinote, velocity);
+     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
+     env_[op].update(env_cold_[op], patch + off, outlevel, rate_scaling);
+@@ -906,9 +902,12 @@
+   }
+ }
+ 
+-void Dx7Note::transferPortamento(Dx7Note &src) {
++// MiniDexed: from the pitch src has reached, at the rate porta (-1: no glide)
++void Dx7Note::transferPortamento(Dx7Note &src, int porta) {
++  porta_rateindex_ = porta;
++  freq_switch_ = 0xffff;        // (the frequencies again: prepare)
+   for (int i = 0; i < 6; i++) {
+-    porta_curpitch_[i] = src.porta_curpitch_[i];
++    porta_curpitch_[i] = porta < 0 ? basepitch_[i] : src.porta_curpitch_[i];
+   }
+ }
+ 
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -217,7 +217,7 @@
+     int32_t getPitchOffset(void) const { return pitch_offset_; }
+     void transferState(Dx7Note& src);
+     void transferSignal(Dx7Note &src);
+-    void transferPortamento(Dx7Note &src);
++    void transferPortamento(Dx7Note &src, int porta);
+     void oscSync();
+     // MiniDexed: the operators that are silent (as a note's first, or
+     // after its release) start at a random phase, the others go on from
+--- a/src/env.cpp
++++ b/src/env.cpp
+@@ -113,22 +113,34 @@
+   }
+ }
+ 
++// MiniDexed: a voice edited under a note. Held, it goes on in the stage it is
++// in (it was thrown to its sustain: a note lost its attack or its decay, or
++// died, at each edit), from the level it is at, and that moves with the
++// operator's output level at once. A rest goes on from where it was.
+ void Env::update(EnvCold &c, const uint8_t rl[8], int32_t ol, int32_t rate_scaling) {
++  const int32_t moved = (ol - c.outlevel_) * (1 << 16);
++  const bool sustains = ix_ >= 3 && rl[6] == c.levels_[2];
+   for (int i = 0; i < 4; i++) {
+     c.rates_[i] = rl[i];
+     c.levels_[i] = rl[4 + i];
+   }
+   c.outlevel_ = ol;
+   c.rate_scaling_ = rate_scaling;
+-  if ( down_ ) {
+-    // for now we simply reset ourselves at level 3
+-    int32_t newlevel = c.levels_[2];
+-    int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
+-    actuallevel = (actuallevel << 6) - 4256;
+-    actuallevel = actuallevel < 16 ? 16 : actuallevel;
+-    targetlevel_ = actuallevel << 16;
++  if (!down_)
++    return;
++  if (sustains) {       // (at level 3, whatever floor it was at)
+     advance(c, 2);
++    level_ = targetlevel_;
++    staticcount_ = 0;
++    return;
+   }
++  const int32_t floor = 16 << 16;       // (advance's)
++  if (level_ > floor)
++    level_ = std::max(floor, level_ + moved);
++  const int32_t left = staticcount_;
++  advance(c, std::min(int(ix_), 2));
++  if (left && staticcount_ > left)
++    staticcount_ = left;
+ }
+ 
+ void Env::getPosition(char *step) {
+--- a/src/fm_core.h
++++ b/src/fm_core.h
+@@ -182,7 +182,7 @@
+ };
+ 
+ // MiniDexed: the DX7's algorithms the quick way (FM_FAST: 64-bit NEON), in
+-// the builds that have it (src/audio/fm_fast.h)
++// the builds that have it (src/cores/dexed/fm_fast.h)
+ #if defined(__ARM_NEON) && defined(__aarch64__) && defined(__has_include)
+ #if __has_include("fm_fast.h")
+ #include "fm_fast.h"

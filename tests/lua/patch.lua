@@ -50,7 +50,7 @@ function M.run(log)
     local t = patch.to_table(v)
     names[#names + 1] = t.name
     local back = patch.from_table(t)
-    if back and same(v, back) then round = round + 1 end
+    if back and same(v, back, 155) and back[155] == 0x3F then round = round + 1 end      -- (0 says nothing: all on)
     local d = patch.from_sysex(patch.to_sysex(v, 3))
     if d and same(v, d, 155) then dumps = dumps + 1 end
   end
@@ -101,6 +101,13 @@ function M.run(log)
         and got.ops[2].left_curve == "+exp" and got.lfo.wave == "sine" and got.transpose == 12,
         "get: as set")
   check(synth.get(1, "ops_on") == 0x3F - 16, "set: OP2 off in the TG")
+
+  -- bytes as synth.voice_bytes gives them (0: the operators on are not said)
+  check(patch.set(1, synth.voice_bytes(1)) and synth.get(1, "ops_on") == 0x3F, "voice_bytes set: every operator on")
+  check(patch.to_table(synth.voice_bytes(1)).ops[1].on == true, "and as a table")
+  synth.op_mask(1, 0)
+  check(patch.get(1).ops[6].on == false and patch.set(1, patch.get(1)) and synth.get(1, "ops_on") == 0, "all off: said by get and set")
+  patch.set(1, v)
 
   for _, case in ipairs {
     { { algorithm = 129 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },

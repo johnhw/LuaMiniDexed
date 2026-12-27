@@ -27,6 +27,15 @@ Format 2 of the extension: 13 bytes an operator, with the voice's own in OP1's b
   a breakpoint. A 128-entry table applied at note-on. Scripts define the curves
   (`synth.key_curve`), and they can change while playing: the user chose scripts over a file.
 
+## Where the DX7 differs from the other synths
+
+Left so (27 December 2026), as saved performances and players' habits rest on them; [`docs/configuring.md`](../docs/configuring.md) says each:
+
+- **`detune`** is 2 cents a step, 1 on the others (`detune_cents` in its description, [`dexed.lua`](../src/cores/dexed/lua/dexed.lua)). RPN 0:1, which
+  says cents, is halved for it ([`nrpn.lua`](../src/lua/nrpn.lua)).
+- **Mono** plays the highest key held, the others the last struck.
+- **Hold (CC 69)** is a latch: the next key ends the notes it holds. On the others it is a second sustain pedal.
+
 ## Algorithms of your own (33-128)
 
 `algorithms.define` takes a graph; `algorithms.compile` makes a program of it: steps in any

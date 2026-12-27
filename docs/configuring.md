@@ -999,7 +999,7 @@ CC can do:
 
 | Value | What the CC does |
 |---|---|
-| `"cutoff"`, `"pitch_bend.range"` | a TG setting of the performance file, on the TGs of the CC's channel (scaled from 0-127 to its range; a true/false setting is on from 64); also `mod_wheel`, `breath_control`, `foot_control`, `expression`, `sustain`, `sostenuto`, `hold`, `portamento.switch` (CC 65: off, no glide), `bank_msb`, `bank_lsb`, `detune` (0: none) |
+| `"cutoff"`, `"pitch_bend.range"` | a TG setting of the performance file, on the TGs of the CC's channel (scaled from 0-127 to its range; a true/false setting is on from 64); also `mod_wheel`, `breath_control`, `foot_control`, `expression`, `sustain`, `sostenuto`, `hold` (CC 69; on the DX7 it holds the last notes let go until the next key is struck, on the other synths it is a second sustain pedal), `portamento.switch` (CC 65: off, no glide), `bank_msb`, `bank_lsb`, `detune` (0: none) |
 | `"tg3.volume"` | TG 3's setting, from any channel a TG listens to |
 | `"all.expression"` | every TG's setting, from any channel a TG listens to |
 | `"reverb.size"`, `"delay.level"` | an effect's parameter, from any channel a TG listens to |
@@ -1007,7 +1007,7 @@ CC can do:
 | `{ click = "select", long_press = "back" }` | a MIDI button with several triggers, on `controls.midi_channel` |
 
 **RPN and NRPN.** The registered parameters that DAWs and keyboards send work as they are, on the TGs of
-their channel: the pitch bend's range (0:0), fine tuning (0:1, the TG's detune) and coarse tuning (0:2, its note shift). For
+their channel: the pitch bend's range (0:0), fine tuning (0:1, the TG's detune, a semitone either way) and coarse tuning (0:2, its note shift). For
 a controller that sends NRPNs, say what each one moves, named as for a CC:
 
 ```lua
@@ -1658,7 +1658,7 @@ with its range. The useful ones:
 | `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32). A bank that isn't on the card: bank 1 is used, and it is said in the Problems menu |
 | `channel` | 1-16, `"omni"` or `"off"`. Changed while keys or pedals hold notes (also by Omni Off, CC 124): those notes end |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
-| `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. |
+| `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. `detune` is -99 to 99: a step is 2 cents on the DX7 (99 is all but two semitones), 1 on the other synths. |
 | `overdrive` | 0-60 dB of gain into a warm, tube-like saturation, before the TG's volume and filter. 0 (the default) is off, the sound untouched. About 10 warms the loud notes, 20 is well overdriven, 40 is fuzz; past that loud notes hardly change, and soft ones, tails and releases come up to meet them (with some grit in the last of a tail). The level is made up again, so it changes the tone more than the loudness; soft voices still come up, and loud chords come down. It is one for the whole TG: the notes of a chord growl against each other, as through a guitar amplifier. Volume and expression (CC 7 and 11) don't change the drive; velocity does. TG menu: Overdrive. |
 | `filter = { mode = "ladder", drive = 30, poles = 4 }` | The TG's filter, after `cutoff` and `resonance` (0-99). `mode`: `"classic"` (the default, the filter as it always was: a 4-pole lowpass; at cutoff 99 there is no filter at all, whatever the resonance: the others still colour the sound there); `"svf"`, a 2-pole state-variable filter whose resonance is held back as its level rises; `"ladder"`, four 1-pole lowpasses with a saturator in the resonance loop. Cutoff and resonance work alike in each, so a TG sounds much the same when its mode changes; in `svf` and `ladder` the top few steps of resonance (about 97-99) self-oscillate, at a level held by the filter. `drive` (0-99): `svf`, how much the level tames the resonance; `ladder`, how hard the input saturates (louder and grittier); 0 is linear but for that self-oscillation. `output` (`svf`): `"lowpass"` (the default), `"bandpass"`, `"highpass"` or `"notch"`. `poles` (`ladder`): 4 (the default, -24 dB an octave), 3, 2 or 1 (-6). The filter is one for the whole TG, not one a note; `svf` and `ladder` cost a little more than `classic`, which costs nothing at cutoff 99. TG menu: Filter. |
 | `delay_send` | 0-99: how much of the TG goes to the delay (default 50) |
@@ -1670,9 +1670,10 @@ with its range. The useful ones:
 | `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. A change while the TG plays crossfades over about 10 ms. |
 | `polyphony` | 1-64: the most notes the TG plays at once (a pad 32, a bass 4); 0 (the default): `engine.polyphony` |
 | `phase` | Where each note's oscillators start. `"random"` (the default): at a random phase, so that every note sounds alike however many came before; a voice with oscillator key sync on starts at zero, as its own setting says. `"sync"`: at zero, as with key sync, whatever the voice has. Give `"sync"` to the TGs of a unison (several TGs playing one voice, detuned) to have them start each note in phase: a fat attack, then the detune's beating. TG menu: Phase. |
-| `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
+| `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
 | `pitch_bend = { range = 12, step = 1 }` | The bend's range in semitones (0-12). `step` 0 bends smoothly; 1-12 bends in steps of that many semitones, up to the range (range 12, step 1: a chromatic run to the octave). The wheel's travel is shared out evenly between the steps, so a wheel that sends only 7 bits reaches the top one too. |
-| `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
+| `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. In mono it glides back too, when the upper key is let go. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
+| `mono = true` | One note at a time. Of several keys held the DX7 plays the highest, the other synths the last one struck. |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch` (see [Response curves](#response-curves)). TG menu: Response. |
 | `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and [`ini2lua.py`](../tools/ini2lua.py) write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
 | `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see [Operator waves](#operator-waves)). |
@@ -1904,7 +1905,7 @@ mod = {
   },
   routes = {
     { source = "lfo1", target = "cutoff", depth = 30, tg = 1 },     -- +-30 of 0-99
-    { source = "mod_wheel", target = "detune", depth = 20 },        -- cents, every TG
+    { source = "mod_wheel", target = "detune", depth = 20 },        -- 40 cents on the DX7, every TG
     { source = "aftertouch", target = "volume", depth = -50, tg = { 2, 3 } },
     { source = "poly_aftertouch", target = "cutoff", depth = 40, tg = 1 },  -- the hardest-pressed key
     { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
@@ -1970,14 +1971,15 @@ and a route.
 
 - **Per TG**, in the units a performance file has: `cutoff`, `resonance`, `filter.drive`,
   `overdrive` (0-60 dB),
-  `reverb_send`, `delay_send` (0-99), `volume`, `pan` (0-127), `detune` (cents),
+  `reverb_send`, `delay_send` (0-99), `volume`, `pan` (0-127), `detune` (cents; steps of 2 on the DX7),
   `portamento.time`, `pitch_bend.range`, `mod_wheel.range` and the other
   numeric TG settings but `polyphony`; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`
   (a wave's amount moved from the voice's own, -99 to 99); `op1.gain` to `op6.gain`
   (an operator's level, -99 to 99 steps of 0.75 dB: a tremolo or a fade of one
   operator, a carrier's loudness or a modulator's brightness). These move at audio rate.
 - **A voice parameter** (`"op3.level"`, `"voice.feedback"`; not `"op3.wave"`) or
-  `delay_ms`: set every 5 ms in their own steps, so use them for slow movement.
+  `delay_ms`: set every 5 ms in their own steps, so use them for slow movement. On the DX7 the notes held go on
+  through it, each envelope from where it is, and an operator's level is heard at once.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
   compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
@@ -2006,10 +2008,12 @@ skipped from then on.
 Ways to get voices in:
 
 - **The library** (below), for collections as they come: any names, folders and zips.
-- **Edit Voice → Store** saves the current voice into a bank slot, and **Edit Voice → Keep** into
+- **Edit Voice → Store** saves the current voice into a bank slot (of a file with more in it than one bank, the first bank is the one listed; the rest stays as it is), and **Edit Voice → Keep** into
   the first free one of your favourites.
 - **A bank dump** sent over MIDI is saved as a new bank (after the highest; never bank 1,
-  the built-in one). A bank already on the card is not saved again: that bank is used.
+  the built-in one): `000006_received.syx`. The same one sent again is not saved again. It is compared only
+  with the banks that were received so: one of your own sent back to the Pi becomes a second copy, and yours,
+  with its waves, stays as it is.
 - **TX802 files** load as normal banks.
 
 ### The library
@@ -2138,7 +2142,7 @@ each operator, OP1 first (the DX7's own order is OP6 first):
   bytes) is still read, with bytes 9-12 as 0.
 - `lua.script_sysex = false` does not turn these messages off: they change voices, not
   code. A `midi.in` hook sees them as it sees a DX7 dump.
-- `synth.ExtSysEx` (in [`lua/synth.lua`](../src/lua/synth.lua)) has the command bytes, for a tool to use.
+- `synth.ExtSysEx` (in [`dx7voice.lua`](../src/cores/dexed/lua/dx7voice.lua)) has the command bytes, for a tool to use.
 
 ## Converting old `.ini` files
 

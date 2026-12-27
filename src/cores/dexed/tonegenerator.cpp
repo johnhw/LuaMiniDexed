@@ -72,16 +72,28 @@ void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
 		setMonoMode (nValue);
 		doRefreshVoice ();
 		return;
+	}
+	Locked ([&] { ApplyController (nParam, nValue, pApplied); });
+}
+
+// The controllers' settings, under the lock: the render reads what they come to,
+// which Controllers::refresh builds up from 0. A range alone, not its target
+// with it: a curve sets it from the audio core as core 0 sets the target.
+void CToneGenerator::ApplyController (unsigned nParam, int nValue, const float *pApplied)
+{
+	switch (nParam)
+	{
 	case TGParamPitchBendRange:	setPitchbendRange (nValue);	break;
 	case TGParamPitchBendStep:	setPitchbendStep (nValue);		break;
 	case TGParamPortaMode:		setPortamentoMode (nValue);	break;
 	case TGParamPortaGliss:		setPortamentoGlissando (nValue);	break;
 	case TGParamPortaTime:		setPortamentoTime (nValue);	break;
 	case TGParamPortaSwitch:	setPortamentoSwitch (nValue != 0);	break;
-	case TGParamMWRange:	setMWController (nValue, getModWheelTarget (), 0);	 break;
-	case TGParamFCRange:	setFCController (nValue, getFootControllerTarget (), 0); break;
-	case TGParamBCRange:	setBCController (nValue, getBreathControllerTarget (), 0); break;
-	case TGParamATRange:	setATController (nValue, getAftertouchTarget (), 0);	 break;
+	// (not setModWheelRange and its like: they hold it to 12)
+	case TGParamMWRange:	controllers.wheel.setRange (nValue);	break;
+	case TGParamFCRange:	controllers.foot.setRange (nValue);	break;
+	case TGParamBCRange:	controllers.breath.setRange (nValue);	break;
+	case TGParamATRange:	controllers.at.setRange (nValue);	break;
 	// a target's switches (pitch, amplitude, EG bias) as the engine's bits
 	case TGParamMWPitch: case TGParamMWAmplitude: case TGParamMWEGBias:
 		setModWheelTarget (TargetBits (pApplied, TGParamMWPitch));		break;
@@ -94,7 +106,7 @@ void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
 	default:
 		return;
 	}
-	ControllersRefreshNow ();	// the controllers: after each change
+	ControllersRefresh ();		// after each change
 }
 
 // The operators' amounts (a wave's: added to the voice's) and levels (steps of 0.75 dB)

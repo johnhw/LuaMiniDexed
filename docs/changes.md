@@ -18,7 +18,14 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **More modulation.** Eight macros a performance, with names: one knob that moves as many things as you like. A route's depth can follow a second source (vibrato by the mod wheel: `by = "mod_wheel"`), and a TG's loudness is a source, so one TG can duck another ([configuring.md](configuring.md#modulation)). The live page has a Matrix tab, where the routes, LFOs, envelopes and macros are edited as they play.
 - **The delay in time with the tempo:** each side a note, straight, dotted or a triplet's (`delay.sync_left = "1/8d"`), at the performance's tempo or a MIDI clock's, whose jitter does not reach the echoes ([configuring.md](configuring.md#effects)).
 - **TGs of another performance:** Performance → Take TGs brings a TG's sound, or all of them, from another performance of the bank into TGs here, while the others play on ([configuring.md](configuring.md#performances)).
-- **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them, and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
+- **A voice edited while its notes sound:** the notes go on. Any edit (by hand, from an editor, or a route of the matrix on a voice parameter, at every step) used to throw the envelopes of held notes to their sustain: attacks were cut short, decays stopped, some notes died. An operator's level now changes what sounds at once.
+- **Portamento in mono glides both ways:** let go of the upper key, and the pitch glides back to the one still held, where it jumped. A key struck in the middle of a glide goes on from the pitch reached, and an edit of the voice no longer ends the glide.
+- **No click on the DX7** when a panic, All Notes Off, a change of mono or a new voice ends notes that sound.
+- **The DX7's volume and expression act at once** on low notes too. They took up to five seconds on a bass, and the first notes after a change of performance could have the volume of the one before, or be held down by its compressor.
+- **Performances with many morph waves** (`pdsaw`, `wsodd` and the others) one after another: the second could play sines until it was loaded again.
+- **Storing a voice in a `.syx` file with more than one bank in it** keeps the rest of the file: it was lost.
+- **Voices keep more:** a voice stored without the script of its algorithm keeps the algorithm's number; one renamed over MIDI or by a script is still saved as a table you can read, with its waves; a bank sent back over MIDI does not touch the waves of your own copy of it, which stays as it is; and a new bank never takes over an old one's leftover `.ops.lua`.
+- **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them (fine tuning in cents on every synth), and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
 - **The patch editor:**
   - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
   - Match levels makes the TGs as loud as each other, by measuring them;

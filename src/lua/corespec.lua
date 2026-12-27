@@ -50,7 +50,8 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 -- Its fields; and those that are planned, but that this host does nothing with yet
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
   uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table",
-  live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number" }
+  live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number",
+  detune_cents = "number" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }

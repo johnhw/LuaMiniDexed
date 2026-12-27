@@ -11,6 +11,10 @@
 //                full time: always; poly: always; the switch (CC 65) off:
 //                none; the mode no longer turns it off (it did: the time
 //                was kept, but no glide)
+//   in mono      (synth-dexed-held.diff) a glide starts from the pitch heard:
+//                back to a key still held when the one above it is let go
+//                (it jumped), and on from where a glide was cut short (it
+//                started from that key's own pitch)
 //
 // Run by controls-test.sh. Exit status 0 if all hold.
 
@@ -130,6 +134,48 @@ static void Porta (bool bMono, unsigned nMode, bool bLegato, bool bGlides, const
 	Check (bGlides ? f < -1 : fabs (f) < 0.05, Line);
 }
 
+// The pitch (semitones from note 69) every 50 ms after what fnLast does, in mono
+template <class TFirst, class TLast>
+static void Track (unsigned nTime, TFirst fnFirst, TLast fnLast, double (&rAt)[8])
+{
+	CDexed *p = New ();
+	p->setMonoMode (true);
+	p->setPortamentoTime (nTime);
+	fnFirst (p);
+	fnLast (p);
+	for (double &r : rAt)
+	{
+		unsigned n = Render (p, 50);
+		r = 12 * log2 (Frequency (0, n) / s_fNote);
+	}
+	delete p;
+}
+
+static void MonoGlides (void)
+{
+	double At[8];
+	char Line[200];
+	auto Say = [&] (const char *pWhat)
+	{
+		snprintf (Line, sizeof Line, "%s: %.1f %.1f %.1f ... %.1f", pWhat, At[0], At[1], At[2], At[7]);
+		return Line;
+	};
+	auto Hold = [] (CDexed *p) { p->keydown (57, 100); Render (p, 200); p->keydown (69, 100); };
+	Track (50, [&] (CDexed *p) { Hold (p); Render (p, 900); }, [] (CDexed *p) { p->keyup (69); }, At);
+	Check (At[0] < -0.5 && At[0] > -3 && At[1] < At[0] - 1 && At[2] < At[1] - 1 && fabs (At[7] + 12) < 0.02,
+	       Say ("mono: the upper key let go: down to the one held, as it came up"));
+	Track (0, [&] (CDexed *p) { Hold (p); Render (p, 900); }, [] (CDexed *p) { p->keyup (69); }, At);
+	Check (fabs (At[0] + 12) < 0.02, Say ("... at once with no portamento"));
+	Track (70, [&] (CDexed *p) { Hold (p); Render (p, 100); }, [] (CDexed *p) { p->keydown (81, 100); }, At);
+	Check (At[0] < -8 && At[1] > At[0] && At[2] > At[1] && At[7] < 12, Say ("mono: a glide cut short: on from where it was"));
+	Track (70, [&] (CDexed *p) { p->setPortamentoMode (1); Hold (p); Render (p, 100); p->keyup (57); p->keyup (69); },
+	       [] (CDexed *p) { p->keydown (81, 100); }, At);
+	Check (At[0] < -8 && At[1] > At[0], Say ("... with every key up, full time: the same"));
+	Track (70, [&] (CDexed *p) { Hold (p); Render (p, 100); p->setPortamentoSwitch (false); },
+	       [] (CDexed *p) { p->keyup (69); }, At);
+	Check (fabs (At[0] + 12) < 0.02, Say ("mono: portamento switched off, the key let go: at once"));
+}
+
 int main (void)
 {
 	s_fNote = 440 * pow (2, Bent (12, 0, 0) / 12);
@@ -157,6 +203,8 @@ int main (void)
 	Porta (false, 0, false, true, "poly, fingered: glides");
 	Porta (true, 1, true, false, "time 0: no glide", 0);
 	Porta (true, 1, true, false, "the switch off: no glide", 60, false);
+
+	MonoGlides ();
 
 	{
 		CDexed *p = New ();

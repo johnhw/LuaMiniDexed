@@ -8,7 +8,7 @@
 --
 -- The RPNs that MIDI defines, on the channel's TGs (M.Registered: a script may add to it):
 --   0:0   the pitch bend's range, semitones          pitch_bend.range
---   0:1   fine tuning, 64 (or 64:0) is none          detune, -100 to 100 cents
+--   0:1   fine tuning, 64 (or 64:0) is none          detune, -100 to 100 cents (the DX7's steps are 2 cents)
 --   0:2   coarse tuning, 64 is none, semitones       note_shift
 --   127:127   no parameter: CC 6 and the others do nothing (or what midi.cc has them do)
 -- An NRPN moves what the setting midi.nrpn has for it: { ["1:20"] = "cutoff" }, named as in
@@ -30,6 +30,7 @@
 --   nrpn.configure(cfg)    midi.nrpn
 
 local config = require "config"
+local cores = require "cores"
 local fault = require "fault"
 local native = require "native"
 local targets = require "targets"
@@ -44,10 +45,12 @@ local None = 16383                      -- (127:127)
 local Selects = { [NLow] = true, [NHigh] = true, [RLow] = true, [RHigh] = true }
 local Values = { [DataHigh] = true, [DataLow] = true, [Up] = true, [Down] = true }
 
--- [number] = { path, value = fn(high, low or nil) -> in the setting's own units }
+-- [number] = { path, value = fn(high, low or nil) -> in the setting's own units,
+-- step = fn(tg) -> how many of those one of the TG's synth is (nil: 1) }
 M.Registered = {
   [0] = { "pitch_bend.range", function(high) return high end },
-  [1] = { "detune", function(high, low) return ((high - 64) * 128 + (low or 0)) / 8192 * 100 end },
+  [1] = { "detune", function(high, low) return ((high - 64) * 128 + (low or 0)) / 8192 * 100 end,
+    step = function(tg) return cores.of(tg).DetuneCents end },
   [2] = { "note_shift", function(high) return high - 64 end },
 }
 
@@ -156,7 +159,12 @@ local function current(c)
   local row = M.Registered[n]
   if row and bound[row] == nil then
     local t = targets.find(row[1])
-    bound[row] = t and parameter(t, row[2]) or false
+    local e = t and parameter(t, row[2])
+    if e and row.step then
+      local set = e.set
+      e.set = function(tg, v) set(tg, v / row.step(tg)) end
+    end
+    bound[row] = e or false
   end
   return row and bound[row] or nil
 end

@@ -142,10 +142,6 @@ static uint32_t Random (uint32_t *pState)
 unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, unsigned nOver,
 			      uint32_t *pHash)
 {
-	// (each of the DX7 voice's bytes, an operator's and then the rest: one
-	// more than the most it may be)
-	static const uint8_t OpTop[21] = { 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 4, 4, 8, 4, 8, 100, 2, 32, 100, 15 };
-	static const uint8_t Top[19] = { 100, 100, 100, 100, 100, 100, 100, 100, 32, 8, 2, 100, 100, 100, 100, 2, 6, 8, 49 };
 	if (nCalls == 0 || nRate == 0) return ~0u;
 	if (Engine () == 0 || nRate != Engine ()->GetSampleRate ()) return ~0u;	// (as md_test_synth_bench)
 	uint32_t nState = nSeed * 2654435761u + 12345;
@@ -155,13 +151,13 @@ unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, u
 	uint8_t Voice[NUM_VOICE_PARAMETERS] = { 0 };
 	for (unsigned op = 0; op < 6; op++)
 	{
-		for (unsigned i = 0; i < 21; i++) Voice[op * 21 + i] = Random (&nState) % OpTop[i];
+		for (unsigned i = 0; i < 21; i++) Voice[op * 21 + i] = Random (&nState) % (dexed::CToneGenerator::VoiceByteMax (i) + 1u);
 		// (loud enough to be heard, most of them; the rest of any level)
 		if (Random (&nState) % 6) Voice[op * 21 + 16] = 75 + Random (&nState) % 25;
 		if (Random (&nState) % 3) Voice[op * 21 + 14] = 0;
 		if (Random (&nState) % 2) Voice[op * 21 + 4] = Voice[op * 21 + 5] = 99;
 	}
-	for (unsigned i = 0; i < 19; i++) Voice[126 + i] = Random (&nState) % Top[i];
+	for (unsigned i = 0; i < 19; i++) Voice[126 + i] = Random (&nState) % (dexed::CToneGenerator::VoiceByteMax (126 + i) + 1u);
 	if (Random (&nState) % 2) memset (Voice + 130, 50, 4);		// (no pitch EG)
 	Voice[134] = nSeed % 32;
 	Voice[NUM_VOICE_PARAMETERS - 1] = 0x3f;

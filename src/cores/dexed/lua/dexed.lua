@@ -12,6 +12,7 @@ local Curves = { "-lin", "-exp", "+exp", "+lin" }
 
 return {
   name = "dexed", label = "DX7", bare = true, name_size = 10,
+  detune_cents = 2,                             -- (a step of the TG's detune: saved ones sound as they did)
   per_bank = 32, max_bank = 16384,              -- (14 bits of bank select, from 1)
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
     "note_gain", "note_pitch" },

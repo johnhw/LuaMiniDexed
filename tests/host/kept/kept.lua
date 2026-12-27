@@ -3,7 +3,7 @@
 local repo = arg[1]
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua;" .. package.path
 package.preload.lfs = function() return {} end
--- (the engine's limits: each voice byte's, as CMiniDexed::VoiceByteMax has them)
+-- (the engine's limits: each voice byte's, as CToneGenerator::VoiceByteMax has them)
 local OpMax = { [0] = 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 3, 3, 7, 3, 7, 99, 1, 31, 99, 14 }
 local VoiceMax = { [126] = 99, 99, 99, 99, 99, 99, 99, 99, 127, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48 }
 package.preload.native = function()

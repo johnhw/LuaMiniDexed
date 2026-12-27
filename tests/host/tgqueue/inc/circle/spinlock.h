@@ -1,6 +1,9 @@
 // Host stand-in for Circle's spin lock (tests/host/tgqueue: a real one, for two threads)
 #pragma once
 #include <atomic>
+#ifndef TASK_LEVEL
+#define TASK_LEVEL 0
+#endif
 class CSpinLock
 {
 public:
