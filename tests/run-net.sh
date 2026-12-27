@@ -16,6 +16,9 @@
 #   disabled   NetworkEnabled=0
 #   pulled     the USB adapter pulled out while the network runs, and put back:
 #              the link goes and comes, and the log says so (no hash)
+#              Only when named (CASES=pulled): with nothing else to slow it, QEMU's
+#              controller ends on an assert, as a receive waits for a device that
+#              has gone. tests/host/xhci has the same on a controller that does not
 #
 # An unknown network.type is refused by the settings (lua/config.lua, the
 # configlua test), and so never reaches the bring-up.
@@ -62,7 +65,7 @@ done
 # address in the kernel, as tests/hw/usbport.py does. (QEMU itself ends, on an assert,
 # when a device goes that is being polled, by its device_del too: so the adapter is taken
 # from the network first. While frames come and go: tests/host/xhci)
-case " ${CASES:-pulled} " in *" pulled "*)
+case " $CASES " in *" pulled "*)
 	# shellcheck disable=SC2046
 	card $(settings pulled)
 	LOG=$OUT/net-pulled.log
