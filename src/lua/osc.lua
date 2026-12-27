@@ -17,7 +17,7 @@
 -- performance file has them); with /norm at the end, 0-1 over its range.
 -- A switch (mono) is on for a number not 0 (a float: from 0.5), or true;
 -- a choice takes its name, a float 0-1 over the choices or an int, its
--- place from 0.
+-- place from 0 (a voice's and an effect's a float above 1 as its place too).
 --
 --   /midi/note ch note [vel]      note on (vel: default 100; 0: off)
 --   /midi/note_off ch note
@@ -461,19 +461,13 @@ local function denorm(t, v)
   return v
 end
 
--- A number for a switch or a choice (a setting's row: perffile.lua,
--- configschema.lua): float says whether it came as a float
+-- A number for a switch or a choice: float says whether it came as a float
 local function coerce(t, v, float)
-  local kind = type(v) == "number" and t.row and t.row[2]
-  if kind == "bool" then
-    if float then return v >= 0.5 end
-    return v ~= 0
-  elseif kind == "choice" then
-    local list = t.row.choices
-    local i = float and floor((v < 0 and 0 or v > 1 and 1 or v) * (#list - 1) + 0.5) or v
-    return list[i + 1] or v
-  end
-  return v
+  if type(v) ~= "number" or not t.choice then return v end
+  local kind = t.row and t.row[2]       -- (a setting's; a voice's or an effect's takes the place itself)
+  if float and (kind or v <= 1) then return targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v) end
+  if kind == "bool" then return v ~= 0 end
+  return kind == "choice" and t.row.choices[v + 1] or v
 end
 
 -- Sets path to the message's first argument (ty: its type tag)
@@ -482,7 +476,7 @@ local function set(path, norm, v, ty)
   local t, why = targets.find(path)
   if t then
     local float = ty == "f" or ty == "d"
-    if norm then v = denorm(t, v) end
+    if norm and not t.choice then v = denorm(t, v) end
     v = coerce(t, v, float or norm)
   end
   local ok

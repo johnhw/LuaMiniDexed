@@ -33,7 +33,8 @@
 --                         "setting", "control", "engine", "voice",
 --                         "effect", "venue", "macro" or "config", tg = n | "all" | nil
 --                         (per-TG kinds), min, max (numbers: their range;
---                         whole: integers), curve (the audio-rate form),
+--                         whole: integers; log: its steps are ratios; choice: a
+--                         switch, or a place in a list), curve (the audio-rate form),
 --                         fixed (true: a modulation route may not move it),
 --                         part (a parameter of one of several parts alike of the
 --                         voice: { n, label = "OP2", prefix = "op2." }) and key
@@ -50,6 +51,7 @@
 --                         the same on all. nil and why, if that synth has none. find gives
 --                         that of the TG its path names, else that of the first synth that has it: ask at
 --                         before t.min, t.max, t.whole, t.curve, from_file or from_cc are used for a TG
+--   targets.of_cores(names)   a target that is another on each synth: names[core] = its path there
 --   targets.value(t, tg [, v])   t's value as a file has it ("lowpass", true),
 --                         where get gives a voice's and an effect's as a
 --                         number (v: that number, if it is known)
@@ -57,6 +59,9 @@
 --                         has it, kept to its range; nil and why if v is not a
 --                         value of it. (A number is no choice's place here.)
 --                         A target of these kinds has to_file and from_file
+--   targets.from_unit(t, x [, of])   the value a part x of 0 to 1 (0 to of) of its range is, as
+--                         t.set takes it; nil if it has no range
+--   targets.to_unit(t, v [, of])   the other way, for a number (v: as t.get gives it)
 --   targets.curve(t, tg)  t's audio-rate form: the curve's id, the
 --                         engine's argument and the scale; nil if none
 --   targets.cc(t)         t moved by a CC's value (0-127): fn(tg, v,
@@ -173,13 +178,32 @@ local function from_cc(row)
   elseif kind == "channel" then
     local list = channels.All
     return function(v) return list[floor(v * #list / 128) + 1] end
-  elseif (kind == "number" or kind == "voice") and row.min and row.max then
-    local lo, hi = row.min, row.max
-    return function(v) return spread(v, 0, 127, lo, hi) end
-  elseif kind == "real" and row.min and row.max then
-    local lo, hi = row.min, row.max
-    return function(v) return lo + v * (hi - lo) / 127 end
+  elseif (kind == "number" or kind == "voice" or kind == "real") and row.min and row.max then
+    local range = { min = row.min, max = row.max, whole = kind ~= "real" }
+    return function(v) return M.from_unit(range, v, 127) end
   end
+end
+
+-- A value from a part of a target's range, and back: the one place for it, but for a CC's switches and
+-- choices of a setting (above: each choice has as many of the 128 values as any other) and the few
+-- targets with a centre (their from_cc)
+function M.from_unit(t, x, of)
+  of = of or 1
+  local kind = t.row and t.row[2]
+  if kind == "bool" then return x >= of / 2 end
+  if kind == "choice" or kind == "channel" then
+    local list = kind == "choice" and t.row.choices or channels.All
+    return list[floor(x * (#list - 1) / of + 0.5) + 1]
+  end
+  if not t.min or not t.max then return nil end
+  local v = t.log and t.min * (t.max / t.min) ^ (x / of) or t.min + x * (t.max - t.min) / of
+  return t.whole and floor(v + 0.5) or v
+end
+
+function M.to_unit(t, v, of)
+  if type(v) ~= "number" or not t.min or not t.max or t.max <= t.min then return nil end
+  if t.log then return math.log(v / t.min) / math.log(t.max / t.min) * (of or 1) end
+  return (v - t.min) * (of or 1) / (t.max - t.min)
 end
 
 -- The audio-rate form of an engine target (curves.lua, src/audio/curves.h):
@@ -206,7 +230,7 @@ function Kinds.setting(name, core)      -- a TG setting of the performance file
   local own, fixed = core.setting_moves(name)
   return { kind = "setting", row = row, core = schema.mine[name] and core or nil, per_tg = true, from_cc = from_cc(row),
      min = numeric and row.min or nil, max = numeric and row.max or nil,
-     whole = row[2] == "number",
+     whole = row[2] == "number", choice = row[2] == "bool" or row[2] == "choice" or nil,
      -- (polyphony: the engine takes none from a curve, as each change ends notes)
      curve = numeric and name ~= "polyphony" and (own or curve_of(name)) or nil,
      fixed = fixed or nil,
@@ -248,7 +272,6 @@ function Kinds.engine(name, core)
     local row = config.row("sound.master_volume")
     return { kind = "engine", min = row.min, max = row.max, whole = true,
        curve = curve_of(name, row.max),
-       from_cc = function(v) return spread(v, 0, 127, row.min, row.max) end,
        get = function() return S().master_volume() end,
        set = function(_, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
@@ -288,6 +311,7 @@ function Kinds.effect(name)             -- an effect's parameter
   local fx = require "fx"
   e, p = effect.name, param.name
   return { kind = "effect", effect = e, param = p, min = param.min, max = param.max,
+     log = param.log and param.min > 0 or nil, whole = param.choices ~= nil, choice = param.choices and true,
      curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
      get = function() return fx.get(e, p) end,
      set = function(_, v)
@@ -299,8 +323,7 @@ function Kinds.effect(name)             -- an effect's parameter
      from_file = function(v)
       if param.choices and type(v) == "number" then return nil end
       return (fx.to_number(param, v))
-     end,
-     cc = function(v) fx.set_unit(e, p, v / 127) end }  -- (its steps: log ones scale so)
+     end }
 end
 
 function Kinds.venue(name)              -- the venue EQ's (venue.lua): the unit's, so no performance's route moves it
@@ -309,16 +332,12 @@ function Kinds.venue(name)              -- the venue EQ's (venue.lua): the unit'
   local param = venue and venue.by[p]
   if not param then return nil end
   return { kind = "venue", param = p, min = param.min, max = param.max, fixed = true,
+     log = param.log and param.min > 0 or nil, whole = param.choices ~= nil, choice = param.choices and true,
      get = function() return venue.get(p) end,
      set = function(_, v)
       local ok, err = venue.set(p, v)
       if ok == nil then return nil, err end
       return true
-     end,
-     from_cc = function(v)              -- (as an effect's: a log one's steps are ratios)
-      local x = v / 127
-      if param.log then return param.min * (param.max / param.min) ^ x end
-      return param.min + x * (param.max - param.min)
      end }
 end
 
@@ -327,7 +346,6 @@ function Kinds.macro(name)              -- a macro of the performance's (modmatr
   local matrix = n and require "modmatrix"
   if not n or not matrix.macro(n) then return nil end
   return { kind = "macro", macro = n, min = 0, max = 127,
-     from_cc = function(v) return v end,
      get = function() return (matrix.macro(n)) end,
      set = function(_, v) return matrix.set_macro(n, v) end }
 end
@@ -335,7 +353,7 @@ end
 function Kinds.config(name)             -- a setting (configschema.lua)
   local row = config.row(name)
   if not row then return nil end
-  return { kind = "config", row = row, from_cc = from_cc(row),
+  return { kind = "config", row = row, choice = row[2] == "bool" or row[2] == "choice" or nil, from_cc = from_cc(row),
      get = function() return config.get(name) end,
      set = function(_, v) return config.set(name, v) end }
 end
@@ -368,6 +386,10 @@ function M.find(path)
     end
     if here then
       here.path, here.name = path, name
+      if here.min and not here.from_cc then
+        local t = here
+        t.from_cc = function(v) return M.from_unit(t, v, 127) end
+      end
       if here.per_tg then here.tg = tg end
       if here.core then
         found, variants = found or here, variants or {}
@@ -394,6 +416,15 @@ function M.at(t, tg)
   local own = t.variants[cores.of(tg)]
   if own then return own end
   return nil, ("TG%s plays %s, which has no %s"):format(tostring(tg), cores.of(tg).Label, t.name)
+end
+
+function M.of_cores(names)
+  local variants = {}
+  for core, name in pairs(names) do
+    local t = M.find(name)
+    variants[core] = t and t.variants and t.variants[core] or t
+  end
+  return { per_tg = true, variants = variants }
 end
 
 function M.value(t, tg, v)
@@ -447,10 +478,6 @@ function M.position(t)
   if not t.get then return nil end
   t = M.at(t, t.tg == "all" and 1 or t.tg or 1)
   if not t then return nil end
-  if t.kind == "effect" then
-    local u = require("fx").get_unit(t.effect, t.param)
-    return u and floor(u * 127 + 0.5)
-  end
   local tg = t.tg == "all" and 1 or t.tg or 1
   local ok, v = fault.call("target " .. tostring(t.path or t.name), t.get, tg)
   if not ok or v == nil then return nil end
@@ -462,10 +489,9 @@ function M.position(t)
     end
     return nil
   end
-  if type(v) ~= "number" then return nil end
-  local lo, hi = t.min or (row and row.min), t.max or (row and row.max)
-  if not lo or not hi or hi <= lo then return nil end
-  local x = spread(v, lo, hi, 0, 127)
+  local x = M.to_unit(t.min and t or row or t, v, 127)
+  if not x then return nil end
+  x = floor(x + 0.5)
   return x < 0 and 0 or x > 127 and 127 or x
 end
 
@@ -474,7 +500,6 @@ function M.moved(t, tg)
 end
 
 function M.cc(t)
-  if t.cc then return t.cc end          -- (an effect's)
   if not t.per_tg then
     local from, set = t.from_cc, t.set
     if not from then return nil end

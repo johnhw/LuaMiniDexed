@@ -222,6 +222,12 @@ function Core.new(name, number_of)
     M.read_tg, M.write_tg, M.json_voice, M.json_tg = form.read, form.write, form.json, nil
   end
 
+  -- What a TG's file had for this core while another's played it (read_tg's core), dropped from it
+  function M.drop_kept(raw)
+    raw[M.Name] = nil
+    if code.file then raw[DX7] = nil end
+  end
+
   ---------------------------------------------------------------------------
   -- A value as the menus, CCs and scripts have it: a number; a switch 0 or 1, a choice its
   -- place from 0. And as the voice has it: true, "lowpass"
@@ -788,19 +794,18 @@ function Core.new(name, number_of)
     if not p and spec.bare and by_path[name] and by_path[name].n then p = by_path[name] end
     if not p then return nil end
     local S, curves = require "synth", require "curves"
-    local spread = require("targets").spread
     local path, row = p.path, p.row
     local lo, hi = spec_of.own(row, "min") or 0, spec_of.own(row, "max") or (row.choices and #row.choices - 1 or 1)
     if row[2] == "string" then hi = last_place(row) end
     local real = row[2] == "real"
     local group = p.group and p.group.group
     return { kind = "voice", per_tg = true, min = lo, max = hi, whole = not real,
+       choice = row[2] == "bool" or row[2] == "choice" or row[2] == "string" or nil,
        key = p.n and ("%s%s.%s"):format(spec.bare and "" or "voice.", group, row[1]) or nil,
        part = group and { n = p.n, label = group_label(p.group, p.n), prefix = group .. (p.n or "") .. "." } or nil,
        fixed = row.move == "no" or not row.min and row.move ~= "step",
        curve = (row.move == "audio" or row.move == "note") and number[path]
          and { id = curves.TargetVoiceParam, param = number[path], scale = 1 } or nil,
-       from_cc = function(v) return real and lo + v * (hi - lo) / 127 or spread(v, 0, 127, lo, hi) end,
        get = function(tg) return S.voice_number(tg, path) end,
        set = function(tg, v) return S.voice_put(tg, path, v) end,
        to_file = function(v) return from_number(row, v) end,
@@ -827,9 +832,6 @@ function Core.new(name, number_of)
     local whole = row[2] == "number"
     return { kind = "engine", per_tg = true, min = row.min, max = row.max, whole = whole, curve = c,
        key = p.n and p.group.group .. "." .. row[1] or nil,
-       from_cc = function(v)
-        return whole and require("targets").spread(v, 0, 127, row.min, row.max) or row.min + v * (row.max - row.min) / 127
-       end,
        get = function(tg) return host.curve_value(c, tg, true) end,
        set = function(tg, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
