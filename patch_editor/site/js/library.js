@@ -15,7 +15,8 @@
 //                              is set to undefined (its default). A list
 //                              of another length, or a table in place of
 //                              a value or the other way (a response), is
-//                              set as one
+//                              set as one; so is a table with a dot in a
+//                              name (a script's data: no path leads there)
 //   unison(tg, count, cents, random)   count copies of a TG's settings,
 //                              detuned across -cents..cents (whole
 //                              cents) by systematic sampling: evenly
@@ -58,7 +59,8 @@ const kind = v => (Array.isArray(v) ? `list of ${v.length}` : isTable(v) ? 'tabl
 export function setTree(state, path, value) {
 	const now = path ? state.get(path) : state.root;
 	const a = kind(now), b = kind(value);
-	const within = a === b ? isTable(value) : (a === 'table' && b === 'none') || (a === 'none' && b === 'table');
+	const dotted = [now, value].some(t => isTable(t) && Object.keys(t).some(k => k.includes('.')));
+	const within = dotted ? false : a === b ? isTable(value) : (a === 'table' && b === 'none') || (a === 'none' && b === 'table');
 	if (!within) return state.set(path, structuredClone(value));
 	if (b === 'table' && a === 'none') state.set(path, {});
 	for (const k of new Set([...Object.keys(now ?? {}), ...Object.keys(value ?? {})]))

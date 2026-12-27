@@ -358,7 +358,7 @@ script's waves pass through the editor unharmed.
 
 A TG that plays another synth than the DX7 has the synth's name on its tab. Only the Pi plays it:
 its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The
-[live page](#the-live-page) has its voice's parameters.
+[live page](#the-live-page) has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.
 
 The editor has eight TGs. A performance with more opens with its first
 eight; if any of the others plays, the editor says which. It doesn't show or

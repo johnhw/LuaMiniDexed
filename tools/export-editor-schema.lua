@@ -10,7 +10,7 @@
 --                 interpolation (interp, and interp_id: the engine's number
 --                 for it), which the editor makes into 128 values with the
 --                 engine's curves (as response.lua does)
---   tg            a TG's settings (perffile.lua's tg_schema)
+--   tg            a TG's settings (perffile.lua's tg_schema); own: one that is this synth's alone
 --   performance   the performance's own (perffile.lua's extra_schema)
 --   init_voice    INIT VOICE's 156 bytes in hex (voices.lua's, its
 --                 operators on): what a voice table leaves out
@@ -199,7 +199,12 @@ local function setting(row)
   return f
 end
 local tg, performance = {}, {}
-for _, row in ipairs(perf.tg_schema) do tg[#tg + 1] = setting(row) end
+local own = perf.schemas[require("cores").first].mine
+for _, row in ipairs(perf.tg_schema) do
+  local f = setting(row)
+  f.own = own[row[1]]
+  tg[#tg + 1] = f
+end
 for _, row in ipairs(perf.extra_schema) do performance[#performance + 1] = setting(row) end
 
 local init_voice = (voices.InitVoice .. string.char(63)):gsub(".", function(c)

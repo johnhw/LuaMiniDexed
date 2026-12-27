@@ -131,11 +131,11 @@ test('how loud a TG is, and the volumes that match', async () => {
 	assert.ok(Number.isFinite(meter.tg(tg(0, 100, { note_low: 100, note_high: 110, velocity_high: 20 }))));
 	const v = meter.volume(tg(Strings, 50), loud);
 	assert.ok(Math.abs(v.volume - 100) <= 3 && Math.abs(v.lufs - loud) < 0.4, JSON.stringify(v));
-	const tgs = [tg(0, 100), tg(10, 100), tg(5, 30), tg(3, 0), tg(12, 90, { compressor: { enabled: true, threshold: -30 } })];
+	const tgs = [tg(0, 100), tg(10, 100), tg(5, 30), tg(3, 0), tg(12, 90, { compressor: { enabled: true, threshold: -30 } }), tg(0, 60, { synth: 'sid' })];
 	let last = 0;
 	const matched = await meter.match(tgs, (done, of) => { last = done / of; });
 	assert.equal(last, 1);
-	assert.equal(matched[3], null);
+	assert.deepEqual([matched[3], matched[5]], [null, null]);		// (silent; another synth's, not heard here)
 	const now = matched.filter(Boolean).map(m => m.lufs);
 	assert.ok(Math.max(...now) - Math.min(...now) < 2, now.join());
 	assert.ok(matched.every(m => !m || (m.volume >= 1 && m.volume <= 127)));

@@ -10,7 +10,8 @@
 //     m.volume(tg, lufs)            the volume (0-127) that makes it that loud, or as near as it
 //                                   goes: { volume, lufs }
 //     await m.match(tgs, on)        the volumes that make TGs alike: as loud as their mean, or as the
-//                                   softest can be: [{ volume, was, lufs }], null for a silent one.
+//                                   softest can be: [{ volume, was, lufs }], null for a silent one, and for
+//                                   one that plays another synth, which cannot be heard here.
 //                                   on(done, of) hears how far it is
 //   (a measure takes some 40 ms, at once; a match lets the page go on between them)
 
@@ -137,7 +138,7 @@ export async function createMeter({ createEngine, schema, core, engine }) {
 			}
 			return out;
 		};
-		const now = await each(t => (volumeOf(t) > 0 ? tg(t) : -Infinity));
+		const now = await each(t => (volumeOf(t) > 0 && !core.foreign(t) ? tg(t) : -Infinity));
 		const heard = now.filter(Number.isFinite);
 		if (!heard.length) return tgs.map(() => null);
 		// as loud as they are together; no louder than the softest goes

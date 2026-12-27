@@ -9,8 +9,8 @@ export const plain = v => JSON.parse(JSON.stringify(v));	// a copy, undefined le
 export const whole = v => Math.floor((Number(v) || 0) + 0.5);	// (not a number: 0)
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-// the value at path, or undefined (making nothing on the way)
-export const at = (o, path) => path.split('.').reduce((v, k) => (isTable(v) ? v[k] : undefined), o);
+// the value at path, or undefined (making nothing on the way; a list's own functions are none)
+export const at = (o, path) => path.split('.').reduce((v, k) => (isTable(v) && Object.hasOwn(v, k) ? v[k] : undefined), o);
 
 // sets the value at path, making an object for each key on the way that
 // has no table
