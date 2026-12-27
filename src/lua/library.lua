@@ -52,6 +52,7 @@ local M = {}
 M.MaxFile = 1024 * 1024         -- the largest file read
 M.MaxVoices = 250000            -- (a search of so many takes a Pi 4 up to 80 ms: notes wait)
 M.MaxDepth = 8                  -- folders in folders
+M.MaxZipDepth = 32              -- the same within a zip (one made to do harm may have thousands)
 M.StepUs = 2000                 -- of each pass of the main loop, while it is read
 M.Piece = 32768                 -- bytes of a file read at once
 M.MostFound = 1000
@@ -152,7 +153,8 @@ function M.new(source, play)
       end
       for i, e in ipairs(list) do
         local dir, base = parts(e)
-        if is_ours(base) and not e.name:find("__MACOSX", 1, true) then
+        if is_ours(base) and not e.name:find("__MACOSX", 1, true)
+           and select(2, dir:gsub("/", "/")) < M.MaxZipDepth then
           add_file(folder_of(dir), base, { zip = path, entry = e }, beside[dir])
         end
         if i % zipfile.Some == 0 then pause() end

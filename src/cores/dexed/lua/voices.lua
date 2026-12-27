@@ -154,7 +154,8 @@ M.VoiceFields = {
   { "pitch_eg.level2", 131, kind = "eg", random = 50 },
   { "pitch_eg.level3", 132, kind = "eg", random = 50 },
   { "pitch_eg.level4", 133, kind = "eg", random = 50 },
-  { "algorithm", M.Algorithm, kind = "plus1", format = "algorithm" },
+  { "algorithm", M.Algorithm, kind = "plus1", format = "algorithm",
+    random = { 0, 31 } },               -- (the DX7's: those past them are what scripts define)
   { "feedback", M.Feedback },
   { "osc_sync", 136, kind = "bool", format = "on_off", random = 1 },
   { "lfo.speed", 137, random = { 10, 50 } },

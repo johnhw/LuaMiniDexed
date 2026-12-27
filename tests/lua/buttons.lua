@@ -134,6 +134,15 @@ function M.checks(log)
   check("debounce", play(button(400, 600, "C"),
     { { 0, 0.5 }, { 1, 0.5 }, { 0, 50 }, { 1, 1000 } }, 0.1), "51:C")
 
+  -- A hold: once a press, at its time, whatever else the press made, and nothing as it is let go
+  do
+    local twice = { { 0, 3000 }, { 1, 100 }, { 0, 3000 }, { 1, 1000 } }
+    local function holder(long) return buttons.new { double = 400, long = 600, hold_time = 2000, hold = "H", long_press = long } end
+    check("hold", play(holder(), twice, 1), "2000:H 5100:H")
+    check("hold after a long press", play(holder "L", twice, 1), "600:L 2000:H 3700:L 5100:H")
+    check("not held long enough", play(holder(), { { 0, 1900 }, { 1, 3000 } }, 1), "")
+  end
+
   local cases, steps_total, events_total = 0, 0, 0
   for ti, t in ipairs(Timeouts) do
     for bi, bind in ipairs(Bindings) do

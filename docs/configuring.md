@@ -888,6 +888,9 @@ midi.cc[46] = "action:down"     -- a click
 midi.cc[20] = { click = "mute", long_press = "panic" }
 ```
 
+A MIDI button is pressed at 64 and more, and let go below. Its controller must send both: one that sends 127 at each press and
+never a 0 (some foot controllers do, if they are not set otherwise) is held down for ever after the first.
+
 `name:amount` passes an amount, as in `volume_up:4` above.
 
 A trigger can also run a list of actions, in order: one button for a scene,
