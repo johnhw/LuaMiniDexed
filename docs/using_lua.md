@@ -840,7 +840,7 @@ audio-rate form:
 
 - per TG: every numeric TG setting the engine takes, in the units a performance file
   has: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
-  (0-127), `detune` (cents), `portamento.time`, `pitch_bend.range`,
+  (0-127), `detune` (cents; steps of 2 on the DX7), `portamento.time`, `pitch_bend.range`,
   `mod_wheel.range` and the rest, but `polyphony`. Whole-number settings move in whole
   steps. Also `pitch_bend` (the wheel, -1 to 1), `op1.amount` to `op6.amount` (a
   wave's amount moved from the voice's own, -99 to 99) and `op1.gain` to `op6.gain`
@@ -877,7 +877,7 @@ modmatrix.source("walk", function(now)
   if x > 1 then x = 1 elseif x < -1 then x = -1 end
   return x
 end)
-modmatrix.route { source = "walk", target = "detune", depth = 4 } -- +-4 cents
+modmatrix.route { source = "walk", target = "detune", depth = 4 } -- +-8 cents on the DX7
 ```
 
 A performance's route can name the source too (`source = "walk"`): it is 0 until a script
@@ -932,7 +932,7 @@ TGs have at that moment, so these changes are saved with it:
 ```lua
 local synth = require "synth"
 
-synth.set(1, "detune", -7)                -- TG 1 a little flat (-99 to 99 cents)
+synth.set(1, "detune", -7)                -- TG 1 a little flat (-99 to 99: cents, steps of 2 on the DX7)
 synth.set(2, "detune", 7)                 -- TG 2 a little sharp
 synth.set(1, "pitch_bend.range", 12)
 synth.set(1, "portamento.mode", "full_time")

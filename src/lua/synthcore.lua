@@ -81,6 +81,7 @@ function Core.new(name, number_of)
     M.PerBank = spec.per_bank or spec_of.MostVoices
   end
   M.CC = spec.cc or {}
+  M.DetuneCents = spec.detune_cents or 1        -- (a step of the TG setting detune)
 
   -- Whether it obeys a control of the host's (corespec.Uses), or the four controllers (the
   -- mod wheel, foot, breath and pressure) at all: the menus leave out the others

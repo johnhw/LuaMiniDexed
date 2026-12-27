@@ -23,7 +23,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **No click on the DX7** when a panic, All Notes Off, a change of mono or a new voice ends notes that sound.
 - **Storing a voice in a `.syx` file with more than one bank in it** keeps the rest of the file: it was lost.
 - **Voices keep more:** a voice stored without the script of its algorithm keeps the algorithm's number; one renamed over MIDI or by a script is still saved as a table you can read, with its waves; a bank sent back over MIDI does not touch the waves of your own copy of it, which stays as it is; and a new bank never takes over an old one's leftover `.ops.lua`.
-- **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them, and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
+- **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them (fine tuning in cents on every synth), and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
 - **The patch editor:**
   - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
   - Match levels makes the TGs as loud as each other, by measuring them;
