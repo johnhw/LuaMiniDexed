@@ -1,0 +1,44 @@
+diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
+index 79906c26a..b7869582c 100644
+--- a/src/drivers/driver_circle.cpp
++++ b/src/drivers/driver_circle.cpp
+@@ -188,6 +188,14 @@ static int wpa_driver_circle_set_key (void *priv, wpa_driver_set_key_params *par
+ 		return 0;
+ 	}
+ 
++	// MiniDexed: others are refused, not asserted: a router with protected
++	// management frames has a key for them (ieee80211w), and it halted the Pi
++	if (   (alg != WPA_ALG_TKIP && alg != WPA_ALG_CCMP)
++	    || key_idx < 0 || key_idx > 3)
++	{
++		return -1;
++	}
++
+ 	u8 key_tkip[32];
+ 	if (alg == WPA_ALG_TKIP && key_len == 32)
+ 	{
+@@ -207,7 +215,6 @@ static int wpa_driver_circle_set_key (void *priv, wpa_driver_set_key_params *par
+ 		Address.Append (Number);
+ 	}
+ 
+-	assert (alg == WPA_ALG_TKIP || alg == WPA_ALG_CCMP);
+ 	CString Key (alg == WPA_ALG_TKIP ? "tkip:" : "ccmp:");
+ 
+ 	assert (key_len > 0);
+diff --git a/wpa_supplicant/wpa_supplicant.c b/wpa_supplicant/wpa_supplicant.c
+index 037bfa378..b2ba5d6c1 100644
+--- a/wpa_supplicant/wpa_supplicant.c
++++ b/wpa_supplicant/wpa_supplicant.c
+@@ -8770,6 +8770,12 @@ int wpas_get_ssid_pmf(struct wpa_supplicant *wpa_s, struct wpa_ssid *ssid)
+ 		return wpa_s->conf->pmf;
+ 	}
+ 
++	/* MiniDexed: "optional" for the network itself is as the default above:
++	 * the driver has no such key, and the connection would fail */
++	if (ssid->ieee80211w == MGMT_FRAME_PROTECTION_OPTIONAL &&
++	    !(wpa_s->drv_enc & WPA_DRIVER_CAPA_ENC_BIP))
++		return NO_MGMT_FRAME_PROTECTION;
++
+ 	return ssid->ieee80211w;
+ }
+ 

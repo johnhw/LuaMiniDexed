@@ -112,6 +112,9 @@ function M.check_file(text)
       elseif not quoted and not value:match("^%x+$") or not quoted and #value ~= 64 then
         bad(("line %d: the password is not between quotes"):format(line_number), "psk=\"its password\"")
       end
+    elseif key == "ieee80211w" and value == "2" then
+      bad(("line %d: ieee80211w=2 (protected management frames, always) is not supported"):format(line_number),
+        "Take the line out, and set the router's PMF to optional (\"capable\") or off.")
     elseif key == "key_mgmt" then
       network.open = value == "NONE"
       network.other = value:find("EAP") ~= nil

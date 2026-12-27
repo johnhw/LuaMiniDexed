@@ -74,6 +74,7 @@ applies and still does what it says.
 | [`circle-task-canary.diff`](../src/patches/circle-task-canary.diff) | Circle | a canary in the last bytes of each task's stack, checked at each task switch | a task that ran its stack out wrote over what is below it and failed somewhere else later; now a panic names it |
 | [`hostap-wpa-ssid.diff`](../src/patches/hostap-wpa-ssid.diff) | hostap | the SSID of the network connected to | the status shows the Wi-Fi network |
 | [`hostap-wpa-status.diff`](../src/patches/hostap-wpa-status.diff) | hostap | what the supplicant is doing, how often a network refused it, its country, and the networks heard (name, level, security) | pinsafe says why Wi-Fi does not come up; the supplicant's own messages are for someone who knows it |
+| [`hostap-wpa-pmf.diff`](../src/patches/hostap-wpa-pmf.diff) | hostap | a key for protected management frames is refused, not asserted; `ieee80211w=1` is as off (below) | that line in `wpa_supplicant.conf`, and a router that has them, halted the Pi at each join |
 | [`circle-tcpip-why.diff`](../src/patches/circle-tcpip-why.diff) | Circle | the DHCP client counts what it sent, the offers and the refusals, and gives the server's address | the same: a router that gives no address looked like one out of reach |
 | [`circle-tcpip-withstand.diff`](../src/patches/circle-tcpip-withstand.diff) | Circle | a SYN that comes twice, a datagram no one listened for, a reader that stopped, and a move to another network while the lease is renewed (below) | a connection reset, a MIDI message not sent, 64 KB kept for good, no address for hours |
 | [`synth-dexed-fixes.diff`](../src/patches/synth-dexed-fixes.diff) | Synth_Dexed | small fixes: mono mode set at the start; mono with more keys down than voices; a key transposed below 0 silent; operator frequencies whose shift was out of range; the LFO's state set at the start | mono at random; a new key that took no voice; a thump or a high note where a low note was asked; a sound that differed from boot to boot |
@@ -338,6 +339,15 @@ without the patch), and 12 rounds of its random clients.
 
 **Checked by:** the Pi 4 connecting (WPA2); the errors by reading only: there is no Wi-Fi in
 QEMU or on the host.
+
+### `hostap-wpa-pmf.diff`: a router with protected management frames
+
+The supplicant hands the driver the key for them (BIP) once a network asks for them, which `ieee80211w=1` in
+`wpa_supplicant.conf` lets it do: a line that WPA3 guides give. The driver asserted, 0.2 s after each join. It has no use for such a
+key, so it refuses it, and the network's own "optional" is taken as the supplicant takes the default `pmf=1` with such a driver: off.
+With `ieee80211w=2` ("always") the network is not joined, and pinsafe says why.
+
+**Checked by:** [`tests/host/wpa`](../tests/host/wpa/): the supplicant and the driver, as the kernel has them, against a made-up chip and access point.
 
 ### `circle-i2c-timeout.diff`: I2C waits with a limit
 

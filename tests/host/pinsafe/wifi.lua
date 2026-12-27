@@ -48,6 +48,7 @@ return function(check)
     { "no password", Good:gsub("%s*psk=[^\n]*", ""), "no psk= line" },
     { "outside", "country=GB\nssid=\"Home\"\npsk=\"correct horse\"\n", "outside network={" },
     { "WPA3", Good:gsub("WPA%-PSK", "SAE"), "WPA3" },
+    { "protected frames", Good:gsub("}", "ieee80211w=2\n}"), "ieee80211w=2" },
   } do
     local text = t[2]
     check("wifi: " .. t[1], (said(text)):find(t[3], 1, true) ~= nil, true)
