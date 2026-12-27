@@ -56,7 +56,9 @@
 -- What is learnt is kept in M.File, read at the start: { channel, cc, path,
 -- name, mode }. An entry that moves nothing here (a parameter of a newer version, or
 -- of a script that is not loaded) stays in the file, until its CC is learnt again or
--- forgotten.
+-- forgotten. A file with a mistake in it is not lost: ownfile.lua.
+--
+-- A MIDI System Reset ends learn mode, and a learning under way; what is learnt stays.
 
 local datafile = require "datafile"
 local targets = require "targets"
@@ -67,6 +69,7 @@ local card = require "card"
 local config = require "config"
 local synth = require "synth"
 local hooks = require "hooks"
+local ownfile = require "ownfile"
 local sched = require "sched"
 local log = require("util").logger("learn")
 
@@ -92,6 +95,7 @@ local function bind(path, name, mode)
   local t, why = targets.find(path)
   local move = t and targets.cc(t)
   if not move then return nil, why or (path .. ": a CC cannot move it") end
+  if t.per_tg and not t.tg then return nil, ("%s: of which TG? tg1.%s, or all.%s"):format(path, path, path) end
   return { path = path, name = name, mode = mode or "absolute", t = t, move = move }
 end
 
@@ -147,7 +151,7 @@ local function save()
     if e and e.file_mode then x.mode = e.file_mode end
   end
   table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
-  local ok, err = datafile.write(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
+  local ok, err = ownfile.save(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
                .. datafile.serialize(list, "") .. "\n")
   if not ok then fault.warn("learn", M.File .. ": " .. tostring(err)) end
 end
@@ -312,8 +316,9 @@ function M.cc(ch, cc, value, from)
     s.n = s.n + 1
     if #s.values < 16 then s.values[#s.values + 1] = value end
     -- (a pedal seen while listening: the TGs get it too, so a pedal let go
-    -- then ends its notes)
-    return not pedal(cc)
+    -- then ends its notes; but not a learnt one: they would not see it come up
+    -- once the learning is over)
+    return not pedal(cc) or map[key] ~= nil
   end
   local e = map[key]
   if not e then return false end
@@ -325,20 +330,22 @@ end
 function M.start(cfg)
   if cfg then M.configure(cfg) end
   map, idle = {}, {}
-  local text = datafile.read(M.File)
-  if not text then return end
-  local list, err = datafile.run(text, M.File, {})
-  if type(list) ~= "table" then
-    fault.warn(M.File:match("[^/]*$"), err)
+  local function refuse(why)            -- (an entry left out: ownfile.lua keeps the file)
+    ownfile.keep(M.File)
+    fault.warn(M.File:match("[^/]*$"), why)
+  end
+  local list, err = ownfile.load(M.File)
+  if not list then
+    if err then fault.warn(M.File:match("[^/]*$"), err) end
     return
   end
   local Modes = { absolute = true, relative = true, offset = true }
   for _, x in ipairs(list) do
     if type(x) ~= "table" or type(x.channel) ~= "number" or type(x.cc) ~= "number"
        or type(x.path) ~= "string" then
-      fault.warn(M.File:match("[^/]*$"), "an entry is not { channel =, cc =, path = }")
+      refuse("an entry is not { channel =, cc =, path = }")
     elseif x.channel % 1 ~= 0 or x.channel < 1 or x.channel > 16 or x.cc % 1 ~= 0 or x.cc < 0 or x.cc > 127 then
-      fault.warn(M.File:match("[^/]*$"), ("channel %s CC %s: not a channel (1-16) and a CC (0-127)"):format(x.channel, x.cc))
+      refuse(("channel %s CC %s: not a channel (1-16) and a CC (0-127)"):format(x.channel, x.cc))
     else
       local mode = x.mode or "absolute"
       if not Modes[mode] then
@@ -363,5 +370,6 @@ function M.configure(cfg)
 end
 
 config.on_change({ "midi.learn_pickup" }, M.configure)
+hooks.on_release("learn", nil, function() M.set_mode(false) end)
 
 return M

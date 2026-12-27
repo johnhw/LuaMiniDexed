@@ -14,13 +14,14 @@
 --   venue.start()         the boot: as it was left
 --
 -- What is set is kept in M.File, M.SaveMs after the last change (not on a read-only card): a table,
--- { low_gain = -3, ... }, what is not at its default.
+-- { low_gain = -3, ... }, what is not at its default. One with a mistake in it is not lost: ownfile.lua.
 
 local card = require "card"
 local datafile = require "datafile"
 local fault = require "fault"
 local fx = require "fx"
 local native = require "native"
+local ownfile = require "ownfile"
 local sched = require "sched"
 local synth = require "synth"
 
@@ -54,7 +55,7 @@ local function save()
   for _, p in ipairs(M.params) do
     if values[p.name] ~= p.default then t[p.name] = fx.to_file(p, values[p.name]) end
   end
-  local ok, why = datafile.write(M.File, "-- The venue EQ (venue.lua): an equalizer of the output for the room\nreturn "
+  local ok, why = ownfile.save(M.File, "-- The venue EQ (venue.lua): an equalizer of the output for the room\nreturn "
     .. datafile.serialize(t, "") .. "\n")
   if not ok then fault.warn("venue", M.File .. ": " .. tostring(why)) end
 end
@@ -87,18 +88,22 @@ function M.flat()
 end
 
 function M.start()
-  local text = datafile.read(M.File)
-  local t, why
-  if text then t, why = datafile.run(text, M.File, {}) end
-  if text and type(t) ~= "table" then
-    fault.warn("venue", M.File .. ": " .. tostring(why or "not a table"))
-    t = nil
-  end
+  local t, why = ownfile.load(M.File)
+  if why then fault.warn("venue", M.File .. ": " .. tostring(why)) end
   for _, p in ipairs(M.params) do
     local v = t and t[p.name]
     local x = v ~= nil and fx.to_number(p, v) or nil
-    if v ~= nil and x == nil then fault.warn("venue", ("%s: %s = %s is not a value of it"):format(M.File, p.name, tostring(v))) end
+    if v ~= nil and x == nil then
+      ownfile.keep(M.File)
+      fault.warn("venue", ("%s: %s = %s is not a value of it"):format(M.File, p.name, tostring(v)))
+    end
     values[p.name] = x or p.default
+  end
+  for name in pairs(t or {}) do
+    if not M.by[name] then
+      ownfile.keep(M.File)
+      fault.warn("venue", ("%s: %s: no such value"):format(M.File, tostring(name)))
+    end
   end
   apply()
 end
