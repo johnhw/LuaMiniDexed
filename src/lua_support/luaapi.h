@@ -853,8 +853,12 @@ extern "C"
 	/* The screen held for nMillis (at most 10000; 0: let go now) once */ \
 	/* all of it is drawn, as the frames draw it (within their budget; */ \
 	/* not drawn within 2 s: let go): what changes behind it shows when */ \
-	/* it ends (screen.splash) */ \
-	X (void, md_screen_freeze, (unsigned nMillis)) \
+	/* it ends (screen.splash). pChars, pAttrs: these cells held, row by */ \
+	/* row, nCells of them, all of the screen's (else what is on it) */ \
+	X (void, md_screen_freeze, (unsigned nMillis, const char *pChars, const uint16_t *pAttrs, unsigned nCells)) \
+	/* Text (UTF-8, nBytes) as the screen's cells (code page 437), nSize */ \
+	/* at most: how many. nMissing: the cell of a character it has not */ \
+	X (unsigned, md_cells, (const char *pText, unsigned nBytes, char *pCells, unsigned nSize, int nMissing)) \
 	/* The screen black (bBlank 1: drawn black and sent out once, then */ \
 	/* nothing drawn or sent; the cells and the log change as ever */ \
 	/* behind it, and no freeze holds it) or shown again (0: every cell */ \

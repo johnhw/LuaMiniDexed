@@ -112,7 +112,7 @@ function M.run(log)
 
     -- 5. let go at once
     check(screen.splash(art, 10000), "a long splash")
-    N.md_screen_freeze(0)
+    N.md_screen_freeze(0, nil, nil, 0)
     settled("let go")
     check(T.md_test_screen_hash() == now, "the layout after a let-go splash")
     h:add(T.md_test_screen_hash())
@@ -142,7 +142,7 @@ function M.run(log)
     -- 7. a pane's own colours
     pl:clear("yellow", "blue")
     check(screen.splash(art, 10000), "a splash over a pane cleared in its own colours")
-    N.md_screen_freeze(0)
+    N.md_screen_freeze(0, nil, nil, 0)
     settled("let go again")
     local _, a = pl:read(0, 0, 1)
     check(a[1] == screen.attr("yellow", "blue"), "the pane's colours kept: " .. tostring(a[1]))

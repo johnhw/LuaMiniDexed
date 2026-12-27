@@ -86,6 +86,10 @@ return function(repo, out, card, options)
     if not world.quiet then io.write(line, "\n") end
   end
   function N.md_gpio_read() return 1 end
+  function N.md_cells(s, n, cells, _, missing)          -- (no more than ASCII)
+    for i = 1, n do cells[i - 1] = s:byte(i) < 128 and s:byte(i) or missing end
+    return n
+  end
   local devices = { "umidi1", "ttyS1" }
   function N.md_ev_device_name(i) return text(devices[i] or "") end
   function N.md_audio_failed() return 0 end
