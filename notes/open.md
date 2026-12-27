@@ -74,6 +74,8 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
   ([`tests/host/pinsafe`](../tests/host/pinsafe/)), and nothing on a Pi 5, whose pins are another chip's. To do with a breadboard:
   a KY-040 with + and GND swapped, one on other pins, a bare knob; an LCD at 0x3F, one with SDA and SCL swapped, one on GPIO pins;
   a wire from a DAC's bit clock to a knob's pin; an LED's pin to ground. Then: does the page on the screen read well, and the LCD's words?
+- **The Pi's own LEDs** ([`docs/configuring.md`](../docs/configuring.md), The Pi's own LEDs) by eye. On the Pi 4 the kernel switches both, the red one four times for a
+  fault, by its trace; nobody has looked at them yet. On other Pis neither pin was tried; the 3A+'s and the 500's red one are taken to be as the 3B+'s and the 5's.
 - **Encoders and the reset button,** and holding it, also at power on, to open a locked card: in `headless-lockdown` that and the SysEx are the only
   ways out without taking the card out.
 - **The lockdowns with real parts:** a USB MIDI keyboard, a PC keyboard and a drive (QEMU's only), and an LCD and a knob in `lockdown`.
