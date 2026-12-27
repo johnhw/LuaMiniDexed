@@ -226,9 +226,6 @@ function M.run(log)
   settle()
   check("load redone", S.get(1, "cutoff"), loaded)
   t0 = fault.clock()
-  require("checkpoint").take { performance = false }
-  log(("a checkpoint but its performance (in the key's event): %d us"):format(fault.clock() - t0))
-  t0 = fault.clock()
   performance.capture()
   log(("a performance's capture (in the load job): %d us"):format(fault.clock() - t0))
 

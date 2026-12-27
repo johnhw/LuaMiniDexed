@@ -69,6 +69,34 @@ function M.run(log)
   check("tune_reset", tuning.offset(), tuning.base_offset())
   tuning.set_offset(t0)
 
+  -- A panic: the action as System Reset for what makes notes (the hooks), the matrix's
+  -- controllers and the effects' tails; a handler that panics in turn is not run again
+  local midi, modmatrix = require "midi", require "modmatrix"
+  local cleared, told, clear = 0, 0, N.md_fx_clear
+  N.md_fx_clear = function() cleared = cleared + 1 clear() end
+  hooks.on("midi.panic", function() told = told + 1 midi.panic() end, { name = "test_actions" })
+  modmatrix.route { source = "mod_wheel", target = "tg1.cutoff", depth = 1 }
+  midi.input("test", 0xB0, 1, 127)
+  check("panic: the wheel is up", modmatrix.value("mod_wheel"), 1)
+  actions.run("panic")
+  check("panic: the hooks run once, the tails go", told .. " " .. tostring(cleared > 0), "1 true")
+  check("panic: the matrix's wheel at rest", modmatrix.value("mod_wheel"), 0)
+  -- (over MIDI: CC 120 and FF clear the tails, CC 123 and 121 do not)
+  local channel = S.get(1, "channel")
+  S.set(1, "channel", 1)
+  hooks.off("midi.panic", "test_actions")
+  for _, x in ipairs { { 0xB0, 123, 0 }, { 0xB0, 121, 0 }, { 0xB0, 120, 1 } } do
+    cleared = 0
+    midi.input("test", x[1], x[2], 0)
+    check(("CC %d: the tails"):format(x[2]), cleared, x[3])
+    cleared = 0
+    midi.play(x[1], x[2], 0)
+    check(("CC %d of a script: the tails"):format(x[2]), cleared, x[3])
+  end
+  S.set(1, "channel", channel)
+  N.md_fx_clear = clear
+  modmatrix.release("script")
+
   -- A script's own action, and a built-in one it replaces
   local ran = 0
   actions.register("test_action", function(a, steps) ran = ran + (a or 1) * (steps or 1) end, "test")
@@ -93,6 +121,7 @@ function M.run(log)
   check("built-in back after the failure", N.md_mute_get(), 1)
   N.md_mute_set(0)
   actions.register("mute", function() end, "test")
+  for _ = 1, 30000 do actions.register("mute", function() end, "test") end      -- (it stacked them all)
   actions.register("mute", nil, "test")
   actions.run("mute")
   check("nil: the built-in stays", N.md_mute_get(), 1)
@@ -229,6 +258,19 @@ function M.run(log)
   check("button on encoder switch", #c.controls.buttons, 1)
   check("button on encoder switch warning", table.concat(w, "; "),
         "controls.buttons[1].pin: pin 22 is used by controls.encoders[1].switch (left out)")
+
+  -- Settings that name an action that is not there
+  local fault = require "fault"
+  local warn, said = fault.warn, {}
+  fault.warn = function(_, text) said[#said + 1] = text:match("^(.-): no action") end
+  actions.check({ midi = { cc = { [20] = "cutoff", [21] = "action:mute", [22] = "action:nosuch", [23] = { click = "gone" } } },
+    controls = { buttons = { { pin = 5, click = "mute", hold = { "panic", "nosuch:3" } } },
+                 encoders = { { turn = "volume:4", press_turn = "menu_press", click = "select" } } },
+    gamepad = { bindings = { x = "nosuch", a = "note:60", b = "cc:64", y = false, lb = { "mute", "home" } } } })
+  fault.warn = warn
+  table.sort(said)
+  check("actions that are not there", table.concat(said, " "),
+        "controls.buttons[1].hold gamepad.bindings.x midi.cc[22] midi.cc[23].click")
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

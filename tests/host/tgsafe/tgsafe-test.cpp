@@ -6,6 +6,7 @@
 #include <atomic>
 #include <algorithm>
 #include <functional>
+#include <thread>
 #include "synthengine.h"
 #include "tonegenerator.h"
 #include "freqlut.h"
@@ -171,11 +172,106 @@ static void LongChunk (void)
 	Check (memcmp (a, b, sizeof a) == 0 && a[4000] != sinf (4000 * 0.05f), "the compressor on 4096 samples");
 }
 
+// The controllers' settings change while a TG renders: what they come to is never
+// half made to one that has the TG's lock (the render); and a source's target set
+// by core 0 stays as a curve moves its range
+static void ControllersWhole (void)
+{
+	CSynthEngine *pEngine = Make (1, 48000);
+	dexed::CToneGenerator *p = Synth (pEngine, 0);
+	pEngine->SetTGParam (TGParamMWRange, 99, 0);
+	pEngine->SetTGParam (TGParamMWAmplitude, 1, 0);
+	pEngine->SetTGControl (0, CSynthEngine::TGControlModWheel, 127);
+	pEngine->SetTGControl (0, CSynthEngine::TGControlRefresh, 0);
+	Run (pEngine, 1);
+	std::atomic<bool> bStop {false};
+	unsigned nLooks = 0, nHalf = 0;
+	std::thread Render ([&]
+	{
+		while (!bStop)
+		{
+			p->m_SpinLock.Acquire ();
+			for (int i = 0; i < 20; i++)
+			{
+				const volatile ::Controllers &c = p->controllers;
+				if (c.eg_mod != 127 || c.amp_mod == 0) nHalf++;
+			}
+			nLooks++;
+			p->m_SpinLock.Release ();
+		}
+	});
+	for (int i = 0; i < 1000000; i++) pEngine->SetTGParam (TGParamPortaTime, i % 100, 0);
+	bStop = true;
+	Render.join ();
+	char What[120];
+	snprintf (What, sizeof What, "the controllers, seen under the lock: half made in %u of %u looks", nHalf, nLooks);
+	Check (nLooks > 0 && nHalf == 0, What);
+
+	const int N = 20000;
+	std::atomic<int> nGo {0}, nDone {0};
+	unsigned nLost = 0;
+	std::thread Curve ([&]
+	{
+		for (int i = 1; i <= N; i++)
+		{
+			while (nGo < i) std::this_thread::yield ();
+			pEngine->ApplyCurve (CCurves::TargetTGParam, TGParamMWRange << 8, 50);
+			nDone = i;
+		}
+	});
+	for (int i = 1; i <= N; i++)
+	{
+		nGo = i;
+		pEngine->SetTGParam (TGParamMWPitch, i & 1, 0);
+		while (nDone < i) std::this_thread::yield ();
+		if ((p->getModWheelTarget () & 1) != (i & 1)) nLost++;
+	}
+	Curve.join ();
+	snprintf (What, sizeof What, "a target set as a curve moves the range: lost in %u of %d", nLost, N);
+	Check (nLost == 0, What);
+}
+
+// A held note takes its operator's frequency from the extension, and back from the voice
+static void Extension (void)
+{
+	CSynthEngine *pEngine = Make (1, 48000);
+	pEngine->KeyDown (60, 100, 0, 0);
+	auto Crossings = [&]
+	{
+		unsigned n = 0;
+		float fLast = 0;
+		for (unsigned c = 0; c < 200; c++)
+		{
+			Run (pEngine, 1);
+			for (unsigned i = 0; i < Frames; i++)
+			{
+				const float f = pEngine->m_OutputLevel[0][i];
+				if (fLast < 0 && f >= 0) n++;
+				fLast = f;
+			}
+		}
+		return n;
+	};
+	uint8_t Ext[OP_EXT_SIZE] = { 0 };
+	const unsigned nPlain = Crossings ();
+	Ext[OP_EXT_FREQ_SYSTEM] = 1; Ext[OP_EXT_TX_COARSE] = 8;
+	Synth (pEngine, 0)->setOpExt (0, Ext);
+	const unsigned nTX = Crossings ();
+	Ext[OP_EXT_FREQ_SYSTEM] = 0;
+	Synth (pEngine, 0)->setOpExt (0, Ext);
+	const unsigned nBack = Crossings ();
+	char What[120];
+	snprintf (What, sizeof What, "a held note takes a TX81Z ratio, and the DX7's back (%u, %u, %u periods)", nPlain, nTX, nBack);
+	Check (nTX > nPlain + 20 && nBack + 1 >= nPlain && nBack <= nPlain + 1, What);
+}
+
 int main (void)
 {
 	LowRates ();
 	Damaged ();
 	KeyCurve ();
+	ControllersWhole ();
+	Extension ();
 	LongChunk ();
 	printf (s_nFailed ? "tgsafe: %d FAILED\n" : "tgsafe: all passed\n", s_nFailed);
 	return s_nFailed ? 1 : 0;

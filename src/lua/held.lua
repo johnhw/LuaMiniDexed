@@ -1,5 +1,6 @@
 -- held.lua: the notes and pedals a stream of MIDI messages leaves held, to be
--- let go where the stream ends (a recording's MIDI file, a file played).
+-- let go where the stream ends (a recording's MIDI file, a file played); and
+-- whose are those that a script, or a bridge from another protocol, holds.
 --
 --   local h = held.new()
 --   h:message(place, status, d1, d2)   a message of the stream; place: a number
@@ -10,6 +11,13 @@
 --                              in a fixed order: by place, channel, number.
 --                              Nothing is held after
 --   held.Pedals                the CCs held at 64 or more
+--
+--   held.keep(who, way, place, status, d1, d2)   a message that who sent (a script's
+--                              name, or a table of a module's own), by way: a
+--                              function(place, status, d1) that lets one go
+--                              as it was struck (midi.play, synth.note_on, midi.input)
+--   held.release(who)          all that who still holds is let go, each by its way
+--   held.forget()              nobody holds anything (after a panic)
 --
 -- All Sound Off and All Notes Off (CC 120, 123) end the channel's notes.
 
@@ -51,5 +59,25 @@ function Held:let_go(fn)
     if n < 128 then fn(place, 0x80 + ch, n) else fn(place, 0xB0 + ch, n - 128) end
   end
 end
+
+local holds = {}                -- [who] = { way, ..., [way] = what is held by it }
+
+function M.keep(who, way, place, status, d1, d2)
+  local mine = holds[who]
+  if not mine then
+    mine = {}
+    holds[who] = mine
+  end
+  if not mine[way] then mine[#mine + 1], mine[way] = way, M.new() end
+  mine[way]:message(place, status, d1, d2)
+end
+
+function M.release(who)
+  local mine = holds[who]
+  holds[who] = nil
+  for _, way in ipairs(mine or {}) do mine[way]:let_go(way) end
+end
+
+function M.forget() holds = {} end
 
 return M

@@ -14,6 +14,12 @@ local corespec = require "corespec"
 local mistakes = corespec.check(spec)
 if #mistakes == 0 then
   if spec.name ~= name then mistakes[1] = "name: its folder is " .. name end
+  -- (its table in a TG would take the place of a setting of that name)
+  package.preload.lfs = function() return {} end
+  package.preload.cores = function() return { list = {} } end
+  local taken = { bank = true, voice = true, voice_data = true, core = true, synth = true, kept = true, voice_kept = true }
+  for _, row in ipairs(require("perffile").HostRows) do taken[row[1]:match("^[^.]+")] = true end
+  if taken[name] then mistakes[#mistakes + 1] = "name: " .. name .. " is a TG's setting: another name" end
   local by = {}
   -- (such parameters are among the host's TG settings, which only lua-1.6's core has: tg)
   local own = not spec.bare and io.open(src .. "/cores/" .. name .. "/coreparams.h")

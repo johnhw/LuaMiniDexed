@@ -157,7 +157,8 @@ public:
 	unsigned GetSPICPHA (void) const { return (m_nSPIMode & 1) ? 1 : 0; }
 
 private:
-	bool CallLoad (CLuaEngine *pLua);	// leaves config.load's table
+	// leaves config.load's table; bRunning: the hardware runs with these settings already
+	bool CallLoad (CLuaEngine *pLua, bool bRunning = false);
 	bool ReadLuaTable (lua_State *L);
 
 private:

@@ -249,13 +249,6 @@ end
 -- value past its range), for M.saved to put back (kept.lua)
 local kept = nil
 
-local function keys_of(path, name)
-  local keys = {}
-  for k in path:gmatch("[^.]+") do keys[#keys + 1] = k end
-  keys[#keys + 1] = name
-  return keys
-end
-
 -- The settings with over's values (a performance's effects table, or
 -- nil). Returns what over has that is not a parameter, or not a value of
 -- one: { "delay.levle", ... }
@@ -271,9 +264,7 @@ function M.apply(over)
         v = M.to_number(param, given)
         if v == nil then bad[#bad + 1] = effect.section .. "." .. param.name end
         if v == nil or type(given) == "number" and not near(v, given) then
-          kept = keep.add(kept, keys_of(effect.section, param.name), given)
-          local e = kept[#kept]
-          if e then e.effect, e.param = effect.name, param.name end
+          kept = keep.add(kept, util.keys_of(effect.section .. "." .. param.name), given)
         end
       end
       M.set(effect.name, param.name, v == nil and settings[effect.name][param.name] or v)
@@ -296,15 +287,15 @@ function M.apply(over)
           walk(v, name)
         else
           bad[#bad + 1] = name
-          kept = keep.add(kept, keys_of(path, k), v)
+          local keys = util.keys_of(path)
+          keys[#keys + 1] = k
+          kept = keep.add(kept, keys, v)
         end
       end
     end
   end
   if type(over) == "table" then walk(over, "") end
-  for _, e in ipairs(kept or {}) do
-    if e.effect then e.playing = values[e.effect][e.param] end
-  end
+  keep.settle(kept, M.overrides() or {})
   table.sort(bad)
   return bad
 end
@@ -325,19 +316,32 @@ function M.overrides()
   return out
 end
 
+-- What a performance saves of them: these, and what its file had that is not understood
 function M.saved()
-  local out = M.overrides()
-  for _, e in ipairs(kept or {}) do     -- (one of a parameter: unless it was set since)
-    if not e.effect or near(values[e.effect][e.param], e.playing) then
-      out = out or {}
-      local to = out
-      for i = 1, #e.path - 1 do
-        if type(to[e.path[i]]) ~= "table" then to[e.path[i]] = {} end
-        to = to[e.path[i]]
-      end
-      to[e.path[#e.path]] = e.raw
+  local out = M.overrides() or {}
+  keep.merge(kept, out)
+  return next(out) ~= nil and out or nil
+end
+
+-- Every parameter's value, and what is not understood: for a file that is to sound the same
+-- where the settings are others (the patch editor's)
+function M.whole()
+  local out = {}
+  for _, effect in ipairs(M.effects) do
+    for _, param in ipairs(effect.params) do
+      util.put(out, effect.section .. "." .. param.name, M.to_file(param, values[effect.name][param.name]))
     end
   end
+  local function over(t, from)
+    for k, v in pairs(from) do
+      if type(t[k]) == "table" then
+        if type(v) == "table" then over(t[k], v) end
+      else
+        t[k] = v
+      end
+    end
+  end
+  over(out, M.saved() or {})
   return out
 end
 

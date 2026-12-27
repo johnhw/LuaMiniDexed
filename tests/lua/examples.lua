@@ -20,6 +20,8 @@ local sched = require "sched"
 local tempo = require "tempo"
 local fx = require "fx"
 local performance = require "performance"
+local util = require "util"
+local voices = require "voices"
 local hash = require "tests.hash"
 
 local M = {}
@@ -163,6 +165,18 @@ function M.run(log)
     menu.event("down")          -- the note off goes to the note played
     inject(0x80, 60, 0)
     check("transpose: released", down(), "")
+    inject(0x90, 60, 100)               -- struck twice with no note off between, moved between
+    menu.event("up")
+    inject(0x90, 60, 100)
+    inject(0x80, 60, 0)
+    check("transpose: struck twice, released", down(), "")
+    menu.event("down")
+    scripts.unload("transpose")
+    inject(0x90, 60, 100)               -- a key down as it loads: let go as it was
+    load("transpose")
+    go("/Transpose") menu.event("up")
+    inject(0x80, 60, 0)
+    check("transpose: a key held since before", down(), "")
   end)
 
   each("autochord", function()
@@ -178,6 +192,27 @@ function M.run(log)
     check("autochord: others' panic, still down", down(), "60 64 67")
     inject(0x80, 60, 0)
     check("autochord: others' panic, released", down(), "")
+    inject(0x90, 60, 100)               -- legato: the G is the first chord's and the next one's root
+    inject(0x90, 67, 100)
+    inject(0x80, 60, 0)
+    check("autochord: legato, a note both have", down(), "67 71 74")
+    inject(0x80, 67, 0)
+    check("autochord: legato, released", down(), "")
+    -- with a script after it that moves the notes: the chord moved, held and let go
+    load("transpose")
+    go("/Transpose") menu.event("up") menu.event("up")
+    inject(0x90, 60, 100)
+    check("autochord: transposed", down(), "62 66 69")
+    inject(0x80, 60, 0)
+    go("/Chord Hold") menu.event("up")
+    inject(0x90, 60, 100)
+    inject(0x80, 60, 0)
+    inject(0x90, 65, 100)
+    inject(0x80, 65, 0)
+    check("autochord: transposed, the next chord", down(), "67 71 74")
+    menu.event("down")
+    check("autochord: transposed, Hold off", down(), "")
+    scripts.unload("transpose")
   end)
 
   each("arpeggio", function()
@@ -234,13 +269,31 @@ function M.run(log)
     patch.set(1, t)
     local before = performance.capture()
     check("spread: menu", go("/Spread/Copies"), true)
+    local volume, channel = synth.get(2, "volume"), synth.get(2, "channel")
+    local function copied() pump(3000, nil, function() return not performance.busy() end) end
     menu.event("up")                    -- one copy: TG 2
+    copied()
     local copy = patch.get(2)
     check("spread: voice copied", copy.name, t.name)
     check("spread: waves copied", copy.ops[1].wave, "W5")
     check("spread: detuned", synth.get(1, "detune") .. " " .. synth.get(2, "detune"), "-10 10")
     check("spread: channel copied", synth.get(2, "channel"), 1)
     check("spread: saved", performance.capture().scripts.spread.copies, 1)
+    menu.event("up") menu.event("up")   -- three, then none, faster than they are copied
+    menu.event("down") menu.event("down") menu.event("down")
+    copied()
+    check("spread: none, the TG as it was", synth.get(2, "volume") .. " " .. synth.get(2, "channel"),
+      volume .. " " .. channel)
+    check("spread: none, the reference as it was", synth.get(1, "detune") .. " " .. synth.get(1, "pan"),
+      (before.tg[1].detune or 0) .. " " .. (before.tg[1].pan or 64))
+    menu.event("up")
+    copied()
+    synth.set(2, "volume", 61)          -- a copy changed since: as the file has it after a load
+    apply_performance(performance.capture())
+    check("spread: loaded, a copy's own volume", synth.get(2, "volume"), 61)
+    go("/Spread/Copies") menu.event("down")
+    copied()
+    check("spread: loaded, a copy taken away", synth.get(2, "channel"), "off")
     apply_performance(before)           -- (one without it: no copies, and none saved)
     check("spread: a performance without it", performance.capture().scripts, nil)
     synth.set(2, "channel", "off")
@@ -394,6 +447,30 @@ function M.run(log)
     inject(0xB0, 20, 0) pump(10)
     check("morph: CC 0 is A", level(), 0)
     check("morph: saved", type(performance.capture().scripts.morph), "table")
+    -- a key curve is one or the other, never one between; the voice's own fields blend
+    for i, name in ipairs { "a", "b" } do
+      patch.set(1, { name = "CURVE", random_pitch = i == 1 and 1 or 7,
+        ops = { { key_curve = i == 1 and 1 or 9 }, { wave = i == 1 and "W2" or "W3" } } })
+      actions.run("morph_" .. name)
+    end
+    actions.run("morph:49") pump(10)
+    t = patch.get(1)
+    check("morph: the key curve is A's", t.ops[1].key_curve, 1)
+    check("morph: the random pitch is between", t.random_pitch, 4)
+    -- as lua-1.5 saved them: 9 bytes an operator
+    local p = performance.capture()
+    local m = p.scripts.morph
+    for _, s in pairs { m.a, m.b } do
+      s.ext = s.ext:gsub("%s", ""):gsub(("%x"):rep(26), function(op) return op:sub(1, 18) end)
+    end
+    apply_performance(p)
+    m = performance.capture().scripts.morph
+    check("morph: a file of lua-1.5's: A and B kept", m ~= nil and m.a ~= nil and m.b ~= nil, true)
+    actions.run("morph:100") pump(10)
+    check("morph: a file of lua-1.5's: B plays", patch.get(1).ops[2].wave, "W3")
+    p.scripts.morph.a.ext = "00"        -- (one this version cannot read: a save keeps it)
+    apply_performance(p)
+    check("morph: one it cannot read is kept", performance.capture().scripts.morph.a.ext, "00")
   end)
 
   -- scenes: the mix kept and glided to
@@ -479,6 +556,27 @@ function M.run(log)
     pump(1000)
     check("looper: a panic stops it", #heard .. " " .. down(), "0 ")
     actions.run("loop_clear")
+    -- stopped as it records: the phrase is there, silent
+    local said
+    local message = menu.message
+    menu.message = function(_, state) said = state end
+    actions.run("loop")
+    pump(3000, nil, function() return said == "Recording" end)
+    actions.run("loop_stop")
+    check("looper: stopped as it records", said, "Stopped")
+    actions.run("loop_clear")
+    -- a DAW's start as it records, far on: it records from beat 0, and ends
+    tempo.start()
+    pump(8 * 200 + 100)
+    actions.run("loop")
+    pump(3000, nil, function() return said == "Recording" end)
+    tempo.start()
+    pump(3000, nil, function() return tempo.beat() >= 3 and tempo.beat() < 4 end)
+    check("looper: a start as it records, going on", said, "Recording")
+    pump(1500, nil, function() return said == "Playing" end)
+    check("looper: a start as it records, it ends", said, "Playing")
+    actions.run("loop_clear")
+    menu.message = message
     hooks.off("midi.note_on", hear)
   end)
   tempo.set_bpm(old_bpm)
@@ -553,6 +651,22 @@ function M.run(log)
     check("dx7eg: the voice as it was", ffi_.string(synth.voice_bytes(1), 156) == before, true)
     check("dx7eg: the operators on as they were, off", synth.tg_state(1).op_mask, 0x3e)
     synth.op_mask(1, 0x3f)
+    -- two TGs, waves in the first: a save has each TG's own
+    synth.set_wave(1, 2, "W5")
+    synth.set_wave(2, 3, "odd", { amount = 40 })
+    local function own() return performance.capture().tg[2] end
+    local as_it_was = own()
+    check("dx7eg: two voices", go("/DX7 EG/Voices"), true)
+    menu.event("up")
+    go("/DX7 EG/On")
+    menu.event("up")
+    local v, t = synth.voice_ext(2), own()
+    check("dx7eg: TG 2 plays the first's", v[2 * voices.ExtSize + voices.ExtWave] == 0 and v[voices.ExtSize + voices.ExtWave] ~= 0, true)
+    check("dx7eg: TG 2 saved as it was, its waves too",
+      util.same(t.ops, as_it_was.ops) and t.voice_data == as_it_was.voice_data and next(t.ops) ~= nil, true)
+    menu.event("down")
+    check("dx7eg: and back, off", util.same(own().ops, as_it_was.ops), true)
+    for tg = 1, 2 do synth.voice_load(tg, synth.voice_bytes(tg)) end
   end)
 
   each("lfos", function()
@@ -647,8 +761,15 @@ function M.run(log)
   midi.note_off(1, 60)
   wait_ms(30)
   check("note_off", down(), "")
-  local ok, err = pcall(midi.note_on, 0, 60, 100)
-  check("note_on: channel 0", tostring(err):match("channel 0 is not 1%-16") ~= nil, true)
+  local _, err = midi.note_on(0, 60, 100)
+  check("note_on: channel 0", err, "channel 0: not 1-16")
+  _, err = midi.note_off(1, 128)
+  check("note_off: note 128", err, "note 128: not 0-127")
+  check("note_on: a velocity past the range", midi.note_on(1, 60, 256), true)  -- (it was a note off)
+  wait_ms(30)
+  check("... plays", down(), "60")
+  midi.note_off(1, 60)
+  wait_ms(30)
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

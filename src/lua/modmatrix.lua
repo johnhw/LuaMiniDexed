@@ -44,12 +44,14 @@
 --                             foot, aftertouch and pitch bend 0, expression 1
 --                             (midi.lua and performance.lua call it; ch nil:
 --                             every channel)
+--   modmatrix.keys_up([ch])   no key is held (on channel ch, or any): the envelopes let go, the
+--                             keys' pressures gone. For who ends the notes with no panic (midi.lua)
 --   modmatrix.targets()       the targets moved now: { { target, tg, value,
 --                             setting }, ... } (in the targets' units)
 --   modmatrix.settle([tg [, name]])
 --                             the targets moved at control rate back at
 --                             their settings until the next update (TG tg's
---                             only, the one named only); before anything
+--                             only, the one named only: a macro, whatever tg); before anything
 --                             reads a setting to keep or step it, or sets it
 --                             (synth.settle)
 --   modmatrix.setting(t, tg)  the setting of a target (targets.find's) moved at control
@@ -178,7 +180,7 @@ local Shapes = {}
 for _, name in ipairs(M.Shapes) do Shapes[name] = true end
 
 local perf = nil                -- the performance's matrix, as set (a copy; a route taken out: false)
-local macros = {}               -- [n] = { value (0-127), name }
+local macros = {}               -- [n] = { value (0-127), name, target (its name as one) }
 local lfos = {}                 -- [n] = { shape, rate or beats, phase, cycle, value }: the one
         -- playing (of those made: make_slots)
 local egs = {}                  -- [n] = { rates, levels, trigger, channel, stage, from, t0,
@@ -196,7 +198,7 @@ local pressed = {}              -- [ch][note] = the key's poly aftertouch 0..1, 
 local next_due = 0
 local sources = {}              -- [name] = a script's source: { name, fn, owner, max_us, off }
 
-for n = 1, M.Macros do macros[n] = { value = 0, name = "" } end
+for n = 1, M.Macros do macros[n] = { value = 0, name = "", target = "macro" .. n } end
 
 for ch = 1, 16 do
   cc_ch[ch] = {}
@@ -449,7 +451,8 @@ function M.sources()
   return list
 end
 
--- The controllers, as they come in (not used up: the TGs get them too)
+-- The controllers, as they come in (not used up: the TGs get them too), with no routes too: a knob
+-- moved then is where it is when a matrix comes that has it for a source
 local function on_cc(ch, n, v)
   cc[n], cc_ch[ch][n] = v / 127, v / 127
 end
@@ -542,16 +545,23 @@ local function on_note_off(ch, note)
   eg_note_off(ch, note)
 end
 -- All Notes Off, All Sound Off, System Reset: no key is held
-local function on_panic(ch)
+local function on_panic(ch)             -- (M.keys_up)
   for c = ch or 1, ch or 16 do
     pressed[c] = {}
     pressure(c)
   end
   eg_let_go(ch)
 end
+M.keys_up = on_panic
+local function hook_point(point, fn)
+  hooks.on(point, fn, { name = M.Owner, owner = M.Owner, order = -100 })
+end
+hook_point("midi.cc", on_cc)
+hook_point("midi.aftertouch", on_aftertouch)
+hook_point("midi.pitch_bend", on_pitch_bend)
+-- The notes, while there are routes
 local Hooks = {
-  { "midi.cc", on_cc }, { "midi.aftertouch", on_aftertouch },
-  { "midi.pitch_bend", on_pitch_bend }, { "midi.note_on", on_note },
+  { "midi.note_on", on_note },
   { "midi.note_off", on_note_off }, { "midi.poly_aftertouch", on_poly_aftertouch },
   { "midi.panic", on_panic },
 }
@@ -565,7 +575,7 @@ local function hook(on)
   if on then on_panic() end
   for _, h in ipairs(Hooks) do
     if on then
-      hooks.on(h[1], h[2], { name = M.Owner, owner = M.Owner, order = -100 })
+      hook_point(h[1], h[2])
     else
       hooks.off(h[1], M.Owner, M.Owner)
     end
@@ -716,7 +726,7 @@ end)
 function M.settle(tg, name)
   if stepped == 0 or moving then return end
   for _, x in pairs(targets) do
-    if not x.slot and (tg == nil or x.tg == tg)
+    if not x.slot and (tg == nil or x.tg == tg or name ~= nil and x.tg == nil)
        and (name == nil or x.path == name or x.name == name) then
       settle(x)
     end
@@ -738,12 +748,15 @@ end
 -- What the performance (owner false) and the scripts set of LFOs or
 -- envelopes: list[n] = { { x, owner }, ... }, the last one playing (now[n]:
 -- lfos or egs), the performance's first
-local function make_slots(now)
+-- take_over(x, was): x plays from now on, where was did (nil: none did)
+local function make_slots(now, take_over)
   local list = {}
   local slots = {}
   local function show(n)
-    local l = list[n]
-    now[n] = l and l[#l] and l[#l][1]
+    local l, was = list[n], now[n]
+    local x = l and l[#l] and l[#l][1]
+    if x and x ~= was then take_over(x, was) end
+    now[n] = x
   end
   local function drop(n, owner)
     for i = #(list[n] or {}), 1, -1 do
@@ -767,7 +780,19 @@ local function make_slots(now)
   end
   return slots
 end
-local lfo_slots, eg_slots = make_slots(lfos), make_slots(egs)
+-- (One edited, or changed for another, while keys are held goes on from where it is: a new one would rest
+-- until the next note)
+local lfo_slots = make_slots(lfos, function(l, was)
+  if was and was.key_sync and l.key_sync then l.t0, l.beat0 = was.t0, was.beat0 end
+  if was and was.shape == l.shape then l.cycle, l.value, l.points = was.cycle, was.value, was.points end
+end)
+local eg_slots = make_slots(egs, function(e, was)
+  e.stage, e.go, e.keys, e.held = 0, nil, {}, 0
+  if not was or was.channel ~= e.channel then return end
+  local now = now_us()
+  e.from, e.t0 = eg_level(was, now), now
+  e.stage, e.go, e.keys, e.held = was.stage, was.go, copy(was.keys), was.held
+end)
 
 -- modmatrix.lfo and modmatrix.eg: x checked, as owner's. nil from the
 -- console or a module: whoever's it is
@@ -905,6 +930,7 @@ function M.set_macro(n, v)
   local ok, why = is_macro(n)
   if not ok then return nil, why end
   if not finite(v) then return nil, "a macro: 0-127" end
+  if stepped > 0 then M.settle(nil, macros[n].target) end       -- (its setting, not as a route moves it)
   macros[n].value = util.clamp(v, 0, 127)
   return true
 end
@@ -925,6 +951,7 @@ local function macro_setting(n)
 end
 
 local function set_macros(list, warnings)
+  M.settle()                            -- (a route's hold on a macro of the matrix before)
   for n = 1, M.Macros do macros[n].value, macros[n].name = 0, "" end
   if list == nil then return end
   if type(list) ~= "table" then warnings[#warnings + 1] = "macros: not a table" return end

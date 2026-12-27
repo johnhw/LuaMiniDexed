@@ -100,6 +100,9 @@
 
 local native = require "native"
 local card = require "card"
+local fault = require "fault"
+local config = require "config"
+local buttons = require "buttons"
 local logging = require "logging"
 local tuning = require "tuning"
 local util = require "util"
@@ -109,8 +112,8 @@ local learn = require "learn"
 local performance = require "performance"
 local targets = require "targets"
 local record = require "record"
--- Checkpoint is required where used, as the boot does not load it; menu,
--- midi and ui too, as they require this module.
+-- Checkpoint and smfplay are required where used, as the boot does not load
+-- them; menu, midi and ui too, as they require this module.
 
 local M = {}
 
@@ -118,7 +121,7 @@ local list = {}                 -- name -> { fn, owner, replaced }
 
 -- A control that names something that is not there (a problem: the menu's
 -- Problems, fault.lua)
-local function warn(text) require("fault").warn("controls", text) end
+local function warn(text) fault.warn("controls", text) end
 
 function M.parse(spec)
   if type(spec) ~= "string" then return nil end
@@ -139,7 +142,7 @@ function M.register(name, fn, owner)
   if fn == nil then
     list[name] = util.unstack(list[name], owner)
   else
-    list[name] = { fn = fn, owner = owner, replaced = list[name], timed = false }
+    list[name] = { fn = fn, owner = owner, replaced = util.unstack(list[name], owner), timed = false }
   end
 end
 
@@ -153,6 +156,38 @@ function M.list()
   for name in pairs(list) do names[#names + 1] = name end
   table.sort(names)
   return names
+end
+
+-- What the settings cfg bind to an action that is not there, each a problem: once the
+-- start-up performance plays, whose scripts add some (without scripts, not looked at)
+function M.check(cfg)
+  if native.safe or not config.has("scripts") then return end
+  local function look(where, spec)
+    for _, one in ipairs(type(spec) == "table" and spec or { spec }) do
+      local name = M.parse(one)
+      if not (name and list[name]) then
+        warn(("%s: no action \"%s\" (yet: a script may add it)"):format(where, tostring(one)))
+      end
+    end
+  end
+  local function control(where, c)
+    for _, field in ipairs { "turn", "press_turn", unpack(buttons.Triggers) } do
+      if c[field] then look(where .. "." .. field, c[field]) end
+    end
+  end
+  for _, kind in ipairs { "encoders", "buttons" } do
+    for i, c in ipairs(cfg.controls[kind] or {}) do control(("controls.%s[%d]"):format(kind, i), c) end
+  end
+  for cc, t in pairs(cfg.midi.cc or {}) do
+    local where = ("midi.cc[%d]"):format(cc)
+    if type(t) == "table" then control(where, t)
+    elseif t:match("^action:") then look(where, t:match("^action:%s*(.*)$")) end
+  end
+  for name, t in pairs(cfg.gamepad.bindings or {}) do
+    for _, one in ipairs(type(t) == "table" and t or { t or nil }) do
+      if not (one:match("^note:") or one:match("^cc:")) then look("gamepad.bindings." .. name, one) end
+    end
+  end
 end
 
 function M.run(spec, steps)
@@ -240,7 +275,7 @@ function M.set(path, value, step)
   local function set_one(tg)
     local v, ok, err = value, nil, nil
     if step then
-      if tg then synth.settle(tg, t.name) end      -- (from the setting, not as a route moves it)
+      synth.settle(tg or nil, t.name)   -- (from the setting, not as a route moves it)
       local now = t.get and t.get(tg)
       v = type(now) == "number" and now + step or nil
     end
@@ -313,7 +348,7 @@ builtin = {
     menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Error",
                  bank and ("%03d:%03d %s"):format(bank, voice, synth.voice_name(tg)) or tostring(voice))
   end,
-  panic = function() local midi = require "midi"; midi.panic(); midi.stop_demo() end,
+  panic = function() require("midi").panic() end,
   menu = menu_steps("up", "down"),
   menu_press = menu_steps("press_up", "press_down"),
   reset = function() native.md_system_reset(0) end,

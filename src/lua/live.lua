@@ -112,11 +112,6 @@ local function cancel(name)
   end
 end
 
--- Whether the beat moves on by itself (else a wait might never end)
-local function beat_moves()
-  return tempo.source() == "internal" or tempo.running()
-end
-
 -- Holds a reload until just before the next bar line
 local function wait(name, path)
   local source, err = datafile.read(path)
@@ -156,7 +151,7 @@ local function changed(p, op)
     end
     return
   end
-  if M.sync_beats > 0 and beat_moves() then
+  if M.sync_beats > 0 and tempo.moving() then
     wait(name, p)
   else
     cancel(name)
@@ -185,7 +180,7 @@ function M.poll()
   end
   -- the beat stopped (a MIDI clock that stopped) before a bar line a
   -- reload waits for: at once, not never
-  if next(M.pending) ~= nil and not beat_moves() then
+  if next(M.pending) ~= nil and not tempo.moving() then
     for name, w in pairs(M.pending) do
       cancel(name)
       reload(name, w.source)

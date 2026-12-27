@@ -6,7 +6,7 @@ All that runs on the Pi. C++ makes the sound and drives the hardware, Lua decide
 | Folder | What |
 |---|---|
 | [`core/`](core/) | the start, the main loop, the synth with its TGs, effects and output, the HDMI screen |
-| [`cores/`](cores/) | the synth cores: how a TG sounds, C++ and Lua together. One is built into a kernel |
+| [`cores/`](cores/) | the synth cores: how a TG sounds, C++ and Lua together. One or several are built into a kernel |
 | [`audio/`](audio/) | the parts of the sound that every core shares: queue, notes, mixer, each effect, recorder |
 | [`lua/`](lua/) | the Lua modules, built into the kernel: MIDI, menus, performances, settings, scripts |
 | [`lua_support/`](lua_support/) | what runs Lua, and the functions it calls |

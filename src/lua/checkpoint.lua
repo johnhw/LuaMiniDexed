@@ -20,19 +20,17 @@
 --                               settings file has them (what a script set
 --                               is not kept, and stays while it is loaded)
 --
---   checkpoint.take([o])         the configuration now. o.performance =
---                                false: all but its performance (the slow
---                                part, tens of ms with many TGs: a caller
---                                adds performance.capture() as
---                                cp.performance later, as the menus' undo
---                                does from the load job)
---   checkpoint.restore(cp [, done])   applies one: the performance over the
+--   checkpoint.take([o])         the configuration now. Tens of ms with many
+--                                TGs: in a job, o.step (jobs.pause) is called
+--                                often, to do it in steps
+--   checkpoint.restore(cp [, done [, before]])   applies one: the performance over the
 --                                next main-loop passes (as loading a file, with
---                                its fade; then done(ok, why)), the rest at once
+--                                its fade; before and done(ok, why) as performance.apply_table
+--                                has them), the rest at once
 --   checkpoint.save(slot)        take(), kept as slot (a number or a name)
---                                and written to SD:/checkpoints/<slot>.lua
---                                over the next main-loop passes (one
---                                being loaded: once it is)
+--                                and written to SD:/checkpoints/<slot>.lua,
+--                                over the next main-loop passes (after what was
+--                                asked for before it: a load, whole)
 --   checkpoint.load(slot)        restores slot: as kept, else from its file.
 --                                true, or nil and an error
 --   checkpoint.text(cp)          as Lua source (what save writes)
@@ -49,8 +47,8 @@ local lfs = require "lfs"
 local native = require "native"
 local config = require "config"
 local fault = require "fault"
+local jobs = require "jobs"
 local performance = require "performance"
-local sched = require "sched"
 local synth = require "synth"
 local tuning = require "tuning"
 local util = require "util"
@@ -60,10 +58,11 @@ local M = {}
 M.Dir = "SD:/checkpoints"
 
 local slots = {}                -- [slot] = a checkpoint, as kept
+local making = {}               -- [slot] = 1: one is being made; 2: and is to be restored then
 
 function M.take(o)
   local cp = {
-    performance = not (o and o.performance == false) and performance.capture() or nil,
+    performance = performance.capture(o and o.step),
     master_volume = synth.master_volume(),
     tune_offset = tuning.offset(),
     settings = config.changes(),
@@ -78,7 +77,7 @@ function M.take(o)
   return cp
 end
 
-function M.restore(cp, done)
+function M.restore(cp, done, before)
   if type(cp) ~= "table" or type(cp.performance) ~= "table" then
     return nil, "not a checkpoint"
   end
@@ -95,7 +94,7 @@ function M.restore(cp, done)
     if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end
   end
   -- (a copy: scripts keep and change what they are given)
-  performance.apply_table(util.copy(cp.performance), cp.where, done)
+  performance.apply_table(util.copy(cp.performance), cp.where, done, before)
   synth.display_changed()
   return true
 end
@@ -115,31 +114,38 @@ function M.save(slot)
   local file
   slot, file = path(slot)
   if not slot then return nil, file end
-  if performance.loading() then         -- (half of each now: once it is loaded)
-    sched.after(20, M.save, slot).keep = true
-    return true
-  end
-  local cp = M.take()
-  slots[slot] = cp
-  lfs.mkdirs(M.Dir)
-  -- a sector per main-loop pass (a card write can stall: performance.lua)
-  performance.write_file(file, M.text(cp), function(ok)
+  making[slot] = 1
+  return jobs.write_file(file, function()
+    local cp = M.take { step = jobs.pause "checkpoint" }
+    slots[slot] = cp
+    local restore = making[slot] == 2
+    making[slot] = nil
+    if restore then M.restore(cp) end
+    lfs.mkdirs(M.Dir)
+    return M.text(cp)
+  end, function(ok)
+    making[slot] = nil
     if not ok then fault.warn("checkpoint", file .. ": not written (kept until the next reset)") end
   end)
-  return true
 end
 
 function M.load(slot)
   local file
   slot, file = path(slot)
   if not slot then return nil, file end
+  if making[slot] then                  -- (asked for right after the save: that one)
+    making[slot] = 2
+    return true
+  end
   local cp = slots[slot]
   if not cp then
     local text, err = datafile.read(file)
     if not text then return nil, ("%s: %s"):format(file, tostring(err)) end
     cp, err = datafile.run(text, file, {})
     if not cp then return nil, err end
-    slots[slot] = cp
+    local ok, why = M.restore(cp)
+    if ok then slots[slot] = cp end     -- (one that is no checkpoint may be mended yet)
+    return ok, why
   end
   return M.restore(cp)
 end

@@ -226,6 +226,23 @@ function M.run(log)
     check(playing == "down" and ended, "a song stopped after an All Notes Off that is ignored: its note let go")
   end)
 
+  section("a pedal for every TG", function()
+    if N.md_tg_count() < 2 then return end
+    local other, map = S.get(2, "channel"), config.get("midi.cc")
+    S.set(2, "channel", 3)
+    midi.set_cc { [64] = "all.sustain" }
+    send(0xB0, 64, 127)
+    local pedals = ffi.new("unsigned[1]")
+    N.md_tg_voice_count(2, nil, pedals)
+    local held = pedals[0]
+    S.set(1, "channel", 2)              -- (no TG is left on the pedal's channel)
+    send(0xB0, 64, 0)
+    N.md_tg_voice_count(2, nil, pedals)
+    check(held ~= 0 and pedals[0] == 0, "a pedal of every TG's, the TG of its channel moved: up on them all")
+    midi.set_cc(map)
+    S.set(2, "channel", other)
+  end)
+
   section("serial reset", function()
     -- (one FF may be a spike on the line: two in a second are a System Reset)
     local ff = ffi.new("uint8_t[1]", 0xFF)

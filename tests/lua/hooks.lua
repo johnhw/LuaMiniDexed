@@ -146,6 +146,15 @@ function M.run(log)
   check("remove owner", table.concat(out, " "), "c2")
   check("off", hooks.off("t.a", "c"), true)
   check("empty point has no list", hooks.lists["t.a"], nil)
+  local shared = rec("s")                       -- (one function, two scripts')
+  hooks.on("t.a", shared, { owner = "o1" })
+  hooks.on("t.a", shared, { owner = "o2" })
+  hooks.on("t.a", shared, { owner = "o2" })     -- (the same again: replaces it)
+  check("one function, two scripts'", #hooks.lists["t.a"], 2)
+  hooks.off("t.a", shared, "o2")
+  check("off takes the script's own", #hooks.lists["t.a"] .. hooks.lists["t.a"][1].owner, "1o1")
+  hooks.off("t.a", shared, "o2")
+  check("off by function: anyone's if it has none", hooks.lists["t.a"], nil)
 
   out = {}
   hooks.on("t.b", function() error("boom") end, { name = "bad", owner = "t" })
@@ -165,17 +174,19 @@ function M.run(log)
   check("watch", watched, 2)
 
   -- 2. Scripts: load, replace, unload, errors
-  -- a module a script loads first is not the script's
-  package.preload["t_module"] = function()
+  -- one of MiniDexed's modules that a script loads first is not the script's
+  local perfjson, preload = package.loaded.perfjson, package.preload.perfjson
+  package.loaded.perfjson = nil
+  package.preload.perfjson = function()
     hooks.on("t.x", function() end, "t_module")
     return {}
   end
-  check("load a module", scripts.load("t_req", [[ require "t_module" ]]), true)
+  check("load a module", scripts.load("t_req", [[ require "perfjson" ]]), true)
   scripts.unload("t_req")
-  check("a script's module keeps what it made", hooks.lists["t.x"] and #hooks.lists["t.x"], 1)
+  package.loaded.perfjson, package.preload.perfjson = perfjson, preload
+  check("a module of MiniDexed's keeps what it made", hooks.lists["t.x"] and #hooks.lists["t.x"], 1)
   check("and it has no owner", hooks.lists["t.x"] and hooks.lists["t.x"][1].owner, nil)
   hooks.off("t.x", "t_module")
-  package.loaded["t_module"], package.preload["t_module"] = nil, nil
 
   _G.test_log = {}
   local src = [[

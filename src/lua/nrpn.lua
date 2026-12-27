@@ -8,7 +8,7 @@
 --
 -- The RPNs that MIDI defines, on the channel's TGs (M.Registered: a script may add to it):
 --   0:0   the pitch bend's range, semitones          pitch_bend.range
---   0:1   fine tuning, 64 (or 64:0) is none          detune, -100 to 100 cents
+--   0:1   fine tuning, 64 (or 64:0) is none          detune, -100 to 100 cents (the DX7's steps are 2 cents)
 --   0:2   coarse tuning, 64 is none, semitones       note_shift
 --   127:127   no parameter: CC 6 and the others do nothing (or what midi.cc has them do)
 -- An NRPN moves what the setting midi.nrpn has for it: { ["1:20"] = "cutoff" }, named as in
@@ -30,8 +30,10 @@
 --   nrpn.configure(cfg)    midi.nrpn
 
 local config = require "config"
+local cores = require "cores"
 local fault = require "fault"
 local native = require "native"
+local synth = require "synth"
 local targets = require "targets"
 local util = require "util"
 
@@ -44,10 +46,12 @@ local None = 16383                      -- (127:127)
 local Selects = { [NLow] = true, [NHigh] = true, [RLow] = true, [RHigh] = true }
 local Values = { [DataHigh] = true, [DataLow] = true, [Up] = true, [Down] = true }
 
--- [number] = { path, value = fn(high, low or nil) -> in the setting's own units }
+-- [number] = { path, value = fn(high, low or nil) -> in the setting's own units,
+-- step = fn(tg) -> how many of those one of the TG's synth is (nil: 1) }
 M.Registered = {
   [0] = { "pitch_bend.range", function(high) return high end },
-  [1] = { "detune", function(high, low) return ((high - 64) * 128 + (low or 0)) / 8192 * 100 end },
+  [1] = { "detune", function(high, low) return ((high - 64) * 128 + (low or 0)) / 8192 * 100 end,
+    step = function(tg) return cores.of(tg).DetuneCents end },
   [2] = { "note_shift", function(high) return high - 64 end },
 }
 
@@ -59,11 +63,12 @@ local inputs = {}                       -- [device][cable][ch] = { rpn (true: an
 -- What to do with target t: { t, any, value = fn(high, low), set = fn(tg, v) or fn(v), step = fn(tg, up) or
 -- fn(up) } (fn(v), fn(up): any). own: an RPN's value, in the target's units; else 0-127 over its range
 local function parameter(t, own)
-  local mover = targets.cc(t)
+  -- (a TG's: as a CC for the TGs of a channel, for each TG in turn)
+  local mover = targets.cc(t.per_tg and t.tg and targets.find(t.name) or t)
   if not mover then return nil end
   local e = { t = t, any = t.tg ~= nil or not t.per_tg }
-  local number = t.min and t.set and t.kind ~= "effect" and t.kind ~= "control"
   -- (on is t as it is on the TG; the synth of one may have none)
+  local function is_number(on) return on.min and on.set and on.kind ~= "control" end
   local function put(tg, on, v)         -- (v in its units)
     on.set(tg, clamp(on.whole and util.round(v) or v, on.min, on.max))
   end
@@ -71,22 +76,21 @@ local function parameter(t, own)
     local on = targets.at(t, tg)
     if not on then return end
     if own then put(tg, on, v)
-    elseif number and on.min then put(tg, on, on.min + v * (on.max - on.min) / 127)
-    elseif not e.any then mover(tg, t.kind == "control" and util.round(v) or v)
-    else mover(t.kind == "control" and util.round(v) or v) end
+    elseif is_number(on) then put(tg, on, targets.from_unit(on, v, 127))
+    else
+      if t.kind == "control" then v = util.round(v) end
+      if t.per_tg then mover(tg, v) else mover(v) end
+    end
   end
   -- a step: 1 of a whole number, a CC's of another; anything else goes to its first or its last
   local function step(tg, up)
     local on = targets.at(t, tg)
     if not on then return end
-    local v = number and on.min and on.get and on.get(tg)
-    if type(v) == "number" then
-      local d = on.whole and 1 or (on.max - on.min) / 127
-      put(tg, on, v + (up and d or -d))
-    else
-      local at = targets.position(t)
-      move(tg, t.kind == "effect" and at and clamp(at + (up and 1 or -1), 0, 127) or up and 127 or 0)
-    end
+    synth.settle(tg or nil, on.name)    -- (from the setting, not as a route moves it)
+    local v, d = is_number(on) and on.get and on.get(tg), up and 1 or -1
+    if type(v) ~= "number" then move(tg, up and 127 or 0)
+    elseif on.whole then put(tg, on, v + d)
+    else put(tg, on, targets.from_unit(on, clamp(targets.to_unit(on, v, 127) + d, 0, 127), 127)) end
   end
   e.value = own or function(high, low) return low and (high * 128 + low) / 16383 * 127 or high end
   local function each(fn)
@@ -97,9 +101,9 @@ local function parameter(t, own)
       end
     end
     return function(v)
-      if number and t.tg == "all" then
+      if t.tg == "all" then
         for tg = 1, native.md_tg_count() do fn(tg, v) end
-      elseif t.tg == nil or t.tg == "all" or t.tg <= native.md_tg_count() then
+      elseif t.tg == nil or t.tg <= native.md_tg_count() then
         fn(t.tg, v)
       end
       targets.moved(t, t.tg)
@@ -156,7 +160,12 @@ local function current(c)
   local row = M.Registered[n]
   if row and bound[row] == nil then
     local t = targets.find(row[1])
-    bound[row] = t and parameter(t, row[2]) or false
+    local e = t and parameter(t, row[2])
+    if e and row.step then
+      local set = e.set
+      e.set = function(tg, v) set(tg, v / row.step(tg)) end
+    end
+    bound[row] = e or false
   end
   return row and bound[row] or nil
 end

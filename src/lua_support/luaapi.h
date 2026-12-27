@@ -202,7 +202,6 @@ class CScreenConsole;
 		float pitch;		/* its own (md_tg_note_pitch), semitones */ \
 	} md_voice;							\
 									\
-	/* The main loop's times (md_loop_stats) since the last reset */ \
 	/* A display (md_display_open): what it is on, and its size */	\
 	enum								\
 	{								\
@@ -239,6 +238,7 @@ class CScreenConsole;
 		int32_t a, b;						\
 	} md_box_event;							\
 									\
+	/* The main loop's times (md_loop_stats) since the last reset */ \
 	typedef struct md_loop_info					\
 	{								\
 		uint32_t passes;	/* main loop passes */		\

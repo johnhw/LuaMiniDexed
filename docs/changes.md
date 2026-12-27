@@ -9,6 +9,16 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Help with the wiring.** With the demo on (`debug.demo`), MiniDexed looks for wiring faults as it starts, and says what to do about each: on the LCD, on the HDMI screen, in the log and in `WIRING-REPORT.txt` on the card. It finds swapped and loose wires, a display at another address or on other pins, a knob that is not where the settings have it (and uses both where they are, for the time being), mistakes in `wpa_supplicant.conf`, a refused password, a router that gives no address, a monitor it cannot see, and a weak power supply ([wiring.md](wiring.md)).
 - **New hardware tried with you, step by step** (`debug.walkthrough = true`): each knob, button, MIDI input, LED, the display and the sound, with the pins each belongs on. What works is ticked off; what is wired otherwise is adapted to where that can be told, and kept in the settings if you like. The Pi's green LED shows that it is alive throughout ([wiring.md](wiring.md#let-it-try-each-part-with-you)). A 16x2 LCD is enough to follow it: a few words at a time, and a [guide](lcd_guide.md) for your phone that explains each.
 - **Bad wiring does less harm,** always: a shorted LED's or display's pin is not driven, a chattering button and a knob with a signal on its pin are switched off, and a display that holds the I2C bus after a restart is freed (`controls.guard`; [wiring.md](wiring.md#the-protection-that-is-always-on)).
+- **A panic ends everything.** The action `panic` (a button, a game controller's Start, OSC) stops a latched arpeggio and a MIDI file being played too, as a panic over MIDI does. It, All Sound Off and System Reset now also end the tails of the reverb, the delay and the chorus; All Notes Off lets them ring.
+- **A script that goes leaves no note on,** however it played it: with `synth.note_on` or `midi.input` a note, and with any a pedal, stayed on when the script was loaded again or failed. `midi.note_on`, `midi.note_off` and `midi.control` hold a velocity or value to 0-127, and return true, or nil and why.
+- **MIDI thru:** a route that changes, with a performance or in the menu, no longer leaves the notes held on at the other synthesizer.
+- **MIDI clock:** a DAW that sends its clock to two ports no longer doubles the tempo: the first device is followed until it stops. A keyboard's Play and Stop buttons, which send no clock, no longer hold the beat for half a second. LFOs and the delay keep to a clock that was running before MiniDexed was switched on.
+- **OSC:** a fader reaches every choice of a voice's or an effect's parameter (the delay's note values, an LFO's wave); it reached two.
+- **The venue EQ's frequencies** follow a learnt encoder, an NRPN and MIDI learn's pickup as they follow a CC; they jumped.
+- **An encoder or a step on a value that the modulation matrix moves** goes on from its setting: a macro's was lost, and an NRPN's step too.
+- **A mistake in `midi-learn.lua` or `venue-eq.lua`** no longer costs the rest: the file is kept as `midi-learn.lua.bad` before a new one is written, and Problems says so.
+- **A System Reset ends learn mode,** and a pedal that is learnt no longer holds notes when it is moved while another control is being learnt.
+- **The modulation matrix:** an envelope or a key-synced LFO edited while keys are held goes on from where it is, so that a filter it opened stays open; a controller moved while a performance has no routes is where it is in the next.
 - **Lockdown.** Two more modes for `boot.mode`, beyond `iron`. `lockdown` takes only plain MIDI (serial and USB, no SysEx), the buttons and the encoders, and shows its LCD or OLED: no network, HDMI, scripts, recording or other USB devices. `headless-lockdown` turns MIDI into sound and does nothing else. `reboot lockdown 5` on the console tries one for 5 minutes. A SysEx message, or the reset button held as you power on, is the way back from both ([Read-only, iron and lockdown](configuring.md#read-only-iron-and-lockdown)).
 - **The reset button held at power on** opens a locked card also when the button and the mode were set at the same time: the button used to be learnt only by a boot with the card open.
 - **`iron` keeps off what it turns off** though a board's settings (`board`) turn it on.
@@ -18,7 +28,14 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **More modulation.** Eight macros a performance, with names: one knob that moves as many things as you like. A route's depth can follow a second source (vibrato by the mod wheel: `by = "mod_wheel"`), and a TG's loudness is a source, so one TG can duck another ([configuring.md](configuring.md#modulation)). The live page has a Matrix tab, where the routes, LFOs, envelopes and macros are edited as they play.
 - **The delay in time with the tempo:** each side a note, straight, dotted or a triplet's (`delay.sync_left = "1/8d"`), at the performance's tempo or a MIDI clock's, whose jitter does not reach the echoes ([configuring.md](configuring.md#effects)).
 - **TGs of another performance:** Performance → Take TGs brings a TG's sound, or all of them, from another performance of the bank into TGs here, while the others play on ([configuring.md](configuring.md#performances)).
-- **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them, and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
+- **A voice edited while its notes sound:** the notes go on. Any edit (by hand, from an editor, or a route of the matrix on a voice parameter, at every step) used to throw the envelopes of held notes to their sustain: attacks were cut short, decays stopped, some notes died. An operator's level now changes what sounds at once.
+- **Portamento in mono glides both ways:** let go of the upper key, and the pitch glides back to the one still held, where it jumped. A key struck in the middle of a glide goes on from the pitch reached, and an edit of the voice no longer ends the glide.
+- **No click on the DX7** when a panic, All Notes Off, a change of mono or a new voice ends notes that sound.
+- **The DX7's volume and expression act at once** on low notes too. They took up to five seconds on a bass, and the first notes after a change of performance could have the volume of the one before, or be held down by its compressor.
+- **Performances with many morph waves** (`pdsaw`, `wsodd` and the others) one after another: the second could play sines until it was loaded again.
+- **Storing a voice in a `.syx` file with more than one bank in it** keeps the rest of the file: it was lost.
+- **Voices keep more:** a voice stored without the script of its algorithm keeps the algorithm's number; one renamed over MIDI or by a script is still saved as a table you can read, with its waves; a bank sent back over MIDI does not touch the waves of your own copy of it, which stays as it is; and a new bank never takes over an old one's leftover `.ops.lua`.
+- **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them (fine tuning in cents on every synth), and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
 - **The patch editor:**
   - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
   - Match levels makes the TGs as loud as each other, by measuring them;
@@ -60,6 +77,34 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The tools are in the release:** the image and files zips have a `tools/` folder with what the documentation tells you to run on a computer: `live.py` for live coding, `lua-sysex.py`, `osc.py`, `syslogserver.py` and the others.
 - **`tools/deploy.py`** knows which build a kernel is from the file itself, reads back what it put on the card, and counts only an answer from the new boot: `try` could say "installed" of a kernel that had never started.
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
+- **Work that could be lost, and no longer is:**
+  - a performance loaded and undone, then saved, lost its scripts, what they keep, and the TGs past those this Pi plays;
+  - Save and then a load at once could save the performance just loaded;
+  - Save wrote over a performance that could not be read (a bracket missing, say). Now it says no, and the file waits for you to mend it; Save as Default puts such a `performance.lua` aside as `performance.lua.bad`;
+  - what a script keeps with a performance went with the next save if the script was loaded after it, or failed as it saved;
+  - on a Pi 1 or Zero a save dropped all TGs but the first;
+  - Delete could name one performance and delete another, after a turn to a bank whose first one is broken.
+- **A performance that does not load** says so on the display, and the knob goes on past it.
+- **A TG file** (`perf import FILE TG` on the console) changes that TG alone: the others play on.
+- **More that a save keeps:** a script's wave when its script is loaded, or goes, after the performance; a section of the file that is not a table; a performance with `ops_on` or script data that cannot be written could not be saved at all. Undoing Take TGs takes back the scripts it brought.
+- **From the Pi to the editor and back** keeps the effects as `minidexed.lua` sets them: they were left out, and the editor put its own defaults.
+- **In a kernel with several synths,** a TG's synth changed after a load had the DX7's cutoff or a SID's chip of the performance before; and a TG whose synth there was no memory for lost its sound with the next save.
+- **Send to the Pi, to be saved,** says so only once it is on the card, and says when it is not.
+- **Performances sent over FTP** are listed without choosing the bank again, and so is one with letters in its name that the card's short names replace (by its number).
+- **A script's name** is the same in capitals and small letters, as on the card: `load_scripts = "Transpose"` loaded a second copy.
+- **Scripts:**
+  - a module of your own that a script requires goes with the script when it is unloaded, reloaded or put back by a System Reset; its handlers used to run on. Each script has a copy of its own: to share one, require it in `startup.lua` too ([Using Lua](using_lua.md#unloading-cleanly));
+  - a script stopped while it was being unloaded can be loaded again (it was "being unloaded" until Lua was reset);
+  - a System Reset puts back the functions of Lua's libraries that a script replaced (`table.remove = ...`);
+  - `layout.remove(menu, "volume")` takes an item out of a menu.
+- **Notes given up for no reason:** with another chunk size or sample rate in the settings than the sound was started with (a file changed over FTP, then a Lua reset), the CPU guard took the notes away.
+- **Settings:** more slips are in Problems: a section given twice, whose first is lost; an address (`network.ip_address`) that is not used as `network.dhcp` is true; a control bound to an action that is not there. `sound.master_volume` out of its range is its default, not full volume. The release's settings no longer override an `engine.preset` you set, and a knob on the SPI pins works until the restart that `spi.bus` waits for.
+- **The example scripts, mended:**
+  - `autochord`: chords played legato keep the notes they share, and with `transpose` loaded too the whole chord moves (its root could sound on);
+  - `spread`: Copies turned down gives the TGs their own sound back, a copy can be of any synth, and what you changed in a copy is there after a load. Detune and Width no longer copy the voice again: turn Copies for that;
+  - `morph`: A and B of a performance saved with lua-1.5 are read again, and a key curve switches half-way instead of passing through the curves between;
+  - `looper`: a DAW's Start while it records begins the recording again from its first beat (it had no end), and `loop_stop` ends a recording;
+  - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded.
 
 ## lua-1.6 (since lua-1.5)
 

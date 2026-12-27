@@ -67,4 +67,7 @@ g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/
 # shellcheck disable=SC2046
 "$LUAJIT" "$REPO/tools/corecheck.lua" . square $("$OUT/cores-test" names) || bad "square: its names"
 "$LUAJIT" "$REPO/tools/corecheck.lua" . square attack 2> /dev/null && bad "corecheck: names that are missing are not seen"
+mkdir -p "$OUT/taken/cores/mono/lua" && ln -s "$SRC/lua" "$OUT/taken/lua"
+echo 'return { name = "mono", name_size = 8, voice = { { "decay", "number", 1, min = 0, max = 9 } }, banks = { { name = "A", voices = { { name = "B" } } } } }' > "$OUT/taken/cores/mono/lua/mono.lua"
+"$LUAJIT" "$REPO/tools/corecheck.lua" "$OUT/taken" mono 2>&1 | grep -q "a TG's setting" || bad "corecheck: a synth named as a TG's setting"
 exit $STATUS

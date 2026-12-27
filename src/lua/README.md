@@ -72,6 +72,8 @@ edit).
 | [`prepare`](prepare.lua) | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |
 | [`targets`](targets.lua) | Every parameter a CC, MIDI learn, an action or a script can move, by name |
 | [`performance`](performance.lua) **S** | The performances and their banks: select, load, save, delete |
+| [`scriptdata`](scriptdata.lua) | What scripts keep with a performance: their settings, and what their save handlers give |
+| [`jobs`](jobs.lua) | Slow work, a step a pass, in the order asked: a performance loaded or saved, a file written |
 | [`fx`](fx.lua) **S** | The effects by name: their parameters, the route |
 | [`response`](response.lua) | Velocity and controller responses (128-value curves) |
 | [`curves`](curves.lua) **S** | A parameter following a curve in the audio loop |
@@ -92,6 +94,7 @@ edit).
 | Module | What it does |
 |---|---|
 | [`perffile`](perffile.lua) | Performance files and performance banks (the Pi's format) |
+| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's): one with a mistake is put aside, not written over |
 | [`kept`](kept.lua) | What a file has that is not understood here, kept for a save to put back |
 | [`tgpresets`](tgpresets.lua) | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | [`remote`](remote.lua) | The synth asked over MIDI: what it has, its values by name, set and watched |

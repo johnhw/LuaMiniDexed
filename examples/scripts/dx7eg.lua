@@ -319,7 +319,7 @@ local Lead = select(2, config.audio_chunk(config.current)) / 2000      -- (half 
 local Limit = floor(60 * Rate / Model.Block)    -- (an EG still moving after a minute: held there)
 
 local group = {}        -- the TGs playing: { tg, ... }
-local saved = {}        -- [tg] = { voice, ext, op_mask } as they were
+local saved = {}        -- [tg] = { voice, ext, op_mask, ops (as a save has the extension), kept } as they were
 local open              -- the voice with its EGs opened, as the TGs were given it
 local ops = {}          -- [op] = { rates, levels } of the voice played (nil: left alone)
 local voice             -- its bytes
@@ -427,6 +427,7 @@ local function stop()
     if opened(tg) then
       synth.voice_load(tg, v[1], v[2])
       if v[3] then synth.op_mask(tg, v[3]) end
+      synth.keep(tg, (synth.kept(tg)), v[5])
     end
   end
   group, saved, ops, slots, playing, open = {}, {}, {}, {}, {}, nil
@@ -451,10 +452,12 @@ local function start()
       for i = 1, 4 do open[off + Rate1 + i - 1], open[off + Level1 + i - 1] = r2[i], l2[i] end
     end
   end
+  local file = require("performance").capture().tg
   for tg = ref, min(ref + cfg.voices - 1, synth.tg_count()) do
     group[#group + 1] = tg
     local mask = synth.tg_state(tg) and synth.tg_state(tg).op_mask
-    saved[tg] = { synth.voice_bytes(tg), (synth.voice_ext(tg)), mask }
+    local _, kept = synth.kept(tg)              -- (what its file had that is not understood)
+    saved[tg] = { synth.voice_bytes(tg), (synth.voice_ext(tg)), mask, file[tg].ops, kept }
     synth.voice_load(tg, open, ext)
     if mask then synth.op_mask(tg, mask) end    -- (voice_load turns every operator on)
   end
@@ -526,7 +529,10 @@ end)
 -- A save has the TGs' voices as they were
 hooks.on("performance.save", function(perf)
   for tg, v in pairs(saved) do
-    if opened(tg) then perf.tg[tg].voice_data = util.hex(v[1], VoiceSize) end
+    if opened(tg) then
+      local t = perf.tg[tg]
+      t.voice_data, t.ops, t.voice_kept = util.hex(v[1], VoiceSize), v[4], v[5]
+    end
   end
 end)
 

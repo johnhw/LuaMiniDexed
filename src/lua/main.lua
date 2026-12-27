@@ -41,6 +41,7 @@ local display = require "display"
 local performance = require "performance"
 local synth = require "synth"
 local config = require "config"
+local actions = require "actions"
 local net = require "net"
 local hooks = require "hooks"
 local scripts = require "scripts"
@@ -305,7 +306,7 @@ M.boot = {
     fx.watch()
   end },
   { "venue", function() venue.start() end },    -- the EQ for the room (venue.lua)
-  { "problems", function()      -- what went wrong, without a serial console
+  { "problems", function(cfg)   -- what went wrong, without a serial console
     -- (fault.problems: a setting, a performance or a script not
     -- valid): M.ProblemWait ms after the start-up performance plays (or
     -- after M.PlayingDelay ms), the log is written to the card
@@ -313,6 +314,7 @@ M.boot = {
     -- and the first
     once_playing(function()
       M.settled = true
+      fault.call("actions.check", actions.check, cfg)
       if fault.problem_count == 0 then return end
       if not card.locked() then logging.save() end
       menu.show_problems()

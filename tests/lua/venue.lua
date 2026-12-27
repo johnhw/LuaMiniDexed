@@ -107,6 +107,17 @@ function M.run(log)
   venue.start()
   check(venue.get("mid1_gain") == 0 and fault.problem_count == problems + 2, "a wrong file: flat, and said")
 
+  -- (and not written over by the next change)
+  venue.SaveMs = 20
+  venue.set("low_gain", -2)
+  limit = N.md_clock_us() + 2000000
+  while not datafile.read(venue.File .. ".bad") and N.md_clock_us() < limit do N.md_watchdog_kick() sched.run() end
+  venue.SaveMs = save
+  check(datafile.read(venue.File .. ".bad") == "return {", "a wrong file: kept aside")
+  venue.start()
+  check(venue.get("low_gain") == -2, "... and a new one begun")
+  os.remove(venue.File .. ".bad")
+
   os.remove(venue.File)
   venue.File = file
   venue.start()

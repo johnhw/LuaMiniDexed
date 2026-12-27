@@ -9,6 +9,7 @@
 -- All put back.
 
 local config = require "config"
+local cores = require "cores"
 local fx = require "fx"
 local learn = require "learn"
 local midi = require "midi"
@@ -32,6 +33,8 @@ function M.run(log)
     for i = 1, #t, 2 do midi.input("virtual", 0xB0 + ch - 1, t[i], t[i + 1]) end
   end
   local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-3 end
+  -- (a step of the DX7's detune is 2 cents, another synth's 1)
+  local function detune(cents) return math.floor(cents / (cores.of(1).Name == "dexed" and 2 or 1) + 0.5) end
   local Paths = { "channel", "pitch_bend.range", "detune", "note_shift", "cutoff", "volume", "pan", "mono", "portamento.time" }
   local saved = {}
   for tg = 1, 4 do
@@ -57,11 +60,11 @@ function M.run(log)
   cc(7, 100, 1, 101, 0, 6, 64)
   check(synth.get(2, "detune") == 0, "fine tuning: 64 is none; the low number first")
   cc(7, 6, 80, 38, 0)
-  check(synth.get(2, "detune") == 25, "fine tuning: a quarter up", synth.get(2, "detune"))
+  check(near(synth.get(2, "detune"), detune(25)), "fine tuning: a quarter of a semitone up", synth.get(2, "detune"))
   cc(7, 6, 48, 38, 0)
-  check(synth.get(2, "detune") == -25, "and down")
+  check(near(synth.get(2, "detune"), detune(-25)), "and down")
   cc(7, 100, 2, 6, 67)
-  check(synth.get(2, "note_shift") == 3 and synth.get(2, "detune") == -25, "coarse tuning")
+  check(synth.get(2, "note_shift") == 3 and near(synth.get(2, "detune"), detune(-25)), "coarse tuning")
   check(nrpn.chosen(7, nrpn.from("virtual")) == "RPN 0:2" and nrpn.chosen(9) == nil, "which is chosen")
   cc(7, 101, 127, 100, 127, 6, 10)
   check(synth.get(2, "note_shift") == 3 and nrpn.chosen(7, nrpn.from("virtual")) == nil, "none chosen: nothing")
@@ -90,7 +93,32 @@ function M.run(log)
   check(synth.voice_get(1, "op3.level") == 1, "a step of it")
   cc(7, 98, 1, 6, 64, 38, 0)
   check(near(fx.get("reverb", "size"), 8192 / 16383), "an effect's, finely", fx.get("reverb", "size"))
-  cc(7, 98, 2, 6, 127)
+  -- (frequencies have steps that are ratios, however they are moved)
+  local venue, targets = require "venue", require "targets"
+  local freq, sync, matrix = venue.get("low_freq"), fx.get("delay", "sync_left"), require("modmatrix").get()
+  check(config.set("midi.nrpn", { ["3:1"] = "venue_eq.low_freq", ["3:2"] = "delay.sync_left", ["3:3"] = "macro1",
+    ["1:20"] = "cutoff", ["1:21"] = "tg3.volume", [150] = "all.pan", ["2:0"] = "op3.level",
+    ["2:1"] = "reverb.size", ["2:2"] = "mono", ["2:3"] = "portamento.time" }), "another map set")
+  local low = targets.find("venue_eq.low_freq")
+  targets.cc(low)(64)
+  local by_cc, at = venue.get("low_freq"), targets.position(low)
+  cc(7, 99, 3, 98, 1, 6, 10, 6, 64)
+  check(near(venue.get("low_freq"), by_cc) and at == 64, "a frequency: as a CC sets it", venue.get("low_freq"), by_cc)
+  cc(7, 96, 0)
+  check(targets.position(low) == 65, "a step of it", targets.position(low))
+  venue.set("low_freq", freq)
+  fx.set("delay", "sync_left", 3)
+  cc(7, 98, 2, 96, 0)
+  check(fx.get("delay", "sync_left") == 4, "a step of an effect's choice", fx.get("delay", "sync_left"))
+  fx.set("delay", "sync_left", sync)
+  local modmatrix, sched = require "modmatrix", require "sched"
+  modmatrix.set { macros = { { value = 20 } }, routes = { { source = function() return 1 end, target = "macro1", depth = 40 } } }
+  modmatrix.run(sched.now() + 1e9)
+  local moved = modmatrix.macro(1)
+  cc(7, 98, 3, 96, 0)
+  check(moved == 60 and modmatrix.get().macros[1].value == 21, "a step of what a route moves: from its setting")
+  modmatrix.set(matrix)
+  cc(7, 99, 2, 98, 2, 6, 127)
   check(synth.get(1, "mono") == true, "a switch")
   cc(7, 97, 0)
   check(synth.get(1, "mono") == false, "and off, a step down")
@@ -123,7 +151,7 @@ function M.run(log)
   from("virtual", 101, 0, 100, 1, 6, 64, 38, 0)
   from("other", 101, 0, 100, 1, 38, 127)
   from("virtual", 6, 80)
-  check(synth.get(1, "detune") == 25, "the low bits are each input's", synth.get(1, "detune"))
+  check(near(synth.get(1, "detune"), detune(25)), "the low bits are each input's", synth.get(1, "detune"))
   local a, b = nrpn.from("virtual", 0), nrpn.from("virtual", 1)
   nrpn.cc(7, 100, 2, a) nrpn.cc(7, 101, 0, a)
   check(a ~= b and nrpn.chosen(7, a) == "RPN 0:2" and nrpn.chosen(7, b) == nil, "a cable its own")

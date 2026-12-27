@@ -44,7 +44,7 @@ class CMIDIParser
 {
 public:
 	// The longest MIDI message, here and on every transport (a DX7 bank
-	// dump; Lua's platform.MaxSysEx)
+	// dump; Lua's native.constants.MaxSysEx)
 	static const size_t MaxSysEx = 4104;
 
 	// The data bytes a status byte takes: channel and system common

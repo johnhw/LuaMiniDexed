@@ -2,7 +2,9 @@
 -- loses or changes what someone saved (notes/releasing.md).
 --
 -- tests/host/released/record.lua has every setting, effect parameter, voice field and
--- wave of every release: its kind, default, range and choices. What is now in the code is
+-- wave of every release: its kind, default, range and choices; and the names that files use:
+-- the response curves (and their points), the matrix's LFO shapes and the sources with a name of
+-- a CC, the game pad's controls. What is now in the code is
 -- compared with it. Refused:
 --
 --   a name gone, or used again for something else      files have it
@@ -39,7 +41,7 @@ local util = require "util"
 local corespec = require "corespec"
 
 local Record = repo .. "/tests/host/released/record.lua"
-local Sections = { "tg", "performance", "effects", "voice", "op", "waves", "cc" }      -- (and the other cores')
+local Sections = { "tg", "performance", "effects", "voice", "op", "waves", "cc", "names" }      -- (and the other cores')
 local DX7 = "dexed"
 
 local function read(path)
@@ -84,6 +86,18 @@ local function now()
     if r[1] == "midi.cc" then
       for cc, what in pairs(r[3]) do out.cc[tostring(cc)] = { "cc", what } end
     end
+  end
+  out.names = {}
+  -- (their modules need the kernel: the tables are read from the text)
+  local function list(module, name)
+    local code = assert(read(("%s/src/lua/%s.lua"):format(repo, module)):match("\nM%." .. name .. " = (%b{})"), name)
+    return assert(loadstring("return " .. code))()
+  end
+  for name, r in pairs(list("response", "Named")) do out.names["response " .. name] = { "response", r } end
+  for _, name in ipairs(list("modmatrix", "Shapes")) do out.names["shape " .. name] = { "shape" } end
+  for name, n in pairs(list("modmatrix", "NamedCCs")) do out.names["source " .. name] = { "source", n } end
+  for k, name in pairs(list("gamepad", "Buttons")) do
+    out.names["button " .. tostring(type(k) == "number" and name or k)] = { "button" }
   end
   return out
 end

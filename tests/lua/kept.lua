@@ -97,6 +97,9 @@ function M.run(log)
   check(out.tg[1].sparkle == 5 and out.tg[1].filter.formant == 3 and out.effects.reverb.type == "spring", "the rest is still kept")
   local v = out.tg[2].voice_data
   check(v.ops[1].level == 80 and v.ops[1].wave == "my_wave" and v.glow == 2 and v.ops[3].fold == 3, "a voice edited keeps the rest of it")
+  check(S.set_voice_name(2, "BASS"), "renamed")
+  v = save().tg[2].voice_data
+  check(type(v) == "table" and v.name == "BASS" and v.glow == 2 and v.ops[1].wave == "my_wave", "a short name: still a table, and the rest kept")
   check(S.set_wave(2, 1, "W5"), "a wave chosen")
   v = save().tg[2].voice_data
   check(v.ops[1].wave == "W5" and v.ops[1].amount == nil and v.glow == 2, "in place of the one that is not there")

@@ -40,6 +40,7 @@ local M = {}
 
 M.Banks = 128                   -- performance banks
 M.PerBank = 128                 -- performances in a bank
+M.MaxTGs = 64                   -- the most TGs read of a file
 M.Dir = "SD:/performance"
 M.DefaultFile = "SD:/performance.lua"
 M.DefaultName = "Default"
@@ -73,6 +74,7 @@ M.Extension = ".lua"
 local Controllers = { "mod_wheel", "foot_control", "breath_control", "aftertouch" }
 M.Controllers = Controllers
 
+-- (a synth core may not have the name of one: tools/corecheck.lua)
 local HostRows = {
   { "channel", "channel", "off", doc = "1-16, \"omni\" or \"off\"" },
   { "device", "string", "", doc = "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any" },
@@ -135,6 +137,7 @@ if cores.several then
   table.insert(HostRows, 1, { "synth", "choice", "dexed", choices = names, doc = "which synth the TG plays" })
 end
 
+M.HostRows = HostRows
 M.schemas = {}
 for _, core in ipairs(cores.list) do
   local rows = {
@@ -261,11 +264,7 @@ local function get(t, s, warnings, where)
 end
 
 -- A path as a list of its keys: { "pitch_bend", "range" }
-function M.keys_of(path)
-  local keys = {}
-  for k in path:gmatch("[^.]+") do keys[#keys + 1] = k end
-  return keys
-end
+M.keys_of = util.keys_of
 
 -- The settings a table has that are not settings (known: those that are, by
 -- path); kept: the list they are kept in (kept.lua), or nil. Returns that list
@@ -308,6 +307,15 @@ local function keep_given(kept, file, s)
   return keep.add(kept, M.keys_of(s[1]), lookup(file, s[1]))
 end
 
+-- How many TGs the TGs of a file go up to (one that has nothing in it is none), up to
+-- M.MaxTGs; at least least
+function M.tg_count(tgs, least)
+  for t = M.MaxTGs, least + 1, -1 do
+    if type(tgs) == "table" and type(tgs[t]) == "table" and next(tgs[t]) ~= nil then return t end
+  end
+  return least
+end
+
 -- Reads the settings from a performance file's table. Returns perf,
 -- has_channels, warnings. perf has the file's form, every setting there
 -- and valid: { tg = { { bank = 1, voice = 1, channel = 1, ...,
@@ -320,9 +328,10 @@ end
 -- own; each TG's kept; and its voice_kept: { tg = its voice's settings, voice = what is
 -- in its voice table, whole = the settings that are the voice (core.VoiceKeys) if no
 -- voice could be made of them }. M.serialize puts them back.
--- TGs 1..tg_count are read. has_channels is true if any TG has a MIDI
+-- TGs 1..tg_count are read, and those past them that the file has (M.tg_count). has_channels is true if any TG has a MIDI
 -- channel. step, if given, is called after each TG (to yield).
 function M.parse(root, tg_count, step)
+  tg_count = M.tg_count(root.tg, tg_count)
   local perf = { tg = {} }
   local has_channels = false
   local warnings = {}
@@ -394,7 +403,8 @@ function M.parse(root, tg_count, step)
   if type(root.scripts) == "table" then perf.scripts = root.scripts end
   local top = { tg = true, scripts = true, name = true }        -- (name: the editor's)
   for _, s in ipairs(M.extra_schema) do top[s[1]] = true end
-  for _, name in ipairs(M.Tables) do top[name] = true end
+  for _, name in ipairs(M.Tables) do top[name] = type(root[name]) == "table" or nil end        -- (else said, and kept)
+  if root.scripts ~= nil and type(root.scripts) ~= "table" then top.scripts = nil end
   perf.kept = unknown(root, top, warnings, "", perf.kept)
   keep.settle(perf.kept, perf)
   return perf, has_channels, warnings
@@ -658,6 +668,7 @@ function M.list_performances(banks, bank, log)
   end
   local ini, unnumbered, first = 0, 0, nil
   local olds, seen = {}, {}     -- files a reset left as their .md-old only (datafile.recover)
+  local tmps = {}               -- and never put in place
   local function entry(name, attrs)
     -- hidden (0x02) and system (0x04) entries and directories are
     -- skipped
@@ -667,6 +678,9 @@ function M.list_performances(banks, bank, log)
     end
     local number, title = name:match("^(%d+)_(.*)%.[lL][uU][aA]$")
     if not number then number, title = name:match("^(%d+)_(.*)%.[jJ][sS][oO][nN]$") end
+    -- (a name with letters that the card's code page has not comes as its short one: 000007~1.LUA)
+    if not number then number, title = name:match("^(%d%d%d%d%d%d)~%d+(%.)[lL][uU][aA]$") end
+    if title == "." then title = "" end
     if not hidden and attrs.mode ~= "directory" and number then
       local n = tonumber(number)
       if n < 1 or n > M.PerBank then
@@ -687,6 +701,8 @@ function M.list_performances(banks, bank, log)
   local ok, err = lfs.each(dir, function(name, attrs)
     if attrs.mode ~= "directory" and name:sub(-#datafile.Old) == datafile.Old then
       olds[#olds + 1] = { name:sub(1, -#datafile.Old - 1), attrs }
+    elseif attrs.mode ~= "directory" and name:sub(-#datafile.Tmp) == datafile.Tmp then
+      tmps[#tmps + 1] = name
     else
       seen[name:lower()] = true
       entry(name, attrs)
@@ -704,6 +720,7 @@ function M.list_performances(banks, bank, log)
       entry(o[1], o[2])
     end
   end
+  for _, name in ipairs(tmps) do os.remove(dir .. "/" .. name) end      -- (one being written is open: it stays)
   tell_unread(dir, ini, unnumbered, first)
   return perfs
 end

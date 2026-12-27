@@ -112,7 +112,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.sysex`, `midi.system` | `msg` | Used up |
 | `midi.after` | `device, data, n, cable`, after the built-in handling | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
-| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
+| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
 | `menu.build` | `menus`: add items to the menus | |
@@ -167,6 +167,8 @@ Some details:
   `true`.
 - **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others. The
   default order is 0.
+- **After a script that changed the note,** `note` is still as it came: read `msg.data[1]`
+  for what the others made of it (`{ order = 10 }` puts your handler after theirs).
 
 ## Note filters
 
@@ -285,7 +287,8 @@ message as if it had come in, but without the hooks, so a script's own notes don
 back into it (`midi.play(status, d1, d2)` does the same from the message's bytes). `midi.input(device, status,
 d1, d2)` (or `midi.input(device, bytes)` for SysEx) is the other way: the message goes
 through the hooks and the device routing as if it had come in from `device`
-(`"virtual"` if nil), for bridges from other protocols and for tests.
+(`"virtual"` if nil), for bridges from other protocols and for tests. `midi.note_on` and the others return true, or nil
+and why; a velocity past 127 plays as 127.
 
 ```lua
 local hooks = require "hooks"
@@ -316,17 +319,26 @@ That suits strums, flams and humanising:
 -- Each key strums a major chord: its notes 15 ms apart, plus up to 3 ms
 -- at random, each softer than the last
 local function chord(note) return { note, note + 4, note + 7 } end
+local keys = {}    -- [ch * 128 + n] = how many keys play n: chords share notes
 hooks.on("midi.note_on", function(ch, note, vel)
   for i, n in ipairs(chord(note)) do
+    keys[ch * 128 + n] = (keys[ch * 128 + n] or 0) + 1
     local late = 15 * (i - 1) + math.random() * 3
     midi.note_on(ch, n, math.max(1, vel - 10 * (i - 1)), late)
   end
   return true    -- the key's own note is not played
 end)
 hooks.on("midi.note_off", function(ch, note)
-  for _, n in ipairs(chord(note)) do midi.note_off(ch, n) end
+  for _, n in ipairs(chord(note)) do
+    keys[ch * 128 + n] = (keys[ch * 128 + n] or 1) - 1
+    if keys[ch * 128 + n] < 1 then    -- the last key that plays it
+      keys[ch * 128 + n] = nil
+      midi.note_off(ch, n)
+    end
+  end
   return true
 end)
+hooks.on("midi.panic", function() keys = {} end)
 ```
 
 A panic, or All Notes Off, drops the note ons still waiting.
@@ -359,6 +371,7 @@ end)
 | `tempo.ms(beats)` | how long that is now, in ms (for gates) |
 | `tempo.source()` | `"internal"` or `"midi"`: what drives the beat now |
 | `tempo.start()`, `stop()`, `continue()`, `running()` | the transport (sent out of `tempo.clock_out`) |
+| `tempo.moving()` | whether the beat moves on by itself: not while a MIDI Stop holds it, nor when `"midi"` is the source and no clock comes |
 
 The hooks `tempo.start`, `tempo.stop` and `tempo.continue` run on the transport, from MIDI
 or from the functions. `tempo.swing` (50-75) delays every second step of a task that
@@ -400,7 +413,9 @@ change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with. A voic
 has the numbers of a voice table ([`patch.lua`](../src/cores/dexed/lua/patch.lua)): `"voice.algorithm"` is 1-32 and
 `"op1.detune"` -7 to 7. A switch is 0 or 1 and a choice its place in the list from 0;
 `set:` also takes their names (`"set:op1.mode=fixed"`). `synth.voice_get` and
-`voice_set` are the layer below: the bytes as the voice keeps them (algorithm 0-31).
+`voice_set` are the layer below: on a TG that plays the DX7, the bytes as its voice keeps them
+(algorithm 0-31, detune 0-14); on one that plays another synth, the same numbers as everywhere else. A
+script for any synth uses the names above (`targets.find("tg1.voice.algorithm")`, `get` and `set`).
 
 A script can also see what each TG's voices are doing:
 
@@ -841,7 +856,7 @@ audio-rate form:
 
 - per TG: every numeric TG setting the engine takes, in the units a performance file
   has: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
-  (0-127), `detune` (cents), `portamento.time`, `pitch_bend.range`,
+  (0-127), `detune` (cents; steps of 2 on the DX7), `portamento.time`, `pitch_bend.range`,
   `mod_wheel.range` and the rest, but `polyphony`. Whole-number settings move in whole
   steps. Also `pitch_bend` (the wheel, -1 to 1), `op1.amount` to `op6.amount` (a
   wave's amount moved from the voice's own, -99 to 99) and `op1.gain` to `op6.gain`
@@ -878,7 +893,7 @@ modmatrix.source("walk", function(now)
   if x > 1 then x = 1 elseif x < -1 then x = -1 end
   return x
 end)
-modmatrix.route { source = "walk", target = "detune", depth = 4 } -- +-4 cents
+modmatrix.route { source = "walk", target = "detune", depth = 4 } -- +-8 cents on the DX7
 ```
 
 A performance's route can name the source too (`source = "walk"`): it is 0 until a script
@@ -933,7 +948,7 @@ TGs have at that moment, so these changes are saved with it:
 ```lua
 local synth = require "synth"
 
-synth.set(1, "detune", -7)                -- TG 1 a little flat (-99 to 99 cents)
+synth.set(1, "detune", -7)                -- TG 1 a little flat (-99 to 99: cents, steps of 2 on the DX7)
 synth.set(2, "detune", 7)                 -- TG 2 a little sharp
 synth.set(1, "pitch_bend.range", 12)
 synth.set(1, "portamento.mode", "full_time")
@@ -993,17 +1008,21 @@ performance.save_as()            -- overwrite the current performance's file
 performance.save_as(true)        -- save as the default (performance.lua)
 performance.save_new("Wide")     -- save as a new performance, "Wide"
 performance.delete(5)
-print(performance.name(performance.current()))
+print(performance.name())         -- the current one's (performance.name(4): number 4 of the bank)
 ```
 
 These calls don't wait for the job to finish. A load or save then runs a step at a time
 over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act when it
 is done, give a function as the last argument: it is called once, with `true`, or with nil
-and why (the card is full, say, or another request of the same kind came first):
+and why (the card is full, say, or a later load took its place before it began):
 
 ```lua
 performance.save_as(false, function(ok, why) print(ok and "saved" or why) end)
 ```
+
+They are done in the order they are asked for, so a load after a save cannot lose what is
+saved. A file that did not load is not written over: a save to it is refused, with a word,
+until it is mended and loaded again, or the performance is saved as a new one.
 
 `performance.wanted()` is the performance asked for last (`performance.current()` until
 one is), so a script that steps through them can count on while a load runs.
@@ -1189,7 +1208,7 @@ which runs before the menus are built:
 local layout = require "menu.layout"
 local tg = layout.Menus.tg
 
-table.remove(tg, 3)                                     -- no Volume
+layout.remove(tg, "volume")                             -- no Volume: the item that edits it
 table.insert(tg, 1, { "Bend", "pitch_bend.range" })     -- a TG setting (the menu's prefix is "tg{tg}.")
 layout.Menus.main[2][1] = "FX"                          -- Effects, renamed
 table.insert(layout.Menus.main, { "Mine", menu = {      -- a menu of your own
@@ -1532,7 +1551,9 @@ numbers, so is the value. The settings go when the script is unloaded.
 `performance.setting_range(cfg, "repeats")` gives the range and the default, for a menu item.
 
 For anything else (tables, notes, a pattern), use the hooks. Use the script's own name in
-`extra`: a performance saved while the script is not loaded then keeps its data.
+`extra`: a performance saved while the script is not loaded then keeps its data, and so does
+one whose handler failed. `performance.load` also runs as the script is loaded, for the
+performance that is playing.
 
 ```lua
 local hooks = require "hooks"
@@ -1584,16 +1605,25 @@ by such a list without changing the performance.
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
 performance settings and SysEx handlers (`midi.add_sysex`) go with it, the notes it played
-(`midi.note_on`, `midi.play`) and had not ended are let go, and the settings it
-changed (`config.set`) go back to what they were. A module that keeps things for scripts
+(`midi.note_on`, `midi.play`, `midi.input`, `synth.note_on`) and had not ended are let go, with
+the pedals it had down, and the settings it
+changed (`config.set`) go back to what they were.
+
+**A script in several files:** a module of your own (`SD:/lua/myarp.lua`, which the script gets by
+`require "myarp"`) is the script's as well: what it hooks in goes with the script, and it is
+read again when the script is loaded again. Each script that requires it has a copy of its own.
+For one copy that scripts share, `require "myarp"` in `SD:/lua/startup.lua` too: that one
+belongs to no script, and stays until Lua is reset.
+
+A module that keeps things for scripts
 registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,
 whichever script happens to call it, says so: `hooks.on(point, fn, { owner = false })`,
 `actions.register(name, fn, false)`, or `hooks.as(false, fn, ...)` around the code
-(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes played
-through `midi.input` or sent to other gear (`midi.send`), return a table with an `unload`
+(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes
+sent to other gear (`midi.send`), return a table with an `unload`
 function:
 
 ```lua
@@ -1619,7 +1649,8 @@ A broken script can't take the instrument down:
 - **A forgotten `local`** harms only the script: what it sets without `local` is its own
   global (`require("scripts").globals.NAME` to others), so `type = "saw"` does not change
   `type` for MiniDexed. It reads the shared ones as usual, and can set one on purpose
-  with `_G.name = value`. Lua's own are put back by a System Reset.
+  with `_G.name = value`. Lua's own are put back by a System Reset, as are the functions
+  in its libraries (`table.remove = ...`).
 - **An error while loading** means the script is skipped, and nothing it hooked in stays.
   If it was replacing a script, the old version is loaded again (see *Live coding*).
 - **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,

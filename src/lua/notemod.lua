@@ -33,7 +33,7 @@ function M.tick()
   if now < next_at then return end
   next_at = now + M.BeatMs * 1000
   local tempo = require "tempo"
-  require("native").md_beat(tempo.bpm(), tempo.beat(), (tempo.source() == "internal" or tempo.running()) and 1 or 0)
+  require("native").md_beat(tempo.bpm(), tempo.beat(), tempo.moving() and 1 or 0)
 end
 
 -- The rows, for a core that lets these be moved: { path, its row } each, in its order

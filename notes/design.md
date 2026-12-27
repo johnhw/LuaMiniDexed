@@ -128,6 +128,10 @@ what a file means) is Lua's.
   5 ms round and round: [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff)). A reboot on purpose fades the output
   out. A TG whose sound is no longer a number starts from silence alone
   (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees.
+- **A MIDI panic, however it is asked for, ends what makes notes too:** the `midi.panic` hooks run (an arpeggio, a
+  file being played), and the matrix's controllers rest. The panic action, All Sound Off and System Reset also clear
+  the effects' tails (a delay with much feedback rang for half a minute); All Notes Off lets them ring, as it lets
+  the notes' releases.
 - **What came before a crash is kept** ([`support/blackbox.h`](../src/support/blackbox.h), [`blackbox.lua`](../src/lua/blackbox.lua)): events (a time, a kind,
   two numbers) and the end of the log, in the RAM page of `boot.mode` (below), each written out of the caches as it comes, since nobody
   says that a hang is coming. The next boot puts them on the card. A power cut loses them; a second card write for each event would cost more
@@ -239,6 +243,10 @@ How it goes:
   commands, routes, curves, settings handlers) has the script as owner and goes when it
   is unloaded; a setting it changed goes back to what it was, unless set since by someone
   else (`config.set`). System Reset puts the scripts back as at boot.
+- A module of the user's own that a script requires is that script's: a copy for each
+  script, released with it (27 December 2026). Loaded as nobody's, its handlers ran on after
+  the script went, and after a System Reset, and one too slow was never removed. The
+  cost: two scripts share its state only if `startup.lua` requires it first.
 - Scripts are loaded from `SD:/lua/scripts/` at boot and over SysEx at runtime (off for the
   network by default). They run with full access to the Lua state, as the card already
   gives (decision 7).
@@ -260,6 +268,18 @@ How it goes:
   past its range, a wave no script has defined, a voice or bank that cannot be used. It
   goes with its TG, or with its voice (undo, unison, checkpoints), and is written back
   until that very thing is set, or another voice loaded.
+- What is asked of the performances is done in the order asked ([`jobs.lua`](../src/lua/jobs.lua)): Save, then a load, saves
+  first. A newer load takes the place only of loads just before it, and a bank select only of
+  one with nothing after it, so that nothing ends elsewhere than one by one (host test `perfs`
+  tries every list of five).
+- What an undo of a load goes back to is taken by the load's own job as it begins (its
+  `before`), so that where the performance was, its sound, its scripts and their data and the TGs past the
+  count are of one moment. A step is noted only then: a load that never ran, or failed, leaves none.
+  A change made while a load is applied cannot be undone by itself.
+- No save writes over a file that did not load, nor puts there what could not be loaded again (too
+  large, too deep). Save as Default puts a `performance.lua` that did not load aside, as `.bad`.
+- A script's data in the file stays until the script itself says otherwise: its save handler ran, and
+  gave something else, or nothing.
 - The data files run sandboxed, with an instruction limit.
 - The old ini files are not read; [`tools/ini2lua.py`](../tools/ini2lua.py) converts a card, carrying the old
   loader's rules (its output is frozen, from when it was checked against that loader setting

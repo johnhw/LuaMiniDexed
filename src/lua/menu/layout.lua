@@ -11,6 +11,8 @@
 -- Scripts can also change the menus built (the menu.build hook).
 --
 --   layout.Menus              the menus, by name (below)
+--   layout.insert(menu, after, item, ...), layout.remove(menu, what)   items put
+--                             in after another, or one taken out: named by what it edits
 --   layout.TGGroup            Tone's TG menus in groups of this many
 --   layout.Looks              how a target's value steps and shows, by its name,
 --                             where the default will not do (below)
@@ -429,7 +431,7 @@ M.Menus = {
     { "From", "@take", "from" }, { "TG", "@take", "tg" }, { "To", "@take", "to" }, { "Take", "@take", "take" },
   },
   save = {
-    { "Overwrite", "@save", "overwrite", detail = function() return perfs.name(perfs.current()) end },
+    { "Overwrite", "@save", "overwrite", detail = function() return perfs.name() end },
     { "New", "@text", "performance_name" }, { "Save as default", "@save", "default" },
     { "Export JSON", "@save", "export" },
   },
@@ -455,14 +457,24 @@ for n = 1, modmatrix.Macros do M.Menus.macros[n] = { "Macro " .. n, "macro" .. n
 -- Puts items in a list (M.Menus.tg, say) after the one that is after: what it
 -- edits, "detune", its screen, "@program", or the menu it opens, "response"; not its
 -- name, which may change (nil: at the list's end)
-function M.insert(menu, after, ...)
-  local at
+local function place(menu, what)
   for i, x in ipairs(menu) do
-    if after and (type(x) ~= "table" and x or x.menu or x[2]) == after then at = i break end
+    if what and (type(x) ~= "table" and x or x.menu or x[2]) == what then return i end
   end
+end
+function M.insert(menu, after, ...)
+  local at = place(menu, after)
   if after and not at then fault.warn("menu.layout", ("no item %s to put others after"):format(after)) end
   at = at or #menu
   for i = 1, select("#", ...) do table.insert(menu, at + i, (select(i, ...))) end
+end
+
+-- Takes the item that edits what ("volume") out of a list: true if it was there
+function M.remove(menu, what)
+  local at = place(menu, what)
+  if at then table.remove(menu, at) return true end
+  fault.warn("menu.layout", ("no item %s to take out"):format(tostring(what)))
+  return false
 end
 
 -- Each synth core's: its voice editor, its TG settings, how they look

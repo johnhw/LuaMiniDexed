@@ -8,9 +8,9 @@
 --                with Chord Off, keys are not held
 --
 -- Both are saved with the performance (a performance saved with them off
--- turns them off). The added notes are released with the key that played
--- them (with Chord Hold, with the next chord), so none hang, even if the
--- chord type changes while keys are held.
+-- turns them off). A note ends with the last key that plays it (with
+-- Chord Hold, with the next chord), so none hang, even if the chord type changes
+-- while keys are held, and chords played legato keep the notes they share.
 
 local hooks = require "hooks"
 local menu = require "menu"
@@ -30,59 +30,56 @@ local Chords = {
 }
 
 local chord = 1                 -- index into Chords
-local added = {}                -- [ch * 128 + root] = { the notes added }
 local hold = false              -- Chord Hold
-local down = {}                 -- [ch * 128 + root] = true: the keys down
-local kept = {}                 -- [ch * 128 + root] = true: let go, kept sounding by Hold
+local down = {}                 -- [ch * 128 + key] = true: the keys down
+local plays = {}                -- [ch * 128 + key] = { the notes it plays, its own first }
+local kept = {}                 -- [ch * 128 + key] = true: let go, kept sounding by Hold
+local count = {}                -- [ch * 128 + note] = how many keys play it
 
+-- A key's notes, each ended with the last key that plays it
 local function let_go(key)
   local ch = math.floor(key / 128)
-  for _, n in ipairs(added[key] or {}) do midi.note_off(ch, n) end
-  added[key] = nil
+  for _, n in ipairs(plays[key] or {}) do
+    local k = ch * 128 + n
+    count[k] = (count[k] or 1) - 1
+    if count[k] <= 0 then count[k] = nil midi.note_off(ch, n) end
+  end
+  plays[key], kept[key] = nil, nil
 end
 
--- The chords Hold kept: their roots and added notes off
+-- The chords Hold kept
 local function release_kept()
-  for key in pairs(kept) do
-    midi.note_off(math.floor(key / 128), key % 128)
-    let_go(key)
-  end
-  kept = {}
+  for key in pairs(kept) do let_go(key) end
 end
 
-hooks.on("midi.note_on", function(ch, note, vel)
-  local key = ch * 128 + note
+-- (after the scripts that move a note, which leave it in msg)
+hooks.on("midi.note_on", function(ch, note, vel, msg)
+  local key, root = ch * 128 + note, msg.data[1]
   if hold and next(down) == nil then release_kept() end -- the next chord
-  if kept[key] then                     -- (kept, and played again: its root ends first)
-    kept[key] = nil
-    midi.note_off(ch, note)
-  end
   let_go(key)                           -- (the key played again)
   down[key] = true
-  local notes = {}
+  local notes = { root }
   for _, step in ipairs(Chords[chord][2]) do
-    local n = note + step
+    local n = root + step
     if n <= 127 then
       midi.note_on(ch, n, vel)
       notes[#notes + 1] = n
     end
   end
-  added[key] = notes
-end)
+  for _, n in ipairs(notes) do count[ch * 128 + n] = (count[ch * 128 + n] or 0) + 1 end
+  plays[key] = notes
+end, { order = 10 })
 
 hooks.on("midi.note_off", function(ch, note)
   local key = ch * 128 + note
   if not down[key] then return end      -- (not a key played since this loaded)
   down[key] = nil
-  if hold and chord > 1 then
-    kept[key] = true
-    return true                 -- (the root sounds on too)
-  end
-  let_go(key)
-end)
+  if hold and chord > 1 then kept[key] = true else let_go(key) end
+  return true                           -- (its own note is among them)
+end, { order = 10 })
 
 hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch nil)
-  for _, t in ipairs { added, down, kept } do
+  for _, t in ipairs { plays, down, kept, count } do
     for key in pairs(t) do
       if ch == nil or math.floor(key / 128) == ch then t[key] = nil end
     end
@@ -127,7 +124,6 @@ end)
 
 return {
   unload = function()
-    release_kept()
-    for key in pairs(added) do let_go(key) end
+    for key in pairs(plays) do let_go(key) end
   end,
 }

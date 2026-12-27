@@ -26,7 +26,7 @@
 
 #define DEXED_FUNCTIONS(X)							\
 	X (void, md_tg_op_mask, (unsigned nTG, unsigned nMask)) \
-	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and the */ \
+	/* The voice (156 bytes; lua/dx7voice.lua does the voice SysEx and the */ \
 	/* parameters): md_tg_voice_get reads it, md_tg_voice_load loads a whole one */ \
 	/* (all operators on), md_tg_voice_write changes nSize bytes from nOffset */ \
 	X (void, md_tg_voice_get, (unsigned nTG, uint8_t *pVoice)) \
@@ -102,7 +102,7 @@
 	X (unsigned, md_test_quick_notes, (unsigned nSeed, unsigned nCalls, unsigned nRate, unsigned nOver, uint32_t *pHash)) \
 	/* The TG filter's cost (tests/hw/filterbench.lua): a filter of its own */ \
 	/* (Synth_Dexed's PluginFx) in mode nMode (0 classic, 1 svf, 2 ladder; */ \
-	/* 3: the overdrive alone, at nDrive dB, 0-40) */ \
+	/* 3: the overdrive alone, at nDrive dB, 0-60) */ \
 	/* at cutoff and resonance 0-99 (cutoff 99: the classic's bypass), drive */ \
 	/* 0-99, output or poles nOut, over nBlocks blocks of 64 frames of noise. */ \
 	/* Returns the microseconds; *pHash: the output's hash */ \

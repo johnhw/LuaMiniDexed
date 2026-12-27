@@ -48,8 +48,10 @@
 -- (CScreenConsole::MaxPanes, screen.panes), BlockFrames (a TG's block),
 -- SafeLevel (the boot-loop guard's, below). config.platform is the one
 -- the settings were loaded with: other modules read these there
--- (config.platform.MaxEncoders). How many TGs and notes to use by default,
--- for each model, is decided here (M.ModelDefaults).
+-- (config.platform.MaxEncoders). After a full reset, which reads the settings
+-- again while the hardware stays as it was started, Sound too: the sample_rate,
+-- chunk_size and quad_dac_8chan it runs with (M.audio_chunk). How many TGs and
+-- notes to use by default, for each model, is decided here (M.ModelDefaults).
 --
 -- A safe boot (platform.SafeLevel: C++'s boot-loop guard, bootguard.h,
 -- after boots that did not finish; the reset button held at power-on is
@@ -161,6 +163,25 @@ local function list_of(v, ok)
   end
   if #bad == 0 then return v end
   if #out == 0 then return nil end
+  return out, table.concat(bad, ", ")
+end
+
+-- A map whose entries pass: ok(key, value) gives the value to keep, or nil. One that does
+-- not is left out, as list_of does
+local function map_of(v, ok)
+  if type(v) ~= "table" then return nil end
+  local out, bad = {}, {}
+  for k, x in pairs(v) do
+    local kept = ok(k, x)
+    if kept ~= nil then
+      out[k] = kept
+    else
+      bad[#bad + 1] = ("[%s]"):format(type(k) == "string" and ("%q"):format(k) or tostring(k))
+    end
+  end
+  if #bad == 0 then return out end
+  if next(out) == nil then return nil end
+  table.sort(bad)
   return out, table.concat(bad, ", ")
 end
 
@@ -299,7 +320,10 @@ end
 -- the reset button and the LEDs (a warning): the reset button's pull-up or
 -- an LED's output on an I2S DAC's clock would silence it. Hardware that
 -- shares a pin is warned of.
-local function controls_pins(c, warnings)
+-- fixed_by: the settings that hardware went by which only a boot starts (the sound
+-- device, the SPI bus, the gadget pin), if c has the next boot's
+local function controls_pins(c, warnings, fixed_by)
+  fixed_by = fixed_by or c
   local used = {}
   local function take(pin, what)
     used[pin] = used[pin] or what
@@ -320,15 +344,16 @@ local function controls_pins(c, warnings)
   end
   local hw = M.HardwarePins
   fixed("serial MIDI", hw.serial_midi)
-  if c.sound.device == "i2s" then
+  if fixed_by.sound.device == "i2s" then
     fixed("the I2S DAC", hw.i2s)
     fixed("I2C", hw.i2c)
   end
-  local spi = c.spi.bus and hw["spi" .. c.spi.bus]      -- (a display's or a script's: spi.lua)
-  if spi then fixed("SPI " .. c.spi.bus, spi) end
+  local bus = fixed_by.spi.bus          -- (a display's or a script's: spi.lua)
+  if bus and hw["spi" .. bus] then fixed("SPI " .. bus, hw["spi" .. bus]) end
   local display_pins = M.DisplayPins[c.display.type]
   for _, p in ipairs(display_pins and display_pins(c) or {}) do fixed(p[1], p[2]) end
-  if c.usb.gadget_pin then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
+  local gadget = fixed_by.usb.gadget_pin
+  if gadget then fixed("usb.gadget_pin", { gadget }) end
   -- (I2C's pins are taken with any I2S DAC, though many have no I2C: a
   -- reset button there, as a Pi's usual one on pin 3, is only warned of)
   for _, setting in ipairs { "reset_button", "midi_led" } do
@@ -418,41 +443,21 @@ local check = setmetatable({
     return out
   end,
   nrpn_map = function (v)       -- lua/nrpn.lua checks the names
-    if type(v) ~= "table" then return nil end
-    local out, bad = {}, {}
-    for key, name in pairs(v) do
+    return map_of(v, function(key, name)
       local high, low = tostring(key):match("^(%d+):(%d+)$")
       local n = high and tonumber(high) <= 127 and tonumber(low) <= 127 and tonumber(high) * 128 + tonumber(low)
         or whole(key) and key or -1
       if n >= 0 and n < 16383 and type(name) == "string" and name ~= "" and not name:match("^action:") then
-        out[key] = name
-      else
-        bad[#bad + 1] = ("[%s]"):format(type(key) == "string" and ("%q"):format(key) or tostring(key))
+        return name
       end
-    end
-    if #bad == 0 then return out end
-    if next(out) == nil then return nil end
-    table.sort(bad)
-    return out, table.concat(bad, ", ") -- (the rest kept)
+    end)
   end,
   cc_map = function (v)         -- lua/midi.lua checks the names
-    if type(v) ~= "table" then return nil end
-    local out, bad = {}, {}
-    for cc, t in pairs(v) do
-      if not (whole(cc) and cc >= 0 and cc <= 119) then
-        bad[#bad + 1] = ("[%s]"):format(type(cc) == "string" and ("%q"):format(cc) or tostring(cc))
-      elseif type(t) == "string" and t ~= "" then
-        out[cc] = t
-      elseif cc >= 1 and button(t, true) then   -- (CC 0: no button)
-        out[cc] = copy(t)
-      else
-        bad[#bad + 1] = ("[%d]"):format(cc)
-      end
-    end
-    if #bad == 0 then return out end
-    if next(out) == nil then return nil end
-    table.sort(bad)
-    return out, table.concat(bad, ", ") -- (the rest kept)
+    return map_of(v, function(cc, t)
+      if not (whole(cc) and cc >= 0 and cc <= 119) then return nil end
+      if type(t) == "string" and t ~= "" then return t end
+      if cc >= 1 and button(t, true) then return copy(t) end    -- (CC 0: no button)
+    end)
   end,
   route = function (v)          -- fx.route checks the names
     if type(v) ~= "table" or #v > limit("MaxRouteSteps") then return nil end
@@ -481,21 +486,11 @@ local check = setmetatable({
     return list_of(v, encoder)
   end,
   pad_bindings = function (v)   -- gamepad.lua checks the actions as they run
-    if type(v) ~= "table" then return nil end
-    local out, bad = {}, {}
-    for k, t in pairs(v) do
-      if type(k) == "string" and k:match("^[%w_]+$") or type(k) == "string" and k:match("^[%w_]+%+[%w_]+$") then
-        if t == false or type(t) == "string" and t ~= "" then out[k] = t
-        elseif type(t) == "table" and #t > 0 then out[k] = copy(t)
-        else bad[#bad + 1] = ("[%q]"):format(k) end
-      else
-        bad[#bad + 1] = ("[%s]"):format(type(k) == "string" and ("%q"):format(k) or tostring(k))
-      end
-    end
-    if #bad == 0 then return out end
-    if next(out) == nil then return nil end
-    table.sort(bad)
-    return out, table.concat(bad, ", ")
+    return map_of(v, function(k, t)
+      if type(k) ~= "string" or not (k:match("^[%w_]+$") or k:match("^[%w_]+%+[%w_]+$")) then return nil end
+      if t == false or type(t) == "string" and t ~= "" then return t end
+      if type(t) == "table" and #t > 0 then return copy(t) end
+    end)
   end,
   modules = function (v)
     if type(v) ~= "table" then return nil end
@@ -595,19 +590,28 @@ end
 
 -- What a settings file wrote that is lost, into warnings: names without
 -- quotes, which are nil in Lua (unset: { name = true }), and settings in env
--- (new_env's sections) that a section's whole table below them replaced in root
-local function lost(root, env, unset, warnings)
+-- (new_env's sections; replaced: { name, table } each, those the file had till then) that
+-- a section's whole table below them replaced in root
+local function lost(root, env, replaced, unset, warnings)
   for name in pairs(unset) do
     name = name:gsub("[^%w%p]", "")             -- (curly quotes are letters of a name to LuaJIT)
     warnings[#warnings + 1] = ("%s: no such name, so nothing is set by it (a text needs quotes: \"%s\")"):format(name, name)
   end
+  for name, t in pairs(env) do          -- (a file that returns its table)
+    if type(t) == "table" and root[name] ~= t then replaced[#replaced + 1] = { name, t } end
+  end
+  local olds = {}                       -- [section] = its tables that were replaced
+  for _, r in ipairs(replaced) do
+    olds[r[1]] = olds[r[1]] or {}
+    table.insert(olds[r[1]], r[2])
+  end
   for _, s in ipairs(M.schema) do
     local section, path = s[1]:match("^([%w_]+)%.(.+)$")
-    local old = section and env[section]
-    if old and root[section] ~= old then
-      local v = lookup(old, path)
-      if v ~= nil and not same(v, s[3]) and lookup(root, s[1]) ~= v then
+    for _, old in ipairs(section and olds[section] or {}) do
+      local v = type(old) == "table" and lookup(old, path) or nil
+      if v ~= nil and not same(v, s[3]) and not same(lookup(root, s[1]), v) then
         warnings[#warnings + 1] = ("%s: set above its section's table, which replaces it: put it at the file's end"):format(s[1])
+        break
       end
     end
   end
@@ -622,13 +626,13 @@ local function run(path, platform, text)
   local pf = {}
   for k, v in pairs(platform or {}) do pf[k] = v end
   local env, unset, warnings = new_env(), {}, {}
-  local sections = {}
-  for k, v in pairs(env) do sections[k] = v end
+  local replaced = {}
   local root, err = datafile.run(text, path, env, {
+    replaced = function(name, old) replaced[#replaced + 1] = { name, old } end,
     lib = { platform = pf },
     unset = function(name) unset[tostring(name)] = true end,
   })
-  if root then lost(root, sections, unset, warnings) end
+  if root then lost(root, env, replaced, unset, warnings) end
   return root, err, text, warnings
 end
 
@@ -724,6 +728,14 @@ local function off_or(path, least)
   end
 end
 
+-- A choice's place in its row's choices, from 0 (C++'s number for it)
+local function place_of(c, path)
+  local value = lookup(c, path)
+  for i, name in ipairs(M.row(path).choices) do
+    if name == value then return i - 1 end
+  end
+end
+
 -- The settings whose default (when the file leaves them nil) depends on
 -- the platform or on other settings, and their checks against the
 -- platform: { path, function(settings, platform, warnings, from_preset) },
@@ -743,6 +755,11 @@ M.Derived = {
       warnings[#warnings + 1] = ("network.hostname: %q has characters a name on the network cannot: %q")
         :format(h, fixed)
       c.network.hostname = fixed
+    end
+  end },
+  { "network.ip_address", function(c, platform, warnings)
+    if c.network.dhcp and c.network.ip_address then
+      warnings[#warnings + 1] = "network.ip_address: not used, as network.dhcp is true (for a fixed address: network.dhcp = false)"
     end
   end },
   -- the sample rate: the file's, the preset's (resolve), else 48 kHz. HDMI
@@ -893,17 +910,11 @@ M.Derived = {
   end },
   -- boot.mode as C++ takes it: its place in the schema's choices, from 0; and what the mode has
   { "boot.mode_id", function(c)
-    for i, name in ipairs(M.row("boot.mode").choices) do
-      if name == c.boot.mode then c.boot.mode_id = i - 1 end
-    end
+    c.boot.mode_id = place_of(c, "boot.mode")
     c.boot.has = bootmodes.has(c.boot.mode)
   end },
   -- and engine.type
-  { "engine.type_id", function(c)
-    for i, name in ipairs(M.row("engine.type").choices) do
-      if name == c.engine.type then c.engine.type_id = i - 1 end
-    end
-  end },
+  { "engine.type_id", function(c) c.engine.type_id = place_of(c, "engine.type") end },
 }
 
 -- The settings of the TG preset name (tgpresets.lua) by path, or nil
@@ -956,6 +967,7 @@ local function resolve(root, platform, warnings, held)
     local value, kept = nil, false
     if v ~= nil then
       value, kept = check[kind](v, s)
+      if kept == true and s.strict then value = nil end
       if value == nil then
         warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
       elseif type(kept) == "string" then        -- (items left out: list_of, cc_map)
@@ -1025,10 +1037,16 @@ function M.keep()
   if text then keep(text, M.LastGood) end
 end
 
--- An audio chunk of resolved settings cfg: its frames (samples per
--- channel), and the us it plays for: the time to render it in
+-- What the sound runs with ({ sample_rate, chunk_size, quad_dac_8chan }): the settings'
+-- as the boot had them. Later ones (config.set, a file read by a full reset) are the
+-- next boot's
+local sound_now = nil
+
+-- An audio chunk: its frames (samples per channel), and the us it plays for: the time to
+-- render it in. Of the system's settings (M.current), as it runs now; of other resolved
+-- settings, as it would be with them
 function M.audio_chunk(cfg)
-  local s = cfg.sound
+  local s = cfg == M.current and sound_now or cfg.sound
   local frames = s.chunk_size / (s.quad_dac_8chan and 8 or 2)
   return frames, frames * 1e6 / s.sample_rate
 end
@@ -1176,6 +1194,7 @@ function M.load(path, platform)
     scripted = {}
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
+    sound_now = platform.Sound or M.loaded.sound
     asked[M.loaded] = copy(asked[c])
     if good and used == path and text and not (gone and gone[1]) then
       unkept = text     -- (only now: it resolved; not one with a slip in it)
@@ -1335,7 +1354,7 @@ function M.append(changes, comment)
   for _, path in ipairs(paths) do
     if not wrong and not same(given(c, path), changes[path]) then wrong = path .. ": cannot be set at the end of the settings file" end
   end
-  controls_pins(M.current, {})          -- (pins_used is the last resolved settings': these)
+  controls_pins(M.current, {}, M.loaded)        -- (pins_used is the last resolved settings': these)
   if wrong then return nil, wrong end
   local ok
   ok, why = datafile.write(M.Before, text)
@@ -1383,7 +1402,7 @@ local function yield_again()
   for _, d in ipairs(M.Derived) do
     if d[1] == "display.columns" then d[2](c, platform_now, warnings) end
   end
-  controls_pins(c, warnings)
+  controls_pins(c, warnings, M.loaded)
   for _, w in ipairs(warnings) do log.warn("%s", w) end
   local other = {}
   for _, path in ipairs(Yielding) do
@@ -1452,8 +1471,9 @@ hooks.on_release("config", function(owner)
   for _, path in ipairs(mine) do
     local top = util.unstack(scripted[path], owner)
     if top then                 -- (nil: set by a handler of one before it)
-      scripted[path] = top.owner and top or nil
-      put(path, top.value)
+      put(path, top.value)      -- (first: if it is stopped, a release again does it)
+      top = util.unstack(scripted[path], owner)
+      scripted[path] = top and top.owner and top or nil
     end
   end
 end)

@@ -47,6 +47,7 @@ local cpuguard = require "cpuguard"
 local blackbox = require "blackbox"
 local datafile = require "datafile"
 local fault = require "fault"
+local jobs = require "jobs"
 local logging = require "logging"
 local menu = require "menu"
 local modmatrix = require "modmatrix"
@@ -370,7 +371,7 @@ end, "", "errors caught in the built-in code, by place (fault.lua)" }
 
 commands.blackbox = { function(args)
   local last = args[1] == "last"
-  if args[1] and not last then return nil, "blackbox [last]" end
+  if args[1] and not last then return nil, Usage end
   if last and not blackbox.last_end() then
     return nil, "nothing is left of the last boot (a power cut)"
   end
@@ -607,12 +608,12 @@ commands.perf = { function(args)
     return
   elseif what == "stats" then
     local names = {}
-    for k in pairs(performance.step_us) do names[#names + 1] = k end
+    for k in pairs(jobs.step_us) do names[#names + 1] = k end
     table.sort(names)
     for _, k in ipairs(names) do
-      log("longest step %-12s %6d us", k, performance.step_us[k])
+      log("longest step %-12s %6d us", k, jobs.step_us[k])
     end
-    if args[2] == "reset" then performance.step_us = {} end
+    if args[2] == "reset" then jobs.step_us = {} end
     return
   elseif what then
     return nil, Usage
@@ -800,7 +801,6 @@ commands.ins = { function(args)
 end, "[PATH]", "write the banks, voices and performances as an instrument list for a DAW (.ins)" }
 
 commands.synths = { function(args)
-  local synth = require "synth"
   if args[2] then return synth.play_synth(tonumber(args[1]), args[2]) end
   for _, x in ipairs(synth.synths()) do
     local tgs = {}
@@ -851,8 +851,9 @@ end
 -- replaced is back.
 M.Usage = Usage
 function M.add(name, fn, usage, description)
-  commands[name] = { fn, usage or "", description or "", owner = hooks.owner_now(),
-         replaced = commands[name], timed = false }
+  local owner = hooks.owner_now()
+  commands[name] = { fn, usage or "", description or "", owner = owner,
+         replaced = util.unstack(commands[name], owner), timed = false }
 end
 hooks.on_release("console", function(owner)
   for name, c in pairs(commands) do commands[name] = util.unstack(c, owner) end

@@ -59,7 +59,8 @@ beside the host's settings, so lua-1.6 reads a new file that uses nothing newer.
 ## The record: what is refused, and what is only said
 
 [`tools/released.lua`](../tools/released.lua) keeps one record, [`tests/host/released/record.lua`](../tests/host/released/record.lua), written at each release: every path there has been, with its kind, default, range and choices, of
-the performance's settings, the effects, the DX7's voice and each core that is no draft. The host test `released` compares the code with it, for one purpose:
+the performance's settings, the effects, the DX7's voice and each core that is no draft; and the names that files use: response curves (with their points), the matrix's LFO shapes and its
+sources named for a CC, a game pad's buttons. The host test `released` compares the code with it, for one purpose:
 **no released file may lose something or sound different without a word.**
 
 | Refused | Said, for the release notes | Not looked at |
@@ -69,6 +70,8 @@ the performance's settings, the effects, the DX7's voice and each core that is n
 | a narrower range, a choice gone | another default CC, fewer factory voices, or in other places; a choice in another place | what is a `draft` |
 
 **It is a speed bump, not a wall.** To do a refused thing on purpose, change its line in the record (`gone = true`, say): one line, seen in the commit. No one is asked, and nothing else is needed.
+
+**It does not look at** the matrix's other sources and its targets (`eg1`, `tg1.cutoff`): they are made of numbers and of paths, which it has.
 
 **It cannot see** that a new parameter's default leaves the old sound as it was, or that the same values play the same. That is for ears.
 

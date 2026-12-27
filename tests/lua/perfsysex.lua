@@ -7,7 +7,8 @@
 -- the synthesizer is put back as it was: it plays again. Files that are
 -- not a performance, names and sizes out of range and a transfer with the
 -- upload off are refused. With the store flag it is also saved as a new
--- performance of the bank (then deleted). Leaves the synthesizer as it
+-- performance of the bank (then deleted), and answered once it is on the card, or
+-- could not be. Leaves the synthesizer as it
 -- found it (a checkpoint), and the card.
 
 local ffi = require "ffi"
@@ -17,6 +18,7 @@ local synth = require "synth"
 local scripts = require "scripts"
 local performance = require "performance"
 local checkpoint = require "checkpoint"
+local hooks = require "hooks"
 local hash = require "tests.hash"
 
 local M = {}
@@ -134,7 +136,25 @@ function M.run(log)
 
   -- stored: a new performance of the bank, with the name sent
   local before = performance.last()
-  local stored = send("Sent: Pad", text, true)
+  local answered                        -- (sent when it is done)
+  local listen = hooks.on("midi.out", function(_, data) if data[4] == 0x7F and data[5] == 3 then answered = data[6] end end)
+  local function store()
+    answered = nil
+    local status = send("Sent: Pad", text, true)
+    if status then return status end    -- (refused at once)
+    check(answered ~= St.ok, "stored: not said yet")
+    settle()
+    return answered
+  end
+  local open = io.open
+  io.open = function(path, mode)
+    if path:find("Sent_ Pad", 1, true) and mode == "wb" then return nil, "the card is full" end
+    return open(path, mode)
+  end
+  check(store() == St.store_failed and performance.last() == before, "a full card: said")
+  io.open = open
+  local stored = store()
+  hooks.off("midi.out", listen)
   if stored == St.ok then
     check(settle() and performance.last() == before + 1, "stored: a new performance")
     local id = performance.current()

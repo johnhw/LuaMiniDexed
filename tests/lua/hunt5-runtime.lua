@@ -10,7 +10,12 @@
 --   notes          a script unloaded, replaced or failing between its note
 --                  on and its note off leaves no note held
 --   globals        a script's forgotten local is its own global, kept over a
---                  reload; the real ones are put back by scripts.restore_globals
+--                  reload; the real ones are put back by scripts.restore_globals,
+--                  what is in Lua's libraries too
+--   unload         one cut short after the script's own unload() can be asked for
+--                  again (it was "being unloaded" until Lua was reset)
+--   module         one of the user's own that a script requires goes with the
+--                  script, its hooks and tasks too, and is read again
 --   input, exit    io.read, io.lines and io.stdin give nothing, os.exit is an
 --                  error (they stopped the Pi)
 --   files          a file a script left open can be renamed, and 30 of them
@@ -125,6 +130,29 @@ function M.run(log)
     sched.run()
     check(down() == 0, "notes: a task that fails after its note on, none held")
     scripts.unload("t_h5")
+    -- the same for one TG's notes, and those put in as from a device; a pedal too
+    local pedals = require("ffi").new("unsigned[1]")
+    local function holds()              -- a key or a pedal
+      local keys = down()
+      N.md_tg_voice_count(1, nil, pedals)
+      return keys > 0 or pedals[0] ~= 0
+    end
+    for _, x in ipairs {
+      { "synth.note_on", 'require("synth").note_on(1, 60, 100)' },
+      { "midi.input", 'require("midi").input("t_h5", 0x9F, 60, 100)' },
+      { "a pedal", 'require("midi").control(16, 64, 127)' },
+    } do
+      load(x[2])
+      check(holds(), "notes: " .. x[1] .. ": held")
+      scripts.unload("t_h5")
+      check(not holds(), "notes: " .. x[1] .. ": none held once it is unloaded")
+    end
+    -- what came in from a bridge, let go by its name
+    midi.input("t_bridge", 0x9F, 62, 100)
+    midi.input("t_bridge", 0xBF, 64, 127)
+    check(holds(), "notes: a bridge's held")
+    midi.release("t_bridge")
+    check(not holds(), "notes: a bridge's let go")
   end)
 
   section("globals", function()
@@ -137,6 +165,57 @@ function M.run(log)
     rawset(_G, "next", 1)
     scripts.restore_globals()
     check(real(next) == "function", "globals: put back")
+    local remove = table.remove
+    load("table.remove = function() end")
+    scripts.unload("t_h5")
+    check(table.remove ~= remove, "globals: a library's function replaced")
+    scripts.restore_globals()
+    check(table.remove == remove, "globals: a library's function put back")
+  end)
+
+  section("unload", function()
+    load([[
+      require("hooks").on("tick", function() end)
+      return { unload = function() rawset(_G, "t_h5_unloads", (rawget(_G, "t_h5_unloads") or 0) + 1) end }
+    ]])
+    local release = hooks.remove_owner
+    hooks.remove_owner = function() error("stopped") end        -- (as the watchdog's stop)
+    local ok = pcall(scripts.unload, "t_h5")
+    hooks.remove_owner = release
+    check(not ok and scripts.is_loaded("t_h5"), "unload: cut short")
+    check(scripts.load("t_h5", "return 1") == true, "unload: a new version loads")
+    check(not (hooks.list().tick and table.concat(hooks.list().tick, " "):find("t_h5:", 1, true)),
+      "unload: the old one's hook is gone")
+    check(rawget(_G, "t_h5_unloads") == 1, "unload: its unload() ran once")
+    rawset(_G, "t_h5_unloads", nil)
+    scripts.unload("t_h5")
+  end)
+
+  section("module", function()
+    local loads, ticks = 0, 0
+    package.preload.t_h5_mod = function()
+      loads = loads + 1
+      require("hooks").on("tick", function() ticks = ticks + 1 end, { name = "mod" })
+      require("sched").every(1, function() end, "t_h5 mod")
+      return { n = loads }
+    end
+    load([[local m = require "t_h5_mod" assert(m == require "t_h5_mod") return m]])
+    hooks.run("tick", 0)
+    check(loads == 1 and ticks == 1, "module: loaded once by a script, and it runs")
+    scripts.unload("t_h5")
+    hooks.run("tick", 0)
+    check(ticks == 1, "module: gone with the script")
+    load([[return require "t_h5_mod"]])
+    check(loads == 2 and scripts.loaded.t_h5.exports.n == 2, "module: read again")
+    scripts.unload("t_h5")
+    check(package.loaded.t_h5_mod == nil, "module: nobody else's")
+    require("t_h5_mod")                 -- (as startup.lua, the console: everybody's)
+    load([[return require "t_h5_mod"]])
+    check(scripts.loaded.t_h5.exports == package.loaded.t_h5_mod, "module: one loaded before the scripts is shared")
+    scripts.unload("t_h5")
+    check(hooks.off("tick", "mod"), "module: and stays")
+    for _, t in ipairs(sched.list()) do if sched.describe(t):find("t_h5 mod", 1, true) then t:cancel() end end
+    package.preload.t_h5_mod, package.loaded.t_h5_mod = nil, nil
   end)
 
   section("input, exit", function()

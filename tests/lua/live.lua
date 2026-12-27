@@ -160,7 +160,7 @@ function M.run(log)
   local now = 0
   local t = tempo.new(function() return now end)
   local saved_tempo = {}
-  for _, k in ipairs { "beat", "at", "after", "cancel", "source", "running" } do
+  for _, k in ipairs { "beat", "at", "after", "cancel", "source", "moving" } do
     saved_tempo[k] = tempo[k]
     tempo[k] = function(...) return t[k](t, ...) end
   end
@@ -198,7 +198,7 @@ function M.run(log)
   check("sync: System Reset cancels", next(live.pending), nil)
   at_beat(12)
   check("sync: v12 never ran", table.concat(test_log, " "):find("load v12", 1, true), nil)
-  tempo.source = function() return "midi" end   -- the MIDI clock, stopped:
+  tempo.moving = function() return false end    -- the MIDI clock, stopped:
   send(version("v11"))                          -- the beat stands still
   check("sync: no beat, at once", hooks.run("t.live"), "v11")
   for k, f in pairs(saved_tempo) do tempo[k] = f end

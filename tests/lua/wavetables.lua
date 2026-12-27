@@ -24,6 +24,7 @@
 local ffi = require "ffi"
 local N = require "native"
 local synth = require "synth"
+local sched = require "sched"
 local waves = require "waves"
 local hooks = require "hooks"
 local patch = require "patch"
@@ -368,6 +369,23 @@ function M.run(log)
   synth.set_wave(1, 1, "pdsquare", { count = 4 })
   check(#tables_of(1, 1) == 8, "its own slots rewritten")
   restore()
+  -- a performance's voices come a TG at a time, while the one before's have the slots: what came
+  -- short has its own once they are free
+  synth.set_wave(2, 1, "pdsaw", { count = 6 })
+  synth.set_wave(1, 1, "pdsquare", { count = 6 })
+  local came_short = #tables_of(1, 1)
+  synth.voice_load(2, synth.voice_bytes(2))
+  local task
+  for _, t in ipairs(sched.list()) do if t.fn == waves.retry then task = t end end
+  check(came_short < 8 and task ~= nil and task.keep and task.owner == nil, "short of slots: to be tried again", came_short)
+  if task then task:cancel() end
+  waves.retry()
+  check(#tables_of(1, 1) == 8, "once another TG gives its slots back: all its tables")
+  waves.freed()
+  local again = 0
+  for _, t in ipairs(sched.list()) do if t.fn == waves.retry then again = again + 1 end end
+  check(again == 0, "and nothing is left to try")
+  restore()
   waves.MaxSlots = slots
   -- the tables' cycles, against the function itself (its 16 harmonics leave
   -- out little of a wave this smooth)
@@ -416,6 +434,20 @@ function M.run(log)
         and waves.define_morph("bad") == nil, "define_morph: 1 table, 9, and what is not one: refused")
   hooks.release("test.wavetables")
   check(#tables_of(1, 1) == 0, "released: the sine")
+  -- one two scripts define: the first's is back when the second goes
+  hooks.current = "test.wavetables"
+  local first = waves.define("shared", function() return { 1, 0.5 } end)
+  hooks.current = "test.wavetables2"
+  local second = waves.define("shared", function() return { 1, 0, 0.5 } end, nil, "Second")
+  waves.define("shared", function() return { 1, 0, 0.7 } end, nil, "Second")
+  hooks.current = nil
+  synth.set_wave(1, 1, "shared", {})
+  local label = waves.find("shared").label
+  hooks.release("test.wavetables2")
+  check(first == second and label == "Second" and waves.find("shared") ~= nil and waves.find("shared").label == "shared"
+        and #tables_of(1, 1) == 1, "a wave two scripts define: the first's is back")
+  hooks.release("test.wavetables")
+  check(waves.find("shared") == nil and waves.ById[first] == nil and #tables_of(1, 1) == 0, "and goes with it")
   -- the native: a list ends at the first slot there is not
   list[0], list[1], list[2] = 1, 0, 2
   N.md_tg_op_tables_set(1, 1, list, 3)

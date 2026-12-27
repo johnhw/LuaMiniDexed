@@ -40,13 +40,13 @@ M.Format, M.Version = "minidexed", 1
 M.Kinds = { performance = "a performance", tg = "a TG" }
 
 -- A file's table as the Lua file would have it: JSON's keys are strings,
--- so a whole-number key ("3") is a number again, at any depth (ops by
+-- so a whole number ("3", "-1") is one again, at any depth (ops by
 -- operator, a response's points beside its interp, LFOs by number)
 local function numbered(t)
   if type(t) ~= "table" then return t end
   local out = {}
   for k, v in pairs(t) do
-    local n = type(k) == "string" and k:match("^[1-9]%d*$") and tonumber(k)
+    local n = type(k) == "string" and (k == "0" or k:match("^%-?[1-9]%d*$")) and tonumber(k)
     out[n or k] = numbered(v)
   end
   return out

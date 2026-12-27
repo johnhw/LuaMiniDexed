@@ -34,7 +34,7 @@ function M.run(log)
   local saved = { file = learn.File, pickup = learn.pickup, volume = S.get(1, "volume"), pan = S.get(1, "pan"),
       cutoff = S.get(1, "cutoff"), level = fx.get("delay", "level"),
       resonance = S.get(1, "resonance"), size = fx.get("reverb", "size") }
-  learn.File = "SD:/test/learn.lua"
+  learn.File = "SD:/test/learn.txt"          -- (a Lua error in a .lua is a failure to run-qemu.sh)
   learn.pickup = false
   learn.set_mode(false)
   learn.forget()
@@ -280,6 +280,64 @@ function M.run(log)
   learn.forget()
   hooks.off("display.draw", draw2)
   menu.event("home")
+
+  -- An encoder on a macro that a route moves: a step from its setting
+  local modmatrix = require "modmatrix"
+  local sched = require "sched"
+  local matrix = modmatrix.get()
+  modmatrix.set { macros = { { value = 20 } }, routes = { { source = function() return 1 end, target = "macro1", depth = 40 } } }
+  arm("macro1", "Macro 1")
+  cc(40, 1, 1, 1, 1)
+  learn.settle()
+  for _ = 1, 2 do
+    modmatrix.run(sched.now() + 1e9)
+    cc(40, 1)
+  end
+  check("relative: a macro a route moves", modmatrix.get().macros[1].value, 22)
+  modmatrix.run(sched.now() + 2e9)
+  actions.run("set:macro1+1")
+  check("set:macro1+1, a route moves it", modmatrix.get().macros[1].value, 23)
+  modmatrix.set(matrix)
+
+  -- A pedal that is learnt already, while another is being learnt: it holds no notes
+  arm("tg1.pan", "TG1 Pan")
+  cc(64, 127)
+  learn.settle()
+  learn.set_mode(true)
+  learn.target { path = "tg1.volume", name = "TG1 Volume" }
+  check("a learnt pedal, while learning: not the TGs'", learn.cc(3, 64, 127), true)
+  learn.set_mode(false)
+
+  -- A System Reset ends learn mode
+  learn.set_mode(true)
+  for _, r in ipairs(hooks.resets()) do if r[1] == "learn" then r[2]() end end
+  check("System Reset: learn mode off", learn.mode() or learn.listening(), false)
+
+  -- Its file: an entry that names no TG is said, not taken; a file with a mistake is not written over
+  local datafile = require "datafile"
+  local fault = require "fault"
+  local lfs = require "lfs"
+  learn.forget()
+  local bad = learn.File .. ".bad"
+  os.remove(bad)
+  datafile.write(learn.File, 'return { { channel = 1, cc = 20, path = "cutoff" }, { channel = 1, cc = 21, path = "tg1.pan" } }')
+  local problems = fault.problem_count
+  learn.start()
+  check("no TG: said", learn.count() .. " " .. fault.problem_count - problems, "1 1")
+  local slip = 'return { { channel = 1, cc = 21, path = "tg1.pan" }'
+  datafile.write(learn.File, slip)
+  learn.start()
+  check("a mistake in it: nothing learnt", learn.count(), 0)
+  arm("tg1.volume", "TG1 Volume")
+  cc(21, 1)
+  learn.settle()
+  check("... and kept aside", datafile.read(bad), slip)
+  learn.start()
+  check("... the new one read", learn.count(), 1)
+  cc(21, 2)
+  learn.forget(3, 21)
+  check("... only once", lfs.attributes(bad .. "2"), nil)
+  os.remove(bad)
 
   -- As it was
   learn.forget()

@@ -13,6 +13,8 @@
 --
 -- opts.unset(name): called for each name the file reads that nothing has set
 -- (a value without its quotes: device = i2s), whose value is nil.
+-- opts.replaced(name, old): called when the file gives a name that env had, or that
+-- it gave before, another value (sound = { ... } twice): old is what it had.
 --
 -- A file that runs more than opts.max_instructions (default
 -- M.MaxInstructions; false: no limit but the Lua watchdog) is stopped: it
@@ -59,11 +61,24 @@ function M.run(source, name, env, opts)
     lib[k] = v
   end
   for k, v in pairs(opts.lib or {}) do lib[k] = v end
-  local unset = opts.unset
-  setmetatable(env, { __index = unset and function(_, name)
-    if lib[name] == nil then unset(name) end
-    return lib[name]
-  end or lib })
+  local unset, replaced = opts.unset, opts.replaced
+  local given = {}              -- (with opts.replaced: env's values, kept out of it while it runs)
+  if replaced then
+    for k, v in pairs(env) do given[k] = v end
+    for k in pairs(given) do env[k] = nil end
+  end
+  setmetatable(env, {
+    __index = (unset or replaced) and function(_, name)
+      local v = given[name]
+      if v ~= nil then return v end
+      if unset and lib[name] == nil then unset(name) end
+      return lib[name]
+    end or lib,
+    __newindex = replaced and function(_, name, v)
+      if given[name] ~= nil and given[name] ~= v then replaced(name, given[name]) end
+      given[name] = v
+    end or nil,
+  })
   setfenv(chunk, env)
   jit.off(chunk, true)
 
@@ -78,6 +93,7 @@ function M.run(source, name, env, opts)
     ok, result = pcall(chunk)
   end
   setmetatable(env, nil)
+  for k, v in pairs(given) do env[k] = v end
   if not ok then return nil, tostring(result) end
   if type(result) == "table" then return result end
   return env
@@ -110,8 +126,8 @@ end
 
 -- file, a name in dir: if it is a NAME.md-old a reset left alone (see above),
 -- it is put back as NAME, which is returned. A NAME.md-old or NAME.md-tmp
--- beside its NAME is what a reset left of a write that was done (or never put in
--- place): removed, and false returned (the name is not a file to list;
+-- beside its NAME, and any NAME.md-tmp, is what a reset left of a write that was done, or never put in
+-- place: removed (one still being written is open, and stays), and false returned (the name is not a file to list;
 -- they were warned of at every boot). Else nil.
 function M.recover_old(dir, file)
   local old = file:sub(-#M.Old) == M.Old
@@ -119,7 +135,7 @@ function M.recover_old(dir, file)
   local base = file:sub(1, old and -#M.Old - 1 or -#M.Tmp - 1)
   if base == "" then return nil end
   if old and M.recover(dir .. "/" .. base) then return base end
-  if exists(dir .. "/" .. base) then
+  if not old or exists(dir .. "/" .. base) then
     os.remove(dir .. "/" .. file)
     return false
   end
@@ -170,8 +186,9 @@ end
 
 -- Writes a whole file; true, or nil and an error. Written to path ..
 -- M.Tmp, then put in place of the old file (M.replace): a reset part way
--- through leaves the old file whole, not cut short
-function M.write(path, text)
+-- through leaves the old file whole, not cut short. ready, if given: a function run once
+-- the new one is whole, before it is put there; nil and why from it: it is not
+function M.write(path, text, ready)
   local tmp = path .. M.Tmp
   local f, err = io.open(tmp, "wb")
   if not f then return nil, err end
@@ -179,6 +196,7 @@ function M.write(path, text)
   ok, err = f:write(text)
   local closed, cerr = f:close()
   if ok and not closed then ok, err = nil, cerr end
+  if ok and ready then ok, err = ready() end
   if not ok then
     os.remove(tmp)
     return nil, err
