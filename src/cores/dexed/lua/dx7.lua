@@ -11,6 +11,7 @@
 -- And here a TG's voice as a performance has it: a voice table or hex (voice_data), with
 -- its operators' extension and the operators on beside it (ops, ops_on).
 
+local keep = require "kept"
 local util = require "util"
 
 local M = {}
@@ -110,37 +111,6 @@ local function read_tg(file, where, warnings)
   return file, kept
 end
 
--- A TG's voice_data (156 hex bytes) as a voice table, its ops and ops_on
--- folded in (patch.text: only what differs from INIT VOICE), so a saved
--- voice can be read and edited by hand; as hex if it would not read back
--- the same. kept: what its file had in it that is not understood. hex: the text is
--- wanted quickly: hex, unless something is kept
-local function write_tg(list, indent, kept, hex)
-  if hex and not kept then return end
-  local voice, ops, on
-  for _, item in ipairs(list) do
-    if item[1] == "voice_data" then voice = item
-    elseif item[1] == "ops" then ops = item
-    elseif item[1] == "ops_on" then on = item end
-  end
-  if not voice or type(voice[2]) ~= "string" then return end
-  if on and type(on[2]) ~= "number" then return end   -- (a kept one: beside the voice, as it was)
-  local patch, voices = require "patch", require "voices"
-  local ext = nil
-  if ops then
-    ext = patch.ops_to_ext(ops[2])
-    if not ext then return end
-  end
-  -- (byte 155, the operators on: ops_on's, not the hex's)
-  local hex = voice[2]:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on and on[2] or voices.AllOps)
-  local source = patch.text(hex, ext, indent, kept)
-  if not source then return end
-  voice.source = source
-  for i = #list, 1, -1 do
-    if list[i] == ops or list[i] == on then table.remove(list, i) end
-  end
-end
-
 -- The voice in the patch editor's JSON (perfjson.lua), a voice table; nil if the TG has
 -- none (the bank's voice)
 local function json_voice(tg)
@@ -150,6 +120,33 @@ local function json_voice(tg)
   v[voices.OpsOn] = tg.ops_on or voices.AllOps
   local ext = type(tg.ops) == "table" and next(tg.ops) ~= nil and patch.ops_to_ext(tg.ops) or nil
   return patch.to_table(v, ext)
+end
+
+-- out, a TG as a file is to have it (perffile.tg_table: its form), with its voice_data (156 hex bytes)
+-- as a voice table, its ops and ops_on folded in (patch.short: only what differs from INIT VOICE),
+-- so a saved voice can be read and edited by hand; as hex if it would not read back
+-- the same, or if that is asked for and nothing is kept in it. kept: what its file had in it that is not understood
+local function write_tg(out, tg, kept, form)
+  if form == "json" then
+    local voice = json_voice(tg)
+    if voice then
+      keep.merge(kept, voice)
+      out.bank, out.voice, out.ops, out.ops_on, out.voice_data = nil, nil, nil, nil, voice
+    end
+    return
+  end
+  local on, ext = out.ops_on, nil
+  if form == "hex" and not kept or type(out.voice_data) ~= "string" then return end
+  if on and type(on) ~= "number" then return end     -- (a kept one: beside the voice, as it was)
+  local patch, voices = require "patch", require "voices"
+  if out.ops then
+    ext = patch.ops_to_ext(out.ops)
+    if not ext then return end
+  end
+  -- (byte 155, the operators on: ops_on's, not the hex's)
+  local hex = out.voice_data:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on or voices.AllOps)
+  local voice = patch.short(hex, ext, "      ", kept)
+  if voice then out.voice_data, out.ops, out.ops_on = voice, nil, nil end
 end
 
 M.file = {

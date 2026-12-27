@@ -167,56 +167,33 @@ function Core.new(name, number_of)
     return out, kept
   end
 
-  -- What is this core's in t (a TG's table, by name) gathered in its own table, and the
-  -- others' put back: { core = , and the DX7's settings } to be in the file with the
-  -- host's. t loses them
-  local function gather(t)
-    local given = type(t.core) == "table" and t.core or {}
-    local out, cores = {}, {}
-    for name, x in pairs(given) do
-      if name == DX7 then for k, v in pairs(x) do out[k] = v end else cores[name] = x end
-    end
+  -- What is this core's in t (a TG's table, by name) put in its own table, and the others' back:
+  -- { core = , and the DX7's settings beside the host's }
+  function M.own_table(t)
+    local given, cores = type(t.core) == "table" and t.core or {}, {}
+    for name, x in pairs(given) do if name ~= DX7 then cores[name] = x end end
     local own = util.copy(cores[M.Name] or {})
     for _, k in ipairs { "bank", "voice", "voice_data" } do own[k], t[k] = t[k], nil end
     for k, v in pairs(type(t[M.Name]) == "table" and t[M.Name] or {}) do own[k] = v end
     t[M.Name] = nil
     cores[M.Name] = next(own) and own or nil
-    out.core = next(cores) and cores or type(t.core) ~= "table" and t.core or nil
-    t.core = nil
-    return out
+    if next(cores) or type(t.core) == "table" then t.core = next(cores) and cores or nil end
+    for k, v in pairs(given[DX7] or {}) do t[k] = v end
   end
 
-  -- perffile.lua's list of a TG's settings, { name, value } each
-  function M.write_tg(list, indent)
-    local t = {}
-    for i = #list, 1, -1 do
-      local name = list[i][1]
-      if name == "core" or name == M.Name or name == "bank" or name == "voice" or name == "voice_data" then
-        if list[i].group then
-          t[name] = {}
-          for _, x in ipairs(list[i][2]) do t[name][x[1]] = x[2] end
-        else
-          t[name] = list[i][2]
-        end
-        table.remove(list, i)
-      end
-    end
-    local out, names = gather(t), {}
-    for name in pairs(out) do names[#names + 1] = name end
-    table.sort(names)
-    for i, name in ipairs(names) do
-      table.insert(list, i, { name, out[name], source = datafile.serialize(out[name], indent) })
-    end
-  end
-
-  -- The same of a TG as the patch editor's JSON has it (perfjson.lua)
+  -- The voice of a TG (perffile.parse's form), a voice table; nil: it has none (the bank's)
   function M.json_voice(tg)
     local v = tg.voice_data
     return type(v) == "table" and next(v) and v or nil
   end
-  function M.json_tg(out)
-    for k, v in pairs(gather(out)) do out[k] = v end
+
+  -- out, a TG as a file is to have it (perffile.tg_table), with what is the core's in its place;
+  -- and which names of it are written first
+  function M.write_tg(out, tg, _, form)
+    if form == "json" and M.json_voice(tg) then out.bank, out.voice = nil, nil end      -- (it says all)
+    M.own_table(out)
   end
+  M.First = setmetatable({ core = true }, { __index = Core.DX7Settings })
 
   -- A core with a form of its own for its voice there (code.file, the DX7's): its rows after the
   -- TG's, which are among the host's (bare), each group of them after the row it names
@@ -229,7 +206,7 @@ function Core.new(name, number_of)
     end
     M.TGRows[#M.TGRows + 1] = form.rows
     for _, row in ipairs(form.rows) do M.VoiceKeys[row[1]] = true end
-    M.read_tg, M.write_tg, M.json_voice, M.json_tg = form.read, form.write, form.json, nil
+    M.read_tg, M.write_tg, M.json_voice, M.own_table, M.First = form.read, form.write, form.json, nil, {}
   end
 
   -- What a TG's file had for this core while another's played it (read_tg's core), dropped from it

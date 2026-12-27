@@ -609,8 +609,8 @@ local function on_another(tg, now)
     elseif e.path[1] ~= "synth" then kept[#kept + 1] = util.copy(e) end
   end
   local other = cores.of_file(tg)
-  if other.json_tg then
-    other.json_tg(sound)
+  if other.own_table then
+    other.own_table(sound)
     for name, t in pairs(sound.core or {}) do core[name] = t end
   else
     core["."] = sound                   -- (the DX7's: beside the host's)
@@ -826,7 +826,8 @@ end
 -- table for each TG would hold up the main loop): to keep, change,
 -- serialize or apply
 function M.capture(step)
-  return assert(perf.run(M.text(step)))
+  local p, extra, count = gather(step)
+  return util.copy(perf.table(p, count, extra, "hex", step))
 end
 
 M.write_file = jobs.write_file
