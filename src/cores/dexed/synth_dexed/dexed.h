@@ -257,10 +257,14 @@ class Dexed
     // operator plays, if its wave is a table wave (op 0..5 is OP1..OP6)
     void setOpTable(uint8_t op, int slot);
     int8_t getOpTable(uint8_t op) { return op < 6 ? op_table[op] : -1; }
-    // MiniDexed: an operator's second table (-1: none): with one, a table
-    // wave morphs from its table to this one by its amount (FmOpTables)
-    void setOpTable2(uint8_t op, int slot);
-    int8_t getOpTable2(uint8_t op) { return op < 6 ? op_table2[op] : -1; }
+    // MiniDexed: an operator's tables, n of them (at most FmTableSeq::Most;
+    // up to the first slot there is not): with 2 or more, a table wave
+    // morphs from the first through them to the last by its amount
+    // (FmOpTables). setOpTable: one alone
+    void setOpTables(uint8_t op, const int8_t *slots, int n);
+    const FmTableSeq *getOpTables(uint8_t op) { return op < 6 ? &op_seq[op] : NULL; }
+    // whether an operator has this slot among its tables
+    bool playsTable(int slot);
     // MiniDexed: added to every note's amount of an operator (op 0..5 is
     // OP1..OP6; -99..99), at each block
     void setOpAmountOffset(uint8_t op, int offset);
@@ -506,7 +510,7 @@ class Dexed
     Compressor* compressor;
 #endif
     PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
-    int8_t op_table2[6];  // MiniDexed: setOpTable2 (after the rest, likewise)
+    FmTableSeq op_seq[6];  // MiniDexed: setOpTables (after the rest, likewise)
     PluginFxDrive fx_drive;     // MiniDexed: the overdrive (likewise)
     // MiniDexed: oversampled (over > 1): a block's notes are prepared as at
     // 1x and played in over runs of _N_ samples

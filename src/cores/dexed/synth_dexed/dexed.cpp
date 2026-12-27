@@ -101,7 +101,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
       voices[i].dx7_note = new (at + NoteStride * i) Dx7Note;
       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
       voices[i].dx7_note->setOpGain(op_gain);
-      voices[i].dx7_note->setOpTable2(op_table2);
+      voices[i].dx7_note->setOpTables(op_seq);
       if (over > 1)
         voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
       voices[i].keydown = false;
@@ -792,22 +792,37 @@ void Dexed::resetOpExt(void)
   memset(op_amount_offset, 0, sizeof(op_amount_offset));
   memset(op_gain, 0, sizeof(op_gain));
   memset(op_table, -1, sizeof(op_table));
-  memset(op_table2, -1, sizeof(op_table2));
+  memset(op_seq, 0, sizeof(op_seq));
   opExtChanged();
 }
 
 void Dexed::setOpTable(uint8_t op, int slot)
 {
-  if (op < 6)
-    op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+  const int8_t one = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+  setOpTables(op, &one, 1);
+}
+
+void Dexed::setOpTables(uint8_t op, const int8_t *slots, int n)
+{
+  if (op < 6) {
+    FmTableSeq &seq = op_seq[op];
+    seq.n = 0;
+    while (seq.n < n && seq.n < FmTableSeq::Most && slots[seq.n] >= 0 && slots[seq.n] < FmOpKernel::TableSlots) {
+      seq.slots[seq.n] = slots[seq.n];
+      seq.n++;
+    }
+    op_table[op] = seq.n > 0 ? seq.slots[0] : -1;
+  }
   opExtChanged();
 }
 
-void Dexed::setOpTable2(uint8_t op, int slot)
+bool Dexed::playsTable(int slot)
 {
-  if (op < 6)
-    op_table2[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
-  opExtChanged();
+  for (int op = 0; op < 6; op++)
+    for (int i = 0; i < op_seq[op].n; i++)
+      if (op_seq[op].slots[i] == slot)
+        return true;
+  return false;
 }
 
 void Dexed::setOpGain(uint8_t op, int gain)

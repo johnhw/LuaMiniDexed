@@ -650,11 +650,15 @@ bool FmOpKernel::build_table(int slot, const float *amps, const float *phases, i
   if (slot < 0 || slot >= TableSlots || n < 1 || n > MaxHarmonics || amps == NULL)
     return false;
   static double s[TableSize], c[TableSize], y[TableSize];
+  static bool made = false;             // (s and c: once; a long morph builds 8 tables)
   for (int i = 0; i < TableSize; i++) {
-    s[i] = sin(2 * M_PI * i / TableSize);
-    c[i] = cos(2 * M_PI * i / TableSize);
+    if (!made) {
+      s[i] = sin(2 * M_PI * i / TableSize);
+      c[i] = cos(2 * M_PI * i / TableSize);
+    }
     y[i] = 0;
   }
+  made = true;
   for (int k = 0; k < n; k++) {         // harmonic k + 1
     if (amps[k] == 0.0f)
       continue;
@@ -693,25 +697,68 @@ struct Table {
   }
 };
 
+// MiniDexed: a morph's mix this block: from where the last block's ended (m)
+// to the amount's among last + 1 tables (Q16: 65536 a table), dm a sample
+static inline void morph_glide(FmOpTables *t, uint8_t amount, int32_t last, int32_t &m, int32_t &dm) {
+  int32_t to = ((int32_t) (amount > 99 ? 99 : amount) * 65536 * last + 49) / 99;
+  m = t->mix < 0 ? to : t->mix;
+  if (to - m < _N_ && to - m > -_N_)    // (the last of a glide: there exactly)
+    m = to;
+  dm = t->runs > 1 ? (to - m) / (_N_ * t->runs) : (to - m) / _N_;
+  t->mix = m + dm * _N_;
+}
+
 // MiniDexed: two tables mixed (FmOpTables' a and b), the mix moving each
-// sample from where the last block's ended to the amount's (Q16)
+// sample
 struct Morph {
   Table a, b;
   mutable int32_t m;
   int32_t dm;
-  Morph(FmOpTables *t, uint8_t amount) : a(t->a), b(t->b) {
-    int32_t to = ((int32_t) (amount > 99 ? 99 : amount) * 65536 + 49) / 99;
-    m = t->mix < 0 ? to : t->mix;
-    if (to - m < _N_ && to - m > -_N_)  // (the last of a glide: there exactly)
-      m = to;
-    dm = t->runs > 1 ? (to - m) / (_N_ * t->runs) : (to - m) / _N_;
-    t->mix = m + dm * _N_;
-  }
+  Morph(FmOpTables *t, uint8_t amount) : a(t->a), b(t->b) { morph_glide(t, amount, 1, m, dm); }
   int32_t operator()(int32_t phase) const {
     m += dm;
     int32_t ya = a(phase);
     return ya + (int32_t) (((int64_t) (b(phase) - ya) * m) >> 16);
   }
+};
+
+// MiniDexed: a list of tables (FmOpTables' seq), the two about the place
+// mixed: as Morph, going on to the next two where the glide passes a table
+// (at most one a sample: 7 tables in a block of 64)
+struct SeqState {
+  const int8_t *slots;
+  const int32_t *a, *b;
+  int32_t m, dm, at;                    // m: from table at (0) to the next (65536)
+  void pair() {
+    a = wave_tables[slots[at]];
+    b = wave_tables[slots[at + 1]];
+  }
+  void start(FmOpTables *t, uint8_t amount) {
+    const int32_t last = t->seq->n - 1;
+    slots = t->seq->slots;
+    morph_glide(t, amount, last, m, dm);
+    at = m >> 16;
+    if (at >= last)
+      at = last - 1;
+    m -= at << 16;
+    pair();
+  }
+  int32_t next(int32_t phase) {
+    m += dm;
+    if (__builtin_expect((uint32_t) m > 65536u, 0)) {
+      const int32_t way = m < 0 ? -1 : 1;
+      at += way;
+      m -= way * 65536;
+      pair();
+    }
+    int32_t ya = Table(a)(phase);
+    return ya + (int32_t) (((int64_t) (Table(b)(phase) - ya) * m) >> 16);
+  }
+};
+struct Sequence {
+  mutable SeqState s;
+  Sequence(FmOpTables *t, uint8_t amount) { s.start(t, amount); }
+  int32_t operator()(int32_t phase) const { return s.next(phase); }
 };
 
 static inline bool is_table(uint8_t wave, const FmOpTables *tables) {
@@ -1018,6 +1065,8 @@ void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, 
   if (is_table(wave, tables)) {
     if (tables->b == NULL)
       kernel(Table(tables->a), in, busin, output, phase0, freq, gain1, gain2);
+    else if (tables->seq != NULL)
+      kernel(Sequence(tables, amount), in, busin, output, phase0, freq, gain1, gain2);
     else
       kernel(Morph(tables, amount), in, busin, output, phase0, freq, gain1, gain2);
   }
@@ -1051,6 +1100,8 @@ void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *table
   if (is_table(wave, tables)) {
     if (tables->b == NULL)
       kernel_fb(Table(tables->a), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+    else if (tables->seq != NULL)
+      kernel_fb(Sequence(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
     else
       kernel_fb(Morph(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
   }
@@ -1081,7 +1132,7 @@ bool FmOpKernel::is_sine_fb(uint8_t wave, uint8_t amount, const FmOpTables *tabl
 // chooses it, a sample at a time (the C kernels' functors, in one switch)
 namespace {
 struct LoopState {
-  enum Kind { Sine, Steps, Tab, Mor, BlendCos, BlendOdd, Noise } kind;
+  enum Kind { Sine, Steps, Tab, Mor, BlendCos, BlendOdd, Noise, Seq } kind;
   int w;
   const int32_t *a, *b;
   int32_t m, dm;
@@ -1089,6 +1140,7 @@ struct LoopState {
   const int32_t *in;
   int32_t phase, freq, gain, dgain;
   int32_t sn[_N_], cs[_N_];
+  SeqState seq;
 };
 }
 
@@ -1113,6 +1165,7 @@ static inline int32_t loop_at(LoopState &s, int32_t phase, int i) {
     int32_t ya = Table(s.a)(phase);
     return ya + (int32_t) (((int64_t) (Table(s.b)(phase) - ya) * s.m) >> 16);
   }
+  case LoopState::Seq: return s.seq.next(phase);
   case LoopState::BlendCos: return Blend<true>(s.k)(phase);
   case LoopState::BlendOdd: return Blend<false>(s.k)(phase);
   case LoopState::Noise: {
@@ -1164,6 +1217,9 @@ void FmOpKernel::compute_loop(int n, const LoopOp *ops, int32_t *output, bool ad
       s.b = o.tables->b;
       if (s.b == NULL) {
         s.kind = LoopState::Tab;
+      } else if (o.tables->seq != NULL) {
+        s.kind = LoopState::Seq;
+        s.seq.start(o.tables, o.amount);
       } else {
         const Morph morph(o.tables, o.amount);
         s.kind = LoopState::Mor;

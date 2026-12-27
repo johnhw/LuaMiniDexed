@@ -211,9 +211,9 @@ class Dx7Note {
     // 8-aligned, 6 used, OP1 first, 0.75 dB steps), read at each block as
     // one word; NULL: none
     void setOpGain(const int8_t *gain) { op_gain_ = gain != NULL ? gain : no_gain_; }
-    // MiniDexed: the TG's second table slots (Dexed::setOpTable2; -1:
-    // none; OP1 first): an operator on a table wave with one morphs
-    void setOpTable2(const int8_t *table2) { op_table2_ = table2; }
+    // MiniDexed: the TG's operators' tables (Dexed::setOpTables; OP1
+    // first): an operator on a table wave with 2 or more morphs
+    void setOpTables(const FmTableSeq *seq) { op_seq_ = seq; }
     int32_t getPitchOffset(void) const { return pitch_offset_; }
     void transferState(Dx7Note& src);
     void transferSignal(Dx7Note &src);
@@ -309,8 +309,8 @@ class Dx7Note {
     int32_t pitch_offset_;  // MiniDexed: setPitchOffset
     int32_t random_offset_;  // MiniDexed: this note's random pitch (OP_EXT_RANDOM_PITCH)
     // MiniDexed: each operator's tables (FmOpTables), for a table wave, and
-    // setOpTable2's
-    const int8_t *op_table2_;
+    // setOpTables'
+    const FmTableSeq *op_seq_;
     FmOpTables tables_[6];
     // MiniDexed: an extended algorithm's loops past the first, their last
     // two samples each (FmCore::fb_more_offset; the first's is fb_buf_):

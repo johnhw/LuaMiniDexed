@@ -29,18 +29,30 @@ struct FmNoise {
   bool primed;
 };
 
+// MiniDexed: an operator's tables, as Dexed::setOpTables has them: n of them
+// (0: none), their slots (FmOpKernel::build_table's) in order
+struct FmTableSeq {
+  static const int Most = 8;
+  int8_t slots[Most];
+  int8_t n;
+};
+
 // MiniDexed: a note's operator's tables, for a table wave: a, its table
 // (build_table's; NULL: none, the sine); b, a second table (NULL: none):
 // with one, the wave morphs from a to b by the operator's amount (0: a, 99:
 // b); mix, where the last block's mix ended (Q16 of 1; -1: none yet, this
 // block's from its start). Each block moves the mix in a line to the
-// amount's, so a changing amount does not step.
+// amount's, so a changing amount does not step. seq: with 3 tables or more
+// (NULL: not): the amount goes through them all, 0 the first, 99 the last, two
+// neighbours mixed at a time; mix is then the place among them (Q16: 65536 a
+// table).
 struct FmOpTables {
   const int32_t *a;
   const int32_t *b;
   int32_t mix;
   int32_t runs;         // oversampled: the block's runs of _N_ left, this one too, that
                         // the line is over (0, 1: this one alone)
+  const FmTableSeq *seq;
 };
 
 // MiniDexed: a feedback operator's last two samples, as its loop keeps them
@@ -106,7 +118,7 @@ class FmOpKernel {
     // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
     // at amount 1..99 (0: the sine), and from FirstTableWave on, the
     // harmonic tables (tables: FmOpTables; NULL, or its a NULL: the sine),
-    // morphing to its b if it has one; any other a sine. As compute (input NULL: as compute_pure) and compute_fb.
+    // morphing to its b if it has one, or through its seq; any other a sine. As compute (input NULL: as compute_pure) and compute_fb.
     // WaveNoise: a band of noise around the operator's frequency, mixed
     // with the sine by the amount (0: the sine, 99: the band alone), as
     // wide as width (0..99) says, from noise (NULL: the sine).

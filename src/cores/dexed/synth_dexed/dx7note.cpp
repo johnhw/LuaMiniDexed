@@ -282,7 +282,7 @@ Dx7Note::Dx7Note() {
   amount_offset_ = NULL;
   op_gain_ = no_gain_;
   op_table_ = NULL;
-  op_table2_ = NULL;
+  op_seq_ = NULL;
   ext_serial_ = NULL;
   ext_seen_ = 0;
   for (int op = 0; op < 6; op++) {
@@ -295,6 +295,7 @@ Dx7Note::Dx7Note() {
     tables_[op].b = NULL;
     tables_[op].mix = -1;
     tables_[op].runs = 1;
+    tables_[op].seq = NULL;
     params_[op].width = 0;
     FmOpKernel::seed_noise(&noise_[op], 0);
     note_amount_[op] = 0;
@@ -507,7 +508,12 @@ void Dx7Note::refreshExt() {
     // engine reads it only then: op_tables)
     if (params_[op].wave >= FmOpKernel::FirstTableWave) {
       tables_[op].a = FmOpKernel::table(op_table_[5 - op]);
-      tables_[op].b = op_table2_ != NULL ? FmOpKernel::table(op_table2_[5 - op]) : NULL;
+      const FmTableSeq *seq = op_seq_ != NULL ? &op_seq_[5 - op] : NULL;
+      const int n = seq != NULL ? seq->n : 0;
+      tables_[op].b = n > 1 ? FmOpKernel::table(seq->slots[1]) : NULL;
+      tables_[op].seq = n > 2 ? seq : NULL;
+      if (n > 1 && tables_[op].mix > (n - 1) << 16)     // (from a longer list, under a held note)
+        tables_[op].mix = (n - 1) << 16;
     }
   }
   if (noise && !noise_seeded_) {
