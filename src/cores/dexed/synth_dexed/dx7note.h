@@ -54,6 +54,9 @@ class Dx7Note {
     // PG:add the update
     void update(const uint8_t patch[156], int midinote, int velocity, int porta, const Controllers *ctrls);
     void peekVoiceStatus(VoiceStatus &status);
+    // MiniDexed: the loudest of the operators in mask (carriers), as each
+    // was last computed (Q24 log level): for choosing a voice to reuse
+    int32_t loudness(uint8_t mask) const;
     void transferState(Dx7Note& src);
     void transferSignal(Dx7Note &src);
     void transferPortamento(Dx7Note &src);

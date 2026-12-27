@@ -71,7 +71,9 @@ uint8_t FmCore::get_carrier_operators(uint8_t algorithm)
 
   for (uint8_t i = 0; i < 6; i++)
   {
-    if ((alg.ops[i]&OUT_BUS_ADD) == OUT_BUS_ADD)
+    // MiniDexed: to neither bus, so heard (OUT_BUS_ADD alone was tested:
+    // a modulator adding to a bus has it too)
+    if ((alg.ops[i] & (OUT_BUS_ONE | OUT_BUS_TWO)) == 0)
       op_out |= 1 << i;
   }
 

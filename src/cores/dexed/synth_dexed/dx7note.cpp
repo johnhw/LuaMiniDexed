@@ -389,6 +389,14 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int p
 
 }
 
+int32_t Dx7Note::loudness(uint8_t mask) const {
+  int32_t most = 0;
+  for (int op = 0; op < 6; op++)
+    if ((mask & (1 << op)) && params_[op].level_in > most)
+      most = params_[op].level_in;
+  return most;
+}
+
 void Dx7Note::peekVoiceStatus(VoiceStatus &status) {
   for (int i = 0; i < 6; i++) {
     status.amp[i] = Exp2::lookup(params_[i].level_in - (14 * (1 << 24)));

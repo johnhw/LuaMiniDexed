@@ -63,6 +63,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   resetControllers();
   controllers.masterTune = 0;
   controllers.tuning = NULL;
+  keyOrder = 0;
   controllers.opSwitch = 0x3f; // enable all operators
   lastKeyDown = -1;
   lfo.reset(data + 137);
@@ -236,6 +237,40 @@ void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
   arm_float_to_q15(tmp, (q15_t*)buffer, n_samples);
 }
 
+// MiniDexed: the voice a new note takes, in polyphonic mode. Of the voices
+// whose key is up (and not held by sostenuto): one that has never played,
+// then one released (not sustained or held), then any, and of those the
+// quietest; in a tie, the first from currentNote on (round robin). When
+// every key is down, currentNote, and keydown steals the oldest.
+uint8_t Dexed::chooseVoice(void)
+{
+  uint8_t carriers = FmCore::get_carrier_operators(data[134]);
+  uint8_t best = currentNote;
+  int64_t bestScore = INT64_MAX;
+
+  for (uint8_t k = 0; k < used_notes; k++)
+  {
+    uint8_t n = (currentNote + k) % used_notes;
+    ProcessorVoice &v = voices[n];
+    if (v.keydown || v.sostenuted)
+      continue;
+    int64_t score;
+    if (!v.live)
+      score = INT64_MIN;
+    else
+      score = int64_t(v.dx7_note->loudness(carriers))
+              + ((v.sustained || v.held) ? (int64_t(1) << 40) : 0);
+    if (score < bestScore)
+    {
+      bestScore = score;
+      best = n;
+      if (score == INT64_MIN)
+        break;
+    }
+  }
+  return best;
+}
+
 void Dexed::keydown(uint8_t pitch, uint8_t velo) {
   if ( velo == 0 ) {
     keyup(pitch);
@@ -272,11 +307,14 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
         voices[i].held = hold;
         voices[i].live = true;
         voices[i].dx7_note->init(data, pitch, velo, pitch, porta, &controllers);
-        voices[i].key_pressed_timer = millis();
+        voices[i].key_pressed_timer = ++keyOrder;
         return;
       }
     }
   }
+
+  if (!monoMode)
+    note = chooseVoice();
 
   for (uint8_t i = 0; i <= used_notes; i++)
   {
@@ -343,7 +381,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
       voices[note].dx7_note->init(data, pitch, velo, srcnote, porta, &controllers);
       if ( data[136] )
         voices[note].dx7_note->oscSync();
-      voices[i].key_pressed_timer = millis();
+      voices[note].key_pressed_timer = ++keyOrder;
       keydown_counter++;
       break;
     }

@@ -374,6 +374,8 @@ class Dexed
     uint32_t xrun;
     uint16_t render_time_max;
     int16_t currentNote;
+    uint32_t keyOrder;  // MiniDexed: counts key presses, for key_pressed_timer
+    uint8_t chooseVoice(void);
     bool sustain;
     bool sostenuto;
     bool hold;
