@@ -37,7 +37,7 @@ const Seconds = 10, Renew = 4000;	// a watch lasts, if it is not asked for again
 export async function connectSynth(Pi, sender, output, { renew = Renew, timeout = 2000, kept = {}, progress } = {}) {
 	const link = await sender.connect(output);
 	let number = Math.floor(Math.random() * 0x4000);
-	let watched = null;		// { names, fn, numbers, timer }
+	let watched = null;		// { names, fn, numbers, timer, watcher }
 
 	// one request, asked again once if no answer comes (it may be lost;
 	// asking twice does no harm)
@@ -59,7 +59,7 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 	link.onTold = (n, answer) => { if (watched?.numbers.has(n)) watched.fn(answer); };
 
 	function ask(w) {
-		return request({ watch: w.names, text: true, seconds: Seconds }, n => w.numbers.add(n));
+		return request({ watch: w.names, text: true, seconds: Seconds, watcher: w.watcher }, n => w.numbers.add(n));
 	}
 	function again(w) {
 		w.timer = setTimeout(async () => {
@@ -74,7 +74,9 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 	}
 	synth.watch = async (names, fn) => {
 		clearTimeout(watched?.timer);
-		const w = { names, fn, numbers: new Set(), timer: null };
+		// (the Pi takes a watch asked for in the same words for the last one renewed, and then tells only what
+		// changes: watcher, which it reads nothing from, makes this one's words its own, after a reload too)
+		const w = { names, fn, numbers: new Set(), timer: null, watcher: Math.floor(Math.random() * 1e9) };
 		watched = names.length ? w : null;
 		await ask(w);
 		if (watched === w) again(w);

@@ -57,6 +57,11 @@ which clamps it, writes it, records it and tells the engine and the controls. So
 everything, imports included. A gesture is one step, and the browser keeps the edit between
 visits.
 
+**What the browser keeps** ([`js/saving.js`](../patch_editor/site/js/saving.js)) is written 0.3 s after a change and as the page goes, but not while a step is
+open: the library puts each voice in the edit as it is come to, and a reload then has the edit from before. One page keeps
+it: another that finds something newer there stops, and says so. Merging two pages' lists was thought of and left, as
+nobody could tell which edit wins. What cannot be used of it is left out and put aside, so the page always starts.
+
 **Nothing picked over is lost** ([`js/library.js`](../patch_editor/site/js/library.js)): a voice or performance that another
 replaces is kept and listed.
 
@@ -98,6 +103,10 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 - **The modulation** ([`js/matrix.js`](../patch_editor/site/js/matrix.js)): a route, an LFO or an envelope is one value, a table (`mod.route3`), so a
   change of one is one message, one step to undo, and checked by the Pi, which has the only checker. A route
   taken out leaves its number free (false), so the others keep theirs.
+- **A control waits for its value.** Until the Pi has told it, or has told all it will, it is pale and takes nothing: it
+  would start from its default, and the sound would jump. One that is taken away (another range, another synth) ends its
+  watches and the step it has open (`scope`, [`js/state.js`](../patch_editor/site/js/state.js)).
+- **A set that is not answered** is followed by a get, so that the page never shows what the Pi has not.
 - **Undo is the page's own,** of what was changed here, and ends with another voice.
 
 ## Kept in step by tests
@@ -109,7 +118,7 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 | a file read differently | the same files through both readers; [`tests/lua/perfjson.lua`](../tests/lua/perfjson.lua) on the Pi's side |
 | the library and the measure of loudness | [`tests/voicelibrary.test.mjs`](../patch_editor/tests/voicelibrary.test.mjs): files and zips made there, a sine of known loudness, volumes that match |
 | the live page and the Pi's answers | [`tests/matrix.test.mjs`](../patch_editor/tests/matrix.test.mjs), [`tests/remote.test.mjs`](../patch_editor/tests/remote.test.mjs) with a small fake Pi; [`tests/live-pi.mjs`](../patch_editor/tests/live-pi.mjs) with a real kernel in QEMU over USB MIDI ([`tests/run-remote.sh`](../tests/run-remote.sh)) |
-| the engine's code changing | the same sources, but **the built engine must be made again** ([`releasing.md`](releasing.md)) |
+| the engine's code changing | the same sources, but **the built engine must be made again**: [`tests/engine-built-from.sh`](../patch_editor/tests/engine-built-from.sh) fails when a file it was built from is another ([`wasm/built-from`](../patch_editor/wasm/built-from)). [`tests/test.sh`](../tests/test.sh) and CI only say so, as not everyone has Emscripten |
 | the help out of date | [`help.html`](../patch_editor/site/help.html) is made from [`docs/patch_editor.md`](../docs/patch_editor.md), and a test compares them |
 
 Run them with [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) (Node 20 or later; the host LuaJIT for the

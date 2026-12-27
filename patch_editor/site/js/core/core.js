@@ -7,7 +7,8 @@
 //   core.initVoice()          a voice to start from, a table
 //   core.VoiceKeys            a TG's settings that a voice in voice_data replaces
 //   core.Name, core.OwnKeys   the Pi's name for this synth, and a TG's settings that are this
-//                             synth's alone: a TG with another in synth has none of them
+//                             synth's alone (the schema's own): a TG with another in synth has none of them
+//   core.foreign(tg)          the other synth that a TG plays, by name (the Pi's alone); null: this one
 //   core.check(f, v)          a value of a kind of its own (schema field f): [value,
 //                             whether it was changed], or null
 //   core.readTG(file)         a file's TG, before it is checked (an older form)
@@ -27,11 +28,12 @@ import { useEngine } from './egmodel.js';
 import { isObject, isTable, given, plain } from '../util.js';
 export { envelope, sliderSpecs } from './envelope.js';
 
+const Name = 'dexed';
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
-const OwnKeys = new Set([...VoiceKeys, 'overdrive', 'cutoff', 'resonance', 'filter', 'compressor', 'phase']);
 
 export function createCore(schema, engine) {
 	const S = schema.sections;
+	const OwnKeys = new Set([...VoiceKeys, ...[...S.tg.values()].filter(f => f.own).map(f => f.path.split('.')[0])]);
 	useEngine(engine);			// (the envelopes drawn: egmodel.js)
 	const scratch = engine._malloc(16);
 	const DX7 = dx7(schema, { tx81zFreq: ext => { engine.HEAPU8.set(ext, scratch); return engine._ed_tx81z_freq(scratch); } });
@@ -143,7 +145,8 @@ export function createCore(schema, engine) {
 
 	return {
 		initVoice: () => DX7.toTable(DX7.initVoice),
-		Name: 'dexed', OwnKeys, VoiceKeys, check, readTG, voiceOf, fileVoice,
+		Name, foreign: tg => (typeof tg?.synth === 'string' && tg.synth !== Name ? tg.synth : null),
+		OwnKeys, VoiceKeys, check, readTG, voiceOf, fileVoice,
 		voiceSync: (call, tgs) => voiceSync({ schema, DX7, engine, call, tgs }),
 		voices: DX7,
 		widgets: state => ({ algorithm: (item, root, control) => algorithmWidget(engine, control, state, root) }),

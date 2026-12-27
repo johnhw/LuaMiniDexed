@@ -1180,20 +1180,28 @@ def main(argv):
             warn("sd: no directory")
             return 2
         top = args[0]
+        found = False
         ini = os.path.join(top, "minidexed.ini")
         lua = os.path.join(top, "minidexed.lua")
         if os.path.exists(ini):
+            found = True
             if os.path.exists(lua) and not force:
                 warn("%s exists: kept (--force to overwrite)" % lua)
             else:
                 write_text(lua, convert_config([(ini, read_bytes(ini))], False, warn))
                 print("settings: %s" % lua)
         perf = os.path.join(top, "performance.ini")
-        if os.path.exists(perf) and convert_perf_file(perf, lua_name(perf), force) is True:
-            print("default performance: %s" % lua_name(perf))
+        if os.path.exists(perf):
+            found = True
+            if convert_perf_file(perf, lua_name(perf), force) is True:
+                print("default performance: %s" % lua_name(perf))
         bank_dir = os.path.join(top, "performance")
         if os.path.isdir(bank_dir):
+            found = True
             print("%d performances converted" % convert_tree(bank_dir, force))
+        if not found:
+            warn("%s: no minidexed.ini, performance.ini or performance/ here: give the card's top folder" % top)
+            return 1
         return 0
     else:
         warn("unknown mode %s" % mode)
@@ -1207,4 +1215,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except FileNotFoundError as e:
+        warn("%s: no such file" % e.filename)
+        sys.exit(2)

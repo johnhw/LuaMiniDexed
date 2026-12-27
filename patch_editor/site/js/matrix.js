@@ -4,7 +4,7 @@
 // state's ("mod.route3": a table, or false for none), so a change of one is one
 // value sent and one step to undo; the Pi checks it, and says what is wrong.
 //
-//   matrixTab(description, state)   the tab's element
+//   matrixTab(description, state, say)   the tab's element; say(text, bad): what is wrong with what was typed
 //   matrixNames(description)        the names to watch
 //   routeTargets(description)       what a route can move: Map name -> { min, max,
 //                      step, unit, perTg }, the names without their TG
@@ -14,22 +14,17 @@
 //   tgText(tg), tgOf(text)          a route's TGs as they are typed: "" every one, "2",
 //                      "2, 3"; tgOf throws if it is none of these
 //   part(state, name, key)          one field of a table in the state, as a state of its own
-//                      for a slider (key: "depth", "rates.0"); stop() ends its watches
+//                      for a slider (key: "depth", "rates.0"), with state.js's scope's stop()
 
+import { scope } from './state.js';
 import { at, plain, put } from './util.js';
+import { el } from './ui/el.js';
 import { slider } from './ui/slider.js';
 import { field } from './ui/field.js';
 
 const Steps = 100;		// of a real number's depth, over its range
 const NewLfo = { shape: 'sine', rate: 1 };
 const NewEg = { rates: [80, 50, 50, 50], levels: [99, 70, 70, 0] };
-
-const el = (tag, className, ...content) => {
-	const e = document.createElement(tag);
-	if (className) e.className = className;
-	e.append(...content);
-	return e;
-};
 
 export function routeTargets(description) {
 	const out = new Map();
@@ -69,23 +64,17 @@ export function tgOf(text) {
 }
 
 export function part(state, name, key) {
-	const watches = [];
+	const s = scope(state);
 	return {
 		get: () => at(state.get(name), key),
 		set(_, v) {
 			const t = plain(state.get(name) || {});
 			if (at(t, key) === v) return;
 			put(t, key, v);
-			state.set(name, t);
+			s.set(name, t);
 		},
-		begin: label => state.begin(label),
-		end: () => state.end(),
-		watch(_, fn) {
-			const stop = state.watch(name, t => { if (t) fn(at(t, key)); });
-			watches.push(stop);
-			return stop;
-		},
-		stop: () => { for (const stop of watches.splice(0)) stop(); },
+		begin: s.begin, end: s.end, stop: s.stop,
+		watch: (_, fn) => s.watch(name, t => { if (t) fn(at(t, key)); }),
 	};
 }
 
@@ -125,7 +114,7 @@ export function matrixTab(description, state, say = () => {}) {
 			if (e.key === 'Enter') input.blur();
 			else if (e.key === 'Escape') { fill(); input.blur(); }
 		});
-		p.watch(null, fill);
+		p.watch(null, () => { if (document.activeElement !== input) fill(); });	// (not over what is being typed)
 		fill();
 		return input;
 	}
@@ -154,7 +143,9 @@ export function matrixTab(description, state, say = () => {}) {
 			for (const p of parts) p.stop();
 			parts = [];
 			const p = key => { const x = part(state, name, key); parts.push(x); return x; };
+			const label = holder.contains(document.activeElement) && document.activeElement.getAttribute('aria-label');
 			holder.replaceChildren(...make(p, t));
+			if (label) holder.querySelector(`[aria-label="${CSS.escape(label)}"]`)?.focus();	// (it stays where it was)
 		};
 		state.watch(name, show);
 		show();

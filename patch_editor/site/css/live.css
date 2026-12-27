@@ -50,6 +50,7 @@ nav:empty { display: none; }
 .pickers { display: flex; flex-direction: column; gap: var(--gap); }
 main { overflow-x: clip; }
 main[inert] { opacity: 0.5; }
+.waiting { opacity: 0.4; }	/* (its value is not told yet) */
 
 /* The Matrix tab: a route a line, a field each */
 .group.wide { width: max-content; max-width: 100%; box-sizing: border-box; }

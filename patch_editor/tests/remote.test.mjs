@@ -26,7 +26,7 @@ const Description = { format: 'minidexed', kind: 'description', version: 1, core
 // A Pi at the other end of Web MIDI: values, and what lose(message) is true of
 // is lost
 function fakePi({ old = false } = {}) {
-	const pi = { values: { 'tg1.volume': 100, 'tg1.voice_name': 'Bäss 音' }, asked: [], lose: () => false, watch: null, silent: false };
+	const pi = { values: { 'tg1.volume': 100, 'tg1.voice_name': 'Bäss 音' }, asked: [], lose: () => false, watch: null, silent: false, all: false };
 	const listeners = new Set();
 	const say = bytes => queueMicrotask(() => { for (const fn of listeners) fn({ data: Uint8Array.from(bytes) }); });
 	const reply = (command, status, seq = 0) => say([...Header, C.reply, command, status, ...num(seq, 2), 0xF7]);
@@ -50,8 +50,13 @@ function fakePi({ old = false } = {}) {
 			const n = m[5] + 128 * m[6], what = JSON.parse(String.fromCharCode(...m.slice(7, -1)));
 			pi.asked.push(what);
 			if (what.watch) {
-				pi.watch = what.watch.length ? { number: n, names: what.watch } : null;
-				return answer(n, { watching: what.watch.length });
+				// (as remote.lua: in the same words, the same watch goes on; else all it names is told)
+				const words = JSON.stringify(what), renewed = pi.watch?.words === words;
+				pi.watch = what.watch.length ? { number: n, names: what.watch, words } : null;
+				answer(n, { watching: what.watch.length });
+				const now = Object.entries(pi.values).filter(([k]) => what.watch.some(w => k.startsWith(w)));
+				if (pi.all && !renewed && now.length) setTimeout(() => answer(n, { values: Object.fromEntries(now) }));
+				return;
 			}
 			const names = what.get ?? what.set?.filter((_, i) => i % 2 === 0);
 			if (!names) return answer(n, { error: 'not a request' });
@@ -84,6 +89,8 @@ test('what it has, a bank, values asked for and set', async () => {
 	// several at once: each its own answer
 	const all = await Promise.all([synth.get(['tg1.volume']), synth.get(['tg1.voice_name']), synth.bank(2)]);
 	assert.deepEqual([all[0].values['tg1.volume'], all[1].values['tg1.voice_name'], all[2].bank], [90, 'Größe', 2]);
+	// two texts at once: the Pi keeps one to be read, so one after the other
+	assert.deepEqual((await Promise.all([synth.bank(1), synth.bank(2), synth.bank(300)])).map(b => b.bank), [1, 2, 300]);
 	await synth.close();
 	assert.equal(pi.listeners.size, 0);
 });
@@ -140,6 +147,31 @@ test('a watch: told, asked for again, another in its place, ended, lost', async 
 	await synth.watch(['tg1.'], () => {});
 	await synth.close();
 	assert.equal(pi.watch, null);
+});
+
+test('a page made again while the old one\'s watch lasts is told every value', async t => {
+	const pi = fakePi();
+	t.after(() => { pi.silent = true; });		// (what still renews then ends)
+	pi.all = true;
+	const names = ['tg1.'];
+	for (const page of ['first', 'reloaded']) {
+		const synth = await connected(pi, { renew: 40 });	// (not closed: the page was just gone)
+		const heard = {};
+		await synth.watch(names, a => Object.assign(heard, a.values));
+		await wait(5);
+		assert.equal(heard['tg1.volume'], 100, page);
+		// the same tab shown again
+		delete heard['tg1.volume'];
+		await synth.watch(names, a => Object.assign(heard, a.values));
+		await wait(5);
+		assert.equal(heard['tg1.volume'], 100, `${page}, again`);
+		delete heard['tg1.volume'];
+		await wait(100);
+		assert.equal(heard['tg1.volume'], undefined, 'renewed: told nothing again');
+		pi.silent = true;		// (its page is gone: it renews no more)
+		await wait(150);
+		pi.silent = false;
+	}
 });
 
 test('the parameters by name', () => {

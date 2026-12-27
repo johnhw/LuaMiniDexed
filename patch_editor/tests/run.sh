@@ -13,7 +13,8 @@
 # timeline, the lookahead and loop, Web MIDI faked), and the Pi's names
 # for the values in the tooltips (names.test.mjs). The engine
 # must be built first (patch_editor/wasm/build.sh). First, with a host
-# LuaJIT, that the golden vectors are what the Pi's Lua gives now. Exit
+# LuaJIT, that the golden vectors are what the Pi's Lua gives now; and that
+# the engine was built from the sources as they are (engine-built-from.sh). Exit
 # status 0 if all pass.
 #
 # Usage: patch_editor/tests/run.sh
@@ -24,5 +25,7 @@ if (. ../../tests/host/luajit.sh) 2>/dev/null; then
 else
 	echo "golden vectors: not checked (no host LuaJIT)"
 fi
+# (EDITOR_ENGINE=warn: only said. tests/test.sh sets it, as who changes a line of C++ may have no Emscripten)
+bash ./engine-built-from.sh || [ "$EDITOR_ENGINE" = warn ] || RESULT=1
 node --test ./*.test.mjs || RESULT=1
 exit $RESULT

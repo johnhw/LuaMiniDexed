@@ -119,8 +119,7 @@ function M.run(log)
     N.md_fs_unlink(dir .. "/000002_Lua.lua")
     N.md_fs_unlink(dir)
   else
-    check(true, "a bank lists .json")
-    check(true, "a .json performance loads")
+    check(true, "a bank with a .json: not tried (no performance folder)")
   end
 
   checkpoint.restore(cp)

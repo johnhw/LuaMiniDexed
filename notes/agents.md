@@ -68,10 +68,7 @@ git diff, then git add PATHS, git commit
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
 - **The wrong tree was built.** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) syncs from the tree it is run from into the
   clone it is given. Run from inside the clone it syncs nothing. Check the version in the boot log.
-- **The wrong image was sent.** `deploy.py kernel FILE` keeps FILE's own name on the card, so
-  `new.img` arrives as a stray file and the old kernel boots. Name it `kernel8-rpi4.img`, in a
-  folder of its own, or use `try`. Scripts that change folder need absolute paths.
-- **`try` tells builds apart by `git describe`:** commit before building, or it refuses.
+- **`try` tells builds apart by `git describe`,** which it reads from the image: commit before building, or it refuses.
 - **The wrong synth core.** `make` builds `dexed` unless `SYNTH_CORE` says otherwise;
   the first line of `src/cores/cores.h` names those of the last build. The DX7's tests fail on another core.
 - **A build of old objects:** after a header is moved or deleted, `make` stops at a stale `.d` file
@@ -88,7 +85,8 @@ git diff, then git add PATHS, git commit
 - **One clone, one job.** The suite, ad-hoc QEMU, [`make-sd.sh`](../qemu/make-sd.sh), builds and syncs share `qemu/out`
   and the objects. Edit nothing in a clone while its suite runs. Use another clone.
 - **A copied clone still builds in the old one.** `circle-stdlib/Config.mk` has absolute paths, so the first build in a `cp -a`
-  of a built clone deletes the original's C library (`make mrproper`). Delete `Config.mk` in the copy first; then `--full`.
+  of a built clone deletes the original's C library (`make mrproper`). Delete `Config.mk` in the copy first, and `circle-stdlib/build/circle-newlib/*` (newlib's configure keeps the
+  old clone's paths, and stops); then `--full`.
 - **An old log looks like a new result.** `ALL PASSED` at the end of a log may be yesterday's. A
   suite is over when its process has ended with status 0.
 - **A frozen hash is evidence.** Before `FREEZE=1`, explain every difference. To show that a hash

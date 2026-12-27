@@ -1,6 +1,6 @@
 name: Build
 
-# Runs the host tests (tests/README.md), and builds the kernels and keeps them
+# Runs the host tests and the patch editor's (tests/README.md), and builds the kernels and keeps them
 # as the run's artifacts. The QEMU suite is not run here. Releases are not
 # made here: notes/releasing.md (tools/package-release.sh) makes them.
 
@@ -25,7 +25,7 @@ jobs:
       - name: Get specific commits of git submodules
         run: bash -ex tools/submod.sh
 
-      - name: Run the host tests
+      - name: Run the host tests, and the patch editor's
         run: tests/test.sh --host
 
   build64:
@@ -46,46 +46,20 @@ jobs:
       - name: Get specific commits of git submodules
         run: bash -ex tools/submod.sh
 
-      - name: Create sdcard directory
-        run: mkdir -p ./sdcard/
-
-      # Install 64-bit toolchain (aarch64)
-      - name: Install 64-bit toolchain
+      - name: Install the 64-bit toolchain
         run: |
-          set -ex
-          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz
-          tar xf arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz
+          . tools/toolchain.sh
+          fetch_toolchain aarch64-none-elf
+          echo "$TOOLCHAIN_DIR/$(toolchain_name aarch64-none-elf)/bin" >> $GITHUB_PATH
 
-      - name: Build for Raspberry Pi 5 (64-bit)
-        run: |
-          set -ex
-          export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=5 bash -ex tools/build.sh
-          cp ./src/kernel*.img ./sdcard/
-
-      - name: Build for Raspberry Pi 4 (64-bit)
-        run: |
-          set -ex
-          export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=4 bash -ex tools/build.sh
-          cp ./src/kernel*.img ./sdcard/
-
-      - name: Build for Raspberry Pi 3 (64-bit)
-        run: |
-          set -ex
-          export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=3 bash -ex tools/build.sh
-          cp ./src/kernel*.img ./sdcard/
+      - name: Build for the Raspberry Pi 5, 4 and 3 (64-bit)
+        run: tools/build-hw-all.sh "$PWD" "5 4 3"
 
       - name: Static checks of the C++
-        run: |
-          export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          tools/lint.sh --fetch && tools/lint.sh
+        run: tools/lint.sh --fetch && tools/lint.sh
 
       - name: Prepare SD card content for 64-bit
         run: |
-          set -ex
-          export PATH=$(readlink -f ./arm-*/bin/):$PATH
           # Everything but the kernels, as the release's card has it but its
           # hardware (tools/stage-card.sh)
           SOUNDPLANTAGE=$PWD/Soundplantage bash tools/stage-card.sh . sdcard
@@ -113,32 +87,16 @@ jobs:
       - name: Get specific commits of git submodules
         run: bash -ex tools/submod.sh
 
-      - name: Create sdcard directory
-        run: mkdir -p ./sdcard/
-
-      # Install 32-bit toolchain (arm-none-eabi)
-      - name: Install 32-bit toolchain
+      - name: Install the 32-bit toolchain
         run: |
-          set -ex
           # LuaJIT's build tools must match the target's pointer size (gcc -m32)
           sudo apt-get update
           sudo apt-get install -y gcc-multilib
-          wget -q https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi.tar.xz
-          tar xf arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi.tar.xz
+          . tools/toolchain.sh
+          fetch_toolchain arm-none-eabi
 
-      - name: Build for Raspberry Pi 2 (32-bit)
-        run: |
-          set -ex
-          export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=2 bash -ex tools/build.sh
-          cp ./src/kernel*.img ./sdcard/
-
-      - name: Build for Raspberry Pi 1 (32-bit)
-        run: |
-          set -ex
-          export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=1 bash -ex tools/build.sh
-          cp ./src/kernel*.img ./sdcard/
+      - name: Build for the Raspberry Pi 2 and 1 (32-bit)
+        run: tools/build-hw-all.sh "$PWD" "2 1"
 
       - name: Upload 32-bit artifacts
         id: upload32

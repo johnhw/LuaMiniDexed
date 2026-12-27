@@ -6,8 +6,7 @@
 // seconds) waits for the quantum it falls in (timeline.js); { cancel: true }
 // drops those waiting (running their note offs and controllers). { ask,
 // voices: true } is answered with { answer: ask, voices: [the notes each
-// TG has sounding] }. An argument is a number, a typed array (copied into the
-// engine's memory, its address passed) or null (0). Each 128-frame quantum
+// TG has sounding] }. An argument is as enginecall.js has it. Each 128-frame quantum
 // is one ed_render, but while asleep: after a second of silence (every
 // sample under Quiet, no note sounding, no batch waiting) the engine is not
 // run and the quanta are silence, until the next message with calls; going
@@ -16,9 +15,9 @@
 // sent another since. An engine that does not start is told as { error }.
 
 import createEngine from '../engine.mjs';
+import { caller } from './enginecall.js';
 import { createTimeline } from './timeline.js';
 
-const Arena = 64 * 1024;		// bytes, for a call's arrays
 const Quiet = 1e-5;			// a sample this small is silence (-100 dB)
 const QuietSeconds = 1;			// silence this long, then asleep
 
@@ -54,7 +53,7 @@ class Engine extends AudioWorkletProcessor {
 			this.port.postMessage({ error: 'the engine did not start' });
 			return;
 		}
-		this.arena = M._malloc(Arena);
+		this.call = caller(M);
 		this.tgs = tgs;
 		this.M = M;
 		for (const calls of this.waiting) this.run(calls);
@@ -62,21 +61,7 @@ class Engine extends AudioWorkletProcessor {
 		this.port.postMessage({ started: sampleRate });
 	}
 	run(calls) {
-		const M = this.M;
-		for (const [name, ...args] of calls) {
-			let at = this.arena;
-			const values = args.map(a => {
-				if (a === null) return 0;
-				if (!ArrayBuffer.isView(a)) return a;
-				const bytes = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-				if (at + bytes.length > this.arena + Arena) return 0;
-				M.HEAPU8.set(bytes, at);
-				const p = at;
-				at += (bytes.length + 7) & ~7;
-				return p;
-			});
-			M[`_${name}`](...values);
-		}
+		for (const c of calls) this.call(...c);
 	}
 	voices() {
 		if (!this.M) return [];

@@ -1,10 +1,9 @@
 # tools/toolchain.sh: sourced by the build scripts (qemu/build.sh,
 # tests/test.sh, tools/build-hw-all.sh, tools/make-hw-sd.sh,
-# tools/package-release.sh, tools/stage-card.sh): where the Arm GNU
-# toolchains are (notes/build.md, Toolchains).
+# tools/stage-card.sh) and by CI (.github/workflows/build.yml): where the
+# Arm GNU toolchains are (notes/build.md, Toolchains).
 #
-#   TC_VERSION           the toolchains' version, CI's too (keep
-#                        .github/workflows/build.yml's the same)
+#   TC_VERSION           the toolchains' version, CI's too
 #   TOOLCHAIN_DIR        the folder that holds them, each in the folder its
 #                        archive unpacks to (arm-gnu-toolchain-VERSION-
 #                        HOST-TARGET); default ~/toolchains. (A folder with
@@ -13,6 +12,7 @@
 #                        or arm-none-eabi), as its archive unpacks
 #   use_toolchain T      puts T's bin/ first on PATH, if it is there (else
 #                        the one on PATH is used); status 1 if no T-gcc
+#   fetch_toolchain T    downloads T into TOOLCHAIN_DIR (about 150 MB); status 1 if it cannot
 
 TC_VERSION=13.3.rel1
 : "${TOOLCHAIN_DIR:=$HOME/toolchains}"
@@ -26,4 +26,13 @@ use_toolchain() {
 	[ -x "$TOOLCHAIN_DIR/bin/$1-gcc" ] && bin=$TOOLCHAIN_DIR/bin
 	[ -d "$bin" ] && PATH=$bin:$PATH
 	command -v "$1-gcc" >/dev/null 2>&1
+}
+
+fetch_toolchain() {
+	local f
+	f=$(toolchain_name "$1").tar.xz
+	[ "$(uname -m)" = x86_64 ] || { echo "the toolchain download is for x86_64 hosts; get one for $(uname -m) from developer.arm.com" >&2; return 1; }
+	mkdir -p "$TOOLCHAIN_DIR" &&
+	(cd "$TOOLCHAIN_DIR" && wget -nv "https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VERSION/binrel/$f" &&
+	 tar xf "$f" && rm "$f")
 }

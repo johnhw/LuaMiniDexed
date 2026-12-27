@@ -24,7 +24,8 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
 - The first build takes several minutes (it builds circle-stdlib); later ones
   about a minute.
 - The QEMU suite takes about 30 minutes, depending on the machine.
-- The host tests take a few minutes: `tests/test.sh --host` runs only those
+- The host tests take a few minutes: `tests/test.sh --host` runs only those, and the patch editor's
+  ([`patch_editor/tests/`](../patch_editor/tests/README.md)) if there is a `node`
   (and builds the host LuaJIT if there is none); after a build,
   `tests/host/run.sh [NAME...]` runs them, or the ones named.
 
@@ -94,7 +95,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `sound` | HDMI's second output: the drift resampler ([`core/driftresampler.h`](../src/core/driftresampler.h)) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
 | `dmasound` | [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff): Circle's sound DMA code against a simulated DMA, as PWM, I2S and HDMI use it: in step with the control block read late or not; in step again after 1 to 4 missed chunk ends, and counted; both buffers silent at a halt (PWM's half way, HDMI's status bits kept) and at a hang of core 0, after which it plays on; a sample rate HDMI has no code for |
 | `ansi` | [`tools/ansi2lua.py`](../tools/ansi2lua.py): colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; [`examples/pictures/make.sh`](../examples/pictures/make.sh) makes the committed pictures |
-| `config-defaults` | C++'s fallback defaults ([`core/config.h`](../src/core/config.h)) are [`lua/config.lua`](lua/config.lua)'s on a Pi 4 |
+| `config-defaults` | C++'s fallback defaults ([`core/config.h`](../src/core/config.h)) are [`src/lua/config.lua`](../src/lua/config.lua)'s on a Pi 4 |
 | `ini2lua` | the ini converter's output for every settings and performance test case and the last shipped ini files, against `tests/expected/ini2lua-*.gz` (`FREEZE=1` accepts it); each converted performance as MiniDexed writes it; each board preset loads with no warning |
 | `pysyntax` | every Python file parses as Python 3.10, the CI's: no f-string that only 3.12 takes |
 | `luasyntax` | every Lua file in the repository parses as LuaJIT's Lua 5.1 (no `//` or bitwise operators): the tests, examples and card files the build does not compile |
@@ -110,7 +111,8 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `sysex` | the script and performance SysEx's command numbers and statuses in [`tools/lua-sysex.py`](../tools/lua-sysex.py) are [`scripts.lua`](../src/lua/scripts.lua)'s (by the patch editor's schema, which `editor-schema` checks) |
 | `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), these host tests; and that each folder has a `README.md` which names the files it answers for |
 | `doclinks` | each relative link in the Markdown files leads to a file or folder in the repository, and to a heading that is there; so do the paths in the notes' diagrams |
-| `deploy` | [`tools/deploy.py`](../tools/deploy.py) against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then |
+| `deploy` | [`tools/deploy.py`](../tools/deploy.py) against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then; a kernel on trial (`try`) on a made-up Pi: one that comes up, one that hangs, a copy that is not whole, a reboot that is not taken; `lua-sync` |
+| `release` | what a release's zips have beside the card ([`tools/stage-extras.sh`](../tools/stage-extras.sh)): every tool that the docs tell users to run is there, and starts |
 | `prform` | [`tools/pr-form.py`](../tools/pr-form.py), which CI runs on each pull request: a complete form passes; one with any heading or field missing or empty, no model version or effort, nobody named, or opened by a bot does not |
 | `bootguard` | the boot-loop guard and the boot's modes ([`support/bootguard.cpp`](../src/support/bootguard.cpp), [`bootmode.cpp`](../src/support/bootmode.cpp)), each boot a process: the levels after halts, power cuts, halts after the first minute and quick reboots on purpose; a count left on a card that is then locked; the reset button's pin, also one set together with a mode that locks the card; a mode asked for with minutes |
 | `blackbox` | the black box ([`support/blackbox.cpp`](../src/support/blackbox.cpp)) with a 64-bit Pi's page and a 32-bit one's: read back after a reset, its rings and its log going round, repeats counted, and bits changed in it, under the sanitizers |

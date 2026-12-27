@@ -22,8 +22,11 @@ into the program. The files zip is for updating a card without erasing it,
 using all of a big card, or choosing what goes on the card yourself.
 
 The image and files zips also hold this README, the documentation (docs/),
-the source of every built-in Lua module (lua-modules/, to change the code)
-and example scripts (examples/scripts/).
+the source of every built-in Lua module (lua-modules/, to change the code),
+example scripts (examples/scripts/), and the tools the documentation tells you
+to run on a computer (tools/, for Python 3): live.py for live coding,
+lua-sysex.py for scripts and settings over MIDI, deploy.py for files over the
+network, and more. "python3 tools/live.py --help" says how each is used.
 
 The patch editor (patch_editor/, in the files zip and the editor zip) edits
 whole performances in a web browser, with the Pi's own sound engine. Run
@@ -138,8 +141,8 @@ Small changes need no copied module: many modules' constants can be set from
 minidexed.lua, for example
     modules = { pckeyboard = { Velocity = 90 } }
 
-examples/scripts/ has complete scripts to start from: transpose, spread,
-autochord, arpeggio, MPE, morph (voice A to B), scenes, setlist, looper. Copy one to SD:/lua/scripts/ to try it.
+examples/scripts/ has complete scripts to start from: examples/scripts/README.md
+says what each does. Copy one to SD:/lua/scripts/ to try it.
 
 Documentation (docs/ in the zip; plain text, any text editor reads it):
    docs/quickstart.md    getting started, the menus, when something goes wrong

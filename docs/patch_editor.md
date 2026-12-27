@@ -268,6 +268,7 @@ shown.
 
 - **Add files…** takes `.syx` files of any name (banks, single voices) and `.zip` files of them, folders and
   all. You can also drop them on the window. This browser keeps them for the next time; **Remove** takes one out.
+  Another file of the same name is added beside the first, as `bank (2).syx`.
 - Type part of a voice's name, or of its file's or folder's, in any order: `yamaha brass`. A
   sound that is there many times is listed once.
 - The up and down arrows, or a click, put each voice in the TG as you come to it, and play a note of it (**Hear
@@ -328,6 +329,10 @@ If the browser's storage fills up (with many loaded banks), the header
 shows **Not saved**: a reload would lose the changes since. Remove a
 loaded bank or forget kept things, or export the performance.
 
+One page at a time keeps the edit. With the editor open in two, the one that you change something in
+keeps it, and the other then shows **Not saved**: reload it to take up the edit there is now. You can still copy
+a TG from it, or export its performance.
+
 ## Files
 
 | Button | Where | Does |
@@ -353,7 +358,7 @@ script's waves pass through the editor unharmed.
 
 A TG that plays another synth than the DX7 has the synth's name on its tab. Only the Pi plays it:
 its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The
-[live page](#the-live-page) has its voice's parameters.
+[live page](#the-live-page) has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.
 
 The editor has eight TGs. A performance with more opens with its first
 eight; if any of the others plays, the editor says which. It doesn't show or
@@ -417,7 +422,7 @@ connected both ways.
 - It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it
   with **Get the Pi's** in the editor.
 - Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has),
-  and a TG's tab about 7 s to fill.
+  and a TG's tab about 7 s to fill: what is still pale has not come yet, and cannot be changed until then.
 
 **To the Pi, as a file:** export the performance, and copy the `.json` file into a
 performance bank on the card, for example

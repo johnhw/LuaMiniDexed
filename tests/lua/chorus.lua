@@ -93,7 +93,7 @@ function M.run(log)
   N.md_fade_set(2, 0)               -- clamped
   check("fade high", fade_reaches(1), true)
   N.md_fx_clear()
-  check("fx clear", true, true)
+  check("fx clear", true, true)       -- (only that it returned)
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

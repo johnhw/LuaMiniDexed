@@ -11,4 +11,4 @@
 #
 . "$(dirname "$0")/../lib.sh"
 
-timeout 120 python3 "$HERE/deploy-test.py" "$OUT"
+timeout 240 python3 "$HERE/deploy-test.py" "$OUT"

@@ -120,7 +120,7 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <h3 id="the-library">The library</h3>
 <p><strong>Library…</strong> on a TG's tab looks through any number of DX7 voices by name.</p>
 <ul><li>
-<strong>Add files…</strong> takes <code>.syx</code> files of any name (banks, single voices) and <code>.zip</code> files of them, folders and all. You can also drop them on the window. This browser keeps them for the next time; <strong>Remove</strong> takes one out.
+<strong>Add files…</strong> takes <code>.syx</code> files of any name (banks, single voices) and <code>.zip</code> files of them, folders and all. You can also drop them on the window. This browser keeps them for the next time; <strong>Remove</strong> takes one out. Another file of the same name is added beside the first, as <code>bank (2).syx</code>.
 </li><li>
 Type part of a voice's name, or of its file's or folder's, in any order: <code>yamaha brass</code>. A sound that is there many times is listed once.
 </li><li>
@@ -141,6 +141,7 @@ The up and down arrows, or a click, put each voice in the TG as you come to it, 
 <p><strong>Undo</strong> (Ctrl+Z) and <strong>Redo</strong> (Ctrl+Shift+Z or Ctrl+Y) cover every change on every tab. Each goes to the tab of the change, and the values it changed flash. A drag counts as one change.</p>
 <p><strong>Reset</strong> goes back to the demo performance. It clears the edit, the undo history and the kept voices and performances, so export anything you want first.</p>
 <p>If the browser's storage fills up (with many loaded banks), the header shows <strong>Not saved</strong>: a reload would lose the changes since. Remove a loaded bank or forget kept things, or export the performance.</p>
+<p>One page at a time keeps the edit. With the editor open in two, the one that you change something in keeps it, and the other then shows <strong>Not saved</strong>: reload it to take up the edit there is now. You can still copy a TG from it, or export its performance.</p>
 <h2 id="files">Files</h2>
 <table><thead><tr><th>Button</th><th>Where</th><th>Does</th></tr></thead><tbody>
 <tr><td><strong>Import…</strong></td><td>Header</td><td>Opens a performance file (<code>.json</code>)</td></tr>
@@ -153,7 +154,7 @@ The up and down arrows, or a click, put each voice in the TG as you come to it, 
 </tbody></table>
 <p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift, the key curves, random pitch, the pitch EG's range and velocity), nor a script's algorithm (33-128: a bank has algorithm 1 in its place). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
 <p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range. What the file had goes back into it when you export, unless you have changed that value: a newer version's settings and a script's waves pass through the editor unharmed.</p>
-<p>A TG that plays another synth than the DX7 has the synth's name on its tab. Only the Pi plays it: its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The <a href="#the-live-page">live page</a> has its voice's parameters.</p>
+<p>A TG that plays another synth than the DX7 has the synth's name on its tab. Only the Pi plays it: its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The <a href="#the-live-page">live page</a> has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.</p>
 <p>The editor has eight TGs. A performance with more opens with its first eight; if any of the others plays, the editor says which. It doesn't show or play them, but keeps them, and exports and sends them back unchanged. So it does the other parts of a performance it doesn't edit (the modulation matrix, what scripts saved). On the Pi, TGs that a file leaves out are off.</p>
 <h2 id="to-and-from-the-pi">To and from the Pi</h2>
 <p><strong>Over MIDI:</strong> <strong>Pi over MIDI…</strong> talks to a Pi connected to this computer. Pick the Pi's MIDI output. The Pi must be connected both ways (USB, or a MIDI interface with both cables), since it answers each message; the browser asks first for MIDI with SysEx (Chrome, Edge and Firefox have it).</p>
@@ -181,7 +182,7 @@ There is a tab for each TG, with its voice, picked by bank and name, and its set
 </li><li>
 It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it with <strong>Get the Pi's</strong> in the editor.
 </li><li>
-Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has), and a TG's tab about 7 s to fill.
+Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has), and a TG's tab about 7 s to fill: what is still pale has not come yet, and cannot be changed until then.
 </li></ul>
 <p><strong>To the Pi, as a file:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
 <p><strong>From the Pi:</strong> on the Pi, Performance → Save → Export JSON writes the current performance to <code>export/BANK_NUMBER_NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>

@@ -102,7 +102,8 @@ automatically. The checkout then shows as modified; that's expected.
    ```
    On a Pi nobody can power-cycle use `try`: the kernel boots once on trial (the
    firmware's tryboot), and becomes the card's only if it comes up as the new build.
-   Commit first: builds are told apart by `git describe`.
+   Commit first: builds are told apart by `git describe`, read from the image. The kernel is then copied to its
+   place, read back, and seen to start; if any of that fails it says what runs and what is on the card.
    A card that is read-only (`boot.mode`) refuses the copy: `tools/deploy.py reboot normal`
    first, which opens it for one boot (`try` keeps it open through its trial).
    With other synths beside the DX7: `SYNTH_CORE="dexed pad sid" tools/build-hw-all.sh CLONE 4`, and the same `SYNTH_CORE` for `deploy.py`, which compares
@@ -182,6 +183,7 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 | `-a OPTS` | add OPTS to the kernel command line, e.g. `trace=64` |
 | `-n FWD` | a USB network device, with host forwards FWD (`none` for none) |
 | `-u IMG` | a USB drive of the raw image IMG |
+| `-k SOCK` | a USB device whose far end listens on the unix socket SOCK ([`tests/usbmididev.py`](../tests/usbmididev.py)) |
 
   Without `-t`, the serial port and QEMU monitor share the terminal:
   `Ctrl-A X` quits, `Ctrl-A C` toggles the monitor.
