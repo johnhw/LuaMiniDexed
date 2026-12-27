@@ -88,6 +88,8 @@ public:
 	N  (EngineTypeId,                 "engine.type_id")	/* engine.type: 0 msfa, 1 mki, 2 opl */ \
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan") \
 	B  (AlsoHDMI,                     "sound.also_hdmi")	/* as config.lua: the screen is on */ \
+	B  (AlsoUSB,                      "sound.also_usb") \
+	N  (USBTransfer,                  "sound.usb_transfer")	/* ms */ \
 	N  (MIDIBaudRate,                 "midi.baud_rate") \
 	N  (SPIBus,                       "spi.bus") \
 	N  (SPIMode,                      "spi.mode") \

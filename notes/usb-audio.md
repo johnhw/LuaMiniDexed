@@ -1,135 +1,127 @@
-# Sound to a USB audio interface: the plan
+# Sound to a USB audio interface
 
-**Nothing of this is built.** Circle has a driver, left out of our build (`EXCLUDE_USB_AUDIO`, [`tools/circle-build.sh`](../tools/circle-build.sh)). The plan was
-written on 27 December 2026 from reading that driver (some 4,100 lines, Circle Step 50.0.1); what has not been tried is said.
+`sound.also_usb = true` sends the stereo output to a class-compliant USB audio interface *as well as* to the sound device, on a Pi 4 or 5.
+**An experiment, and off by default: it has played to a made-up controller and made-up interfaces only.** No real one has been plugged in. The user's side is in
+[`docs/configuring.md`](../docs/configuring.md#a-usb-audio-interface); [the day that somebody plugs one in](#the-day-that-one-is-plugged-in) is below.
 
-## What it is to be
+Output only, one stereo pair, at the engine's own rate, with 16, 24 or 32 bits. For USB alone, `sound.device = "null"` with it. Not on a Pi 1 to 3, whose USB controller is served an interrupt at a time.
 
-- **An experimental setting, off by default:** `sound.also_usb = true` sends the stereo output to a class-compliant USB interface *as well as* to the usual device. For USB alone, `sound.device = "null"` with it.
-- **On a Pi 4 first,** a Pi 5 when someone has one. Not on a Pi 1 to 3: Circle has the driver on a Pi 4 and up only, and the older USB controller is served an interrupt at a time.
-- **Output only, one stereo pair,** 16 or 24 bits, at the engine's own rate.
-- **Not:** recording or playing through from its inputs, more than two channels, choosing among its outputs, its own volume knob in the menus, the Pi as a sound card.
+## Four rules
 
-Four rules it must keep:
-
-1. **Off is off.** With the setting off, no audio interface's descriptors are parsed, and nothing differs from now but the kernel's size. A safe boot turns it off.
+1. **Off is off.** With the setting off no driver for one is made, and none of its audio descriptors is parsed. Any safe boot turns it off, also the first kind, which uses the last good settings.
 2. **A device can never halt the Pi,** whatever it says of itself, and whenever it is pulled out.
 3. **The engine never waits for it.** If it stops, is slow or goes, the other output and the notes go on.
-4. **It says why.** An interface that cannot be used is a line in Problems, in words.
+4. **It says why.** An interface that cannot be used is a line in Problems, in words. Its MIDI plays either way.
 
-## The design: a second output, as HDMI is
-
-The engine keeps its own clock, from the DAC or the null device. The interface runs on another, some parts per million away, and its sound goes through
-`CDriftResampler` ([`src/core/driftresampler.h`](../src/core/driftresampler.h)), as `sound.also_hdmi`'s does ([`hdmi.md`](hdmi.md)). Making it the engine's *own* clock was weighed and put off:
-
-| | A second output | The engine's clock |
-|---|---|---|
-| At power on | the sound starts at 0.8 s, USB is ready at 2.9 s: it joins when it is there | nothing to run to for two seconds |
-| Pulled out, and back | writing stops, and starts again | the engine must change its clock while notes sound |
-| New code | the driver's mending, and a queue to fill | that, and a new kind of sound device |
-| The cost | a queue's time more of latency (a few ms: to be measured), and a resampler's rounding | none |
-
-If the latency proves too much for playing, the other way is a later stage, with all of this still needed.
-
-## What is wrong in Circle's driver
-
-Found by reading (`lib/usb/usbaudio*.cpp`, `lib/sound/usbsoundbasedevice.cpp`). It is written for devices that are right; the source says so itself ("Parser fails with assertion, if device configuration is wrong").
-
-**A device's own descriptors or answers can halt or hang the Pi**
+## The parts
 
 | Where | What |
 |---|---|
-| `Parse` | goes on while descriptors look right, with no end: it reads past them, and one of length 0 is an endless loop |
-| `Parse` | two entities with one ID, or an ID given twice as a source: an assert |
-| the units' constructors | more sources than ten, more than 100 channels, an odd length: asserts. A feature unit with a control size of 0: a division by 0 |
-| the clock source and selector | in a device of class version 1: an assert |
-| `FindUpstream` | calls itself for each source: a ring of units runs the stack out |
-| `Configure` | the number of sample rate ranges comes from the device and sizes a buffer **on the stack**: up to 786 KB |
-| `Configure` | an endpoint with `bInterval` 0: an assert; over 32: an undefined shift |
-| `SyncCompletionHandler` | what the device says of its speed is believed: a wrong value makes the next packet 0 bytes, or over twice the first, and both are asserts in an interrupt |
-| `TXCompletionRoutine` | a transfer that ends after the 200 ms allowed at an unplugging: an assert; and its buffers are freed by then |
+| [`core/secondoutput`](../src/core/secondoutput.h) | any second output: the chunk through [`driftresampler.h`](../src/core/driftresampler.h) into that output's queue, and the counts. HDMI's too ([`hdmi.md`](hdmi.md#sound-over-hdmi)) |
+| [`audio/usbsound`](../src/audio/usbsound.h) | `CUSBOutput`, the queue between core 1 and the USB interrupt; `CUSBSound`, the driver: it sets an interface up and sends |
+| [`audio/usbaudioformat`](../src/audio/usbaudioformat.h) | what an interface's descriptors say: which setting to use, its clock, its volume controls. Bytes in, a struct out |
+| [`lua/usbsound.lua`](../src/lua/usbsound.lua) | says what came, went or was refused; the console's `stats` and `usbaudio` |
+| [`circle-usb-isochronous.diff`](../src/patches/circle-usb-isochronous.diff), [`circle-usb-factory.diff`](../src/patches/circle-usb-factory.diff) | what Circle needed for it ([`upstream_patches.md`](upstream_patches.md)) |
 
-**Sound that is wrong or not there**
+**A second output, not the engine's clock.** The engine keeps its own clock, from the DAC or the null device; the interface runs on another, some parts per million away. As the engine's own clock it would save some
+5 ms, but the sound starts 2 s before USB is ready, and pulling it out would change the clock while notes sound.
 
-| What | Whom it touches |
+**The output is there for good, and only the interface comes and goes.** `CUSBOutput` is made at boot. While none plays, core 1's `Write` looks at one word and returns. So nothing is handed from core to core or freed.
+
+**The queue** has one writer (core 1) and one reader (core 0's interrupt), and no lock.
+
+### Why not Circle's own driver
+
+The plan of 27 December 2026 was to mend it (`git show c33b1689:notes/usb-audio.md`). Circle 51.1.1's is what Step 50.0.1's was, to the byte; `develop` has since given it 24 bits in 4 bytes and a virtual destructor, and nothing of
+the rest. Each of the faults below had to be mended in 4,100 lines that are written for devices that are right, for input as well, and for a sound device that is the engine's own clock. What we need is some 1,000 lines, comments and all. `develop` also
+has a door for just this: `CUSBDeviceFactory::SetUserFactory`, by which an application makes a driver of its own. So Circle's stays left out of the build (`EXCLUDE_USB_AUDIO`), and its diffs are small.
+
+Circle's driver was run once in the host test's world, with the same devices:
+
+| What a device does | Circle's driver | Seen |
+|---|---|---|
+| gives an ID twice | halts (`!m_pEntity[ID]`) | yes |
+| has a unit with more sources than ten, or 200 channels | halts | yes, both |
+| has a feature unit whose controls take 0 bytes | divides by 0 | yes |
+| has clock descriptors in class version 1 | halts | yes |
+| has a unit that is its own source | runs the stack out | yes |
+| has an endpoint with `bInterval` 0 | halts | yes |
+| says by its feedback that it wants nothing, or far too much | halts, in an interrupt | yes, both |
+| says that it has 65,535 rates | a buffer of 786 KB on the stack | read only: this computer's stack is larger |
+| ends a transfer over 200 ms after it was unplugged | halts, and its buffers are freed by then | read only |
+| gives its rates as a range from A to B | is refused at every rate | read only |
+| is adaptive, at 44.1 kHz | gets 44,000 frames a second (48,000 on fast USB) | read only |
+
+The test's scenes "what halted Circle's driver" and "feedback lies" do all of the seen ones to ours, and more.
+
+## How it plays
+
+**Which setting.** Every alternate setting of the output is read, and the best taken: 24 bits before 16, two channels before more, then the fewest bytes. A setting must be PCM, hold 48 kHz's (or whatever the rate is) packets, and for class 1.0 list the rate.
+More channels than two get silence.
+
+**Its rate.** Class 2.0: its clock is found from the output's terminal, through a selector, which is left as its user has set it. It is set, then read back: another rate is refused, with what it says. Class 1.0: set at the endpoint, if it can be. What it says then is only shown, since its
+descriptors have promised the rate and some answer nonsense.
+
+**Its volume.** Each mute and volume that the sound passes through, on the master and the first two channels: off, and 0 dB or the most it has.
+
+**Packets.** One way for all: a remainder in whole numbers, 65,536ths of a frame times the packets a second. The step is the rate, or what feedback says. So an hour at 44.1 kHz is right to the packet.
+
+**Transfers.** `sound.usb_transfer` ms each (1), two waiting at the controller. The end of one fills and sends the next, in the interrupt. One that failed is made again by the main loop, not there: one after another failing at once would hold core 0 for good. After ten in a row it is tried twice a second.
+If none comes back for 50 ms, all are taken back and made again; after ten times of that it is given up, with a word.
+
+**Feedback** (asynchronous interfaces) is asked for each fourth transfer. Devices mix up its two formats and whether it is a millisecond's or a packet's, so the value is doubled or halved until it is within an eighth of the rate. What never is counts as bad, and the last good one stays.
+An endpoint of an older device that says only "isochronous" is taken for it too (the Xone:23C's).
+
+**An asynchronous one without a feedback endpoint** takes its rhythm from its input's packets. That is not built: it plays at the nominal rate, says so, and may click every some seconds.
+
+### What it costs
+
+**Reckoned, not measured:**
+
+| | |
 |---|---|
-| `Setup` compares a range the wrong way round (`Min >= rate && Max <= rate`), so a *range* of rates never matches | every device that gives its rates as a range from A to B: refused at any rate |
-| Without feedback, each packet has the same whole number of frames: 44 a millisecond at 44.1 kHz (44,000 a second), 6 in 125 us on a fast one (48,000) | adaptive devices at any rate that is not a multiple: out of tune. At 48 kHz it is right |
-| Only 16 bits in 2 bytes, or 24 in 3, and one of the two for the whole Pi (`soundopt`) | 24 bits in 4 bytes and 32 bits, which many interfaces have alone: refused |
-| The feedback endpoint must say that it is one (`0x11`), as USB 2.0 has it | older devices whose feedback endpoint says only that it is isochronous (to be checked in the class 1.0 specification) |
-| Requests for a clock go to interface 0 | a device whose audio control interface has another number |
-| That the rate was taken is not read back; mute and volume stay as they were | silence, or another speed, with no word |
-| A failed send marks the output cancelled, and nothing ends that state | silent until it is pulled out |
+| core 1 | as HDMI's: 15 us of a 2.7 ms chunk (that was measured) |
+| core 0 | 1,000 interrupts a second at 1 ms, and up to 500 more for feedback. At 5 to 10 us each (three reads over PCIe, 48 frames packed, their cache lines cleaned) that is 0.5 to 1.5% of it, and a note may wait 10 us longer |
+| latency | some 7 ms behind the sound device at 48 kHz: 5 in the queue (its target, [`driftresampler.h`](../src/core/driftresampler.h)), 1 to 2 at the controller |
+| the kernel | 26 KB more of a Pi 4's image; with the setting on, some 100 KB of heap |
 
-**Time**
+## What was tested, and how
 
-- One packet a transfer, two transfers waiting: on a fast interface that is an interrupt **every 125 us, and 250 us in hand**. Each allocates a request. Core 0 cannot promise that; it is the
-  most likely cause of clicks, and it takes time from the notes.
+The host test [`usbaudio`](../tests/host/usbaudio/) runs our driver through Circle's whole USB host stack, on the made-up xHCI controller of the test `xhci`, which has isochronous endpoints now: a packet each interval, errors in the middle of a request, packets missed without a word, underruns.
+It fails if a buffer is filled while the controller has it, as each frame must come once and in order.
 
-## The stages
+- **Ten real interfaces' descriptors** ([`devices/`](../tests/host/usbaudio/devices/)), from `lsusb -v` that people have published, each file with its source, and one written from the specification: a slow asynchronous one with feedback.
+  How they *behave* (what they answer, their buffers, their clocks) is made up from the specifications.
+- Each at 44.1, 48, 88.2 and 96 kHz: the setting chosen, the rate, the volume, every frame, its own buffer never dry or over, its MIDI.
+- **Every transfer in turn failing, refused or missed, and the plug pulled at each,** then ordinary playing. Descriptors with bytes changed. In and out at random with a drive and MIDI beside it.
+- Feedback that is missing, nonsense, too high or low, random; feedback in other formats, and by how full the buffer is. A controller that gives nothing back. A device that does not answer.
+- **An hour of sound counted** (`usbaudio-long`, in medium) at the four rates, for adaptive, synchronous and asynchronous, slow and fast: the frames are the rate's (or its clock's) to the packet, none dry, none twice.
 
-Each ends in a commit that works, with the setting off for everyone.
+**Found by the real descriptors:** the Xone:23C was refused whole by Circle, its MIDI too: its maker's own setting has endpoint descriptors of 9 bytes ([`circle-usb-config.diff`](../src/patches/circle-usb-config.diff)).
 
-### 0. Before anything (an hour)
+**Not tested by anything:** a real controller (how it orders its events, what it does with a full bus), a hub's translator for slow devices, core 0 under load, the sound to an ear.
 
-- Look at what Circle has done since Step 50.0.1 in these files: a fault mended there is one diff less.
-- Descriptors of real interfaces, as files for the tests: `lsusb -v` of whatever is at hand, and ones that people have published. At least: a class 1.0 dongle, a class 2.0 asynchronous interface, one with MIDI
-  too, one with 24 bits in 4 bytes.
-- Can QEMU's `usb-audio` reach the driver on its Pi 3? It would need the driver there, and isochronous transfers in QEMU's model of that controller, which I doubt. An hour at most; nothing below depends on it.
+## The day that one is plugged in
 
-### 1. The driver cannot halt the Pi
+On a Pi 4, by `tools/deploy.py try`, with somebody there to plug and to listen. **First a cheap class 1.0 dongle** (a C-Media one, or a Behringer UCA202), then **a class 2.0 interface** (a UMC202HD), then one with MIDI as well (a Rubix, a Scarlett).
+A dongle is the simplest: no feedback, no clock to set, and the least that can go wrong. Turn the volume down first: the interface is set to 0 dB.
 
-One diff, `circle-usb-audio.diff`, after `circle-usb-setup.diff` ([`tools/patches.sh`](../tools/patches.sh)).
+1. **The setting off,** each one in at power on and plugged in later: nothing differs, and its MIDI plays.
+2. **The dongle, `sound.also_usb = true`,** plugged in before power on. The log says `usb audio: ... plays: ...`; `stats` has two lines. A held chord by ear, then ten minutes: ran dry 0, refused 0, transfers failed 0. Clicks with these at 0 are the interface's own buffer.
+   The ppm settle in a minute.
+3. If transfers fail or it runs dry: `sound.usb_transfer = 2`, then 3. If that helps, core 0 does not get there in time: note what ran (the screen, FTP).
+4. **The class 2.0 one.** `usbaudio` on the console: feedback within some 100 ppm, none bad.
+5. An hour each at 48 and 44.1 kHz.
+6. **Load:** 16 and 32 TGs, the HDMI screen on, FTP both ways, with [`load.sh`](../tests/hw/load.sh) and [`notelag.lua`](../tests/hw/notelag.lua), the setting on and off. What the interrupts take from the notes is the figure that decides.
+7. **Pulled out and put back** 20 times with a chord held, by hand and with [`usbport.py`](../tests/hw/usbport.py). Its set-up holds the notes for a moment, as any USB device's.
+8. A USB keyboard and a drive beside it, on one hub.
+9. The latency, from a key to the interface's output, against the DAC's.
 
-- **The parser is given an end:** `wTotalLength`, held to the configuration's own length. Each descriptor must fit in it and in its own length. Anything that does not is refused, with a word, not asserted.
-- Limits on sources and channels; IDs that are there twice; a depth on `FindUpstream` (or a mark on each unit passed); at most 8 rate ranges asked for, in a buffer of fixed size.
-- `bInterval` held to 1 to 16. Feedback taken only within 1/8 of the nominal rate, else the last good one; ten bad ones are said once.
-- The life of a transfer: none is freed while the controller may have it; one that ends late is counted off, never asserted; a send that fails leaves a state from which it starts again.
-- **Tests:** in [`tests/host/xhci`](../tests/host/xhci/), which already runs Circle's whole USB stack on a made-up controller. It gets isochronous endpoints, and audio devices made from stage 0's files. Then as for the other classes:
-  5,000 devices with bytes changed; each transfer failing in turn; pulled out at each moment, 10,000 times; feedback that lies; all under the sanitizers. **Done when nothing halts, hangs or leaks**, and each fault in the first table was seen to fail first.
-- **Not switched on yet:** the build still leaves it out, but for the test.
+**If one is refused, or silent:** `usbaudio` on the console, and all that it prints. Put the lines of bytes in a file in [`devices/`](../tests/host/usbaudio/devices/), a row in `Known` of [`audio-test.cpp`](../tests/host/usbaudio/audio-test.cpp), and it is a test.
 
-### 2. The right number of samples, at the right time
+It stays experimental until three interfaces of different makers have each played for an evening. What each showed goes in a table here.
 
-- **One way to cut the sound into packets,** for all three kinds of device: a running remainder at the rate that feedback gives, or the nominal one. (The driver has this already for synchronous devices: it becomes the only one.)
-- **Several packets a transfer:** 1 ms each, two waiting, so 2 ms in hand and 1,000 interrupts a second. The sizes are settings of the class: measured on the Pi before they are fixed. No memory is allocated as it plays.
-- The range of rates compared the right way round; 24 bits in 4 bytes, and 32; the format chosen for each device (24 bits before 16), not for the Pi; the control interface's own number; the older feedback endpoints.
-- The rate read back after it is set; unmuted, and the volume at 0 dB if the device can say.
-- **Tests:** the made-up device counts: after a simulated hour at 44.1, 48, 88.2 and 96 kHz, on slow and fast USB, for each kind of device, the frames sent are the rate's (or the feedback's) to within one packet, and every sample is there once, in order.
+## Later, if it is wanted
 
-### 3. In MiniDexed
-
-- `EXCLUDE_USB_AUDIO` goes. In its place `CUSBDevice::SetWanted` ([`circle-usb-wanted.diff`](../src/patches/circle-usb-wanted.diff)) refuses audio interfaces unless the setting is on. An interface's MIDI keeps working either way: a test for that.
-- **HDMI's second output becomes a class** for any second output (the queue, the resampler, the counters), and USB is its other user. HDMI's output stays bit for bit the same. Both at once may be too much for core 1: measured, and if so refused with a word.
-- It joins when a device comes and leaves when it goes: made and freed on core 0, and handed to core 1 as a synth's change is (a pointer in an atomic, freed only once core 1 has passed).
-- `sound.also_usb` in [`configschema.lua`](../src/lua/configschema.lua): where it cannot be (a Pi 1 to 3, a rate the device has not), and why. Off in a safe boot, and in `lockdown` unless the user wants it there. The console's `stats` has a line as HDMI's: queue, ppm, dry, refused.
-- [`docs/configuring.md`](../docs/configuring.md): "experimental", what was tried with it, and to plug it in before playing (its set-up holds the notes, as any USB device's: [`open.md`](open.md)).
-- **Tests:** host `sound` with a USB clock that is 200 ppm off, that jitters, and that stops; `config`; the kernel's size on every model.
-
-### 4. On the Pi 4
-
-By `deploy.py try`, with somebody there to plug and to listen. **Needed:** a class 1.0 dongle, a class 2.0 interface, and one with MIDI as well.
-
-1. The setting off, each device in at power on and plugged in later: nothing differs, and its MIDI works.
-2. On: a sine, by ear and by the counters, an hour each at 48 and 44.1 kHz: dry 0, refused 0.
-3. Load: 16 and 32 TGs, the HDMI screen on, FTP both ways, with [`tests/hw/load.sh`](../tests/hw/load.sh) and [`notelag.lua`](../tests/hw/notelag.lua) before and after. What the interrupts take from the notes is the figure that decides.
-4. Pulled out and put back 20 times with a chord held, by hand and with [`usbport.py`](../tests/hw/usbport.py).
-5. A USB keyboard and a drive beside it, on one hub.
-6. The latency, from a key to the interface's output, against the DAC's.
-
-**It stays experimental** until three interfaces of different makers have each played for an evening. What each showed goes in a table here.
-
-### Later, if it is wanted
-
-The interface as the engine's own clock (less latency); a choice of output pair; a Pi 5.
-
-## What could stop it
-
-- **Core 0 may not keep 2 ms in hand** under a full screen redraw or an FTP upload. Then longer transfers, at the price of latency.
-- **The resampler and two outputs** may take too much of core 1 with 32 TGs.
-- **Interfaces that are not class-compliant** will never work, and some that say they are need a workaround each (the driver has one already). A list of what is known to work helps users more than a workaround for all.
-- **Everything about real devices is untested.** The made-up controller follows the specification as we read it.
-
-## How much work
-
-A guess, from this round's pace: stages 0 to 3 are a day of an agent's work, most of it unattended: stage 1 is the largest. Stage 4 needs the user and the interfaces, and cannot be hurried.
+The interface as the engine's own clock (less latency); a choice of output pair; feedback from an input's packets; a second interface taken when the first goes (now it is plugged in again).
+**An interface that is not class-compliant will never work,** and some that say they are need a workaround each: a list of what is known to work helps users more than a workaround for all.

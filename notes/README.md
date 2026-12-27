@@ -56,7 +56,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`waves.md`](waves.md) | the operator waves and TX81Z features (the code cites its section numbers: do not renumber) |
 | [`oversampling.md`](oversampling.md) | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | [`hdmi.md`](hdmi.md) | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
-| [`usb-audio.md`](usb-audio.md) | a plan, not built: sound to a USB audio interface, and what is wrong in Circle's driver for them |
+| [`usb-audio.md`](usb-audio.md) | sound to a USB audio interface (experimental): how it is built, what was tested, and what to do on the day that a real one is plugged in |
 | [`recording.md`](recording.md) | recording to RAM, the fast save, the files beside it |
 | [`patch_editor.md`](patch_editor.md) | the editor in the browser, and how it is kept in step with the Pi |
 | [`editor-cores.md`](editor-cores.md) | a plan, not built: the patch editor for every synth core, made from its description |

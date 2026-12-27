@@ -1728,6 +1728,7 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 | `play FILE [loop] [live] [patch] [record]` | Plays a MIDI file ([Playing a MIDI file](#playing-a-midi-file)); `play stop` stops it |
 | `script status NAME` | Whether a script is loaded, and its last error |
 | `stats` | Counts of events, memory, the CPU and its guard, the voices by TG, the longest times |
+| `usbaudio` | The [USB audio interface](configuring.md#a-usb-audio-interface): what it does, or why it is not used, and its descriptors for a report |
 | `faults` | The errors caught, and how often each |
 | `blackbox [last]` | What went wrong lately (late sound, slow passes, loads, errors), with times; `last`: before the last boot ended, with the end of its log ([After a crash](configuring.md#after-a-crash)) |
 | `log save [PATH]` | Writes the recent log (the last 16 KB, kept across a reset) to a file, `SD:/minidexed.log` by default: read it over FTP when there is no serial console. A script can call `require("logging").save()` |

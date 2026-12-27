@@ -30,6 +30,8 @@
 #include <circle/sound/i2ssoundbasedevice.h>
 #include <circle/sound/hdmisoundbasedevice.h>
 #include "nullsoundbasedevice.h"
+#include "secondoutput.h"
+#include "usbsound.h"
 #include <circle/gpiopin.h>
 #include <string.h>
 #include <stdio.h>
@@ -42,22 +44,45 @@
 
 LOGMODULE ("minidexed");
 
-// The second output's device: HDMI's, noting when its DMA takes each
+static_assert (CSecondOutput::MaxWriteFrames * CDriftResampler::Channels == CConfig::MaxChunkSize, "a second output takes a whole chunk");
+
+// HDMI as a second output: its device, noting when its DMA takes each
 // chunk from the queue (its interrupt, core 0), so the frames still to
 // play can be counted smoothly (CDriftResampler::SmoothFill)
-class CHDMIOutput : public CHDMISoundBaseDevice
+class CHDMIOutput : public CHDMISoundBaseDevice, public CSecondOutput
 {
 public:
-	CHDMIOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate, unsigned nChunkSize)
-	:	CHDMISoundBaseDevice (pInterrupt, nSampleRate, nChunkSize),
+	// (Circle's HDMI driver swaps the channels: they go to it swapped)
+	CHDMIOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate)
+	:	CHDMISoundBaseDevice (pInterrupt, nSampleRate, CDriftResampler::DMAFrames * CDriftResampler::Channels),
+		CSecondOutput (nSampleRate, CDriftResampler::DMAFrames, true),
 		m_nChunksTaken (0),
 		m_nChunkTicks (0)
 	{
 	}
 
-	// The frames queued, and in *pTicks when the DMA last took a chunk
+	// Its own queue, for chunks of nWriteFrames; the first write primes it (CDriftResampler::Refill)
+	bool Begin (unsigned nWriteFrames, unsigned nSampleRate)
+	{
+		const unsigned nQueueFrames = QueueFrames (nWriteFrames);
+		Reset (nWriteFrames);
+		SetWriteFormat (SoundFormatSigned24_32, CDriftResampler::Channels);
+		return    nQueueFrames <= nSampleRate		// (Circle asserts it: a second at most)
+		       && AllocateQueueFrames (nQueueFrames)
+		       && Start ();
+	}
+
+	using CSecondOutput::Write;
+
+private:
+	bool Queue (const int32_t *pFrames, unsigned nFrames) override
+	{
+		const int nBytes = (int) (nFrames * CDriftResampler::Channels * sizeof (int32_t));
+		return CSoundBaseDevice::Write (pFrames, nBytes) == nBytes;
+	}
+
 	// (core 1: read again if a chunk was taken between)
-	unsigned GetFrames (unsigned *pTicks)
+	unsigned GetFrames (unsigned *pTicks) override
 	{
 		unsigned nTaken, nFrames;
 		do
@@ -72,7 +97,6 @@ public:
 		return nFrames;
 	}
 
-private:
 	unsigned GetChunk (u32 *pBuffer, unsigned nChunkSize) override
 	{
 		m_nChunksTaken++;
@@ -113,11 +137,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_pSoundDevice (0),
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
 	m_pHDMISound (0),
-	m_nHDMIFill (0),
-	m_nHDMIFillAvg (0),
-	m_nHDMIPPM (0),
-	m_nHDMIDry (0),
-	m_nHDMIRefused (0),
+	m_pUSBSound (0),
 	m_fOutPeak (),
 #ifdef ARM_ALLOW_MULTI_CORE
 	m_nOutChannels (2),
@@ -219,7 +239,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 							  pConfig->GetChunkSize ());
 	}
 
-	// the second output: HDMI as well. config.lua's sound.also_hdmi rule
+	// a second output: HDMI as well. config.lua's sound.also_hdmi rule
 	// decides where it can be, and says why not; the same tests here (and
 	// the #if) only keep a second HDMI device, or one with no sound, from
 	// being made whatever the setting says
@@ -228,7 +248,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	    && m_nOutChannels == 2)
 	{
 		LOGNOTE ("HDMI as well (resampled to its clock)");
-		m_pHDMISound = new CHDMIOutput (pInterrupt, pConfig->GetSampleRate (), HDMIChunkSize);
+		m_pHDMISound = new CHDMIOutput (pInterrupt, pConfig->GetSampleRate ());
 	}
 #endif
 
@@ -307,24 +327,21 @@ bool CMiniDexed::Initialize (void)
 		m_nDAC = m_pSoundDevice->GetController () != nullptr ? 1 : 0;
 	}
 
-	if (m_pHDMISound != 0)
+	if (m_pHDMISound != 0 && !m_pHDMISound->Begin (m_nQueueSizeFrames / 2, m_pConfig->GetSampleRate ()))
 	{
-		// its own queue, sized for the chunks written (ProcessSound's);
-		// the first write primes it (CDriftResampler::Refill)
-		unsigned nWriteFrames = m_nQueueSizeFrames / 2;
-		unsigned nQueueFrames = CDriftResampler::QueueFrames (nWriteFrames);
-		m_HDMIDrift.Reset (CDriftResampler::TargetFrames (nWriteFrames));
-		m_pHDMISound->SetWriteFormat (SoundFormatSigned24_32, CDriftResampler::Channels);
-		if (   nQueueFrames > m_pConfig->GetSampleRate ()	// (Circle asserts it: a second at most)
-		    || !m_pHDMISound->AllocateQueueFrames (nQueueFrames)
-		    || !m_pHDMISound->Start ())
-		{
-			LOGWARN ("HDMI sound did not start: sound to %s only",
-				 m_pConfig->GetSoundDevice ());
-			delete m_pHDMISound;
-			m_pHDMISound = 0;
-		}
+		LOGWARN ("HDMI sound did not start: sound to %s only", m_pConfig->GetSoundDevice ());
+		delete m_pHDMISound;
+		m_pHDMISound = 0;
 	}
+
+	// The other: a USB audio interface, whenever one is there (config.lua's sound.also_usb rule says where it can be)
+#if defined (ARM_ALLOW_MULTI_CORE) && RASPPI >= 4
+	if (m_pConfig->GetAlsoUSB () && m_nOutChannels == 2)
+	{
+		m_pUSBSound = new CUSBOutput (m_pConfig->GetSampleRate (), m_nQueueSizeFrames / 2,
+					      m_pConfig->GetUSBTransfer ());
+	}
+#endif
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	// (a queue holds 2 chunks: 4, and 100 ms)
@@ -366,6 +383,13 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 				 CConfig::MaxUSBMIDIDevices);
 		}
 	}
+
+#if RASPPI >= 4
+	if (m_pUSBSound != 0)
+	{
+		m_pUSBSound->Process ();
+	}
+#endif
 
 	for (auto &Keyboard : m_PCKeyboard) Keyboard.Process (bPlugAndPlayUpdated);
 	for (auto &Pad : m_GamePad) Pad.Process (bPlugAndPlayUpdated);
@@ -600,10 +624,16 @@ void CMiniDexed::ProcessSound (void)
 	RecordAndMute (bDry ? m_Dry : m_Mix, m_Mix, m_nOutChannels, nFrames, bMix && m_bChannelsSwapped);
 	m_VenueEQ.Process (m_Mix, m_nOutChannels, nFrames);	// (not on 8 channels)
 	WriteOutput (m_Mix, m_nOutChannels, nFrames);
-	if (bMix && m_pHDMISound != 0)
+	if (bMix && m_pHDMISound != 0)			// (after the device's: these wait for nothing)
 	{
-		WriteHDMI (m_Mix, nFrames);		// (after the device's: it waits for nothing)
+		m_pHDMISound->Write (m_Mix, nFrames, m_bChannelsSwapped);
 	}
+#if RASPPI >= 4
+	if (bMix && m_pUSBSound != 0)
+	{
+		m_pUSBSound->Write (m_Mix, nFrames, m_bChannelsSwapped);
+	}
+#endif
 
 	const unsigned Parts[ChunkParts] = { (nOwnTicks - nStartTicks) / (CLOCKHZ / 1000000), m_nCoreMicros[2], m_nCoreMicros[3],
 					     (CTimer::GetClockTicks () - nMixTicks) / (CLOCKHZ / 1000000) };
@@ -746,74 +776,45 @@ void CMiniDexed::WriteOutput (const float *pSamples, unsigned nChannels, unsigne
 	}
 }
 
-// The second output: the chunk resampled to HDMI's clock, written to its
-// own queue (core 1)
-void CMiniDexed::WriteHDMI (const float *pStereo, unsigned nFrames)
+void CMiniDexed::GetHDMIInfo (md_output_info *pInfo)
 {
-	assert (nFrames <= CConfig::MaxChunkSize / 2);
-	const unsigned Channels = CDriftResampler::Channels;
-
-	// the frames waiting, and (for the loop) those and what is left of
-	// the DMA's chunk playing: smooth, where the queue alone steps by a
-	// chunk, and beats against these writes
-	unsigned nTicks;
-	unsigned nFill = m_pHDMISound->GetFrames (&nTicks);
-	unsigned nPlayed = (unsigned) ((u64) (CTimer::GetClockTicks () - nTicks)
-				       * m_pConfig->GetSampleRate () / CLOCKHZ);
-	unsigned nSeen = CDriftResampler::SmoothFill (nFill, nPlayed);
-
-	// the queue empty (the first write, or it ran dry): silence first,
-	// up to the loop's target
-	unsigned nSilence = m_HDMIDrift.Refill (nFill);
-	nFill += nSilence;
-	nSeen += nSilence;
-	static const int32_t Silence[CDriftResampler::DMAFrames * Channels] = { 0 };
-	while (nSilence > 0)
+	if (m_pHDMISound != 0)
 	{
-		unsigned n = nSilence < CDriftResampler::DMAFrames ? nSilence : CDriftResampler::DMAFrames;
-		m_pHDMISound->Write (Silence, n * Channels * sizeof (int32_t));
-		nSilence -= n;
-	}
-
-	unsigned nOut = m_HDMIDrift.Process (pStereo, nFrames, m_HDMIResampled, HDMIMaxOut, nSeen);
-	m_nHDMIFill = nFill;
-	m_nHDMIFillAvg = m_HDMIDrift.FillAverage ();
-	m_nHDMIPPM = m_HDMIDrift.AdjustPPM ();
-	m_nHDMIDry = m_HDMIDrift.DrySpells ();
-
-	// the HDMI driver swaps the channels: they go to it swapped, which
-	// FinishStereo has done already if sound.channels_swapped (that is
-	// for the device's wiring, not HDMI's)
-	dsp::ToQ23 (m_HDMIOut, m_HDMIResampled, nOut * Channels);
-	if (!m_bChannelsSwapped)
-	{
-		for (unsigned i = 0; i < nOut; i++)
-		{
-			int32_t l = m_HDMIOut[2 * i];
-			m_HDMIOut[2 * i] = m_HDMIOut[2 * i + 1];
-			m_HDMIOut[2 * i + 1] = l;
-		}
-	}
-	int nBytes = (int) (nOut * Channels * sizeof (int32_t));
-	if (m_pHDMISound->Write (m_HDMIOut, nBytes) != nBytes)
-	{
-		m_nHDMIRefused++;
+		m_pHDMISound->GetInfo (pInfo);
+		pInfo->running = m_pHDMISound->IsActive () ? 1 : 0;	// (a DMA error stops it)
+		pInfo->queue = m_pHDMISound->GetQueueSizeFrames ();
 	}
 }
 
-void CMiniDexed::GetHDMIInfo (md_hdmi_info *pInfo)
+void CMiniDexed::StartUSBAudio (void)
 {
-	if (m_pHDMISound == 0)
+#if RASPPI >= 4
+	if (m_pUSBSound != 0)
 	{
-		return;
+		m_pUSBSound->Start ();
 	}
-	pInfo->running = m_pHDMISound->IsActive () ? 1 : 0;	// (a DMA error stops it)
-	pInfo->queue = m_pHDMISound->GetQueueSizeFrames ();
-	pInfo->fill = m_nHDMIFill;
-	pInfo->fill_avg = m_nHDMIFillAvg;
-	pInfo->ppm = m_nHDMIPPM;
-	pInfo->dry = m_nHDMIDry;
-	pInfo->refused = m_nHDMIRefused;
+#endif
+}
+
+void CMiniDexed::GetUSBAudioInfo (md_output_info *pOutput, md_usb_audio_info *pInfo)
+{
+#if RASPPI >= 4
+	if (m_pUSBSound != 0)
+	{
+		m_pUSBSound->GetInfo (pOutput, pInfo);
+	}
+#endif
+}
+
+unsigned CMiniDexed::GetUSBAudioDescriptors (void *pBuffer, unsigned nSize)
+{
+#if RASPPI >= 4
+	if (m_pUSBSound != 0)
+	{
+		return m_pUSBSound->GetDescriptors (pBuffer, nSize);
+	}
+#endif
+	return 0;
 }
 
 // The longest audio chunk (debug.profile, the console's stats), and the

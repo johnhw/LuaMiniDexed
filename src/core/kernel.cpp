@@ -642,6 +642,7 @@ bool CKernel::StartUSB (void)
 		m_nUSBStart = CTimer::GetClockTicks64 ();
 		CUSBDevice::SetWanted (USBWanted);
 	}
+	m_pDexed->StartUSBAudio ();
 	if (!m_pUSB->Initialize ())
 	{
 		LOGERR ("USB did not start: no USB MIDI, keyboard or (Pi 3) Ethernet");

@@ -16,6 +16,7 @@ light  host  0.5  editor      patch_editor/tests/run.sh
 
 # After a run of commits, or a merge
 medium host  4    host-long   tests/host/run.sh controls effects encoder extalg fatfs inflate overdrive oversample pad phase reverb sampler sid sound synths tcpip tgqueue tgsafe voiceedit waves wpa xhci
+medium host  3    usb-hours   tests/host/run.sh usbaudio-long
 medium host  1    lint        tools/lint.sh
 medium pi    4    pi-kernel!  c=${PI_CLONE:-$HOME/build/MiniDexed}; tools/build-hw-all.sh "$c" 4 && python3 tools/deploy.py try --no-lua "$c/sdcard/kernel8-rpi4.img"
 medium pi    0.1  pi-synth    tests/hw/synthbench.sh

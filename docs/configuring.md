@@ -124,6 +124,27 @@ exactly as before. HDMI gets the same mix, resampled very slightly to follow HDM
 clock, which can run a few parts per million away from the device's. HDMI's sound is
 about 8 ms behind the device's. It costs about 15 us of every 2.7 ms chunk.
 
+#### A USB audio interface
+
+**Experimental: it has been tried on no real interface yet,** only on made-up ones with the descriptors of real ones. If
+you try it, please tell what happened, also when it works.
+
+On a Pi 4 or 5, `sound.also_usb = true` sends the sound to a USB audio interface as well, a few ms behind the device's.
+`sound.device = "null"` beside it leaves the USB one alone. The device and the notes never wait for the interface: it may
+be plugged in and pulled out as you like, but plug it in before you play, as its set-up holds the notes for a moment.
+
+- **It must be class-compliant:** one that needs no driver on a Mac, nor on an iPad. It plays 16, 24 or 32 bits, in stereo, on
+  the interface's first two outputs. Its inputs are not used. If it has a MIDI port, that works with or without the setting.
+- **It must have your `sound.sample_rate`.** 48000 is the default, and nearly every interface has it.
+- **It is set to its full volume** (0 dB), unmuted. Turn down headphones that are plugged into it first; `sound.master_volume` is the synth's own.
+- One interface at a time: a second is not used until the first is out and it is plugged in again.
+- It is off in a safe boot, and in the lockdowns ([`boot.mode`](#read-only-iron-and-lockdown)).
+
+An interface that cannot be used is named in the menu's Problems, with the reason. On the console, `stats` shows whether it ran dry or
+transfers failed, and `usbaudio` prints all there is to know about it, with its descriptors: **please send these lines with a report.**
+If it clicks, try `sound.usb_transfer = 2` (or 3): more sound waits in the USB controller, 1 ms later each. If `stats` shows
+nothing wrong and it clicks every some seconds, it is one that takes its rhythm from its inputs, which is not built.
+
 #### Audio latency
 
 The sound is made a chunk at a time, and each chunk is played while the next is
@@ -1505,7 +1526,7 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 | The HDMI screen, and sound there as well (`sound.also_hdmi`) <!-- screen --> | on | on | on | off | off |
 | Scripts, `startup.lua`, Lua modules on the card <!-- scripts --> | on | on | on | off | off |
 | SysEx, but for the reboot below <!-- sysex --> | on | on | on | off | off |
-| USB drives, PC keyboards, game controllers, all but MIDI <!-- usb_other --> | on | on | on | off | off |
+| USB drives, PC keyboards, game controllers, audio interfaces, all but MIDI <!-- usb_other --> | on | on | on | off | off |
 | Recording <!-- record --> | on | on | on | off | off |
 | The demo, and the look at the wiring at boot <!-- tryout --> | on | on | on | off | off |
 | Buttons and encoders, and the reset button while running <!-- controls --> | on | on | on | on | off |

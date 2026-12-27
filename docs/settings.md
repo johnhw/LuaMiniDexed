@@ -45,6 +45,8 @@ Sound output.
 | `sound.channels_swapped` | `false` | `true` or `false` | left and right swapped |
 | `sound.quad_dac_8chan` | `false` | `true` or `false` | eight channels, one per TG (a Pi 5 only, with engine.tone_generators = 8 and the i2s device) |
 | `sound.also_hdmi` | not set | `true` or `false` | the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan, nor at a sample rate HDMI has not); nil: when the screen is on |
+| `sound.also_usb` | `false` | `true` or `false` | experimental, tried on no hardware yet: the sound to a USB audio interface as well as to the device, resampled to its clock (a class-compliant one, on a Pi 4 or 5, at sound.sample_rate). For USB alone: sound.device = "null" with it |
+| `sound.usb_transfer` | `1` | 1 to 3 | with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency |
 | `sound.master_volume` | `27` | 0 to 127 | the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full |
 | `sound.effects_route` | not set |  | the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor |
 

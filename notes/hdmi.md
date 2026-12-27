@@ -224,8 +224,8 @@ on, before the scripts, so a picture is capped in size and instructions.
 sends the same mix to HDMI, resampled. The main device is untouched: its clock paces the
 synth, and its samples are the same.
 
-- After each chunk, `CMiniDexed::WriteHDMI` (core 1) passes it through `CDriftResampler`
-  into a device of its own: a 4-point cubic whose step is 1 plus a small correction.
+- After each chunk, [`CSecondOutput::Write`](../src/core/secondoutput.h) (core 1) passes it through `CDriftResampler`
+  into a device of its own (a USB audio interface goes the same way, [`usb-audio.md`](usb-audio.md)): a 4-point cubic whose step is 1 plus a small correction.
 - **The correction** comes from a PI loop on the frames still to play, critically damped,
   settled in about a minute. The derivation is in [`driftresampler.h`](../src/core/driftresampler.h).
 - **The smooth fill.** The queue drops 192 frames at a time, and beside the write times that

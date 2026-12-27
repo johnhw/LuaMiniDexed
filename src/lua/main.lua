@@ -295,6 +295,7 @@ M.boot = {
       fault.warn("sound", ("%s (sound.device) did not start: no sound"):format(config.current.sound.device))
     end
     fx.watch()
+    require("usbsound").start(config.current)   -- (sound.also_usb)
   end },
   { "venue", function() venue.start() end },    -- the EQ for the room (venue.lua)
   { "problems", latest = "PlayingDelay", wait = "ProblemWait", function(cfg)    -- what went wrong, without a serial console

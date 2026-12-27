@@ -1,0 +1,17 @@
+# No real device's: written from the Audio Class 1.0 specification, as none of the others is a slow one with feedback.
+# Asynchronous, 24 bits in 3 bytes, 44.1 to 96 kHz as a range, its feedback in 3 bytes each 2 ms (bRefresh 1)
+full
+12 01 10 01 00 00 00 40 09 12 01 00 00 01 01 02 00 01
+09 02 7a 00 02 01 00 80 32
+09 04 00 00 00 01 01 00 00    # AudioControl 0, alternate 0
+09 24 01 00 01 28 00 01 01
+0c 24 02 01 01 01 00 02 03 00 00 00
+0a 24 06 02 01 01 01 02 02 00
+09 24 03 03 01 03 00 02 00
+09 04 01 00 00 01 02 00 00    # AudioStreaming 1, alternate 0
+09 04 01 01 02 01 02 00 00    # AudioStreaming 1, alternate 1
+07 24 01 01 01 01 00
+0e 24 02 01 02 03 18 00 44 ac 00 00 77 01
+09 05 01 05 46 02 01 00 82
+07 25 01 01 00 00 00
+09 05 82 11 03 00 01 01 00

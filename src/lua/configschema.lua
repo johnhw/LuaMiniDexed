@@ -314,6 +314,13 @@ M.schema = {
         or not platform.MultiCore and "this Pi has one core: not used"
         or nearest(M.HdmiRates, rate) ~= rate and ("HDMI has no %s Hz: not used"):format(tostring(rate))
     end },
+  { "sound.also_usb",                   "bool",   false,        "experimental, tried on no hardware yet: the sound to a USB audio interface as well as to the device, resampled to its clock (a class-compliant one, on a Pi 4 or 5, at sound.sample_rate). For USB alone: sound.device = \"null\" with it",
+    unless = function(c, platform)
+      return platform.Model < 4 and "only a Pi 4 or 5 has it: not used"
+        or c.sound.quad_dac_8chan and "quad_dac_8chan has no stereo: not used"
+        or c.usb.gadget and "usb.gadget has the USB port: not used"
+    end },
+  { "sound.usb_transfer",               "number", 1,            "with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency", min = 1, max = 3 },
   { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127, strict = true },
   { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
 
