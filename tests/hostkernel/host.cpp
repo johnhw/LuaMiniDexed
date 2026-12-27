@@ -43,26 +43,6 @@ struct TKTimer { u64 nAt; TKernelTimerHandler *pHandler; void *pParam, *pContext
 static TKTimer s_Timers[64];
 static bool s_bInAdvance = false;
 
-static void Audio (void)
-{
-	CMiniDexed *p = s_pSynth;
-	if (p == 0 || p->m_pSoundDevice == 0) return;
-	unsigned nFrames = p->m_nQueueSizeFrames - p->m_pSoundDevice->GetQueueFramesAvail ();
-	if (nFrames < p->m_nQueueSizeFrames / 2) return;
-	nFrames = p->m_nQueueSizeFrames / 2;
-	unsigned nStart = CTimer::GetClockTicks ();
-	p->m_Engine.BeginChunk (nFrames);
-	p->m_Engine.BeginMix (nFrames);
-	p->m_Engine.RenderShare (nFrames, true);	// (one core takes them all)
-	p->m_Engine.MixReady (true);
-	bool bDry = p->m_bRecordDry && p->m_Recording.GetRecorder ()->GetState () == CRecorder::StateRecording;
-	p->m_Engine.FinishStereo (p->m_Mix, nFrames, p->m_bChannelsSwapped, bDry ? p->m_Dry : 0);
-	p->RecordAndMute (bDry ? p->m_Dry : p->m_Mix, p->m_Mix, 2, nFrames, p->m_bChannelsSwapped);
-	p->m_VenueEQ.Process (p->m_Mix, 2, nFrames);
-	p->WriteOutput (p->m_Mix, 2, nFrames);
-	p->ChunkDone (nStart);
-}
-
 static void Advance (unsigned nUs)
 {
 	if (s_bInAdvance) { s_nNow += nUs; return; }
@@ -82,7 +62,7 @@ static void Advance (unsigned nUs)
 				(*T.pHandler) ((TKernelTimerHandle) (&T - s_Timers + 1), T.pParam, T.pContext);
 			}
 		}
-		Audio ();
+		if (s_pSynth != 0 && s_pSynth->m_pSoundDevice != 0) s_pSynth->ProcessSound ();	// (this core makes it all)
 	}
 	s_bInAdvance = false;
 }

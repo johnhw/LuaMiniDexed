@@ -756,6 +756,12 @@ local function off_or(path, least)
   end
 end
 
+-- The sound output's channels, as C++ has them (CMiniDexed): stereo; the quad DAC's eight; and mono on
+-- a Pi with one core
+local function channels(sound, platform)
+  return not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2
+end
+
 -- A choice's place in its row's choices, from 0 (C++'s number for it)
 local function place_of(c, path)
   local value = lookup(c, path)
@@ -860,7 +866,7 @@ M.Derived = {
       sound.quad_dac_8chan = false
     end
   end },
-  -- the audio chunk: by the device and the core count. One given is held
+  -- the audio chunk: by the device and its channels. One given is held
   -- to a whole number of blocks a channel (a TG renders whole blocks: the
   -- rest of the last was lost, its pitch was off and it clicked), and to
   -- HDMI's 384 (Circle's assert stops the kernel)
@@ -872,7 +878,7 @@ M.Derived = {
     end
     if sound.chunk_size then
       local unit = sound.device == "hdmi" and M.HdmiChunkUnit
-        or (platform.BlockFrames or Pi1.BlockFrames) * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
+        or (platform.BlockFrames or Pi1.BlockFrames) * channels(sound, platform)
       local size = math.floor(sound.chunk_size / unit + 0.5) * unit
       size = math.min(math.max(size, unit), math.floor(M.row("sound.chunk_size").max / unit) * unit)
       -- (Circle asserts that the device's queue, two chunks, is a second at
@@ -887,7 +893,7 @@ M.Derived = {
     if sound.device == "hdmi" then
       sound.chunk_size = M.HdmiChunkUnit * M.HdmiChunks
     elseif platform.MultiCore then
-      sound.chunk_size = sound.quad_dac_8chan and 1024 or 256   -- 128 per channel
+      sound.chunk_size = 128 * channels(sound, platform)
     else
       sound.chunk_size = 1024
     end
@@ -1080,7 +1086,7 @@ local sound_now = nil
 -- settings, as it would be with them
 function M.audio_chunk(cfg)
   local s = cfg == M.current and sound_now or cfg.sound
-  local frames = s.chunk_size / (s.quad_dac_8chan and 8 or 2)
+  local frames = s.chunk_size / channels(s, M.platform)
   return frames, frames * 1e6 / s.sample_rate
 end
 

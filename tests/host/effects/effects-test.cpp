@@ -191,6 +191,28 @@ int main (int argc, char **argv)
 		}
 	}
 
+	// An output with a channel for each TG (a quad DAC's 8; one: a Pi 1): its own sound, at the master gain
+	{
+		TRig R;
+		R.rE.SetMasterVolume (0.5f);
+		R.rE.KeyDown (60, 100, 0);
+		R.rE.KeyDown (67, 100, 1);
+		R.Run (0.3);
+		bool bOK = true;
+		for (unsigned nChannels : { 2, 1 })
+		{
+			float Out[2 * Frames];
+			R.rE.BeginChunk (Frames);
+			R.rE.RenderShare (Frames, false);
+			std::vector<float> TG[2];
+			for (unsigned t = 0; t < 2; t++) TG[t].assign (R.rE.m_OutputLevel[t], R.rE.m_OutputLevel[t] + Frames);
+			R.rE.MixEach (Out, nChannels, Frames);
+			for (unsigned i = 0; i < nChannels * Frames; i++)
+				bOK = bOK && fabsf (Out[i] - TG[i % nChannels][i / nChannels] * R.rE.m_fMasterVolumeApplied) < 1e-6f && (i != 9 || Out[i] != 0);
+		}
+		Check (bOK && R.rE.m_fMasterVolumeApplied > 0, "each TG on a channel of its own", R.rE.m_fMasterVolumeApplied);
+	}
+
 	printf ("%d failed\n", s_nFailed);
 	return s_nFailed != 0;
 }

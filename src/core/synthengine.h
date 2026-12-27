@@ -43,10 +43,9 @@ SYNTH_CORES (DECLARE_CORE)
 //
 // A chunk, BeginChunk then either:
 // - on the Pi's cores, RenderShare (the TGs shared out; one core mixes
-//   them as they are ready: BeginMix, MixReady, FinishStereo), or Mix8
-//   after it for the quad DAC;
-// - in one place (the patch editor, a single-core Pi): RenderTG for each
-//   TG, then MixStereo, or MixMono, which renders its one TG itself.
+//   them as they are ready: BeginMix, MixReady, FinishStereo), or MixEach
+//   after it for an output of a channel for each TG;
+// - in one place (the patch editor): RenderTG for each TG, then MixStereo.
 class CSynthEngine
 {
 public:
@@ -258,11 +257,10 @@ public:
 	// The TGs mixed and through the effects, at the master gain (ramped
 	// over the chunk), interleaved L R (bSwap: R L)
 	void MixStereo (float *pOut, unsigned nFrames, bool bSwap);
-	// Each of 8 TGs on its own channel, interleaved, at the master gain:
-	// no mixing, no effects (the Pi 5's quad DAC)
-	void Mix8 (float *pOut, unsigned nFrames);
-	// TG 1 alone, rendered and at the master gain (one core: the Pi 1)
-	void MixMono (float *pOut, unsigned nFrames);
+	// Each of the first nChannels TGs on its own channel, interleaved, at the
+	// master gain: no mixing, no effects (the Pi 5's quad DAC: 8; the one TG of a Pi 1: 1)
+	void MixEach (float *pOut, unsigned nChannels, unsigned nFrames);
+	unsigned GetChunkFrames (void) const	{ return m_nFramesToProcess; }	// BeginChunk's
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note

@@ -336,7 +336,7 @@ bool CSynthEngine::MixReady (bool bWait)
 	return true;
 }
 
-// One TG (MixMono's, and the patch editor's own loop)
+// One TG (the patch editor's own loop)
 void CSynthEngine::RenderTG (unsigned nTG, unsigned nFrames)
 {
 	assert (nTG < m_nToneGenerators);
@@ -401,31 +401,6 @@ void CSynthEngine::FinishStereo (float *pOut, unsigned nFrames, bool bSwap, floa
 	m_fMasterVolumeApplied = fMasterVolume;
 }
 
-void CSynthEngine::Mix8 (float *pOut, unsigned nFrames)
-{
-	// This is only supported when there are 8 TGs
-	assert (m_nToneGenerators == 8);
-
-	float fMasterVolume = OutputGain (nFrames);
-
-	// No mixing: one TG per audio channel; output=mono; no processing.
-	const int Outputs = 8;  // One TG per channel
-	for (unsigned tg = 0; tg < Outputs; tg++) ToMono (tg, nFrames);
-	for (unsigned i = 0; i < nFrames; i++)
-	{
-		// TGs will alternate on L/R channels for each output
-		// reading directly from the TG OutputLevel buffer with
-		// no additional processing.
-		for (uint8_t tg = 0; tg < Outputs; tg++)
-		{
-			pOut[(i*Outputs)+tg]=m_OutputLevel[tg][i]
-				* RampGain (m_fMasterVolumeApplied, fMasterVolume, i, nFrames);
-		}
-	}
-
-	m_fMasterVolumeApplied = fMasterVolume;
-}
-
 // The two sides of a TG as one, in the place of the left (an output that is one TG's)
 void CSynthEngine::ToMono (unsigned nTG, unsigned nFrames)
 {
@@ -433,14 +408,17 @@ void CSynthEngine::ToMono (unsigned nTG, unsigned nFrames)
 	for (unsigned i = 0; GetChannels (nTG) == 2 && i < nFrames; i++) p[i] = 0.5f * (p[i] + p[nFrames + i]);
 }
 
-void CSynthEngine::MixMono (float *pOut, unsigned nFrames)
+void CSynthEngine::MixEach (float *pOut, unsigned nChannels, unsigned nFrames)
 {
-	RenderTG (0, nFrames);
-	ToMono (0, nFrames);
-	memcpy (pOut, m_OutputLevel[0], nFrames * sizeof *pOut);
-
-	float fMasterVolume = OutputGain (nFrames);
-	ScaleRamp (pOut, nFrames, m_fMasterVolumeApplied, fMasterVolume);
+	assert (nChannels <= m_nToneGenerators);
+	const float fMasterVolume = OutputGain (nFrames);
+	for (unsigned c = 0; c < nChannels; c++)
+	{
+		float *p = m_OutputLevel[c];
+		ToMono (c, nFrames);
+		ScaleRamp (p, nFrames, m_fMasterVolumeApplied, fMasterVolume);
+		for (unsigned i = 0; i < nFrames; i++) pOut[i * nChannels + c] = p[i];
+	}
 	m_fMasterVolumeApplied = fMasterVolume;
 }
 
