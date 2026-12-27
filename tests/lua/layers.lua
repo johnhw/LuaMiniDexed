@@ -208,7 +208,7 @@ function M.run(log)
 
   -- the time a table takes (for the notes, not checked)
   local t0 = N.md_clock_us()
-  for i = 1, 100 do S.note_fade(1, 12 + i % 2, "equal_power") end
+  for i = 1, 100 do S.set(1, "note_fade.width", 12 + i % 2) end
   log(("a TG's fade set: %.0f us"):format((N.md_clock_us() - t0) / 100))
 
   for tg = 1, 2 do

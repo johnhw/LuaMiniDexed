@@ -5,13 +5,19 @@
 -- M.get(tg, path): by their path in a performance file ("volume",
 -- "pitch_bend.range"), in the file's form (TGs from 1; voice 1-32; channel
 -- 1-16, "omni" or "off"; portamento.mode "full_time"; switches true and
--- false). The getters answer from here: this is the only copy of the state.
+-- false). M.set gives true, or nil and why (not a setting, not a value of it, a bank
+-- that is not on the card, or the TG is not playing); a number is kept to the setting's
+-- range. M.get gives nil for a path that is not one of the TG's synth.
+-- M.set_all(tg, values) sets them all (below).
+--
+-- They are kept here alone, as they are set: M.tg_state(tg) (M.tgs[tg]) has each by its
+-- path. What setting one does is in Set, or for some that work together in Apply (below).
 --
 -- Underneath, M.param(tg, name, value) sets one of the engine's
 -- parameters (core/tgparam.h: named as the settings, plus the controllers
 -- "expression" and "pitch_bend") in the engine's numbers (0/1 for a
 -- switch, 0-based for a choice), as MIDI and SysEx do: md_tg_param clamps,
--- traces and applies it, and the state keeps a setting's value (an
+-- traces and applies it, and the state keeps the setting's value (an
 -- inactive TG's is not kept). M.setter(name) is that function for one
 -- parameter, for the hot paths.
 --
@@ -82,13 +88,10 @@ local bor, lshift = bit.bor, bit.lshift
 
 local Omni, Disabled = channels.Omni, channels.Disabled
 
--- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
--- (1-32), channel, prev_channel, note_low, note_high, note_shift,
--- note_every, note_offset, velocity_low, velocity_high, the widths and curves of
--- their fades (note_fade, note_curve, velocity_fade, velocity_curve), delay
--- (ms), and each engine parameter
--- that is a setting by its name ("pitch_bend.range"), in the engine's
--- numbers }, for every TG (1 .. md_tg_max())
+-- [tg] = every setting by its path in a performance file, as a file has it (every synth's, whichever
+-- it plays; but for synth and the voice, which cores.lua and that synth keep); and bank_msb (as MIDI
+-- bank select sets it), prev_channel (before omni), kept and voice_kept (M.keep). For every TG
+-- (1 .. md_tg_max())
 local tgs = {}
 M.tgs = tgs
 local active = 0                        -- md_tg_count(): the TGs that store
@@ -108,20 +111,6 @@ end
 
 ---------------------------------------------------------------------------
 -- The state
-
--- The state's keys that are kept here, not by the engine, and the
--- performance setting each starts at the default of (perffile.lua); the
--- engine's parameters start at their defaults (M.params: the engine has
--- applied them, and they are perffile's: checked below)
-local StateKeys = {
-  bank = "bank", voice = "voice", channel = "channel", prev_channel = "channel",
-  note_low = "note_low", note_high = "note_high", note_shift = "note_shift",
-  note_every = "note_filter.every", note_offset = "note_filter.offset",
-  velocity_low = "velocity_low", velocity_high = "velocity_high",
-  note_fade = "note_fade.width", note_curve = "note_fade.curve",
-  velocity_fade = "velocity_fade.width", velocity_curve = "velocity_fade.curve",
-  delay = "delay_ms",
-}
 
 local init_state                -- (below: M.params first)
 
@@ -170,8 +159,8 @@ end
 local changed = M.parameter_changed
 
 -- The engine's TG parameters (core/tgparam.h, in its order): [name] = {
--- id, min, max, default, setting }. A setting is kept in tgs[tg][name]; a
--- controller (expression, pitch_bend) is not.
+-- id, min, max, default, setting }. A setting is kept in tgs[tg], under its name (delay's,
+-- in hundredths of a ms, is delay_ms); a controller (expression, pitch_bend) is not.
 M.params = {}
 local setters = {}              -- [name] = fn(tg, value)
 do
@@ -184,12 +173,18 @@ do
     local def = { id = p, min = lo, max = hi, default = info.def, setting = info.setting ~= 0 }
     M.params[name] = def
     if def.setting then
+      local path = name == "delay" and "delay_ms" or name
+      local row = perf.by_path[path]
+      local number = row and row[2] == "number"
       setters[name] = function(tg, v)
         v = whole(v)
         set(tg, p, v)
         local s = state(tg)
         if s then
-          s[name] = clamp(v, lo, hi)
+          v = clamp(v, lo, hi)
+          if number then s[path] = v
+          elseif path == "delay_ms" then s[path] = v / 100
+          else s[path] = perf.from_number(row, v) end
           changed()
         end
       end
@@ -205,11 +200,11 @@ end
 function init_state()
   active = native.md_tg_count()
   for tg = 1, native.md_tg_max() do
-    local s = { bank_msb = 0 }
-    for name, p in pairs(M.params) do
-      if p.setting then s[name] = p.default end
+    local s = { bank_msb = 0, prev_channel = perf.by_path.channel[3] }
+    for _, row in ipairs(perf.tg_schema) do
+      local path = row[1]
+      if path == "bank" or path == "voice" or path ~= "synth" and not perf.VoicePaths[path] then s[path] = row[3] end
     end
-    for key, path in pairs(StateKeys) do s[key] = perf.by_path[path][3] end
     tgs[tg] = s
   end
 end
@@ -224,30 +219,12 @@ function M.param(tg, name, v)
   setters[name](tg, v)
 end
 
--- The TG's delay in ms, decimals allowed (C++ keeps hundredths of a ms and
--- rounds to the nearest sample); the state keeps ms
-local set_delay
-do
-  local d = M.params.delay
-  M.DelayMax = perf.by_path.delay_ms.max
-  assert(M.DelayMax * 100 == d.max, "perffile.lua: delay_ms: its max is not the engine's (core/tgparam.h)")
-  function set_delay(tg, ms)
-    local v = clamp(math.floor((tonumber(ms) or 0) * 100 + 0.5), d.min, d.max)
-    native.md_tg_param(tg, d.id, v)
-    local s = state(tg)
-    if s then
-      s.delay = v / 100
-      changed()
-    end
-  end
-end
-
 -- The TG's MIDI channel (channels.lua's values: 1-16, omni, off; others
 -- are ignored): going to omni remembers the channel for omni off
 local ValidChannel = {}
 for _, ch in ipairs(channels.All) do ValidChannel[ch] = true end
 
--- A TG that changes channel, or the devices it hears (midi.tg_device): its
+-- A TG that changes channel, or the devices it hears: its
 -- notes are released, with its pedals, for their note offs and pedal ups
 -- would come where it no longer hears them (they would hang; a pedal down
 -- with no note sounding would hold every note to come).
@@ -277,13 +254,28 @@ end
 local function set_channel(tg, ch)
   if not ValidChannel[ch] then return end
   local s = state(tg)
-  if s and s.channel ~= nil and s.channel ~= ch then M.release_notes(tg) end
+  if s and s.channel ~= ch then M.release_notes(tg) end
   native.md_tg_midi_channel(tg, channels.engine(ch))
   if s then
     if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
     s.channel = ch
     changed()
   end
+end
+
+-- The devices a TG hears ("umidi1,ttyS1"; "" or "any": all): M.devices[tg], for midi.lua
+M.devices = {}                  -- [tg] = { [device name] = true }, or nil (any device)
+local function set_devices(tg, text)
+  local s = tgs[tg]
+  if text == "any" then text = "" end
+  if s.device ~= text then M.release_notes(tg) end
+  s.device = text
+  local names
+  for name in text:gmatch("[^,%s]+") do
+    names = names or {}
+    names[name] = true
+  end
+  M.devices[tg] = text ~= "" and (names or {}) or nil
 end
 
 ---------------------------------------------------------------------------
@@ -519,11 +511,16 @@ function M.underruns() return native.md_audio_underruns() end
 -- does not load leaves this, which is the empty performance's state.
 -- After a full reset the engine has what was set before it: every setting and
 -- controller is put back at its default first.
-local reset_tgs                 -- (below: M.Bindings first)
 function M.boot(cfg)
   M.set_master_volume(cfg.sound.master_volume)
   require("fx").start(cfg)
-  if (MINIDEXED_START or 1) > 1 then fault.call("synth: reset", reset_tgs) end
+  if (MINIDEXED_START or 1) > 1 then
+    for tg = 1, native.md_tg_max() do
+      M.set_all(tg, {})
+      tgs[tg].kept = nil
+      if tg <= active then native.md_tg_reset_controllers(tg) end
+    end
+  end
   for tg = 1, active do
     local s = tgs[tg]
     M.voice_select(tg, s.voice)
@@ -531,20 +528,13 @@ function M.boot(cfg)
   end
 end
 
--- (each held to its performance setting's range: synth.set has done so,
--- but MIDI, the menus and scripts call these too)
-local Row = perf.by_path
-local function held(v, path) return clamp(whole(v), Row[path].min, Row[path].max) end
-
--- (these three are kept for inactive TGs too: true, or nil and why for
--- a TG past md_tg_max)
-local function no_such_tg(tg) return nil, ("TG%s: not a TG"):format(tostring(tg)) end
-
 -- How loud a TG has each note and each velocity: M.note_gains[tg] and
 -- M.velocity_gains[tg], 128 gains from 0 to 1, for midi.lua; nil while neither a fade nor
 -- a script's own (M.layer_gain) is there: the limits and the range alone say
 M.note_gains, M.velocity_gains = {}, {}
 local own_gains = { note = {}, velocity = {} }  -- [tg] = { gains, owner, replaced }
+
+local Row = perf.by_path
 
 local function layer_gains(own, low, high, width, curve, row)
   own = own and own.gains
@@ -554,10 +544,20 @@ local function layer_gains(own, low, high, width, curve, row)
   end))
 end
 
+-- What some of the settings do together, once they are set: Apply[Group[path]](tg, its state)
+local Apply = {}
+local Group = {
+  note_low = "note", note_high = "note", note_shift = "note",
+  ["note_fade.width"] = "note", ["note_fade.curve"] = "note",
+  velocity_low = "velocity", velocity_high = "velocity",
+  ["velocity_fade.width"] = "velocity", ["velocity_fade.curve"] = "velocity",
+  ["note_filter.every"] = "filter", ["note_filter.offset"] = "filter",
+}
+
 -- (the engine has the limits, for the keys scripts play: as wide as the fade)
-local function layer_notes(tg, s)
-  local gains = layer_gains(own_gains.note[tg], s.note_low, s.note_high, s.note_fade, s.note_curve,
-                            Row.note_low)
+function Apply.note(tg, s)
+  local gains = layer_gains(own_gains.note[tg], s.note_low, s.note_high, s["note_fade.width"],
+                            s["note_fade.curve"], Row.note_low)
   local low, high = s.note_low, s.note_high
   if gains then
     low, high = 0, 127
@@ -568,16 +568,24 @@ local function layer_notes(tg, s)
   native.md_tg_note_limits(tg, low, high, s.note_shift)         -- (stored for inactive TGs too)
 end
 
-local function layer_velocities(tg, s)
+-- The velocity range: the TG plays only the note ons whose velocity (as
+-- played, before the response curve) is from low to high, for velocity
+-- layers and splits; every note off
+function Apply.velocity(tg, s)
   M.velocity_gains[tg] = layer_gains(own_gains.velocity[tg], s.velocity_low, s.velocity_high,
-                                     s.velocity_fade, s.velocity_curve, Row.velocity_low)
+                                     s["velocity_fade.width"], s["velocity_fade.curve"], Row.velocity_low)
 end
 
-local LayerOf = { note = layer_notes, velocity = layer_velocities }
+-- The note filter (as the DX7II's odd/even notes, to share the notes of a
+-- channel among TGs for more polyphony): the TG plays only the notes whose
+-- number mod every is offset. every 1: all notes
+function Apply.filter(_, s)
+  s["note_filter.offset"] = math.min(s["note_filter.offset"], s["note_filter.every"] - 1)
+end
 
 function M.layer_gain(tg, what, fn)
   local s, own = tgs[tg], own_gains[what]
-  if not s then return no_such_tg(tg) end
+  if not s then return nil, ("TG%s: not a TG"):format(tostring(tg)) end
   if not own then return nil, ("%s: not note or velocity"):format(tostring(what)) end
   local owner = hooks.owner_now()
   local entry = util.unstack(own[tg], owner)
@@ -587,7 +595,7 @@ function M.layer_gain(tg, what, fn)
     entry = { gains = gains, owner = owner, replaced = entry }
   end
   own[tg] = entry
-  LayerOf[what](tg, s)
+  Apply[what](tg, s)
   return true
 end
 
@@ -595,74 +603,19 @@ hooks.on_release("synth layers", function(owner)
   for what, own in pairs(own_gains) do
     for tg, entry in pairs(own) do
       own[tg] = util.unstack(entry, owner)
-      if own[tg] ~= entry then LayerOf[what](tg, tgs[tg]) end
+      if own[tg] ~= entry then Apply[what](tg, tgs[tg]) end
     end
   end
 end)
-
-function M.note_limits(tg, low, high, shift)
-  local s = tgs[tg]
-  if not s then return no_such_tg(tg) end
-  s.note_low, s.note_high = held(low, "note_low"), held(high, "note_high")
-  s.note_shift = held(shift, "note_shift")
-  layer_notes(tg, s)
-  return true
-end
-
--- The widths and curves of the fades of the note limits and of the velocity range
--- (layers.lua). Kept for inactive TGs too.
-function M.note_fade(tg, width, curve)
-  local s = tgs[tg]
-  if not s then return no_such_tg(tg) end
-  s.note_fade, s.note_curve = held(width, "note_fade.width"), curve
-  layer_notes(tg, s)
-  return true
-end
-
-function M.velocity_fade(tg, width, curve)
-  local s = tgs[tg]
-  if not s then return no_such_tg(tg) end
-  s.velocity_fade, s.velocity_curve = held(width, "velocity_fade.width"), curve
-  layer_velocities(tg, s)
-  return true
-end
-
--- The note filter (as the DX7II's odd/even notes, to share the notes of a
--- channel among TGs for more polyphony): the TG plays only the notes whose
--- number mod every is offset. every 1: all notes. Kept for inactive TGs
--- too (as the note limits).
-function M.note_filter(tg, every, offset)
-  local s = tgs[tg]
-  if not s then return no_such_tg(tg) end
-  every = held(every, "note_filter.every")
-  offset = clamp(whole(offset), 0, every - 1)
-  if s.note_every ~= every or s.note_offset ~= offset then
-    trace.write("synth", "note_filter tg=%d every=%d offset=%d", tg, every, offset)
-  end
-  s.note_every, s.note_offset = every, offset
-  return true
-end
-
--- The velocity range: the TG plays only the note ons whose velocity (as
--- played, before the response curve) is from low to high, for velocity
--- layers and splits; every note off. Kept for inactive TGs too.
-function M.velocity_range(tg, low, high)
-  local s = tgs[tg]
-  if not s then return no_such_tg(tg) end
-  s.velocity_low, s.velocity_high = held(low, "velocity_low"), held(high, "velocity_high")
-  layer_velocities(tg, s)
-  return true
-end
 
 ---------------------------------------------------------------------------
 -- The TG settings by their path in a performance file (perf.tg_schema), in
 -- the file's form: M.set, M.get, and performance.lua's load and save.
 --
--- M.bindings(tg), in the order of the schema of its synth: { path, ..., set = fn(tg, value,
--- ...) (nil and why if it was not set), get = fn(tg, state) -> value, ... }. A setting with an engine
--- parameter of its name (core/tgparam.h) is bound to it; the others are
--- bound here (Special), and a binding of several settings sets them
--- together. A setting's range is perffile.lua's; the engine parameter's is
+-- What setting one does: Set[path] = fn(tg, value, path), which keeps it itself and gives
+-- nil and why if it was not set; else it is kept, and Apply[Group[path]] run. The
+-- TG's synth comes first, with its own (cores.lua: settings[path] = { set =, get = }).
+-- A setting's range is perffile.lua's; the engine parameter's is
 -- what the engine takes, and the setting's must be in it (checked here,
 -- once).
 
@@ -677,141 +630,99 @@ for _, row in ipairs(perf.tg_schema) do
   end
 end
 
--- get: the state's values as they are (one key, the most used: no garbage)
-local function kept(a, ...)
-  if select("#", ...) == 0 then return function(_, s) return s[a] end end
-  local keys = { a, ... }
-  return function(_, s)
-    local out = {}
-    for i, key in ipairs(keys) do out[i] = s[key] end
-    return unpack(out)
-  end
-end
--- M's setter by name, looked up when called (a script may wrap it)
-local function call(name) return function(...) return M[name](...) end end
--- a setting of the engine's (in its numbers), as the file has it
-local function engine(name)
-  local row = perf.by_path[name]
-  return { name, set = function(tg, v) setters[name](tg, perf.to_number(row, v)) end,
-     get = function(_, s) return perf.from_number(row, s[name]) end }
-end
-
-local Special = {
-  { "synth", set = call "play_synth", get = function(tg) return cores.of(tg).Name end },
-  { "bank", set = call "bank_select", get = kept "bank" },
-  { "voice", set = call "voice_select", get = kept "voice" },
-  { "channel", set = set_channel, get = kept "channel" },
-  { "note_low", "note_high", "note_shift", set = call "note_limits",
-    get = kept("note_low", "note_high", "note_shift") },
-  { "note_filter.every", "note_filter.offset", set = call "note_filter",
-    get = kept("note_every", "note_offset") },
-  { "velocity_low", "velocity_high", set = call "velocity_range",
-    get = kept("velocity_low", "velocity_high") },
-  { "note_fade.width", "note_fade.curve", set = call "note_fade", get = kept("note_fade", "note_curve") },
-  { "velocity_fade.width", "velocity_fade.curve", set = call "velocity_fade",
-    get = kept("velocity_fade", "velocity_curve") },
-  { "delay_ms", set = set_delay, get = kept "delay" },
-  { "device", set = function(tg, v) midi().tg_device(tg, v) end,
-    get = function(tg) return midi().tg_device_text(tg) end },
+local Set = {                   -- (M's are looked up when called: a script may wrap them)
+  synth = function(tg, v) return M.play_synth(tg, v) end,
+  bank = function(tg, v) return M.bank_select(tg, v) end,
+  voice = function(tg, v) M.voice_select(tg, v) end,
+  channel = set_channel,
+  device = set_devices,
+  delay_ms = function(tg, v) setters.delay(tg, v * 100) end,
 }
--- The responses (response.lua): one binding
-do
-  local Sources = response.Sources
-  local b = {}
-  for i, source in ipairs(Sources) do b[i] = "response." .. source end
-  b.set = function(tg, ...)
-    for i, source in ipairs(Sources) do
-      local ok, err = response.set(tg, source, (select(i, ...)))
-      if not ok then
-        fault.warn("performance", ("TG%d response.%s: %s: linear"):format(tg, source, err))
-        response.set(tg, source, "linear")
-      end
-    end
-  end
-  b.get = function(tg)
-    local out = {}
-    for i, source in ipairs(Sources) do out[i] = response.get(tg, source) end
-    return unpack(out)
-  end
-  Special[#Special + 1] = b
+assert(Row.delay_ms.max * 100 == M.params.delay.max, "perffile.lua: delay_ms: its max is not the engine's (core/tgparam.h)")
+for name, set in pairs(setters) do
+  local row = Row[name]
+  if row then Set[name] = function(tg, v) set(tg, perf.to_number(row, v)) end end
 end
-
-local bindings = {}             -- [core] = its list
-local binding_of = {}           -- [core] = { [path] = { binding, index } }
-do
-  local host = {}
-  for _, b in ipairs(Special) do host[b[1]] = b end
-  for _, core in ipairs(cores.list) do
-    local special, list, of = setmetatable({}, { __index = host }), {}, {}
-    for _, b in ipairs(core_voice.bindings) do if b.core == core then special[b[1]] = b end end
-    for _, row in ipairs(perf.schemas[core]) do
-      local path = row[1]
-      local b = special[path]
-      if not b and not of[path] then
-        assert(M.params[path], "performance setting with no binding: " .. path)
-        b = engine(path)
-        host[path] = b
-      end
-      if b then
-        list[#list + 1] = b
-        for i, p in ipairs(b) do of[p] = { b, i } end
-      end
+for _, source in ipairs(response.Sources) do
+  Set["response." .. source] = function(tg, v, path)
+    local ok, err = response.apply(tg, source, v)
+    if not ok then
+      fault.warn("performance", ("TG%d response.%s: %s: linear"):format(tg, source, err))
+      v = "linear"
+      response.apply(tg, source, v)
     end
-    bindings[core], binding_of[core] = list, of
-  end
-end
-function M.bindings(tg) return bindings[cores.of(tg)] end
-
-function reset_tgs()
-  for tg = 1, native.md_tg_max() do
-    for _, b in ipairs(M.bindings(tg)) do
-      local values = {}
-      for i, path in ipairs(b) do values[i] = perf.row(tg, path)[3] end
-      b.set(tg, unpack(values, 1, #b))
-    end
-    tgs[tg].kept = nil
-    if tg <= active then native.md_tg_reset_controllers(tg) end
+    tgs[tg][path] = response.copy(v)
   end
 end
 
--- Sets a TG setting by its path, as a performance file has it ("voice",
--- 1-32; "channel", 1-16, "omni" or "off"; "portamento.mode", "full_time";
--- a number is kept to the setting's range). Returns true, or nil and why
--- (not a setting, not a value of it, a bank that is not on the card, or the TG
--- is not playing).
+for _, core in ipairs(cores.list) do
+  for _, row in ipairs(perf.schemas[core]) do
+    local path = row[1]
+    assert(core.settings[path] or Set[path] or Group[path], "performance setting that nothing sets: " .. path)
+  end
+end
+
+local function change(tg, path, v)
+  local own = cores.of(tg).settings[path]
+  local set = own and own.set or Set[path]
+  if set then return set(tg, v, path) end
+  local s = tgs[tg]
+  s[path] = v
+  Apply[Group[path]](tg, s)
+end
+
+-- All of a TG's settings: values as perffile.parse has a TG, a setting that is not there at its
+-- default. In the order of its synth's schema, those that work together at once. One that is not
+-- set is told, and the rest go on: refused(path, why), if given
+function M.set_all(tg, values, refused)
+  local s, schema = tgs[tg], perf.schemas[cores.of(tg)]
+  local function value(row)
+    local v = perf.lookup(values, row[1])
+    if v == nil then return row[3] end
+    return v
+  end
+  for _, row in ipairs(schema) do
+    if Group[row[1]] then s[row[1]] = value(row) end
+  end
+  local done = {}
+  for _, row in ipairs(schema) do
+    local path = row[1]
+    local group = Group[path]
+    if not group or not done[group] then
+      if group then done[group] = true end
+      local _, _, why = fault.call("synth: " .. path, change, tg, path, value(row))
+      if why and refused then refused(path, why) end
+    end
+  end
+end
+
 function M.set(tg, path, v)
   local core = cores.of(tg)
-  local e = binding_of[core][path]
-  if not e then
+  local row = perf.schemas[core].by_path[path]
+  if not row then
     if not perf.by_path[path] then return nil, tostring(path) .. " is not a TG setting" end
     return nil, ("TG%s plays %s, which has no %s"):format(tostring(tg), core.Label, path)
   end
-  local value = perf.check(perf.row(tg, path), v)
+  local value = perf.check(row, v)
   if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
-  local s = state(tg)
-  if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
+  if not state(tg) then return nil, ("TG%s is not playing"):format(tostring(tg)) end
   M.settle(tg, path)
   trace.write("synth", "tg_set tg=%d %s=%s", tg, path,
         type(value) == "table" and "{...}" or tostring(value))
-  local b, i = e[1], e[2]
-  if #b == 1 then                       -- (no garbage: CCs and modulation come here)
-    local _, why = b.set(tg, value)
-    if why then return nil, why end
-    return true
-  end
-  local values = { b.get(tg, s) }
-  values[i] = value
-  local _, why = b.set(tg, unpack(values, 1, #b))
+  local _, why = change(tg, path, value)
   if why then return nil, why end
   return true
 end
 
--- A TG setting by its path, as a performance file has it; nil for a path
--- that is not one
 function M.get(tg, path)
-  local e, s = binding_of[cores.of(tg)][path], tgs[tg]
-  if not e or not s then return nil end
-  return (select(e[2], e[1].get(tg, s)))
+  local core, s = cores.of(tg), tgs[tg]
+  if not s or not perf.schemas[core].by_path[path] then return nil end
+  if path == "synth" then return core.Name end
+  local own = core.settings[path]
+  if own and own.get then return own.get(tg) end
+  local v = s[path]
+  if type(v) == "table" then return response.copy(v) end
+  return v
 end
 
 function M.prev_channel(tg)

@@ -329,10 +329,10 @@ function Core.new(name, number_of)
   -- understood. A core may have a store of its own (code.store): the same functions
 
   local number = {}                       -- [path] = the engine's number for it
-  local own = {}                          -- [tg] = { [name] = }: the TG's own settings (own_rows)
 
+  -- tgs: the TGs' states (synth.tgs), with the core's own settings (own_rows);
   -- ready(tg): what the TG's voice names is ready now, and it may be sent
-  local function plain_store(ready)
+  local function plain_store(tgs, ready)
     local ffi, native = require "ffi", require "native"
     local count = 0
     while true do
@@ -380,7 +380,7 @@ function Core.new(name, number_of)
           values[n] = got or 0
         else
           values[n] = p and spec_of.to_engine(p.row, voice.values[path], number)
-            or own_of[path] and spec_of.to_engine(own_of[path], own[tg][path], number) or 0
+            or own_of[path] and spec_of.to_engine(own_of[path], tgs[tg][own_of[path][1]], number) or 0
         end
       end
       if not held(tg) then native.md_tg_voice_params(tg, values) end
@@ -397,7 +397,7 @@ function Core.new(name, number_of)
     -- The TG's own setting, beside the voice's in the engine
     function store.send_own(tg, name)
       if number[name] and not held(tg) then
-        native.md_tg_voice_param(tg, number[name], spec_of.to_engine(own_of[name], own[tg][name], number))
+        native.md_tg_voice_param(tg, number[name], spec_of.to_engine(own_of[name], tgs[tg][own_of[name][1]], number))
       end
     end
     function store.waits(tg) return waiting[tg] == true end
@@ -465,11 +465,6 @@ function Core.new(name, number_of)
     local native, fault, trace = require "native", require "fault", require "trace"
     local state, no_tg = host.state, host.no_tg
     local voices = {}                     -- [tg] = its voice
-    local function own_defaults(tg)
-      own[tg] = {}
-      for _, row in ipairs(own_rows) do own[tg][row.name] = row[3] end
-    end
-    for tg = 1, native.md_tg_max() do own_defaults(tg) end
     -- (now, not at the start: the menus are made before it)
     local cfg = require("config").current
     local not_theirs = cfg and spec_of.configure(spec, require("cores").params(M, cfg.synth.params)) or {}
@@ -477,7 +472,7 @@ function Core.new(name, number_of)
     local store
     if code.store then store = code.store(by_path)
     else
-      store = plain_store(function(tg) if state(tg) and voices[tg] then store.send(tg, voices[tg]) end end)
+      store = plain_store(S.tgs, function(tg) if state(tg) and voices[tg] then store.send(tg, voices[tg]) end end)
     end
     -- Another performance: what the TG plays belongs to the one before, and is not heard once it has a voice
     -- of this one
@@ -494,7 +489,7 @@ function Core.new(name, number_of)
     function M.leave(tg) if store.leave then store.leave(tg) end end
     function M.forget(tg)
       voices[tg] = nil
-      own_defaults(tg)
+      for _, row in ipairs(own_rows) do S.tgs[tg][row[1]] = row[3] end
     end
     function S.voice_waits(tg) return store.waits ~= nil and store.waits(tg) end  -- (tests)
 
@@ -677,9 +672,11 @@ function Core.new(name, number_of)
       return h
     end
 
-    local bindings = {}
+    -- What setting one of the TG's settings that are the core's does, and how it is got if not
+    -- from the state (synth.lua's Set): [path] = { set = fn(tg, v), get = fn(tg) }
+    local settings = {}
     if not code.file then
-      bindings[1] = { "voice_data",
+      settings.voice_data = {
         set = function(tg, v)
           local voice = type(v) == "table" and next(v) and spec_of.read_voice(spec, v, {})
           if not voice then return end
@@ -689,15 +686,13 @@ function Core.new(name, number_of)
         get = function(tg) return state(tg) and voices[tg] and spec_of.write_voice(spec, voices[tg]) or {} end }
     end
     for _, row in ipairs(own_rows) do
-      bindings[#bindings + 1] = { row[1],
-        set = function(tg, v)
-          own[tg][row.name] = v
-          if state(tg) then
-            store.send_own(tg, row.name)
-            host.changed()
-          end
-        end,
-        get = function(tg) return own[tg][row.name] end }
+      settings[row[1]] = { set = function(tg, v)
+        S.tgs[tg][row[1]] = v
+        if state(tg) then
+          store.send_own(tg, row.name)
+          host.changed()
+        end
+      end }
     end
 
     -- The core's own functions, some in place of these
@@ -707,19 +702,19 @@ function Core.new(name, number_of)
       local ok, own_api = fault.call(File, code.api, S, { state = state, no_tg = no_tg, changed = host.changed,
         whole = host.whole, voice = voice_of, play = play, put = function(tg, voice) voices[tg] = voice end })
       more = ok and own_api or more
-      for _, b in ipairs(more.bindings or {}) do bindings[#bindings + 1] = b end
+      for path, x in pairs(more.settings or {}) do settings[path] = x end
     end
 
     return {
-      bindings = bindings,
-      start = function(settings)
+      settings = settings,
+      start = function(cfg)
         if refused then fault.warn(File, refused .. ": the built-in one is used") end
         if broken then fault.warn(File, broken) end
         for _, why in ipairs(not_theirs) do fault.warn("synth.params", why) end
         for _, path in ipairs(code.store and {} or spec_of.names(spec)) do
           if not number[path] then fault.warn(File, path .. ": the kernel has no such parameter") end
         end
-        if more.start then fault.call(File, more.start, settings) end
+        if more.start then fault.call(File, more.start, cfg) end
       end,
       boot = more.boot or function() end,
     }

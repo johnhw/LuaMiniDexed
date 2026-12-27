@@ -630,7 +630,7 @@ end
 -- performance before, so that a file always sounds the same)
 local function apply_tg(t, tg)
   local playing = t <= native.md_tg_count()
-  local s, others = S.tg_state(t), nil
+  local others
   -- (the synth first: what the rest are is its)
   if playing then
     local ok, why = S.load_synth(t, tg.synth)
@@ -639,25 +639,20 @@ local function apply_tg(t, tg)
       tg = on_another(tg, cores.of(t))
     end
   end
-  for _, b in ipairs(S.bindings(t)) do
-    local values = {}
-    for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
-    -- (one that fails is said, and does not stop the rest: half a performance)
-    local _, _, why = fault.call("performance: " .. b[1], b.set, t, unpack(values, 1, #b))
-    if why and playing then
-      if b[1] == "bank" then
-        S.bank_select(t, 1)
-        why = why .. ": bank 1 is used"
-      end
-      fault.warn("performance", ("TG%d: %s"):format(t, why))
+  S.set_all(t, tg, playing and function(path, why)
+    if path == "bank" then
+      S.bank_select(t, 1)
+      why = why .. ": bank 1 is used"
     end
-    if playing and not cores.of(t).VoiceKeys[b[1]] then       -- (what the synthesizer has now)
-      local got = { b.get(t, s) }
-      for i, path in ipairs(b) do
-        if got[i] ~= values[i] and not util.same(got[i], values[i]) then
-          others = others or {}
-          others[#others + 1] = { path, values[i], got[i] }
-        end
+    fault.warn("performance", ("TG%d: %s"):format(t, why))
+  end)
+  for _, row in ipairs(perf.schemas[cores.of(t)]) do
+    local path = row[1]
+    if playing and not cores.of(t).VoiceKeys[path] then       -- (what the synthesizer has now)
+      local want, got = perf.lookup(tg, path), S.get(t, path)
+      if got ~= want and not util.same(got, want) then
+        others = others or {}
+        others[#others + 1] = { path, want, got }
       end
     end
   end
@@ -669,12 +664,8 @@ local function gather_tg(t)
   -- (its settings, not the modulated values: again for each, as the matrix runs on between
   -- the steps of an export)
   require("modmatrix").settle(t)
-  local s = S.tg_state(t)
   local tg = {}
-  for _, b in ipairs(S.bindings(t)) do
-    local values = { b.get(t, s) }
-    for i, path in ipairs(b) do perf.put(tg, path, values[i]) end
-  end
+  for _, row in ipairs(perf.schemas[cores.of(t)]) do perf.put(tg, row[1], S.get(t, row[1])) end
   tg.kept, tg.voice_kept = S.kept(t)
   return tg
 end

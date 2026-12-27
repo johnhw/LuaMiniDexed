@@ -99,14 +99,14 @@ function M.run(log)
     wait_ms(10)
     check(down(1) == 0, "notes: the shift changed, the key up ends the note")
     S.set(1, "note_shift", shift)
-    local every, offset = S.tgs[1].note_every, S.tgs[1].note_offset
+    local every, offset = S.tgs[1]["note_filter.every"], S.tgs[1]["note_filter.offset"]
     midi.input("test", 0x90 + ch - 1, 61, 100)
     wait_ms(10)
-    S.tgs[1].note_every, S.tgs[1].note_offset = 2, 0    -- (even notes only, as synth.note_filter keeps it)
+    S.tgs[1]["note_filter.every"], S.tgs[1]["note_filter.offset"] = 2, 0    -- (even notes only, as synth.note_filter keeps it)
     midi.input("test", 0x80 + ch - 1, 61, 0)
     wait_ms(10)
     check(down(1) == 0, "notes: the filter changed, the note off ends the note")
-    S.tgs[1].note_every, S.tgs[1].note_offset = every, offset
+    S.tgs[1]["note_filter.every"], S.tgs[1]["note_filter.offset"] = every, offset
   end)
 
   -- event queue

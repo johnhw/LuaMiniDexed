@@ -133,7 +133,7 @@ function D.api(M, host)
       native.md_tg_param(tg, c.id, forced)
       local s = state(tg)
       if s then
-        s["compressor.enabled"] = v
+        s["compressor.enabled"] = v == 1
         changed()
       end
     end
@@ -567,15 +567,14 @@ function D.api(M, host)
   end
 
   ---------------------------------------------------------------------------
-  -- The performance's settings that are the voice's (synth.Bindings)
+  -- The performance's settings that are the voice's (synthcore.lua: settings)
 
   local text_buf = ffi.new("uint8_t[?]", VoiceSize)
   local of_bank = {}            -- [tg]: a performance gives it its bank's voice (voice_data "")
-  local bindings = {
-    { "compressor.enabled", set = set_compressor,
-      get = function(_, s) return s["compressor.enabled"] ~= 0 end },
+  local settings = {
+    ["compressor.enabled"] = { set = set_compressor },
     -- its bytes as hex, "AB 01 ..." (the last not used: ops_on is the operators on)
-    { "voice_data",
+    voice_data = {
       set = function(tg, text)
         of_bank[tg] = text == "" or nil
         if text == "" or not state(tg) then return end
@@ -590,7 +589,7 @@ function D.api(M, host)
     -- the operators' extension (after voice_data: a voice load resets
     -- it), as patch.ops_from_ext has it: { [op] = { wave = , ... } }; none
     -- (empty): the voice's own (its bank's sidecar's, if any)
-    { "ops",
+    ops = {
       set = function(tg, ops)
         if not state(tg) or ops == nil or next(ops) == nil then return end
         local ext, err = require("patch").ops_to_ext(ops)
@@ -603,7 +602,7 @@ function D.api(M, host)
       get = function(tg) return state(tg) and require("patch").ops_from_ext((M.voice_ext(tg))) or {} end },
     -- (after voice_data and ops: a voice load turns them all on). A performance that has its
     -- bank's voice and says nothing of them: the voice's own (its bank's sidecar's, if any)
-    { "ops_on",
+    ops_on = {
       set = function(tg, mask)
         local own = of_bank[tg] and mask == voices.AllOps
         of_bank[tg] = nil
@@ -613,7 +612,7 @@ function D.api(M, host)
   }
 
   return {
-    bindings = bindings,
+    settings = settings,
     start = function(cfg)
       banks = voices.load(nil, cfg.midi.headerless_sysex_voices)  -- (at boot only)
       for _, line in ipairs(banks.log) do log.warn("%s", line) end

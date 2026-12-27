@@ -137,15 +137,8 @@ function M.voice(S, host)
     parts[c], tables[c], c.functions = c.voice(into, own), into, into
   end
   if M.several then join(S, tables) end
-  local bindings = {}
-  for _, c in ipairs(M.list) do
-    for _, b in ipairs(parts[c].bindings) do
-      b.core = c
-      bindings[#bindings + 1] = b
-    end
-  end
+  for _, c in ipairs(M.list) do c.settings = parts[c].settings end
   return {
-    bindings = bindings,                -- (each with its core)
     start = function(settings) for _, c in ipairs(M.list) do parts[c].start(settings) end end,
     boot = function(tg, s) parts[M.of(tg)].boot(tg, s) end,
   }
