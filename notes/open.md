@@ -32,7 +32,7 @@ The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) ha
 4. **USB on the Pi 4's xHCI:** a keyboard and a pad, plugged, pulled with a key down, knocked; a hub; a stick (every buffer goes a new way if it lies across 64 KB). An adapter for the network.
 5. **The card:** a save, a recording and a card swapped on a PC (`support/diskio.cpp`); `sdfast=1`.
 6. **A Pi 1 to 3:** the first USB device is tried again later, from the main loop. With nothing plugged in, no half second without MIDI at the start.
-7. **Speed:** the length of the boot, against the kernel before. (`synthbench`: 1215 ns a note, the hash the same; the kernel of an hour before 1200, not by turns.)
+7. **Speed:** the length of the boot, against the kernel before. (`synthbench`: 1215 ns a note, the hash the same; an older kernel an hour before, c5d15f93: 1200. Not by turns.)
 
 Circle's own `boot/Makefile` names a newer firmware since (20 August 2025). Ours was not changed.
 

@@ -38,10 +38,10 @@ The larger parts have notes of their own: [`synth.md`](synth.md), [`waves.md`](w
 | [`net/`](../src/net/) | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, telnet console, syslog (mDNS is [`lua/mdns.lua`](../src/lua/mdns.lua)) |
 | [`support/`](../src/support/) | [`common.h`](../src/support/common.h), tracing, GPIO and LEDs, the inflate decoder, SHA-1, boot marks, the boot-loop guard, whole-cluster file writes |
 
-[`src/patches/`](../src/patches/) holds the changes applied to the submodules (LuaJIT, Circle, circle-stdlib) at build time, and each
+[`src/patches/`](../src/patches/) holds the changes applied to the submodules (LuaJIT, Circle, hostap, circle-stdlib) at build time, and each
 synth core's `patches/` those to its own `upstream/`: [`upstream_patches.md`](upstream_patches.md) lists them all.
 
-What stays in C++ and why (Step 9's rule: only what is better in an interrupt handler,
+What stays in C++ and why (the rule: only what is better in an interrupt handler,
 or for speed or concurrency, **and** has nothing a user would configure):
 
 - Audio: the TGs, mixing, effects, curves (advanced per audio buffer on the audio core),
@@ -54,9 +54,7 @@ or for speed or concurrency, **and** has nothing a user would configure):
   MIDI and fault LEDs.
 - Drivers and the network stack (Circle).
 
-The whole of the C++ outside the sound was read against this rule on 24 December 2026.
-mDNS, the display's set-up, the putting back of cut uploads and the word on a cleared effect
-went to Lua. Looked at and left, so as not to ask again without a new reason:
+The whole of the C++ outside the sound was read against this rule on 24 December 2026. Looked at and left, so as not to ask again without a new reason:
 
 - **Finding modules on the card** (`luaengine`: the index, a copy's last line): it is
   what loads Lua, safe mode included.
@@ -73,7 +71,7 @@ Built into the kernel (compressed, with each module's bytecode, loaded on `requi
 The card has no copies of them; one put in `SD:/lua/` is found first, so a user edits a
 module without a rebuild, and a card module that fails to load falls back to the built-in
 one. A copy says itself, by its last line with the hash of the rest, whether it was edited: only then is it
-used, so an update of the kernel never leaves an old build's code running ([`notes/build.md`](build.md#refreshing-a-pi-during-development), Refreshing a Pi).
+used, so an update of the kernel never leaves an old build's code running ([`build.md`](build.md#refreshing-a-pi-during-development), Refreshing a Pi).
 
 [`src/lua/README.md`](../src/lua/README.md) lists every module and what it does.
 
@@ -101,6 +99,8 @@ what a file means) is Lua's.
 
 ## Robustness
 
+### When Lua fails
+
 - Every tick part, boot step, event, hook, scheduled task and console command runs
   through `fault.call`: an error is logged in full once, repeats are counted, and Lua
   goes on. A script's hook that fails, or is too slow time after time, is removed; one of a
@@ -122,6 +122,9 @@ what a file means) is Lua's.
   the network and the console carry over. The engine keeps its state through it, so
   `synth.boot` puts every TG setting back at its default before the start-up performance
   (which may not load).
+
+### Memory, files, and what comes at its time
+
 - **Memory is in two parts** ([`memory.md`](memory.md)): large blocks (recordings, samples) have one of their own, and cannot take
   from the rest. Lua's is capped below C++'s heap; a script that runs out is refused, its garbage is freed, and the
   synth goes on.
@@ -129,9 +132,8 @@ what a file means) is Lua's.
   [`upstream_patches.md`](upstream_patches.md)): a power cut leaves the old one or the new. A reboot asked for waits
   for the FTP server's write in progress.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
-  one cannot run. It is kept after 10 minutes, or a minute if there is none yet: kept after the
-  minute, settings whose fault came later took the place of those that worked, and level 1 of
-  a safe boot used them. A set of under 10 minutes keeps the ones before. Not after a full reset, as C++ still
+  one cannot run. It is kept after 10 minutes, or a minute if there is none yet: settings whose fault
+  comes later must not take the place of those that worked, which level 1 of a safe boot uses. Not after a full reset, as C++ still
   has the settings of the power on: the new file has only half run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
 - **What comes at a time, whatever else goes on, is a row of one table** (`CKernel::TDeadline`): the restart 10 s after Lua stopped for good, the
   audio that wrote no chunk for 3 s, a reboot that was asked for and that Lua forgot, the end of a boot that was asked for with minutes. The main loop looks at each in every pass.
@@ -139,6 +141,9 @@ what a file means) is Lua's.
 - **A reboot asked for waits for a save** (`card.reboot`): a recording is only in memory until it is on the
   card. Five minutes at most, and asked again it comes at once. The guard's own restarts, `md_tryboot` and a Lua that is stuck
   do not wait.
+
+### The sound when something fails
+
 - What fails is quiet. A panic or a halt silences every sound output before anything else,
   and so does core 1 when core 0 hangs with its interrupts off (the DMA would play the last
   5 ms round and round: [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff)). A reboot on purpose fades the output
@@ -149,6 +154,9 @@ what a file means) is Lua's.
   file being played), and the matrix's controllers rest. The panic action, All Sound Off and System Reset also clear
   the effects' tails (a delay with much feedback rang for half a minute); All Notes Off lets them ring, as it lets
   the notes' releases.
+
+### After a crash: the black box, the boot guard, safe boots
+
 - **What came before a crash is kept** ([`support/blackbox.h`](../src/support/blackbox.h), [`blackbox.lua`](../src/lua/blackbox.lua)): events (a time, a kind,
   two numbers) and the end of the log, in the RAM page of `boot.mode` (below), each written out of the caches as it comes, since nobody
   says that a hang is coming. The next boot puts them on the card. A power cut loses them; a second card write for each event would cost more
@@ -167,8 +175,7 @@ what a file means) is Lua's.
   - **A cut** is a boot whose power went in its first minute, a reboot on
     purpose within 10 s of the boot (a script that reboots as it loads), and a reset with no word in the first ten minutes.
     A boot switched off or rebooted after its minute takes the cuts off, and the next is a normal one, but the crashes stay counted.
-    (Until lua-1.6 crashes after the minute were a count of their own, and a boot that ran a minute cleared the early ones: a fault that came now early, now late, was
-    not seen for long. Mixed rows now make a safe boot sooner; rows of one kind are as they were, but resets with no word: levels 1, 2 and 3 after 4, 6 and 8, not 4, 5 and 6.)
+    All crashes are one count, early or late: a fault that comes now early, now late would not be seen for long with two.
   - **A hang leaves a mark** 1.5 s before the hardware watchdog ends the boot (`CBootGuard::Look`): core 0's timer interrupt
     makes it, or core 1 if core 0's interrupts are off. So it counts as a halt does, after the first minute too, and
     a switch-off never does. What nothing could mark (every core stuck, a button on the RUN pin, a cut of the power too short
@@ -187,6 +194,9 @@ what a file means) is Lua's.
     is cleared as it is locked.
 - A WLAN device that did not start is left as it is, and not started again until a reboot:
   Circle's driver halts if it is deleted then, or started twice.
+
+### The boot's modes
+
 - The boot's mode (`boot.mode`, [`support/bootmode.h`](../src/support/bootmode.h)): in every mode but `normal` nothing
   writes to the card. It is locked in Circle's card driver from the first line of `main()`,
   and opened once the settings say `normal`, so what must write early (the boot record)
@@ -384,9 +394,7 @@ How it goes:
 7. **Accepted:** scripts have full access; SysEx script loading can be switched off.
 8. **Not planned:** a general audio graph, sample-accurate events (64-frame blocks, 1.3 ms,
    are below audible jitter), performance SysEx (PCED: no checkable source for the
-   layout). (The display on HDMI and algorithms made in Lua were once here; both are
-   built: [`hdmi.md`](hdmi.md), [`synth.md`](synth.md).)
-
+   layout).
 9. **No Compute Module:** GPIO pins are 1 to 27 (0 and 1 are the HAT's own EEPROM bus; 0 is
    "none"). More pins only make a wrong number look right.
 10. **A MIDI System Reset does not load the performance again:** some DAWs send one as they
@@ -402,7 +410,3 @@ How it goes:
     long at 96 kHz. Below 44.1 kHz it is still longer than it should be.
 15. **The local network is trusted, and the Internet not reached** (`network.local_only`): one check, in the IP
     layer, and none in the services ([`src/net/README.md`](../src/net/README.md)).
-
-## Open problems
-
-In [`open.md`](open.md), with everything else unfinished.
