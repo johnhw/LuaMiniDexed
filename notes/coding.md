@@ -212,7 +212,15 @@ change to one follows the code around it.
   Changes for the audio core go into a mailbox under the lock; the audio
   core takes them at the start of a buffer and applies them itself
   (`CEffects`). What the audio core owns, only it changes.
-- Status flags between cores go with `DataMemBarrier ()` on both sides.
+- One word that two cores share, with nothing to guard it, is a `CShared` ([`shared.h`](../src/audio/shared.h)). **Two that belong
+  together** (a fade's target and its step) are set and taken under a lock: read one by one, they are now and then of two changes.
+- Status flags between cores are `volatile`, with `DataMemBarrier ()` on both sides: what the flag tells of, the barrier, the
+  flag; and the flag, **the barrier**, what it tells of. Only the flag is `volatile`: a missing barrier then fails the host test
+  [`races`](../tests/host/races/), which runs the engine with a thread for each core. State that is new and shared goes into that test.
+- **Whatever waits lets others run:** each FatFs call, a USB or network transfer, `Yield`. What was looked at before it is looked at
+  again after it (a cache's entry, which file, which card).
+- What is written in two steps is put back if the second fails, and an error is not "there is none" (`FR_DISK_ERR` is not
+  `FR_NO_FILE`). [`saves`](../tests/host/saves/) and `takes` fail the card at each step in turn: a new kind of file is a few lines there.
 - No `new`, no logging and no `std::string` work in an IRQ or on the audio
   path ([`tools/audiopath.py`](../tools/audiopath.py) follows the audio's calls in the built kernel and says if there is one); no variable-length arrays on the audio path (fixed `MaxChunkSize`
   buffers).
