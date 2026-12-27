@@ -386,7 +386,7 @@ extern "C"
 	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
 	X (void, md_tg_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
 	X (void, md_tg_keyup, (unsigned nTG, int nNote)) \
-	/* A performance control: nControl as CSynthEngine::TTGControl (lua/midi.lua: */ \
+	/* A performance control: nControl as CTG::TControl (lua/midi.lua: */ \
 	/* sustain, sostenuto, hold (0/1), panic, notes off (on 0), mod wheel, */ \
 	/* breath, foot, aftertouch (0..127), refresh) */ \
 	X (void, md_tg_control, (unsigned nTG, unsigned nControl, unsigned nValue)) \
@@ -469,8 +469,6 @@ extern "C"
 	X (int, md_curve_start, (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nArg, unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues)) \
 	X (int, md_curve_stop, (unsigned nSlot, int bRestore)) \
 	X (int, md_curve_state, (unsigned nSlot, float *pValue, float *pTime)) \
-	/* The curve slots (CCurves::MaxCurves) */ \
-	X (unsigned, md_curve_slots, (void)) \
 	X (float, md_curve_eval, (unsigned nInterp, int bLoop, unsigned nPoints, const float *pTimes, const float *pValues, float fTime)) \
 	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, unsigned nArg, int bApplied)) \
 	/* Target n (from 1): 1, or 0 past the last (lua/curves.lua) */ \
@@ -531,7 +529,6 @@ extern "C"
 	/* on voices given up stop; 0 changes nothing) */ \
 	/* md_tg_voices: the voices a TG plays (its polyphony, capped) */ \
 	X (void, md_voices_set, (unsigned nVoices)) \
-	X (unsigned, md_voices_get, (void)) \
 	X (unsigned, md_tg_voices, (unsigned nTG)) \
 	/* A TG's voices: how many sound (not yet silent), and in *pDown how many */ \
 	/* have their key down, with the key downs sent and not yet applied (they */ \
@@ -652,12 +649,11 @@ extern "C"
 	/* table from 0 (normal). md_reboot_as: a reboot into a mode, that */ \
 	/* boot only, which reboots by itself after nMinutes (0: it does */ \
 	/* not); 0: no such mode, or too long. md_card_locked: 1 if nothing can write to the SD card; */ \
-	/* md_card_writes: the blocks written to it since the boot; md_card_busy: 1 while another */ \
+	/* md_card_busy: 1 while another */ \
 	/* task is in a read or a write of it (a card may pause for seconds in one) */ \
 	X (unsigned, md_boot_mode, (void)) \
 	X (int, md_reboot_as, (unsigned nMode, unsigned nMinutes)) \
 	X (int, md_card_locked, (void)) \
-	X (unsigned, md_card_writes, (void)) \
 	X (int, md_card_busy, (void)) \
 	/* As md_reboot, the next boot only from tryboot.txt (the firmware's */ \
 	/* one-shot flag: a kernel on trial; any later reset boots */ \
@@ -897,6 +893,9 @@ extern "C"
 	/* A Circle task that reads the USB drive "umsd1" until that fails, */ \
 	/* as FTP's does a file there: 1 if there is one */ \
 	X (int, md_test_usb_reader, (void)) \
+	/* The cap on the voices (md_voices_set); the blocks written to the SD card since the boot */ \
+	X (unsigned, md_voices_get, (void)) \
+	X (unsigned, md_card_writes, (void)) \
 	/* The boots before this one that did not finish (bootguard.h) */ \
 	X (unsigned, md_test_boot_unfinished, (void)) \
 	/* The parts of md_audio_chunk_max's chunk (us): core 1's TGs, core 2's, */ \

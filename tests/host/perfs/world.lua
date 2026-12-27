@@ -62,7 +62,7 @@ return function(repo, out, files, cores)
     return ffi.cast("const char *", strings[s])
   end
   local constants = { ChannelOmni = 16, ChannelDisabled = 17, MaxSysEx = 4104, CurveStep = 0, CurveLinear = 1,
-    CurveCubic = 2, CurveMaxPoints = 32, FXFlagLog = 2, LogSize = 4096, LongBufferSize = 16384, MaxPads = 4,
+    CurveCubic = 2, CurveMaxPoints = 32, CurveSlots = 256, FXFlagLog = 2, LogSize = 4096, LongBufferSize = 16384, MaxPads = 4,
     PaletteSize = 256, ScreenMaxText = 224, ScreenSourceWidth = 12, BlockFrames = 64, DisplayMaxColumns = 40,
     DisplayMaxRows = 8, trace = { synth = 1, midi = 2, lcd = 4, menu = 8, event = 16, display = 32, net = 64, gpio = 128 } }
   local N = { constants = setmetatable(constants, { __index = function() return 16 end }), safe = false,
@@ -104,7 +104,6 @@ return function(repo, out, files, cores)
   end
   N.md_fade_get = function() return 1 end
   N.md_wave_table_slots = function() return 32 end
-  N.md_curve_slots = function() return 256 end
   N.md_curve_target_info = function(i, p)
     local names = { "tg_param", "master_volume", "fx", "voice_param" }
     for k = 1, 6 do names[#names + 1] = ("op%d.amount"):format(k) end

@@ -52,7 +52,7 @@ function M.run(log)
     log("hash " .. h:hex())
     return true
   end
-  check(N.md_voices_get() == 64, "no cap")
+  check(N.test.md_voices_get() == 64, "no cap")
   N.md_tg_control(1, 3, 0)              -- panic
   wait_ms(10)
   for note = 60, 65 do N.md_tg_keydown(1, note, 100) end
@@ -63,7 +63,7 @@ function M.run(log)
   check(n == 6, "6 notes")
 
   N.md_voices_set(4)
-  check(N.md_voices_get() == 4 and N.md_tg_voices(1) == 4, "4 voices")
+  check(N.test.md_voices_get() == 4 and N.md_tg_voices(1) == 4, "4 voices")
   wait_ms(20)
   p, n = playing()
   check(n == 4 and p[63] == "down" and p[64] == "down" and p[65] == "down", "the held notes kept")
@@ -85,7 +85,7 @@ function M.run(log)
   check(p[70] == "down", "a new note plays")
 
   N.md_voices_set(64)
-  check(N.md_voices_get() == 64 and N.md_tg_voices(1) == full, "no cap again")
+  check(N.test.md_voices_get() == 64 and N.md_tg_voices(1) == full, "no cap again")
   N.md_tg_keydown(1, 72, 100)
   wait_ms(20)
   p, n = playing()

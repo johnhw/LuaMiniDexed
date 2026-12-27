@@ -71,9 +71,11 @@ unsigned md_tg_max (void)
 	return CConfig::AllToneGenerators;
 }
 
-static inline bool ValidTG (unsigned nTG)
+// A TG as Lua counts them, from 1, made the engine's, from 0. False: there is none (0: no TG;
+// nMost: one that is not active is traced, and the engine leaves it)
+static inline bool ToIndex (unsigned &rnTG, unsigned nMost = md_tg_count ())
 {
-	return nTG < md_tg_count ();
+	return --rnTG < nMost && s_pSynth != 0;
 }
 
 // Passes a MIDI message to a MIDI device's handler, as if the device had
@@ -133,8 +135,7 @@ void md_midi_network_reset (int bAllow)
 
 void md_tg_reset_controllers (unsigned nTG)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->ResetControllers (nTG);
+	if (ToIndex (nTG)) s_pEngine->ResetControllers (nTG);
 }
 
 int md_midi_send (const char *pDevice, const uint8_t *pMessage,
@@ -149,14 +150,12 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 // and the keys' pitches (CSynthEngine::m_nKeyPitch) are the main loop's.
 void md_tg_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
+	if (ToIndex (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
 }
 
 void md_tg_keyup (unsigned nTG, int nNote)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG);
+	if (ToIndex (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG);
 }
 
 void CLuaAPI::SetConstants (lua_State *L)
@@ -168,7 +167,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagLog", TEffectParameter::FlagLog},
-		{"CurveMaxPoints", CCurves::MaxPoints},
+		{"CurveMaxPoints", CCurves::MaxPoints}, {"CurveSlots", CCurves::MaxCurves},
 		{"BlockFrames", CTG::BlockFrames},	// (a TG renders whole blocks)
 		{"MaxPads", CGamePad::MaxPads},
 		{"PaletteSize", CScreenConsole::Colours},
@@ -189,8 +188,7 @@ const char *md_tg_control_name (unsigned nControl)
 
 void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue);
+	if (ToIndex (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue);
 }
 
 void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
@@ -200,20 +198,17 @@ void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
 
 void md_tg_note_gain (unsigned nTG, int nNote, float fGain)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetNoteGain ((int16_t) nNote, nTG, fGain);
+	if (ToIndex (nTG)) s_pEngine->SetNoteGain ((int16_t) nNote, nTG, fGain);
 }
 
 void md_tg_response (unsigned nTG, unsigned nSource, const uint8_t *pTable)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetResponse (nTG, nSource, pTable);
+	if (ToIndex (nTG)) s_pEngine->SetResponse (nTG, nSource, pTable);
 }
 
 void md_tg_note_pitch (unsigned nTG, int nNote, float fSemitones)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
+	if (ToIndex (nTG)) s_pEngine->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
 }
 
 void md_beat (float fBPM, double fBeats, int nFollow)
@@ -223,8 +218,7 @@ void md_beat (float fBPM, double fBeats, int nFollow)
 
 void md_tg_note_pressure (unsigned nTG, int nNote, unsigned nValue)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetNotePressure ((int16_t) nNote, nTG, nValue < 127 ? nValue : 127);
+	if (ToIndex (nTG)) s_pEngine->SetNotePressure ((int16_t) nNote, nTG, nValue < 127 ? nValue : 127);
 }
 
 void md_master_volume (float fVolume)
@@ -325,8 +319,7 @@ float md_fade_get (void)
 
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators && nParam < TGParamCount)
+	if (ToIndex (nTG, CConfig::AllToneGenerators) && nParam < TGParamCount)
 	{
 		s_pEngine->SetTGParam (nParam, nValue, nTG);
 	}
@@ -349,8 +342,7 @@ int md_tg_param_info (unsigned nParam, md_param_info *pInfo)
 
 void md_tg_midi_channel (unsigned nTG, int nValue)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (   s_pSynth != 0 && nTG < CConfig::AllToneGenerators
+	if (   ToIndex (nTG, CConfig::AllToneGenerators)
 	    && 0 <= nValue && nValue < CMiniDexed::ChannelUnknown)	// 0-15, omni, off
 	{
 		s_pSynth->SetMIDIChannel ((uint8_t) nValue, nTG);
@@ -380,8 +372,7 @@ int md_mute_get (void)
 
 void md_tg_tuning (unsigned nTG, const double *pHz)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (s_pSynth != 0 && nTG < CConfig::AllToneGenerators) s_pEngine->SetTuning (nTG, pHz);
+	if (ToIndex (nTG, CConfig::AllToneGenerators)) s_pEngine->SetTuning (nTG, pHz);
 }
 
 void md_tune_offset (float fCents)
@@ -391,8 +382,7 @@ void md_tune_offset (float fCents)
 
 int md_test_tg_note_logfreq (unsigned nTG, unsigned nNote)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	return s_pSynth != 0 ? s_pEngine->GetNoteLogFreq (nTG, nNote) : 0;
+	return ToIndex (nTG) ? s_pEngine->GetNoteLogFreq (nTG, nNote) : 0;
 }
 
 // Curves: slots count from 1, and TGs (0: none, a target that is not a
@@ -454,11 +444,6 @@ int md_curve_state (unsigned nSlot, float *pValue, float *pTime)
 	return s_pSynth != 0 ? s_pEngine->GetCurves ()->GetState (nSlot - 1, pValue, pTime) : 0;
 }
 
-unsigned md_curve_slots (void)
-{
-	return CCurves::MaxCurves;
-}
-
 float md_curve_eval (unsigned nInterp, int bLoop, unsigned nPoints,
 		     const float *pTimes, const float *pValues, float fTime)
 {
@@ -486,13 +471,13 @@ const char *md_core_name (unsigned nCore)
 
 int md_tg_core_set (unsigned nTG, unsigned nCore)
 {
-	if (s_pSynth == 0) return 0;
+	if (!ToIndex (nTG)) return 0;
 	// (a TG's first of a core is made: some 200 KB, in several parts. One that fails ends in a
 	// restart, there being no exceptions here: so not tried without room for any)
 	static const size_t Room = 4 << 20;
-	if (   !s_pEngine->HasSynth (nTG - 1, nCore - 1)
+	if (   !s_pEngine->HasSynth (nTG, nCore - 1)
 	    && CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_LOW) < Room) return 0;
-	return s_pEngine->SetCore (nTG - 1, nCore - 1);
+	return s_pEngine->SetCore (nTG, nCore - 1);
 }
 
 const char *md_voice_param_name (unsigned nCore, unsigned nParam)
@@ -503,14 +488,12 @@ const char *md_voice_param_name (unsigned nCore, unsigned nParam)
 
 void md_tg_voice_param (unsigned nTG, unsigned nParam, float fValue)
 {
-	CTG *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
-	if (pTG) pTG->SetVoiceParam (nParam, fValue);
+	if (ToIndex (nTG)) s_pEngine->GetTG (nTG)->SetVoiceParam (nParam, fValue);
 }
 
 void md_tg_voice_params (unsigned nTG, const float *pValues)
 {
-	CTG *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
-	if (pTG != 0 && pValues != 0) pTG->LoadVoiceParams (pValues);
+	if (ToIndex (nTG) && pValues != 0) s_pEngine->GetTG (nTG)->LoadVoiceParams (pValues);
 }
 
 int md_curve_target_info (unsigned nTarget, md_target_info *pInfo)
@@ -585,15 +568,13 @@ unsigned md_voices_get (void)
 
 unsigned md_tg_voices (unsigned nTG)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	return s_pSynth != 0 ? s_pEngine->GetVoices (nTG) : 0;
+	return ToIndex (nTG) ? s_pEngine->GetVoices (nTG) : 0;
 }
 
 unsigned md_tg_voice_count (unsigned nTG, unsigned *pDown, unsigned *pPedals)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	unsigned nDown = 0, nPedals = 0;
-	unsigned nSounding = s_pSynth != 0 ? s_pEngine->GetVoiceCount (nTG, nDown, nPedals) : 0;
+	unsigned nSounding = ToIndex (nTG) ? s_pEngine->GetVoiceCount (nTG, nDown, nPedals) : 0;
 	if (pDown != 0) *pDown = nDown;
 	if (pPedals != 0) *pPedals = nPedals;
 	return nSounding;
@@ -601,11 +582,10 @@ unsigned md_tg_voice_count (unsigned nTG, unsigned *pDown, unsigned *pPedals)
 
 int md_tg_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	int nNote = -1;
 	bool bDown = false, bSustained = false, bSounding = false;
 	float fLevel = 0.0f, fGain = 1.0f, fPitch = 0.0f;
-	if (   s_pSynth == 0 || pInfo == 0
+	if (   !ToIndex (nTG) || pInfo == 0
 	    || !s_pEngine->GetVoiceInfo (nTG, nVoice - 1, nNote, bDown, bSustained, bSounding, fLevel,
 					fGain, fPitch))
 	{
@@ -623,14 +603,12 @@ int md_tg_voice_info (unsigned nTG, unsigned nVoice, md_voice *pInfo)
 
 int md_tg_notes (unsigned nTG, uint8_t *pState, uint8_t *pLevel)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	return s_pSynth != 0 && pState != 0 && s_pEngine->GetNotes (nTG, pState, pLevel) ? 1 : 0;
+	return ToIndex (nTG) && pState != 0 && s_pEngine->GetNotes (nTG, pState, pLevel) ? 1 : 0;
 }
 
 float md_tg_peak (unsigned nTG)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	return s_pSynth != 0 ? s_pEngine->GetTGPeak (nTG) : 0.0f;
+	return ToIndex (nTG) ? s_pEngine->GetTGPeak (nTG) : 0.0f;
 }
 
 float md_audio_peak (unsigned nChannel, int bReset)
@@ -643,23 +621,19 @@ float md_audio_peak (unsigned nChannel, int bReset)
 // and the events it applied (md_test_tg_applied)
 unsigned md_test_tg_modulation (unsigned nTG)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	return s_pSynth != 0 ? s_pEngine->GetTGModulation (nTG) : 0;
+	return ToIndex (nTG) ? s_pEngine->GetTGModulation (nTG) : 0;
 }
 
 unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (pOut == 0) return 0;
-	return s_pSynth != 0 ? s_pEngine->GetTGApplied (nTG, pOut, nMax) : 0;
+	return ToIndex (nTG) && pOut != 0 ? s_pEngine->GetTGApplied (nTG, pOut, nMax) : 0;
 }
 
 // Tests: the engine's own state of a TG, or of the effects (TG 0)
 void md_test_engine (int nTG, char *pDump, unsigned nSize)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	if (pDump == 0 || nSize == 0) return;
-	if (s_pSynth != 0) s_pEngine->DumpEngine (nTG, pDump, nSize);
+	if (s_pSynth != 0) s_pEngine->DumpEngine (nTG - 1, pDump, nSize);
 	else pDump[0] = '\0';
 }
 
@@ -667,8 +641,7 @@ void md_test_engine (int nTG, char *pDump, unsigned nSize)
 
 void md_tg_note_limits (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)
 {
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	// (held to MIDI's notes: the engine adds the shift in 16 bits)
-	if (ValidTG (nTG)) s_pEngine->SetNoteLimits (nLow < 127 ? nLow : 127, nHigh < 127 ? nHigh : 127,
+	if (ToIndex (nTG)) s_pEngine->SetNoteLimits (nLow < 127 ? nLow : 127, nHigh < 127 ? nHigh : 127,
 						   nShift < -127 ? -127 : nShift > 127 ? 127 : nShift, nTG);
 }

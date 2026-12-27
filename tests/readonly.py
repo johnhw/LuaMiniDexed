@@ -87,7 +87,7 @@ class Pi:
 
 	def state(self):
 		return self.lua('local n = require("native") print("=> " .. require("card").mode() .. " " '
-				'.. n.md_card_locked() .. " " .. n.md_card_writes())')
+				'.. n.md_card_locked() .. " " .. n.test.md_card_writes())')
 
 	def booted(self, seconds=90):
 		ok = self.wait(READY, seconds) is not None
