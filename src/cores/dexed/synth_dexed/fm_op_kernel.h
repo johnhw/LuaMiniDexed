@@ -86,6 +86,20 @@ class FmOpKernel {
                                 int32_t freq, int32_t gain1, int32_t gain2,
                                 int32_t *fb_buf, int32_t fb_shift, bool add,
                                 FmNoise *noise = NULL, uint8_t width = 0);
+    // MiniDexed: whether compute_fb_wave takes compute_fb (the sine) for
+    // these, and compute_fb (not adding) for n notes' operators at once,
+    // their samples interleaved: each note's feedback is a chain of
+    // dependent steps, so one at a time keeps the core waiting. The same
+    // results as compute_fb, one by one. Job k's output must be job 0's
+    // plus k * _N_.
+    static bool is_sine_fb(uint8_t wave, uint8_t amount, const int32_t *table, const FmNoise *noise);
+    struct FbJob {
+      int32_t *output;
+      int32_t phase, freq, gain1, gain2;
+      int32_t *fb_buf;
+      int32_t fb_shift;
+    };
+    static void compute_fb_many(const FbJob *jobs, int n);
     // A note's noise state from seed (any value: a different one for each
     // note and operator gives a different noise)
     static void seed_noise(FmNoise *noise, uint64_t seed);

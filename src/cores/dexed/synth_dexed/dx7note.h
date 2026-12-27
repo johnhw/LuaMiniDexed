@@ -75,6 +75,16 @@ class Dx7Note {
     // Note: this _adds_ to the buffer. Interesting question whether it's
     // worth it...
     void compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
+    // MiniDexed: compute in two: the operators' parameters this block, then
+    // the engine's render; between them, its feedback operator's job
+    // (FmCore::fb_job) into *job with output out (-1: none)
+    void prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
+    void render(int32_t *buf, const Controllers *ctrls) {
+      ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
+    }
+    int fbJob(int32_t *out, FmOpKernel::FbJob *job, const Controllers *ctrls) {
+      return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
+    }
 
     void keyup();
 

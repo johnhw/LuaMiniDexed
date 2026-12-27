@@ -51,6 +51,14 @@ class FmCore {
     static void dump();
     static uint8_t get_carrier_operators(uint8_t algorithm);
     virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
+    // MiniDexed: a note's feedback operator done ahead (Dexed::getSamples,
+    // FmOpKernel::compute_fb_many): fb_job gives its job this block into
+    // *job, out its output, and returns the operator (-1: none, or not one
+    // compute_fb plays); render then takes fb_out for operator fb_op
+    virtual int fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf,
+                       int32_t feedback_shift, int32_t *out, FmOpKernel::FbJob *job) { return -1; }
+    const int32_t *fb_out = NULL;
+    int fb_op = -1;
   protected:
     AlignedBuf<int32_t, _N_>buf_[2];
     const static FmAlgorithm algorithms[32];

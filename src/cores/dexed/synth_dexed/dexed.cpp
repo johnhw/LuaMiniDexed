@@ -205,29 +205,84 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
   for (uint16_t i = 0; i < n_samples; i += _N_)
   {
     AlignedBuf<int32_t, _N_> audiobuf;
+    // MiniDexed: the notes at full gain summed as integers, each limited as
+    // below, then scaled once: the same sum (every note's samples are whole
+    // multiples of 1 / 32768, which a float adds exactly up to 512)
+    AlignedBuf<int32_t, _N_> sum;
+    bool summed = false;
 
     for (uint8_t j = 0; j < _N_; ++j)
     {
       audiobuf.get()[j] = 0;
+      sum.get()[j] = 0;
     }
 
     int32_t lfovalue = lfo.getsample();
     int32_t lfodelay = lfo.getdelay();
 
+    // MiniDexed: with a note at a gain of its own, every note is added to
+    // the buffer in turn, as before (the integer sum would round apart)
+    bool by_note = false;
     for (uint8_t note = 0; note < used_notes; note++)
+      if (voices[note].live && (voices[note].gain_now != 1.0f || voices[note].gain != 1.0f))
+        by_note = true;
+
+    // MiniDexed: the live notes four at a time: their parameters, then their
+    // feedback operators together (FmOpKernel::compute_fb_many), then each
+    // note's render and mix as before
+    for (uint8_t note = 0; note < used_notes; )
     {
-      if (voices[note].live)
+      static const int Group = 4;
+      uint8_t group[Group];
+      int n = 0;
+      for (; note < used_notes && n < Group; note++)
+        if (voices[note].live)
+          group[n++] = note;
+
+      AlignedBuf<int32_t, _N_ * Group> fbout;
+      FmOpKernel::FbJob jobs[Group];
+      int fbop[Group], fbjob[Group], njobs = 0;
+      for (int k = 0; k < n; k++)
       {
-        voices[note].dx7_note->compute(audiobuf.get(), lfovalue, lfodelay, &controllers);
+        Dx7Note *dx7 = voices[group[k]].dx7_note;
+        dx7->prepare(lfovalue, lfodelay, &controllers);
+        fbop[k] = dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
+        fbjob[k] = njobs;
+        if (fbop[k] >= 0)
+          njobs++;
+      }
+      if (njobs > 0)
+        FmOpKernel::compute_fb_many(jobs, njobs);
+
+      for (int k = 0; k < n; k++)
+      {
+        uint8_t note = group[k];
+        controllers.core->fb_op = fbop[k];
+        controllers.core->fb_out = fbout.get() + fbjob[k] * _N_;
+        voices[note].dx7_note->render(audiobuf.get(), &controllers);
+        controllers.core->fb_op = -1;
+        controllers.core->fb_out = NULL;
 
         float g0 = voices[note].gain_now, g1 = voices[note].gain;
-        if (g0 == 1.0f && g1 == 1.0f)
+        if (g0 == 1.0f && g1 == 1.0f && by_note)
         {
           for (uint8_t j = 0; j < _N_; ++j)
           {
             buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
             audiobuf.get()[j] = 0;
           }
+        }
+        else if (g0 == 1.0f && g1 == 1.0f)
+        {
+          int32_t *a = audiobuf.get(), *s = sum.get();
+          for (uint8_t j = 0; j < _N_; ++j)
+          {
+            int32_t v = a[j] >> 13;   // signed_saturate_rshift(a >> 4, 24, 9)
+            v = v < -(1 << 23) ? -(1 << 23) : (v > (1 << 23) - 1 ? (1 << 23) - 1 : v);
+            s[j] += v;
+            a[j] = 0;
+          }
+          summed = true;
         }
         else
         {
@@ -242,6 +297,11 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
           voices[note].gain_now = g1;
         }
       }
+    }
+    if (summed)
+    {
+      for (uint8_t j = 0; j < _N_; ++j)
+        buffer[i + j] += sum.get()[j] * (1.0f / 32768.0f);
     }
   }
 

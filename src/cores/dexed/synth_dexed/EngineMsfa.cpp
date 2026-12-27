@@ -21,8 +21,37 @@
 #include "fm_op_kernel.h"
 #include "EngineMsfa.h"
 
+static const int32_t kLevelThresh = 1120;
+
+// As render decides it: the operator with feedback, played by compute_fb
+int EngineMsfa::fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift,
+                       int32_t *out, FmOpKernel::FbJob *job) {
+  if (feedback_shift >= 16)
+    return -1;
+  const FmAlgorithm &alg = algorithms[algorithm];
+  for (int op = 0; op < 6; op++) {
+    int32_t flags = alg.ops[op];
+    if ((flags & 0xc0) != 0xc0 || ((flags >> 4) & 3) != 0)
+      continue;
+    FmOpParams &param = params[op];
+    int32_t gain1 = param.gain_out;
+    int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
+    if (!(gain1 >= kLevelThresh || gain2 >= kLevelThresh)
+        || !FmOpKernel::is_sine_fb(param.wave, param.amount, param.table, &param.noise))
+      return -1;
+    job->output = out;
+    job->phase = param.phase;
+    job->freq = param.freq;
+    job->gain1 = gain1;
+    job->gain2 = gain2;
+    job->fb_buf = fb_buf;
+    job->fb_shift = feedback_shift;
+    return op;
+  }
+  return -1;
+}
+
 void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
-  const int32_t kLevelThresh = 1120;
   const FmAlgorithm alg = algorithms[algorithm];
   bool has_contents[3] = { true, false, false };
   for (uint8_t op = 0; op < 6; op++) {
@@ -42,7 +71,11 @@ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, 
       }
       if (inbus == 0 || !has_contents[inbus]) {
         // todo: more than one op in a feedback loop
-        if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
+        if (op == fb_op && fb_out != NULL) {
+          // MiniDexed: done ahead (fb_job): as compute_fb leaves it
+          for (int i = 0; i < _N_; i++)
+            outptr[i] = add ? outptr[i] + fb_out[i] : fb_out[i];
+        } else if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
           // cout << op << " fb " << inbus << outbus << add << endl;
           FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
                                       gain1, gain2,

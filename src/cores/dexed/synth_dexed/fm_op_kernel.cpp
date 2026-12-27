@@ -943,6 +943,56 @@ void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *ta
     compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
 }
 
+// As compute_fb_wave chooses
+bool FmOpKernel::is_sine_fb(uint8_t wave, uint8_t amount, const int32_t *table, const FmNoise *noise) {
+  return !(wave >= FirstTableWave && table != NULL) && !is_noise(wave, amount, noise)
+         && !is_blend(wave, amount) && !(wave >= 1 && wave <= MaxWave);
+}
+
+// compute_fb (not adding) for K jobs, a sample of each in turn (their
+// outputs one after another: compute_fb_many)
+template <int K>
+static void compute_fb_k(const FmOpKernel::FbJob *jobs) {
+  int32_t *out = jobs[0].output;
+  int32_t gain[K], dgain[K], phase[K], freq[K], y0[K], y[K], shift[K];
+  for (int k = 0; k < K; k++) {
+    const FmOpKernel::FbJob &j = jobs[k];
+    gain[k] = j.gain1;
+    dgain[k] = gain_step(j.gain1, j.gain2);
+    phase[k] = j.phase;
+    freq[k] = j.freq;
+    y0[k] = j.fb_buf[0];
+    y[k] = j.fb_buf[1];
+    shift[k] = j.fb_shift + 1;
+  }
+  for (int i = 0; i < _N_; i++) {
+    for (int k = 0; k < K; k++) {
+      gain[k] += dgain[k];
+      int32_t scaled_fb = (y0[k] + y[k]) >> shift[k];
+      y0[k] = y[k];
+      int32_t s = Sin::lookup(phase[k] + scaled_fb);
+      y[k] = ((int64_t)s * (int64_t)gain[k]) >> 24;
+      out[k * _N_ + i] = y[k];
+      phase[k] += freq[k];
+    }
+  }
+  for (int k = 0; k < K; k++) {
+    jobs[k].fb_buf[0] = y0[k];
+    jobs[k].fb_buf[1] = y[k];
+  }
+}
+
+void FmOpKernel::compute_fb_many(const FbJob *jobs, int n) {
+  for (; n >= 4; n -= 4, jobs += 4)
+    compute_fb_k<4>(jobs);
+  if (n == 3)
+    compute_fb_k<3>(jobs);
+  else if (n == 2)
+    compute_fb_k<2>(jobs);
+  else if (n == 1)
+    compute_fb_k<1>(jobs);
+}
+
 ////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////
