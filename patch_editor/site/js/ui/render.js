@@ -107,6 +107,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 	if (tab.cards) {
 		const across = Math.min(Across - 2, tab.cards.voice);
 		el.classList.add('fitted');
+		el.classList.toggle('slim', across < Across - 2);
 		for (const [k, v] of Object.entries({ voice: across, tg: Across - across, 'tg-all': tab.cards.tg })) el.style.setProperty(`--${k}-cols`, v);
 	}
 	const areas = new Map();

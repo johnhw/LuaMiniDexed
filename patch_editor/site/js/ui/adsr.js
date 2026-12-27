@@ -17,6 +17,7 @@ const Svg = 'http://www.w3.org/2000/svg';
 const Pad = { left: 12, right: 12, top: 18, bottom: 16 };
 const Held = 0.16, Least = 0.05;	// of the width: the key held; and a stage of no length (its handle needs some)
 const Lock = 5, Fine = 0.25;		// (envelope.js's)
+const PerPx = 1 / 200;			// a px of a drag: this much of the range (finer than the drawing, as envelope.js's)
 const Letters = ['A', 'D', 'S', 'R'];
 
 const make = (tag, attrs = {}, parent) => {
@@ -133,7 +134,7 @@ export function adsr({ label = 'Envelope', stages }, state) {
 			}
 			el.classList.add(drag.of === 2 ? 'dragging-level' : 'dragging-rate');
 			const { min, max } = stages[drag.of];
-			const moved = (drag.of === 2 ? -dy / down() : dx / along()) * (e.shiftKey ? Fine : 1);
+			const moved = (drag.of === 2 ? -dy : dx) * PerPx * (e.shiftKey ? Fine : 1);
 			drag.v = clamp(drag.v + moved * (max - min), min, max);
 			put(drag.of, drag.v);
 		});
