@@ -115,6 +115,15 @@ static bool IsSeparator(char c)
 	return c == '/' || c == '\\';		// (FatFs takes both)
 }
 
+static const char* FileName(const char* pPath)
+{
+	const char* pName = pPath;
+	for (const char* p = pPath; *p; ++p)
+		if (IsSeparator(*p) || *p == ':')
+			pName = p + 1;
+	return pName;
+}
+
 CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword,
 		       const char* pProtected, u16 nPassiveFirst, u16 nPassiveLast)
 	: CTask(TASK_STACK_SIZE),
@@ -499,8 +508,7 @@ bool CFTPWorker::ResolveFile(const char* pArgs, CString& rPath)
 {
 	// (a file: not "", "." or "..", which named the folder itself, or its
 	// parent: DELE . deleted the folder, RNFR "" renamed it)
-	const char* pLast = pArgs ? strrchr(pArgs, '/') : nullptr;
-	pLast = pLast ? pLast + 1 : (pArgs ? pArgs : "");
+	const char* pLast = FileName(pArgs ? pArgs : "");
 	const bool bFolder = *pLast == '\0' || strcmp(pLast, ".") == 0 || strcmp(pLast, "..") == 0;
 
 	if (!bFolder && Resolve(pArgs, rPath) && rPath.GetLength() > 0
@@ -1008,7 +1016,7 @@ void CFTPWorker::ListFolder(const char* pArgs, bool bNamesOnly)
 	char Buffer[TextBufferSize];
 	char Date[9];
 	char Time[8];
-	bool bSuccess = true;
+	bool bSuccess = true, bRead = true;
 
 	auto SendEntry = [&](const char* pName, bool bFolder, u64 nSize, u16 nDate, u16 nTime) -> bool
 	{
@@ -1058,11 +1066,14 @@ void CFTPWorker::ListFolder(const char* pArgs, bool bNamesOnly)
 				break;
 			Result = f_findnext(&Dir, &FileInfo);
 		}
+		bRead = Result == FR_OK;
 		f_closedir(&Dir);
 	}
 
 	delete pDataSocket;
-	if (bSuccess)
+	if (!bRead)			// (an empty list would say that the files are gone)
+		SendStatus(TFTPStatus::ActionAborted, "No such folder, or it cannot be read.");
+	else if (bSuccess)
 		SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
 	else
 		SendStatus(TFTPStatus::DataConnectionFailed, "Transfer error.");
@@ -1098,7 +1109,12 @@ void CFTPWorker::RenameTo(const char* pArgs)
 	CString DestPath;
 	if (ResolveFile(pArgs, DestPath) && !IsLocked(DestPath))
 	{
-		if (f_rename(m_RenameFrom, DestPath) != FR_OK)
+		// (f_rename drops the new name's volume: the file stayed on the
+		// old one, under the new name)
+		const size_t nVolume = strcspn(m_RenameFrom, ":") + 1;
+		if (strncasecmp(m_RenameFrom, DestPath, nVolume) != 0)
+			SendStatus(TFTPStatus::FileNameNotAllowed, "Only within one volume: copy it instead.");
+		else if (f_rename(m_RenameFrom, DestPath) != FR_OK)
 			SendStatus(TFTPStatus::FileNameNotAllowed, "File name not allowed.");
 		else
 		{
@@ -1159,15 +1175,6 @@ void CFTPWorker::NoOp(const char* pArgs)
 void CFTPWorker::Abort(const char* pArgs)
 {
 	SendStatus(TFTPStatus::TransferComplete, "Nothing is being transferred.");
-}
-
-static const char* FileName(const char* pPath)
-{
-	const char* pName = pPath;
-	for (const char* p = pPath; *p; ++p)
-		if (IsSeparator(*p) || *p == ':')
-			pName = p + 1;
-	return pName;
 }
 
 // By its name only, in any folder (its short name, say, is not looked for)

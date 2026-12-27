@@ -9,6 +9,7 @@
 -- name and result, so it changes if any check does.
 
 local osc = require "osc"
+local config = require "config"
 local hooks = require "hooks"
 local actions = require "actions"
 local targets = require "targets"
@@ -142,6 +143,8 @@ function M.run(log)
   check("a TG setting", cutoff.get(1), 70)
   send("/tg/1/cutoff/norm", 0.5)
   check("0-1 over its range", cutoff.get(1), 50)
+  send("/tg/1/cutoff", 33.3)            -- (a fader in the setting's own units)
+  check("a float, to a whole number", cutoff.get(1), 33)
   send("/tg/all/cutoff", 40)
   check("every TG", targets.find("tg2.cutoff").get(2), 40)
   send("/tg/*/cutoff", 41)
@@ -200,6 +203,33 @@ function M.run(log)
     check(x[1] .. ", its place as a float", t.get(1), 3)
     t.set(1, was)
   end
+
+  -- ... of two synths that have one of the same name: each TG's in its own range
+  local real = { targets.find, targets.at }
+  local became = {}
+  local function variant(max, value)
+    return { name = "depth", per_tg = true, min = 0, max = max, get = function() return value end,
+             set = function(tg, v) became[tg] = v return true end }
+  end
+  local first, second = variant(10, 4), variant(200, 50)
+  first.variants = {}
+  targets.find = function(path)
+    local n = tonumber(path:match("^tg(%d+)%."))
+    if not n then return first end
+    local t = {}
+    for k, v in pairs(n == 1 and second or first) do t[k] = v end
+    t.tg, t.variants = n, {}
+    return t
+  end
+  targets.at = function(t, tg) return tg == 1 and second or first end
+  local answer
+  local send__ = osc.send
+  osc.send = function(_, _, _, v) answer = v return true end
+  osc.handle(osc.message("/get/tg/all/depth/norm"), 1, 9001)
+  send("/tg/all/depth/norm", 0.5)
+  osc.send, targets.find, targets.at = send__, real[1], real[2]
+  check("two synths: get 0-1 of all is TG 1's", answer, 0.25)
+  check("two synths: 0-1 for all", tostring(became[1]) .. " " .. tostring(became[2]), "100 5")
 
   -- 4. Answers (osc.send caught)
   local answers = {}
@@ -262,6 +292,31 @@ function M.run(log)
   osc.map["/midi/cc"] = { cc = 1 }              -- the map before the built-in ones
   check("map first", sent("/midi/cc", 1, 74, 99), "cc 1 1 1 osc")
   osc.map["/midi/cc"] = nil
+
+  -- ... what is held is let go when the network goes, or the socket closes
+  local function hold()
+    send("/midi/note", 1, 60, 100)
+    send("/midi/note", 1, 62, 100)
+    send("/midi/note_off", 1, 62)
+    send("/midi/cc", 2, 64, 127)
+    send("/midi/cc", 2, 1, 90)
+    osc.handle(raw("/midi/raw", "m", string.char(0, 0x92, 70, 90)))
+    heard = {}
+  end
+  hooks.run("net.down")                 -- (what the checks above left on)
+  hold()
+  hooks.run("net.down")
+  local gone = "note_off 1 60 0 osc; cc 2 64 0 osc; note_off 3 70 0 osc"
+  check("the network down: let go", table.concat(heard, "; "), gone)
+  heard = {}
+  hooks.run("net.down")
+  check("once", table.concat(heard, "; "), "")
+  hold()
+  local net = config.current.network
+  osc.handle_ = -1                      -- (as if open)
+  osc.configure({ network = { osc = false, osc_port = net.osc_port, osc_reply_port = 0 } })
+  check("OSC off: let go", table.concat(heard, "; "), gone)
+  osc.configure(config.current)
 
   -- 7. The osc.message hook: true, used up
   hooks.on("osc.message", function(address, args)

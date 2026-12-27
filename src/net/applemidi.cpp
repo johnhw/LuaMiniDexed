@@ -45,7 +45,7 @@
 LOGMODULE("applemidi");
 
 // A SysEx in segments goes on in the next packet (one session at a time)
-static bool s_bSysExGoing = false;
+static bool s_bSysExGoing = false;	// (until a message, a lost packet or the session ends it)
 
 constexpr u16 AppleMIDISignature = 0xFFFF;
 constexpr u8 AppleMIDIVersion    = 2;
@@ -59,8 +59,13 @@ constexpr size_t MaxNameLength = 256;
 // Timeout period for invitation (5 seconds in 100 microsecond units)
 constexpr unsigned int InvitationTimeout = 5 * 10000;
 
-// Timeout period for sync packets (60 seconds in 100 microsecond units)
-constexpr unsigned int SyncTimeout = 60 * 10000;
+// A session from which nothing came for this long is over (90 seconds in 100
+// microsecond units: a sync is asked for once a minute at least, and may be late)
+constexpr unsigned int SyncTimeout = 90 * 10000;
+
+// After this long without a word (15 seconds: the usual clients sync every
+// 10) another program of the same computer may take the session's place
+constexpr unsigned int SilentTimeout = 15 * 10000;
 
 // Receiver feedback packet frequency (1 second in 100 microsecond units)
 constexpr unsigned int ReceiverFeedbackPeriod = 1 * 10000;
@@ -135,67 +140,32 @@ u64 GetSyncClock()
 	return (nMicrosSinceEpoch - nStartTime ) / 100;
 }
 
-bool ParseInvitationPacket(const u8* pBuffer, size_t nSize, TAppleMIDISession* pOutPacket)
+// An invitation (IN) or the end of a session (BY)
+bool ParseSessionPacket(const u8* pBuffer, size_t nSize, TAppleMIDICommand Command, TAppleMIDISession* pOutPacket)
 {
 	const TAppleMIDISession* const pInPacket = reinterpret_cast<const TAppleMIDISession*>(pBuffer);
 
 	if (nSize < NamelessSessionPacketSize)
 		return false;
 
-	const u16 nSignature = ntohs(pInPacket->nSignature);
-	if (nSignature != AppleMIDISignature)
+	pOutPacket->nSignature = ntohs(pInPacket->nSignature);
+	pOutPacket->nCommand = ntohs(pInPacket->nCommand);
+	pOutPacket->nVersion = ntohl(pInPacket->nVersion);
+	if (pOutPacket->nSignature != AppleMIDISignature || pOutPacket->nCommand != Command
+	    || pOutPacket->nVersion != AppleMIDIVersion)
 		return false;
 
-	const u16 nCommand = ntohs(pInPacket->nCommand);
-	if (nCommand != Invitation)
-		return false;
-
-	const u32 nVersion = ntohl(pInPacket->nVersion);
-	if (nVersion != AppleMIDIVersion)
-		return false;
-
-	pOutPacket->nSignature = nSignature;
-	pOutPacket->nCommand = nCommand;
-	pOutPacket->nVersion = nVersion;
 	pOutPacket->nInitiatorToken = ntohl(pInPacket->nInitiatorToken);
 	pOutPacket->nSSRC = ntohl(pInPacket->nSSRC);
 
 	// (the name as sent, but never past the packet, and always ended)
-	size_t nName = nSize > NamelessSessionPacketSize ? nSize - NamelessSessionPacketSize : 0;
+	size_t nName = nSize - NamelessSessionPacketSize;
 	if (nName > sizeof(pOutPacket->Name) - 1)
 		nName = sizeof(pOutPacket->Name) - 1;
 	memcpy(pOutPacket->Name, pInPacket->Name, nName);
 	pOutPacket->Name[nName] = '\0';
-	if (nName == 0 || pOutPacket->Name[0] == '\0')
+	if (pOutPacket->Name[0] == '\0')
 		strcpy(pOutPacket->Name, "<unknown>");
-
-	return true;
-}
-
-bool ParseEndSessionPacket(const u8* pBuffer, size_t nSize, TAppleMIDISession* pOutPacket)
-{
-	const TAppleMIDISession* const pInPacket = reinterpret_cast<const TAppleMIDISession*>(pBuffer);
-
-	if (nSize < NamelessSessionPacketSize)
-		return false;
-
-	const u16 nSignature = ntohs(pInPacket->nSignature);
-	if (nSignature != AppleMIDISignature)
-		return false;
-
-	const u16 nCommand = ntohs(pInPacket->nCommand);
-	if (nCommand != EndSession)
-		return false;
-
-	const u32 nVersion = ntohl(pInPacket->nVersion);
-	if (nVersion != AppleMIDIVersion)
-		return false;
-
-	pOutPacket->nSignature = nSignature;
-	pOutPacket->nCommand = nCommand;
-	pOutPacket->nVersion = nVersion;
-	pOutPacket->nInitiatorToken = ntohl(pInPacket->nInitiatorToken);
-	pOutPacket->nSSRC = ntohl(pInPacket->nSSRC);
 
 	return true;
 }
@@ -353,15 +323,16 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 			Message[1 + i] = p[i];
 		}
 		p += nData;
+		s_bSysExGoing = false;		// (its end was lost)
 		pHandler->OnAppleMIDIDataReceived(Message, 1 + nData);
 	}
 
 	return true;
 }
 
-static void NoteOff(const u8 Message[3], void* pParam)
+static void FromJournal(const u8 Message[3], void* pParam)
 {
-	static_cast<CAppleMIDIHandler*>(pParam)->OnAppleMIDIDataReceived(Message, 3);
+	static_cast<CAppleMIDIHandler*>(pParam)->OnAppleMIDIDataReceived(Message, 1 + CMIDIParser::DataBytes(Message[0]));
 }
 
 // Where the recovery journal starts in a MIDI command section (nullptr: none)
@@ -403,8 +374,8 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 	if (((nRTPFlags >> 8) & 0x0F) != 0)
 		return false;
 
-	// Check payload type
-	if ((nRTPFlags & 0xFF) != RTPMIDIPayloadType)
+	// Check payload type (7 bits: the 8th is the marker, which some set)
+	if ((nRTPFlags & 0x7F) != RTPMIDIPayloadType)
 		return false;
 
 	pOutPacket->nFlags = nRTPFlags;
@@ -426,6 +397,11 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 		return true;
 	}
 
+	// (the rest of a SysEx whose middle was lost is dropped: taken, it was
+	// a SysEx with a hole, or notes that never end)
+	if (nExpectedSequence < 0 || nAhead != 0)
+		s_bSysExGoing = false;
+
 	// a packet ahead of the one expected: some were lost
 	if (nExpectedSequence >= 0 && nAhead != 0 && nAhead < 0x8000)
 	{
@@ -433,9 +409,9 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 		const u8* pJournal = JournalOf(pMIDICommandSection, nRemaining, &nJournal);
 		if (pJournal != nullptr)
 		{
-			unsigned nOffs = RTPJournalNoteOffs(pJournal, nJournal, NoteOff, pHandler);
-			if (nOffs != 0)
-				LOGDBG("Packets lost: %u notes off from the journal", nOffs);
+			unsigned nMessages = RTPJournalRecover(pJournal, nJournal, FromJournal, pHandler);
+			if (nMessages != 0)
+				LOGDBG("Packets lost: %u messages from the journal", nMessages);
 		}
 	}
 
@@ -464,18 +440,7 @@ CAppleMIDIParticipant::CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom,
 
 	  m_State(TState::ControlInvitation),
 
-	  m_nInitiatorToken(0),
-	  m_nInitiatorSSRC(0),
-	  m_nSSRC(0),
-
-	  m_nLastSyncTime(0),
-
-	  m_nSequence(0),
-	  m_bSequenceKnown(false),
-	  m_nLastFeedbackSequence(0),
-	  m_nLastFeedbackTime(0),
-
-      m_pSessionName(pSessionName)
+	  m_pSessionName(pSessionName)
 {
 }
 
@@ -571,15 +536,31 @@ void CAppleMIDIParticipant::ControlInvitationState()
 {
 	TAppleMIDISession SessionPacket;
 
+	// The session that ended as nothing came any more (the Wi-Fi gone for
+	// a while) goes on when its initiator is heard again: it may not know
+	// of the end, and it would play into nothing
+	if (m_bForgotten && FromInitiator())
+	{
+		LOGNOTE("The initiator is back: its session goes on");
+		m_bForgotten = false;
+		m_nLastHeardTime = GetSyncClock();
+		m_State = TState::Connected;
+		ConnectedState();
+		return;
+	}
+
 	if (m_nControlResult <= 0)
 		return;
 
-	if (!ParseInvitationPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
+	if (!ParseSessionPacket(m_ControlBuffer, m_nControlResult, Invitation, &SessionPacket))
 	{
 		// (a peer that still thinks it is connected: after a reboot, say)
 		LOGDBG("Unexpected packet");
 		return;
 	}
+
+	if (m_bForgotten)
+		Reset();
 
 	// Store initiator details
 	m_InitiatorIPAddress.Set(m_ForeignControlIPAddress);
@@ -595,7 +576,7 @@ void CAppleMIDIParticipant::ControlInvitationState()
 		return;
 	}
 
-	m_nLastSyncTime = GetSyncClock();
+	m_nLastHeardTime = GetSyncClock();
 	m_State = TState::MIDIInvitation;
 }
 
@@ -605,23 +586,20 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 
 	if (m_nControlResult > 0)
 	{
-		if (ParseInvitationPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
+		if (ParseSessionPacket(m_ControlBuffer, m_nControlResult, Invitation, &SessionPacket))
 		{
-			// The initiator again (it restarted): a new session. Another
-			// peer: rejected.
-			if (m_ForeignControlIPAddress == m_InitiatorIPAddress)
+			if (InvitedAgain(SessionPacket))
 			{
 				Reset();
 				ControlInvitationState();
 				return;
 			}
-			SendRejectInvitationPacket(m_pControlSocket, &m_ForeignControlIPAddress, m_nForeignControlPort, SessionPacket.nInitiatorToken);
 		}
 	}
 
 	if (m_nMIDIResult > 0)
 	{
-		if (!ParseInvitationPacket(m_MIDIBuffer, m_nMIDIResult, &SessionPacket))
+		if (!ParseSessionPacket(m_MIDIBuffer, m_nMIDIResult, Invitation, &SessionPacket))
 		{
 			LOGDBG("Unexpected packet");
 			return;
@@ -641,7 +619,7 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 			CString IPAddressString;
 			m_InitiatorIPAddress.Format(&IPAddressString);
 			LOGNOTE("Connection to %s (%s) established", SessionPacket.Name, static_cast<const char*>(IPAddressString));
-			m_nLastSyncTime = GetSyncClock();
+			m_nLastHeardTime = GetSyncClock();
 			m_State = TState::Connected;
 		}
 		else
@@ -652,7 +630,7 @@ void CAppleMIDIParticipant::MIDIInvitationState()
 	}
 
 	// Timeout
-	else if ((GetSyncClock() - m_nLastSyncTime) > InvitationTimeout)
+	else if ((GetSyncClock() - m_nLastHeardTime) > InvitationTimeout)
 	{
 		LOGNOTE("MIDI port invitation timed out");
 		Reset();
@@ -667,7 +645,7 @@ void CAppleMIDIParticipant::ConnectedState()
 
 	if (m_nControlResult > 0)
 	{
-		if (ParseEndSessionPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
+		if (ParseSessionPacket(m_ControlBuffer, m_nControlResult, TAppleMIDICommand::EndSession, &SessionPacket))
 		{
 			if (m_ForeignControlIPAddress == m_InitiatorIPAddress &&
 				m_nForeignControlPort == m_nInitiatorControlPort &&
@@ -678,20 +656,17 @@ void CAppleMIDIParticipant::ConnectedState()
 				return;
 			}
 		}
-		else if (ParseInvitationPacket(m_ControlBuffer, m_nControlResult, &SessionPacket))
+		else if (ParseSessionPacket(m_ControlBuffer, m_nControlResult, Invitation, &SessionPacket))
 		{
-			// The initiator, on any port, inviting again: its session
-			// ended without BY (it slept, restarted, lost the Wi-Fi), so
-			// a new one starts at once (else it waited for SyncTimeout).
-			// Another peer: rejected.
-			if (m_ForeignControlIPAddress == m_InitiatorIPAddress)
+			// (its session ended without BY: it slept, restarted, lost
+			// the Wi-Fi)
+			if (InvitedAgain(SessionPacket))
 			{
 				LOGNOTE("Initiator started a new session");
 				EndSession();
 				ControlInvitationState();
 				return;
 			}
-			SendRejectInvitationPacket(m_pControlSocket, &m_ForeignControlIPAddress, m_nForeignControlPort, SessionPacket.nInitiatorToken);
 		}
 	}
 
@@ -704,6 +679,7 @@ void CAppleMIDIParticipant::ConnectedState()
 		{
 			m_nSequence = MIDIPacket.nSequence;
 			m_bSequenceKnown = true;
+			m_nLastHeardTime = GetSyncClock();	// (it plays: it is there)
 		}
 		else if (ParseSyncPacket(m_MIDIBuffer, m_nMIDIResult, &SyncPacket))
 		{
@@ -712,7 +688,7 @@ void CAppleMIDIParticipant::ConnectedState()
 				if (SyncPacket.nCount == 0)
 					SendSyncPacket(SyncPacket.Timestamps[0], GetSyncClock());
 
-				m_nLastSyncTime = GetSyncClock();
+				m_nLastHeardTime = GetSyncClock();
 			}
 			else
 			{
@@ -721,7 +697,7 @@ void CAppleMIDIParticipant::ConnectedState()
 		}
 		// The initiator's second invitation again: our answer was lost,
 		// and without one it gives up
-		else if (   ParseInvitationPacket(m_MIDIBuffer, m_nMIDIResult, &SessionPacket)
+		else if (   ParseSessionPacket(m_MIDIBuffer, m_nMIDIResult, Invitation, &SessionPacket)
 			 && SessionPacket.nInitiatorToken == m_nInitiatorToken)
 			SendAcceptInvitationPacket(m_pMIDISocket, &m_InitiatorIPAddress, m_nInitiatorMIDIPort);
 	}
@@ -738,11 +714,52 @@ void CAppleMIDIParticipant::ConnectedState()
 		m_nLastFeedbackTime = nTicks;
 	}
 
-	if ((nTicks - m_nLastSyncTime) > SyncTimeout)
+	if ((nTicks - m_nLastHeardTime) > SyncTimeout)
 	{
 		LOGNOTE("Initiator timed out");
-		EndSession();
+		s_bSysExGoing = false;
+		m_pHandler->OnAppleMIDISessionEnd();
+		m_State = TState::ControlInvitation;
+		m_bSequenceKnown = false;
+		m_bForgotten = true;
 	}
+}
+
+// Is the packet on the MIDI port the initiator's: from its address, with its SSRC?
+bool CAppleMIDIParticipant::FromInitiator() const
+{
+	if (m_nMIDIResult < static_cast<int>(sizeof(TRTPMIDI)) || m_ForeignMIDIIPAddress != m_InitiatorIPAddress
+	    || m_nForeignMIDIPort != m_nInitiatorMIDIPort)
+		return false;
+
+	const TAppleMIDISync* const pSync = reinterpret_cast<const TAppleMIDISync*>(m_MIDIBuffer);
+	const TRTPMIDI* const pMIDI = reinterpret_cast<const TRTPMIDI*>(m_MIDIBuffer);
+	const bool bSync = ntohs(pSync->nSignature) == AppleMIDISignature;
+	return ntohl(bSync ? pSync->nSSRC : pMIDI->nSSRC) == m_nInitiatorSSRC;
+}
+
+// An invitation on the control port while there is a session, or one begins.
+// True: a new session is to take its place, the initiator's own. Else it is
+// answered here.
+bool CAppleMIDIParticipant::InvitedAgain(const TAppleMIDISession& Packet)
+{
+	const bool bHost = m_ForeignControlIPAddress == m_InitiatorIPAddress;
+	const bool bPort = bHost && m_nForeignControlPort == m_nInitiatorControlPort;
+
+	// This session's again, late or repeated on the way: the same answer
+	if (bPort && Packet.nSSRC == m_nInitiatorSSRC && Packet.nInitiatorToken == m_nInitiatorToken)
+	{
+		SendAcceptInvitationPacket(m_pControlSocket, &m_InitiatorIPAddress, m_nInitiatorControlPort);
+		return false;
+	}
+
+	// From another port it may be a second program of that computer, which
+	// must not cut the first one off
+	if (bPort || (bHost && GetSyncClock() - m_nLastHeardTime > SilentTimeout))
+		return true;
+
+	SendRejectInvitationPacket(m_pControlSocket, &m_ForeignControlIPAddress, m_nForeignControlPort, Packet.nInitiatorToken);
+	return false;
 }
 
 // A connected session has ended: the handler lets go of what it held
@@ -761,7 +778,8 @@ void CAppleMIDIParticipant::Reset()
 	m_nInitiatorSSRC = 0;
 	m_nSSRC = 0;
 
-	m_nLastSyncTime = 0;
+	m_nLastHeardTime = 0;
+	m_bForgotten = false;
 
 	m_nSequence = 0;
 	m_bSequenceKnown = false;

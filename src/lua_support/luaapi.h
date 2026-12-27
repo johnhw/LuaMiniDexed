@@ -772,7 +772,7 @@ extern "C"
 	X (int, md_net_start, (const char *pType, const char *pHostname, uint32_t nIP, uint32_t nMask, uint32_t nGateway, uint32_t nDNS, int bLocalOnly, const char *pFirmwarePath, const char *pWPAConfig)) \
 	X (int, md_net_reachable, (uint32_t nIP)) \
 	X (int, md_net_running, (void)) \
-	/* bit 0: started, 1: services started, 2: ready (it outlives a Lua restart) */ \
+	/* 1: the device is started (it outlives a Lua restart) */ \
 	X (unsigned, md_net_state, (void)) \
 	X (uint32_t, md_net_ip, (void)) \
 	/* the WLAN's SSID while connected, into pBuffer (cut to nSize): */ \

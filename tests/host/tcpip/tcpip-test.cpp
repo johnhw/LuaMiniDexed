@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include "applemidi.h"
 #include "ftpdaemon.h"
+#include "midiparser.h"
 #include "telnet.h"
 
 extern unsigned g_nStep;
@@ -38,6 +39,7 @@ static struct CTestDevice : CNetDevice
 static CNetSubSystem *s_pNet;
 
 static int s_nFailed = 0;
+static bool Case (const char *pName, std::function<void ()> f);
 static void Check (bool bOK, const char *pWhat, long nGot = 0)
 {
 	if (!bOK) { printf ("  not so: %s (%ld)\n", pWhat, nGot); s_nFailed++; }
@@ -730,6 +732,112 @@ static void DHCPRelay ()
 	Check (nAsked >= 4 && nLost == 0, "the lease renewed, the address never lost", nAsked * 10000 + nLost);
 }
 
+// Its lease half over and the server silent, the unit is taken to another network
+static void DHCPMoved ()
+{
+	Start (true);
+	auto Address = [] { return Raw (s_pNet->GetConfig ()->GetIPAddress ()->Get (), 4); };
+	for (unsigned i = 0; i < 100; i++) { Run (100); DHCPServer (7, true); }
+	Check (Address () == "\xC0\xA8\x07\x64", "an address");
+	g_nStep = 200000;
+	for (unsigned i = 0; i < 43400; i++) { Run (1000); s_pDev->Tx.clear (); }
+	s_pDev->bUp = false;
+	Run (10000);
+	s_pDev->bUp = true;
+	g_nStep = 20000;
+	unsigned nSeconds = 0;
+	for (; nSeconds < 3600 && Address () != "\xC0\xA8\x08\x64"; nSeconds++)
+	{
+		Run (1000);
+		// (this server knows nothing of the old address)
+		for (Bytes &f : s_pDev->Tx) if (f.size () > 300 && W16 (f, 36) == 67 && W32 (f, 42 + 12) != 0) f.resize (100);
+		DHCPServer (8, true);
+	}
+	Check (nSeconds < 300, "the other network's address within 5 minutes", nSeconds);
+}
+
+// A SYN that comes twice: the second goes to the connection it made, not to a
+// listener in a lower place, which would answer for the client
+static void RepeatedSYN ()
+{
+	Start ();
+	Serve (21, [] (CSocket *p) {
+		new CFunctionTask ([p] {
+			u8 b[FRAME_BUFFER_SIZE];
+			for (int n; (n = p->Receive (b, sizeof b, 0)) > 0; ) p->Send (b, n, 0);
+			delete p;
+		});
+	});
+	for (unsigned i = 0; i < 6; i++)
+	{
+		CClient a (Host (51), 21), b (Host (50), 21);
+		s_pDev->Rx.push_back (ARP (a.h, 1, OwnIP));
+		a.Send (SYN);
+		Run ({&a}, 50);
+		a.Send (FIN | ACK);
+		Run ({&a}, 70000);			// (its place is free again)
+		b.Send (SYN);
+		Run ({&b}, 50);
+		b.Drop = [] (int nFlags, unsigned) { return (nFlags & SYN) != 0; };	// (it is connected)
+		s_pDev->Rx.push_back (Segment (b.h, b.nFrom, 21, b.nSeq - 1, 0, SYN, 60000, ""));
+		Run ({&b}, 300);
+		b.Got.clear ();
+		b.Send (PSH | ACK, "hello");
+		Run ({&b}, 300);
+		Check (b.Got == "hello" && !b.bRST, "a connection goes on after its SYN comes again", i);
+		b.Send (RST | ACK);
+		Run (100);
+	}
+}
+
+// Closed by us, with more to send, to one that is there and reads no more
+static void Unreading ()
+{
+	Start ();
+	Serve (23, [] (CSocket *p) {
+		p->SetOptionSendTimeout (1000000);
+		Bytes s (1400, 'x');
+		for (unsigned i = 0; i < 100 && p->Send (s.data (), s.size (), MSG_DONTWAIT) > 0; i++) Sleep (20);
+		delete p;
+	});
+	unsigned nListening = Connections ();
+	CClient c (Host (50), 23);
+	s_pDev->Rx.push_back (ARP (c.h, 1, OwnIP));
+	c.Send (SYN);
+	Run ({&c}, 100);
+	c.nWindow = 0;
+	g_nStep = 5000;
+	Run ({&c}, 900000);
+	Check (Connections () == nListening, "given up", Connections ());
+}
+
+// No one listens yet: the next datagram is sent all the same
+static void Unreachable ()
+{
+	Start ();
+	THost h = Host (50);
+	s_pDev->Rx.push_back (ARP (h, 1, OwnIP));
+	Run (20);
+	CSocket Connected (s_pNet, IPPROTO_UDP), Bound (s_pNet, IPPROTO_UDP);
+	Connected.Connect (CIPAddress (h.IP), 1999);
+	Bound.Bind (5005);
+	for (CSocket *p : {&Connected, &Bound})
+	{
+		auto Send = [&] { return p == &Bound ? p->SendTo ("abc", 3, MSG_DONTWAIT, CIPAddress (h.IP), 1999) : p->Send ("abc", 3, MSG_DONTWAIT); };
+		s_pDev->Tx.clear ();
+		Send ();
+		Run (20);
+		Bytes s = Bytes ("\3\3\0\0\0\0\0\0", 8) + s_pDev->Tx.back ().substr (14, 28);	// (port unreachable)
+		s.replace (2, 2, B16 (Sum (s)));
+		s_pDev->Rx.push_back (IP (h, OwnIP, 1, s));
+		Run (1000);
+		s_pDev->Tx.clear ();
+		int nResult = Send ();
+		Run (20);
+		Check (nResult == 3 && s_pDev->Tx.size () == 1, "sent after an answer that no one listens", nResult);
+	}
+}
+
 // ---- Our services
 
 static void StartFTP ()
@@ -822,6 +930,36 @@ static void FTPData ()
 	}
 }
 
+// Names: a rename to another volume, the folder itself by any other name; a
+// folder that is not there, or cannot be read to its end
+static void FTPFiles ()
+{
+	StartFTP ();
+	g_Disk["SD:/lua/b.lua"] = g_Disk["SD:/lua/c.lua"] = "x";
+	CFTPClient c;
+	Check (c.Do ("RNFR /SD/a.lua") == "350" && c.Do ("RNTO /USB/b.lua") == "553", "a rename to another volume is refused");
+	Check (g_Disk.count ("SD:/a.lua") && !g_Disk.count ("SD:/b.lua"), "and the file is where it was");
+	Check (c.Do ("RNFR /SD/a.lua") == "350" && c.Do ("RNTO /sd/z.lua") == "250" && g_Disk.count ("SD:/z.lua"), "renamed");
+	c.Do ("CWD /SD");
+	for (const char *p : {"lua/.", "lua\\.", "lua\\x\\..", "lua\\", "lua/", "", "."})
+		Check (c.Do ((Bytes ("RNFR ") + p).c_str ()) == "550", p);
+	Check (c.Do ("RNFR lua\\b.lua") == "350", "a file, with a backslash");
+
+	auto List = [&] (const char *pFolder) {
+		CClient d (c.h, c.PASV ());
+		d.Send (SYN);
+		Run ({&c, &d}, 20);
+		c.Do ((Bytes ("NLST ") + pFolder).c_str (), 20);
+		Run ({&c, &d}, 500);
+		size_t n = c.Got.find ("\r\n");
+		return d.Got + (n == Bytes::npos ? "" : c.Got.substr (n + 2, 3));
+	};
+	Check (List ("/SD/lua") == "b.lua\r\nc.lua\r\n226", "a folder listed");
+	Check (List ("/SD/nowhere") == "451", "one that is not there is no empty folder");
+	g_BadFile = "SD:/lua/c.lua";
+	Check (List ("/SD/lua") == "b.lua\r\n451", "one read half way is not whole");
+}
+
 // A client resets as it takes the console over, at each ms of the end
 static void Telnet ()
 {
@@ -847,30 +985,199 @@ static void Telnet ()
 	Check (c.Got.find ("MiniDexed console") != Bytes::npos, "the console answers");
 }
 
-static void RTP ()
+// What the RTP-MIDI server gives on, and its sessions' ends
+static std::vector<Bytes> s_Played;
+static unsigned s_nEnds;
+static struct : CAppleMIDIHandler
+{
+	CMIDIParser Parser {[] (const u8 *p, size_t n, void *) { s_Played.push_back (Bytes ((const char *) p, n)); }, 0};
+	void OnAppleMIDIDataReceived (const u8 *p, size_t n) override { Parser.Parse (p, n); }
+	void OnAppleMIDISessionEnd () override { Parser.Reset (); s_nEnds++; }
+	void OnAppleMIDIPoll () override {}
+} s_Handler;
+static CAppleMIDIParticipant *s_pRTP;
+
+// An RTP-MIDI program: control from nPort, MIDI from the next
+struct CInitiator
+{
+	THost h;
+	u16 nPort, nSequence = 100;
+	u32 nSSRC;
+	unsigned nOK = 0, nNo = 0, nCK = 0;
+	CInitiator (u16 nPort_, u32 nSSRC_) : h (Host (50)), nPort (nPort_), nSSRC (nSSRC_)
+	{
+		s_pDev->Rx.push_back (ARP (h, 1, OwnIP));
+	}
+	void Send (int n, const Bytes &Data) { s_pDev->Rx.push_back (UDP (h, OwnIP, nPort + n, 5004 + n, Data)); }
+	void Invite (int n) { Send (n, Bytes ("\xFF\xFFIN\0\0\0\2", 8) + B32 (nSSRC * 7) + B32 (nSSRC) + Bytes ("Mac\0", 4)); Wait (20); }
+	void Connect () { Invite (0); Invite (1); }
+	void Sync () { Send (1, Bytes ("\xFF\xFF" "CK", 4) + B32 (nSSRC) + Bytes (4, '\0') + Bytes (24, '\1')); Wait (20); }
+	Bytes Packet (const Bytes &Command, const Bytes &Journal = "")
+	{
+		return   Bytes ("\x80\x61", 2) + B16 (nSequence++) + B32 (0) + B32 (nSSRC)
+		       + (char) ((Journal.empty () ? 0 : 0x40) | Command.size ()) + Command + Journal;
+	}
+	bool Note () { s_Played.clear (); Send (1, Packet ("\x90\x3C\x64")); Wait (20); return !s_Played.empty (); }
+	void Wait (unsigned nMs)
+	{
+		Run (nMs);
+		for (Bytes &f : s_pDev->Tx)
+		{
+			if (f.size () < 46 || W16 (f, 12) != 0x800 || f[23] != 17 || (W16 (f, 36) & ~1) != nPort) continue;
+			Bytes What = f.substr (44, 2);
+			nOK += What == "OK"; nNo += What == "NO"; nCK += What == "CK";
+		}
+		s_pDev->Tx.clear ();
+	}
+};
+
+static void StartRTP ()
 {
 	Start ();
-	static struct : CAppleMIDIHandler
-	{
-		void OnAppleMIDIDataReceived (const u8 *, size_t) override {}
-		void OnAppleMIDISessionEnd () override {}
-		void OnAppleMIDIPoll () override {}
-	} s_Handler;
-	CAppleMIDIParticipant *p = new CAppleMIDIParticipant (new CBcmRandomNumberGenerator, &s_Handler, "md");
-	p->Initialize (5004);
+	s_pRTP = new CAppleMIDIParticipant (new CBcmRandomNumberGenerator, &s_Handler, "md");
+	s_pRTP->Initialize (5004);
 	Run (10);
-	THost h = Host (50);
-	s_pDev->Rx.push_back (ARP (h, 1, OwnIP));
-	auto Invite = [&] (u16 nPort) {
-		s_pDev->Tx.clear ();
-		s_pDev->Rx.push_back (UDP (h, OwnIP, nPort, nPort, Bytes ("\xFF\xFFIN\0\0\0\2\1\2\3\4\0\0\0\7Mac\0", 20)));
-		Run (20);
-		for (Bytes &f : s_pDev->Tx) if (f.size () > 46 && f[23] == 17 && f.substr (44, 2) == "OK") return true;
-		return false;
-	};
-	Check (Invite (5004) && Invite (5005), "invited");
-	Check (Invite (5005), "the answer lost: again");
 }
+
+static void RTP ()
+{
+	StartRTP ();
+	CInitiator a (5004, 7);
+	a.Connect ();
+	Check (a.nOK == 2 && a.Note (), "invited, and played");
+	a.Invite (1);
+	Check (a.nOK == 3, "the answer lost: again");
+	a.Invite (0);				// (late, or repeated on the way)
+	a.Sync ();
+	Check (a.nOK == 4 && a.nCK == 1 && s_nEnds == 0 && a.Note (), "the first invitation again: the same session");
+
+	// Another program of that computer: refused while the first is there
+	CInitiator b (6004, 9);
+	b.Invite (0);
+	Check (b.nOK == 0 && b.nNo == 1 && a.Note (), "a second program is refused, the first plays on");
+	CInitiator c (5004, 8);			// (the first, started again)
+	c.Connect ();
+	Check (c.nOK == 2 && s_nEnds == 1 && c.Note (), "the first with a new session: at once");
+	c.Wait (16000);
+	b.Connect ();
+	Check (b.nOK == 2 && s_nEnds == 2 && b.Note (), "the first silent for a while: the second is let in");
+}
+
+// A client that syncs once a minute, as the protocol asks at least, and plays
+static void RTPSync ()
+{
+	StartRTP ();
+	CInitiator a (5004, 7);
+	a.Connect ();
+	a.Sync ();
+	for (unsigned i = 0; i < 4; i++)
+	{
+		g_nStep = 5000;
+		a.Wait (60200);
+		g_nStep = 1000;
+		a.Sync ();
+	}
+	Check (a.nCK == 5 && s_nEnds == 0, "the session goes on with a sync a minute", a.nCK);
+	for (unsigned i = 0; i < 200; i++) { g_nStep = 5000; a.Wait (980); g_nStep = 1000; a.Note (); }
+	Check (s_nEnds == 0 && a.Note (), "and with notes alone");
+
+	// The Wi-Fi gone for longer than a session lasts
+	g_nStep = 5000;
+	a.Wait (100000);
+	g_nStep = 1000;
+	Check (s_nEnds == 1 && !s_pRTP->IsConnected (), "ended when nothing comes");
+	CInitiator Other (5004, 99);
+	Other.Sync ();
+	Check (Other.nCK == 0 && !s_pRTP->IsConnected (), "one that never had it does not take it up");
+	Check (a.Note (), "its notes play again when it is back");
+	a.Sync ();
+	Check (a.nCK == 6, "and its syncs are answered", a.nCK);
+	a.Send (0, Bytes ("\xFF\xFF" "BY\0\0\0\2", 8) + B32 (7 * 7) + B32 (7));
+	a.Wait (20);
+	Check (s_nEnds == 2 && !a.Note (), "but not after its goodbye");
+}
+
+// Notes and pedals over a network that loses, repeats and reorders, from a
+// sender with a recovery journal (chapters C and N, from the session's start)
+static void RTPLossy (unsigned nSeed)
+{
+	srand (nSeed);
+	auto R = [] (unsigned n) { return (unsigned) rand () % n; };
+	StartRTP ();
+	CInitiator a (5004, 7);
+	a.Connect ();
+	std::map<int, bool> Notes;		// as last sent
+	int nPedal = -1;
+	std::multimap<u64, Bytes> OnTheWay;
+	unsigned nLoss = 50 + R (4) * 50, nRepeat = R (3) * 50, nLate = R (3) * 100;
+	auto Journal = [&] {
+		Bytes Logs, C;
+		u8 Off[16] = {};
+		int nLow = 15, nHigh = 0, nLogs = 0;
+		for (auto &n : Notes)
+		{
+			if (n.second) { Logs += Bytes (1, n.first) + "\x64"; nLogs++; continue; }
+			Off[n.first / 8] |= 0x80 >> n.first % 8;
+			nLow = std::min (nLow, n.first / 8);
+			nHigh = std::max (nHigh, n.first / 8);
+		}
+		if (nPedal >= 0) C = Bytes ("\0\x40", 2) + (char) nPedal;
+		Bytes N = Bytes (1, nLogs) + (char) (nLow << 4 | nHigh) + Logs;
+		for (int i = nLow; i <= nHigh; i++) N += (char) Off[i];
+		if (Notes.empty ()) N = "";
+		unsigned nLength = 3 + C.size () + N.size ();
+		return   Bytes ("\x20\0\x64", 3) + B16 (nLength)
+		       + (char) ((C.empty () ? 0 : 0x40) | (N.empty () ? 0 : 8)) + C + N;
+	};
+	auto Send = [&] (const Bytes &Command) {
+		Bytes f = a.Packet (Command, nPedal < 0 && Notes.empty () ? Bytes () : Journal ());
+		u64 nAt = g_nMicros + (R (1000) < nLate ? R (60000) : 0);
+		if (R (1000) >= nLoss) OnTheWay.insert ({nAt, f});
+		if (R (1000) < nRepeat) OnTheWay.insert ({nAt + R (90000), f});
+	};
+	auto Pass = [&] (unsigned nMs) {
+		for (; nMs > 0; nMs--)
+		{
+			for (; !OnTheWay.empty () && OnTheWay.begin ()->first <= g_nMicros; OnTheWay.erase (OnTheWay.begin ()))
+				a.Send (1, OnTheWay.begin ()->second);
+			a.Wait (1);
+		}
+	};
+	std::vector<int> Down;
+	bool bPedal = false;
+	auto Off = [&] (unsigned i) {
+		int n = Down[i];
+		Down.erase (Down.begin () + i);
+		Send (Bytes ("\x80", 1) + (char) n + "\x40");
+		Notes[n] = false;
+	};
+	auto Pedal = [&] { bPedal = !bPedal; Send (Bytes ("\xB0\x40", 2) + (char) (bPedal ? 127 : 0)); nPedal = bPedal ? 127 : 0; };
+	for (unsigned i = 0; i < 400; i++)
+	{
+		int n = 40 + R (30);
+		if (R (10) == 0) Pedal ();
+		else if (!Down.empty () && R (2)) Off (R (Down.size ()));
+		else if (!Notes[n]) { Down.push_back (n); Send (Bytes ("\x90", 1) + (char) n + "\x64"); Notes[n] = true; }
+		Pass (R (20));
+	}
+	while (!Down.empty ()) { Off (0); Pass (2); }
+	if (bPedal) Pedal ();
+	Pass (200);
+	a.Send (1, a.Packet ("\xD0\x01", Journal ()));	// (one that comes: its journal has the rest)
+	a.Wait (20);
+	std::map<int, bool> Held;
+	int nHeld = 0, nPedalIs = 0;
+	for (Bytes &m : s_Played)
+	{
+		u8 s = m[0];
+		if (s == 0x90 || s == 0x80) Held[m[1]] = s == 0x90;
+		if (s == 0xB0) nPedalIs = m[2];
+	}
+	for (auto &n : Held) nHeld += n.second;
+	Check (nHeld == 0, "notes held at the end", nHeld);
+	Check (nPedalIs == 0, "the pedal down at the end", nPedalIs);
+}
+static void RTPLosses () { for (unsigned i = 1; i <= 12; i++) s_nFailed += !Case (("rtp-losses, seed " + std::to_string (i)).c_str (), [=] { RTPLossy (i); }); }
 
 // Random clients of FTP and telnet, with losses, resets, repeated and
 // reordered packets
@@ -939,7 +1246,10 @@ static const struct { const char *pName; void (*pCase) (); } Cases[] =
 	{"packets", Packets}, {"damaged", Damaged}, {"closed-listener", ClosedListener}, {"vanish", Vanish},
 	{"lost-synack", LostSYNACK}, {"stale-handle", StaleHandle}, {"reset-in-send", ResetInSend}, {"lost-fin", LostFIN},
 	{"losses", Losses}, {"shut-window", ShutWindow}, {"connect", Connect}, {"arp", AddressResolution},
-	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"telnet", Telnet}, {"rtp", RTP},
+	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"dhcp-moved", DHCPMoved},
+	{"repeated-syn", RepeatedSYN}, {"unreading", Unreading}, {"unreachable", Unreachable},
+	{"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"ftp-files", FTPFiles}, {"telnet", Telnet}, {"rtp", RTP}, {"rtp-sync", RTPSync},
+	{"rtp-losses", RTPLosses},
 };
 
 static bool Case (const char *pName, std::function<void ()> f)
@@ -949,6 +1259,7 @@ static bool Case (const char *pName, std::function<void ()> f)
 	if (nPID == 0)
 	{
 		alarm (300);
+		s_nFailed = 0;
 		f ();
 		fflush (stdout);
 		_exit (s_nFailed != 0);

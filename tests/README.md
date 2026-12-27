@@ -108,7 +108,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `schema`, `editor-schema` | [`tools/schema.json`](../tools/schema.json), [`src/config/minidexed.lua`](../src/config/minidexed.lua) and the patch editor's schema are current ([`tools/export-schema.sh`](../tools/export-schema.sh) remakes them) |
 | `i2c` | [`lua/i2c.lua`](../src/lua/i2c.lua) and [`lua/spi.lua`](../src/lua/spi.lua): what they send from a string and a table, the buffer long enough |
 | `net` | [`lua/net.lua`](../src/lua/net.lua): each service's ports (moved, a script's own), one refused or failed not published, a link that drops while a new mDNS name is chosen |
-| `applemidi` | the RTP-MIDI packet parser: packets late, repeated, lost or from a new count, a SysEx in segments, mutated packets under the sanitizers |
+| `applemidi` | the RTP-MIDI packet parser: packets late, repeated, lost or from a new count, a SysEx in segments (some lost), mutated packets under the sanitizers |
 | `tgpresets` | each TG preset and alias as [`config.lua`](../src/lua/config.lua) resolves it, the file's own settings replacing a preset's |
 | `hooks` | [`docs/using_lua.md`](../docs/using_lua.md)'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
 | `sysex` | the script and performance SysEx's command numbers and statuses in [`tools/lua-sysex.py`](../tools/lua-sysex.py) are [`scripts.lua`](../src/lua/scripts.lua)'s (by the patch editor's schema, which `editor-schema` checks) |
@@ -124,7 +124,8 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `inflate` | the decoder of the built-in Lua modules ([`support/inflate.c`](../src/support/inflate.c)): every module and generated data at every zlib level and strategy; damaged and cut-short streams under the sanitizers |
 | `mdns` | [`lua/mdns.lua`](../src/lua/mdns.lua): the messages sent (as the C++ publisher it replaced sent them, byte for byte), what a message says about a name, 60000 damaged messages, when it probes, announces, answers and says goodbye |
 | `tcpip` | the network: Circle's TCP/IP stack as patched (`circle-tcp*.diff`), the FTP server, the telnet console and RTP-MIDI, against simulated hosts on a clock of its own, under the address sanitizer: damaged packets, clients that vanish, reset or are killed at any moment, lost packets, absent hosts, a new address, hosts beyond the subnet; 4 rounds of random clients (`tcpip-test.sh fuzz SEED...` for more) |
-| `rtpjournal` | the notes off an RTP-MIDI recovery journal gives ([`net/rtpjournal.cpp`](../src/net/rtpjournal.cpp)), and 200000 damaged ones under the sanitizers |
+| `wpa` | Wi-Fi: the supplicant (hostap) and its driver for Circle, as patched (`hostap-*.diff`), against a made-up chip and an access point that does the whole WPA2 handshake, on a clock of its own: what is joined and what is not; damaged beacons and handshakes, and commands that fail (`wpa-test.sh fuzz SEED...` for more). The chip itself is only on a Pi |
+| `rtpjournal` | the notes off, pedals and wheels an RTP-MIDI recovery journal gives ([`net/rtpjournal.cpp`](../src/net/rtpjournal.cpp)), and 200000 damaged ones under the sanitizers |
 
 [`tests/run-all.sh`](run-all.sh) runs the QEMU part: it makes the test SD card
 ([`qemu/make-sd.sh`](../qemu/make-sd.sh)), then each test in turn. Each QEMU run is killed if it

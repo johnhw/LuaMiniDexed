@@ -1,0 +1,89 @@
+diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
+index 524f39dc..011b5a60 100644
+--- a/addon/wlan/ether4330.c
++++ b/addon/wlan/ether4330.c
+@@ -179,6 +179,8 @@ struct Ctlr {
+ 	Block	*rsp;
+ 	Block	*scanb;
+ 	int	scansecs;
++	int	scanall;	/* MiniDexed: every channel (wlscanall) */
++	char	scannames[2][2*WNameLen + 1];	/* ... and these names, in hex */
+ 	int	status;
+ 	int	chipid;
+ 	int	chiprev;
+@@ -2041,6 +2043,46 @@ wlscanstart(Ctlr *ctl)
+ 	wlsetvar(ctl, "escan", params, sizeof params);
+ }
+ 
++/* MiniDexed: every channel that the country allows (a list of none), 5 GHz's
++   too; and the networks that hide are asked for by name, beside any name */
++static void
++wlscanall(Ctlr *ctl)
++{
++	uchar params[72 + 3*(4+WNameLen)];
++	uchar *p;
++	int i, k, n, c;
++
++	memset(params, 0, sizeof params);
++	params[0] = 1;			/* version */
++	params[4] = 1;			/* action: start */
++	params[6] = 0x34;		/* sync_id */
++	params[7] = 0x12;
++	memset(params + 44, 0xff, Eaddrlen);	/* bssid */
++	params[50] = 2;			/* bss_type: any */
++	memset(params + 52, 0xff, 4*4);	/* nprobes, times: the chip's */
++	p = params + 72;
++	n = 0;
++	for(i = 0; i < nelem(ctl->scannames); i++){
++		if(ctl->scannames[i][0] == 0)
++			continue;
++		k = strlen(ctl->scannames[i]) / 2;
++		put4(p, k);
++		while(--k >= 0){
++			for(c = 0; c < 2; c++){
++				char h = ctl->scannames[i][2*k + c];
++				p[4+k] = p[4+k]<<4 | (h <= '9' ? h - '0' : h - 'A' + 10);
++			}
++		}
++		p += 4+WNameLen;
++		n++;
++	}
++	p += 4+WNameLen;		/* (any name: a length of 0) */
++	params[70] = n + 1;		/* nssids (68: nchans, 0) */
++
++	wlcmdint(ctl, 49, 0);	/* PASSIVE_SCAN */
++	wlsetvar(ctl, "escan", params, p - params);
++}
++
+ #ifndef __circle__
+ 
+ static uchar*
+@@ -2195,7 +2237,10 @@ lproc(void *a)
+ 				if(waserror())
+ 					ctlr->scansecs = 0;
+ 				else{
+-					wlscanstart(ctlr);
++					if(ctlr->scanall)
++						wlscanall(ctlr);
++					else
++						wlscanstart(ctlr);
+ 					poperror();
+ 				}
+ 				secs = ctlr->scansecs;
+@@ -2556,7 +2601,15 @@ etherbcmctl(Ether* edev, const void* buf, long n)
+ 		if (ctlr->status != Disconnected)
+ 			wlcmdint(ctlr, 52, atoi(cb->f[1]));	/* DISASSOC */
+ 		break;
+-	case CMescan:		/* escan seconds */
++	case CMescan:		/* escan seconds [all [name in hex]...] (MiniDexed) */
++		ctlr->scanall = cb->argc > 2;
++		for(i = 0; i < nelem(ctlr->scannames); i++){
++			ctlr->scannames[i][0] = 0;
++			if(cb->argc > 3 + i){
++				strncpy(ctlr->scannames[i], cb->f[3+i], sizeof(ctlr->scannames[i])-1);
++				ctlr->scannames[i][sizeof(ctlr->scannames[i])-1] = 0;
++			}
++		}
+ 		etherbcmscan(edev, atoi(cb->f[1]));
+ 		break;
+ 	case CMcountry:		/* country alpha2 */

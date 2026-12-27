@@ -1,0 +1,20 @@
+diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
+index 1cf52617..524f39dc 100644
+--- a/addon/wlan/ether4330.c
++++ b/addon/wlan/ether4330.c
+@@ -2513,11 +2513,10 @@ etherbcmctl(Ether* edev, const void* buf, long n)
+ 		break;
+ 	case CMjoin:	/* join essid bssid channel wep|on|off|wpakey */
+ 		if(strcmp(cb->f[1], "") != 0){	/* empty string for no change */
+-			if(cistrcmp(cb->f[1], "default") != 0){
+-				strncpy(ctlr->essid, cb->f[1], sizeof(ctlr->essid)-1);
+-				ctlr->essid[sizeof(ctlr->essid)-1] = 0;
+-			}else
+-				memset(ctlr->essid, 0, sizeof(ctlr->essid));
++			/* MiniDexed: "default" is a network's name too (it was
++			   taken for none, and never joined) */
++			strncpy(ctlr->essid, cb->f[1], sizeof(ctlr->essid)-1);
++			ctlr->essid[sizeof(ctlr->essid)-1] = 0;
+ 		}else if(ctlr->essid[0] == 0)
+ 			cmderror(cb, "essid not set");
+ 		if(parseether(ea, cb->f[2]) < 0)

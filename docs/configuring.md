@@ -1068,7 +1068,8 @@ The device names are:
 When a device goes, what it left held is let go: its notes and pedals, and the pitch
 bend, mod wheel, breath, foot, expression and aftertouch it moved go back to rest. For
 USB that is when it is unplugged; for the network, when the network goes down (and for
-RTP-MIDI when its session ends, up to a minute after a sender that just disappears).
+RTP-MIDI when its session ends, a minute and a half after a sender that just disappears; for
+OSC its notes and pedals, also when OSC is turned off).
 A DIN lead pulled out says nothing, but most keyboards send active sensing: once one
 has, half a second of silence from it counts as unplugged (1.5 s for the network). A
 byte garbled on the serial line lets go too, as it may have been a note off. A
@@ -1221,6 +1222,9 @@ file takes the old one's place, the next boot puts the old one back (in the card
 top folder, where `config.txt`, the kernel and `wpa_supplicant.conf` are; Lua puts
 back its own files). Even so, don't switch off while a kernel or `config.txt` is
 being sent: the Pi's firmware reads those before MiniDexed can repair anything.
+
+A rename moves a file within the card, or within the USB drive, but not from one to the other
+(553): copy it, then delete the first.
 
 ### OSC
 

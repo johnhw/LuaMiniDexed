@@ -1,0 +1,82 @@
+diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
+index fe50ee098..edf8eda90 100644
+--- a/src/drivers/driver_circle.cpp
++++ b/src/drivers/driver_circle.cpp
+@@ -103,6 +103,9 @@ struct wpa_driver_circle_data
+ 	size_t ssid_len;
+ 	u8 ssid[32];
+ 	int country_set;
++	int scan_all;		// MiniDexed: the last scan was of every channel
++	int scan_all_next;	// the next one is
++	char scan_names[2][2*32+1];	// the hidden networks asked for last, in hex
+ };
+ 
+ static const char countries[][3] =
+@@ -325,6 +328,7 @@ static void wpa_driver_circle_deinit (void *priv)
+ }
+ 
+ #define SCAN_DURATION_SECS	3
++#define SCAN_ALL_DURATION_SECS	6	// (MiniDexed: 5 GHz has many channels to listen on)
+ 
+ static void wpa_driver_circle_scan_timeout (void *eloop_ctx, void *timeout_ctx)
+ {
+@@ -350,15 +354,49 @@ static int wpa_driver_circle_scan2 (void *priv, wpa_driver_scan_params *params)
+ 	assert (params->extra_ies_len == 0);
+ 	//assert (params->freqs == 0);
+ 
++	// MiniDexed: a hidden network is asked for by its name (scan_ssid=1).
++	// The names come in turn with "any": the last two are kept
++	for (size_t i = 0; i < params->num_ssids; i++)
++	{
++		const auto *ssid = &params->ssids[i];
++		if (ssid->ssid == 0 || ssid->ssid_len == 0 || ssid->ssid_len > 32)
++		{
++			continue;
++		}
++
++		char name[2*32+1];
++		for (size_t k = 0; k < ssid->ssid_len; k++)
++		{
++			os_snprintf (name + 2*k, 3, "%02X", ssid->ssid[k]);
++		}
++
++		if (os_strcmp (name, drv->scan_names[0]) != 0)
++		{
++			os_memcpy (drv->scan_names[1], drv->scan_names[0], sizeof name);
++			os_memcpy (drv->scan_names[0], name, sizeof name);
++		}
++	}
++
++	// MiniDexed: two kinds of scan in turn, until a network is joined: the
++	// one there always was (2.4 GHz, any name: the first, and quicker), and
++	// one of every channel the country allows, with the hidden names. A chip
++	// that does not take the second, or finds nothing with it, is left with
++	// the first. After a loss, what found the network comes first
++	drv->scan_all = drv->scan_all_next;
++	drv->scan_all_next = !drv->scan_all;
++	unsigned secs = drv->scan_all ? SCAN_ALL_DURATION_SECS : SCAN_DURATION_SECS;
++
+ 	assert (drv->netdev != 0);
+ 	// increase scan duration here to be sure, scan is not started again
+-	if (!drv->netdev->Control ("escan %u", SCAN_DURATION_SECS+2))
++	if (!(drv->scan_all ? drv->netdev->Control ("escan %u all %s %s", secs+2, drv->scan_names[0],
++						    drv->scan_names[1])
++			    : drv->netdev->Control ("escan %u", secs+2)))
+ 	{
+ 		return -1;
+ 	}
+ 
+ 	eloop_cancel_timeout (wpa_driver_circle_scan_timeout, drv, drv->ctx);
+-	eloop_register_timeout (SCAN_DURATION_SECS, 0, wpa_driver_circle_scan_timeout,
++	eloop_register_timeout (secs, 0, wpa_driver_circle_scan_timeout,
+ 				drv, drv->ctx);
+ 
+ 	return 0;
+@@ -588,6 +626,7 @@ static int wpa_driver_circle_associate (void *priv, wpa_driver_associate_params
+ 
+ 	os_memcpy (drv->ssid, params->ssid, params->ssid_len);
+ 	drv->ssid_len = params->ssid_len;
++	drv->scan_all_next = drv->scan_all;
+ 
+ 	wpa_supplicant_event (drv->ctx, EVENT_ASSOC, 0);
+ 

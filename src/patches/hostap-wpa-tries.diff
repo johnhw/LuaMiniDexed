@@ -1,0 +1,22 @@
+diff --git a/wpa_supplicant/main_circle.cpp b/wpa_supplicant/main_circle.cpp
+index 58f285fb0..d4d66780c 100644
+--- a/wpa_supplicant/main_circle.cpp
++++ b/wpa_supplicant/main_circle.cpp
+@@ -139,8 +139,15 @@ int wpa_supplicant_main (const char *confname)
+ 	iface.ifname = "wlan0";
+ 	iface.confname = confname;
+ 
+-	if (wpa_supplicant_add_iface(global, &iface, NULL) == NULL)
+-		exitcode = -1;
++	// (MiniDexed: it sets the country: a command that the chip did not
++	// answer at the start left the Pi without Wi-Fi until a reboot)
++	for (int tries = 1; wpa_supplicant_add_iface(global, &iface, NULL) == NULL; tries++) {
++		if (tries == 5) {
++			exitcode = -1;
++			break;
++		}
++		os_sleep(1, 0);
++	}
+ 
+ 	if (exitcode == 0)
+ 		exitcode = wpa_supplicant_run(global);

@@ -1,0 +1,79 @@
+diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
+index b7869582c..fe50ee098 100644
+--- a/src/drivers/driver_circle.cpp
++++ b/src/drivers/driver_circle.cpp
+@@ -387,7 +387,37 @@ static int chanspec2freq (u16 chanspec)
+ 	return -1;
+ }
+ 
+-#define MAX_SCAN_RESULTS	128
++#define MAX_SCAN_RESULTS	512	// (MiniDexed: 128, and ours may be the 129th)
++
++// MiniDexed: the name at the start of a result's elements (0: none)
++static const u8 *result_ssid (const wpa_scan_res *res)
++{
++	const u8 *ie = (const u8 *) (res + 1);
++
++	return res->ie_len >= 2 && ie[0] == 0 && 2u + ie[1] <= res->ie_len ? ie : 0;
++}
++
++// MiniDexed: the place of a result: that of an earlier one of the same access
++// point and name (each is reported several times), or the next
++static size_t result_place (const wpa_scan_results *results, const wpa_scan_res *res)
++{
++	const u8 *ssid = result_ssid (res);
++	size_t i;
++	for (i = 0; i < results->num; i++)
++	{
++		const wpa_scan_res *other = results->res[i];
++		const u8 *other_ssid = result_ssid (other);
++		if (   os_memcmp (other->bssid, res->bssid, ETH_ALEN) == 0
++		    && !ssid == !other_ssid
++		    && (   ssid == 0
++			|| (ssid[1] == other_ssid[1] && os_memcmp (ssid+2, other_ssid+2, ssid[1]) == 0)))
++		{
++			break;
++		}
++	}
++
++	return i;
++}
+ 
+ static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
+ {
+@@ -416,12 +446,6 @@ static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
+ 	assert (drv->netdev != 0);
+ 	while (drv->netdev->ReceiveScanResult (buf, &len))
+ 	{
+-		// remove remaining scan messages, if vector is full
+-		if (results->num == MAX_SCAN_RESULTS)
+-		{
+-			continue;
+-		}
+-
+ 		// TODO: validate escan result data
+ 		brcmf_escan_result_le *scan_res = (brcmf_escan_result_le *) buf;
+ 
+@@ -460,8 +484,20 @@ static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
+ 			os_memcpy ((u8 *) res + sizeof *res, (u8 *) bss + bss->ie_offset,
+ 				   bss->ie_length);
+ 
+-			*res_vector++ = res;
+-			results->num++;
++			size_t place = result_place (results, res);
++			if (place < results->num)
++			{
++				os_free (res_vector[place]);
++				res_vector[place] = res;
++			}
++			else if (place < MAX_SCAN_RESULTS)
++			{
++				res_vector[results->num++] = res;
++			}
++			else
++			{
++				os_free (res);
++			}
+ 
+ 			bss = (brcmf_bss_info_le *) ((u8 *) bss + bss->length);
+ 		}
