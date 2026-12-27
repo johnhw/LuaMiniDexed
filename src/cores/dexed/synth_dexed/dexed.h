@@ -54,7 +54,7 @@ struct ProcessorVoice {
   uint8_t midi_note;
   uint8_t key;       // MiniDexed: the key it went down as (before the transpose)
   uint8_t velocity;
-  int16_t porta;
+  int16_t porta;     // (the glide it went down with: Dx7Note::init's; -1: none)
   bool keydown;
   bool sustained;
   bool sostenuted;
@@ -523,6 +523,16 @@ class Dexed
     int over, lg_over;
     int32_t *fb_over = NULL;    // (the notes' feedback: Dx7Note::setOver)
     PluginFxDown fx_down;
+    // MiniDexed: notes ended all at once (panic, notesOff) without a click:
+    // from where their sum was (last_out) to 0 over a block
+    void endCut(void) { cut_from += last_out; last_out = 0; }
+    void smoothCut(float *buffer, int n_samples, int block);
+    // (the compressor's gain goes with the notes, once that is through it:
+    // startCompressor, before a chunk, after resetCompressor)
+    void resetCompressor(void) { reset_compressor = true; }
+    void startCompressor(void);
+    float last_out = 0, cut_from = 0;
+    bool reset_compressor = false;
 };
 
 #endif

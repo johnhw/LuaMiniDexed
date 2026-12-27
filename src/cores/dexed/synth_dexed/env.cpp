@@ -113,22 +113,34 @@ void Env::advance(const EnvCold &c, int newix) {
   }
 }
 
+// MiniDexed: a voice edited under a note. Held, it goes on in the stage it is
+// in (it was thrown to its sustain: a note lost its attack or its decay, or
+// died, at each edit), from the level it is at, and that moves with the
+// operator's output level at once. A rest goes on from where it was.
 void Env::update(EnvCold &c, const uint8_t rl[8], int32_t ol, int32_t rate_scaling) {
+  const int32_t moved = (ol - c.outlevel_) * (1 << 16);
+  const bool sustains = ix_ >= 3 && rl[6] == c.levels_[2];
   for (int i = 0; i < 4; i++) {
     c.rates_[i] = rl[i];
     c.levels_[i] = rl[4 + i];
   }
   c.outlevel_ = ol;
   c.rate_scaling_ = rate_scaling;
-  if ( down_ ) {
-    // for now we simply reset ourselves at level 3
-    int32_t newlevel = c.levels_[2];
-    int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
-    actuallevel = (actuallevel << 6) - 4256;
-    actuallevel = actuallevel < 16 ? 16 : actuallevel;
-    targetlevel_ = actuallevel << 16;
+  if (!down_)
+    return;
+  if (sustains) {       // (at level 3, whatever floor it was at)
     advance(c, 2);
+    level_ = targetlevel_;
+    staticcount_ = 0;
+    return;
   }
+  const int32_t floor = 16 << 16;       // (advance's)
+  if (level_ > floor)
+    level_ = std::max(floor, level_ + moved);
+  const int32_t left = staticcount_;
+  advance(c, std::min(int(ix_), 2));
+  if (left && staticcount_ > left)
+    staticcount_ = left;
 }
 
 void Env::getPosition(char *step) {

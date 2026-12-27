@@ -844,16 +844,12 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int p
     int off = op * 21;
     int mode;
     int32_t freq = opFreq(patch, op, note, &mode);
+    // MiniDexed: a glide goes on, as far from the note as it was
+    porta_curpitch_[op] = porta < 0 ? freq : porta_curpitch_[op] + freq - basepitch_[op];
     basepitch_[op] = freq;
     amp_sens_[op] = patch[off + 14] & 3;
     amp_any_ = op == 0 ? amp_sens_[op] != 0 : amp_any_ || amp_sens_[op] != 0;
     opMode[op] = mode;
-
-    // Always set porta_curpitch_ to basepitch_ if no portamento transition
-    if (porta < 0 || porta >= 128) {
-      porta_curpitch_[op] = freq;
-    }
-    // else: porta_curpitch_ will be handled by portamento logic
 
     int outlevel = outLevel(patch, op, midinote, velocity);
     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
@@ -906,9 +902,12 @@ void Dx7Note::transferSignal(Dx7Note &src) {
   }
 }
 
-void Dx7Note::transferPortamento(Dx7Note &src) {
+// MiniDexed: from the pitch src has reached, at the rate porta (-1: no glide)
+void Dx7Note::transferPortamento(Dx7Note &src, int porta) {
+  porta_rateindex_ = porta;
+  freq_switch_ = 0xffff;        // (the frequencies again: prepare)
   for (int i = 0; i < 6; i++) {
-    porta_curpitch_[i] = src.porta_curpitch_[i];
+    porta_curpitch_[i] = porta < 0 ? basepitch_[i] : src.porta_curpitch_[i];
   }
 }
 

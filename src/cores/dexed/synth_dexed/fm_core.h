@@ -182,7 +182,7 @@ class FmCore {
 };
 
 // MiniDexed: the DX7's algorithms the quick way (FM_FAST: 64-bit NEON), in
-// the builds that have it (src/audio/fm_fast.h)
+// the builds that have it (src/cores/dexed/fm_fast.h)
 #if defined(__ARM_NEON) && defined(__aarch64__) && defined(__has_include)
 #if __has_include("fm_fast.h")
 #include "fm_fast.h"

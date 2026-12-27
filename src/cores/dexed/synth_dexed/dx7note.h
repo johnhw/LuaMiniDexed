@@ -217,7 +217,7 @@ class Dx7Note {
     int32_t getPitchOffset(void) const { return pitch_offset_; }
     void transferState(Dx7Note& src);
     void transferSignal(Dx7Note &src);
-    void transferPortamento(Dx7Note &src);
+    void transferPortamento(Dx7Note &src, int porta);
     void oscSync();
     // MiniDexed: the operators that are silent (as a note's first, or
     // after its release) start at a random phase, the others go on from

@@ -33,8 +33,6 @@
 
 const float dc = 1e-18;
 
-const float ramp_dt = 1.0 / 254;
-const float ramp_eps = 1.0 / 127;
 
 inline static float tptpc(float& state, float inp, float cutoff) {
   float v = (inp - state) * cutoff / (1 + cutoff);
@@ -128,18 +126,20 @@ void PluginFx::process(float *work, uint16_t sampleSize) {
   dc_id = in;
   dc_od = out;
 
-  // Gain ramp and zero cross detection
+  // MiniDexed: the gain goes to a new one in a line, 5 ms from nothing to
+  // full. (By a 254th at each zero crossing it took a low note seconds, and
+  // while the TG was silent it stood still, until the next note)
   if (Gain != aGain)
   {
+    const float to = Gain, step = 200.0f * sampleRateInv;
+    float g = aGain;
     for (uint16_t i = 0; i < sampleSize; i++ )
     {
-      if (i != 0 && aGain != Gain && (work[i] >= 0 && work[i-1] <= 0 || work[i] <= 0 && work[i-1] >= 0))
-      {
-        aGain += Gain > aGain ? ramp_dt : -ramp_dt;
-        if (fabs(aGain - Gain) < ramp_eps) aGain = Gain;
-      }
-      work[i] *= aGain;
+      const float left = to - g;
+      g = left > step ? g + step : left < -step ? g - step : to;
+      work[i] *= g;
     }
+    aGain = g;
   }
   else
   {

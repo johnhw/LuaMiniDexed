@@ -367,7 +367,7 @@ class Compressor
 
     //methods to set parameters of this module
     void resetStates(void) {
-      prev_level_lp_pow = 1.0f;
+      prev_level_lp_pow = 1.0E-13f;   // MiniDexed: silence (1, full scale, held the first 0.4 s down by 6 dB)
       prev_gain_dB = 0.0f;
       
       //initialize the HP filter.  (This also resets the filter states,)
@@ -424,7 +424,7 @@ class Compressor
   private:
     //state-related variables
     float *inputQueueArray_f32[1]; //memory pointer for the input to this module
-    float prev_level_lp_pow = 1.0;
+    float prev_level_lp_pow = 1.0E-13f;
     float prev_gain_dB = 0.0; //last gain^2 used
 
     //HP filter state-related variables

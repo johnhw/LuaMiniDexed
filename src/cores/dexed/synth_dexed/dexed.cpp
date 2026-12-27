@@ -74,6 +74,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
   phaseRand = 1;
   controllers.opSwitch = 0x3f; // enable all operators
   lastKeyDown = -1;
+  memset(data, 0, sizeof data); // MiniDexed: (no voice yet: loadInitVoice)
   lfo.reset(data + 137);
   sustain = false;
   sostenuto = false;
@@ -104,6 +105,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
       voices[i].dx7_note->setOpTables(op_seq);
       if (over > 1)
         voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
+      voices[i].porta = -1;
       voices[i].keydown = false;
       voices[i].sustained = false;
       voices[i].sostenuted = false;
@@ -368,6 +370,34 @@ void Dexed::addNote(ProcessorVoice &voice, const int32_t *in, float *out)
 }
 #endif
 
+// MiniDexed: after endCut, down to 0 from where the notes ended, over the
+// first block of the buffer
+inline void Dexed::smoothCut(float *buffer, int n_samples, int block)
+{
+  if (cut_from != 0)
+  {
+    for (int j = 0; j < block; j++)
+      buffer[j] += cut_from * (block - 1 - j) / block;
+    cut_from = 0;
+  }
+  last_out = buffer[n_samples - 1];
+}
+
+// MiniDexed: the compressor as after a silence, but not under a note struck
+// since (its gain would jump: that one has the gain come back as it does)
+void Dexed::startCompressor(void)
+{
+  if (!reset_compressor || cut_from != 0)
+    return;
+  reset_compressor = false;
+  for (uint8_t i = 0; i < used_notes; i++)
+    if (voices[i].live)
+      return;
+#if !defined(TEENSYDUINO)
+  compressor->resetStates();
+#endif
+}
+
 // MiniDexed: what a TG's notes go through, together: the overdrive, the
 // volume and the filter
 inline void Dexed::effects(float *buffer, uint16_t n_samples)
@@ -396,6 +426,7 @@ inline void Dexed::effects(float *buffer, uint16_t n_samples)
 // core that renders, its chunk done
 void Dexed::clearSound(void)
 {
+  last_out = cut_from = 0;
   fx_drive.stop();
   fx.clearAll();
   fx_nl.reset();
@@ -619,6 +650,7 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     }
   }
 
+  smoothCut(buffer, n_samples, _N_);
   effects(buffer, n_samples);
 
 #ifndef TEENSYDUINO
@@ -635,6 +667,7 @@ void Dexed::getSamplesOver(float *buffer, uint16_t n_samples)
   for (uint16_t i = 0; i < n_samples; i += _N_)
   {
     notesOver(work);
+    smoothCut(work, _N_ * over, _N_ * over);
     effects(work, _N_ * over);
     fx_down.process(work, buffer + i, _N_, lg_over);
   }
@@ -936,6 +969,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo, float gain) {
         voices[i].midi_note = pitch;
         voices[i].key = key;
         voices[i].velocity = velo;
+        voices[i].porta = porta;
         voices[i].keydown = true;
         voices[i].sustained = sustain;
         voices[i].held = hold;
@@ -1019,8 +1053,10 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo, float gain) {
           {
             if (voices[i].held)
             {
-              voices[i].dx7_note->keyup();
               voices[i].held = false;
+              // MiniDexed: (unless another pedal has it: pedalUp)
+              if (!voices[i].sustained && !voices[i].sostenuted)
+                voices[i].dx7_note->keyup();
             }
           }
         }
@@ -1031,6 +1067,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo, float gain) {
       voices[note].midi_note = pitch;
       voices[note].key = key;
       voices[note].velocity = velo;
+      voices[note].porta = porta;
       voices[note].sustained = sustain;
       voices[note].sostenuted = false;
       voices[note].held = hold;
@@ -1059,6 +1096,10 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo, float gain) {
   if ( monoMode ) {
     for (uint8_t i = 0; i < used_notes; i++) {
       if ( voices[i].live ) {
+        // MiniDexed: a glide starts from the pitch heard, not from the last
+        // key's (a glide it cuts short, or a key that did not sound)
+        if (porta >= 0 && (!voices[i].keydown || voices[i].midi_note < pitch))
+          voices[note].dx7_note->transferPortamento(*voices[i].dx7_note, porta);
         // all keys are up, only transfer signal
         if ( ! voices[i].keydown ) {
           voices[i].live = false;
@@ -1114,6 +1155,9 @@ void Dexed::keyup(uint8_t pitch) {
       voices[note].key_pressed_timer = 0;
       voices[target].live = true;
       voices[target].dx7_note->transferState(*voices[note].dx7_note);
+      // MiniDexed: and glides back
+      voices[target].porta = controllers.portamento_enable_cc ? controllers.portamento_cc : -1;
+      voices[target].dx7_note->transferPortamento(*voices[note].dx7_note, voices[target].porta);
       voices[target].gain_now = voices[note].gain_now;
     }
   }
@@ -1267,9 +1311,10 @@ void Dexed::endNote(ProcessorVoice &v)
 }
 
 // MiniDexed: the pedals stay as they are (a voice loaded with one down must
-// not lose it; a MIDI panic puts them up: CDexedAdapter)
+// not lose it; a MIDI panic puts them up: CToneGenerator)
 void Dexed::panic(void)
 {
+  endCut();
   for (uint8_t i = 0; i < max_notes; i++)
   {
     const bool live = voices[i].live;
@@ -1302,6 +1347,7 @@ void Dexed::resetControllers(void)
 }
 
 void Dexed::notesOff(void) {
+  endCut();
   for (uint8_t i = 0; i < max_notes; i++)
     endNote(voices[i]);
 }
