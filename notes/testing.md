@@ -25,7 +25,7 @@
   nothing found, so whatever they say is new. A false alarm goes into [`tools/lint-known.txt`](../tools/lint-known.txt) with its reason, not into a habit of
   reading past it. Tried and left out: cppcheck (201 findings, no fault), and clang's `nonblocking` attribute, which would have to be put on some 50 functions,
   Circle's among them, to say what [`audiopath.py`](../tools/audiopath.py) reads from the kernel.
-- **QEMU runs must end,** and the suite wants an idle computer and a clone to itself: [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead, Shells).
+- **QEMU runs must end,** and the suite wants an idle computer and a clone to itself: [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead; [Shells](agents.md#shells-and-background-work)).
 
 ## The tranches
 

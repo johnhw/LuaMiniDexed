@@ -117,18 +117,15 @@ LEFT line of what remains.
   - Give a fault that several reports name to one fixer, and tell the others. Two wrote the same
     FatFs function, and two the same GPIO native.
   - Each needs its own scratch folder and a git identity; [`tools/clone-built.sh`](../tools/clone-built.sh) makes its clone.
-  - Merge their commits into one integration clone as they come, and push that somewhere safe.
+  - Merge their commits into one integration clone as they come, and keep a copy of it (fetched into another clone: nothing is pushed).
     A hash that conflicts is made again at the end, never picked.
   - Builds and QEMU wait for a place ([`tools/slot.sh`](../tools/slot.sh), three on 8 cores). Even so timing tests failed for no fault, and only the run on an idle host at the end counts.
   - **What always conflicts:** `docs/changes.md` (`docs/changes.md merge=union` in `.git/info/attributes`, then read it through), the tables of the READMEs (row by row), the
     hashes (take either, keep a list, make them again at the end).
 - **Nothing in a clone changes while a suite runs there,** sources included: the SD card tests
   compare the tree with the kernel.
-- **A regression test.** Write `tests/lua/huntN.lua`, run on the device as `test huntN`,
-  which checks each fault as it would have shown. Its header lists what each section
-  checks. Freeze its hash in [`tests/expected/`](../tests/expected/) and add it to the suite. Where it can, run
-  each check against the unfixed code first and see it fail: a regression test that never
-  failed proves nothing.
+- **A regression test,** `tests/lua/huntN-AREA.lua`, run on the device as `test huntN-AREA`, which checks each fault as it would have shown; its header lists what each section checks. Its checks go through
+  [`tests.check`](../tests/lua/check.lua), with no hash to freeze ([`tests/README.md`](../tests/README.md#adding-a-test)). See each fail against the unfixed code: a regression test that never failed proves nothing.
 - **All of it tested.** `light` after each commit, `medium` for the merge into main ([`testing.md`](testing.md#the-tranches)). Fixes touch the whole system, so run the QEMU suites of all that they touched as well, by name:
   `medium` has none. The whole QEMU run is the next release's. Re-freeze a hash only after checking the diff. Bisect if a batch fails.
 - **The hardware.** Build for the hardware, install on .233 with `deploy.py try`, and run

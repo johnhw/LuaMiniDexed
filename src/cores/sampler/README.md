@@ -1,6 +1,6 @@
 # The core `sampler`
 
-Soundfonts (`.sf2`), by TinySoundFont (Bernhard Schelling) with five patches of ours
+Soundfonts (`.sf2`), by TinySoundFont (Bernhard Schelling) with six patches of ours
 ([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). In stereo.
 
 ```
