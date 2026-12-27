@@ -17,6 +17,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 #include "synth.h"
 #include "freqlut.h"
 #include "exp2.h"
@@ -265,6 +266,7 @@ Dx7Note::Dx7Note() {
   noise_seed_ = (uint64_t) (uintptr_t) this << 8;
   op_ext_ = NULL;
   amount_offset_ = NULL;
+  op_gain_ = no_gain_;
   op_table_ = NULL;
   ext_serial_ = NULL;
   ext_seen_ = 0;
@@ -395,6 +397,22 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
   render(buf, ctrls);
 }
 
+// MiniDexed: the operator gains (0.75 dB a step) on the levels prepare set.
+// One up leaves an operator at its envelope's floor (Env's 16 << 16) there:
+// raised, a finished note would never be silent
+const int8_t Dx7Note::no_gain_[8] __attribute__((aligned(8))) = { 0 };
+
+void Dx7Note::applyOpGains(const Controllers *ctrls) {
+  for (int op = 0; op < 6; op++) {
+    int gain = op_gain_[5 - op];
+    if (gain == 0 || !(ctrls->opSwitch & (1 << op))
+        || (gain > 0 && params_[op].level_in <= 16 << 16))
+      continue;
+    int32_t level = params_[op].level_in + gain * (1 << 21);
+    params_[op].level_in = level < 0 ? 0 : (level > (1 << 28) ? (1 << 28) : level);
+  }
+}
+
 void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
   // ==== PITCH ====
   uint32_t pmd = pitchmoddepth_ * lfo_delay;  // Q32
@@ -515,6 +533,12 @@ void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctr
 
   if (ext_set)
     ext_seen_ = ext_serial;
+
+  // MiniDexed: Dexed::setOpGain's, one word for all (0 nearly always)
+  uint64_t gains;
+  memcpy(&gains, op_gain_, sizeof(gains));
+  if (gains != 0)
+    applyOpGains(ctrls);
 
   // ==== PORTAMENTO ====
   int porta = porta_rateindex_;

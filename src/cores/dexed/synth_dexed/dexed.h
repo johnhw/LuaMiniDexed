@@ -256,6 +256,10 @@ class Dexed
     // OP1..OP6; -99..99), at each block
     void setOpAmountOffset(uint8_t op, int offset);
     int8_t getOpAmountOffset(uint8_t op) { return op < 6 ? op_amount_offset[op] : 0; }
+    // MiniDexed: added to every note's level of an operator (op 0..5 is
+    // OP1..OP6; -99..99, steps of 0.75 dB), at each block
+    void setOpGain(uint8_t op, int gain);
+    int8_t getOpGain(uint8_t op) { return op < 6 ? op_gain[op] : 0; }
     void setSustain(bool sustain);
     bool getSustain(void);
     void setSostenuto(bool sostenuto);
@@ -412,6 +416,7 @@ class Dexed
     uint8_t data[NUM_VOICE_PARAMETERS];
     OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
     int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
+    int8_t op_gain[8] __attribute__((aligned(8)));  // MiniDexed: setOpGain (6; 2 kept 0: one word)
     int8_t op_table[6];             // MiniDexed: setOpTable
     // MiniDexed: counts the changes to the three above (never 0: the notes
     // set their operators' waves and amounts again on a change)

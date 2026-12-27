@@ -89,6 +89,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
     {
       voices[i].dx7_note = new (at + NoteStride * i) Dx7Note;
       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
+      voices[i].dx7_note->setOpGain(op_gain);
       voices[i].keydown = false;
       voices[i].sustained = false;
       voices[i].sostenuted = false;
@@ -411,6 +412,7 @@ void Dexed::resetOpExt(void)
   opExtChanged();
   memset(op_ext, 0, sizeof(op_ext));
   memset(op_amount_offset, 0, sizeof(op_amount_offset));
+  memset(op_gain, 0, sizeof(op_gain));
   memset(op_table, -1, sizeof(op_table));
 }
 
@@ -419,6 +421,12 @@ void Dexed::setOpTable(uint8_t op, int slot)
   opExtChanged();
   if (op < 6)
     op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+}
+
+void Dexed::setOpGain(uint8_t op, int gain)
+{
+  if (op < 6)
+    op_gain[op] = gain < -99 ? -99 : (gain > 99 ? 99 : gain);
 }
 
 void Dexed::setOpAmountOffset(uint8_t op, int offset)

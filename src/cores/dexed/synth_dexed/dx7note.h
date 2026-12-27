@@ -132,6 +132,10 @@ class Dx7Note {
       ext_serial_ = serial;
       ext_seen_ = 0;
     }
+    // MiniDexed: the TG's operator gains (Dexed::setOpGain: 8 bytes,
+    // 8-aligned, 6 used, OP1 first, 0.75 dB steps), read at each block as
+    // one word; NULL: none
+    void setOpGain(const int8_t *gain) { op_gain_ = gain != NULL ? gain : no_gain_; }
     int32_t getPitchOffset(void) const { return pitch_offset_; }
     void transferState(Dx7Note& src);
     void transferSignal(Dx7Note &src);
@@ -146,6 +150,8 @@ class Dx7Note {
     static const size_t HotBytes;
 
   private:
+    static const int8_t no_gain_[8];
+    void applyOpGains(const Controllers *ctrls);
     Env env_[6];
     FmOpParams params_[6];
     PitchEnv pitchenv_;
@@ -170,6 +176,7 @@ class Dx7Note {
     // note's velocity sets it (op 0 is OP6, as params_)
     const OpExt *op_ext_;
     const int8_t *amount_offset_;
+    const int8_t *op_gain_;
     const int8_t *op_table_;
     // MiniDexed: the count of the TG's changes to those (Dexed::setOpExt,
     // never 0), and the one this note's operators' waves and amounts were
