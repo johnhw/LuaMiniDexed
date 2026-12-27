@@ -26,6 +26,7 @@ local M = {}
 
 M.Capabilities = {
   { "card", "writing to the SD card" },         -- (C++: CBootMode locks it; card.lua says so)
+  { "sdcard", "the SD card in use after the start", off = { ["boot.sdram"] = true } },   -- (its files are in RAM: sdram.lua)
   { "restore", "the built-in modules written to the card", off = { ["lua.restore_modules"] = false } },
   { "ftp", "the FTP server", off = { ["network.ftp"] = false } },
   { "live_reload", "scripts loaded as they are sent", off = { ["lua.live_reload"] = false } },
@@ -37,7 +38,7 @@ M.Capabilities = {
   { "scripts", "scripts", off = { ["lua.scripts"] = false } },
   { "sysex", "SysEx" },                                 -- (C++: CMIDIDevice, as it comes in)
   -- PC keyboards, game pads, drives, network adapters (C++: CKernel)
-  { "usb_other", "USB devices but MIDI", off = { ["gamepad.enabled"] = false } },
+  { "usb_other", "USB devices but MIDI", off = { ["gamepad.enabled"] = false, ["sound.also_usb"] = false } },
   { "record", "recording", off = { ["record.mode"] = "off" } },
   { "tryout", "the demo and the look at the wiring",
     off = { ["debug.demo"] = false, ["debug.pinsafe"] = false, ["debug.walkthrough"] = false } },
@@ -52,7 +53,7 @@ M.Capabilities = {
 M.Modes = {
   { "normal", without = {} },
   { "readonly", without = { "card", "restore" } },
-  { "iron", without = { "card", "restore", "ftp", "live_reload", "script_sysex", "usb_new" } },
+  { "iron", without = { "card", "sdcard", "restore", "ftp", "live_reload", "script_sysex", "usb_new" } },
   { "lockdown", only = { "controls", "menus", "display", "leds", "console" } },
   { "headless-lockdown", only = {} },
 }

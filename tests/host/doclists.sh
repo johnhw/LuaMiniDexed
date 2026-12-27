@@ -6,7 +6,8 @@
 #   modules      src/lua/README.md and src/lua/; the core dexed's README and its lua/
 #   patches      notes/upstream_patches.md's table, and src/patches/*.diff and src/cores/*/patches/*.diff;
 #                src/patches/series names each diff that tools/patches.sh puts on
-#   notes        notes/README.md's tables and notes/*.md
+#   notes        notes/README.md's tables and notes/*.md; and each note opens with its summary, by the
+#                form that notes/README.md gives (Keeping them neat), of 130 words at most
 #   host tests   tests/README.md's table and tests/host/
 #   READMEs      each folder has a README.md, and each names the files it answers
 #                for: those of its folder, and of the folders in it that need none
@@ -71,6 +72,26 @@ compare "patches in order" src/patches/series
 (cd notes && ls ./*.md) | sed 's|^\./||' | grep -vx README.md > "$T/code"
 sed -n '/^## How it is built/,/^## Elsewhere/p' notes/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"
 compare notes notes/README.md
+# (a quote under the title, "> **Read it** ... **State:** ... **In short:** ...")
+python3 -I - <<'PY' || STATUS=1
+import re
+from pathlib import Path
+
+NotYet = {"background-saving"}	# (being written: take a name out as its note gets one)
+bad = 0
+for f in sorted(Path("notes").glob("*.md")):
+	if f.stem == "README" or f.stem in NotYet:
+		continue
+	quote = re.match(r"# .+\n\n((?:> .*\n)+)\n", f.read_text(encoding="utf-8"))
+	text = quote[1].replace("\n> ", " ") if quote else ""
+	words = len(re.sub(r"\]\([^)]*\)", "]", text).split())
+	why = ("no summary under its title" if not re.match(r"> \*\*Read it\*\* .+\*\*State:\*\* .+\*\*In short:\*\* .+", text)
+	       else f"its summary has {words} words, over 130" if words > 130 else None)
+	if why:
+		bad += 1
+		print(f"FAILED: notes: {f}: {why} (notes/README.md, Keeping them neat)")
+raise SystemExit(bad > 0)
+PY
 
 bash "$HOST/run.sh" --list > "$T/code"
 sed -n '/^### Host tests/,/^\[\?`tests\/run-all.sh`/p' tests/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"

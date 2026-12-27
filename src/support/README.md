@@ -8,6 +8,7 @@ Small parts that need little of the rest. Several are tested on the host as they
 | [`bootguard`](bootguard.h) | counts boots that failed and makes the next one safer; restarts the Pi after a halt |
 | [`bootmode`](bootmode.h) | whether the card may be written (`boot.mode`), and the request that survives a reset |
 | [`diskio`](diskio.h) | FatFs's way to the card and the USB drives: a cache of sectors, a card that was in a PC meanwhile, the lock |
+| [`ramcard`](ramcard.h) | the card's sectors in RAM (`boot.sdram`), and the sync that writes back what has changed |
 | [`keptram`](keptram.h) | the page of RAM that a reset leaves (the request, the boot record, the black box), and how the last boot ended |
 | [`blackbox`](blackbox.h) | the last things that went wrong and the end of the log, kept through a reset for the boot after a crash |
 | [`bootmark`](bootmark.h) | the time of each step of the boot |

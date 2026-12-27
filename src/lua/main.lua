@@ -54,6 +54,7 @@ local osc = require "osc"
 local cores = require "cores"
 local cpuguard = require "cpuguard"
 local blackbox = require "blackbox"
+local sdram = require "sdram"
 local fx = require "fx"
 local datafile = require "datafile"
 local logging = require "logging"
@@ -295,6 +296,7 @@ M.boot = {
       fault.warn("sound", ("%s (sound.device) did not start: no sound"):format(config.current.sound.device))
     end
     fx.watch()
+    require("usbsound").start(config.current)   -- (sound.also_usb)
   end },
   { "venue", function() venue.start() end },    -- the EQ for the room (venue.lua)
   { "problems", latest = "PlayingDelay", wait = "ProblemWait", function(cfg)    -- what went wrong, without a serial console
@@ -319,13 +321,14 @@ M.boot = {
     elseif native.md_boot_level() >= 2 then
       M.leave_safe_boot()
     end
-    if cfg.boot.mode ~= "normal" and not card.locked() then
+    if cfg.boot.mode ~= "normal" and card.mode() == "normal" then
       fault.warn("boot", ("boot.mode %s: the card is not locked: SD:/data/boot.dat cannot be written (a full card?)")
                  :format(cfg.boot.mode))
     end
   end },
   { "blackbox", function() blackbox.start() end },      -- late sound said
   { "last-box", latest = "PlayingDelay", wait = "ProblemWait", function() blackbox.keep_last() end },   -- what came before a crash, to the card
+  { "sdram", latest = "PlayingDelay", wait = "SDRAMWait", function(cfg) sdram.start(cfg) end },        -- the card in RAM, and let go
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
     if cfg.debug.profile then
       sched.every(1000, function()
@@ -344,6 +347,7 @@ M.NetworkDelay = 3000           -- ms: the network started, at the latest
 M.PlayingDelay = 5000           -- ms: the boot's problems shown, at the latest
 M.settled = false               -- true once the boot's problems are shown (if any): the
                                 -- start-up done (tests: "wait until MS require('main').settled")
+M.SDRAMWait = 1500              -- ... and before the card is read into RAM (what the others write is on it then)
 M.ProblemWait = 500             -- ms after the start-up performance plays (its redraw first)
 
 -- A safe boot from level 2 has no network: nobody can reach the Pi. If nobody

@@ -315,6 +315,13 @@ def iron():
 	usb_ok = pi.lua('local f, e = io.open("USB:/x.txt", "wb") local ok = f and f:write("x") if f then f:close() end '
 			'print("=> " .. tostring(ok and true) .. " " .. tostring(e))')
 	check("iron: a USB drive written", usb_ok == "true nil", usb_ok)
+	# its files are in RAM soon: written there, and never on the card
+	check("iron: the card let go", pi.wait("the SD card is let go", 60) is not None)
+	check("iron: a file written in RAM", write_works(pi) == "true nil")
+	kept = pi.lua('local f = io.open("SD:/written.txt", "rb") print("=> " .. tostring(f and f:read("*a"))) if f then f:close() end')
+	check("iron: and read", kept == "x", kept)
+	said = pi.lua('print("=> " .. tostring(require("sdram").sync()) .. " " .. tostring(select(2, require("sdram").sync())))')
+	check("iron: a sync refused, and why", said == "nil read-only SD card (boot.mode iron)", said)
 	keys = 'print("=> " .. require("native").md_device_present("ukbd1"))'
 	check("iron: a keyboard there", pi.lua(keys) == "1")
 	pi.monitor("device_del kbd")
@@ -329,6 +336,49 @@ def iron():
 	check("iron, reboot normal: open, FTP on again", pi.lua('print("=> " .. require("card").mode() .. " " '
 	      '.. tostring(require("config").current.network.ftp))') == "normal true")
 	pi.off()
+
+
+def on_card(name):
+	"""A file as the card has it, or None"""
+	r = subprocess.run(["mtype", "-i", CARD, "::" + name], capture_output=True)
+	return r.stdout.decode() if r.returncode == 0 else None
+
+
+def sdram():
+	"""boot.sdram in normal mode: the card let go, and a sync"""
+	settings("boot.sdram = true")
+	put_text = lambda text: ('local f = io.open("SD:/ram.txt", "wb") f:write("%s") f:close() print("=> " .. '
+				 'require("sdram").status().unwritten)' % text)
+	pi = Pi()
+	check("in RAM: booted", pi.booted())
+	check("in RAM: let go", pi.wait("the SD card is let go", 60) is not None)
+	check("in RAM: open to write", pi.state().startswith("normal 0 "), pi.state())
+	left = pi.lua(put_text("one"))
+	check("in RAM: a file written, and not on the card", left is not None and int(left) > 0 and on_card("/ram.txt") is None, left)
+	pi.reset()
+	check("in RAM, a reset: booted", pi.booted())
+	check("in RAM, a reset: counted", pi.lua('print("=> " .. require("native").test.md_test_boot_unfinished())') == "1")
+	check("in RAM, a reset: what was not synced is lost",
+	      pi.lua('print("=> " .. tostring(io.open("SD:/ram.txt", "rb")))') == "nil")
+	check("in RAM: let go again", pi.wait("the SD card is let go", 60) is not None)
+	pi.lua(put_text("two"))
+	pi.type("sync")
+	check("a sync", pi.wait("synced: all is on the SD card", 30) is not None)
+	check("a sync: on the card", on_card("/ram.txt") == "two", on_card("/ram.txt"))
+	check("a sync: the file system is whole", subprocess.run(["fsck.vfat", "-n", CARD], stdout=logfile).returncode == 0)
+	put("/pc.txt", "from a PC")			# (as if the card had been in one)
+	pi.lua(put_text("three"))
+	before = card()
+	pi.type("sync")
+	check("the card changed meanwhile: refused", pi.wait("not the SD card that was loaded, or it was changed", 30) is not None)
+	check("the card changed meanwhile: not a byte written", card() == before)
+	pi.type("reboot")
+	check("a reboot: what is lost is said", pi.wait("were not written to it", 20) is not None)
+	check("a reboot: booted", pi.booted())
+	check("a reboot: the file is the card's", pi.lua('print("=> " .. io.open("SD:/ram.txt", "rb"):read("*a"))') == "two")
+	pi.off()
+	for name in "/ram.txt", "/pc.txt":
+		subprocess.run(["mdel", "-i", CARD, "::" + name], stderr=subprocess.DEVNULL)
 
 
 class Keyboard:
@@ -601,7 +651,7 @@ def fresh():
 
 put("/lua/tests/readonlyways.lua", ATTEMPTS)
 try:
-	for test in one_boot, fresh, configured, button, iron, lockdown, headless, trial, fresh, no_ram, blackbox:
+	for test in one_boot, fresh, configured, button, sdram, iron, lockdown, headless, trial, fresh, no_ram, blackbox:
 		if len(sys.argv) < 3 or test.__name__ in sys.argv[2:]:
 			test()
 finally:

@@ -74,6 +74,7 @@
 --                                (its .mid) into the TGs as they are now,
 --                                or stop it (smfplay.lua)
 --   save_log                     the recent log to the card
+--   sync                         the card in RAM (boot.sdram): what has changed written to the card
 --                                (logging.File, SD:/minidexed.log), to
 --                                read on a computer
 --   goto:PATH                    show a menu item: PATH by its names, as
@@ -398,6 +399,10 @@ builtin = {
     local ok, why = nil, "no recording saved yet"
     if mid then ok, why = smfplay.play(mid) end
     menu.message("Play", ok and "Playing" or "Not played", ok and mid:match("[^/]*$") or why)
+  end,
+  sync = function()
+    local ok, why = require("sdram").sync()
+    if not ok then require("menu").message("SD Card", "Not written", why, card.ShowTime) end
   end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
     logging.save(nil, function(ok, why)

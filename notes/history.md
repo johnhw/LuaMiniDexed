@@ -1,14 +1,17 @@
 # How it got here
 
-This fork began on 15 November 2026 from upstream MiniDexed (probonopd's, 3f0fb34).
-Upstream is not followed: the changes are too wide to merge either way. Releases are the
-`lua-*` tags (`git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-*'`).
+> **Read it** to learn when and why something was done, what the user decided then, or where an old plan is. Nobody needs it to change the code: the subject's note says what is so now.
+> **State:** a record, added to in a line or two for each large piece of work.
+> **In short:** a fork of upstream MiniDexed (probonopd's, 3f0fb34) of 15 November 2026, not followed since, as the changes are too wide to merge either way. In December 2026 all but the sound went to Lua, then came the features, speed,
+> the synth cores, and three rounds of review and hunt. Releases are the `lua-*` tags.
+
+The releases: `git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-*'`.
 
 ## December 2026
 
 | When | What |
 |---|---|
-| 8-15 | **The move to Lua** (CLAUDE.md's Steps 1-11): each part checked against the C++ it replaced, then the C++ removed. Scripts, hooks, resets, a scheduler, curves; the ini files replaced |
+| 8-15 | **The move to Lua,** in eleven steps (`lua-plan.md`, [below](#the-old-notes)): each part checked against the C++ it replaced, then the C++ removed. Scripts, hooks, resets, a scheduler, curves; the ini files replaced |
 | 8-15 | **Features on the way:** the original's quirks and many of upstream's issues fixed; microtuning, new effects, the modulation matrix, MIDI learn, the telnet console; then the operator waves. A pass on a real Pi 4 found what QEMU could not |
 | 16-17 | **The patch editor:** feasibility, three mock-ups with the user's comments, then the rest |
 | 19-21 | **The HDMI screen:** panes, panels, the menus, a console, the dashboard; two reviews and a hunt; seen on a real monitor, merged on the 21st (077736c) |
@@ -23,9 +26,11 @@ Upstream is not followed: the changes are too wide to merge either way. Releases
 | 24 | **A bug hunt of everything,** in a day: 13 reports (190 findings: by reading, on hosts' harnesses, in QEMU, on the Pi 4), then nine fixers in clones of their own, merged and tested as one. The worst: a client that hung up halted the Pi, as did a USB MIDI keyboard's first key; no display had been started since the morning. The Pi 4 then found what no other test could: a Wi-Fi lock that kept it off the network |
 | 25 | **The synth core apart from the rest** ([`core-design.md`](core-design.md#what-is-whose)), then described by data ([`core-design.md`](core-design.md)): the plan in five versions, after a study of other formats, tried in a clone and by a fresh reader; the SID, the sampler and the DX7 as such cores; the synth asked over MIDI ([`remote.md`](remote.md)) and the editor's live page |
 | 26 | **A review of the cores** and a trial by someone who had only the notes: the faults found, mended. **A synth for each TG** ([`core-design.md`](core-design.md#a-synth-for-each-tg)); envelopes, LFOs and routes for each note, in the host ([there too](core-design.md#what-moves-each-note)). The Pi kept to its own network ([`design.md`](design.md)). A README in every folder, links, [`architecture.md`](architecture.md) |
-| 26 | **`boot.mode` as a table of capabilities** ([`bootmodes.lua`](../src/lua/bootmodes.lua)), with `lockdown` and `headless-lockdown` ([`design.md`](design.md#robustness), Robustness) |
+| 26 | **`boot.mode` as a table of capabilities** ([`bootmodes.lua`](../src/lua/bootmodes.lua)), with `lockdown` and `headless-lockdown` ([`design.md`](design.md#the-boots-modes), The boot's modes) |
 | 26-27 | **A code review and a bug hunt of everything, and one round of fixes for both:** 233 findings by 21 reviewers and 160 by 15 hunters, who ran the real source against made-up controllers, cards, networks and players, and the whole of Lua on the real engine; then twelve fixers in clones of their own. The worst: work lost by an undo and a save, a PC keyboard with a key down that halted the Pi when it was unplugged, a sampler's filter that ran away, a worn card that could not be read any more, a hang that restarted the Pi for ever. New in the tests: Circle's whole USB stack and the Wi-Fi supplicant in a made-up world (`xhci`, `wpa`), the menus and the performances whole (`menus`, `perfs`), what a note obeys in every synth (`cores`) |
 | 27 | **All of a synth core in its own folder,** its submodule and our diffs too (`upstream/`, `patches/`), the same machine code; tests that keep it so, and that no two cores define the same thing ([`synthcores.md`](synthcores.md)) |
+| 27 | **A review for complexity** and what followed: tests in a kernel that runs on the computer ([`tests/hostkernel`](../tests/hostkernel/README.md)), every made file by one generator, the settings, the TGs' state and the menus each in one form ([`open.md`](open.md#under-way-fewer-ideas-the-same-features-from-27-december-2026) has what is left). The DX7's engine our own code; Circle 51.1.1 ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)). The tests in four tranches |
+| 27 | **The card in RAM** (`boot.sdram`: [`design.md`](design.md#the-card-in-ram)) |
 
 ## The code review of 23 December 2026
 

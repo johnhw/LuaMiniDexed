@@ -6,14 +6,31 @@ own code into any of these, while the instrument is playing.
 
 This guide shows how. For the settings files, see [configuring.md](configuring.md).
 [Lua API at a glance](lua_api.md) lists the functions, and
-[Live coding](live_coding.md) shows how to change scripts while you play.
+[Live coding](live_coding.md) shows how to change scripts while you play. You need not write one to begin:
+[the example scripts](../examples/scripts/README.md) (an arpeggiator, chords, a looper, a set list and more) are on the release's card.
+
+**In this page**
+
+| To | See |
+|---|---|
+| run your first script | [A first script](#a-first-script), [how it works](#how-it-works), [when things go wrong](#when-things-go-wrong) |
+| find an event to act on | [Hook points](#hook-points) |
+| change or make notes | [Note filters](#note-filters), [delays and echoes](#delays-and-echoes), [in time with the music](#in-time-with-the-music), [layers](#layers-of-your-own) |
+| change the sound | [Settings and voices](#changing-the-sound), [waves](#operator-waves), [algorithms](#algorithms-of-your-own), [response curves](#response-curves), [effects](#effects), [curves](#curves), [modulation](#modulation) |
+| work with performances | [Performances](#performances), [checkpoints](#performances-as-tables-and-checkpoints), [a script's settings in them](#saving-a-scripts-settings-in-the-performance), [scripts a performance needs](#scripts-a-performance-needs) |
+| record, and play MIDI files | [Recording](#recording), [playing a MIDI file](#playing-a-midi-file) |
+| add to the menus, the controls, the screen | [Extending the UI](#extending-the-ui) |
+| use hardware of your own | [GPIO, I2C and SPI](#hardware-of-your-own-gpio-i2c-and-spi) |
+| type commands | [The serial console](#the-serial-console), [commands at boot](#commands-at-boot-testbootcmd) |
+| change MiniDexed itself | [Going further](#going-further) |
+| talk to it from a computer | [Asking the synth over MIDI](#asking-the-synth-over-midi) |
 
 ## Three ways to run code
 
 | Where | When it runs | Use it for |
 |---|---|---|
 | **Scripts:** `SD:/lua/scripts/NAME.lua` | At boot, or sent over MIDI or FTP at any time | Most things: note filters, menu items, new actions |
-| **Console:** `lua CODE` on the serial port | Straight away | Trying things out |
+| **Console:** `lua CODE` on the [serial port or telnet](#the-serial-console); on an HDMI screen F12, and the code alone | Straight away | Trying things out |
 | **`SD:/lua/startup.lua`** | Once, before anything else starts | Changing how MiniDexed boots: the boot steps (`main.boot`), what each main-loop pass runs (`main.tasks`), what System Reset puts back (`midi.ResetSteps`) |
 
 Scripts are the normal way. Each one is a separate unit that can be loaded, replaced and
@@ -99,6 +116,10 @@ MiniDexed calls the handlers in order:
 
 Every hook a script adds belongs to that script. Unloading the script removes them all.
 
+**The modules are asked for by name.** A script gets each one it uses with a line such as
+`local synth = require "synth"` at its top. The shorter examples below leave those lines out: add one for each name before a dot
+(`hooks`, `midi`, `synth`, `sched`, `fx`...), or the script stops with *attempt to index global 'hooks' (a nil value)*.
+
 ## Hook points
 
 <!-- hook points: made by tools/generate.lua from src/lua/hooks.lua -->
@@ -130,7 +151,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
 | `net.up` | `ip, name`: the network came up, came back, or its name or address changed; or Lua was reset with it up (`ip` as text; `name` as `net.name()`) | |
 | `net.down` | none: the network went down | |
-| `system.stable` | none: the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot) | |
+| `system.stable` | none: the boot has run 60 s without a halt or Lua failing (power cuts before it are forgotten; crashes only after ten minutes) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `screen.reset` | none: `screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`) | |
 | `print` | `text`: a line printed, also when the log is off (the screen's Lua console shows them). Keep it short; what a handler prints runs no handler | |
@@ -1084,6 +1105,23 @@ local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp [, done
 
 Buttons can do the same with the actions `checkpoint_save:N` and `checkpoint_restore:N`.
 
+## The card in RAM
+
+With [`boot.sdram`](configuring.md#the-card-in-ram) files are read and written as ever, in memory. A script that has saved something and wants it on the card asks for a sync:
+
+```lua
+local sdram = require "sdram"
+
+local asked, why = sdram.sync(function(ok, why)   -- after the saves asked for before it
+  print(ok and "on the card" or why)              -- (another card is in, say)
+end)                            -- nil and why in readonly, iron and the lockdowns
+local s = sdram.status()        -- s.state ("off", "loading", "on"), and in KB s.unwritten (not on the
+                                -- card yet), s.held, s.room (what can still be written)
+```
+
+The notes wait while it writes: ask for it between songs. Without `boot.sdram` it does nothing, and says true. `require("card").locked()` says whether a
+save will be refused.
+
 ## Recording
 
 ```lua
@@ -1561,7 +1599,7 @@ has none; then the first function runs. A save writes only the settings that dif
 defaults, as `scripts = { echo = { repeats = 5 } }`. The settings go when the script is unloaded.
 
 - **The kinds** are the settings file's: `number` (whole), `real`, `bool`, `choice`, `string`, `channel`; and `data`, any
-  table (a pattern, a scene), which has no menu item.
+  table (a pattern, a scene). A `string` and `data` have no menu item.
 - **For the menu** a row may have a `label` (else it is the name: `gate_time` is Gate time), a `step`, and a
   `format = function(value)` that gives the text shown.
 - `menu.setting_item(cfg, "repeats")` is one item, to put among others of your own.
@@ -1719,15 +1757,22 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 | `set PATH VALUE` | Changes a setting while running; `set` alone lists those changed |
 | `menu goto /TG1/Note Limits/Low` | Goes to a menu item by name, as the buttons would; `menu up`, `menu select` send one event |
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
-| `tempo [BPM\|start\|stop]` | The tempo and the beat; sets the bpm, starts or stops |
+| `tempo [BPM\|start\|stop\|continue]` | The tempo and the beat; sets the bpm, starts, stops or goes on |
 | `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 0.3 1`, `mod lfo 1 sine 2`, `mod clear` |
 | `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`, `reboot lockdown`, `reboot headless-lockdown`: in that [mode](configuring.md#read-only-iron-and-lockdown), for that boot only; with a number after it (`reboot lockdown 5`), only for so many minutes |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes a line to the log |
 | `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one |
+| `perf export PATH [TG]`, `perf import PATH [TG]`, `perf take N TG>TG` | The patch editor's JSON written and read; TGs of [another performance](configuring.md#where-they-live) taken |
+| `library [read\|find TEXT\|play TG N\|keep TG]` | [The library](configuring.md#the-library) of voices: searches it, plays a voice by the number that `find` gives, keeps a TG's |
+| `ins` | The banks', voices' and performances' names, [for a DAW](configuring.md#where-they-live) |
+| `sync`, `sync state` | With [the card in RAM](configuring.md#the-card-in-ram): writes what has changed to the card; says how much that is |
+| `demo [on\|off]` | A slow scale, to hear that it sounds |
+| `run FILE` | Runs the commands in a file (in `SD:/test/`, unless it has a path) |
 | `play FILE [loop] [live] [patch] [record]` | Plays a MIDI file ([Playing a MIDI file](#playing-a-midi-file)); `play stop` stops it |
 | `script status NAME` | Whether a script is loaded, and its last error |
 | `stats` | Counts of events, memory, the CPU and its guard, the voices by TG, the longest times |
+| `usbaudio` | The [USB audio interface](configuring.md#a-usb-audio-interface): what it does, or why it is not used, and its descriptors for a report |
 | `faults` | The errors caught, and how often each |
 | `blackbox [last]` | What went wrong lately (late sound, slow passes, loads, errors), with times; `last`: before the last boot ended, with the end of its log ([After a crash](configuring.md#after-a-crash)) |
 | `log save [PATH]` | Writes the recent log (the last 16 KB, kept across a reset) to a file, `SD:/minidexed.log` by default: read it over FTP when there is no serial console. A script can call `require("logging").save()` |

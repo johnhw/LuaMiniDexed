@@ -508,11 +508,24 @@ int md_curve_target_info (unsigned nTarget, md_target_info *pInfo)
 	return 1;
 }
 
-void md_audio_hdmi (md_hdmi_info *pInfo)
+void md_audio_hdmi (md_output_info *pInfo)
 {
 	if (pInfo == 0) return;
 	memset (pInfo, 0, sizeof *pInfo);
 	if (s_pSynth != 0) s_pSynth->GetHDMIInfo (pInfo);
+}
+
+void md_audio_usb (md_output_info *pOutput, md_usb_audio_info *pInfo)
+{
+	if (pOutput == 0 || pInfo == 0) return;
+	memset (pOutput, 0, sizeof *pOutput);
+	memset (pInfo, 0, sizeof *pInfo);
+	if (s_pSynth != 0) s_pSynth->GetUSBAudioInfo (pOutput, pInfo);
+}
+
+unsigned md_audio_usb_descriptors (void *pBuffer, unsigned nSize)
+{
+	return pBuffer != 0 && s_pSynth != 0 ? s_pSynth->GetUSBAudioDescriptors (pBuffer, nSize) : 0;
 }
 
 unsigned md_audio_chunk_max (int nMode)

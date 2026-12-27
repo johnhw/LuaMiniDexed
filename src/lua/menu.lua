@@ -1696,14 +1696,21 @@ H.problems = { own = true,
   select = function() actions.run("save_log") end,
 }
 
--- The SD card, read-only (the item is there only then: boot.mode): turn to
--- Unlock? Yes, then Select: a reboot that opens it, for that boot
+-- The SD card, read-only or in RAM (the item is there only then: boot.mode, boot.sdram): turn to
+-- Unlock? Yes, then Select: a reboot that opens it, for that boot. Or to Sync? Yes: what has
+-- changed in RAM is written to it
 local unlock = false
 H.card = { own = true,
   begin = function(_, _, fresh) if fresh then unlock = false end end,
   get = function(r)
-    r.at = card.mode() == "readonly" and "Read-only" or "Locked: " .. card.mode()
-    r.title, r.label, r.text = "SD Card", r.at, "Unlock? " .. (unlock and "Yes" or "No")
+    local mode, ram = card.mode(), require("sdram").status()
+    if mode == "normal" then
+      r.at = ram.state == "on" and ("Unsaved: %d KB"):format(ram.unwritten) or ram.state == "loading" and "Loading" or "In use"
+    else
+      r.at = mode == "readonly" and "Read-only" or "Locked: " .. mode
+    end
+    r.title, r.label = "SD Card", r.at
+    r.text = (mode == "normal" and "Sync? " or "Unlock? ") .. (unlock and "Yes" or "No")
     r.at = r.at .. "."
     r.less, r.more = unlock, not unlock
     return r
@@ -1711,6 +1718,8 @@ H.card = { own = true,
   step = function(more) unlock = more end,
   select = function()
     if not unlock then return end
+    unlock = false
+    if card.mode() == "normal" then actions.run("sync") return end
     M.message("SD Card", "Restarting", "to unlock it")
     card.reboot("normal")
   end,

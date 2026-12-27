@@ -17,6 +17,7 @@
 #define DEFAULT_BootUSBSettle	60
 #define DEFAULT_BootUSBNew	true
 #define DEFAULT_BootUSBOther	true
+#define DEFAULT_BootSDRAM	false
 #define DEFAULT_BootSysEx	true
 #define DEFAULT_BootScripts	true
 #define DEFAULT_BootControls	true
@@ -35,6 +36,8 @@
 #define DEFAULT_EngineTypeId	0
 #define DEFAULT_QuadDAC8Chan	false
 #define DEFAULT_AlsoHDMI	(RASPPI <= 1 ? false : (RASPPI <= 4 ? true : (false)))
+#define DEFAULT_AlsoUSB	false
+#define DEFAULT_USBTransfer	1
 #define DEFAULT_MIDIBaudRate	31250
 #define DEFAULT_SPIBus	SPI_INACTIVE
 #define DEFAULT_SPIMode	0

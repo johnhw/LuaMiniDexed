@@ -5,7 +5,7 @@ Compiles the Pi's own sound code to WebAssembly, so that the patch editor sounds
 
 | File | What |
 |---|---|
-| [`build.sh`](build.sh) | the build, with Emscripten: Synth_Dexed with our patches, and from `src/` the DX7's core, the other synths that the editor has, the engine and the effects. It makes the Help tab too |
+| [`build.sh`](build.sh) | the build, with Emscripten, from `src/`: the DX7's core with its engine, the other synths that the editor has, the engine and the effects. It makes the Help tab too |
 | [`built-from`](built-from) | what the engine was built from: the SHA-256 of each file, written by the build |
 | [`coremk.sh`](coremk.sh) | what each other synth core compiles, by its `core.mk` |
 | [`engine.cpp`](engine.cpp) | the C functions that JavaScript calls (`ed_...`): values passed through, nothing decided. Any synth core's voice, by its parameters' numbers |

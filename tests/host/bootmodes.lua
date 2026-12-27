@@ -105,6 +105,7 @@ for _, mode in ipairs(modes.names()) do
     check(label .. ": its number", modes.names()[c.boot.mode_id + 1] == mode and c.boot.mode == mode)
     for path, value in pairs(modes.held(mode)) do
       local v = config.get(path)
+      if path == "boot.sdram" then value = safe == 0 end     -- (a safe boot leaves the card in use)
       if value == false and path:find("%.pin$") then value = nil end
       check(("%s: %s is %s"):format(label, path, tostring(v)), type(value) == "table" and next(v) == nil or v == value)
     end
@@ -126,7 +127,7 @@ for _, mode in ipairs(modes.names()) do
   load(mode)
   for path in pairs(modes.held("headless-lockdown")) do
     local held = modes.held(mode)[path] ~= nil
-    local value = ({ ["display.type"] = "ssd1306", ["record.mode"] = "loop", ["midi_led.pin"] = 13, ["fault_led.pin"] = 12,
+    local value = ({ ["display.type"] = "ssd1306", ["record.mode"] = "loop", ["midi_led.pin"] = 13, ["fault_led.pin"] = 12, ["boot.sdram"] = false,
       ["controls.encoders"] = { { clock = 5, data = 6, turn = "volume" } }, ["controls.buttons"] = { { pin = 5, click = "home" } } })[path]
     if value == nil then value = true end
     local ok, why = config.set(path, value)

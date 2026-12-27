@@ -7,7 +7,7 @@
 return {
   { name = "reverb", section = "reverb", params = {
     { name = "type", min = 0, max = 1, default = 0, choices = "plate,dattorro", doc = "plate, or dattorro (Jon Dattorro's, from his 1997 paper)" },
-    { name = "size", min = 0, max = 1, default = 0.7, doc = "each of the reverb's settings (both types take them)" },
+    { name = "size", min = 0, max = 1, default = 0.7, doc = "how long the tail is: higher is longer" },
     { name = "high_damp", min = 0, max = 1, default = 0.5, doc = "the loss of highs in the tail" },
     { name = "low_damp", min = 0, max = 1, default = 0.5, doc = "the loss of lows in the tail: the plate only" },
     { name = "low_pass", min = 0, max = 1, default = 0.3, doc = "darkens the reverb: the plate's output filter, Dattorro's input bandwidth (lower is darker)" },

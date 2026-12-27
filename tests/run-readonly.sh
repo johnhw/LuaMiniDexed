@@ -8,7 +8,8 @@
 #   - set to readonly: the one reboot that sees if the RAM is kept, then
 #     nothing written from power on; each way back opens it for one boot (the
 #     console, the SysEx, the menu, the reset button held on);
-#   - iron: FTP and the rest off, a USB drive written, a USB device
+#   - boot.sdram: a file written in RAM, lost at a reset, or synced; a card changed meanwhile;
+#   - iron: the card's files in RAM, and written there; FTP and the rest off, a USB drive written, a USB device
 #     unplugged;
 #   - lockdown: MIDI in (USB, with usbmididev.py, and serial) without SysEx, the
 #     display and the buttons; no network, screen, scripts, card modules, other

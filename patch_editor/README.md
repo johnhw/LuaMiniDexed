@@ -40,8 +40,8 @@ There is no framework and no build step for the pages: edit a file and reload.
 | [`help.html`](site/help.html) | [`tools/md2html.py`](../tools/md2html.py) | [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`engine.wasm`](site/engine.wasm), [`engine.mjs`](site/engine.mjs) | [`wasm/build.sh`](wasm/build.sh) | the sound code in `src/` |
 
-They are committed, and tests fail when all but the engine are older than what they come from. **Nothing fails for the engine:** make it
-again after a change to the sound ([`notes/releasing.md`](../notes/releasing.md)).
+They are committed, and tests fail when one is older than what it comes from: [`engine-built-from.sh`](tests/engine-built-from.sh) says so of the engine (only a warning in
+[`tests/test.sh`](../tests/test.sh) and CI, as not everyone has Emscripten). Make it again after a change to the sound, and commit it.
 
 A new module gets its preload link in `index.html` or `live.html` (a test checks). What the Pi does in Lua is written again here in
 JavaScript, and held to the Pi's by golden vectors: change both.

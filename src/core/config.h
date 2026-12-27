@@ -70,6 +70,7 @@ public:
 	N  (BootUSBSettle,                "boot.usb_settle")	/* s: without boot.has.usb_new */ \
 	B  (BootUSBNew,                   "boot.has.usb_new")	/* what boot.mode has: lua/bootmodes.lua */ \
 	B  (BootUSBOther,                 "boot.has.usb_other") \
+	B  (BootSDRAM,                    "boot.sdram")	/* the card in RAM: lua/sdram.lua */ \
 	B  (BootSysEx,                    "boot.has.sysex") \
 	B  (BootScripts,                  "boot.has.scripts") \
 	B  (BootControls,                 "boot.has.controls") \
@@ -88,6 +89,8 @@ public:
 	N  (EngineTypeId,                 "engine.type_id")	/* engine.type: 0 msfa, 1 mki, 2 opl */ \
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan") \
 	B  (AlsoHDMI,                     "sound.also_hdmi")	/* as config.lua: the screen is on */ \
+	B  (AlsoUSB,                      "sound.also_usb") \
+	N  (USBTransfer,                  "sound.usb_transfer")	/* ms */ \
 	N  (MIDIBaudRate,                 "midi.baud_rate") \
 	N  (SPIBus,                       "spi.bus") \
 	N  (SPIMode,                      "spi.mode") \

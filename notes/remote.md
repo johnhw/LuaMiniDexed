@@ -1,10 +1,11 @@
 # The synth asked over MIDI
 
-With a link both ways, an editor, a DAW's script or any other program asks the synth what it has, in place of carrying a list of its own: the parameters, their values, a value
-set, and each change as it is made. As the parameters are data ([`core-design.md`](core-design.md)), one set of messages works for every synth core, and a core has nothing to write for it.
+> **Read it** before you change how the synth is asked over MIDI for its parameters and values, or write a program that asks it (then also [`docs/using_lua.md`](../docs/using_lua.md), with [`tools/lua-sysex.py`](../tools/lua-sysex.py) as an example).
+> **State:** built. The patch editor's live page is made of it ([`patch_editor.md`](patch_editor.md#the-live-page)).
+> **In short:** SysEx with JSON in it: the description (with a hash, so that a copy can be kept), get, set and watch, one set of messages for every synth core. Names and plain values, never numbers for parameters. Every request may be sent twice, and all are answered.
+> What is told is the saved value, not the modulated one.
 
 - **The messages** are at the top of [`remote.lua`](../src/lua/remote.lua) (what is asked, in JSON) and [`scripts.lua`](../src/lua/scripts.lua) (the SysEx).
-- **To use it:** [`docs/using_lua.md`](../docs/using_lua.md), and [`tools/lua-sysex.py`](../tools/lua-sysex.py) as an example. The patch editor's live page is made of it ([`patch_editor.md`](patch_editor.md#the-live-page)).
 - **Tests:** `run-remote`, and `remote`, the same for every core, in [`run-core.sh`](../tests/run-core.sh).
 
 ## Why it is so

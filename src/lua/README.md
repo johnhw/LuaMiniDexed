@@ -35,6 +35,7 @@ edit).
 | [`config`](config.lua) | Reads and checks the settings (`SD:/minidexed.lua`) |
 | [`configschema`](configschema.lua) | The settings as data: sections, kinds, defaults, ranges, comments |
 | [`bootmodes`](bootmodes.lua) | The boot's modes (`boot.mode`) as data: what each has, and the settings it holds |
+| [`sdram`](sdram.lua) **S** | The card's files read into RAM, and synced to it (`boot.sdram`) |
 | [`kinds`](kinds.lua) | The kinds of value the settings and the performance files share, checked once |
 | [`datafile`](datafile.lua) | Runs a Lua data file (settings, performances) in a sandbox |
 | [`scripts`](scripts.lua) | User scripts: loaded from the card at boot and over SysEx while running |
@@ -83,6 +84,7 @@ edit).
 | [`expression`](expression.lua) **S** | Per-note gain and pitch |
 | [`tuning`](tuning.lua) | Microtuning: Scala files, the MIDI Tuning Standard, master tune |
 | [`venue`](venue.lua) | The venue EQ: the output's, for the room, kept by the unit |
+| [`usbsound`](usbsound.lua) | What the USB audio interface does (`sound.also_usb`), or why it is not used, in words |
 | [`sched`](sched.lua) **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | [`tempo`](tempo.lua) **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
 | [`learn`](learn.lua) | MIDI learn: a CC moves the parameter the menus show |

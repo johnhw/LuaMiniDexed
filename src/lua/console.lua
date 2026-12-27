@@ -57,6 +57,7 @@ local tempo = require "tempo"
 local ui = require "ui"
 local sched = require "sched"
 local hooks = require "hooks"
+local usbsound = require "usbsound"
 local util = require "util"
 -- Main is required where used, as it requires this module; demo, smfplay and
 -- inspect too, as the boot does not load them.
@@ -347,13 +348,24 @@ commands.stats = { function()
         .. "worst %d us, %d us in all", s.frames, s.late, s.over_budget, s.copies, s.copies_lost,
         s.lines, s.lines_dropped, s.worst_us, s.total_us)
   end
-  local h = ffi.new("md_hdmi_info")
+  local h = ffi.new("md_output_info")
   native.md_audio_hdmi(h)
   if h.running ~= 0 then
     log("hdmi sound: queue %d, fill %d (average %d), %+d ppm, ran dry %d, refused %d",
         h.queue, h.fill, h.fill_avg, h.ppm, h.dry, h.refused)
   end
-end, "", "event counts, memory use, the CPU, the voices, the main loop's and the screen's times, HDMI sound" }
+  if usbsound.state() then
+    for _, line in ipairs(usbsound.lines()) do log("usb audio: %s", line) end
+  end
+end, "", "event counts, memory use, the CPU, the voices, the main loop's and the screen's times, HDMI and USB sound" }
+
+commands.usbaudio = { function()
+  for _, line in ipairs(usbsound.lines()) do log("usb audio: %s", line) end
+  local lines = usbsound.descriptors()
+  if not lines then return end
+  log("its descriptors, for a report:")
+  for _, line in ipairs(lines) do log("%s", line) end
+end, "", "the USB audio interface (sound.also_usb): what it does, or why it is not used, and its descriptors for a report" }
 
 commands.boot = { function()
   local buf = ffi.new("char[?]", 4096)
@@ -808,6 +820,19 @@ commands.synths = { function(args)
     log("%-10s %-12s %s", x.name, x.label, table.concat(tgs, " "))
   end
 end, "[TG NAME]", "the synths in this kernel and the TGs that play each; or: the TG plays that one" }
+
+commands.sync = { function(args)
+  local sdram = require "sdram"
+  if args[1] == "state" then
+    local s = sdram.status()
+    log("the SD card: %s; %d KB held, room for %d KB", sdram.text(), s.held, s.room)
+    return
+  elseif args[1] then
+    return nil, Usage
+  end
+  if sdram.status().state ~= "on" and card.mode() == "normal" then log("the SD card is in use: all is on it") return end
+  return sdram.sync(function(ok) if ok then log("synced: all is on the SD card") end end)
+end, "[state]", "the card in RAM (boot.sdram): what has changed written to the SD card; state: how much that is" }
 
 commands.reboot = { function(args)
   local minutes = tonumber(args[2])

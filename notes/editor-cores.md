@@ -1,8 +1,11 @@
 # The patch editor for every synth: the plan
 
-**Built, 27 December 2026: stages 1 to 4, with the first synth through them, `square`.** A TG's synth is chosen from a dropdown over its panel, on the one page. Next, one at a time, each looked at by the user before the
-one after it: `pad`, `sid`, `sampler`. Until then a TG of theirs is kept as its file has it, silent, and the [live page](patch_editor.md#the-live-page) alone can change it. [What is built](#what-is-built) says how it came out, and what those three still need.
-The rest is the plan as it was written that day, from reading; what is guessed is said.
+> **Read it** before you give a synth core an editor, or change what the page makes of a description. The editor as a whole: [`patch_editor.md`](patch_editor.md).
+> **State:** built for `square`; `pad`, `sid` and `sampler` are next, in that order, each looked at by the user before the one after it.
+> **In short:** a synth's editor is made of its description in `src/cores/NAME/lua/`, with nothing written for it, and no file outside its folder names it. If a core needs a line elsewhere, the framework is wrong, not the core.
+> `editor = false` in a description keeps the synth out: its TGs are kept as files have them, silent. Each test is a loop over the synths there are.
+
+[What is built](#what-is-built) says how it came out, and what the next ones need. The rest is the plan as it was written on 27 December 2026, from reading; what is guessed is said.
 
 ## What is built
 

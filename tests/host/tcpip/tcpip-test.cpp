@@ -15,7 +15,7 @@
 extern unsigned g_nStep;
 typedef std::string Bytes;
 
-static const u8 OwnIP[4] = {192, 168, 1, 233}, OwnMAC[6] = {2, 0, 0, 0, 0, 1};
+static const u8 OwnIP[4] = {192, 168, 1, 100}, OwnMAC[6] = {2, 0, 0, 0, 0, 1};
 static const u8 Mask[4] = {255, 255, 255, 0}, Router[4] = {192, 168, 1, 1};
 
 static struct CTestDevice : CNetDevice

@@ -1,7 +1,9 @@
 # What this project values
 
-The reasons behind the rules. [`design.md`](design.md) says how it is built, [`coding.md`](coding.md) how the code is written
-and [`agents.md`](agents.md) how the work is done; when none of them covers a case, decide it from here.
+> **Read it** once when you are new, and again when no rule covers your case: decide it from here.
+> **State:** the values behind the rules. [`design.md`](design.md) says how it is built, [`coding.md`](coding.md) how the code is written, [`agents.md`](agents.md) how the work is done.
+> **In short:** an instrument first: a fault may cost a feature, never the sound, a held note or the way back. C++ sounds, Lua decides. It belongs to its user, who may change anything and can always get back.
+> One general thing rather than ten special ones, no ceremony, small and simple. What people saved never changes. Measure, and write down why.
 
 ## An instrument first, a computer second
 

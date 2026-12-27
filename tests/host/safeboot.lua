@@ -37,7 +37,7 @@ local function said(pattern)
   for _, w in ipairs(warned) do if w:find(pattern) then return true end end
   return false
 end
-local Good = 'return { sound = { device = "pwm" }, network = { enabled = true, hostname = "Good" }, screen = { enabled = true } }'
+local Good = 'return { sound = { device = "pwm", also_usb = true }, network = { enabled = true, hostname = "Good" }, screen = { enabled = true } }'
 
 -- 0: the file's
 local c = load(0, Good)
@@ -46,6 +46,7 @@ check("level 0: no warning", not said("safe boot"))
 -- 1: the last good settings, as they are; else the file's
 c = load(1, Good)
 check("level 1: the last good ones", c.sound.device == "pwm" and c.network.hostname == "Good" and c.network.enabled)
+check("level 1: no USB sound", c.sound.also_usb == false)
 check("level 1: said", said("a safe boot %(level 1%): the last good settings"))
 c = load(1, nil)
 check("level 1, none kept: the file's", c.sound.device == "i2s" and said("no last good settings"))
@@ -53,7 +54,7 @@ check("level 1, none kept: the file's", c.sound.device == "i2s" and said("no las
 c = load(2, Good)
 check("level 2: the last good ones", c.sound.device == "pwm" and c.network.hostname == "Good")
 check("level 2: no network, no screen", c.network.enabled == false and c.screen.enabled == false)
-check("level 2: no HDMI sound", c.sound.also_hdmi == false)
+check("level 2: no HDMI or USB sound", c.sound.also_hdmi == false and c.sound.also_usb == false)
 -- 3: the defaults, without them too
 c = load(3, Good)
 check("level 3: the defaults", c.sound.device == config.default("sound.device") and c.network.hostname == "MiniDexed")

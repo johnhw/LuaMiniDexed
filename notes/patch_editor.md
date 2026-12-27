@@ -1,9 +1,9 @@
 # The patch editor
 
-A static web page that edits a whole performance (voices, TG settings, effects), plays it
-with the Pi's own engine compiled to WebAssembly, and imports, exports and sends it to a
-Pi. The user's side is [`docs/patch_editor.md`](../docs/patch_editor.md), and the file format [`docs/editor_format.md`](../docs/editor_format.md).
-This is the design.
+> **Read it** before you change the patch editor or its live page. The user's side is [`docs/patch_editor.md`](../docs/patch_editor.md), the file format [`docs/editor_format.md`](../docs/editor_format.md), its files [`patch_editor/README.md`](../patch_editor/README.md).
+> **State:** built. The editor for every synth core: [`editor-cores.md`](editor-cores.md).
+> **In short:** a static page that edits a whole performance, plays it with the Pi's own C++ compiled to WebAssembly, and sends it to a Pi. No second synthesizer, no framework, no build step for the site.
+> What a parameter is comes from the Pi's own tables, never typed again. What had to be written twice is held to the Pi's by tests.
 
 ## What was decided
 
@@ -73,7 +73,7 @@ export has that again where the value was not changed since. A wave that is not 
 - **Shared, not copied:** `CSynthEngine` ([`src/core/synthengine.cpp`](../src/core/synthengine.cpp)) is the synth without
   the hardware: TGs, voices, waves, curves, effects, mixing. The Pi and the browser compile
   the same file. [`wasm/shim/`](../patch_editor/wasm/shim/) stands in for Circle;
-  [`wasm/engine.cpp`](../patch_editor/wasm/engine.cpp) is a small C API. [`wasm/build.sh`](../patch_editor/wasm/build.sh) applies our Synth_Dexed patches itself.
+  [`wasm/engine.cpp`](../patch_editor/wasm/engine.cpp) is a small C API.
 - **It runs in an AudioWorklet** ([`worklet.js`](../patch_editor/site/js/worklet.js)), which the page hands the wasm bytes, so no
   cross-origin isolation is needed. It sleeps when silent.
 - **[`js/sound.js`](../patch_editor/site/js/sound.js) keeps it in step:** after a change it works out what each part should be,

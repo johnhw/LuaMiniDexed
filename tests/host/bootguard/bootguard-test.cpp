@@ -54,6 +54,8 @@ static const CBootMode::TMode Headless = (CBootMode::TMode) 4;	// (bootmodes.lua
 
 static TShared *s = 0;
 static bool s_bProtected = false;
+static bool s_bLetGo = false;		// boot.sdram: the card let go soon after Settle
+static bool s_bInRAM = false;		// it is: what is written does not come to it
 static FATFS s_FS = { 100, 64, 0 };
 
 void reboot (void)	{ throw TEnded { true }; }
@@ -98,9 +100,10 @@ FRESULT f_read (FIL *, void *pBuffer, UINT nBytes, UINT *pRead)
 }
 FRESULT f_write (FIL *, const void *pBuffer, UINT nBytes, UINT *pWritten)
 {
+	*pWritten = nBytes;
+	if (s_bInRAM) return FR_OK;
 	memcpy (s->Card, pBuffer, nBytes);
 	s->nWrites++;
-	*pWritten = nBytes;
 	return FR_OK;
 }
 DRESULT disk_read (BYTE, BYTE *pBuffer, LBA_t, UINT)
@@ -111,6 +114,7 @@ DRESULT disk_read (BYTE, BYTE *pBuffer, LBA_t, UINT)
 DRESULT disk_write (BYTE, const BYTE *pBuffer, LBA_t, UINT)
 {
 	if (s_bProtected) return RES_ERROR;
+	if (s_bInRAM) return RES_OK;
 	memcpy (s->Card, pBuffer, sizeof s->Card);
 	s->nWrites++;
 	return RES_OK;
@@ -158,7 +162,8 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			strcpy (s->Reason, CBootGuard::GetLastReason ());
 			CBootMode::TMode Asked = CBootMode::GetRequest ();
 			s->bSettled = false;
-			CBootMode::Settle (Asked != CBootMode::Unknown ? Asked : Mode, nPin);
+			CBootMode::Settle (Asked != CBootMode::Unknown ? Asked : Mode, nPin, s_bLetGo);
+			s_bInRAM = s_bLetGo;
 			s->bSettled = true;
 			s->nMinutes = CBootMode::GetMinutes ();
 			s->Asked = Asked;
@@ -504,6 +509,20 @@ int main (void)
 	for (int i = 0; i < 3; i++) Boot (true, ReadOnly, Ran);
 	Boot (true, ReadOnly, Off);
 	Check ("a Pi that loses its RAM: tried twice, then left open", !s->bLocked && s->nLevel == 0);
+
+	// The card in RAM (boot.sdram): a boot cannot tell it that it went well
+	NewCard ();
+	s_bLetGo = true;
+	Check ("in RAM: power cuts after good boots make no safe one", !strcmp (Levels (12, true, Normal, Ran), "000000000000"));
+	Check ("... nor do short ones", !strcmp (Levels (8, true, Normal, Off), "00000000"));
+	Check ("... halts do", !strcmp (Levels (5, false, Normal, Halt), "00123"));
+	Boot (true, Normal, Ran);
+	Boot (true, Normal, Off, 7);
+	g_nLowPin = 7;
+	Boot (true, Normal, Ran, 7);
+	Check ("... and the card knows the reset button's pin", s->bButton);
+	g_nLowPin = 0;
+	s_bLetGo = false;
 
 	// Every row of up to four boots, and longer ones, against the table's model
 	char Row[32];

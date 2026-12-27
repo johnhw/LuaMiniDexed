@@ -26,6 +26,8 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`recorder`](recorder.h) | the output copied to memory; [`wavsave`](wavsave.h) writes it as a WAV, [`eventlog`](eventlog.h) keeps the notes for the MIDI file beside it |
 | [`venue_eq`](venue_eq.h) | the EQ for the room, after the recorder |
 | [`nullsoundbasedevice`](nullsoundbasedevice.h) | a sound device that plays nothing, for QEMU |
+| [`usbsound`](usbsound.h) | sound to a USB audio interface beside the sound device: the queue, and our driver for one ([`notes/usb-audio.md`](../../notes/usb-audio.md)) |
+| [`usbaudioformat`](usbaudioformat.h) | what such an interface's descriptors say |
 | [`dsp/`](dsp/) | the loops over samples that all of these use |
 
 ## Before a change
