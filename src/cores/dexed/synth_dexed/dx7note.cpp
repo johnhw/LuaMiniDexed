@@ -168,6 +168,7 @@ static const uint32_t ampmodsenstab[] = {
 };
 
 Dx7Note::Dx7Note() {
+  pitch_offset_ = 0;
   for (int op = 0; op < 6; op++) {
     params_[op].phase = 0;
     params_[op].gain_out = 0;
@@ -238,6 +239,7 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
   pmod_2 = abs(pmod_2);
   int32_t pitch_mod = std::max(pmod_1, pmod_2);
   pitch_mod = pitchenv_.getsample() + (pitch_mod * (senslfo < 0 ? -1 : 1));
+  pitch_mod += pitch_offset_;  // MiniDexed: the note's own (0: none)
 
   // ---- PITCH BEND ----
   int pitchbend = ctrls->values_[kControllerPitch];

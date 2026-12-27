@@ -85,6 +85,8 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
       voices[i].held = false;
       voices[i].live = false;
       voices[i].key_pressed_timer = 0;
+      voices[i].gain = 1.0f;
+      voices[i].gain_now = 1.0f;
     }
   }
   else
@@ -212,10 +214,26 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
       {
         voices[note].dx7_note->compute(audiobuf.get(), lfovalue, lfodelay, &controllers);
 
-        for (uint8_t j = 0; j < _N_; ++j)
+        float g0 = voices[note].gain_now, g1 = voices[note].gain;
+        if (g0 == 1.0f && g1 == 1.0f)
         {
-          buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
-          audiobuf.get()[j] = 0;
+          for (uint8_t j = 0; j < _N_; ++j)
+          {
+            buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
+            audiobuf.get()[j] = 0;
+          }
+        }
+        else
+        {
+          // MiniDexed: the note's gain, from where the last block ended
+          float step = (g1 - g0) / _N_;
+          for (uint8_t j = 0; j < _N_; ++j)
+          {
+            g0 += step;
+            buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0 * g0;
+            audiobuf.get()[j] = 0;
+          }
+          voices[note].gain_now = g1;
         }
       }
     }
@@ -235,6 +253,30 @@ void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
 
   getSamples(tmp, n_samples);
   arm_float_to_q15(tmp, (q15_t*)buffer, n_samples);
+}
+
+// MiniDexed: a voice's own gain and pitch offset (setNoteGain, setNotePitch)
+void Dexed::resetNoteControls(uint8_t v)
+{
+  voices[v].gain = 1.0f;
+  voices[v].gain_now = 1.0f;
+  voices[v].dx7_note->setPitchOffset(0);
+}
+
+void Dexed::setNoteGain(uint8_t pitch, float gain)
+{
+  pitch += data[144] - TRANSPOSE_FIX;
+  for (uint8_t i = 0; i < used_notes; i++)
+    if (voices[i].live && voices[i].midi_note == pitch)
+      voices[i].gain = gain;
+}
+
+void Dexed::setNotePitch(uint8_t pitch, int32_t offset)
+{
+  pitch += data[144] - TRANSPOSE_FIX;
+  for (uint8_t i = 0; i < used_notes; i++)
+    if (voices[i].live && voices[i].midi_note == pitch)
+      voices[i].dx7_note->setPitchOffset(offset);
 }
 
 // MiniDexed: the voice a new note takes, in polyphonic mode. Of the voices
@@ -308,6 +350,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
         voices[i].live = true;
         voices[i].dx7_note->init(data, pitch, velo, pitch, porta, &controllers);
         voices[i].key_pressed_timer = ++keyOrder;
+        resetNoteControls(i);
         return;
       }
     }
@@ -382,6 +425,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
       if ( data[136] )
         voices[note].dx7_note->oscSync();
       voices[note].key_pressed_timer = ++keyOrder;
+      resetNoteControls(note);
       keydown_counter++;
       break;
     }

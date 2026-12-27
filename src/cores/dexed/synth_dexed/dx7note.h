@@ -57,6 +57,9 @@ class Dx7Note {
     // MiniDexed: the loudest of the operators in mask (carriers), as each
     // was last computed (Q24 log level): for choosing a voice to reuse
     int32_t loudness(uint8_t mask) const;
+    // MiniDexed: added to the pitch modulation (logfreq), 0: none
+    void setPitchOffset(int32_t offset) { pitch_offset_ = offset; }
+    int32_t getPitchOffset(void) const { return pitch_offset_; }
     void transferState(Dx7Note& src);
     void transferSignal(Dx7Note &src);
     void transferPortamento(Dx7Note &src);
@@ -81,6 +84,7 @@ class Dx7Note {
     int porta_gliss_;
     int32_t porta_curpitch_[6];
     int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
+    int32_t pitch_offset_;  // MiniDexed: setPitchOffset
 };
 
 #endif

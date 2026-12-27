@@ -61,6 +61,8 @@ struct ProcessorVoice {
   bool live;
   uint32_t key_pressed_timer;
   Dx7Note *dx7_note;
+  float gain;      // MiniDexed: the note's own gain (setNoteGain), 1: none
+  float gain_now;  // the gain the last block ended at (it ramps over a block)
 };
 
 enum DexedVoiceOPParameters {
@@ -217,6 +219,11 @@ class Dexed
     // Sound methods
     void keyup(uint8_t pitch);
     void keydown(uint8_t pitch, uint8_t velo);
+    // MiniDexed: the voices playing a key (its key down, or still sounding)
+    // get their own gain (1: as played) or pitch offset (logfreq: 1 << 24
+    // an octave; 0: none), until they take a new note
+    void setNoteGain(uint8_t pitch, float gain);
+    void setNotePitch(uint8_t pitch, int32_t offset);
     void setSustain(bool sustain);
     bool getSustain(void);
     void setSostenuto(bool sostenuto);
@@ -376,6 +383,7 @@ class Dexed
     int16_t currentNote;
     uint32_t keyOrder;  // MiniDexed: counts key presses, for key_pressed_timer
     uint8_t chooseVoice(void);
+    void resetNoteControls(uint8_t v);
     bool sustain;
     bool sostenuto;
     bool hold;
