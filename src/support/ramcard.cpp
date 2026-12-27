@@ -909,6 +909,24 @@ static bool IsNew (LBA_t nSector)
 	return IsData (nSector) && !GetBit (s_pUsed, ClusterOf (nSector));
 }
 
+// It has something that the card has not. Of a file that is open the last clusters may be in no FAT here yet (FatFs
+// has that sector in hand), so they look free: a journal put there would be all that the card gets of them
+static bool HasDirty (uint32_t nCluster)
+{
+	const LBA_t nFirst = SectorOf (nCluster);
+	uint8_t nMask;
+	for (unsigned nAt = 0, n; nAt < s_pFS->csize; nAt += n)
+	{
+		n = Part (nFirst + nAt, s_pFS->csize - nAt, &nMask);
+		const TEntry *pEntry = Entry (nFirst + nAt, false);
+		if (pEntry != 0 && (pEntry->nDirty & nMask) != 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 // So many sectors in one piece that are free on the card and here, or 0
 static LBA_t FreePlace (uint32_t nSectors)
 {
@@ -916,7 +934,7 @@ static LBA_t FreePlace (uint32_t nSectors)
 	uint32_t nFound = 0;
 	for (uint32_t c = 2; c < s_pFS->n_fatent; c++)
 	{
-		nFound = GetBit (s_pUsed, c) || InUse (c) ? 0 : nFound + 1;
+		nFound = GetBit (s_pUsed, c) || InUse (c) || HasDirty (c) ? 0 : nFound + 1;
 		if (nFound == nClusters)
 		{
 			return SectorOf (c - nFound + 1);

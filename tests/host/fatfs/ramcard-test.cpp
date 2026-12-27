@@ -39,6 +39,7 @@ static struct TShared				// (all processes')
 {
 	unsigned nFailed;
 	long nCommands, nSectors;		// so far; of writes
+	uint64_t nHash;
 	long nCut;				// no sector is written after so many (-1: all are)
 	unsigned nUndo;				// what was there, of each written since it was 0
 	struct { uint32_t nSector; uint8_t Data[512]; } Undo[MaxUndo];
@@ -491,6 +492,42 @@ int main (void)
 			Check (CRAMCard::Sync (0) == 0, "a sync");
 		});
 		Run ([&] { Mount (); Check (Get ("/rec/left.wav") == "none", "removed by the sync"); Sound ("written as it loaded"); });
+		Undo ();
+		Untouched ("put back");
+
+		// Files open and being written as a sync comes: their last clusters may be in no FAT sector yet
+		Run ([&]
+		{
+			Mount ();
+			Check (Load () == 0, "loaded, for the open files");
+			FIL File[3];
+			string Text[3];
+			for (int f = 0; f < 3; f++) Check (f_open (&File[f], ("SD:/open" + to_string (f)).c_str (), FA_WRITE | FA_CREATE_ALWAYS) == FR_OK, "opened");
+			for (int i = 0; i < 40; i++)
+			{
+				for (int f = 0; f < 3; f++)
+				{
+					string More (512 * (1 + rand () % 9), 'a' + rand () % 26);
+					for (auto &c : More) c += rand () % 5;
+					UINT n;
+					Check (f_write (&File[f], More.data (), More.size (), &n) == FR_OK && n == More.size (), "written");
+					Text[f] += More;
+				}
+				Check (CRAMCard::Sync (0) == 0, "a sync with files open");
+			}
+			for (int f = 0; f < 3; f++) Check (f_close (&File[f]) == FR_OK, "closed");
+			Check (CRAMCard::Sync (0) == 0, "the sync after");
+			S->nHash = 0;
+			for (int f = 0; f < 3; f++) for (char c : Text[f]) S->nHash = S->nHash * 31 + c;
+		});
+		Run ([&]
+		{
+			Mount ();				// (the card itself)
+			uint64_t h = 0;
+			for (int f = 0; f < 3; f++) for (char c : Get ("/open" + to_string (f))) h = h * 31 + c;
+			Check (h == S->nHash, "files that were open as syncs came, on the card");
+			Sound ("synced with files open");
+		});
 		Undo ();
 		Untouched ("put back");
 
