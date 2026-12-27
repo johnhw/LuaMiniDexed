@@ -37,7 +37,8 @@ function M.presets(path)
     local id, size, form = chunk(f, 0)
     if id ~= "RIFF" or form ~= "sfbk" then return nil, "no soundfont (SF2)" end
     local at, stop = 12, 8 + size
-    while at + 12 <= stop do
+    for _ = 1, 16 do            -- (a file has three; where it is only zeros they would have no end)
+      if at + 12 > stop then break end
       id, size, form = chunk(f, at)
       if not id then break end
       if id == "LIST" and form == "pdta" then

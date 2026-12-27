@@ -2,6 +2,7 @@
 // damaged files, no memory), and the sound: against upstream's TinySoundFont, and what is ours.
 //	sampler-test names			the parameters' names
 //	sampler-test play FONT < voices		renders voices (RENDER in sampler-test.sh)
+//	sampler-test loop FONT...		each one's first voice sounds on past its sample's end (lastloop.py's)
 //	sampler-test FONT [N]			the test, with N damaged files
 #include "tsfsynth.h"		// (to look inside)
 #include "font.h"
@@ -94,8 +95,32 @@ static double Residue (const Sound &rX, double fHz)
 static uint32_t s_nRandom = 1;
 static unsigned Random (unsigned n)	{ s_nRandom = s_nRandom * 1664525 + 1013904223; return (s_nRandom >> 8) % n; }
 
+// Fonts whose sample loops: a second and more of it, and as loud as at first
+static int Loops (int nFiles, char **ppPath)
+{
+	const size_t nArena = 16 << 20;
+	CArena::Large ().Setup (aligned_alloc (4096, nArena), nArena);
+	for (; nFiles-- > 0; ppPath++)
+	{
+		FILE *p = fopen (*ppPath, "rb");
+		File F (1 << 20);
+		F.resize (p != 0 ? fread (F.data (), 1, F.size (), p) : 0);
+		if (p != 0) fclose (p);
+		const unsigned n = Load (F);
+		CToneGenerator TG (32, 48000);
+		TG.SetVoiceParam (ParamFont, n);
+		TG.keydown (69, 127);
+		TStereo X;
+		Play (TG, X, 72000);
+		const double fFirst = RMS (X.L, 960, 4320), fLast = RMS (X.L, 60000);
+		Check (n > 0 && fFirst > 0.01 && fabs (Decibels (fLast / fFirst)) < 0.5, "a loop to the sample's last frame goes on, dB", Decibels (fLast / fFirst));
+	}
+	return s_nFailed != 0;
+}
+
 int main (int argc, char **argv)
 {
+	if (argc > 1 && !strcmp (argv[1], "loop")) return Loops (argc - 2, argv + 2);
 	if (argc > 1 && !strcmp (argv[1], "names"))
 	{
 		for (unsigned n = 0; n < Info.nVoiceParams; n++) printf ("%s ", Info.GetParamName (n));

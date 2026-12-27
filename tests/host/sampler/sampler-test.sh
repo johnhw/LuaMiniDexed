@@ -66,9 +66,17 @@ fi
 EXAMPLE=${FONT:-$TSF/examples/florestan-subset.sf2}
 export ASAN_OPTIONS=detect_leaks=0           # (upstream's, which nobody frees: ours are counted)
 "$OUT/sampler-test" "$EXAMPLE" "${DAMAGED:-300}" || exit 1
+python3 "$HERE/lastloop.py" "$OUT/bare.sf2"
+python3 "$HERE/lastloop.py" "$OUT/padded.sf2" 46
+"$OUT/sampler-test" loop "$OUT/padded.sf2" "$OUT/bare.sf2" || exit 1
+# (a file cut short, that kept its size)
+python3 -c 'import sys
+with open(sys.argv[1], "wb") as f:
+    f.write(b"RIFF" + (24 << 20).to_bytes(4, "little") + b"sfbkLIST\4\0\0\0INFO")
+    f.truncate((24 << 20) + 8)' "$OUT/zeros.sf2"
 # shellcheck disable=SC2086
 "$LUAJIT" "$REPO/tools/corecheck.lua" . sampler $NAMES || { echo "FAILED: its names"; exit 1; }
-"$LUAJIT" - "$OUT/builtin.sf2" "$EXAMPLE" <<'LUA' || { echo "FAILED: fonts.lua"; exit 1; }
+"$LUAJIT" - "$OUT/builtin.sf2" "$EXAMPLE" "$OUT/zeros.sf2" <<'LUA' || { echo "FAILED: fonts.lua"; exit 1; }
 package.path = "lua/?.lua;cores/sampler/lua/?.lua;" .. package.path
 local fonts, spec = require "fonts", require "sampler"
 local b = assert(fonts.presets(arg[1]))
@@ -85,5 +93,7 @@ assert(banks[1].voices[6].name == "Upright" and banks[1].voices[6].font.program 
 local get = function(k) return ({ file = 1, bank = 8 })[k] end
 assert(fonts.looks["font.program"].format(0, get) == "1 Soft" and fonts.looks["font.program"].format(4, get) == "5")
 assert(next(assert(fonts.presets(arg[2]))) and not fonts.presets("Makefile"))
+local began = os.clock()
+assert(not fonts.presets(arg[3]) and os.clock() - began < 1, "a file whose end is zeros")
 print("fonts.lua: ok")
 LUA
