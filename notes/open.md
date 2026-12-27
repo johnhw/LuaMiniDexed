@@ -159,6 +159,9 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 ## Known problems
 
+- **The made-up users past the full tranche's 200** (`tests/simusers/run.sh 1000`, 27 December 2026, after the harness's two mends of that day): 9 faults of ours, not yet looked at, nor
+  whether they are the harness's: "the file was changed without a yes" (seeds 401, 408, 630, 749, 793, 824, 870: chaos users but one, lcdslip), "Volume knob was switched off unasked" (839),
+  "not working, and not said: Volume knob" (270). `run.sh -v SEED` gives each one's log.
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
