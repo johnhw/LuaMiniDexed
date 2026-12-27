@@ -1,7 +1,5 @@
 # What tools/lint.sh finds and is no fault: FILE | CHECK | a part of the source line | why
 core/minidexed.cpp | clang-analyzer-security.ArrayBound | if (m_Out[nSamples - nChannels + c] == 0) | a chunk is never empty (nFrames is half the queue)
-core/screenconsole.cpp | clang-analyzer-security.ArrayBound | while (*p != 0 && n + 1 < nSize) | it stops at the text's end, which it takes for passed
-core/screenconsole.cpp | clang-analyzer-security.ArrayBound | (p[i] & 0xC0) == 0x80 | it stops at the text's '\0', which is no such byte
 core/synthengine.cpp | bugprone-signed-char-misuse | pitch = m_nKeyPitch[nTG][nKey]; | -1 is meant: the key did not go down
 core/synthengine.cpp | bugprone-signed-char-misuse | int nOld = m_nKeyPitch[nTG][nKey]; | the same
 lua_support/luaengine.h | clang-analyzer-core.DivideZero | / m_nWatchScale | it is 1 or more: BeginWatch's argument
