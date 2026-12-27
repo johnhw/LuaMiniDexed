@@ -104,6 +104,7 @@ function M.send(tg, v)
   native.md_tg_voice_load(tg, v.bytes)          -- (every operator on, no extension)
   if has_ext(v) then for op = 1, 6 do M.send_ext(tg, v, op) end end
   if v.bytes[OpsOn] ~= voices.AllOps then native.md_tg_op_mask(tg, v.bytes[OpsOn]) end
+  waves.freed()
 end
 
 -- What differs in v from now, the voice the engine has: the notes playing go on. Whether

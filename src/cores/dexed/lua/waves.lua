@@ -283,7 +283,9 @@ end
 -- wave gets the slot with its key, else one built: a slot never used, else
 -- the one unused longest that no operator plays (the engine refuses to
 -- rewrite one that is played: md_wave_table). With every slot played, the
--- operator plays a sine, and that is logged. M.MaxSlots, if set, uses
+-- operator plays a sine, or the first of its morph's, and M.retry gives it its own once there
+-- are slots (a performance's voices come a TG at a time, while the one before's still play);
+-- if not, that is logged. M.MaxSlots, if set, uses
 -- fewer of the engine's slots (the tests: to fill them all with the
 -- operators of 8 TGs).
 
@@ -349,6 +351,7 @@ end
 -- keep: [slot] = true for its list's so far, not to take. The harmonics are
 -- worked out before a slot is chosen, so a wave that has none takes no
 -- slot's table away.
+local Full = "every table slot is played"
 local function table_slot(w, p1, p2, tg, op, i, use, keep)
   -- (a parameter the wave does not have is 0: an operator's leftover value
   -- from another wave would otherwise take a slot of its own for the same
@@ -385,18 +388,21 @@ local function table_slot(w, p1, p2, tg, op, i, use, keep)
       return slot
     end
   end
-  return nil, "every table slot is played"
+  return nil, Full
 end
 
 -- Sets the tables an operator plays from its extension (ExtSize bytes at
 -- ext): its wave's, if that is a table wave; else none. dx7store.lua calls
--- this whenever it sets an extension.
+-- this whenever it sets an extension. last: M.retry's, which says so if there is no room.
 local assign_buf
-function M.assign(tg, op, ext)
+local short, waiting = {}, false        -- [tg * 8 + op] = true: plays fewer tables than its wave has
+function M.assign(tg, op, ext, last)
+  short[tg * 8 + op] = nil
   local native, voices = natives(), require "voices"
   local w = M.ById[ext[voices.ExtWave]]
   if not (w and w.harmonics) then
     native.md_tg_op_tables_set(tg, op, nil, 0)
+    if not last then M.freed() end
     return
   end
   assign_buf = assign_buf or require("ffi").new("int8_t[?]", M.MostTables)
@@ -411,11 +417,36 @@ function M.assign(tg, op, ext)
     n = n + 1
   end
   native.md_tg_op_tables_set(tg, op, assign_buf, n)
-  if not err then return end
+  if err == Full then short[tg * 8 + op] = true end
+  if not last then M.freed() end
+  if not err or err == Full and not last then return end
   if n > 0 then err = ("its first %d of %d tables: %s"):format(n, count, err) end
   if not warned[err] then
     warned[err] = true
     log.warn(n > 0 and "TG%d OP%d plays %s" or "TG%d OP%d plays a sine: %s", tg, op, err)
+  end
+end
+
+-- What the operators play has changed, so slots may be free: those that came short are given
+-- theirs, M.RetryMs later (a knob turned meanwhile: once)
+M.RetryMs = 20
+function M.freed()
+  if waiting or next(short) == nil then return end
+  waiting = true
+  local task = require("sched").after(M.RetryMs, M.retry)
+  task.keep, task.owner = true, nil             -- (MiniDexed's own, whosever voice it was)
+end
+function M.retry()
+  waiting = false
+  local native, ext = natives(), require("ffi").new("uint8_t[?]", require("voices").ExtSize)
+  local list = {}
+  for k in pairs(short) do list[#list + 1] = k end
+  table.sort(list)
+  for _, k in ipairs(list) do
+    local tg, op = math.floor(k / 8), k % 8
+    native.md_tg_op_ext_get(tg, op, ext)        -- (all 0, no wave: a TG that has another synth now)
+    M.assign(tg, op, ext, true)
+    if short[k] then break end          -- (no room yet: nor for the others)
   end
 end
 
