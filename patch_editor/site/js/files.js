@@ -11,7 +11,7 @@
 //     io.fromJSON(file, kind)        a JSON file of kind, read: its value
 //                                    (the edit, or a TG of it), or null
 //     io.saveFile(kind, body, name)  a JSON file of kind
-//     io.saveDX7(voices, name)       a DX7 file of voices ([{ voice, what }]:
+//     io.saveDX7(voices, name)       a DX7 file of voices ([{ voice, what, not }], not: why there is none:
 //                                    one, a single voice dump; more, a
 //                                    bank), if what it leaves out (the
 //                                    extension, a script's algorithm) is
@@ -62,7 +62,7 @@ export function fileIO(files, DX7) {
 	// A DX7 file of voices (one: a single voice dump; more: a bank), if what
 	// it leaves out (dx7.js's lost) is all right with the person
 	function saveDX7(voices, name) {
-		const lost = voices.flatMap(({ voice, what }) => DX7.lost(voice).map(l => `${what}${l}`));
+		const lost = voices.flatMap(({ voice, what, not }) => (not ? [`${what}${not}`] : DX7.lost(voice).map(l => `${what}${l}`)));
 		if (lost.length && !confirm(`A DX7 file holds only what a DX7 has. This one leaves out:\n\n  ${lost.join('\n  ')}\n\nExport it all the same?`)) return;
 		try {
 			const bytes = voices.length === 1 ? DX7.toSysex(DX7.fromTable(voices[0].voice).bytes, 1)

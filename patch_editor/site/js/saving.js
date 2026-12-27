@@ -13,8 +13,10 @@
 //   k.flush()        keeps it now, if that is still to be done (the page goes)
 //   k.taken()        another page has written there
 //   k.stop()         nothing more is kept (Reset)
-//   checked(saved, tgs, readTG)   what of k.read()'s the editor can use: { edit (or undefined), kept, perfs, banks,
-//                    damaged: true if something was left out }. readTG: core's, for a TG of an older form
+//   checked(saved, tgs, { readTG, voice })   what of k.read()'s the editor can use: { edit (or undefined), kept, perfs,
+//                    banks, synths, damaged: true if something was left out }. readTG(tg): for a TG of an older form;
+//                    voice(v, tg): whether v can be a voice of the synth that tg plays (none: the DX7's).
+//                    synths: { [name] = the kept voices of that synth }
 
 import { isObject } from './util.js';
 
@@ -68,20 +70,25 @@ export function keeper({ key, version, contents, open = () => false, show = () =
 	return k;
 }
 
-export function checked(saved, tgs, readTG = tg => tg) {
-	const voice = v => isObject(v) && typeof v.name === 'string' && Array.isArray(v.ops);
-	const perf = p => isObject(p) && Array.isArray(p.tg) && p.tg.length === tgs && p.tg.every(tg => isObject(tg) && voice(tg.voice_data));
+export function checked(saved, tgs, { readTG = tg => tg, voice: valid = v => isObject(v) && typeof v.name === 'string' && Array.isArray(v.ops) } = {}) {
+	const voice = (v, tg) => valid(v, tg);
+	const perf = p => isObject(p) && Array.isArray(p.tg) && p.tg.length === tgs && p.tg.every(tg => isObject(tg) && voice(tg.voice_data, tg));
 	const listed = value => e => isObject(e) && typeof e.label === 'string' && value(e.value);
-	const bank = b => isObject(b) && typeof b.name === 'string' && Array.isArray(b.voices) && b.voices.every(voice);
-	const out = { edit: undefined, kept: [], perfs: undefined, banks: [], damaged: false };
+	const bank = b => isObject(b) && typeof b.name === 'string' && Array.isArray(b.voices) && b.voices.every(v => voice(v));
+	const out = { edit: undefined, kept: [], perfs: undefined, banks: [], synths: {}, damaged: false };
 	if (!saved) return out;
 	if (perf(saved.edit)) out.edit = { ...saved.edit, tg: saved.edit.tg.map(readTG) };
 	else out.damaged = true;
-	for (const [name, ok] of [['kept', listed(voice)], ['perfs', listed(perf)], ['banks', bank]]) {
+	for (const [name, ok] of [['kept', listed(v => voice(v))], ['perfs', listed(perf)], ['banks', bank]]) {
 		if (saved[name] === undefined) continue;		// (an older page's)
 		const list = Array.isArray(saved[name]) ? saved[name] : [null];
 		out[name] = list.filter(ok);
 		if (out[name].length < list.length) out.damaged = true;
+	}
+	out.perfs = out.perfs?.map(p => ({ ...p, value: { ...p.value, tg: p.value.tg.map(readTG) } }));
+	for (const [synth, list] of Object.entries(isObject(saved.synths) ? saved.synths : {})) {
+		out.synths[synth] = (Array.isArray(list) ? list : [null]).filter(listed(v => voice(v, { synth })));
+		if (out.synths[synth].length < (list?.length ?? 1)) out.damaged = true;
 	}
 	return out;
 }

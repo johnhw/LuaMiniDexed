@@ -7,6 +7,7 @@ local Waves = { "off", "triangle", "saw", "tri_saw", "pulse", "tri_pulse", "saw_
 
 return {
   name = "sid", label = "SID", name_size = 16,
+  editor = false,                               -- (not yet: notes/editor-cores.md)
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
     "note_gain", "note_pitch" },
   controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },

@@ -24,6 +24,8 @@
 </li></ul>
 <h3 id="a-tgs-tab">A TG's tab</h3>
 <ul><li>
+<strong>Synth</strong>, first: which synth the TG plays, the DX7 unless you choose another (<a href="#other-synths">Other synths</a>). What follows is the DX7's tab.
+</li><li>
 <strong>Library…</strong> finds a voice among your DX7 files (<a href="#the-library">The library</a>); <strong>Compare</strong> and <strong>Mark</strong> play the voice as it was (<a href="#levels-and-comparing">Levels</a>).
 </li><li>
 <strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison</strong>, <strong>Copy</strong> and <strong>Paste</strong> (see <a href="#files">Files</a>, <a href="#unison">Unison</a> and <a href="#copy-and-paste">Copy and paste</a>).
@@ -50,6 +52,17 @@
 </li></ul>
 <p><strong>Layout</strong> in the header picks how a TG's tab is laid out. <strong>Standard</strong> puts the voice's groups over the operators (three by two), with the TG's groups (also three by two) beside them, or under them in a narrow window. <strong>Wide</strong>, for a wide screen, has two rows: the voice's groups with the TG's six beside them, all as tall as each other, then the six operators in one row. <strong>Phone</strong>, for a small touch screen, has one column and larger controls, and shows a TG a part at a time: the bar at the foot picks its voice, an operator (OP1 to OP6) or the TG's own settings. The tabs are 1 to 8, FX (the Performance tab) and ? (this help). <strong>Menu</strong>, at the top, has the rest: the sound and MIDI, the performance, the layout and theme, mute and solo, and the TG's Import, Export, Unison, Copy and Paste.</p>
 <p>Until you pick one, the editor picks it from the window each time it opens: Phone for a phone or a window as narrow, Wide where all of it fits (about 2400 pixels across), otherwise Standard. The browser keeps one you pick.</p>
+<h3 id="other-synths">Other synths</h3>
+<p><strong>Synth</strong>, at the top of a TG's tab, chooses what the TG plays: the DX7, or <strong>Pulse wave (square)</strong>, a plain pulse wave with one envelope. (The SID, the pad and the sampler are not here yet.) Each TG has its own, so one performance can have several.</p>
+<ul><li>
+The voice you leave stays with the TG: choose the DX7 again, and it is back with its edits. Undo takes the choice back too.
+</li><li>
+The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those that it does nothing by. In the <strong>Envelope</strong>, drag A, D and R along for how long the attack, decay and release take, and S, or D, up and down for the sustain. The drawing shows no times: a longer stage is a higher value.
+</li><li>
+Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The library, <strong>Export voice…</strong> and <strong>Export bank…</strong> are for DX7 voices.
+</li><li>
+<strong>On a Pi it needs a kernel that has the synth,</strong> and the releases have the DX7 alone (Other synths). The editor plays it whatever your Pi has.
+</li></ul>
 <h3 id="the-performance-tab">The Performance tab</h3>
 <p><strong>Match levels</strong> sets the TGs' volumes so that they are as loud as each other (<a href="#levels-and-comparing">Levels</a>).</p>
 <p>The performance's tempo, and the effects: <strong>Reverb</strong> (plate or Dattorro; Dattorro's own settings appear when it is chosen), <strong>Delay</strong>, <strong>Chorus</strong>, <strong>EQ</strong>, <strong>Stereo</strong> (the whole mix's width and position) and <strong>Compressor</strong> (on the whole mix, last; off until switched on; the same settings as each TG's), each with an <strong>On</strong> switch in its title.</p>
@@ -154,12 +167,14 @@ The up and down arrows, or a click, put each voice in the TG as you come to it, 
 </tbody></table>
 <p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift, the key curves, random pitch, the pitch EG's range and velocity), nor a script's algorithm (33-128: a bank has algorithm 1 in its place). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
 <p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range. What the file had goes back into it when you export, unless you have changed that value: a newer version's settings and a script's waves pass through the editor unharmed.</p>
-<p>A TG that plays another synth than the DX7 has the synth's name on its tab. Only the Pi plays it: its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The <a href="#the-live-page">live page</a> has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.</p>
+<p>A TG that plays a synth which the editor does not have (the SID, the pad and the sampler, for now) has the synth's name on its tab. Only the Pi plays it: its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The <a href="#the-live-page">live page</a> has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.</p>
 <p>The editor has eight TGs. A performance with more opens with its first eight; if any of the others plays, the editor says which. It doesn't show or play them, but keeps them, and exports and sends them back unchanged. So it does the other parts of a performance it doesn't edit (the modulation matrix, what scripts saved). On the Pi, TGs that a file leaves out are off.</p>
 <h2 id="to-and-from-the-pi">To and from the Pi</h2>
 <p><strong>Over MIDI:</strong> <strong>Pi over MIDI…</strong> talks to a Pi connected to this computer. Pick the Pi's MIDI output. The Pi must be connected both ways (USB, or a MIDI interface with both cables), since it answers each message; the browser asks first for MIDI with SysEx (Chrome, Edge and Firefox have it).</p>
 <ul><li>
 <strong>Send this one</strong> sends the performance, and it plays there at once. Tick <strong>When sent, also save it on the Pi's card</strong> to keep it too, as a new performance in the bank the Pi shows, with the performance's name. A demo-sized performance is about 140 messages: a moment over USB, about 10 s over a MIDI cable.
+</li><li>
+Before a performance with <a href="#other-synths">another synth</a> goes, the editor asks the Pi which synths it has. If one is missing it says which TGs play it, and sends only if you say so: the Pi plays a DX7 voice there in its place, and keeps the sound in the performance.
 </li><li>
 <strong>Get the Pi's</strong> brings the performance playing on the Pi here, as a new performance in the list, with every voice in it, including changes made on the Pi (its knobs, menus or MIDI learn) that it has not saved.
 </li><li>

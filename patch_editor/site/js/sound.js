@@ -8,13 +8,13 @@
 //   - a TG's settings: synth.lua's bindings (an engine parameter of the
 //     setting's name, in its numbers; the delay in hundredths of a ms; the
 //     note limits; the responses);
-//   - the voice: the synth core's (core/voice.js);
+//   - the voice: the TG's synth core's (core/core.js);
 //   - the effects: fx.lua's apply (schema.js's fxNumber);
 //   - notes: midi.lua's routing by MIDI channel ("omni": every channel),
 //     the note filter, the velocity range, the soft layers (layers.js) and
 //     the velocity response.
 //
-//   const s = createSound({ schema, core, engine, call, tgs })     core: core/core.js's
+//   const s = createSound({ schema, cores, engine, call, tgs })     cores: core/core.js's
 //     engine     the editor's own instance of the engine (its tables, and
 //                the curves for the responses); it plays nothing
 //     call(name, ...args)   a call to the engine that plays: args are
@@ -65,7 +65,7 @@ export const Switches = new Set(['sustain', 'sostenuto', 'hold']);	// (on or off
 const Tempo = 120, TempoRange = [20, 300];		// (tempo.bpm's default and range: configschema.lua)
 const Params = new Set(['pitch_bend', 'expression']);		// (engine parameters, not controls)
 
-export function createSound({ schema, core, engine: M, call, tgs }) {
+export function createSound({ schema, cores, engine: M, call, tgs }) {
 	const S = schema.sections;
 	const str = p => (p ? M.UTF8ToString(p) : null);
 	// the engine's TG controls by name (CSynthEngine::GetTGControlName)
@@ -117,8 +117,9 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 	// what the engine was last sent, each TG's
 	const sent = Array.from({ length: tgs }, () => ({
 		params: new Map(), limits: '', responses: new Map(),
+		core: cores.first,	// (the engine starts so)
 	}));
-	const voices = core.voiceSync(call, tgs);	// (their voices)
+	const voices = new Map(cores.list.map(c => [c, c.voiceSync(call, tgs)]));	// (their voices)
 	const fxSent = new Map();
 	let tempo = 0;
 	// how notes go to each TG (midi.lua's, in JavaScript)
@@ -156,16 +157,23 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 				s.responses.set(path, name);
 			}
 		});
-		// (1-16, 'omni' or 'off': which no note's channel is. A TG that plays another synth is
+		// (1-16, 'omni' or 'off': which no note's channel is. A TG that plays a synth that is not here is
 		// heard on the Pi alone)
-		r.channel = tg.synth && tg.synth !== core.Name ? 'off' : value('channel');
+		const core = cores.of(tg);
+		r.channel = core ? value('channel') : 'off';
 		r.every = lim('note_filter.every');
 		r.offset = Math.min(lim('note_filter.offset'), r.every - 1);
 		r.low = lim('velocity_low');
 		r.high = lim('velocity_high');
 		r.velocityGains = gains(r.low, r.high, lim('velocity_fade.width'), value('velocity_fade.curve'),
 			S.tg.get('velocity_low').min);
-		if (isObject(tg.voice_data)) voices.sync(t, tg.voice_data);
+		if (!core || !isObject(tg.voice_data)) return;
+		if (s.core !== core) {
+			voices.get(s.core).leave(t);
+			call('ed_tg_core', t, core.number);
+			s.core = core;
+		}
+		voices.get(core).sync(t, tg.voice_data);
 	}
 
 	function sync(root) {

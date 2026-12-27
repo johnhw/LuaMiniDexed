@@ -5,6 +5,7 @@
 //
 //   const v = voiceSync({ schema, DX7, engine, call, tgs })     as createSound's
 //   v.sync(t, voice)     TG t's voice, a voice table
+//   v.leave(t)           it goes to another synth: its tables are free, and its voice is loaded when it is back
 
 import { tableSlots, MaxHarmonics, MostTables } from './waves.js';
 import { NameOffset, NameSize, OpsOn } from './dx7.js';
@@ -60,5 +61,10 @@ export function voiceSync({ schema, DX7, engine: M, call, tgs }) {
 		if (mask !== s.mask) { call('ed_op_mask', t, mask); s.mask = mask; }
 	}
 
-	return { sync };
+	function leave(t) {
+		sent[t].voice = null;
+		for (let op = 0; op < 6; op++) { slots.release(t, op); play(t, op, []); }
+	}
+
+	return { sync, leave };
 }

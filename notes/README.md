@@ -59,7 +59,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`usb-audio.md`](usb-audio.md) | a plan, not built: sound to a USB audio interface, and what is wrong in Circle's driver for them |
 | [`recording.md`](recording.md) | recording to RAM, the fast save, the files beside it |
 | [`patch_editor.md`](patch_editor.md) | the editor in the browser, and how it is kept in step with the Pi |
-| [`editor-cores.md`](editor-cores.md) | a plan, not built: the patch editor for every synth core, made from its description |
+| [`editor-cores.md`](editor-cores.md) | the patch editor for every synth core, made from its description: what is built, what each next one needs, and the plan |
 | [`upstream_patches.md`](upstream_patches.md) | our changes to Circle, Synth_Dexed, LuaJIT, reSID and TinySoundFont, one by one. Long: the summary table finds the diff |
 
 ## How to work on it

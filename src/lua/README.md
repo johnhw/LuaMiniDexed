@@ -68,6 +68,7 @@ edit).
 | [`cores`](cores.lua) | The synth cores in the kernel, which of them each TG plays, and their functions put together |
 | [`notemod`](notemod.lua) | The rows of a voice that move each note by itself: envelopes, LFOs, routes |
 | [`corespec`](corespec.lua) | What a core's description may say, and what a voice is by it |
+| [`describe`](describe.lua) | The description as other programs have it, in groups of rows: `remote`'s, and the patch editor's files |
 | [`library`](library.lua) | The library of voices: files of any name, folders and zips, found by name and played |
 | [`prepare`](prepare.lua) | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |
 | [`targets`](targets.lua) | Every parameter a CC, MIDI learn, an action or a script can move, by name |

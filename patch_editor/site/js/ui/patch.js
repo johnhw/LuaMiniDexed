@@ -12,6 +12,7 @@
 //     banks   the banks (library.js's createBanks)
 //     kept    the kept voices (a library.js list, shared by the TGs)
 //     root    the TG's voice (tg.N.voice_data)
+//     state   a scope (state.js), if the selector may be taken away
 //   pickVoice(banks, kept, state, root, voice, label)   the same pick,
 //     for others (an import)
 //
@@ -108,8 +109,9 @@ export function patchSelector(banks, kept, state, root) {
 	state.watch('*', (v, path) => {
 		if (path === root || path.startsWith(`${root}.`)) later();
 	});
-	kept.watch(() => { fill(shown); sync(false); });
-	banks.watch(() => { fill(shown < banks.list.length ? shown : 0); sync(false); });
+	const stops = [kept.watch(() => { fill(shown); sync(false); }),
+		banks.watch(() => { fill(shown < banks.list.length ? shown : 0); sync(false); })];
+	for (const stop of stops) state.also?.(stop);
 	sync();
 	return el;
 }

@@ -17,6 +17,12 @@
 //                              a value or the other way (a response), is
 //                              set as one; so is a table with a dot in a
 //                              name (a script's data: no path leads there)
+//   changeSynth(state, t, from, to, voice)   TG t of the edit goes from one synth to
+//                              another (core.js's; from null: one that is not
+//                              here), as one step. Its voice stays in the edit
+//                              (sounds.NAME), and is back with that synth, as on
+//                              the Pi; one it has not played has voice. The
+//                              DX7 (first: true) is said by naming no synth
 //   unison(tg, count, cents, random)   count copies of a TG's settings,
 //                              detuned across -cents..cents (whole
 //                              cents) by systematic sampling: evenly
@@ -26,7 +32,8 @@
 //                              Math.random)
 //   pasteInto(copied, into)    a copied TG as pasted over the TG into: the
 //                              copy's settings and voice (into's voice if
-//                              it has none), with into's MIDI channel
+//                              it has none, and both play one synth), with
+//                              into's MIDI channel
 //   labelFor(name, taken)      the label of a thing of that name, taken a
 //                              Set of the labels in use
 //   createList(entries, { names })   entries [{ label, value }]; names()
@@ -68,6 +75,15 @@ export function setTree(state, path, value) {
 	if (b === 'none') state.set(path, undefined);
 }
 
+export function changeSynth(state, t, from, to, voice) {
+	const root = `tg.${t}`, had = state.get(`${root}.sounds.${to.Name}`);
+	state.begin(`synth: TG ${t + 1}, ${to.Label}`);
+	if (from) state.set(`${root}.sounds.${from.Name}`, plain(state.get(`${root}.voice_data`)));
+	state.set(`${root}.synth`, to.first ? undefined : to.Name);
+	setTree(state, `${root}.voice_data`, plain(had ?? voice));
+	state.end();
+}
+
 export function unison(tg, count, cents = 7, random = Math.random) {
 	// systematic sampling: count even steps across the range, from a
 	// random start within the first, then dealt out in a random order
@@ -83,7 +99,7 @@ export function unison(tg, count, cents = 7, random = Math.random) {
 
 export function pasteInto(copied, into) {
 	const tg = structuredClone(copied);
-	if (!tg.voice_data && into.voice_data) tg.voice_data = structuredClone(into.voice_data);
+	if (!tg.voice_data && into.voice_data && tg.synth === into.synth) tg.voice_data = structuredClone(into.voice_data);
 	if (into.channel === undefined) delete tg.channel;
 	else tg.channel = into.channel;
 	return tg;

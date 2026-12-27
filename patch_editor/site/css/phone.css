@@ -39,7 +39,10 @@
 #phonetitle { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; text-align: center; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 #phonemenu[aria-expanded="true"] { background: var(--ink); color: var(--panel); }
 [data-layout="phone"]:not([data-menu]) header,
-[data-layout="phone"]:not([data-menu]) .tgbar { display: none; }
+[data-layout="phone"]:not([data-menu]) .tgbar,
+[data-layout="phone"]:not([data-menu]) .tghead > .title { display: none; }
+[data-layout="phone"] .synthpick { flex: 1 1 100%; font-size: 14px; }
+[data-layout="phone"] .synthpick select { flex: 1; }
 [data-layout="phone"]:not([data-menu]) nav#tabs {
 	position: sticky;
 	top: calc(46px + env(safe-area-inset-top));
@@ -98,7 +101,8 @@
 [data-layout="phone"][data-menu] .ms { gap: 6px; }
 [data-layout="phone"][data-menu] .ms button { width: 34px; height: 30px; font-size: 12px; }
 [data-layout="phone"][data-menu] .tgbar { flex-wrap: wrap; gap: 8px; }
-[data-layout="phone"][data-menu] .tgbar .title { flex: 1 1 100%; }
+[data-layout="phone"][data-menu] .tghead > .title { flex: 1 1 100%; }
+[data-layout="phone"][data-menu] :is(.synthpick, .synthnote, .foreignnote) { display: none; }
 
 /* ---- one column, a part at a time ---- */
 [data-layout="phone"] :is(.tab-tg, .tab-performance):not([hidden]) {

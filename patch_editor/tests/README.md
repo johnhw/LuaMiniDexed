@@ -1,12 +1,14 @@
 # The patch editor's tests
 
-[`run.sh`](run.sh) runs them all with Node 20 or later, no browser and no packages. The browser's parts (audio, Web MIDI) are faked where a test needs them.
+[`run.sh`](run.sh) runs them all with Node 20 or later and no packages. Only the page's own test uses a browser, if there is one; else the browser's parts (audio, Web MIDI) are faked where a test needs them.
 
 | File | Checks |
 |---|---|
 | [`engine.test.mjs`](engine.test.mjs), [`eg.test.mjs`](eg.test.mjs) | the compiled engine: its functions, that what is set is heard; the drawn envelope against the sound |
 | [`sound.test.mjs`](sound.test.mjs), [`idle.test.mjs`](idle.test.mjs) | the edit as the engine plays it; that an idle page costs nothing |
 | [`schema.test.mjs`](schema.test.mjs), [`names.test.mjs`](names.test.mjs), [`help.test.mjs`](help.test.mjs) | that the schema, the engine and the layout agree; the values' names on the Pi; that the Help tab and the preload links are current |
+| [`cores.test.mjs`](cores.test.mjs) | the synths that the editor has by their descriptions, each by the same tests: voices and files as the Pi has them, the sound as this computer makes it, a TG that changes synth, undo, the panel; that none is named outside its folder |
+| [`page.test.mjs`](page.test.mjs) | the page itself in a headless Chromium, if there is one (else said, and left out): the synth's dropdown, its controls and voices, undo, the kept edit; no error anywhere |
 | [`dx7.test.mjs`](dx7.test.mjs), [`perffile.test.mjs`](perffile.test.mjs), [`voicelibrary.test.mjs`](voicelibrary.test.mjs) | files: the DX7's, the editor's, zips of banks; loudness |
 | [`midi.test.mjs`](midi.test.mjs), [`topi.test.mjs`](topi.test.mjs), [`remote.test.mjs`](remote.test.mjs), [`matrix.test.mjs`](matrix.test.mjs) | MIDI in and MIDI files; the Pi over MIDI; the live page's values and its modulation |
 | [`ui.test.mjs`](ui.test.mjs), [`widgets.test.mjs`](widgets.test.mjs), [`saving.test.mjs`](saving.test.mjs) | what typed text means, undo; the widgets' logic; what the browser keeps |
@@ -15,6 +17,9 @@
 |---|---|
 | [`engine-built-from.sh`](engine-built-from.sh) | whether the engine is of the sources as they are; [`run.sh`](run.sh) runs it |
 | [`vectors/dx7.json`](vectors/dx7.json) | **golden vectors:** what the Pi's own Lua gives, written by [`make-vectors.sh`](make-vectors.sh). Make them again when that Lua changes, never by hand |
+| [`vectors/cores/`](vectors/cores/) | the same for each described synth, by [`tools/editor-core-vectors.lua`](../../tools/editor-core-vectors.lua) |
+| [`native/`](native/) | the engine with one synth built by this computer's `g++`, for its samples ([`native.sh`](native/native.sh), [`native.cpp`](native/native.cpp)) |
+| [`browser.mjs`](browser.mjs) | the browser found, started and driven, for `page.test.mjs` |
 | [`vectors/responses.json`](vectors/responses.json) | response curves as a real Pi made them |
 | [`engine-api.mjs`](engine-api.mjs) | the engine's functions wrapped for the tests |
 | [`bench.mjs`](bench.mjs) | how many times faster than real time the engine is here |

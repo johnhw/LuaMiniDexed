@@ -178,6 +178,11 @@ local function printed(path, command) Files[#Files + 1] = { path, make = functio
 printed("tools/schema.json", lua .. " tools/export-schema.lua .")
 printed("src/config/minidexed.lua", "python3 tools/ini2lua.py config --defaults -o /dev/stdout")
 printed("patch_editor/site/schema.json", lua .. " tools/export-editor-schema.lua .")
+if not only then                        -- (each synth core that the editor has, but the DX7: src/cores/)
+  for name in lib.output(lua .. " tools/export-editor-schema.lua . cores"):gmatch("%S+") do
+    printed(("patch_editor/site/cores/%s.json"):format(name), lua .. " tools/export-editor-schema.lua . core " .. name)
+  end
+end
 printed("patch_editor/site/demo/rom.json", lua .. " tools/export-editor-schema.lua . rom")
 printed("patch_editor/site/help.html", "python3 tools/md2html.py docs/patch_editor.md /dev/stdout")
 printed("src/lua/cp437.lua", "python3 tools/cp437.py /dev/stdout /dev/null")

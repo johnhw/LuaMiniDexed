@@ -42,6 +42,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
 | `code` | the name of a module in the core's `lua/`, for what is not data (below) |
 | `draft` | `true`: on trial. Files of it are promised nothing |
+| `editor` | `false`: the patch editor's page does not offer this synth, and keeps its TGs as a file has them. Left out, it does, with nothing more written ([`notes/editor-cores.md`](../../notes/editor-cores.md)) |
 | `bare` | `true`: its names have no `voice.` or `NAME.` before them, and its TG settings are among the host's, each a TG parameter of the C++'s ([`coreparams.h`](dexed/coreparams.h)). Only the DX7's, as lua-1.6's files have them: the check refuses another |
 
 A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu of its own in the voice editor:
@@ -273,7 +274,8 @@ another's place, choices whose places changed.
   [`configschema.lua`](../lua/configschema.lua), so that a card's `minidexed.lua` is right for every kernel: another core ignores them.
 - **Data in a voice** (a list of steps, say): a voice holds single values. This, the beat and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
 - **The controllers** are the DX7's four, each with a range and three switches (pitch, amplitude, EG bias).
-- **The patch editor** plays and edits the DX7 ([`notes/patch_editor.md`](../../notes/patch_editor.md#for-another-synth), For another synth). Its live page
+- **The patch editor** makes a core's panel, files and sound from its description ([`notes/editor-cores.md`](../../notes/editor-cores.md)), but not yet of everything that a description may
+  have: no strings, no settings of `tg`, and what moves each note is not drawn. A core with those says `editor = false`. Its live page
   ([`patch_editor/site/live.html`](../../patch_editor/site/live.html)) is made of what the kernel says it has, so it has every core's parameters.
 - **A kernel without the DX7:** [`src/config/minidexed.lua`](../config/minidexed.lua) gives every default as the DX7 has them (CCs 71 and 74 too), so start such a kernel from an empty
   `minidexed.lua`. The example scripts [`dx7eg.lua`](../../examples/scripts/dx7eg.lua) and [`morph.lua`](../../examples/scripts/morph.lua) and the release's performances are the DX7's.

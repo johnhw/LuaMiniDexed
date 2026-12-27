@@ -41,8 +41,8 @@ on the Pi appears by itself, in "Other" at worst.
   wheel alone scrolls the page. Up to 8 short choices show as buttons, more as a menu.
   - By touch, a drag up or down scrolls, a tap types at once, an emptied field is the
     default, and a cancelled drag is put back.
-- **Widgets by hand** only where a slider will not do: the envelopes ([`js/core/envelope.js`](../patch_editor/site/js/core/envelope.js), with
-  [`egmodel.js`](../patch_editor/site/js/core/egmodel.js), a port of the engine's envelope code that the tests hold to its sound), the
+- **Widgets by hand** only where a slider will not do: the envelopes ([`js/core/dexed/envelope.js`](../patch_editor/site/js/core/dexed/envelope.js), with
+  [`egmodel.js`](../patch_editor/site/js/core/dexed/egmodel.js), a port of the engine's envelope code that the tests hold to its sound), the
   algorithm's diagram, the voice picker.
 - **Layouts and themes are CSS** ([`site/css/`](../patch_editor/site/css/)): Wide, Standard, and Phone ([`phone.css`](../patch_editor/site/css/phone.css): one
   part of a TG at a time, picked in a foot bar, with the header as a Menu page; swiping strips
@@ -78,9 +78,9 @@ export has that again where the value was not changed since. A wave that is not 
   cross-origin isolation is needed. It sleeps when silent.
 - **[`js/sound.js`](../patch_editor/site/js/sound.js) keeps it in step:** after a change it works out what each part should be,
   as the Pi's Lua does, and sends only what differs.
-- **Written again in JavaScript**, because the Pi does it in Lua: DX7 packing ([`dx7.js`](../patch_editor/site/js/core/dx7.js)), the
+- **Written again in JavaScript**, because the Pi does it in Lua: DX7 packing ([`dx7.js`](../patch_editor/site/js/core/dexed/dx7.js)), the
   file's checks ([`perffile.js`](../patch_editor/site/js/perffile.js)), routing and controllers ([`midi.js`](../patch_editor/site/js/midi.js), [`sound.js`](../patch_editor/site/js/sound.js)), the waves'
-  harmonics and slots ([`waves.js`](../patch_editor/site/js/core/waves.js)). Golden vectors from the Pi's own Lua test each.
+  harmonics and slots ([`waves.js`](../patch_editor/site/js/core/dexed/waves.js)). Golden vectors from the Pi's own Lua test each.
 - **Loudness** ([`js/loudness.js`](../patch_editor/site/js/loudness.js)) is measured by a third instance of the engine, on the page's own thread, in no time that is
   heard: four notes of 1 s in the TG's range, BS.1770's filters, the loudest 0.4 s of each: 40 ms a measure. A TG's volume goes to a
   new one by steps at its zero crossings, so a high note is played first; without it a measure was up to 6 dB out. A match
@@ -115,6 +115,8 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 |---|---|
 | a setting added on the Pi | [`tests/host/generated.sh`](../tests/host/generated.sh) fails until the schema is made again |
 | JavaScript drifting from the Lua | [`tests/make-vectors.sh`](../patch_editor/tests/make-vectors.sh), written by [`tools/editor-vectors.lua`](../tools/editor-vectors.lua) from the Pi's modules |
+| another synth's voices, files, sound or panel | [`tests/cores.test.mjs`](../patch_editor/tests/cores.test.mjs), over every synth there is: vectors from the Pi's Lua, and the wasm against the same code built by this computer |
+| the page itself | [`tests/page.test.mjs`](../patch_editor/tests/page.test.mjs), in a headless Chromium where there is one |
 | a file read differently | the same files through both readers; [`tests/lua/perfjson.lua`](../tests/lua/perfjson.lua) on the Pi's side |
 | the library and the measure of loudness | [`tests/voicelibrary.test.mjs`](../patch_editor/tests/voicelibrary.test.mjs): files and zips made there, a sine of known loudness, volumes that match |
 | the live page and the Pi's answers | [`tests/matrix.test.mjs`](../patch_editor/tests/matrix.test.mjs), [`tests/remote.test.mjs`](../patch_editor/tests/remote.test.mjs) with a small fake Pi; [`tests/live-pi.mjs`](../patch_editor/tests/live-pi.mjs) with a real kernel in QEMU over USB MIDI ([`tests/run-remote.sh`](../tests/run-remote.sh)) |
@@ -126,17 +128,18 @@ vectors). Looks are checked by eye, in headless Chromium at 1440 and 393 px.
 
 ## For another synth
 
-The plan to have every synth here, with nothing written for each: [`editor-cores.md`](editor-cores.md). As it is now:
+A synth core has an editor here with nothing written for it: its panel, files and sound are made of its description. How, which there are, and what
+is still to do: [`editor-cores.md`](editor-cores.md). Which one a TG plays is chosen from the dropdown over its panel.
 
-The page is built from the schema, so most of it follows the core by itself. What is the DX7's is in
-[`patch_editor/site/js/core/`](../patch_editor/site/js/core/) ([`core.js`](../patch_editor/site/js/core/core.js) says what the rest uses) and [`wasm/core_dexed.cpp`](../patch_editor/wasm/core_dexed.cpp). Other cores have the
-live page ([`live.html`](../patch_editor/site/live.html)), made of what the synth says it has. Not done, so that this page is the DX7's:
+The DX7 is the exception, with files, widgets and an engine's interface of its own. What is the DX7's is in
+[`patch_editor/site/js/core/dexed/`](../patch_editor/site/js/core/dexed/) ([`core.js`](../patch_editor/site/js/core/core.js) says what the rest uses) and [`wasm/core_dexed.cpp`](../patch_editor/wasm/core_dexed.cpp); besides:
 
-- [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) writes the DX7's voice fields, waves and extension.
-- [`layout.json`](../patch_editor/site/layout.json) names its tabs and groups, and [`ui/patch.js`](../patch_editor/site/js/ui/patch.js) lists `.syx` banks.
+- [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) writes the DX7's voice fields, waves and extension in `schema.json`.
+- [`layout.json`](../patch_editor/site/layout.json) names its groups. Another synth's are made of its rows ([`panel.js`](../patch_editor/site/js/ui/panel.js)); the TG's own settings are laid out by the file for all.
 - [`names.js`](../patch_editor/site/js/names.js) gives the Lua and OSC names of operators.
+- The library, `.syx` files and Export bank are for its voices alone.
 
-It keeps a TG that plays another synth as the file has it, silent ([`perffile.js`](../patch_editor/site/js/perffile.js)), and its tab says so.
+A TG that plays a synth that is not here is kept as the file has it, silent ([`perffile.js`](../patch_editor/site/js/perffile.js)), and its tab says so.
 
 ## The Pi's side
 

@@ -1,4 +1,4 @@
-/* The envelope (js/core/envelope.js): its graph, and its sliders under it. */
+/* The envelopes (js/core/dexed/envelope.js, and js/ui/adsr.js): the graph, and its sliders under it. */
 
 :root {
 	--eg-height: 120px;
@@ -77,4 +77,5 @@
 .eg-caption { color: var(--ink-dim); font-size: 9px; }
 
 .eg-sliders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
-.eg-sliders .slider.linked { box-shadow: 0 0 0 1.5px var(--focus); }
+.eg-adsr .eg-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap) 3px; }
+.eg-sliders .linked { box-shadow: 0 0 0 1.5px var(--focus); }

@@ -52,7 +52,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 6. **By ear, the user's:** what is under "What the fixes of 27 December 2026 changed" below. Recordings of the DX7 before and after, the same names in both: `~/build/hunt-2026-12-26/fix/scratch-dx7/hear/`. Number 4 first: a held chord as its levels are turned.
 7. **Then tidy:** `~/build/review-2026-12-26` (14 GB) and `~/build/hunt-2026-12-26` may go, once the user agrees; the hunt's harnesses (`work/`) are worth keeping for the next hunt.
 
-Planned and not begun, whenever they are wanted: [sound to a USB audio interface](usb-audio.md), and [the patch editor for every synth](editor-cores.md).
+Planned and not begun, whenever it is wanted: [sound to a USB audio interface](usb-audio.md).
 
 ## To judge by ear
 
@@ -140,6 +140,7 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
   a chunk (notes taken away, none late, and back after 30 s, without flapping), and a Pi
   taken past 72 °C (it cools before 78 °C and the clock never drops).
 - **The patch editor's Phone layout** on a phone, and in Safari.
+- **The patch editor's synths** ([`editor-cores.md`](editor-cores.md)): how the square's panel looks and plays; a performance with one sent to a Pi, whose kernel has it and has not.
 
 ## Known problems
 
@@ -243,7 +244,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth,** made from the cores' descriptions: planned in stages ([`editor-cores.md`](editor-cores.md)). Not begun.
+- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square` is built; `pad`, `sid` and `sampler` next, in that order, each after the user has looked at the one before.
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.

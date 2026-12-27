@@ -1,7 +1,39 @@
 # The patch editor for every synth: the plan
 
-**Nothing of this is built.** Today the editor is the DX7's; a TG of another synth is kept as its file has it, silent, and the [live page](patch_editor.md#the-live-page) alone can change it.
-Written on 27 December 2026, from reading; what is guessed is said.
+**Built, 27 December 2026: stages 1 to 4, with the first synth through them, `square`.** A TG's synth is chosen from a dropdown over its panel, on the one page. Next, one at a time, each looked at by the user before the
+one after it: `pad`, `sid`, `sampler`. Until then a TG of theirs is kept as its file has it, silent, and the [live page](patch_editor.md#the-live-page) alone can change it. [What is built](#what-is-built) says how it came out, and what those three still need.
+The rest is the plan as it was written that day, from reading; what is guessed is said.
+
+## What is built
+
+| Part | Where |
+|---|---|
+| the description as JSON, by the function that makes the live page's | [`describe.lua`](../src/lua/describe.lua), [`export-editor-schema.lua`](../tools/export-editor-schema.lua), [`site/cores/`](../patch_editor/site/cores/) |
+| which synth a TG plays; one made of its description; the DX7 | [`core.js`](../patch_editor/site/js/core/core.js), [`described.js`](../patch_editor/site/js/core/described.js), [`dexed.js`](../patch_editor/site/js/core/dexed/dexed.js) |
+| the panel from the rows, and the envelope drawn, the live page's too | [`panel.js`](../patch_editor/site/js/ui/panel.js), [`adsr.js`](../patch_editor/site/js/ui/adsr.js) |
+| the engine with every synth offered: what to compile is each `core.mk`'s word | [`engine.cpp`](../patch_editor/wasm/engine.cpp), [`build.sh`](../patch_editor/wasm/build.sh), [`coremk.sh`](../patch_editor/wasm/coremk.sh) |
+| the tests, each a loop over the synths there are | [`cores.test.mjs`](../patch_editor/tests/cores.test.mjs), [`page.test.mjs`](../patch_editor/tests/page.test.mjs), [`editor-core-vectors.lua`](../tools/editor-core-vectors.lua) |
+
+Where it differs from the plan below:
+
+- **Which synths are offered** a description says itself: `editor = false` keeps one out, and that line goes when its turn comes. Not `draft`, as planned: the square is a draft and the first wanted, and the other three are none.
+- **In the edit, a voice is in `voice_data` whichever synth it is of,** and the voices that a TG had on others are in `sounds.NAME`, which no file has. So the picker, Compare, copy and undo needed no change. Files have it in `core.NAME`, as the Pi's do.
+- **A kernel without the synth does not leave the TG silent:** it plays a DX7 voice there. The page says so, asks the Pi what it has before it sends, and sends nothing without a yes.
+- **The live page and the editor share the cards and the envelope,** not every control: the live page's wait for the Pi's values. The host's LFOs drawn and its routes as a table come with the first synth that has them.
+- **The voices kept and the banks** are each synth's own list.
+
+Measured: the engine went from 236 to 256 KB. Eight TGs of the square, 16 notes each, with every effect: 12 times as fast as real time on one thread here, with other work running (the DX7: 6 then). The DX7's samples are
+the same bit for bit as the engine's before, over 28 of its 29 waves and every effect; the noise wave's seed is an address.
+
+**What the next ones need** (what they alone need was left out):
+
+| For | What |
+|---|---|
+| `pad` first | a text that names a file (`sample.wave`, a list's): shown, kept, and changed among the built-in ones, so [`described.js`](../patch_editor/site/js/core/described.js) no longer refuses a `string`; its wave made in the wasm as `prepare.lua` has it made, in steps, with `CArena` stood in for; `made` in the rows (its parameters that the engine does not have); a voice whose file is not here, silent and saying so |
+| `pad` and `sid` | the host's envelopes, LFOs and routes for each note: `target` in the rows (a route's is a number of the engine's), the LFO drawn, the eight routes as a table; more than three cards, so an order; what the Phone layout has at its foot, if the voice is long |
+| `sid` | a TG's own settings (`sid.chip`: the description's `tg`), in the file, the engine and the panel; reSID's diffs put on by the build ([`apply-patches.sh`](../src/cores/apply-patches.sh)); its cost, eight TGs of it at once |
+| `sampler` | banks that are not in the description; the built-in font, fetched when it is first played |
+| all three | the golden vectors are over 1 MB each as they are made now: fewer random voices |
 
 ## The aim, and how it is judged
 

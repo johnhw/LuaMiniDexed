@@ -92,6 +92,16 @@
 [data-layout="wide"] .tab-tg .area-tg { --cols: 6; }
 [data-layout="wide"] .tab-tg .area-other { align-self: start; }
 
+/* A synth whose panel is made for it (ui/panel.js): its voice has as many columns as it has groups, up to 3,
+   and the TG's settings have the others' room */
+@media (min-width: 861px) {
+	.tab-tg.fitted .area-voice { --cols: var(--voice-cols); }
+}
+@media (min-width: 1381px) {
+	.tab-tg.fitted .area-tg { --cols: var(--tg-cols); }
+}
+[data-layout="wide"] .tab-tg.fitted .area-tg { --cols: var(--tg-all-cols); }
+
 /* narrower: the blocks one under another, then fewer columns */
 @media (max-width: 1380px) {
 	.tab-tg { grid-template-columns: max-content; grid-template-areas: "voice" "ops" "tg" "other"; }

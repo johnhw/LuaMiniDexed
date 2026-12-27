@@ -15,7 +15,9 @@ import { createState, scope } from './state.js';
 import { outputOf, piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
+import { adsr } from './ui/adsr.js';
 import { el } from './ui/el.js';
+import { arrange } from './ui/panel.js';
 import { endRun, slider } from './ui/slider.js';
 import { field } from './ui/field.js';
 import { coalesce, prefs } from './util.js';
@@ -207,15 +209,23 @@ function createLive(synth) {
 		return el('div', 'pickers', bank, voice);
 	}
 
-	// (which voice it is goes first, with the voice: not with the TG's settings)
-	function group(g, t, groups, on) {
-		const items = el('div', 'items');
+	// An envelope's four parameters, drawn over their controls once the Pi has said them all
+	function drawn({ adsr: rows, label }, on) {
+		const s = scope(state), stages = rows.map(r => ({ ...sliderSpec(r, lists), path: r.name, control: control(r, on) }));
+		const box = adsr({ label, stages }, s), graph = box.firstChild;
+		const known = () => { graph.inert = rows.some(r => state.get(r.name) === undefined); graph.classList.toggle('waiting', graph.inert); };
+		for (const r of rows) s.watch(r.name, known);
+		known();
+		on.push(s.stop);
+		return box;
+	}
+
+	// A card of the page (panel.js's arrange), of a group. top: what goes first in it. (Which voice it is
+	// goes there, with the voice: not with the TG's settings)
+	function card({ label, items }, t, on, top = []) {
 		const [bank, voice, name] = ['bank', 'voice', 'voice_name'].map(x => `tg${t}.${x}`);
-		if (g === groups.find(x => x.of === 'voice'))
-			items.append(pickers(t, on), control(groups.flatMap(x => x.rows).find(r => r.name === name), on));
-		for (const row of g.rows)
-			if (![bank, voice, name].includes(row.name)) items.append(control(row, on));
-		return el('section', 'group', el('div', 'title', el('h2', '', g.label)), items);
+		return el('section', 'group', el('div', 'title', el('h2', '', label)), el('div', 'items', ...top,
+			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => (it.adsr ? drawn(it, on) : control(it, on)))));
 	}
 
 	// ---- the tabs: what each has (the kinds of group), and watches
@@ -235,7 +245,8 @@ function createLive(synth) {
 	const made = (t, kinds, on) => {
 		const groups = parameters(description, t, played(t)).filter(g => g.rows.length);
 		return el('div', 'tab', ...kinds.map(kind => el('div', `area area-${kind}`,
-			...groups.filter(g => g.of === kind).map(g => group(g, t, groups, on)))));
+			...arrange(groups.filter(g => g.of === kind)).map((c, i) => card(c, t, on, kind === 'voice' && i === 0
+				? [pickers(t, on), control(groups.flatMap(x => x.rows).find(r => r.name === `tg${t}.voice_name`), on)] : [])))));
 	};
 	async function show(id) {
 		const tab = tabs.get(id);

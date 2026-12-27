@@ -37,11 +37,11 @@
 
 import createEngine from '../engine.mjs';
 import { completeSchema } from './schema.js';
-import { createState } from './state.js';
+import { createState, scope } from './state.js';
 import { renderTab } from './ui/render.js';
 import { patchSelector, pickVoice } from './ui/patch.js';
-import { createBanks, createList, pasteInto, setTree, unison } from './library.js';
-import { createCore } from './core/core.js';
+import { changeSynth, createBanks, createList, pasteInto, setTree, unison } from './library.js';
+import { createCores } from './core/core.js';
 import { perfFiles } from './perffile.js';
 import { pickFile, isJSON, bankName, fileIO } from './files.js';
 import { startAudio } from './audio.js';
@@ -74,7 +74,8 @@ const TGs = 8;
 
 // what the browser keeps. Reset comes before all that could fail, as it is the way out if what was kept does
 const unsaved = document.getElementById('unsaved');
-const keeping = keeper({ key: Store, version: StoreVersion, contents: () => ({ edit: state.root, kept, perfs, banks }),
+const keeping = keeper({ key: Store, version: StoreVersion, contents: () => ({ edit: state.root, kept, perfs, banks,
+		synths: { ...saved.synths, ...Object.fromEntries([...lists].filter(([c]) => c !== DX7).map(([c, l]) => [c.Name, l.kept])) } }),
 	open: () => state.open(), tell: text => alert(text),
 	show: why => { unsaved.hidden = !why; unsaved.textContent = why ? 'Not saved' : ''; unsaved.title = why ?? ''; } });
 document.getElementById('reset').addEventListener('click', () => {
@@ -98,12 +99,21 @@ const [engine, rawSchema, layout, rom, demoText] = await Promise.all([
 mark('loaded');
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
 const schema = completeSchema(rawSchema, engine);
-const core = createCore(schema, engine);	// the synth core's voices (core/core.js)
+// the synths (core/core.js): the DX7, and those described in cores/. One whose description does not come, or is not
+// this engine's, is not offered; a TG that plays it is kept as it is
+const descriptions = await Promise.all((rawSchema.cores ?? []).map(name => fetched(`cores/${name}.json`, 'json')
+	.catch(e => { console.warn(`the synth ${name}: ${e.message}`); return null; })));
+const cores = createCores(schema, engine, descriptions.filter(Boolean)), DX7 = cores.first;
+for (const { name, why } of cores.refused) console.warn(`the synth ${name} is not offered: ${why}`);
 const Pi = piProtocol(rawSchema.sysex);	// the Pi's upload protocol (scripts.lua)
 
 // the editor's files (perffile.js): read as the Pi reads them
-const files = perfFiles(schema, core, { tgs: TGs });
-const saved = checked(keeping.read(), TGs, core.readTG);
+const files = perfFiles(schema, cores, { tgs: TGs });
+const saved = checked(keeping.read(), TGs, { readTG: files.older,
+	voice: (v, tg) => {			// (a synth that is not here: any; kept by a page that did not have it: in core)
+		const core = tg ? cores.of(tg) : DX7;
+		return core?.valid(v) || (core !== DX7 && typeof v?.name === 'string' && (!core || !!tg.core?.[core.Name]));
+	} });
 if (saved.damaged) {
 	keeping.aside();
 	alert(`Part of what the browser kept of the last visit is damaged, and is left out${saved.edit ? '' : ': the edit is the demo\'s'}. All of it is put aside in the browser's local storage, as ${Store}-damaged, until Reset.`);
@@ -113,12 +123,18 @@ const demo = files.read(demoText, 'performance').value;
 // the banks to pick voices from: the ROM, and those loaded
 const banks = createBanks([rom], saved.banks);
 const kept = createList(saved.kept, { names: () => banks.voices().map(v => v.name.trimEnd()) });
+// (each synth has its own: a voice of one is none of another's. banks and kept: the DX7's)
+const lists = new Map(cores.list.map(c => {
+	if (c === DX7) return [c, { banks, kept }];
+	const own = createBanks(c.banks);
+	return [c, { banks: own, kept: createList(saved.synths[c.Name], { names: () => own.voices().map(v => v.name.trimEnd()) }) }];
+}));
 const perfs = createList(saved.perfs ?? [{ label: demo.name, value: demo }]);
 const state = createState(saved.edit ?? structuredClone(demo));
 
 // kept, a moment after each change, and as the page goes (a run of steps ended, and a library looked through
 // left as by its Back)
-for (const what of [banks, kept, perfs]) what.watch(keeping.later);
+for (const what of [perfs, ...[...lists.values()].flatMap(l => [l.banks, l.kept])]) what.watch(keeping.later);
 state.watch('*', keeping.later);
 addEventListener('storage', e => { if (e.key === Store || e.key === null) keeping.taken(); });
 addEventListener('pagehide', () => { endRun(); library.leave(); keeping.flush(); });
@@ -130,7 +146,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { end
 mark('ready');
 const audio = startAudio({ tgs: TGs });
 mark('audio');
-const sound = createSound({ schema, core, engine, call: audio.call, tgs: TGs });
+const sound = createSound({ schema, cores, engine, call: audio.call, tgs: TGs });
 // What plays: the edit, but for a TG compared with its voice as it was (compare, below)
 const compared = new Map();		// TG -> { voice_data, volume }
 const playing = () => (compared.size ? { ...state.root, tg: state.root.tg.map((tg, t) => ({ ...tg, ...compared.get(t) })) } : state.root);
@@ -171,7 +187,7 @@ sound.sync(state.root);
 	document.getElementById('panic').addEventListener('click', () => panic());
 }
 
-const { fromJSON, saveFile, saveDX7 } = fileIO(files, core.voices);
+const { fromJSON, saveFile, saveDX7 } = fileIO(files, DX7.voices);
 
 // ---- the performance: pick one, name it, import, export
 
@@ -221,7 +237,8 @@ function pickPerf(value, label) {
 	document.getElementById('perfexport').addEventListener('click', () =>
 		saveFile('performance', state.root, state.root.name));
 	document.getElementById('bankexport').addEventListener('click', () =>
-		saveDX7(state.root.tg.map((tg, t) => ({ voice: tg.voice_data, what: `TG ${t + 1} (${tg.voice_data?.name ?? ''}) ` })), state.root.name));
+		saveDX7(state.root.tg.map((tg, t) => (cores.of(tg) === DX7 ? { voice: tg.voice_data, what: `TG ${t + 1} (${tg.voice_data?.name ?? ''}) ` }
+			: { voice: DX7.initVoice(), what: `TG ${t + 1}: `, not: `it plays the synth ${tg.synth} (INIT VOICE in its place)` })), state.root.name));
 
 	state.watch('*', coalesce(sync, requestAnimationFrame));
 	perfs.watch(() => { fill(); sync(); });
@@ -231,19 +248,26 @@ function pickPerf(value, label) {
 
 // ---- a TG: import, export (on its tab)
 
-// the other synth that TG t plays, if it does: the Pi's alone, so there is no voice of it to edit here
-const foreign = t => core.foreign(state.get(`tg.${t}`));
+const coreOf = t => cores.of(state.get(`tg.${t}`));		// (null: the Pi's alone)
+// the synth that TG t plays, if it is not here, so that there is no voice of it to edit
+const foreign = t => cores.foreign(state.get(`tg.${t}`));
+// the voice of TG t, kept before another takes its place
+const keepVoice = t => {
+	const l = lists.get(coreOf(t));
+	l?.kept.keep(state.get(`tg.${t}.voice_data`), state.get(`tg.${t}.voice_data.name`), l.banks.voices());
+};
 
 async function importTG(t) {
 	const picked = await pickFile('.json,.syx,.zip,application/json');
 	if (!picked) return;
-	const notHere = () => alert(`${picked.name}: TG ${t + 1} plays the synth ${foreign(t)}, which has no DX7 voices. Import it in another TG, or a whole TG (JSON) here.`);
-	if (/\.zip$/i.test(picked.name)) return foreign(t) ? notHere() : library.add([picked], t);	// (its voices: into the library)
+	const other = coreOf(t) !== DX7;
+	const notHere = () => alert(`${picked.name}: TG ${t + 1} plays the synth ${state.get(`tg.${t}.synth`)}, which has no DX7 voices. Choose DX7 as its synth first, or import a whole TG (JSON) here.`);
+	if (/\.zip$/i.test(picked.name)) return other ? notHere() : library.add([picked], t);	// (its voices: into the library)
 	const root = `tg.${t}`;
 	if (!isJSON(picked.bytes)) {
 		let got;
-		try { got = core.voices.read(picked.bytes); } catch (e) { return alert(`${picked.name}: ${e.message}.`); }
-		if (got.voice && foreign(t)) return notHere();
+		try { got = DX7.voices.read(picked.bytes); } catch (e) { return alert(`${picked.name}: ${e.message}.`); }
+		if (other) return notHere();
 		if (got.voice) return pickVoice(banks, kept, state, `${root}.voice_data`, got.voice, `import: ${got.voice.name}`);
 		// a bank: listed, and shown in this TG's selector to pick from
 		const b = banks.add(bankName(picked.name), got.bank);
@@ -253,20 +277,20 @@ async function importTG(t) {
 	const tg = fromJSON(picked, 'tg');
 	if (!tg) return;
 	const voice = `${root}.voice_data`;
-	if (tg.voice_data) kept.keep(state.get(voice), state.get(`${voice}.name`), banks.voices());	// (replaced: kept)
-	else tg.voice_data = structuredClone(state.get(voice));	// (none: this TG's kept)
+	if (tg.voice_data) keepVoice(t);	// (replaced: kept)
+	else tg.voice_data = other ? DX7.initVoice() : structuredClone(state.get(voice));	// (none: this TG's kept)
 	state.begin(`import: TG ${t + 1}, ${tg.voice_data?.name ?? ''}`);
 	setTree(state, root, tg);
 	state.end();
 }
 // the library of voices (ui/librarydialog.js)
-const library = libraryDialog({ state, sound, voices: core.voices,
+const library = libraryDialog({ state, sound, voices: DX7.voices,
 	keep: voice => kept.keep(voice, voice?.name, banks.voices()) });
 
 // ---- how loud: the TGs' volumes matched, a voice compared with what it was
 
 let meter = null;			// (loudness.js's: an engine of its own, started when it is first wanted)
-const measured = () => (meter ??= createMeter({ createEngine, schema, core, engine }).catch(e => { meter = null; throw e; }));
+const measured = () => (meter ??= createMeter({ createEngine, schema, cores, engine }).catch(e => { meter = null; throw e; }));
 
 // The volumes that make the TGs that play alike, set as one step
 async function matchLevels(button) {
@@ -288,16 +312,17 @@ async function matchLevels(button) {
 }
 
 // A TG's voice as it was when it came (picked, imported, pasted, with a performance), or was marked
-const asItWas = state.root.tg.map(tg => plain(tg.voice_data));
+const asItWas = state.root.tg.map(({ synth, voice_data }) => plain({ synth, voice_data }));
 let lastStep = state.history().at(-1);
 state.watch('#history', () => {
 	const step = state.history().at(-1);
 	if (step === lastStep) return;
 	lastStep = step;
-	if (!/^(voice|import|paste|performance|unison): /.test(step?.label ?? '')) return;
+	if (!/^(voice|synth|import|paste|performance|unison): /.test(step?.label ?? '')) return;
 	const came = new Set(step.changes.flatMap(c => /^tg\.(\d+)\.voice_data(\.|$)/.exec(c.path)?.[1] ?? []));
-	for (const t of came) asItWas[t] = plain(state.get(`tg.${t}.voice_data`));
+	for (const t of came) markVoice(t);
 });
+function markVoice(t) { asItWas[t] = plain({ synth: state.get(`tg.${t}.synth`), voice_data: state.get(`tg.${t}.voice_data`) }); }
 const compareButtons = new Map();
 function stopComparing(t) {
 	if (!compared.delete(t)) return;
@@ -307,8 +332,8 @@ function stopComparing(t) {
 // The TG plays its voice as it was, at a volume that makes it as loud as it is now; and back
 async function compare(t) {
 	if (compared.has(t)) { stopComparing(t); return say(`TG ${t + 1}: its voice as it is now`); }
-	const tg = plain(state.get(`tg.${t}`)), voice = asItWas[t];
-	if (!voice || equal(voice, tg.voice_data)) return say(`TG ${t + 1}: its voice is as it was`);
+	const tg = plain(state.get(`tg.${t}`)), { synth, voice_data: voice } = asItWas[t];
+	if (!voice || synth !== tg.synth || equal(voice, tg.voice_data)) return say(`TG ${t + 1}: its voice is as it was`);
 	say('Measuring…');
 	let m, lufs;
 	try {
@@ -334,7 +359,7 @@ const UnisonCents = 7;
 function unisonFrom(t) {
 	const name = state.get(`tg.${t}.voice_data.name`) ?? 'its voice';
 	perfs.keep(plain(state.root), state.root.name);
-	const copies = unison(plain(state.get(`tg.${t}`)), TGs, UnisonCents);
+	const copies = unison(alone(t), TGs, UnisonCents);
 	state.begin(`unison: TG ${t + 1}, ${name}`);
 	copies.forEach((tg, u) => setTree(state, `tg.${u}`, tg));
 	state.end();
@@ -345,10 +370,12 @@ function unisonFrom(t) {
 // text); a paste replaces a TG with it, keeping that TG's MIDI channel,
 // as one undo step (the voice it replaces is kept, as an import's)
 let copied = null;
+// (without the voices it had on other synths)
+const alone = t => plain({ ...state.get(`tg.${t}`), sounds: undefined });
 const status = document.getElementById('status');	// (the last change, or what was just done)
 const say = text => { status.textContent = text; };
 function copyTG(t) {
-	copied = plain(state.get(`tg.${t}`));
+	copied = alone(t);
 	say(`TG ${t + 1} copied (${copied.voice_data?.name ?? 'its voice'})`);
 	return files.text('tg', copied);
 }
@@ -368,7 +395,8 @@ function pasteTG(t, from) {
 	if (!from) { say('Nothing copied: Copy a TG first'); return; }
 	const root = `tg.${t}`;
 	const now = pasteInto(from.tg, plain(state.get(root)));
-	if (from.tg.voice_data) kept.keep(state.get(`${root}.voice_data`), state.get(`${root}.voice_data.name`), banks.voices());
+	now.voice_data ??= DX7.initVoice();
+	if (from.tg.voice_data) keepVoice(t);
 	state.begin(`paste: TG ${t + 1}, ${now.voice_data?.name ?? ''}`);
 	setTree(state, root, now);
 	state.end();
@@ -384,9 +412,6 @@ async function pasteButton(t) {
 function tgBar(t) {
 	const bar = document.createElement('div');
 	bar.className = 'tgbar';
-	const title = document.createElement('span');
-	title.className = 'title';
-	title.textContent = layout.tg.title.replace('{tgn}', t + 1);
 	const button = (text, hint, fn, className = '') => {
 		const b = Object.assign(document.createElement('button'), { textContent: text, title: hint, className });
 		b.addEventListener('click', fn);
@@ -395,19 +420,19 @@ function tgBar(t) {
 	const name = () => state.get(`tg.${t}.voice_data.name`) ?? 'voice';
 	const comparing = button('Compare', 'Hear the voice as it was when it came to this TG (or was marked), as loud as it is now, and back', () => compare(t), 'ofvoice');
 	compareButtons.set(t, comparing);
-	bar.append(title,
-		button('Library…', 'Find a voice by name among your DX7 files and zips of them, and hear each as you come to it', () => library.open(t), 'ofvoice'),
+	bar.append(
+		button('Library…', 'Find a voice by name among your DX7 files and zips of them, and hear each as you come to it', () => library.open(t), 'ofvoice ofdx7'),
 		comparing,
 		button('Mark', 'Compare with the voice as it is now, from here on', () => {
 			stopComparing(t);
-			asItWas[t] = plain(state.get(`tg.${t}.voice_data`));
+			markVoice(t);
 			say(`TG ${t + 1}: Compare has the voice as it is now`);
 		}, 'ofvoice'),
 		button('Import…', 'A TG file (JSON): its settings and voice, in place of this TG\'s; or a DX7 file (.syx): a voice, into this TG, or a bank, into the bank list', () => importTG(t)),
 		button('Export TG…', 'This TG\'s settings and voice, as a TG file (JSON)', () =>
 			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
 		button('Export voice…', 'This TG\'s voice, as a DX7 single voice dump (.syx)', () =>
-			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name()), 'ofvoice'),
+			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name()), 'ofvoice ofdx7'),
 		button('Unison', `Every TG a copy of this one, detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order (Undo puts them back)`, () => unisonFrom(t)),
 		button('Copy', 'This TG, its settings and voice, to paste into another (Ctrl+C)', () => {
 			const text = copyTG(t);
@@ -419,11 +444,51 @@ function tgBar(t) {
 
 // ---- the tabs
 
-// the layout's widgets: the patch selector, and the synth core's
-const widgets = {
-	patch: (item, root) => patchSelector(banks, kept, state, root),
-	...core.widgets(state),
-};
+// What a TG's tab has under its buttons: the panel of the synth that it plays, on a scope of the state (state.js), so
+// that it can be taken away for another's
+function panelOf(t, on) {
+	const core = coreOf(t) ?? DX7, { tab, schema: fields } = core.panel(layout.tg);	// (not here: the DX7's, pale)
+	const own = lists.get(core);
+	return renderTab(tab, fields, on, { tg: t, tgn: t + 1 }, {
+		patch: (item, root) => patchSelector(own.banks, own.kept, on, root),
+		...core.widgets(on),
+	});
+}
+
+// ---- the synth of a TG (its dropdown). On one that it has not played: the first factory voice
+
+function playSynth(t, core) {
+	const was = coreOf(t);
+	if (core !== was) changeSynth(state, t, was, core, lists.get(core).banks.list[0].voices[0]);
+}
+// (what people read, and the name that files and the Pi have, if that is another)
+const synthLabel = ({ Name, Label }, i) => (i === 0 || Label.toLowerCase().includes(Name) ? Label : `${Label} (${Name})`);
+function synthPick(t) {
+	const pick = document.createElement('select'), label = document.createElement('label'), note = document.createElement('span');
+	pick.className = 'pick';
+	pick.setAttribute('aria-label', 'Synth');
+	pick.title = 'The synth that this TG plays. Its voice on the one before is kept, and is back with it';
+	pick.append(...cores.list.map((c, i) => new Option(synthLabel(c, i), c.Name)));
+	const other = new Option('', '-');	// (one that is not here)
+	label.dataset.path = `tg.${t}.synth`;
+	label.className = 'synthpick';
+	note.className = 'synthnote';
+	const show = () => {
+		const s = foreign(t), core = coreOf(t);
+		other.textContent = `${s} (on the Pi alone)`;
+		if (s) pick.append(other); else other.remove();
+		pick.value = s ? '-' : core.Name;
+		note.textContent = core && core !== DX7 ? 'On a Pi, it needs a kernel with this synth: the releases have the DX7 alone.' : '';
+	};
+	pick.addEventListener('change', () => {
+		const core = cores.list.find(c => c.Name === pick.value);
+		if (core) playSynth(t, core);
+	});
+	state.watch(`tg.${t}.synth`, show);
+	show();
+	label.append('Synth', pick);
+	return [label, note];
+}
 
 const page = document.getElementById('page');
 const parts = document.getElementById('parts');
@@ -493,7 +558,7 @@ const { player, midiIn } = midiHeader({ sound, audio, target });
 
 // ---- The Pi over MIDI (ui/topidialog.js)
 
-piDialog({ Pi, files, state, perfs, pickPerf });
+piDialog({ Pi, files, state, cores, perfs, pickPerf });
 
 // a tab: its label in the bar (className more of its classes, content
 // what it shows), its element made by make() when first shown
@@ -508,6 +573,12 @@ function addTab(id, make, className, ...content) {
 	label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(id); } });
 	tabs.set(id, { label, element: null, make });
 	nav.append(label);
+}
+// (the parts are those of the TG's synth)
+function fitParts() {
+	const there = (coreOf(played) ?? DX7).Parts;
+	for (const b of parts.children) b.hidden = !there.includes(b.dataset.part);
+	if (!there.includes(document.documentElement.dataset.part)) showPart('voice');
 }
 function show(id) {
 	if (shown === id) return;
@@ -524,6 +595,7 @@ function show(id) {
 	shown = id;
 	if (id.startsWith('tg')) played = +id.slice(2);
 	parts.hidden = !id.startsWith('tg');
+	fitParts();
 	phoneTitle();
 	showKeys();
 }
@@ -547,6 +619,7 @@ function showPart(part) {
 // the part a control of the tab is in
 function partOf(el) {
 	const area = el.closest('.area');
+	if (!area) return document.documentElement.dataset.part;	// (the synth's dropdown: always in sight)
 	if (area.classList.contains('area-voice')) return 'voice';
 	if (!area.classList.contains('area-ops')) return 'tg';
 	return `op${[...area.children].indexOf(el.closest('.group')) + 1}`;
@@ -590,7 +663,7 @@ for (let t = 0; t < TGs; t++) {
 		const s = foreign(t), label = tabs.get(`tg${t}`)?.label;
 		name.textContent = s ? `synth ${s}` : state.get(`tg.${t}.voice_data.name`) ?? '';
 		label?.classList.toggle('foreign', !!s);
-		if (label) label.title = s ? `This TG plays the synth ${s}, which only the Pi plays: it is kept as it is` : '';
+		if (label) label.title = s ? `This TG plays the synth ${s}, which only the Pi plays: it is kept as it is` : coreOf(t).Label;
 		phoneTitle();
 	};
 	for (const path of ['voice_data.name', 'synth']) state.watch(`tg.${t}.${path}`, showName);
@@ -598,17 +671,32 @@ for (let t = 0; t < TGs; t++) {
 		const wrap = document.createElement('section'), note = document.createElement('p');
 		wrap.className = 'tabwrap';
 		note.className = 'foreignnote';
-		const showNote = () => {
-			const s = foreign(t);
+		let on = null, panel = null, of;
+		const make = () => {
+			const core = coreOf(t), s = foreign(t);
+			if (core === of && !s) return;
+			of = core;
+			on?.stop();
+			on = scope(state);
+			const now = panelOf(t, on);
+			if (panel) panel.replaceWith(now); else wrap.append(now);
+			panel = now;
 			note.hidden = !s;
 			wrap.classList.toggle('foreign', !!s);
 			for (const el of wrap.querySelectorAll('.area-voice, .area-ops')) el.inert = !!s;
 			for (const b of wrap.querySelectorAll('.tgbar .ofvoice')) b.disabled = !!s;
+			for (const b of wrap.querySelectorAll('.tgbar .ofdx7')) b.hidden = !s && core !== DX7;
 			note.textContent = `This TG plays the synth ${s}, which only the Pi plays. Its volume, channel, sends and the other settings of a TG can be changed here. Its voice stays as it is: the live page has it.`;
+			if (t === played) fitParts();
 		};
-		state.watch(`tg.${t}.synth`, showNote);
-		wrap.append(tgBar(t), note, renderTab(layout.tg, schema, state, { tg: t, tgn: t + 1 }, widgets));
-		showNote();
+		const head = document.createElement('div');
+		head.className = 'tghead';
+		const [pick, needs] = synthPick(t);
+		head.append(Object.assign(document.createElement('span'), { className: 'title', textContent: layout.tg.title.replace('{tgn}', t + 1) }),
+			pick, tgBar(t), needs);
+		wrap.append(head, note);
+		make();
+		state.watch(`tg.${t}.synth`, coalesce(make, queueMicrotask));	// (once the voice is there too)
 		return wrap;
 	}, '', top, name);
 	showName();
@@ -747,4 +835,4 @@ for (const [key, first] of [['theme', pagePrefs.theme], ['layout', pagePrefs.lay
 	});
 }
 refresh();
-window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn, library, compared, measured };
+window.editor = { state, schema, cores, lists, playSynth, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn, library, compared, measured };

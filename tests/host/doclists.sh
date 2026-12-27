@@ -92,7 +92,9 @@ from pathlib import PurePosixPath as Path
 
 # Folders that need none: only part of a path, one test's, or described in the README above
 NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/cores/\w+/(lua|patches|engine/tools)|tests/host/.+|tests/(cmd|data)|"
-	r"docs/images|notes/hdmi-layout|patch_editor/site(/.*)?|patch_editor/tests/vectors|\.github(/.*)?")
+	r"docs/images|notes/hdmi-layout|patch_editor/site(/.*)?|patch_editor/tests/(vectors|native)(/.*)?|\.github(/.*)?")
+# (one made for each synth core that the patch editor has)
+Made = {"patch_editor/site/cores", "patch_editor/tests/vectors/cores"}
 # READMEs that do not name every file: another list has them, or a pattern does
 NotAll = {".", "notes", "src/patches", "tests", "tests/host", "tests/expected"}
 
@@ -105,7 +107,7 @@ named = {d: {w for code in re.findall(r"`([^`\n]+)`", open(d / "README.md").read
 	     for w in re.split(r"[^\w-]+", code)} for d in readmes}
 for f in files:
 	d = next(d for d in f.parents if d in readmes)
-	if f.name[0] != "." and f.name not in ("README.md", "series") and f.suffix != ".diff" and str(d) not in NotAll and f.name.split(".")[0] not in named[d]:
+	if str(f.parent) not in Made and f.name[0] != "." and f.name not in ("README.md", "series") and f.suffix != ".diff" and str(d) not in NotAll and f.name.split(".")[0] not in named[d]:
 		bad.append(f"{d}/README.md does not name {f}")
 for b in sorted(bad):
 	print("FAILED: READMEs:", b)
