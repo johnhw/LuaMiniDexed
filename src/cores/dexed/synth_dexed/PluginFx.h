@@ -117,3 +117,37 @@ class PluginFxNL {
     void reset(void) { nMode = 0xff; }  // at a change of mode: the state cleared
     void process(const PluginFx &fx, float *work, uint16_t sampleSize);
 };
+
+// MiniDexed: the TG's overdrive, on its notes' sum, before PluginFx::process
+// (its gain, the volume, and the filters). 0 dB: off, the sound untouched.
+// A DC filter; the lows eased; the gain, up to 60 dB; x / sqrt(1 + x^2),
+// leaning to one side as the level rises (even harmonics); the highs eased;
+// and the level made up again. The curve runs at twice the rate, on its mean
+// between samples, not on the samples: less of it folds back as aliasing.
+// The sound is 15 samples late in it, so it fades in and out.
+class PluginFxDrive {
+    static const int Block = 64;        // (process takes whole ones, as getSamples has)
+    static const int Late = 15;         // the samples each half-band filter looks back
+    float sampleRate;
+    float dB;                           // the drive at the last block's end
+    float mix;                          // how much of it is heard: 0 off, 1 all
+    float rGain, rOut, rKnee, rLow;     // at dB: the gain, the make-up, the curve's bend
+                                        // (0 a line, 1 all) and the share of the lows cut
+    float aHigh;                        // the highs' lowpass
+    float dcR, aLow, aUp, aDown;        // the DC filter; the lows; the level's rise and fall
+    float dcIn, dcOut, low, high, level;    // the state
+    float in[Late + Block];             // the driven input, the last block's end first
+    float at0[Late + Block], at1[Late + Block];         // the curve's output, both phases
+    float u1, s1;                       // its last input, and sqrt(1 + u1^2)
+    void set(float dB);
+    void clear(void);
+    void block(float *work, float to, bool on);
+
+  public:
+    PluginFxDrive();
+    float Want;                         // dB, 0-60 (set from another core)
+    void init(FRAC_NUM sampleRate);
+    // whether there is anything to do: when off, one test a chunk
+    bool active(void) { return Want > 0 || mix > 0; }
+    void process(float *work, uint16_t sampleSize);
+};

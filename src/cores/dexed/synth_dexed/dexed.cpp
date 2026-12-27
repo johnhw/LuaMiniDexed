@@ -60,6 +60,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   Porta::init_sr(samplerate);
   fx.init(samplerate);
   fx_nl.init(samplerate);
+  fx_drive.init(samplerate);
 
   currentNote = 0;
   resetControllers();
@@ -494,6 +495,9 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
       }
     }
   }
+
+  if (fx_drive.active())        // MiniDexed: the overdrive
+    fx_drive.process(buffer, n_samples);
 
   // MiniDexed: the filter mode set (setFilterMode, from another core), taken
   // once a block: the block plays one mode throughout. A new mode starts

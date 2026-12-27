@@ -336,6 +336,9 @@ class Dexed
     void setFilterDrive(float drive) { fx_nl.Drive = drive; }
     void setFilterOutput(uint8_t output) { fx_nl.Output = output > 3 ? 0 : output; }
     void setFilterPoles(uint8_t poles) { fx_nl.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
+    // MiniDexed: the overdrive before the volume and the filter, 0-60 dB (0:
+    // off, the sound untouched); taken at the start of a chunk
+    void setOverdrive(float dB) { fx_drive.Want = dB; }
     void setGain(float gain);
     float getGain(void);
 
@@ -495,6 +498,7 @@ class Dexed
 #endif
     PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
     int8_t op_table2[6];  // MiniDexed: setOpTable2 (after the rest, likewise)
+    PluginFxDrive fx_drive;     // MiniDexed: the overdrive (likewise)
 };
 
 #endif
