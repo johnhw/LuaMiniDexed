@@ -84,11 +84,14 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
 
 ## How a thorough review is run
 
+0. **Follow the work of a player** as well as the files. The six worst findings of 26 December 2026 were all lost work, by ordinary steps in a row (load, undo, save), and each file was right by itself.
 1. **Split the code into areas.** Areas used before: C++ core; C++ natives and devices;
    network and MIDI devices; the Lua runtime core; synth, MIDI and performance Lua; menus,
    keys and the PC keyboard; the HDMI screen Lua; the patch editor; tools, tests and docs.
    Give each area to a reviewer agent working in parallel.
-2. **Brief each reviewer** with this guide, [`coding.md`](coding.md), its files, and the findings of the
+2. **The base first:** the host tests and lint on the code as it is, so that a failure later is known for new. That all pass says little: they saw none of the
+   faults that the review of 26 December 2026 found. So a reviewer also asks what a test would not see, and puts a fault back to find out.
+   **Brief each reviewer** with this guide, [`coding.md`](coding.md), its files, and the findings of the
    last round still open. Reviewers are read-only: they edit no repo file and run no QEMU
    suite. They may run host checks and host harnesses to confirm a bug.
 3. **The report.** Each reviewer writes a file (in the scratchpad) of findings ranked most
@@ -108,9 +111,17 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    to the user: a reviewer's report is a claim, made in the same confident tone whether it
    is right or wrong. Findings that cross areas (one fix touching two reviewers' files)
    are joined up here.
+
+   **Then sceptics** (two on 26 December 2026, one for the C++ and one for Lua): given the important findings, they try to refute each, and try the
+   *fix* proposed. Of some 70, one fell and many changed their severity; and **about ten of the fixes were wrong or not enough**, some of them worse than the fault (a tidier order of
+   jobs broke plain MIDI bank changes in a fifth of the sequences; a "whole" save lost the data at the second save). Where they differ, they stand.
+
+   **A reviewer for the gaps** takes what the others say they did not reach. **A tester** plays the top findings in QEMU, twenty minutes at most: that settles which are real for a player.
+   At the end of each report: what was read and found sound, and what was not reached.
 4. **Summarise for the user:** the counts, then the important findings in plain words,
    grouped. The user decides what to fix. The usual answer is "fix all", sometimes "fix all
-   but N".
+   but N". Questions go in one table, each with the answer you propose, so that the work can go on without them. A [bug hunt](bug-hunt.md) after the review and one round of fixes
+   for both cost less than two rounds.
 5. **Fix in groups,** in the suggested order, with one commit per coherent change. For a big
    round, give each fix agent its own build clone and branch and its own files. A change
    one agent needs in another's file goes to the integrator, not into the file. Each fix

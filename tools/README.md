@@ -11,6 +11,8 @@ Each script's header says how to use it.
 | [`submod.sh`](submod.sh) | the submodules, at the commits MiniDexed is built with |
 | [`build.sh`](build.sh) | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |
 | [`circle-build.sh`](circle-build.sh) | circle-stdlib's options and patches; sourced by [`build.sh`](build.sh), [`qemu/build.sh`](../qemu/build.sh) and [`submod.sh`](submod.sh) |
+| [`clone-built.sh`](clone-built.sh) | a built clone copied in seconds, with nothing built again: one for each agent, or for a suite |
+| [`slot.sh`](slot.sh) | runs a command when one of a few places is free: builds and QEMU of several agents on one computer |
 | [`build-hw-all.sh`](build-hw-all.sh) | the kernels for every Pi model, or one |
 | [`buildinfo.py`](buildinfo.py) | the version, commit and date built into the kernel; every build runs it |
 | [`stage-card.sh`](stage-card.sh) | a card's files, all but the kernels: the release's, CI's and [`make-hw-sd.sh`](make-hw-sd.sh)'s |

@@ -1,8 +1,8 @@
 # Bug hunt guide
 
-How to run a bug hunt on this project, drawn from the six hunts of December 2026 (tests
-`hunt` to `hunt4`, `hunt5-AREA`; the notes of the last two are in `~/build/hunt-2026-12-21/`
-and `~/build/hunt-2026-12-24/`). A bug hunt is not a code review ([`code-review.md`](code-review.md)): it looks
+How to run a bug hunt on this project, drawn from the seven hunts of December 2026 (tests
+`hunt` to `hunt4`, `hunt5-AREA`; the last one's harnesses are in `~/build/hunt-2026-12-26/work/`, to be copied
+and built on). A bug hunt is not a code review ([`code-review.md`](code-review.md)): it looks
 for behaviour that goes wrong, not for code that could be simpler.
 
 ## The goal
@@ -62,6 +62,8 @@ the hunt is over.** Don't let full test suites slow the hunt down.
   (concurrency; our patches to Circle; long uptimes and a new user's first hour) added 30
   findings to the ten area hunters' 155. A few were the same; most lay between two areas,
   each sound from the inside.
+- **After a review, or beside one.** On 26 December 2026 a review of 21 readers had 233 findings, and a hunt that knew them all found 160 faults more, twelve of them halts or lost work: reading finds
+  what is wrong in a file, running what is wrong between them. The same faults found by two hunters who did not know of each other (three that time) are certain.
 - **Hunters are read-only on the tree.** They write host harnesses in their own scratch
   folders and run them there:
   - g++ for C++ pieces taken out or included;
@@ -102,16 +104,19 @@ LEFT line of what remains.
 - **Commits.** One commit per coherent fix, each with its targeted tests (the host tests
   and the QEMU tests for what changed). Group related fixes into one commit message, for
   example "Network and MIDI: fixes from the bug hunt".
-- **Fixers in parallel** (nine on 24 December 2026, about 190 findings in an afternoon): each in a
+- **Fixers in parallel** (nine on 24 December 2026, about 190 findings in an afternoon; twelve on the 27th, 390 in some three hours): each in a
   clone of its own, on one branch name, with a file saying which ids are done.
+  - **Split by files, not by findings.** A list says who owns which files and which ids, and a script checks that each id has exactly one owner. What a fix needs
+    in another's file is a few lines, named in the report.
+  - The fixer reproduces the finding first: about one in seven of the proposed fixes that were tried was wrong or not enough ([`code-review.md`](code-review.md)).
   - Give a fault that several reports name to one fixer, and tell the others. Two wrote the same
     FatFs function, and two the same GPIO native.
-  - Each needs its own scratch folder, its own `circle-stdlib/Config.mk` (a copied clone's points
-    at the old one), and a git identity.
+  - Each needs its own scratch folder and a git identity; [`tools/clone-built.sh`](../tools/clone-built.sh) makes its clone.
   - Merge their commits into one integration clone as they come, and push that somewhere safe.
     A hash that conflicts is made again at the end, never picked.
-  - Fewer builds at once might have been quicker: the host was overloaded (a load of 30 to
-    60) and most timing tests had to be run again.
+  - Builds and QEMU wait for a place ([`tools/slot.sh`](../tools/slot.sh), three on 8 cores). Even so timing tests failed for no fault, and only the run on an idle host at the end counts.
+  - **What always conflicts:** `docs/changes.md` (`docs/changes.md merge=union` in `.git/info/attributes`, then read it through), the tables of the READMEs (row by row), the
+    hashes (take either, keep a list, make them again at the end).
 - **Nothing in a clone changes while a suite runs there,** sources included: the SD card tests
   compare the tree with the kernel.
 - **A regression test.** Write `tests/lua/huntN.lua`, run on the device as `test huntN`,
@@ -174,6 +179,18 @@ What worked, with what each found on 24 December 2026.
 - **Try every moment, not a random one.** Cut the power at each sector write in turn; reset at each
   yield. A window of milliseconds is found at once (a full reset during an FTP transfer to a USB
   drive halted at 45 of 60 moments).
+- **Ask for a law, not for a crash.** The best finds of 26 December came from things that must be equal, tried on some 1,800 random sessions:
+  - saved, and loaded into a fresh instrument: the same state, and the same sound;
+  - A loaded and then B: the same as B alone (what does A leave behind?);
+  - each change undone: exactly what was before; redone: what was after;
+  - there and back (mute, volume, transpose, another synth): as if nothing had been;
+  - every way to one value (CC, NRPN, OSC, menu, script) gives the same;
+  - what Lua thinks a parameter is, and what the engine has;
+  - nothing held: silence, and every voice free;
+  - the quick way and the slow way: the same bits. One synth core and another: the same notes obeyed.
+- **The whole instrument on the host.** The real Lua on the real engine, a folder as the card and a clock that only the sound moves, needs no boot and no QEMU, so that hundreds of sessions can be
+  compared ([`tests/host/menus`](../tests/host/menus/) and [`tests/host/perfs`](../tests/host/perfs/) are smaller ones of the kind).
+- **Fail each step in turn.** The n-th transfer, sector, allocation or packet fails, for every n: then the ordinary thing is done again. A keyboard's set-up had 21 moments, and at 11 it was lost.
 - **Fuzz against a model, not for crashes.** Keep the notes that should sound beside those that do:
   after everything is let go, nothing may be down. Add slow changes to the mix (a channel, a map, a
   pedal, a device), as the bugs are in what changes while a key is held.
@@ -186,6 +203,7 @@ What worked, with what each found on 24 December 2026.
 - **Be a week.** Clocks that wrap (71.6 minutes in microseconds), sockets nobody reads, tables that
   grow at each reload. To tell a leak from a high-water mark, run the same load several times:
   a leak goes on falling, the other stops.
+- **An hour of the endurance run, with files** ([`tests/hw/endurance.py`](../tests/hw/endurance.py) `-f -r`), belongs to each hunt: it showed the card's pause, which no test on the host can.
 - **Break the hardware from software.** On the Pi, [`tests/hw/usbport.py`](../tests/hw/usbport.py) switches a USB
   port's power off and on; send serial MIDI at the wrong baud rate; kill a client with notes
   held. In QEMU, [`tests/usbmididev.py`](../tests/usbmididev.py) is a USB keyboard that fails on request.
@@ -199,7 +217,7 @@ What worked, with what each found on 24 December 2026.
 - **A busy host.** With nine fixers building, tests that watch the clock failed for no
   fault. Run the same test on the code from before: if that fails as well, it is the load.
   Decide on an idle host.
-- **"Passed" from a test that cannot fail.** Put the fault back, or a new one, and see it caught.
+- **"Passed" from a test that cannot fail.** Put the fault back, or a new one, and see it caught. Of 21 faults put into the notes' shared code, the tests saw 3.
 - **A difference that is expected.** After a merge, look at each changed hash's cause before
   it is frozen. Six tests failed in the merged suite, each for a change made on purpose; but
   one of those, scripts no longer sharing globals, is something users will meet, and had to
@@ -283,6 +301,7 @@ Adapt this. The tree is read-only for hunters, and a suite may be using it.
 > - the evidence;
 > - an idea for reproducing it in QEMU or on the Pi.
 >
-> Write each finding down as you go. End with what you looked at and found sound.
+> Write each finding down as you go. End with what you looked at and found sound, and what you
+> did not get to: that is where the next one starts.
 >
 > Your final message: the count, and the top five.

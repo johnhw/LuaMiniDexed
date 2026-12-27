@@ -177,6 +177,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
+- **The editor for every synth,** made from the cores' descriptions: planned in stages ([`editor-cores.md`](editor-cores.md)). Not begun.
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.
@@ -186,8 +187,7 @@ knob that works with any core), a parameter shown only if another has some value
   and line.
 - **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
   its ACED.
-- **Sound to a USB sound card.** Circle has the driver, left out of our build: some devices' descriptors reach asserts in its
-  parser, which halts the Pi at every boot with one plugged in. That first, then rates, unplugging, MIDI beside it.
+- **Sound to a USB audio interface,** as an experiment: planned in stages, with what is wrong in Circle's driver ([`usb-audio.md`](usb-audio.md)). Not begun.
 - **A performance changed with the old one's notes still sounding,** and its echoes: a study first (TGs to spare, pedals held,
   the effects the two share, the CPU).
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W
