@@ -63,9 +63,8 @@ function M.install(H, E)
   local function name(id) return (lib().name(id):gsub("%s+$", "")) end
 
   local function hear(tg, id)
-    local step = E.note_whole(E.voices_undo(tg))
-    local ok, why = lib().play(tg, id)
-    E.noted(step)
+    local ok, why
+    E.changing(function() ok, why = lib().play(tg, id) end, E.voices_undo(tg))
     if not ok then menu.message("Library", "Not read", tostring(why)) end
     return ok
   end

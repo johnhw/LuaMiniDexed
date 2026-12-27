@@ -22,7 +22,6 @@ local M = {}
 -- menu.lua's (menu.Events: each named as it is).
 function M.install(H, E)
   local s, screen, this_tg, handle = E.s, E.screen, E.tg, E.handle
-  local note_value, noted = E.note_value, E.noted
   local voice_name = S.voice_name
   -- the characters a name may not have: [byte] = true (a performance's:
   -- those FAT forbids in a file name, performance.Forbidden)
@@ -72,12 +71,8 @@ function M.install(H, E)
 
   -- A voice name changed (by the encoder or typed): written, as an undo step
   local function set_voice_name(tg, text)
-    local before = voice_name(tg)
     local function set(v) S.set_voice_name(tg, v) end
-    if before == text then set(text) return end         -- (written all the same, as ever)
-    local u = note_value(before, set)
-    set(text)
-    noted(u, text)
+    E.changing(function() set(text) end, nil, function() return voice_name(tg) end, set)
   end
 
   local SetText = "text"        -- (the event menu.set_text sends: a redraw)

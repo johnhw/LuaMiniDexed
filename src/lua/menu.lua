@@ -232,8 +232,7 @@ local function this_tg() return (tg_frame()) end
 
 -- p: { min, max, step }, or { min, max, next = fn(value, up) } for steps
 -- that are not even
-local function step(value, p, event)
-  local up = event ~= StepDown
+local function step(value, p, up)
   if p.next then
     value = p.next(value, up)
   else
@@ -335,13 +334,12 @@ end
 ---------------------------------------------------------------------------
 -- Undo and redo (notes/hdmi.md): the changes made through the
 -- menus, whichever control made them. A step is { path (the item's screen,
--- menu.path()), t (us), before, apply = fn(before) } and either
---   a value's: after, and apply its own setter (note_value), or
---   a whole state's: kind, and capture = fn() -> the state now; a move
---     applies before and keeps what it replaced (note_whole): TGs' voices
---     (a program, a bank, Randomize: voice_states), All TGs' values, or a
---     performance loaded (a checkpoint, taken by the load's job as it begins:
---     load_step).
+-- menu.path()), t (us), kind, before, capture = fn() -> the state now, apply =
+-- fn(state) }. The state is a value's number (kind nil; apply is its own setter),
+-- or more: TGs' voices (a program, a bank, Randomize: voices_undo), All TGs'
+-- values, or a performance loaded (a checkpoint, taken by the load's job as it
+-- begins: load_step). Undo puts before back and keeps what was there instead,
+-- for redo. Every change goes through changing().
 -- Steps of one kind on one item less than M.UndoRun apart are one. A
 -- performance loaded otherwise (MIDI, the console) clears the history.
 -- What is set over MIDI by name (remote.lua) is recorded as the menus' (M.put), its path
@@ -384,14 +382,11 @@ local function applying(ask, before, ended)
   if not (called and ok) then done(nil, called and why or ok) end
 end
 
--- (a step noted ends it; it comes back if the step turns out to have changed nothing: noted)
-local cleared = {}              -- { the step, what could be redone }
-local function clear_redo(step)
-  cleared[1], cleared[2] = step, step and redo[1] and { unpack(redo) } or nil
+local function clear_redo()
   for k in pairs(redo) do redo[k] = nil end
 end
 
--- The step on top, if a change of kind (nil: a value's) to the item shown
+-- The step on top, if a change of kind (nil: a value's) to the item at path
 -- now joins it (a run); else nil
 local function joins(path, kind, now)
   local top = undo[#undo]
@@ -419,62 +414,24 @@ hooks.on_release("menu.undo", function(owner)
   end
 end)
 
--- Notes a change about to be made to the item shown's value: before its
--- number now, set its setter. Returns the step, for noted. at: what it is a
--- change of, if not of the item shown (M.put)
-local function note_value(before, set, at)
-  local path, now = at or M.path(), sched.now()
-  local step = joins(path, nil, now)
-  if step then return step end
-  step = { path = path, t = now, before = before, after = before, apply = set, new = true }
-  push(step)
-  return step
+-- A change that was made, as a step
+local function changed(before, kind, capture, apply, at)
+  push { path = at or M.path(), t = sched.now(), kind = kind, before = before, capture = capture, apply = apply }
+  clear_redo()
 end
 
--- Notes a change of a whole state about to be made (kind: a name, the
--- same for each change a run joins): capture() the state now, apply(state)
--- to put one back (at: as note_value's). Returns the step, for noted
-local function note_whole(kind, capture, apply, at)
-  local path, now = at or M.path(), sched.now()
-  local step = joins(path, kind, now)
-  if step then
-    clear_redo()
-    return step
-  end
-  step = { path = path, t = now, kind = kind, before = capture(), capture = capture, apply = apply, new = true }
-  push(step)
-  clear_redo(step)
-  return step
-end
-
--- After the change that step was noted for (after: the value now, if it is a value's). A step
--- that changed nothing is dropped
-local function noted(step, after)
-  local same
-  if step.capture then
-    same = step.new and util.same(step.before, step.capture())
-  else
-    step.after = after
-    same = after == step.before
-    if not same then clear_redo() end
-    same = same and step.new
-  end
-  if same and undo[#undo] == step then
-    undo[#undo] = nil
-    if cleared[1] == step then
-      for i, x in ipairs(cleared[2] or {}) do redo[i] = x end
-    end
-  end
-  cleared[1], cleared[2] = nil, nil
-  step.new = nil
-end
-
--- Notes a change of a value about to be made: of the value alone (before, set: note_value's), or, if there is an
--- undo (a source's: fn() -> note_whole's arguments), of the whole state. Returns the step, for noted
-local function note(undo, before, set, at)
-  if not undo then return note_value(before, set, at) end
-  local kind, capture, apply = undo()
-  return note_whole(kind, capture, apply, at)
+-- Does change(), as one step to undo, or part of the one before (a run), or none if
+-- nothing changed by it. kind: a name, the same for each change a run joins;
+-- capture() the state now, apply(state) to put one back; at: what it is a change of,
+-- if not of the item shown (M.put)
+local function changing(change, kind, capture, apply, at)
+  at = at or M.path()
+  local run = joins(at, kind, sched.now())
+  local look, before = not run or redo[1] ~= nil, nil
+  if look then before = capture() end
+  change()
+  if look and util.same(before, capture()) then return end
+  if run then clear_redo() else changed(before, kind, capture, apply, at) end
 end
 
 -- A TG's voice, as the menus set it: its synth (and that one's own settings of the TG), its
@@ -506,7 +463,7 @@ local function set_voice_states(list)
 end
 
 -- The undo of a change of the voices of TGs first to last (a program, a
--- bank, Randomize): note_whole's arguments
+-- bank, Randomize): changing's kind, capture, apply
 local function voices_undo(first, last)
   last = last or first
   return ("voices %d-%d"):format(first, last), function()
@@ -559,14 +516,9 @@ local function move(from, to, what)
   if loads > 0 then return nil, "menu: a performance is loading" end
   local step = table.remove(from)
   if not step then return nil, "menu: nothing to " .. what end
-  if step.capture then          -- (the state it replaces: what the move back applies)
-    local now = step.capture()
-    step.apply(step.before, now)
-    step.before = now
-  else
-    step.apply(step.before)
-    step.before, step.after = step.after, step.before
-  end
+  local now = step.capture()
+  step.apply(step.before, now)
+  if now ~= nil then step.before = now end      -- (nil: its TG plays a synth without it, by now)
   step.t = 0                    -- (no step joins it)
   to[#to + 1] = step
   if step.path:sub(1, 1) == "/" then M.go(step.path) end        -- (to see what changed)
@@ -584,24 +536,12 @@ function M.undo_clear()
   for k in pairs(redo) do redo[k] = nil end
 end
 
--- What every item that edits a value does with an event: steps the value
--- (p: { min, max, step }) on down and up and writes it with set(value)
--- (undo, or p.undo, if set: fn() -> note_whole's arguments, for a change of
--- more than the value), and does the press-and-turn events (shortcut).
--- Returns the value to show, or nil if there is nothing more to do.
-local function edit(event, p, value, set, undo)
-  if event == StepDown or event == StepUp then
-    local u = note(undo or p.undo, value, set)
-    value = step(value, p, event)
-    set(value)
-    noted(u, value)
-    return value
-  elseif Redraw[event] then
-    return value
-  elseif is_shortcut(event) then
-    shortcut(event)
-  end
-  return nil
+-- What an event asks of an item that is stepped: true, a step; false, a redraw; nil:
+-- nothing to draw (press and turn is done here: shortcut)
+local function stepped(event)
+  if event == StepDown or event == StepUp then return true end
+  if is_shortcut(event) then shortcut(event) end
+  if Redraw[event] then return false end
 end
 
 -- What an item edits, read by its handler and by a view (M.value_at,
@@ -609,10 +549,10 @@ end
 --   { get = fn(r, it, up, tg) -> r: fills record r (below) for item it,
 --           in a list whose own parameter is up (a part's list: which
 --           operator, say), of TG tg; nil if it has no value there,
---     set = fn(it, up, tg) -> fn(v): its setter (an edit's: undo calls it
---           with the value before),
---     undo = fn(it, up, tg) -> as p.undo (edit), or nil: a change of more than
---           the value,
+--     set = fn(it, up, tg) -> fn(v): its setter (undo calls it with the
+--           number before),
+--     undo = fn(it, up, tg) -> fn() -> changing's kind, capture, apply, or nil:
+--           for a change of more than the value (or its p.undo, such a fn),
 --     choices = fn(it, up, tg) -> names to choose from (M.choices), for an
 --           item whose values are not its steps' names (a voice of the bank,
 --           a performance), or nil,
@@ -638,6 +578,19 @@ local function shown_where()
   return at(s.parent, s.item), s.depth > 0 and s.stack[s.depth - 1].parameter or nil, this_tg()
 end
 
+-- Source V's value set to number v (r: its record now), as a step to undo
+local function set_number(V, it, up, tg, r, v)
+  local set = V.set(it, up, tg)
+  local undo = V.undo and V.undo(it, up, tg) or r.p.undo
+  local function change() set(v) end
+  if undo then return changing(change, undo()) end
+  changing(change, nil, function()
+    S.settle(tg)                        -- (its setting, not as a route moves it)
+    local now = V.get({}, it, up, tg)
+    return now and now.value
+  end, set)
+end
+
 -- An item's screen through its source V (above): the value edited; the
 -- part (an operator) or TG (else its menu) and the item's name (or what its wave calls
 -- it: p.label), and its target for MIDI learn
@@ -657,10 +610,10 @@ local function show_value(event, V)
     local path, where = V.path(it, up, tg)
     learn.target { path = path, name = where ~= "" and where .. " " .. label or label }
   end
-  -- (its setter is made only for a step: not for each redraw)
-  local set = (event == StepDown or event == StepUp) and V.set(it, up, tg) or nil
-  if not edit(event, r.p, r.value, set, set and V.undo and V.undo(it, up, tg)) then return end
-  if set then
+  local steps = stepped(event)
+  if steps == nil then return end
+  if steps then
+    set_number(V, it, up, tg, r, step(r.value, r.p, event == StepUp))
     r = V.get(now_record, it, up, tg)   -- (as it was taken)
     label = r.p.label or it.name
   end
@@ -1030,24 +983,20 @@ local function step_program(tg, up)
         or tries > (core.MaxBank + 1) * core.PerBank
   if bank ~= bank0 then tg_set(tg, "bank", bank) end
   tg_set(tg, "voice", value)
-  return value
 end
 
--- (the step changes the TG's voice, and its bank at the ends: a view
--- shows the voice by name, and sets no number)
-local program_ps = {}           -- [tg] = its p (made once: a redraw makes nothing)
 function H.program(event)
   local tg = this_tg()
-  local p = program_ps[tg]
-  if not p or p.max ~= cores.of(tg).PerBank then
-    p = { min = 1, max = cores.of(tg).PerBank, undo = function() return voices_undo(tg) end,
-          next = function(_, up) return step_program(tg, up) end,
-          send = function() midi.send_program(tg) end }       -- (the setter: next set it)
-    program_ps[tg] = p
+  local steps = stepped(event)
+  if steps == nil then return end
+  if steps then
+    changing(function()
+      step_program(tg, event == StepUp)
+      midi.send_program(tg)
+    end, voices_undo(tg))
   end
-  local value = edit(event, p, S.get(tg, "voice"), p.send)
-  if not value then return end
 
+  local value = S.get(tg, "voice")
   local bank = S.get(tg, "bank")
   local left = pad3(bank) .. ":" .. pad3(value)
   local label = "TG" .. tg
@@ -1069,10 +1018,10 @@ Values[H.program] = {
     local names, ids = voices_of(tg, S.get(tg, "bank"))
     return { names = names, ids = ids, current = place(ids, S.get(tg, "voice")),
       choose = function(k)
-        local u = note_whole(voices_undo(tg))
-        tg_set(tg, "voice", ids[k])
-        midi.send_program(tg)
-        noted(u)
+        changing(function()
+          tg_set(tg, "voice", ids[k])
+          midi.send_program(tg)
+        end, voices_undo(tg))
         redraw()
       end }
   end,
@@ -1474,7 +1423,7 @@ do
     value_handler = value_handler,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
-    note_value = note_value, noted = noted, note_whole = note_whole, refused = refused, applying = applying,
+    changing = changing, changed = changed, refused = refused, applying = applying,
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
     show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
@@ -1594,15 +1543,18 @@ local function all_as_tg1()
   midi.send_program(1)
 end
 function H.all_voice(event)
-  local function next_value(_, up)
-    if s.parameter == "voice" then return step_program(1, up) end
-    tg_set(1, "bank", S.bank_next(S.get(1, "bank"), up, 1))
-    tg_set(1, "voice", S.get(1, "voice"))
-    return 1
+  local steps, up = stepped(event), event == StepUp
+  if steps == nil then return end
+  if steps then
+    changing(function()
+      if s.parameter == "voice" then step_program(1, up)
+      else
+        tg_set(1, "bank", S.bank_next(S.get(1, "bank"), up, 1))
+        tg_set(1, "voice", S.get(1, "voice"))
+      end
+      all_as_tg1()
+    end, voices_undo(1, s.tgs))
   end
-  local p = { min = 1, max = cores.of(1).PerBank, next = next_value,
-              undo = function() return voices_undo(1, s.tgs) end }
-  if not edit(event, p, 1, all_as_tg1) then return end
   local bank, voice = S.get(1, "bank"), S.get(1, "voice")
   local text = s.parameter == "voice" and S.voice_name(1) or S.bank_name(bank, 1)
   screen(parent_name(), pad3(bank) .. ":" .. pad3(voice), text, true, true)
@@ -1610,10 +1562,10 @@ end
 Values[H.all_voice] = { choices = function(it)
   local c = (it.param == "voice" and Values[H.program] or Bank).choices(nil, nil, 1)
   c.choose = function(k)
-    local u = note_whole(voices_undo(1, s.tgs))
-    tg_set(1, it.param, c.ids[k])
-    all_as_tg1()
-    noted(u)
+    changing(function()
+      tg_set(1, it.param, c.ids[k])
+      all_as_tg1()
+    end, voices_undo(1, s.tgs))
     redraw(Update)
   end
   return c
@@ -1628,7 +1580,7 @@ function H.store(event)
     s.store_bank = S.get(tg, "bank")
     s.store_voice = S.get(tg, "voice")
   elseif event == StepDown or event == StepUp then
-    s.store_voice = step(s.store_voice, { min = 1, max = most, step = 1 }, event)
+    s.store_voice = step(s.store_voice, { min = 1, max = most, step = 1 }, event == StepUp)
   elseif is_shortcut(event) then
     s.store_bank = S.bank_next(s.store_bank, event == PressAndStepUp, tg)
   elseif event == Select then
@@ -1655,10 +1607,11 @@ function H.randomize(event)
   if event == Select then
     local first, last = 1, s.tgs
     if not all then first, last = this_tg(), this_tg() end
-    note_whole(voices_undo(first, last))
-    for t = first, last do
-      if s.parameter == "init" then S.voice_init(t) else S.voice_random(t) end
-    end
+    changing(function()
+      for t = first, last do
+        if s.parameter == "init" then S.voice_init(t) else S.voice_random(t) end
+      end
+    end, voices_undo(first, last))
     local name = item_name()
     handle(Back)
     M.message(label, name, all and "Done" or S.voice_name(first))
@@ -1824,10 +1777,10 @@ local function pgm_up_down(event)
   else
     local tg = list_tg() or 1
     if tg <= s.tgs then
-      local u = note_whole(voices_undo(tg))
-      step_program(tg, event == PgmUp)
-      midi.send_program(tg)
-      noted(u)
+      changing(function()
+        step_program(tg, event == PgmUp)
+        midi.send_program(tg)
+      end, voices_undo(tg))
     end
   end
 end
@@ -1840,9 +1793,7 @@ local function bank_up_down(event)
   else
     local tg = list_tg() or 1
     if tg <= s.tgs then
-      local u = note_whole(voices_undo(tg))
-      set_bank(tg, S.bank_next(S.get(tg, "bank"), event == BankUp, tg))
-      noted(u)
+      changing(function() set_bank(tg, S.bank_next(S.get(tg, "bank"), event == BankUp, tg)) end, voices_undo(tg))
     end
   end
 end
@@ -2259,11 +2210,7 @@ function M.set_value(v)
     return nil, ("menu: %s %s: not one it can have"):format(it.name, tostring(v))
   end
   local _, up, tg = shown_where()
-  local V = source_of(it)
-  local set = V.set(it, up, tg)
-  local u = note(V.undo and V.undo(it, up, tg) or p.undo, r.value, set)
-  set(v)
-  noted(u, v)
+  set_number(source_of(it), it, up, tg, r, v)
   redraw()
   return true
 end
@@ -2288,24 +2235,28 @@ function M.put(path, v)
   if tg == "all" then return nil, path .. ": one TG at a time" end
   if tg and (name == "voice" or name == "bank") then
     if name == "bank" and not S.bank_valid(v, tg) then return nil, ("bank %s: not on the card"):format(tostring(v)) end
-    local u = note(function() return voices_undo(tg) end, nil, nil, path)
-    if name == "bank" then set_bank(tg, v)
-    else
+    local kind, capture, apply = voices_undo(tg)
+    changing(function()
+      if name == "bank" then return set_bank(tg, v) end
       S.set(tg, "voice", v)
       midi.send_program(tg)
-    end
-    flush()
-    noted(u)
+      flush()
+    end, kind, capture, apply, path)
     return true
   end
   if not D.range_of(t) then return t.set(tg, v) end     -- (a text: the devices it hears)
   local e = bind(path)
-  S.settle(tg, name)
-  local u = note(e.undo, D.to_number(e.p, t.get(tg)), e.set, path)
+  local kind, capture, apply = nil, function()
+    S.settle(tg, name)
+    local now = read({}, e)
+    return now and now.value
+  end, e.set
+  if e.undo then kind, capture, apply = e.undo() end
   local ok
-  ok, why = t.set(tg, v)
-  flush()
-  noted(u, D.to_number(e.p, t.get(tg)))
+  changing(function()
+    ok, why = t.set(tg, v)
+    flush()
+  end, kind, capture, apply, path)
   if not ok then return nil, why end
   return true
 end

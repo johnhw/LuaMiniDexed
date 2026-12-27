@@ -71,25 +71,26 @@ function M.install(H, E)
     if s.parent ~= l.parent or s.item ~= l.item or this_tg() ~= l.tg then
       return                    -- the menu moved on: the note plays
     end
-    E.note_whole("note limits", every_limits, set_every_limits)
-    local tg = l.tg
-    local st = S.tg_state(tg)
-    if l.param == "low" then
-      set_limits(tg, key, math.max(key, st.note_high))
-    elseif l.param == "high" then
-      set_limits(tg, math.min(key, st.note_low), key)
-    else
-      set_limits(tg, key, math.max(key, st.note_high))
-      local ch = S.channel(tg)
-      for t = 1, s.tgs do
-        local o = S.tg_state(t)
-        local och = S.channel(t)
-        if t ~= tg and (och == ch or och == Omni or ch == Omni) and och ~= Disabled
-           and o.note_low < key and o.note_high >= key then
-          set_limits(t, o.note_low, key - 1)
+    E.changing(function()
+      local tg = l.tg
+      local st = S.tg_state(tg)
+      if l.param == "low" then
+        set_limits(tg, key, math.max(key, st.note_high))
+      elseif l.param == "high" then
+        set_limits(tg, math.min(key, st.note_low), key)
+      else
+        set_limits(tg, key, math.max(key, st.note_high))
+        local ch = S.channel(tg)
+        for t = 1, s.tgs do
+          local o = S.tg_state(t)
+          local och = S.channel(t)
+          if t ~= tg and (och == ch or och == Omni or ch == Omni) and och ~= Disabled
+             and o.note_low < key and o.note_high >= key then
+            set_limits(t, o.note_low, key - 1)
+          end
         end
       end
-    end
+    end, "note limits", every_limits, set_every_limits)
     handle("update")
     flush()
     return true         -- used: not played

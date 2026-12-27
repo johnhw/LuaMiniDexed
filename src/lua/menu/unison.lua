@@ -85,7 +85,7 @@ function M.install(H, E)
     return n
   end
 
-  -- Undo (menu.lua's note_whole): what the items change of the TGs the
+  -- Undo (menu.lua's changing): what the items change of the TGs the
   -- unison can take: their detune and pan, and if Voices is stepped (whole)
   -- all that copy sets
   local function capture(tg, whole)

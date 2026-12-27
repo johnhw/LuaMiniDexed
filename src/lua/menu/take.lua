@@ -79,12 +79,7 @@ function M.install(H, E)
         ok, why = perfs.take(read, list, function(taken, whynot, was)
           if taken then
             for _, t in ipairs(here) do s.unison[t] = nil end
-            -- (what they were, as one step to undo; when it is undone, what they are then)
-            E.note_whole("take " .. table.concat(here, " "), function()
-              local first = was
-              was = nil
-              return first or perfs.tg_states(here)
-            end, function(states)
+            E.changed(was, "take", function() return perfs.tg_states(here) end, function(states)
               E.applying(function(put) return perfs.put_tgs(states, put) end)
             end)
           end
