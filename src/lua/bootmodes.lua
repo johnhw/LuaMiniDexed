@@ -1,7 +1,7 @@
 -- bootmodes.lua: the boot's modes (the setting boot.mode), as a table of what each has.
 --
 --   bootmodes.Capabilities   the parts of MiniDexed that a mode may be without: { name,
---                            what it is, off = { [setting] = its value without it } }.
+--                            what it is, off = { [setting] = its value without it (false for a pin: none) } }.
 --                            With off, that is all it takes: config.lua holds those
 --                            settings, whatever the file and the board say. One without
 --                            is asked for where it is used: config.has(name), and in C++
@@ -9,7 +9,6 @@
 --   bootmodes.Modes          { name, only = { capability, ... } }: it has those and no
 --                            others (one added to the table later is off there until it is
 --                            named); or without = { ... }: it has all but those
---   bootmodes.None           in off: the setting has no value (nil: no pin)
 --   bootmodes.names()        the modes' names, in order: C++'s CBootMode::TMode, from 0
 --   bootmodes.has(mode)      { [capability] = true or false } for that mode
 --   bootmodes.held(mode)     { [setting] = value }: the settings it holds
@@ -24,8 +23,6 @@
 -- This is data only: the host tools load it.
 
 local M = {}
-
-M.None = {}
 
 M.Capabilities = {
   { "card", "writing to the SD card" },         -- (C++: CBootMode locks it; card.lua says so)
@@ -48,7 +45,7 @@ M.Capabilities = {
   { "controls", "buttons and encoders", off = { ["controls.encoders"] = {}, ["controls.buttons"] = {} } },
   { "menus", "the menus" },                             -- (ui.lua: they would be worked blind, by CCs)
   { "display", "the display", off = { ["display.type"] = "none" } },
-  { "leds", "the LEDs", off = { ["midi_led.pin"] = M.None, ["fault_led.pin"] = M.None } },
+  { "leds", "the LEDs", off = { ["midi_led.pin"] = false, ["fault_led.pin"] = false } },
   { "console", "the serial console" },                  -- (its log goes on)
 }
 

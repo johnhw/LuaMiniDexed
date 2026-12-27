@@ -96,6 +96,20 @@ function M.run(log)
   check(count(changes) == 2 and changes["reverb.size"] == 0.25
         and config.get("midi.ignore_all_notes_off") == false, "checkpoint: the settings back")
 
+  -- false: none, for one that may be (a pin the board has)
+  local pin = config.loaded.usb.gadget_pin
+  config.loaded.usb.gadget_pin = 22
+  config.set("usb.gadget_pin", nil)
+  check(config.get("usb.gadget_pin") == 22 and config.set("usb.gadget_pin", false) and config.get("usb.gadget_pin") == nil
+        and config.changes()["usb.gadget_pin"] == false, "a pin taken away")
+  config.restore({ ["usb.gadget_pin"] = false })
+  check(config.get("usb.gadget_pin") == nil and config.get("reverb.size") == size, "... and restored so")
+  config.restore({})
+  check(config.get("usb.gadget_pin") == 22 and not config.set("midi.baud_rate", false), "... and back; false is no number")
+  config.loaded.usb.gadget_pin = pin
+  config.set("usb.gadget_pin", nil)
+  config.restore(changes)
+
   -- scripts follow settings too: every handler runs, a script's goes
   -- with it, and one that fails is reported and removed
   local scripts = require "scripts"

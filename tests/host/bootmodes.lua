@@ -46,7 +46,7 @@ for _, c in ipairs(modes.Capabilities) do
   for path, value in pairs(c.off or {}) do
     check(path .. ": a setting", config.row(path))
     config.current, config.loaded = config.resolve({}), config.resolve({})
-    check(path .. ": its value", value == modes.None or config.set(path, value))
+    check(path .. ": its value", config.set(path, value))
   end
 end
 
@@ -105,7 +105,7 @@ for _, mode in ipairs(modes.names()) do
     check(label .. ": its number", modes.names()[c.boot.mode_id + 1] == mode and c.boot.mode == mode)
     for path, value in pairs(modes.held(mode)) do
       local v = config.get(path)
-      if value == modes.None then value = nil end
+      if value == false and path:find("%.pin$") then value = nil end
       check(("%s: %s is %s"):format(label, path, tostring(v)), type(value) == "table" and next(v) == nil or v == value)
     end
     if safe == 0 then

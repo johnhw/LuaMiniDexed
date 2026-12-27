@@ -20,7 +20,7 @@
 -- defaults filled in (those that depend on the platform too), choices in
 -- lower case. A value of the wrong kind is logged and its default used; a
 -- number out of range is logged and kept to the range. nil is "none" (no
--- pin, no address). C++ reads its settings from this table by path
+-- pin, no address); a file writes false for that where a layer below has one. C++ reads its settings from this table by path
 -- (CONFIG_FIELDS in config.h; nil there: its own default, which is none).
 --
 -- board names a preset for the hardware, a file of settings like this one
@@ -959,7 +959,7 @@ M.Derived = {
 
 -- The settings of the TG preset name (tgpresets.lua) by path, or nil
 local function preset_settings(name, warnings)
-  if name == nil then return nil end
+  if not name then return nil end       -- (false: none, whatever the board has)
   local found, settings = require("tgpresets").find(name)
   if not found then
     warnings[#warnings + 1] = ("engine.preset: %s is not a preset (%s)")
@@ -1022,12 +1022,15 @@ local function checked(s, v, warnings)
   return value
 end
 
--- Row s's value, and whose it is. layers: { { name, { [path] = value } }, ... }, the lowest
--- first; bootmodes.None there is no value (nil)
+-- Whether v, for row s, says "none": false, for a setting that may have no value (one with no
+-- default) and is no switch. (nil would be: not given, and a pin of the board's stayed)
+local function is_none(s, v) return v == false and s[3] == nil and s[2] ~= "bool" end
+
+-- Row s's value, and whose it is. layers: { { name, { [path] = value } }, ... }, the lowest first
 local function value_of(s, layers, warnings)
   for i = #layers, 1, -1 do
     local whose, v = layers[i][1], layers[i][2][s[1]]
-    if v == bootmodes.None then return nil, whose end
+    if is_none(s, v) then return nil, whose end
     if v ~= nil then v = checked(s, v, warnings) end
     if v ~= nil then return copy(v), whose end
   end
@@ -1046,7 +1049,9 @@ local function resolve(root, platform, warnings, held)
     board.board = nil
     without_shipped(file, board, platform)
   end
-  local preset, preset_name = preset_settings(file["engine.preset"] or board and board["engine.preset"], warnings)
+  local named = file["engine.preset"]
+  if named == nil and board then named = board["engine.preset"] end
+  local preset, preset_name = preset_settings(named, warnings)
   local layers = { { "board", board or {} }, { "preset", preset or {} }, { "file", file }, { "held", held or {} } }
   local c, whose = {}, {}
   for _, s in ipairs(M.schema) do
@@ -1297,7 +1302,8 @@ end
 --                             the next boot (C++ and the hardware read it
 --                             then: the sound device, the TG count, the
 --                             displays, pins...); nil and an error if it is
---                             not valid. value nil: back to the file's.
+--                             not valid. value nil: back to the file's; false, for a pin,
+--                             an address or another with no default: none.
 --                             A script's (hooks.owner_now) goes with it:
 --                             when it is unloaded (a System Reset unloads
 --                             them all) the setting is what it was, or as
@@ -1441,7 +1447,8 @@ function M.append(changes, comment)
   local wrong
   for _, w in ipairs(warnings) do wrong = wrong or not known[w] and w end       -- (two on one pin, say)
   for _, path in ipairs(paths) do
-    if not wrong and not same(given(c, path), changes[path]) then wrong = path .. ": cannot be set at the end of the settings file" end
+    local v = given(c, path)
+    if not wrong and not same(v, changes[path]) and not (v == nil and is_none(M.row(path), changes[path])) then wrong = path .. ": cannot be set at the end of the settings file" end
   end
   controls_pins(M.current, {}, M.loaded)        -- (pins_used is the last resolved settings': these)
   if wrong then return nil, wrong end
@@ -1450,8 +1457,8 @@ function M.append(changes, comment)
   if ok then ok, why = datafile.write(M.File, new) end
   if not ok then return nil, why end
   for _, path in ipairs(paths) do       -- (the file has them now)
-    if yielding[path] then asked[M.loaded][path] = copy(changes[path]) end
-    set(M.loaded, path, copy(changes[path]))
+    if yielding[path] then asked[M.loaded][path] = copy(given(c, path)) end
+    set(M.loaded, path, copy(given(c, path)))
     for_now[path] = nil
   end
   return true
@@ -1468,10 +1475,12 @@ end
 local function accept(s, value)
   local path = s[1]
   if value == nil then return true, copy(given(M.loaded, path)) end
+  local none = is_none(s, value)
   local looped = type(value) == "table" and cycle(value, path, {})
   if looped then return nil, ("%s contains itself"):format(looped) end
-  local v, kept = check[s[2]](value, s)
-  if v == nil then
+  local v, kept
+  if not none then v, kept = check[s[2]](value, s) end
+  if v == nil and not none then
     return nil, ("%s: %s is not %s"):format(path, describe(value), expect(s))
   elseif type(kept) == "string" then          -- (as load warns)
     log.warn("%s: %s left out, not valid (the rest is used)", path, kept)
@@ -1479,7 +1488,7 @@ local function accept(s, value)
     log.warn("%s: %s is not %s: %s", path, describe(value), expect(s), describe(v))
   end
   local hold = held_now[path]
-  if hold ~= nil and (hold == bootmodes.None or not same(v, hold)) then
+  if hold ~= nil and not same(v, hold) and not (v == nil and is_none(s, hold)) then
     return nil, ("%s: held by boot.mode %s"):format(path, M.get("boot.mode"))
   end
   return true, v
@@ -1590,7 +1599,9 @@ function M.changes()
   for _, s in ipairs(M.schema) do
     local path, now = s[1], nil
     if scripted[path] then now = before_scripts(scripted[path]).value else now = given(M.current, path) end
-    if not for_now[path] and not same(now, given(M.loaded, path)) then out[path] = copy(now) end
+    if not for_now[path] and not same(now, given(M.loaded, path)) then
+      if now == nil then out[path] = false else out[path] = copy(now) end       -- (is_none)
+    end
   end
   return out
 end
