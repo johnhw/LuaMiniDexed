@@ -62,6 +62,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   currentNote = 0;
   resetControllers();
   controllers.masterTune = 0;
+  controllers.tuning = NULL;
   controllers.opSwitch = 0x3f; // enable all operators
   lastKeyDown = -1;
   lfo.reset(data + 137);

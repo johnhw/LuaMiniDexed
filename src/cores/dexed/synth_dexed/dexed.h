@@ -228,6 +228,9 @@ class Dexed
     void resetControllers(void);
     void setMasterTune(int8_t mastertune);
     int8_t getMasterTune(void);
+    // MiniDexed: a tuning (see Controllers::tuning); the table must stay
+    // valid while it is set. New notes use it.
+    void setTuning(const int32_t *pLogFreq) { controllers.tuning = pLogFreq; }
     void setPortamento(uint8_t portamento_mode, uint8_t portamento_glissando, uint8_t portamento_time);
     void setPortamentoMode(uint8_t portamento_mode);
     uint8_t getPortamentoMode(void);

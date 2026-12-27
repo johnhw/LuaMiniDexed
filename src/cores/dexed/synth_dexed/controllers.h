@@ -121,6 +121,9 @@ class Controllers {
     int32_t portamento_cc;
     bool portamento_gliss_cc;
     int32_t masterTune;
+    // MiniDexed: the logfreq of each MIDI note (128, ascending), or NULL:
+    // equal temperament (midinote_to_logfreq)
+    const int32_t *tuning;
 
     uint8_t opSwitch;
 

@@ -77,6 +77,7 @@ class Dx7Note {
     int porta_rateindex_;
     int porta_gliss_;
     int32_t porta_curpitch_[6];
+    int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
 };
 
 #endif

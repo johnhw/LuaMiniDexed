@@ -49,11 +49,30 @@ const int32_t coarsemul[] = {
   81503396, 82323963, 83117622
 };
 
-int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune) {
+// MiniDexed: a note's logfreq in the tuning (Controllers::tuning)
+static int32_t note_logfreq(int midinote, const Controllers *ctrls) {
+  if (ctrls != NULL && ctrls->tuning != NULL)
+    return ctrls->tuning[midinote & 127];
+  return midinote_to_logfreq(midinote);
+}
+
+// MiniDexed: the logfreq of the tuning's note nearest to freq (glissando)
+static int32_t logfreq_round2tuning(int32_t freq, const int32_t *tuning) {
+  int lo = 0, hi = 127;
+  while (lo < hi) {
+    int mid = (lo + hi) / 2;
+    if (tuning[mid] < freq) lo = mid + 1; else hi = mid;
+  }
+  if (lo > 0 && freq - tuning[lo - 1] < tuning[lo] - freq)
+    lo--;
+  return tuning[lo];
+}
+
+int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, const Controllers *ctrls) {
   // TODO: pitch randomization
   int32_t logfreq;
   if (mode == 0) {
-    logfreq = midinote_to_logfreq(midinote);
+    logfreq = note_logfreq(midinote, ctrls);
     // could use more precision, closer enough for now. those numbers comes from my DX7
     //FRAC_NUM detuneRatio = 0.0209 * exp(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
     FRAC_NUM detuneRatio = 0.0209 * EXP_FUNC(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
@@ -157,6 +176,7 @@ Dx7Note::Dx7Note() {
 
 //void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity) {
 void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int srcnote, int porta, const Controllers *ctrls) {
+  note_logfreq_ = note_logfreq(midinote, ctrls);
   int rates[4];
   int levels[4];
   for (int op = 0; op < 6; op++) {
@@ -181,7 +201,7 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
     int coarse = patch[off + 18];
     int fine = patch[off + 19];
     int detune = patch[off + 20];
-    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune);
+    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune, ctrls);
     opMode[op] = mode;
     basepitch_[op] = freq;
     ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
@@ -190,7 +210,7 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
     if (porta < 0 || porta >= 128 || srcnote == midinote) {
       porta_curpitch_[op] = freq;
     } else {
-      porta_curpitch_[op] = osc_freq(srcnote, mode, coarse, fine, detune);
+      porta_curpitch_[op] = osc_freq(srcnote, mode, coarse, fine, detune, ctrls);
     }
   }
   for (int i = 0; i < 4; i++) {
@@ -263,8 +283,15 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
         if (porta_rateindex_ >= 0) {
           if (porta_curpitch_[op] != basepitch_[op]) {
             basepitch = porta_curpitch_[op];
-            if (porta_gliss_)
-              basepitch = logfreq_round2semi(basepitch);
+            if (porta_gliss_) {
+              if (ctrls->tuning != NULL) {
+                // to the tuning's notes, as this operator plays them
+                int32_t offset = basepitch_[op] - note_logfreq_;
+                basepitch = logfreq_round2tuning(basepitch - offset, ctrls->tuning) + offset;
+              } else {
+                basepitch = logfreq_round2semi(basepitch);
+              }
+            }
           }
           // else: no transition, use basepitch_ as is
         }
@@ -315,6 +342,7 @@ void Dx7Note::keyup() {
 }
 
 void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int porta, const Controllers *ctrls) {
+  note_logfreq_ = note_logfreq(midinote, ctrls);
   int rates[4];
   int levels[4];
   for (int op = 0; op < 6; op++) {
@@ -323,7 +351,7 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int p
     int coarse = patch[off + 18];
     int fine = patch[off + 19];
     int detune = patch[off + 20];
-    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune);
+    int32_t freq = osc_freq(midinote, mode, coarse, fine, detune, ctrls);
     basepitch_[op] = freq;
     ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
     opMode[op] = mode;
