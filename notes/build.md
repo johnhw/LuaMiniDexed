@@ -194,6 +194,7 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 logger: Circle 51.1.1 started on Raspberry Pi 3 Model B 1GB (AArch64)
 emmc: Found a valid version 2.00 SD card
+execmem: 2048 KB at 0x8d0000
 lua: LuaJIT 2.1.... initialized, JIT compiler on
 minidexed: Tone Generators=8, Polyphony=16
 minidexed: Null sound device (no audio output)
@@ -257,9 +258,6 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   callbacks. Enabling the JIT there needs execmem support for the 32-bit
   page tables, and a real cache sync: `__clear_cache` does nothing on
   bare-metal `arm-none-eabi`.
-* **FFI:** `ffi.C.name` can't find symbols (no `dlopen`). C++ hands
-  function pointers to Lua instead (the natives: `CLuaAPI::Register`,
-  [`lua/native.lua`](../src/lua/native.lua)).
 * **Engine:** `CLuaEngine` (`src/lua_support/luaengine.{h,cpp}`) is a member of
   `CKernel` and is set up right after logging and the SD card, before
   config loading. Lua's `print` goes to the Circle log (module `lua`).
@@ -269,13 +267,6 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   callback. `SD:/lua/startup.lua`, if it exists, runs at the start of `main.start` and may
   change the boot steps. To try scripts in QEMU, put them in `qemu/extra/lua/` and rerun
   [`qemu/make-sd.sh`](../qemu/make-sd.sh). `io.open("SD:/...")` works from Lua.
-* **Expected log in QEMU:**
-
-  ```
-  execmem: 2048 KB at 0x8d0000
-  lua: LuaJIT 2.1.... initialized, JIT compiler on
-  ```
-
 * **Kernel size:** [`tools/circle-build.sh`](../tools/circle-build.sh) sets `KERNEL_MAX_SIZE`
   (0x600000, 6 MB), which covers code, data and
   bss. The build checks it and prints what is left (`kernelcheck`). A change to it

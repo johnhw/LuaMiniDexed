@@ -14,15 +14,8 @@ The larger parts have notes of their own: [`synth.md`](synth.md), [`waves.md`](w
 
 ## Goals
 
-- Small, simple, fast and configurable. The Lua scripts must be easy to read and change.
-- Lua-first: the UI, inputs, MIDI handling, settings and performances are Lua. C++ keeps
-  what runs at audio rate, the drivers, and the few things listed below.
-- Scripts load from the SD card at boot and over MIDI SysEx at runtime, and hook into
-  everything through one registration system.
-- No fixed parameters where a setting will do: configurable at start-up and at runtime.
-- A performance instrument: a Lua failure never crashes, hangs or silences it for long;
-  a MIDI panic always works; a full reset over MIDI or from a button restores a known
-  good state.
+Small, simple, fast and configurable, and Lua first ([`philosophy.md`](philosophy.md)). As a performance instrument: a Lua failure never crashes, hangs or silences it for long;
+a MIDI panic always works; a full reset over MIDI or from a button restores a known good state. No fixed parameter where a setting will do, at start-up and at runtime.
 
 ## The split
 

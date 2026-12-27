@@ -29,8 +29,7 @@
 - **A sound people have saved does not change.** Defaults, names and kinds in performance files are
   promises once released ([`coding.md`](coding.md#settings), Settings). A new behaviour is a new setting.
 - **Submodules change only by a diff** in [`src/patches/`](../src/patches/) (made by [`tools/patches.sh`](../tools/patches.sh)), or in a synth core's `patches/`, with its reason and its row in [`upstream_patches.md`](upstream_patches.md).
-- **The tests are in tranches, always in this order** ([`testing.md`](testing.md#the-tranches)): `tests/test.sh light` after every commit, `medium` when a run
-  of commits that belong together is done or a branch is merged, `full` and `endurance` for a tagged release only. Mend all that one finds before the next. While you work, only the tests of what you touch.
+- **The tests are in [tranches](testing.md#the-tranches), always in this order,** and all that one finds is mended before the next: light after every commit, medium after a run of them or a merge, the others for a tagged release only.
 - **Stop only what you started,** by its PID or task id.
 - When asked a question, answer it before changing anything. When told to stop, stop.
 
@@ -59,9 +58,6 @@ tests/test.sh medium                             # as the last of a run of commi
   first.
 - **A bug fixed** gets a test that failed before; a decision gets a line in the subject's note, in
   the same commit.
-- **In a note, a file of ours is a link** ([`README.md`](README.md#keeping-them-neat), Keeping them neat):
-  `tests/host/run.sh doclinks` finds broken ones.
-- **When the schema or settings change:** [`tools/generate.lua`](../tools/generate.lua).
 
 ## Faults that keep coming back
 
@@ -122,8 +118,7 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
   from before, is real.
 - **"Flaky" is a guess until shown.** Twice it was a real bug: a panic applied out of order, and a
   freeze behind fuzz runs that "did not reach quit". Run it ten times, alone, on both versions.
-- **One clone, one job.** The suite, ad-hoc QEMU, [`make-sd.sh`](../qemu/make-sd.sh), builds and syncs share `qemu/out`
-  and the objects. Edit nothing in a clone while its suite runs. Use another clone.
+- **One clone, one job.** The suite, ad-hoc QEMU, builds and syncs share `qemu/out` and the objects. Edit nothing in a clone while its suite runs.
 - **A test that passes only on a busy host proves as little** as one that fails there. One passed for its author, with eleven others building, and never on an idle computer.
 - **A pass says what was tested.** 69 of 69 host tests passed on the code in which the review and the hunt of 26 December 2026 then found 390 things to mend, eighteen of them halts or lost work.
 - **An old log looks like a new result.** `ALL PASSED` at the end of a log may be yesterday's. A

@@ -9,13 +9,6 @@
 [The first: an electric piano, after Frodhes](#the-first-an-electric-piano-after-frodhes), [What is shared by all in a kernel](#what-is-shared-by-all-in-a-kernel),
 [Keeping it from sprawling](#keeping-it-from-sprawling).
 
-## In short
-
-- **One folder a synth,** in [`src/cores/`](../src/cores/), with everything of that synth: our code, the upstream's code, and our changes to it.
-- **Two ways in.** *Submodule and diff*, if the project is already a library: the SID, the sampler. *Scavenge and wrap*, if the synth has to be cut out of an
-  application: the part that makes the sound becomes a small library of its own, `engine/`, that knows nothing of MiniDexed.
-- **What keeps it tidy is tests,** not good intentions.
-
 ## The layout
 
 ```
@@ -50,8 +43,7 @@ src/cores/
 
 **Not a folder at the top** (`synthcores/`), which was the first plan: it would have changed 134 files for a name, and [`lint.py`](../tools/lint.py) takes what is outside `src/` for other people's code.
 
-**A clone from before 27 December 2026** needs [`tools/submod.sh`](../tools/submod.sh) once after it has the new tree. It has the old `Synth_Dexed/`, `reSID/` and `TinySoundFont/` left over, which can be deleted.
-A build clone that is only synced to has old commits of its own: [`sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh) then stops, and says how to bring it up to date.
+**A clone from before 27 December 2026** needs [`tools/submod.sh`](../tools/submod.sh) once; its old `Synth_Dexed/`, `reSID/` and `TinySoundFont/` can be deleted.
 
 ## Which way
 

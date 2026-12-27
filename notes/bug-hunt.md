@@ -253,18 +253,10 @@ What worked, with what each found on 24 December 2026.
   - `ui`: the HDMI screen's UI.
 
   `tests/run-all.sh NAME` runs single tests. `qemu/run.sh -t` gives a time limit.
-- **The Pi:**
-  - [`tests/hw/midifuzz.py`](../tests/hw/midifuzz.py) sends MIDI fuzz through the telnet console's `raw` command.
-  - [`tests/hw/netstorm.py`](../tests/hw/netstorm.py): badly behaved network clients. [`tests/hw/usbport.py`](../tests/hw/usbport.py): a USB port off
-    and on.
-  - [`tools/hwconsole.py`](../tools/hwconsole.py) and the console's `lua <code>` run code on the device.
-  - [`tools/lua-sysex.py`](../tools/lua-sysex.py) sends scripts by SysEx.
-  - `tests/hw/run-hw.sh NAME` runs a test on the device.
-  - [`tests/hw/load.sh`](../tests/hw/load.sh) and the benches measure performance.
-  - FTP for the card, within [`testing.md`](testing.md)'s rules.
-  - Telnet takes one client at a time: close one session before opening another.
+- **The Pi:** the tools and the rules are [`testing.md`](testing.md#hardware-tests-a-pi-4)'s. For a hunt above all [`midifuzz.py`](../tests/hw/midifuzz.py), [`netstorm.py`](../tests/hw/netstorm.py) (badly behaved network clients),
+  [`usbport.py`](../tests/hw/usbport.py) (a USB port off and on), the console's `lua CODE`, and `run-hw.sh NAME`.
   - **When its network is dead,** serial MIDI still answers: the reboot SysEx, and Lua sent as
-    SysEx ([`testing.md`](testing.md)). Check that this works before the first risky test, not after.
+    SysEx. Check that this works before the first risky test, not after.
 - **The console's watchdog stops any command that runs for more than a second.** Split long
   probes into lines with `wait`.
 - **QEMU must end,** and nothing else runs in a clone while its suite does ([`agents.md`](agents.md#shells-and-background-work), Shells; Tests that mislead).
