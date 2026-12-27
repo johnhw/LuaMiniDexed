@@ -13,6 +13,8 @@
 --   world.keys[tg]               the keys down: { [note] = velocity }
 --   world.no_memory              true: no TG gets another synth
 --   world.fail(path)             what cannot be opened to write: a function(path), or nil
+--   world.op(what, path)         asked before each thing that writes to the card ("open", "write", "close",
+--                                "remove", "rename", "replace", "mkdir"): false, and it fails; or nil
 
 return function(repo, out, files, cores)
   cores = cores or { "dexed" }
@@ -44,12 +46,50 @@ return function(repo, out, files, cores)
   function world.exists(path) return world.read(path) ~= nil end
   os.execute(("rm -rf '%s' && mkdir -p '%s/performance' '%s/sysex/voice'"):format(card, card, card))
   for path, text in pairs(files) do world.write(path, text) end
+  -- Whether the card takes this (world.op), and what is said if not
+  local function op(what, path)
+    if world.op and world.op(what, path) == false then return false end
+    return true
+  end
+  -- A file open to write: each write, and the close, may fail
+  local function writer(f, path)
+    local w = {}
+    function w:write(...)
+      if not op("write", path) then
+        local text = tostring((...))
+        f:write(text:sub(1, math.floor(#text / 2)))     -- (a part of it is there)
+        return nil, path .. ": failed", 5
+      end
+      return f:write(...) and w
+    end
+    function w:close()
+      local ok = op("close", path)
+      f:close()
+      if not ok then return nil, path .. ": failed", 5 end
+      return true
+    end
+    for _, name in ipairs { "read", "seek", "lines", "flush", "setvbuf" } do
+      w[name] = function(_, ...) return f[name](f, ...) end
+    end
+    return w
+  end
   io.open = function(path, mode)
-    if (mode or "r"):find("w") and world.fail and world.fail(path) then return nil, path .. ": failed", 5 end
+    if (mode or "r"):find("[wa+]") then
+      if world.fail and world.fail(path) or not op("open", path) then return nil, path .. ": failed", 5 end
+      local f, why, code = open(real(path), mode)
+      if not f then return f, why, code end
+      return writer(f, path)
+    end
     return open(real(path), mode)
   end
-  os.remove = function(path) return remove(real(path)) end
-  os.rename = function(from, to) return rename(real(from), real(to)) end
+  os.remove = function(path)
+    if not op("remove", path) then return nil, path .. ": failed", 5 end
+    return remove(real(path))
+  end
+  os.rename = function(from, to)
+    if not op("rename", to) then return nil, to .. ": failed", 5 end
+    return rename(real(from), real(to))
+  end
   _G.loadfile = function(path, ...) return load_file(path and real(path), ...) end
 
   ---------------------------------------------------------------------------
@@ -190,9 +230,9 @@ return function(repo, out, files, cores)
     end
   end
   N.md_fs_dir_close = function(h) C.closedir(dirs[h][1]) end
-  N.md_fs_mkdir = function(path) return C.mkdir(real(path), 493) == 0 and 1 or -8 end
-  N.md_fs_unlink = function(path) return (C.unlink(real(path)) == 0 or C.rmdir(real(path)) == 0) and 1 or -4 end
-  N.md_fs_replace = function(from, to) return C.rename(real(from), real(to)) == 0 and 1 or -4 end
+  N.md_fs_mkdir = function(path) return not op("mkdir", ffi.string(path)) and -1 or C.mkdir(real(path), 493) == 0 and 1 or -8 end
+  N.md_fs_unlink = function(path) return not op("remove", ffi.string(path)) and -1 or (C.unlink(real(path)) == 0 or C.rmdir(real(path)) == 0) and 1 or -4 end
+  N.md_fs_replace = function(from, to) return not op("replace", ffi.string(to)) and -1 or C.rename(real(from), real(to)) == 0 and 1 or -4 end
 
   -- the rest of the Pi
   N.md_log = function(level, line) if world.log then world.log(level, ffi.string(line)) end end

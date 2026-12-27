@@ -931,16 +931,20 @@ function M.store(banks, bank, n, voice, ops, algorithm)
   end
   -- (what the voice stored there before has beside the bank goes just before the bank is put in
   -- place: a power cut between the two files would leave it to the new voice)
+  local all, was, taken = old, banks.own and banks.own[bank] or {}, false
   local ok, err = write_bank(dir .. "/" .. file, data, text, place, function()
-    local was = banks.own and banks.own[bank] or {}
     if not (old[n] or was[n]) then return true end
     local others, own = {}, {}
     for v, o in pairs(old) do if v ~= n then others[v] = o end end
     for v, o in pairs(was) do if v ~= n then own[v] = o end end
-    old = others
+    old, taken = others, true
     return write_sidecar(banks, bank, others, banks.refused and banks.refused[bank], own)
   end)
-  if not ok then return nil, err end
+  if not ok then
+    -- (the old voice is there still: what it has beside the bank goes back)
+    if taken then write_sidecar(banks, bank, all, banks.refused and banks.refused[bank], was) end
+    return nil, err
+  end
   if not banks.file[bank] then banks.count = banks.count + 1 end
   banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
   if bank > banks.highest then banks.highest = bank end
