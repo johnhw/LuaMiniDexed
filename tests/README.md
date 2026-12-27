@@ -14,25 +14,27 @@ sudo apt-get install -y make gcc g++ git wget xz-utils python3 texinfo \
 	qemu-system-arm dosfstools mtools
 git clone <this repository> MiniDexed
 cd MiniDexed
-tests/test.sh --fetch-toolchain
+tests/test.sh
 ```
 
-[`tests/test.sh`](test.sh) checks what it needs, downloads the Arm toolchain if asked
-(into `~/toolchains`), fetches the submodules, builds the QEMU kernel, then
-runs everything. It ends with `ALL PASSED` or a list of what failed.
+[`tests/test.sh`](test.sh) checks what it needs, fetches the submodules and runs the first of four tranches:
 
-- The first build takes several minutes (it builds circle-stdlib); later ones
-  about a minute.
-- The QEMU suite takes about 30 minutes, depending on the machine.
-- **While you work: `tests/run-all.sh --host [NAME...]`,** the in-kernel tests and most suites on this computer: about a minute for
-  all, `--san` with the memory checked.
-- The host tests take some three minutes: `tests/test.sh --host` runs those, the in-kernel tests in the host kernel, and the patch editor's
-  ([`patch_editor/tests/`](../patch_editor/tests/README.md)) if there is a `node`
-  (and builds the host LuaJIT if there is none); after a build,
-  `tests/host/run.sh [NAME...]` runs them, or the ones named.
+| | When | What |
+|---|---|---|
+| `tests/test.sh` (light) | after every commit | what runs quickly on this computer: 5 minutes, and no Arm toolchain or QEMU needed |
+| `tests/test.sh medium` | after a run of commits, or a merge | then the longer host tests, and those on a Pi 4 (`MINIDEXED_IP=...`) |
+| `tests/test.sh full` | for a release | then all the rest, the QEMU suite among it: 2 hours |
+| `tests/test.sh endurance` | for a release | then the long runs, most of them on the Pi: a day at most |
 
-Options: `--host`, `--no-host`, `--no-build` (use the kernel already built),
-`--full` (rebuild circle-stdlib even if nothing in it changed).
+Each begins with the ones before it, and stops at the first tranche with a failure; what has passed is not run again until a file changes. [`tranches.txt`](tranches.txt)
+says what is in which (`tests/test.sh --list`), and [`notes/testing.md`](../notes/testing.md#the-tranches) why. `--host` leaves out what needs a Pi, QEMU or the Arm toolchain;
+`--fetch-toolchain` downloads that (into `~/toolchains`).
+
+While you work, one at a time:
+
+- `tests/host/run.sh NAME...`: host tests (`--list` names them).
+- `tests/run-all.sh --host [NAME...]`: the in-kernel tests and most suites on this computer, a minute for all; `--san` with the memory checked.
+- `qemu/build.sh && tests/run-all.sh NAME...`: in QEMU. The first build takes several minutes (it builds circle-stdlib), later ones about one.
 
 Don't use a checkout made by git on Windows: its scripts have CRLF line
 endings and bash can't run them. In WSL, clone into the Linux filesystem
@@ -45,9 +47,9 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 | Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the engine's patches, the tools and the schemas on the host: the table below |
 | The host kernel | `tests/run-all.sh --host` | the in-kernel tests and most suites (the next rows) on this computer: [`hostkernel/`](hostkernel/README.md) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each says PASS or FAIL; some have data frozen as well |
-| A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do ([`tests/lua/core.lua`](lua/core.lua)) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then [`run-remote.sh`](run-remote.sh) ([`src/cores/README.md`](../src/cores/README.md)). With several names (`SYNTH_CORE="dexed pad sid"`) the first, and then all together, a synth for each TG ([`tests/lua/synths.lua`](lua/synths.lua)) |
+| A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | in the full tranche, not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do ([`tests/lua/core.lua`](lua/core.lua)) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then [`run-remote.sh`](run-remote.sh) ([`src/cores/README.md`](../src/cores/README.md)). With several names (`SYNTH_CORE="dexed pad sid"`) the first, and then all together, a synth for each TG ([`tests/lua/synths.lua`](lua/synths.lua)) |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, the boot's modes ([`run-readonly.sh`](run-readonly.sh): a card nothing writes to, byte for byte, each way back, and the lockdowns, which take notes and little else), network bring-up, the welcome, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, whole boots on a made-up header that is wired wrongly ([`run-pinsafe.sh`](run-pinsafe.sh)), debug, the boot-loop guard, USB drives, a USB MIDI keyboard ([`run-usbmidi.sh`](run-usbmidi.sh): [`usbmididev.py`](usbmididev.py) is the keyboard, over QEMU's usb-redir; transfer errors, plugged in and out, MIDI to one that hangs), a program at the other end of the MIDI ([`run-remote.sh`](run-remote.sh): [`tools/lua-sysex.py`](../tools/lua-sysex.py) asks, sets and watches, over the same USB device) |
-| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions ([`tests/fuzz.lua`](fuzz.lua)), then: no errors, no note left down, the console still answers. After a change to the menus, MIDI or actions |
+| Fuzz (in the full tranche, not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions ([`tests/fuzz.lua`](fuzz.lua)), then: no errors, no note left down, the console still answers. After a change to the menus, MIDI or actions |
 | API fuzz (not in the suite) | `tests/run-fuzz.sh api [SECONDS [SEED [PER_TICK]]]` | hostile input where text and values come from outside ([`tests/fuzzapi.lua`](fuzzapi.lua)): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls ([`screen.lua`](../src/lua/screen.lua) and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. After a change to the console, settings, OSC, file formats or the screen |
 | UI fuzz (not in the suite) | `tests/run-fuzz.sh ui [SECONDS [SEED [PER_TICK]]]` | the HDMI screen's UI ([`tests/fuzzui.lua`](fuzzui.lua)): a PC keyboard's reports at random (keys held and let go, modifiers, F12 to the console and back, typing), MIDI notes, and the layout turned over under it (the examples' layouts, panels off and on, themes, the frame rate, the margins, splashes, a panel of hostile widgets); then: nothing threw, no error caught but the hostile panel's, one widget's faults stopped only it, the keys not trapped (they play notes, the menus are at Home), no note left down. After a change to the screen, panels, menus or keyboard |
 | Notes fuzz (not in the suite) | `tests/run-fuzz.sh notes [SECONDS [SEED [STEPS]]]` | notes from two inputs while everything under them changes: channels, mono, polyphony, key ranges, the input a TG plays from, voices, performances, pedals ([`tests/fuzznotes.lua`](fuzznotes.lua)); then every key and pedal let go, with no panic: nothing may be held. One that hangs is made as short as it can be and printed, to make a test of. After a change to how notes find their TG, or end |
@@ -153,7 +155,7 @@ A difference prints the first lines of the diff and marks the test FAILED.
 
 - Logs: `qemu/out/NAME.log` (the serial log) and `qemu/out/NAME.trace`
   (the trace lines compared).
-- The suite's own log: `qemu/out/run-all.log` when run by [`tests/test.sh`](test.sh).
+- What [`tests/test.sh`](test.sh) ran: `qemu/out/tranche/NAME.log`, by the names in `tranches.txt`.
 
 When a change is meant to alter the output, check each difference, then
 accept the new output:

@@ -20,7 +20,7 @@ SRC = os.path.join(REPO, "src")
 
 def foreign(path):
 	"""Not ours: a library beside src/, or a synth core's submodule"""
-	return path.startswith("../") or re.match(r"cores/\w+/upstream(/|$)", path)
+	return path.startswith("../") or re.match(r"cores/(\w+/upstream|dexed/synth_dexed)(/|$)", path)
 
 
 def database(work, everything):

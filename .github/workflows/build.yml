@@ -28,8 +28,8 @@ jobs:
       - name: Install what makes the test card
         run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
 
-      - name: Run the host tests, the patch editor's, and the kernel's in the host kernel
-        run: tests/test.sh --host
+      - name: Run the light and medium tranches, what of them needs no Pi (tests/tranches.txt)
+        run: tests/test.sh --host medium
 
   build64:
     name: Build 64-bit kernels

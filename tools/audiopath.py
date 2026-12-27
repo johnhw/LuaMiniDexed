@@ -34,6 +34,7 @@ Roots = [
 	r"(Engine\w+|FmCore)::(render|fb_job)\w*\(",	# the DX7's engines
 	r"(void |int |short )?(mki|opl)?_?(wave_kernel|\w*Wave)\w*<",	# and their operators' waves
 	r"C(?!Effects|SynthEngine)\w+::SetParameter\(.*float\)$",	# an effect's (CEffects::TakeChanges)
+	r"(CChorus|CDattorroReverb|CEqualizer|CFeedbackDelay|CCompressor|CStereo)::(Clear|Process)\(",	# and its buffers' (CEffects::ClearEffect, ProcessSteps)
 	r"C(\w*SoundBaseDevice|HDMIOutput)::(Write|GetChunk\w*|IsActive|SilenceBuffers|GetFrames)\(",
 ]
 
@@ -54,7 +55,7 @@ Indirect = [
 	r"^CSoundBaseDevice::GetChunkInternal\(",		# the channels swapped, a device's own
 	r"^CSynthEngine::(RenderShare|FinishTGs|BeginChunk|ApplyCurve|ApplyTGParam)\(",	# a CTG's; the info's pFinishFour
 	r"^CCurves::Process\(",				# CSynthEngine::ApplyCurve
-	r"^CEffects::(TakeChanges|ApplyParameter)\(",	# the effects'
+	r"^CEffects::(TakeChanges|ApplyParameter|ClearEffect|BeginSends|ProcessSteps)\(",	# the effects'
 	r"^Dexed::getSamples\(", r"^Dx7Note::renderPart\(",	# the engines'
 	r"^Engine\w+::render\(", r"^FmOpKernel::compute\w*_wave\(",	# the waves'
 	r"^void FinishFourTGs<",

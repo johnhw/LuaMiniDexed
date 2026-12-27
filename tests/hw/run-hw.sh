@@ -20,9 +20,11 @@
 # modmatrix, opstore, extsysex and smoke would differ from QEMU). The
 # card's performance.lua is put back at the end with its minidexed.lua.
 #
-# Usage: tests/hw/run-hw.sh [--no-upload] [NAME...]   (default: all; e.g.
-#        smoke jit)
+# Usage: tests/hw/run-hw.sh [--no-upload] [--one-boot] [NAME...]   (default: all; e.g.
+#        smoke jit)      --list: their names
+#   A test in tests/hw/known.txt is known not to match, for the reason there: said, and no failure.
 #   --no-upload  the tests, examples and performance as the card has them
+#   --one-boot   the Pi restarts once, not before each test: Lua alone starts again (run.sh). Minutes, not an hour
 #   HASH_TRACE=1 logs each value a test hashes (to compare with QEMU's)
 #   needs $MINIDEXED_IP (tools/deploy.py) and the console: over telnet
 #   (network.telnet = true), or $MINIDEXED_SERIAL (tools/hwconsole.py)
@@ -31,16 +33,27 @@
 #
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-. "$HERE/lib.sh"
+HwOut=$OUT			# (as it was set: tests/lib.sh gives it the suite's)
 . "$HERE/../lib.sh"
+[ "$1" = --list ] && { echo smoke queue $(inkernel_names); exit; }
+OUT=$HwOut
+. "$HERE/lib.sh"
 unset FREEZE
 export RUNNER=$HERE/run.sh
 export MINIDEXED_SERIAL=${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}
 
-UPLOAD=1
-[ "$1" = --no-upload ] && { UPLOAD=; shift; }
+UPLOAD=1 ONE_BOOT=
+while :; do
+	case $1 in
+	--no-upload) UPLOAD= ;;
+	--one-boot) ONE_BOOT=1 ;;
+	*) break ;;
+	esac
+	shift
+done
+export ONE_BOOT
 NAMES=("$@")
-[ ${#NAMES[@]} -gt 0 ] || NAMES=(smoke queue $(inkernel_names))
+[ ${#NAMES[@]} -gt 0 ] || NAMES=($(for n in smoke queue $(inkernel_names); do [ -n "$ONE_BOOT" ] && grep -q "^$n boot " "$HERE/known.txt" || echo "$n"; done))
 
 # The card's settings with 8 TGs; nothing else changed. (The copy is marked:
 # lib.sh)
@@ -106,6 +119,12 @@ fi
 # (tests/lib.sh runs them as tests/run-all.sh does, in qemu/out: then
 # their files are moved to qemu/out/hw)
 mkdir -p "$QOUT"
+if [ -n "$ONE_BOOT" ]; then	# (once, for the settings and the performance)
+	console() { python3 "$REPO/tools/hwconsole.py" send "$@" >/dev/null 2>&1; }
+	console -t 1 reboot || true
+	sleep 8
+	for try in $(seq 20); do console -t 4 -u "lua: up" "echo up" && break; sleep 2; done
+fi
 for name in "${NAMES[@]}"; do
 	set +e
 	check_run "$name"
@@ -118,6 +137,16 @@ for name in "${NAMES[@]}"; do
 	mv -f "${files[@]}" "$OUT/" 2>/dev/null || true
 done
 
+# (what does not match on a Pi for a known reason: tests/hw/known.txt)
+New=()
+for name in $(printf '%s\n' "${FAILED[@]}" | sed -E 's/^test //; s/ (trace|stats)$//' | sort -u); do
+	read -r _ how why < <(grep -m 1 "^$name " "$HERE/known.txt") || how=
+	log=$OUT/test-$name.log
+	[ "$how" = boot ] && how=
+	[ "$how" = differs ] && [ -f "$TESTS/lua/$name.lua" ] && ! grep -q "test $name: PASS" "$log" && how=
+	if [ -n "$how" ]; then echo "$name: $how, as known: $why"; else New+=("$name"); fi
+done
+FAILED=("${New[@]}")
 if [ ${#FAILED[@]} -eq 0 ]; then
 	echo "HARDWARE TESTS PASSED (${#NAMES[@]})"
 else

@@ -18,16 +18,15 @@ more than once, in December 2026. It adds to the other notes and does not repeat
 - **Never push, and never publish a release.** The user does. Commit locally, often, each commit
   working. For a pull request, [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what differs, and its form must be followed.
 - **The real Pi must stay reachable.** Often nobody is there to power-cycle it. [`testing.md`](testing.md#rules-so-that-the-pi-stays-reachable) (Rules)
-  is binding: a new kernel goes on only by `tools/deploy.py try`, after it has booted in QEMU; never
+  is binding: a new kernel goes on only by `tools/deploy.py try`, after `test.sh light` has passed on its commit; never
   touch `wpa_supplicant.conf`, `firmware/`, `cmdline.txt` or the network settings.
 - **It is an instrument.** A fault may cost a feature, never the sound, a held note or the way back.
   Ask of each change what a player hears if it fails.
 - **A sound people have saved does not change.** Defaults, names and kinds in performance files are
   promises once released ([`coding.md`](coding.md#settings), Settings). A new behaviour is a new setting.
 - **Submodules change only by a diff** in [`src/patches/`](../src/patches/), or in a synth core's `patches/`, with its reason in [`upstream_patches.md`](upstream_patches.md).
-- **Test what you touched, not everything.** The whole QEMU suite takes half an hour or more: for a
-  release, or a change with wide effects. For a move, a comment or a note, say why no test is
-  needed.
+- **The tests are in tranches, always in this order** ([`testing.md`](testing.md#the-tranches)): `tests/test.sh light` after every commit, `medium` when a run
+  of commits that belong together is done or a branch is merged, `full` and `endurance` for a tagged release only. Mend all that one finds before the next. While you work, only the tests of what you touch.
 - **Stop only what you started,** by its PID or task id.
 - When asked a question, answer it before changing anything. When told to stop, stop.
 
@@ -42,6 +41,8 @@ tests/run-all.sh --host --san [NAME...]          # ... after a change to C++: th
 qemu/build.sh && tests/run-all.sh NAME...        # what the host cannot show (tests/hostkernel/README.md): cores, interrupts, drivers
 tools/lint.sh FILE.cpp                           # after a change to C++: seconds a file
 git diff, then git add PATHS, git commit
+tests/test.sh                                    # light: 5 minutes. Mend what it finds in the next commit
+tests/test.sh medium                             # as the last of a run of commits, or after a merge: 15 minutes more, with the Pi
 ```
 
 - **To see it work,** not only pass: `qemu/run.sh -t 30`, the console's `lua CODE`,

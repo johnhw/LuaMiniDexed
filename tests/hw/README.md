@@ -6,14 +6,15 @@ reachable, which are binding.
 
 | Files | How they are run |
 |---|---|
-| [`run-hw.sh`](run-hw.sh) | the in-kernel tests ([`tests/lua/`](../lua/)) on the Pi, against QEMU's results; [`run.sh`](run.sh) runs one command file there, in place of QEMU's script |
+| [`run-hw.sh`](run-hw.sh) | the in-kernel tests ([`tests/lua/`](../lua/)) on the Pi, against QEMU's results; [`run.sh`](run.sh) runs one command file there, in place of QEMU's script. [`known.txt`](known.txt): the tests that differ on the Pi, and why |
+| [`synthbench.sh`](synthbench.sh) with [`synthbench.lua`](synthbench.lua) | the engine's sound, to the bit, and its speed: a second |
 | [`load.sh`](load.sh) with [`load.lua`](load.lua), [`record.sh`](record.sh), [`wavedemo.sh`](wavedemo.sh) with [`wavedemo.lua`](wavedemo.lua) | from a computer: they put what they need on the card, and put the card back after |
 | [`endurance.py`](endurance.py) with [`endurance.lua`](endurance.lua) | from a computer, for hours: it plays, counts and judges, and puts all back |
 | [`boottime.py`](boottime.py), [`midifuzz.py`](midifuzz.py), [`netstorm.py`](netstorm.py), [`usbport.py`](usbport.py) | from a computer, at the Pi from outside |
-| [`synthbench.lua`](synthbench.lua), [`chunkbench.lua`](chunkbench.lua), [`filterbench.lua`](filterbench.lua), [`screenbench.lua`](screenbench.lua), [`notelag.lua`](notelag.lua) | on the Pi: copied to the card and started from the console, as each header says |
+| [`chunkbench.lua`](chunkbench.lua), [`filterbench.lua`](filterbench.lua), [`screenbench.lua`](screenbench.lua), [`notelag.lua`](notelag.lua) | on the Pi: copied to the card and started from the console, as each header says |
 | [`midibridge.py`](midibridge.py) | a serial MIDI cable for programs on this computer |
 | [`lib.sh`](lib.sh) | for the scripts that change the card: fetches its own files, and stops if a test's are still there |
 
 - **Put back what you change.** A script that changes the card's files uses `lib.sh`, and marks its settings with the line that `lib.sh` looks for.
 - **Compare speeds in one session,** old and new kernel by turns: a Pi differs from day to day. Results go in [`notes/performance.md`](../../notes/performance.md).
-- They need `MINIDEXED_IP`; none is run by GitHub or by `tests/run-all.sh`.
+- They need `MINIDEXED_IP`. Some are in the medium and full tranches ([`tests/tranches.txt`](../tranches.txt)); none is run by GitHub.

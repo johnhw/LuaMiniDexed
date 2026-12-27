@@ -10,40 +10,30 @@ filesystem (default `~/build/MiniDexed`), as for hardware testing.
 All of these must pass on the commit to be released (the head of the branch being released,
 BRANCH below: now `main`):
 
-1. **The QEMU suite:**
+1. **The tests,** light, medium and full ([`testing.md`](testing.md#the-tranches)), with the Pi 4 on the network and this computer otherwise idle:
    ```
    tr -d '\r' < tools/sync-to-build-clone.sh | bash -s -- ~/build/MiniDexed-qemu
-   cd ~/build/MiniDexed-qemu && qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh
+   cd ~/build/MiniDexed-qemu && MINIDEXED_IP=... tests/test.sh full
    ```
-   It must end with `ALL PASSED`. (Always all of it, whatever the host kernel said: the user, 27 December 2026.) Then the memory: `tests/run-all.sh --host --san` and
-   `tests/run-all.sh --host --valgrind`, each ending with `ALL PASSED on the host`.
-2. **The host tests:** [`tests/host/run.sh`](../tests/host/run.sh), run in the QEMU build clone. It must end
-   with none failed and none skipped (a skipped test did not run: the Synth_Dexed
-   submodule is not checked out). Among them, the schema must be current
-   ([`tools/schema.json`](../tools/schema.json), which [`ini2lua.py`](../tools/ini2lua.py) reads), and nothing that performances may have
-   is lost (`released`). And [`tools/lint.sh`](../tools/lint.sh), with nothing new.
-   And 200 made-up users of the walkthrough, [`tests/simusers/run.sh`](../tests/simusers/run.sh) `200`: none may meet "a fault of ours".
-3. **The real hardware** ([`notes/testing.md`](testing.md) for the tools and the rules):
-   1. Put the kernel on the Pi with `tools/deploy.py try` (`kernel` if someone can
-      power-cycle the Pi).
-   2. Run [`tests/hw/run-hw.sh`](../tests/hw/run-hw.sh). It puts the current in-kernel tests, the example scripts
-      and (for the run only) the tests' start-up performance on the card first, and puts
-      the card's own settings and performance back after. Every test must match QEMU's,
-      except the ones the card's own files explain (listed in [`testing.md`](testing.md)).
-   3. **Boot time:** with the release's card, after a cold boot (power off and on, not a
+   It must end with `test-full passed` and exit status 0: no failure, and nothing `NOT TESTED`. If something fails, mend it, commit, and begin again: what
+   is quick to find is found first. Some 2 hours and a half with light and medium. Always all of the QEMU suite, whatever the host kernel said (the user, 27 December 2026).
+   A core that is a `draft` is promised nothing but its run there ([`src/cores/README.md`](../src/cores/README.md)); one that is released (no longer a draft) also needs, on the
+   Pi, [`chunkbench.lua`](../tests/hw/chunkbench.lua), [`notelag.lua`](../tests/hw/notelag.lua) and the notes under the CPU guard, and its voices heard.
+2. **The long ones:** `MINIDEXED_IP=... tests/test.sh endurance` in the same clone, begun when full has passed: up to a day, most of it a night of [`endurance.py`](../tests/hw/endurance.py).
+   It must end with `test-endurance passed`, and [`endurance.py`](../tests/hw/endurance.py)'s own report with no "a trial" ("incomplete" is no pass).
+3. **The real hardware,** what no script does ([`notes/testing.md`](testing.md) for the tools and the rules):
+   1. **Boot time:** with the release's card, after a cold boot (power off and on, not a
       reset), the console's `boot` command gives the boot's marks; the time is that of the
       start-up performance applied (Pi 4, with the release's card files). Aim for about
       800-850 ms (0.80 s on 18 December 2026, 0.85 s on the 24th). **Over 1 s: stop the release** and find out
       what is slower (compare the marks with the last release's) before going on.
       `boot` does not see what comes before the Pi's clock starts (4.2 s of it):
       [`tests/hw/boottime.py`](../tests/hw/boottime.py) times it all, from the reset (5.0 s on 24 December 2026).
-   4. Spot checks:
+   2. Spot checks:
       - serial MIDI in;
       - a script loaded over SysEx;
       - panic and reset;
       - every performance loaded;
-      - a night of [`tests/hw/endurance.py`](../tests/hw/endurance.py) (`-f 8`): its report must say "passed", with no "a trial" ("incomplete" is no pass);
-      - the CPU load test ([`tests/hw/load.sh`](../tests/hw/load.sh));
       - **the per-voice cost:** [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) on the Pi 4 (the
         command is at its top) gives ns a note a block for the release's kernel. Run it
         three times, and record the mean and the total hash in [`performance.md`](performance.md)'s
@@ -59,21 +49,15 @@ BRANCH below: now `main`):
         DAC together, with no dropouts. (lua-1.5: what needs a PC keyboard, the
         menus, the console and the paging, and the monitor's sound were not checked,
         for want of a keyboard and speakers there.)
-   **Every synth core**, in QEMU: `for c in dexed square sid sampler pad "dexed pad sid sampler square"; do SYNTH_CORE=$c tests/run-core.sh; done`
-   ([`src/cores/README.md`](../src/cores/README.md)). None may say `FAILED`. A core that is a `draft` is promised nothing but this; one that is released
-   (no longer a draft) also needs, on the Pi, [`chunkbench.lua`](../tests/hw/chunkbench.lua), [`notelag.lua`](../tests/hw/notelag.lua) and the notes under the CPU guard, and its voices heard.
-4. **Every Pi model builds:** `tools/build-hw-all.sh ~/build/MiniDexed` (after syncing the
-   clone). The QEMU suite builds only the Pi 3's kernel and the hardware pass the Pi 4's;
-   the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).
-5. **The patch editor:** [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) must pass. The release ships the
+4. **The patch editor:** its tests are in light. The release ships the
    committed [`patch_editor/site`](../patch_editor/site/), so it says so if the sound code changed since its engine was built:
    build it again ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh)) and commit the result. ([`tests/host/generated.sh`](../tests/host/generated.sh) checks
    the schema.) The tests also fail if [`help.html`](../patch_editor/site/help.html) is older than
    [`docs/patch_editor.md`](../docs/patch_editor.md).
-6. **The docs:** [`README.md`](../README.md) and [`docs/`](../docs/) must describe what the release does. What is new
+5. **The docs:** [`README.md`](../README.md) and [`docs/`](../docs/) must describe what the release does. What is new
    goes in [`docs/changes.md`](../docs/changes.md), with what to know when upgrading first; the README says what
    the whole thing does, for a newcomer.
-7. **The summary:** with the checks' results, a few sentences describing the changes
+6. **The summary:** with the checks' results, a few sentences describing the changes
    since the last release, in plain words (from [`docs/changes.md`](../docs/changes.md)), ready for the
    release's notes.
 
