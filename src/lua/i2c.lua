@@ -17,7 +17,8 @@
 -- (config.I2CAddresses: 0x03-0x77). The bus is the Pi's I2C bus (GPIO 2 SDA, 3 SCL) at 400 kHz,
 -- shared with an I2C display and the DAC: choose other addresses. Each call
 -- waits for its transfer, in the main loop (about 25 us a byte): keep them
--- short, a few bytes every few ms (sched.every), not hundreds at once.
+-- short, a few bytes every few ms (sched.every), not hundreds at once. Over 4096
+-- bytes is a "bad parameter".
 -- Errors: "no answer" (no device there, or it refused), "bad parameter",
 -- "timeout": the transfer took too long (a device holding the clock low, a
 -- short: the bus is stuck). A transfer gives up after 20 ms or so, and for
@@ -34,6 +35,8 @@ local M = {}
 local Stuck, NoBus = -5, -7     -- (the errors that end a scan)
 M.Errors = { [-1] = "bad parameter", [-2] = "no answer", [-3] = "clock stretch timeout",
        [-4] = "data left", [Stuck] = "timeout (bus stuck)", [-6] = "bus busy", [NoBus] = "no I2C bus" }
+
+local Most = 4096       -- bytes a transfer, as C++ has it: the main loop waits for each (0.1 s of them)
 
 local function err(code)
   return nil, M.Errors[code] or ("error %d"):format(code)
@@ -65,7 +68,7 @@ local function valid(address)
 end
 
 function M.write(address, bytes)
-  if not valid(address) then return err(-1) end
+  if not valid(address) or #bytes > Most then return err(-1) end
   local buf, n = M.buffer(bytes)
   local r = native.md_i2c_write(address, buf, n)
   if r < 0 then return err(r) end
@@ -74,7 +77,7 @@ function M.write(address, bytes)
 end
 
 function M.read(address, n)
-  if not valid(address) or type(n) ~= "number" or n < 1 then return err(-1) end
+  if not valid(address) or type(n) ~= "number" or n < 1 or n > Most then return err(-1) end
   local buf = ffi.new("uint8_t[?]", n)
   local r = native.md_i2c_read(address, buf, n)
   if r < 0 then return err(r) end
@@ -83,7 +86,9 @@ function M.read(address, n)
 end
 
 function M.write_read(address, bytes, n)
-  if not valid(address) or type(n) ~= "number" or n < 1 then return err(-1) end
+  if not valid(address) or type(n) ~= "number" or n < 1 or n > Most or #bytes > Most then
+    return err(-1)
+  end
   local out, nout = M.buffer(bytes)
   local buf = ffi.new("uint8_t[?]", n)
   local r = native.md_i2c_write_read(address, out, nout, buf, n)

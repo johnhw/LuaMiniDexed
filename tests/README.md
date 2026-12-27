@@ -102,7 +102,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `kept` | what a performance's file has that this version does not understand (settings, choices, values past their range, waves, whole voices) is there after a save, as Lua and as JSON, unless it was set since |
 | `released` | nothing the releases' performances may have is gone, or has another kind, default or narrower range, for every synth core that is no draft ([`tools/released.lua`](../tools/released.lua), the record in [`tests/host/released/record.lua`](host/released/record.lua)) |
 | `schema`, `editor-schema` | [`tools/schema.json`](../tools/schema.json), [`src/config/minidexed.lua`](../src/config/minidexed.lua) and the patch editor's schema are current ([`tools/export-schema.sh`](../tools/export-schema.sh) remakes them) |
-| `i2c` | [`lua/i2c.lua`](../src/lua/i2c.lua) and [`lua/spi.lua`](../src/lua/spi.lua): what they send from a string and a table, the buffer long enough |
+| `i2c` | [`lua/i2c.lua`](../src/lua/i2c.lua) and [`lua/spi.lua`](../src/lua/spi.lua): what they send from a string and a table, the buffer long enough, a transfer too long refused |
 | `net` | [`lua/net.lua`](../src/lua/net.lua): each service's ports (moved, a script's own), one refused or failed not published, a link that drops while a new mDNS name is chosen |
 | `applemidi` | the RTP-MIDI packet parser: packets late, repeated, lost or from a new count, a SysEx in segments, mutated packets under the sanitizers |
 | `tgpresets` | each TG preset and alias as [`config.lua`](../src/lua/config.lua) resolves it, the file's own settings replacing a preset's; the sample rates that HDMI and a Pi 5's DAC have |
