@@ -28,7 +28,17 @@ FTP and telnet have no encryption, and telnet no password: use them on a
 network you trust.
 
 On the computer you need Python 3 and the [`tools/`](../tools/) folder from the
-release's files zip or the source.
+release's image or files zip, or the source.
+
+**If you have given FTP a name and password of your own** (`network.ftp_user`,
+`network.ftp_password`), [`live.py`](../tools/live.py) takes them from the environment. On a Mac or Linux:
+
+```
+export MINIDEXED_FTP_USER=admin MINIDEXED_FTP_PASSWORD=yours
+```
+
+In a Windows command prompt it is `set MINIDEXED_FTP_PASSWORD=yours`. `MINIDEXED_IP` is there too, in
+place of `--ip`.
 
 ## Send a script
 
