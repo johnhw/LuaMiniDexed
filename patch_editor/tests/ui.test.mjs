@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '../site/js/ui/expr.js';
-import { createState } from '../site/js/state.js';
+import { createState, scope } from '../site/js/state.js';
 
 test('typed values', () => {
 	const cases = [
@@ -56,6 +56,24 @@ test('the state: set, undo, redo, gestures', () => {
 	s.set('c', 9);
 	s.begin(); s.set('c', 10); s.set('c', 9); s.end();
 	assert.equal(s.history().length, n);
+});
+
+test('a control that is taken away: it hears nothing more, and a step it has open ends', () => {
+	const s = createState({ a: 1 }), on = scope(s), heard = [];
+	on.watch('a', v => heard.push(v));
+	on.set('a', 2);
+	on.begin('drag');
+	on.set('a', 3);
+	on.stop();
+	assert.deepEqual([s.open(), s.canUndo()], [false, true]);
+	on.set('a', 9);
+	on.begin('again');
+	on.end();
+	s.set('a', 4);
+	assert.deepEqual([heard, s.get('a'), s.open()], [[2, 3], 4, false]);
+	s.begin('another');		// (whose end is not its own)
+	on.end();
+	assert.equal(s.open(), true);
 });
 
 test('undo and redo wait for the end of a step still open', () => {

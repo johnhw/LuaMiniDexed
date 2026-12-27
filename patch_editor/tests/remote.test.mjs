@@ -89,6 +89,8 @@ test('what it has, a bank, values asked for and set', async () => {
 	// several at once: each its own answer
 	const all = await Promise.all([synth.get(['tg1.volume']), synth.get(['tg1.voice_name']), synth.bank(2)]);
 	assert.deepEqual([all[0].values['tg1.volume'], all[1].values['tg1.voice_name'], all[2].bank], [90, 'Größe', 2]);
+	// two texts at once: the Pi keeps one to be read, so one after the other
+	assert.deepEqual((await Promise.all([synth.bank(1), synth.bank(2), synth.bank(300)])).map(b => b.bank), [1, 2, 300]);
 	await synth.close();
 	assert.equal(pi.listeners.size, 0);
 });

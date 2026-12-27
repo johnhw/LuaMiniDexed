@@ -11,7 +11,7 @@
 // where another voice or performance is loaded. The Pi's own menus can undo it
 // too. How a value reads is the Pi's text for it, once it has come.
 
-import { createState } from './state.js';
+import { createState, scope } from './state.js';
 import { piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
@@ -80,7 +80,7 @@ function createLive(synth) {
 	const texts = new Map();	// name -> { v, text }: as the Pi shows value v
 	const ranges = new Map();	// name -> its range now, where it is not the description's
 	const remake = new Map();	// name -> makes its control again (another range)
-	const banks = new Map();	// a synth's and a number -> synth.bank's
+	const banks = new Map();	// a synth's and a number -> synth.bank's promise, until another tab is shown
 	const synths = description.synths ?? [];	// (more than one: each TG says which it plays)
 	const played = t => state.get(`tg${t}.synth`) ?? description.core.name;
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -109,13 +109,16 @@ function createLive(synth) {
 	// ---- what is changed here, to the Pi
 
 	const pending = new Map();	// name -> the value to send
-	let sending = false;
+	let sending = false, sent = [];	// (sent: the names being set)
+	// what a watch tells: but for what was changed here since, which is newer
+	const told = answer => { heard = Date.now(); took(answer, name => !pending.has(name) && !sent.includes(name)); };
 	async function send() {
 		if (sending) return;
 		sending = true;
 		while (pending.size && live === self) {
 			const some = [...pending].slice(0, MostNames);
-			for (const [name] of some) pending.delete(name);
+			sent = some.map(([name]) => name);
+			for (const name of sent) pending.delete(name);
 			try {
 				const answer = await synth.set(some.flat());
 				took(answer, name => !pending.has(name));	// (changed again: the next answer's)
@@ -126,12 +129,17 @@ function createLive(synth) {
 				if (e.status === Pi.Status.busy) {	// (loading a performance: soon done)
 					for (const [name, v] of some) if (!pending.has(name)) pending.set(name, v);
 					await new Promise(r => setTimeout(r, 300));
-				} else say(`Not set: ${e.message}.`, true);
+				} else {			// (the page has what the Pi has not: asked for again)
+					say(`Not set: ${e.message}.`, true);
+					try { took(await synth.get(sent), name => !pending.has(name)); } catch (e) { lost(e); }
+				}
 			}
 		}
 		sending = false;
+		sent = [];
 	}
 	function change(name, v) {
+		if (v === undefined) return;	// (undone to what it was before the Pi said)
 		pending.set(name, v);
 		queueMicrotask(send);
 	}
@@ -139,25 +147,42 @@ function createLive(synth) {
 
 	// ---- a parameter's control
 
-	function control(row) {
-		const holder = el('div');
+	// It waits until the Pi has said its value (by a MIDI cable a tab takes some seconds), or for one that
+	// has none until the Pi has said all it will. on: a scope, for the time that it is there
+	const Quiet = 2000;		// ms with nothing told: that was all
+	let heard = 0;
+	function control(row, on) {
+		const holder = el('div', 'waiting');
+		holder.inert = true;
+		const known = () => { holder.inert = false; holder.className = ''; };
+		const wait = () => {
+			if (!holder.inert || live !== self) return;
+			if (state.get(row.name) !== undefined || (heard && Date.now() - heard > Quiet)) known();
+			else setTimeout(wait, Quiet / 4);
+		};
+		let s = null;
 		const make = () => {
+			s?.stop();
+			s = scope(state);
+			s.watch(row.name, v => { if (v !== undefined) known(); });
 			const range = ranges.get(row.name);
 			const spec = sliderSpec({ ...row, ...range }, lists, n => {
 				const t = texts.get(row.name);
 				return t && t.v === n ? t.text : undefined;
 			});
-			holder.replaceChildren(spec ? slider(spec, state, row.name)
-				: field({ label: row.label, size: row.size ?? 64, default: row.default }, state, row.name));
+			holder.replaceChildren(spec ? slider(spec, s, row.name)
+				: field({ label: row.label, size: row.size ?? 64, default: row.default }, s, row.name));
 		};
 		remake.set(row.name, make);
+		on.push(() => { s.stop(); if (remake.get(row.name) === make) remake.delete(row.name); });
 		make();
+		queueMicrotask(wait);
 		return holder;
 	}
 
 	// The bank and the voice of TG t, by name. Another voice ends what can be
 	// undone here (its parameters are another's)
-	function pickers(t) {
+	function pickers(t, on) {
 		const bankName = `tg${t}.bank`, voiceName = `tg${t}.voice`;
 		const bank = el('select', 'pick'), voice = el('select', 'pick');
 		bank.setAttribute('aria-label', 'Bank');
@@ -166,37 +191,41 @@ function createLive(synth) {
 			const b = state.get(bankName), v = state.get(voiceName);
 			if (b === undefined || v === undefined) return;
 			const i = synths.findIndex(x => x.name === played(t)) + 1, key = `${i} ${b}`;
-			if (!banks.has(key)) {
-				try { banks.set(key, await synth.bank(b, i)); } catch (e) { return say(`Bank ${b}: ${e.message}.`, true); }
+			if (!banks.has(key)) banks.set(key, synth.bank(b, i));
+			const asked = banks.get(key);
+			let got;
+			try { got = await asked; } catch (e) {
+				if (banks.get(key) === asked) banks.delete(key);
+				return say(`Bank ${b}: ${e.message}.`, true);
 			}
-			const { banks: all, voices } = banks.get(key);
+			if (b !== state.get(bankName) || v !== state.get(voiceName)) return;	// (another by now, which shows itself)
+			const { banks: all, voices } = got;
 			bank.replaceChildren(...all.map(([n, name]) => new Option(`${n}  ${name}`, n)));
 			voice.replaceChildren(...voices.flatMap((name, i) => (name || i + 1 === v ? [new Option(`${i + 1}  ${name}`, i + 1)] : [])));
 			bank.value = b;
 			voice.value = v;
 		};
 		const later = coalesce(show, queueMicrotask);
-		state.watch(bankName, later);
-		state.watch(voiceName, later);
+		for (const name of [bankName, voiceName]) on.push(state.watch(name, later));
 		bank.addEventListener('change', () => { state.forget(); change(bankName, +bank.value); });
 		voice.addEventListener('change', () => { state.forget(); change(voiceName, +voice.value); });
 		return el('div', 'pickers', bank, voice);
 	}
 
 	// (which voice it is goes first, with the voice: not with the TG's settings)
-	function group(g, t, groups) {
+	function group(g, t, groups, on) {
 		const items = el('div', 'items');
 		const [bank, voice, name] = ['bank', 'voice', 'voice_name'].map(x => `tg${t}.${x}`);
 		if (g === groups.find(x => x.of === 'voice'))
-			items.append(pickers(t), control(groups.flatMap(x => x.rows).find(r => r.name === name)));
+			items.append(pickers(t, on), control(groups.flatMap(x => x.rows).find(r => r.name === name), on));
 		for (const row of g.rows)
-			if (![bank, voice, name].includes(row.name)) items.append(control(row));
+			if (![bank, voice, name].includes(row.name)) items.append(control(row, on));
 		return el('section', 'group', el('div', 'title', el('h2', '', g.label)), items);
 	}
 
 	// ---- the tabs: what each has (the kinds of group), and watches
 
-	const tabs = new Map();		// id -> { label, element, make, watch }
+	const tabs = new Map();		// id -> { label, element, make(on), watch, on: what to call as it goes }
 	let shown = null;
 	const always = ['master_volume', ...Array.from({ length: description.tgs }, (_, i) => `tg${i + 1}.voice_name`),
 		...synths.length ? Array.from({ length: description.tgs }, (_, i) => `tg${i + 1}.synth`) : []];
@@ -205,28 +234,30 @@ function createLive(synth) {
 		label.setAttribute('role', 'tab');
 		label.addEventListener('click', () => show(id));
 		label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(id); } });
-		tabs.set(id, { label, element: null, make, watch });
+		tabs.set(id, { label, element: null, make, watch, on: [] });
 		nav.append(label);
 	}
-	const made = (t, kinds) => {
+	const made = (t, kinds, on) => {
 		const groups = parameters(description, t, played(t)).filter(g => g.rows.length);
 		return el('div', 'tab', ...kinds.map(kind => el('div', `area area-${kind}`,
-			...groups.filter(g => g.of === kind).map(g => group(g, t, groups)))));
+			...groups.filter(g => g.of === kind).map(g => group(g, t, groups, on)))));
 	};
 	async function show(id) {
 		const tab = tabs.get(id);
 		if (!tab.element) {
-			tab.element = tab.make();
+			tab.element = tab.make(tab.on);
 			page.append(tab.element);
 		}
 		shown = id;
+		banks.clear();		// (a voice may have been stored there since: asked for again)
+		heard = 0;
 		for (const [k, x] of tabs) {
 			x.label.classList.toggle('on', k === id);
 			x.label.setAttribute('aria-selected', k === id);
 			if (x.element) x.element.hidden = k !== id;
 		}
 		try {
-			await synth.watch([...tab.watch, ...always], took);
+			await synth.watch([...tab.watch, ...always], told);
 		} catch (e) {
 			if (live === self && shown === id) lost(e);
 		}
@@ -244,7 +275,7 @@ function createLive(synth) {
 	for (let t = 1; t <= description.tgs; t++) {
 		const name = el('div', 'voice');
 		state.watch(`tg${t}.voice_name`, v => { name.textContent = v; });
-		addTab(`tg${t}`, el('div', 'tablabel', el('div', 'top', `TG ${t}`), name), () => made(t, ['voice', 'tg']), [`tg${t}.`]);
+		addTab(`tg${t}`, el('div', 'tablabel', el('div', 'top', `TG ${t}`), name), on => made(t, ['voice', 'tg'], on), [`tg${t}.`]);
 	}
 	// (a TG plays another synth: its tab is another, made when it is next shown)
 	for (let t = 1; synths.length && t <= description.tgs; t++) {
@@ -254,18 +285,19 @@ function createLive(synth) {
 			was = v;
 			const tab = tabs.get(`tg${t}`);
 			state.forget();
+			for (const stop of tab.on.splice(0)) stop();
 			tab.element?.remove();
 			tab.element = null;
 			if (shown === `tg${t}`) show(shown);
 		});
 	}
 	const effects = parameters(description, 1).filter(g => g.of === 'effects');
-	addTab('effects', el('div', 'tablabel', el('div', 'top', 'Effects'), el('div', 'voice')), () => made(1, ['effects']),
+	addTab('effects', el('div', 'tablabel', el('div', 'top', 'Effects'), el('div', 'voice')), on => made(1, ['effects'], on),
 		effects.map(g => g.rows[0].name.replace(/[^.]+$/, '')));
 	if (description.mod) addTab('matrix', el('div', 'tablabel', el('div', 'top', 'Matrix'), el('div', 'voice')),
 		() => matrixTab(description, state, say), matrixNames(description));
 	const volume = parameters(description, 1).flatMap(g => g.rows).find(r => r.name === 'master_volume');
-	by('volume').replaceChildren(...(volume ? [control(volume)] : []));
+	by('volume').replaceChildren(...(volume ? [control(volume, [])] : []));
 
 	const history = () => { undo.disabled = !state.canUndo(); redo.disabled = !state.canRedo(); };
 	state.watch('#history', history);

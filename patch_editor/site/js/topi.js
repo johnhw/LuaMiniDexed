@@ -75,10 +75,10 @@ const Chunk = 256;			// bytes a DATA message carries (the Pi takes any)
 const Messages = {
 	bad_message: 'the Pi did not understand the message (LuaMiniDexed 1.3 and older cannot do this over MIDI)',
 	no_transfer: 'a message was lost on the way (try again)',
-	too_big: 'the performance is too big',
-	bad_data: 'the performance arrived damaged (try again)',
+	too_big: 'it is too big',
+	bad_data: 'what was sent arrived damaged (try again)',
 	lua_error: 'the script has an error, and did not load (the Pi\'s log, and its Problems menu, say what)',
-	store_failed: 'the Pi could not save it (no performance folder on its card, or the bank is full)',
+	store_failed: 'the Pi could not save it (no performance folder on its card, or the bank is full; or the card is full or read-only)',
 	disabled: 'the Pi refuses uploads (lua.script_sysex = false; from network MIDI, lua.script_sysex_network = false)',
 	bad_name: 'the Pi refused its name',
 	not_loaded: 'not loaded',
@@ -222,7 +222,9 @@ export function piProtocol(sysex) {
 			};
 			link.request = async (number, what, ms) => parsed((await link.ask(askMessage(number, what), ms,
 				r => r.command === C.ask && numberOf(r) === number)).body);
-			link.text = (what, more, progress, kept) => text(link.ask, what, more, progress, kept);
+			// (the Pi keeps one text to be read: one asked for waits for the one before)
+			let last = Promise.resolve();
+			link.text = (...a) => (last = last.catch(() => {}).then(() => text(link.ask, ...a)));
 			return link;
 		};
 		// fn(ask) with a link to outputName, closed after
@@ -251,7 +253,7 @@ export function piProtocol(sysex) {
 			for (let seq = 0; got < size; seq++) {
 				const body = (await ask(new Uint8Array([...Header, C.read, ...num(seq, 2), 0xF7]), timeout)).body;
 				const piece = unpack(body.subarray(2));
-				if ((body[0] | (body[1] << 7)) !== seq || !piece.length) throw new Error('a piece of the performance was lost (try again)');
+				if ((body[0] | (body[1] << 7)) !== seq || !piece.length) throw new Error('a piece of what the Pi sent was lost (try again)');
 				parts.push(piece);
 				got += piece.length;
 				progress(Math.min(got, size), size);
@@ -259,7 +261,7 @@ export function piProtocol(sysex) {
 			const bytes = new Uint8Array(got);
 			let at = 0;
 			for (const p of parts) { bytes.set(p, at); at += p.length; }
-			if (got !== size || fnv1a(bytes) !== hash) throw new Error('the performance arrived damaged (try again)');
+			if (got !== size || fnv1a(bytes) !== hash) throw new Error('what the Pi sent arrived damaged (try again)');
 			return Object.assign(kept, { hash, size, text: new TextDecoder().decode(bytes) }).text;
 		}
 		return s;

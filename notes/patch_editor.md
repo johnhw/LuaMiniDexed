@@ -103,6 +103,10 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 - **The modulation** ([`js/matrix.js`](../patch_editor/site/js/matrix.js)): a route, an LFO or an envelope is one value, a table (`mod.route3`), so a
   change of one is one message, one step to undo, and checked by the Pi, which has the only checker. A route
   taken out leaves its number free (false), so the others keep theirs.
+- **A control waits for its value.** Until the Pi has told it, or has told all it will, it is pale and takes nothing: it
+  would start from its default, and the sound would jump. One that is taken away (another range, another synth) ends its
+  watches and the step it has open (`scope`, [`js/state.js`](../patch_editor/site/js/state.js)).
+- **A set that is not answered** is followed by a get, so that the page never shows what the Pi has not.
 - **Undo is the page's own,** of what was changed here, and ends with another voice.
 
 ## Kept in step by tests

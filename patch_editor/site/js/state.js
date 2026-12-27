@@ -17,10 +17,35 @@
 //   s.watch(path, fn)      fn(value, path) after each change of path;
 //                          watch('*', fn) hears every change
 //                          (both return a function that stops the watching)
+//
+//   scope(state)           the state for a control that may be taken away: get, set, begin, end and
+//                          watch, and stop(), which ends its watches and a step it has open (a drag's);
+//                          it sets nothing after
 
 import { at, put as putAt } from './util.js';
 
 const Limit = 1000;			// undo steps kept
+
+export function scope(state) {
+	const watches = [];
+	let steps = 0, stopped = false;
+	const end = () => { if (steps > 0) { steps--; state.end(); } };
+	return {
+		get: state.get, end,
+		set: (path, value) => { if (!stopped) state.set(path, value); },
+		begin: label => { if (!stopped) { steps++; state.begin(label); } },
+		watch(path, fn) {
+			const stop = state.watch(path, fn);
+			watches.push(stop);
+			return stop;
+		},
+		stop() {
+			stopped = true;
+			for (const s of watches.splice(0)) s();
+			while (steps) end();
+		},
+	};
+}
 
 export function createState(root, { limit = Limit, flat = false } = {}) {
 	const undos = [], redos = [];
