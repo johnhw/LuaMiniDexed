@@ -216,7 +216,7 @@
 -- Display: which one, its size in characters, what it shows; its own settings are in the section of its type
 
 -- display.type = "none"             -- none, hd44780, ssd1306 or st7789
--- display.columns = nil             -- 1 to 40; nil: the display's (config.DisplaySizes): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
+-- display.columns = nil             -- 1 to 40; nil: the display's (config.Displays): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)
 -- display.rows = nil                -- 1 to 8; nil: 2 (an SSD1306: a row per 16 pixels)
 -- display.midi_activity = false     -- the last column of line 1 flashes * for a note, ~ for a CC
 -- display.show_midi_edits = true    -- a voice parameter changed by SysEx (an editor) is shown for a moment

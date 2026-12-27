@@ -113,7 +113,7 @@ end
 local function get_size()
   if not size then
     local cfg = config.current
-    size = cfg and { cfg.display.columns, cfg.display.rows } or config.DisplaySizes.none()
+    size = cfg and { cfg.display.columns, cfg.display.rows } or config.Displays.none.size()
   end
   return size
 end
@@ -437,12 +437,11 @@ M.RetryMs = 2000
 -- shorted (pinguard.lua) harms the Pi: the pin of cfg's display that is one of
 -- them, and why it cannot be used, or nil
 local function bad_pin(cfg)
-  local of = config.DisplayPins[cfg.display.type]
   local i2s = {}
   if cfg.sound.device == "i2s" then
     for _, pin in ipairs(config.HardwarePins.i2s) do i2s[pin] = "the I2S DAC's" end
   end
-  for _, p in ipairs(of and of(cfg) or {}) do
+  for _, p in ipairs(config.display_pins(cfg)) do
     for _, pin in pairs(p[2]) do
       local why = i2s[pin] or config.pins_bad[pin]
       if why then return pin, why end
@@ -530,6 +529,10 @@ end
 local reopening = nil
 local function reopen()
   reopening = nil
+  local wanted = config.asked("display.type")
+  if config.current.display.type ~= wanted then         -- (an ST7789 without its D/C pin)
+    fault.warn("display", wanted .. ": a pin is not set: no display")
+  end
   if not open_or_warn(config.current) then return end
   require("menu").event("update")               -- (the width may be another)
   write_again()

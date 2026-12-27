@@ -96,6 +96,15 @@ function M.run(log)
   check(count(changes) == 2 and changes["reverb.size"] == 0.25
         and config.get("midi.ignore_all_notes_off") == false, "checkpoint: the settings back")
 
+  -- What a file's value would be held to holds for one set too; nothing else moves
+  config.set("lua.late_note", 5)
+  config.set("engine.polyphony", 65)
+  config.set("network.hostname", "a b.local")
+  config.set("engine.oversampling", 5)
+  check(config.get("lua.late_note") == 20 and config.get("engine.polyphony") == config.platform.MaxNotes
+        and config.get("network.hostname") == "a-b" and config.get("engine.oversampling") == 4, "held to what they may be")
+  config.restore(changes)
+
   -- false: none, for one that may be (a pin the board has)
   local pin = config.loaded.usb.gadget_pin
   config.loaded.usb.gadget_pin = 22

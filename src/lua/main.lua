@@ -283,7 +283,7 @@ M.boot = {
   end },
   { "pinsafe", function(cfg)    -- debug.pinsafe: wiring faults found, and what to do
     -- (not in a safe boot: its own fault may be the cause)
-    if config.pinsafe_on(cfg) and native.md_boot_level() == 0 then
+    if cfg.debug.pinsafe and native.md_boot_level() == 0 then
       require("pinsafe").start(cfg)
     end
   end },

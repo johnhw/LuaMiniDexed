@@ -106,8 +106,7 @@ function M.outputs(cfg)
   for _, led in ipairs { "midi_led", "fault_led" } do
     if cfg[led].pin then out[#out + 1] = { cfg[led].pin, led .. ".pin" } end
   end
-  local display = config.DisplayPins[cfg.display.type]
-  for _, p in ipairs(display and display(cfg) or {}) do
+  for _, p in ipairs(config.display_pins(cfg)) do
     if p[1] ~= "I2C" then       -- (its lines are pulled low only)
       for _, pin in pairs(p[2]) do out[#out + 1] = { pin, p[1] } end
     end

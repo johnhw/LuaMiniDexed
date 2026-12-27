@@ -1,11 +1,13 @@
 -- kinds.lua: the kinds of value the settings (configschema.lua) and the
 -- performance files (perffile.lua) share, checked the same way. A row is
 -- { path, kind, default, min = , max = , choices = , channels = ,
--- max_length = } (a string's longest: a longer one is cut to it).
+-- max_length = , off_below = } (a string's longest: a longer one is cut to it;
+-- off_below: 0, which is off, or at least that).
 --
 --   kinds.check[kind](v, row)  the value (a number kept to min..max; a
 --                              choice in lower case), and true if it was
---                              kept to the range; nil if v is not one
+--                              kept to the range (and what it is not, where
+--                              expect does not say it); nil if v is not one
 --   kinds.expect(row)          what the values may be, for a warning
 --                              (nil for a kind not here)
 --
@@ -36,6 +38,9 @@ M.check = {
         if not best or math.abs(c - v) < math.abs(best - v) then best = c end
       end
       return best, true
+    end
+    if s.off_below and v > 0 and v < s.off_below then
+      return s.off_below, true, ("0 (off), or %d or more: %d is used"):format(s.off_below, s.off_below)
     end
     return in_range(v, s)
   end,
