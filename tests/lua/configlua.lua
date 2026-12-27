@@ -102,6 +102,7 @@ function M.run(log)
 		hd44780.i2c_address = 0x27
 		lua.scripts = false
 		usb.gadget = true
+		network.dhcp = false
 		network.ip_address = "192.168.1.20"
 		network.default_gateway = { 192, 168, 1, 1 }
 		engine.type = "MKI"

@@ -121,6 +121,7 @@ function M.run(log)
   check("built-in back after the failure", N.md_mute_get(), 1)
   N.md_mute_set(0)
   actions.register("mute", function() end, "test")
+  for _ = 1, 30000 do actions.register("mute", function() end, "test") end      -- (it stacked them all)
   actions.register("mute", nil, "test")
   actions.run("mute")
   check("nil: the built-in stays", N.md_mute_get(), 1)
@@ -257,6 +258,19 @@ function M.run(log)
   check("button on encoder switch", #c.controls.buttons, 1)
   check("button on encoder switch warning", table.concat(w, "; "),
         "controls.buttons[1].pin: pin 22 is used by controls.encoders[1].switch (left out)")
+
+  -- Settings that name an action that is not there
+  local fault = require "fault"
+  local warn, said = fault.warn, {}
+  fault.warn = function(_, text) said[#said + 1] = text:match("^(.-): no action") end
+  actions.check({ midi = { cc = { [20] = "cutoff", [21] = "action:mute", [22] = "action:nosuch", [23] = { click = "gone" } } },
+    controls = { buttons = { { pin = 5, click = "mute", hold = { "panic", "nosuch:3" } } },
+                 encoders = { { turn = "volume:4", press_turn = "menu_press", click = "select" } } },
+    gamepad = { bindings = { x = "nosuch", a = "note:60", b = "cc:64", y = false, lb = { "mute", "home" } } } })
+  fault.warn = warn
+  table.sort(said)
+  check("actions that are not there", table.concat(said, " "),
+        "controls.buttons[1].hold gamepad.bindings.x midi.cc[22] midi.cc[23].click")
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

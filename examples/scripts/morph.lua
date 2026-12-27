@@ -48,7 +48,7 @@ local cfg = performance.script_settings("morph", {
   tg = { 1, 1, synth.tg_count() }, morph = { 0, 0, 100 }, vary = { 0, 0, 100 },
   seed = { 1, 1, 999 }, cc = { 0, 0, 119 },
 })
-local A, B = nil, nil           -- { v = 156-byte string, ext = 54-byte string }
+local A, B = nil, nil           -- { v = 156-byte string, ext = the operators' extension, a string }
 
 ---------------------------------------------------------------------------
 -- What each voice field is (voices.lua's fields, by name and kind):
@@ -75,11 +75,10 @@ for _, f in ipairs(voices.VoiceFields) do Kind[f[2]] = kind_of(f) end
 for i = voices.NameOffset, voices.NameOffset + voices.NameSize - 1 do Kind[i] = "switch" end
 Kind[OpsOn] = "switch"
 
--- An operator's extension: the wave and the TX81Z frequency switch; the
--- wave's parameters blend only between the same wave
-local ExtSwitch = { [voices.ExtWave] = true, [voices.ExtFreqSystem] = true,
-        [voices.ExtCoarse] = true, [voices.ExtFine] = true,
-        [voices.ExtRange] = true, [voices.ExtEgShift] = true }
+-- An operator's extension: these blend, the wave's own only between the same
+-- wave; the rest (the wave, a key curve's number, the TX81Z frequency, ...) switch
+local ExtBlend = { [voices.ExtP1] = "wave", [voices.ExtP2] = "wave",
+        [voices.ExtAmountVelocity] = "wave", [voices.ExtRandomPitch] = "always" }
 
 ---------------------------------------------------------------------------
 
@@ -147,10 +146,10 @@ local function render()
     for j = 0, ExtSize - 1 do
       local p, q = ae:byte(base + j + 1), be:byte(base + j + 1)
       local v
-      if ExtSwitch[j] or not same_wave then
-        v = x < 0.5 and p or q
-      else
+      if ExtBlend[j] == "always" or (ExtBlend[j] and same_wave) then
         v = math.floor(p + (q - p) * x + 0.5)
+      else
+        v = x < 0.5 and p or q
       end
       ext_out[base + j] = v
     end
@@ -241,29 +240,33 @@ end)
 -- A and B, saved with the performance beside the settings
 
 local function hex(s) return util.hex(ffi.cast("const uint8_t *", s), #s) end
-local function unhex(h, n)                      -- (spaces or none)
+local function unhex(h)                         -- (spaces or none)
   if type(h) ~= "string" then return nil end
   h = h:gsub("%s+", "")
-  if #h ~= 2 * n or h:find("[^%x]") then return nil end
+  if #h % 2 ~= 0 or h:find("[^%x]") then return nil end
   return (h:gsub("%x%x", function(x) return string.char(tonumber(x, 16)) end))
 end
+-- (an older version had fewer bytes an operator, 9 in lua-1.5: the rest are 0)
 local function unsnap(t)
   if type(t) ~= "table" then return nil end
-  local v, ext = unhex(t.v, VoiceSize), unhex(t.ext, 6 * ExtSize)
-  return v and ext and { v = v, ext = ext } or nil
+  local v, ext = unhex(t.v), unhex(t.ext)
+  local size = ext and #ext / 6
+  if not v or #v ~= VoiceSize or size < 1 or size > ExtSize or size % 1 ~= 0 then return nil end
+  return { v = v, ext = (ext:gsub(("."):rep(size), "%0" .. ("\0"):rep(ExtSize - size))) }
 end
+local unread = {}               -- what the file has for A and B and this version cannot read
 
 hooks.on("performance.save", function(_, extra)
-  if not A then return end
-  local saved = { a = { v = hex(A.v), ext = hex(A.ext) } }
-  if B then saved.b = { v = hex(B.v), ext = hex(B.ext) } end
-  extra.morph = saved
+  local a = A and { v = hex(A.v), ext = hex(A.ext) } or unread.a
+  local b = B and { v = hex(B.v), ext = hex(B.ext) } or unread.b
+  if a or b then extra.morph = { a = a, b = b } end
 end)
 
 -- (the voice saved is already the one A, B and the settings make)
 hooks.on("performance.load", function(_, data)
   local saved = data.scripts and data.scripts.morph
-  A, B, dirty = nil, nil, false
-  if type(saved) == "table" then A, B = unsnap(saved.a), unsnap(saved.b) end
+  if type(saved) ~= "table" then saved = {} end
+  A, B, dirty = unsnap(saved.a), unsnap(saved.b), false
+  unread = { a = saved.a, b = saved.b }
 end)
 

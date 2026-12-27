@@ -167,6 +167,8 @@ Some details:
   `true`.
 - **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others. The
   default order is 0.
+- **After a script that changed the note,** `note` is still as it came: read `msg.data[1]`
+  for what the others made of it (`{ order = 10 }` puts your handler after theirs).
 
 ## Note filters
 
@@ -317,17 +319,26 @@ That suits strums, flams and humanising:
 -- Each key strums a major chord: its notes 15 ms apart, plus up to 3 ms
 -- at random, each softer than the last
 local function chord(note) return { note, note + 4, note + 7 } end
+local keys = {}    -- [ch * 128 + n] = how many keys play n: chords share notes
 hooks.on("midi.note_on", function(ch, note, vel)
   for i, n in ipairs(chord(note)) do
+    keys[ch * 128 + n] = (keys[ch * 128 + n] or 0) + 1
     local late = 15 * (i - 1) + math.random() * 3
     midi.note_on(ch, n, math.max(1, vel - 10 * (i - 1)), late)
   end
   return true    -- the key's own note is not played
 end)
 hooks.on("midi.note_off", function(ch, note)
-  for _, n in ipairs(chord(note)) do midi.note_off(ch, n) end
+  for _, n in ipairs(chord(note)) do
+    keys[ch * 128 + n] = (keys[ch * 128 + n] or 1) - 1
+    if keys[ch * 128 + n] < 1 then    -- the last key that plays it
+      keys[ch * 128 + n] = nil
+      midi.note_off(ch, n)
+    end
+  end
   return true
 end)
+hooks.on("midi.panic", function() keys = {} end)
 ```
 
 A panic, or All Notes Off, drops the note ons still waiting.
@@ -1197,7 +1208,7 @@ which runs before the menus are built:
 local layout = require "menu.layout"
 local tg = layout.Menus.tg
 
-table.remove(tg, 3)                                     -- no Volume
+layout.remove(tg, "volume")                             -- no Volume: the item that edits it
 table.insert(tg, 1, { "Bend", "pitch_bend.range" })     -- a TG setting (the menu's prefix is "tg{tg}.")
 layout.Menus.main[2][1] = "FX"                          -- Effects, renamed
 table.insert(layout.Menus.main, { "Mine", menu = {      -- a menu of your own
@@ -1594,9 +1605,17 @@ by such a list without changing the performance.
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
 performance settings and SysEx handlers (`midi.add_sysex`) go with it, the notes it played
-(`midi.note_on`, `midi.play`, `midi.input`, `synth.note_on`) and had not ended are let go, and the pedals it had
-down, and the settings it
-changed (`config.set`) go back to what they were. A module that keeps things for scripts
+(`midi.note_on`, `midi.play`, `midi.input`, `synth.note_on`) and had not ended are let go, with
+the pedals it had down, and the settings it
+changed (`config.set`) go back to what they were.
+
+**A script in several files:** a module of your own (`SD:/lua/myarp.lua`, which the script gets by
+`require "myarp"`) is the script's as well: what it hooks in goes with the script, and it is
+read again when the script is loaded again. Each script that requires it has a copy of its own.
+For one copy that scripts share, `require "myarp"` in `SD:/lua/startup.lua` too: that one
+belongs to no script, and stays until Lua is reset.
+
+A module that keeps things for scripts
 registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
@@ -1630,7 +1649,8 @@ A broken script can't take the instrument down:
 - **A forgotten `local`** harms only the script: what it sets without `local` is its own
   global (`require("scripts").globals.NAME` to others), so `type = "saw"` does not change
   `type` for MiniDexed. It reads the shared ones as usual, and can set one on purpose
-  with `_G.name = value`. Lua's own are put back by a System Reset.
+  with `_G.name = value`. Lua's own are put back by a System Reset, as are the functions
+  in its libraries (`table.remove = ...`).
 - **An error while loading** means the script is skipped, and nothing it hooked in stays.
   If it was replacing a script, the old version is loaded again (see *Live coding*).
 - **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,

@@ -203,8 +203,9 @@ of this at once: near the top of `minidexed.lua`, change `board = nil` to
 `board = "pirate_audio"` (for example).
 
 A mistake in the file doesn't stop MiniDexed: it uses the last settings that
-worked, and says what was wrong (below). [Configuring](configuring.md) lists
-every setting, including the pins for a knob, buttons and displays.
+worked, and says what was wrong (below). The shipped `minidexed.lua` lists every
+setting; [Configuring](configuring.md) explains them, including the pins for a
+knob, buttons and displays.
 
 ## If something goes wrong
 
@@ -234,7 +235,7 @@ every setting, including the pins for a knob, buttons and displays.
 Everything above works from the image alone. The rest of MiniDexed is there
 when you want it:
 
-- **[Configuring](configuring.md):** every setting: sound, MIDI, controls,
+- **[Configuring](configuring.md):** the settings: sound, MIDI, controls,
   buttons, displays, effects, the network (Wi-Fi, FTP, OSC), microtuning;
   and the performance files.
 - **[The patch editor](patch_editor.md):** edit voices, operators,
