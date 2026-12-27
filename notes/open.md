@@ -3,6 +3,24 @@
 Everything unfinished, untried or undecided, in one place. Take an item out when it is
 done; the commit says how. How things came to be is in [`history.md`](history.md).
 
+## Under way: fewer ideas, the same features (from 27 December 2026)
+
+A review for complexity found the design sound, and its weight in five patterns: one fact in several forms, one fact in several languages, others' code as stacks of diffs, small
+mechanisms written again in each module, and the price of the checks. **No feature goes.** The steps, with the reports' numbers (`notes-local/complexity-review-2026-12-27/`, not in the repository):
+
+| Step | What | State |
+|---|---|---|
+| 1 | tests on this computer ([`tests/hostkernel`](../tests/hostkernel/README.md)), hashes only where data is frozen, one generator ([`tools/generate.lua`](../tools/generate.lua)) | done |
+| 2 | the DX7's engine our own code: done. Circle 51.1.1, its diffs worked on as a branch, `diskio.cpp` our own | under way |
+| 3 | one form for each fact in the synth's Lua: a TG's settings in one table, a setting and its moved value apart, every target a row, a TG's sound one value, a file's table built once; then the cores' parameters | under way |
+| 4 | settings: one ordered list of layers, cross-checks as fields of the rows, the shipped file's defaults as comments, a script's settings as rows | under way |
+| 5 | a menu item described once for both screens; undo noted by one function; one door for all controls | under way |
+| 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | not begun |
+
+**Decided by the user (27 December 2026):** a save of the effects writes what differs from the setting or from the built-in default (files there are load as before); two crashes, early or late, make a safe boot;
+choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
+a tagged release always has QEMU's whole run, whatever the host kernel said.
+
 ## First: to finish the round of 27 December 2026
 
 The fixes of the review and the hunt of the 26th are in main, tested on the host, in QEMU and by the hardware suite on the Pi 4. What was left when other work came first, in this order:
