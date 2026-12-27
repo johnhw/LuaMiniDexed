@@ -35,7 +35,8 @@ Roots = [
 	r"(void |int |short )?(mki|opl)?_?(wave_kernel|\w*Wave)\w*<",	# and their operators' waves
 	r"C(?!Effects|SynthEngine)\w+::SetParameter\(.*float\)$",	# an effect's (CEffects::TakeChanges)
 	r"(CChorus|CDattorroReverb|CEqualizer|CFeedbackDelay|CCompressor|CStereo)::(Clear|Process)\(",	# and its buffers' (CEffects::ClearEffect, ProcessSteps)
-	r"C(\w*SoundBaseDevice|HDMIOutput)::(Write|GetChunk\w*|IsActive|SilenceBuffers|GetFrames)\(",
+	r"C(\w*SoundBaseDevice|HDMIOutput)::(Write|GetChunk\w*|IsActive|SilenceBuffers)\(",
+	r"C(HDMI|USB)Output::(GetFrames|Queue)\(",	# a second output's (CSecondOutput::Write)
 ]
 
 # Never on the audio's path
@@ -44,14 +45,15 @@ Forbidden = re.compile(
 	r"|CLogger::|LogWrite|CString::|_*v?s?n?i?f?printf|_v?fi?printf_r|std::string|std::__cxx11"
 	r"|CScheduler::|CSynchronizationEvent::|CMutex::|CTimer::(MsDelay|usDelay|SimpleMsDelay|SimpleusDelay)"
 	r"|f_(open|close|read|write|lseek|sync|stat|mkdir|unlink|rename|opendir|readdir)\b|disk_(read|write|ioctl)|CEMMCDevice::"
-	r"|_?f(open|close|read|write|flush|puts|gets)\b|lua_|luaL_|lj_|CLuaEngine::|CI2CMaster::|CUSB|__cxa_(throw|guard_acquire))")
+	r"|_?f(open|close|read|write|flush|puts|gets)\b|lua_|luaL_|lj_|CLuaEngine::|CI2CMaster::|CUSB(?!Output::)|__cxa_(throw|guard_acquire))")
 
 # A fault ends there: the Pi restarts, and how is no matter
 Ends = re.compile(r"^(assertion_failed|halt|std::terminate|__cxa_pure_virtual|abort|__stack_chk_fail|std::__throw_)")
 
 # Who calls through a pointer there, and what
 Indirect = [
-	r"^CMiniDexed::(ProcessSound|WriteHDMI)\(",		# the sound devices'
+	r"^CMiniDexed::(ProcessSound|WriteOutput)\(",	# the sound devices'
+	r"^CSecondOutput::Write\(",			# its queue's
 	r"^CSoundBaseDevice::GetChunkInternal\(",		# the channels swapped, a device's own
 	r"^CSynthEngine::(RenderShare|FinishTGs|BeginChunk|ApplyCurve|ApplyTGParam)\(",	# a CTG's; the info's pFinishFour
 	r"^CCurves::Process\(",				# CSynthEngine::ApplyCurve
