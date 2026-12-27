@@ -52,6 +52,7 @@ local modmatrix = require "modmatrix"
 local live = require "live"
 local osc = require "osc"
 local cores = require "cores"
+local collector = require "collector"
 local cpuguard = require "cpuguard"
 local blackbox = require "blackbox"
 local fx = require "fx"
@@ -477,6 +478,7 @@ M.tasks = {
   { "osc", function() osc.poll() end, wait = true },    -- OSC over UDP (osc.lua)
   { "console", function() console.poll() end, wait = true },
   { "display", function() display.flush() end },        -- a write that waited for the display
+  { "collector", function() collector.tick() end },     -- Lua's garbage, a little at a time (last: what this pass made)
 }
 
 local function is_busy() return performance.busy() end
