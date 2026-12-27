@@ -49,6 +49,7 @@ static const unsigned MinHardwareWatchdogS = 5;		// (USB's start alone holds the
 static const unsigned SlowPassMicros = 50000;		// a pass of the main loop the black box keeps (notes wait for it)
 static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
 static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
+static const unsigned RebootLatestMicros = 330000000;	// a reboot asked for, whatever Lua waits for (card.lua's RebootWait)
 
 CKernel *CKernel::s_pThis = 0;
 
@@ -73,7 +74,9 @@ CKernel::CKernel (void)
 	m_nHardwareKickTicks (0),
 	m_nAudioChunks (0),
 	m_nAudioTicks (0),
-	m_bAudioStopped (false)
+	m_bAudioStopped (false),
+	m_bRebootAsked (false),
+	m_nRebootAskedTicks (0)
 {
 	s_pThis = this;
 
@@ -158,7 +161,7 @@ bool CKernel::Initialize (void)
 	// Until Run: Lua's kicks (each card access, each step) feed the boot's
 	// watchdog too (CBootGuard), as far as Lua's hard stop allows: a slow
 	// step (a big card) is no hang
-	CLuaEngine::SetHardwareKick (CBootGuard::Kick);
+	CLuaEngine::SetHardwareKick (CBootGuard::Kick, CBootGuard::WatchdogSeconds);
 	if (!m_Lua.Initialize ())
 	{
 		return FALSE;
@@ -402,7 +405,7 @@ void CKernel::LuaFailed (const char *pWhy)
 // A full reset; in safe mode if Lua has not run CBootGuard::StableSeconds
 // (60 s) since the last one. If it stops as soon in that, the Pi restarts
 // (LuaFailed). (Not within 10 s, as it was: Lua may take 30 s to stop, and
-// the resets then went on for ever: RT-1.)
+// the resets then went on for ever.)
 void CKernel::LuaStopped (void)
 {
 	bool bRecent = m_bAutoReset;
@@ -427,6 +430,7 @@ void CKernel::KickHardwareWatchdog (void)
 	if (m_nHardwareWatchdogS != 0 && !m_bAudioStopped)
 	{
 		m_HardwareWatchdog.Start (m_nHardwareWatchdogS);
+		CBootGuard::Alive (m_nHardwareWatchdogS);
 		m_nHardwareKickTicks = CTimer::GetClockTicks ();
 	}
 }
@@ -464,8 +468,8 @@ void CKernel::Run (void)
 		LOGNOTE ("Hardware watchdog: the Pi restarts if the main loop stops for %u s",
 			 m_nHardwareWatchdogS);
 		KickHardwareWatchdog ();
-		CLuaEngine::SetHardwareKick (KickHardwareWatchdogFromLua);
 	}
+	CLuaEngine::SetHardwareKick (KickHardwareWatchdogFromLua, m_nHardwareWatchdogS);
 
 	// A safe boot's USB: level 2 starts it late, level 3 not at all
 	unsigned nLevel = CBootGuard::GetLevel ();
@@ -477,7 +481,7 @@ void CKernel::Run (void)
 		CLuaAPI::SetUSBStarted (false);
 	}
 
-	// (a boot asked for with minutes: it ends after them, whatever goes on)
+	// (a boot asked for with minutes: it ends after them, whatever goes on but a save)
 	const u64 nTrialTicks = (u64) CBootMode::GetMinutes () * 60 * CLOCKHZ;
 	const u64 nRunStart = CTimer::GetClockTicks64 ();
 	bool bTrial = nTrialTicks != 0;
@@ -548,10 +552,23 @@ void CKernel::Run (void)
 		{
 			Reset (Request == CLuaEngine::ResetSafe);
 		}
-		if (m_Lua.RebootRequested ())
+		if (m_Lua.TakeRebootRequest ())
 		{
-			// (CLuaEngine::RequestReboot: the mode is set)
-			CLuaAPI::CallHook ("net", "goodbye");
+			// (CLuaEngine::RequestReboot: the mode is set.) card.lua lets a save
+			// end first, unless it is asked again; it does not hold it up for ever
+			if (!m_bRebootAsked)
+			{
+				m_bRebootAsked = true;
+				m_nRebootAskedTicks = CTimer::GetClockTicks ();
+			}
+			if (m_bLuaFailed || !CLuaAPI::CallHook ("card", "reboot_asked"))
+			{
+				md_reboot ();
+			}
+		}
+		if (   m_bRebootAsked
+		    && CTimer::GetClockTicks () - m_nRebootAskedTicks >= RebootLatestMicros)
+		{
 			md_reboot ();
 		}
 
@@ -583,14 +600,20 @@ void CKernel::Run (void)
 					 "the next power-on does not look at it", nPin);
 				nPin = 0;
 			}
-			CBootGuard::Stable (nPin);
-			CLuaAPI::CallHook ("main", "stable");
+			if (CBootGuard::Stable (nPin))
+			{
+				CLuaAPI::CallHook ("main", "stable");
+			}
 		}
 		if (   m_bStable && !m_bSettled && !m_bLuaFailed
 		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::SettledSeconds * 1000000)
 		{
 			m_bSettled = true;
 			CBootGuard::Settled ();
+			if (!m_bAudioStopped)
+			{
+				CLuaAPI::CallHook ("main", "settled_down");
+			}
 		}
 
 		m_CPUThrottle.Update ();
@@ -707,8 +730,9 @@ void CKernel::PanicHandler (void)
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	// On a TG core: core 0 is halted first, so that it does not draw (or
-	// lay out the panes) while the panic screen is drawn (SC5). It cannot
-	// be stopped holding a spin lock (they are taken with IRQs off).
+	// lay out the panes) while the panic screen is drawn (SC5). Of the spin
+	// locks it may then hold the curves' for good (the others are taken with
+	// IRQs off): only the audio waits for that one, which is over.
 	if (CMultiCoreSupport::ThisCore () != 0)
 	{
 		CMultiCoreSupport::SendIPI (0, IPI_HALT_CORE);

@@ -522,9 +522,10 @@ def trial():
 def no_ram():
 	"""A Pi whose RAM does not live through a reset is never locked"""
 	settings('boot = { mode = "readonly" }')
-	pi = Pi()
-	pi.wait("one reboot first", 60)
-	pi.off()				# (the power cut stands for RAM that was lost)
+	for _ in range(2):			# (once more, as it may have been the power that went)
+		pi = Pi()
+		check("RAM lost: a reboot to see", pi.wait("one reboot first", 60) is not None)
+		pi.off()			# (the power cut stands for RAM that was lost)
 	pi = Pi()
 	check("RAM lost: booted", pi.booted())
 	check("RAM lost: the card stays open", (pi.state() or "").startswith("normal 0 "), pi.state())

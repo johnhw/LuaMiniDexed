@@ -183,9 +183,7 @@ private:
 	{
 		CoreStatusInit,
 		CoreStatusIdle,
-		CoreStatusBusy,
-		CoreStatusExit,
-		CoreStatusUnknown
+		CoreStatusBusy
 	};
 #endif
 

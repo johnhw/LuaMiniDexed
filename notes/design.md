@@ -122,7 +122,13 @@ what a file means) is Lua's.
   [`upstream_patches.md`](upstream_patches.md)): a power cut leaves the old one or the new. A reboot asked for waits
   for the FTP server's write in progress.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
-  one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
+  one cannot run. It is kept after 10 minutes, or a minute if there is none yet: kept after the
+  minute, settings whose fault came later took the place of those that worked, and level 1 of
+  a safe boot used them. A set of under 10 minutes keeps the ones before. Not after a full reset, as C++ still
+  has the settings of the power on: the new file has only half run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
+- **A reboot asked for waits for a save** (`card.reboot`): a recording is only in memory until it is on the
+  card. Five minutes at most, and asked again it comes at once. The guard's own restarts, `md_tryboot` and a Lua that is stuck
+  do not wait.
 - What fails is quiet. A panic or a halt silences every sound output before anything else,
   and so does core 1 when core 0 hangs with its interrupts off (the DMA would play the last
   5 ms round and round: [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff)). A reboot on purpose fades the output
@@ -142,12 +148,19 @@ what a file means) is Lua's.
   default.
   - **Half a count:** a boot that ended with no reason written (a power cut), and a reboot on
     purpose within 10 s of the boot (a script that reboots as it loads).
+  - **A hang leaves a mark** 1.5 s before the hardware watchdog ends the boot (`CBootGuard::Look`): core 0's timer interrupt
+    makes it, or core 1 if core 0's interrupts are off. So it counts as a halt does, after the first minute too, and
+    a switch-off never does. What nothing could mark (every core stuck, a button on the RUN pin, a cut of the power too short
+    to clear the RAM) cannot be told apart: four of those in a row, each after 1 to 10 minutes, count. Fewer would make safe boots for
+    someone with such a button; none would leave a loop that nobody ends.
   - **Power cuts alone stop at level 1,** where a cut can be told from a hang (the RAM page of
-    `boot.mode`, below, on a Pi seen to keep it). A settings file changed since the last boot
-    starts the count again: someone trying out settings must not lose the screen and USB.
+    `boot.mode`, below, on a Pi seen to keep it). A settings file, startup.lua, script or module changed since the last boot
+    starts the count again: someone trying out settings must not lose the screen and USB, nor find that a script edited
+    20 s a go is not run any more.
   - **Halts after the 60 s** are counted apart, until a boot has run 10 minutes.
-  - **From level 2 on nobody can reach the Pi,** so one not used for 10 minutes restarts normally
-    (`main.leave_safe_boot`), unless the reset button asked for level 2.
+  - **From level 2 on nobody can reach the Pi,** so one that nobody uses for 10 minutes restarts normally
+    (`main.leave_safe_boot`), unless the reset button asked for level 2. Once played or touched it
+    stays: a break between two sets is no time to go back to the fault.
   - **The button's pin** is the settings file's in a safe boot too, and is not kept if it is low
     once the boot is stable (shorted).
   - **Where the card is locked** the count is RAM's only, and one an earlier boot left on the card
@@ -167,8 +180,8 @@ what a file means) is Lua's.
     partition, and the firmware's tryboot flag needs a second `config.txt`.
   - **Nobody is locked out by a Pi that loses its RAM in a reset:** a card is locked only once
     this Pi, by its serial number in the boot record, was seen to keep it. If that is not
-    known the first locked boot reboots once to find out, and leaves the card open if
-    nothing came through. The Pi 4 keeps it; QEMU does too.
+    known the first locked boot reboots once to find out (once more if nothing came through: the
+    power may have gone just then), and leaves the card open if nothing did again. The Pi 4 keeps it; QEMU does too.
   - A safe boot takes the mode from the settings file itself, not from the last good
     settings or the defaults it uses: a crash must not open the card.
   - **What a mode is without is data:** [`bootmodes.lua`](../src/lua/bootmodes.lua) lists the capabilities, most with the settings that turn them

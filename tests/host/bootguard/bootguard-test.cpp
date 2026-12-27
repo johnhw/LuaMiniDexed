@@ -4,9 +4,12 @@
 // See bootguard-test.sh. A boot is a child process (the guard's state is
 // static), in the kernel's order: Install, Begin, Settle, then how it ends.
 // The card's one sector and the RAM page are shared with it, and so last.
+// At its end, thousands of boots: every kind of fault at many times, and users
+// with none, who switch off and on, reboot and edit as they like.
 //
 #include "bootguard.h"
 #include "bootmode.h"
+#include <initializer_list>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -27,10 +30,13 @@ struct TShared
 	bool bCard;			// the record is there
 	bool bFull;			// it cannot be made
 	unsigned nWrites;		// to the card
+	unsigned nBoots;
 	u32 nSettingsSize;		// minidexed.lua's (0: none)
+	u32 nScriptSize;		// SD:/lua/scripts/mine.lua's (0: none)
 	// what the boot saw
 	unsigned nLevel;
 	bool bButton, bLocked;
+	bool bSettled;			// it did not reboot to try the RAM
 	char Reason[160];
 	CBootMode::TMode Asked;		// the mode asked for this boot, and its minutes
 	unsigned nMinutes;
@@ -44,8 +50,21 @@ void halt (void)	{ throw TEnded { false }; }
 
 FRESULT f_stat (const char *, FILINFO *pInfo)
 {
-	*pInfo = { s->nSettingsSize, 0x5D98, 0x7000 };
+	*pInfo = { s->nSettingsSize, 0x5D98, 0x7000, 0, "minidexed.lua" };
 	return s->nSettingsSize != 0 ? FR_OK : FR_NO_FILE;
+}
+FRESULT f_opendir (DIR *pDir, const char *pPath)
+{
+	pDir->n = 0;
+	return s->nScriptSize != 0 && strcmp (pPath, "SD:/lua/scripts") == 0 ? FR_OK : FR_NO_FILE;
+}
+FRESULT f_readdir (DIR *pDir, FILINFO *pInfo)
+{
+	// (the .bak: MiniDexed's own, another at each boot)
+	*pInfo = { s->nScriptSize, 0x5D98, 0x7000, 0, "mine.lua" };
+	if (pDir->n == 1) *pInfo = { s->nBoots, 0x5D98, 0x7000, 0, "mine.lua.bak" };
+	if (pDir->n++ == 2) pInfo->fname[0] = '\0';
+	return FR_OK;
 }
 FRESULT f_open (FIL *pFile, const char *, int nMode)
 {
@@ -89,20 +108,27 @@ void disk_protect (BYTE, int bOn)	{ s_bProtected = bOn; }
 
 enum TEnd
 {
-	Off,		// a power cut, or a hang, in the first minute
+	Off,		// a power cut in the first minute, or a reset that nothing foresaw
 	Halt,		// a panic in it
-	Ran,		// it ran for a minute or more, then a power cut
+	Hang,		// a hang in it: marked before the hardware watchdog ends it
+	Ran,		// it ran for a minute or more, then the same
+	LateHang,	// a hang after the minute
+	Audio,		// the audio stopped 50 s after the start: the watchdog ends it at 65
+	Slow,		// it ran, and was once so slow that it was nearly ended
 	LateHalt,	// a panic after the minute
 	LongRun,	// it ran over 10 minutes, then a panic
+	Long,		// over 10 minutes, then as Ran
 	Quick,		// a reboot on purpose, 3 s after the boot
 	Reboot,		// the same, 20 s after it
-	Try		// the same, into headless-lockdown for 5 minutes
+	Try,		// the same, into headless-lockdown for 5 minutes
+	Unlock		// the same, into normal
 };
 
 // One boot. bPower: from power on, else after a reset
 // (nPin: the settings' reset button)
 static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPin = 0)
 {
+	s->nBoots++;
 	if (bPower)
 	{
 		memset (s->Page, 0xA5, sizeof s->Page);
@@ -116,19 +142,41 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 		{
 			CBootMode::Install ();
 			CBootGuard::Install ();
+			CBlackBox::Install ();
 			s->nLevel = CBootGuard::Begin ();
 			s->bButton = CBootGuard::ButtonHeld ();
 			strcpy (s->Reason, CBootGuard::GetLastReason ());
 			CBootMode::TMode Asked = CBootMode::GetRequest ();
+			s->bSettled = false;
 			CBootMode::Settle (Asked != CBootMode::Unknown ? Asked : Mode, nPin);
+			s->bSettled = true;
 			s->nMinutes = CBootMode::GetMinutes ();
 			s->Asked = Asked;
 			s->bLocked = CBootMode::IsLocked ();
 			g_nClock = (End == Quick ? 3 : 20) * 1000000;
 			if (End == Try) CBootMode::Request (CBootMode::HeadlessLockdown, 5);
-			if (End == Quick || End == Reboot || End == Try) CBootGuard::Reboot ();
-			if (End == Ran || End == LateHalt || End == LongRun) CBootGuard::Stable (nPin);
-			if (End == LongRun) CBootGuard::Settled ();
+			if (End == Unlock) CBootMode::Request (CBootMode::Normal);
+			if (End == Quick || End == Reboot || End == Try || End == Unlock) CBootGuard::Reboot ();
+			CBootGuard::Handover (false);
+			CBootGuard::Alive (15);
+			auto Look = [] (unsigned nSeconds) { g_nClock += nSeconds * 1000000; CBootGuard::Look (); };
+			if (End == Audio)
+			{
+				CBootGuard::Note ("the audio stopped");
+				Look (10);
+				CBootGuard::Stable (nPin);
+				Look (4);
+			}
+			const bool bLong = End == LongRun || End == Long;
+			if (End == Ran || End == LateHalt || End == LateHang || End == Slow || bLong)
+			{
+				Look (10);
+				CBootGuard::Stable (nPin);
+				CBootGuard::Alive (15);
+			}
+			if (bLong) CBootGuard::Settled ();
+			if (End == Hang || End == LateHang || End == Slow) Look (14);
+			if (End == Slow) CBootGuard::Alive (15), Look (1);
 			if (End == Halt || End == LateHalt || End == LongRun)
 			{
 				strcpy (g_LastPanic, "x: assertion failed");
@@ -209,7 +257,10 @@ int main (void)
 	Check ("... and again", Boot (true, Normal, Off) == 3);
 	NewCard ();
 	Boot (true, Normal, Ran);
-	LEVELS ("hangs (a reset, no reason) go on to level 3", "000011223", 9, false, Normal, Off);
+	LEVELS ("resets that nothing foresaw go on to level 3", "000011223", 9, false, Normal, Off);
+	NewCard ();
+	LEVELS ("hangs count as halts do", "001233", 6, false, Normal, Hang);
+	Check ("... and say so", strstr (s->Reason, "a hang") != 0);
 	NewCard ();
 	for (int i = 0; i < 4; i++)
 	{
@@ -225,6 +276,51 @@ int main (void)
 	Check ("a boot that ran a minute after them: normal again", Boot (true, Normal, Ran) == 0);
 	NewCard ();
 	LEVELS ("halts each after 10 minutes are not a loop", "000000", 6, false, Normal, LongRun);
+
+	// Hangs after it: marked, and so told from a switch-off
+	NewCard ();
+	LEVELS ("late hangs count as late halts do", "001233", 6, false, Normal, LateHang);
+	NewCard ();
+	Boot (true, Normal, Ran);
+	Boot (false, Normal, Reboot);
+	LEVELS ("... on a locked card too", "001233", 6, false, ReadOnly, LateHang);
+	NewCard ();
+	LEVELS ("the audio stopped just before the minute: counted", "001233", 6, false, Normal, Audio);
+	Check ("... with its reason", strcmp (s->Reason, "the audio stopped") == 0);
+	NewCard ();
+	LEVELS ("switched off after its minute, time after time: never", "00000000000000000000", 20, true, Normal, Ran);
+	NewCard ();
+	LEVELS ("a slow moment is no hang", "00000000", 8, true, Normal, Slow);
+	NewCard ();
+	LEVELS ("resets with no mark after it: from the fourth", "0000123", 7, false, Normal, Ran);
+	NewCard ();
+	Boot (false, Normal, Ran);
+	Boot (false, Normal, Ran);
+	Boot (false, Normal, Ran);
+	Boot (true, Normal, Ran);
+	LEVELS ("... a power cut between them starts again", "0001", 4, false, Normal, Ran);
+	for (TEnd Between : { Reboot, Long })
+	{
+		NewCard ();
+		Boot (false, Normal, Ran);
+		Boot (false, Normal, Ran);
+		Boot (false, Normal, Between);
+		LEVELS ("... so do a reboot on purpose and a long run", "0000", 4, false, Normal, Ran);
+	}
+
+	// A script tried out, 20 s a go: each edit is run
+	NewCard ();
+	s->nScriptSize = 100;
+	Boot (true, Normal, Ran);
+	Boot (false, Normal, Ran);
+	LEVELS ("power cuts with a script unchanged", "0000111", 7, true, Normal, Off);
+	bool bRun = true;
+	for (int i = 0; i < 10; i++)
+	{
+		s->nScriptSize++;
+		bRun = bRun && Boot (true, Normal, Off) == 0;
+	}
+	Check ("... and changed each time: run each time", bRun);
 
 	// Reboots on purpose (BOOT-8)
 	NewCard ();
@@ -283,6 +379,32 @@ int main (void)
 	Check ("... nor the next", Boot (true, Headless, Ran, 5) == 0 && s->bLocked);
 	g_nLowPin = 0;
 
+	// The reset button held till the Pi restarts, to open the card: that boot is a whole one
+	NewCard ();
+	Boot (true, Normal, Ran);
+	Boot (false, Normal, Reboot);
+	Boot (true, ReadOnly, Ran, 5);
+	Boot (false, ReadOnly, Unlock, 5);
+	g_nLowPin = 5;
+	Check ("the button still held as the card opens: no safe boot", Boot (false, ReadOnly, Reboot, 5) == 0
+	       && !s->bButton && !s->bLocked);
+	g_nLowPin = 0;
+	Boot (false, Normal, Try, 5);
+	g_nLowPin = 5;
+	Check ("held as a mode on trial starts: open, and for as long as one likes",
+	       Boot (false, Normal, Off, 5) == 2 && s->bButton && !s->bLocked && s->nMinutes == 0);
+	g_nLowPin = 0;
+
+	// The pin learnt by a boot that hangs at once, its card locked: known to the next
+	NewCard ();
+	Boot (true, Normal, Ran);
+	Boot (false, Normal, Reboot);
+	Boot (false, Headless, Hang, 5);
+	g_nLowPin = 5;
+	Check ("a new button, a locked card and a hang: the button held then opens it",
+	       Boot (false, Headless, Off, 5) == 2 && s->bButton && !s->bLocked);
+	g_nLowPin = 0;
+
 	// A mode asked for, for so many minutes
 	NewCard ();
 	Boot (true, Normal, Ran);
@@ -301,6 +423,69 @@ int main (void)
 	s->bFull = true;
 	Boot (true, ReadOnly, Off);
 	Check ("a card with no room for the record is not locked", !s->bLocked);
+
+	// The power cut in the one reboot that tries the RAM
+	NewCard ();
+	Boot (true, ReadOnly, Ran);			// (tries, and reboots: Settle)
+	Check ("the RAM not known: a reboot to try it", !s->bSettled);
+	Boot (true, ReadOnly, Ran);			// (the power cut then: tries again)
+	Check ("cut off as it tries the RAM: it tries once more", !s->bSettled);
+	Check ("... and locks the card then", Boot (false, ReadOnly, Ran) == 0 && s->bLocked);
+	Check ("... and is locked from then on", Boot (true, ReadOnly, Ran) == 0 && s->bLocked);
+	NewCard ();
+	for (int i = 0; i < 3; i++) Boot (true, ReadOnly, Ran);
+	Boot (true, ReadOnly, Off);
+	Check ("a Pi that loses its RAM: tried twice, then left open", !s->bLocked && s->nLevel == 0);
+
+	// Many boots. A fault that comes at every boot but a safe one: caught within 9, every time.
+	// (Level 1 leaves the scripts out, 2 the network and the screen, 3 USB)
+	unsigned nBoots = 0;
+	for (int bLocked = 0; bLocked < 2; bLocked++)
+	{
+		for (TEnd Fault : { Off, Halt, Hang, Ran, LateHang, LateHalt, Audio })
+		{
+			for (unsigned nCures = 1; nCures <= 3; nCures++)
+			{
+				NewCard ();
+				Boot (true, Normal, Ran);
+				Boot (false, Normal, Long);
+				bool bPower = true;
+				unsigned i = 0;
+				while (i < 12 && Boot (bPower, bLocked ? ReadOnly : Normal, Fault) < nCures) bPower = false, i++;
+				nBoots += i;
+				if (i > 8) Check ("a fault at every boot is caught", false);
+				for (i = 0; i < 3; i++) Boot (false, Normal, Long);
+				if (s->nLevel != 0) Check ("... and forgotten once it is gone", false);
+			}
+		}
+	}
+	// No fault: the power cut at any time, and now and then so short that the RAM lives; reboots;
+	// edits. Those who let one run a minute now and then meet no safe boot but by four starts
+	// of under a minute in a row
+	unsigned nNeedless = 0, nHigh = 0;
+	srand (1);
+	for (unsigned nUser = 0; nUser < 400; nUser++)
+	{
+		NewCard ();
+		Boot (true, Normal, Ran);
+		bool bPower = true;
+		unsigned nShort = 0;
+		for (unsigned i = 0; i < 25; i++, nBoots++)
+		{
+			static const TEnd Ends[] = { Off, Off, Quick, Reboot, Ran, Ran, Ran, Slow, Long, Long };
+			const TEnd End = Ends[rand () % 10];
+			if (rand () % 8 == 0) s->nSettingsSize++;
+			const unsigned nLevel = Boot (bPower, nUser & 1 ? ReadOnly : Normal, End);
+			nNeedless += nLevel > 0 && nShort < 4;
+			if (nLevel > 0 && nShort < 4) printf ("user %u boot %u level %u power %d short %u: %s\n", nUser, i, nLevel, bPower, nShort, s->Reason);
+			nHigh += nLevel > 1;
+			nShort = End == Off || End == Quick ? nShort + 1 : 0;
+			bPower = End != Quick && End != Reboot && rand () % 20 != 0;
+		}
+	}
+	printf ("%u boots; of users with no fault, %u needless safe ones\n", nBoots, nNeedless);
+	Check ("no needless safe boot", nNeedless == 0);
+	Check ("nor one past level 1 but after a row of short starts", nHigh < 20);
 
 	printf ("bootguard: %u failed\n", s_nFailed);
 	return s_nFailed != 0;

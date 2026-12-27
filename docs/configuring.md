@@ -38,7 +38,7 @@ Rules:
   to `minidexed.log` on the card, and the Problems menu shows each one (see
   [Safety](#safety)).
 - **A syntax error** makes MiniDexed use the last file that worked
-  (`minidexed.last-good.lua`, kept once a boot has run a minute), so a typo doesn't
+  (`minidexed.last-good.lua`, kept once a boot has run 10 minutes), so a typo doesn't
   cost you the sound or the display. A setting that crashes the system is caught
   too, after two boots (see [Safety](#safety)).
 - **Conditions work** because the file is Lua:
@@ -1411,24 +1411,25 @@ or a script crashes it at every boot, the next boots are safe ones:
 | 3, or the reset button held while powering on | That, with the network and the HDMI screen off, and USB started 30 s later |
 | 4 or more | Every setting's default (network and screen off too), and no USB |
 
-A boot that ended without a crash being recorded (the power switched off, or a hang
-only the chip's watchdog caught) counts as half: switching off and on a few times in a
+Switching off within the minute counts as half: doing so a few times in a
 row, or a supply that flickers, does not make a safe boot (it takes 4 such boots for
 the first level). Switching off and on alone goes no further than the first level (once the
 Pi has restarted by itself or from a menu at least once, by which it knows a power cut from a
-hang). **An edited `minidexed.lua` is always tried:** if it was changed on a computer since the
-last boot, the count starts again. A crash that comes later than a minute each time counts too, until a boot has
-run 10 minutes. If Lua cannot run at all (nothing plays then), the Pi restarts by itself
+reset). **An edit is always tried:** if `minidexed.lua`, `startup.lua` or a script was changed on a computer
+since the last boot, the count starts again. A crash or a hang that comes later than a minute each time counts too, until a boot has
+run 10 minutes; switching off after the minute never does. (A reset by a button on the Pi's RUN pin looks like a
+hang that left no trace: four in a row, each after 1 to 10 minutes, make a safe boot.) If Lua cannot run at all (nothing plays then), the Pi restarts by itself
 10 seconds later, and that boot counts. **A safe boot without the network restarts by itself**
-once it has not been played or used for 10 minutes, and the next boot is a normal one; not
-if the reset button asked for it.
+if nobody plays it or touches a control for its first 10 minutes, and the next boot is a normal one; not
+if the reset button asked for it. Once you have played it, it stays until you switch it off.
 
 The display says it is a safe boot and why the last boot ended (also in the log and the
-Problems menu). A boot that runs a minute is a good one: the count starts again, and
-its settings are kept as `minidexed.last-good.lua`. Fix the cause (the setting, the
+Problems menu). A boot that runs a minute is a good one: the count starts again. After 10 minutes
+its settings are kept as `minidexed.last-good.lua` (after the minute, if there is none yet). Fix the cause (the setting, the
 device, the script), then power the Pi off and on. A restart on purpose (FTP, the
 `reboot` action) is not counted, but one in the first 10 seconds counts as half: a script
-that restarts the Pi as it loads would do it for ever. The count is kept in
+that restarts the Pi as it loads would do it for ever. A restart waits while a recording or a performance is being
+saved (5 minutes at most); ask again for one at once. The count is kept in
 `data/boot.dat` on the card.
 
 These settings set how the system recovers when something goes wrong:
@@ -1440,7 +1441,7 @@ These settings set how the system recovers when something goes wrong:
 | `boot.mode`, `boot.usb_settle` | [Read-only, iron and lockdown](#read-only-iron-and-lockdown) |
 | `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
 | `midi_led.pin` | Flashes on MIDI input; lit all the while a [recording](#recording) is saved, as notes are not played then |
-| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop). At least 100, or 0 |
+| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop), and a script that has not loaded after 10 s. At least 100, or 0 |
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
 | `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; else 5 to 15. Read at boot; off in QEMU |
 | `lua.memory_limit` | The most memory Lua may use (MB); 0: about 190. More is taken from the memory for recordings (and a synth core's samples), which have all but 256 MB, or what is above 1 GB if that is more. Past it a script gets "not enough memory", its garbage is freed and Lua goes on; if it cannot, it is reset; one block (a table's values, a string) may be up to 16 MB |
@@ -1543,7 +1544,7 @@ these, then edit `minidexed.lua`.
 | MIDI (USB or serial; from the network only with `lua.script_sysex_network`) | `tools/lua-sysex.py reboot normal --port NAME`, or send `F0 7D 4D 44 0A 00 F7`. The lockdowns take this one SysEx message, and no other | every mode |
 | The reset button (`reset_button.pin`), as you power on | Hold it down, then switch on: a safe boot, with the card open | every mode |
 | The card, in a computer | Edit `minidexed.lua` | every mode |
-| The reset button, while running | Hold it for 10 s (`reset_button.unlock_hold`; it makes a safe reset on the way, at 3 s) | all but `headless-lockdown` |
+| The reset button, while running | Hold it for 10 s (`reset_button.unlock_hold`; it makes a safe reset on the way, at 3 s). It does not matter if it is still down as the Pi restarts | all but `headless-lockdown` |
 | The menus | **SD Card**, at the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select | all but `headless-lockdown` |
 | A button or an encoder | Give it the action `reboot_normal`: `{ pin = 5, hold = "reboot_normal", hold_time = 10000 }` | all but `headless-lockdown` |
 | The serial console | `reboot normal` | all but `headless-lockdown` |
@@ -1555,7 +1556,7 @@ It works the other way too: `reboot iron`, or `reboot lockdown`, makes one boot 
 **Before you rely on it,** make sure that one of these ways works on your Pi as it is set up. Telnet in
 iron is on if you have it on: it is a way back, and anyone on that network can use it.
 
-The first time a card is locked on a Pi, the Pi may reboot once by itself. The request to unlock is kept in the Pi's
+The first time a card is locked on a Pi, the Pi may reboot once by itself (twice, if the power goes just then). The request to unlock is kept in the Pi's
 memory (RAM), not on the card, and this checks that it lives through a reboot. If it did not, the card is
 left open with everything on, and the Problems menu says so.
 

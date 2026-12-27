@@ -8,6 +8,7 @@
 #   edited   an edited module (main.lua) is the one that runs
 #   broken   a module that does not load (midi.lua): logged, and the
 #            built-in one is used (not safe mode)
+#   wordless a module that fails with an error that is no text
 #   looping  config.lua loops at the boot (before the settings are read):
 #            the watchdog stops it, and the built-in one is used (as for
 #            any card module that fails as it loads; the loop
@@ -61,6 +62,12 @@ check shipped "src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "safe	0" "!another build
 mcopy -o -i "$IMG" "$OUT/sdlua-main.lua" ::/lua/main.lua
 run
 check edited "lua: edited main.lua" "src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "safe	0"
+
+# (an error that is no text: said to have none, not what is at address 0)
+echo 'error({ code = 1 })' > "$OUT/sdlua-midi.lua"
+mcopy -o -i "$IMG" "$OUT/sdlua-midi.lua" ::/lua/midi.lua
+run
+check wordless "SD:/lua/midi.lua failed: (an error with no text)" "src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
 
 echo 'local M = {' > "$OUT/sdlua-midi.lua"
 mcopy -o -i "$IMG" "$OUT/sdlua-midi.lua" ::/lua/midi.lua

@@ -19,7 +19,6 @@
 //
 #include "bootguard.h"
 #include "bootmode.h"
-#include "blackbox.h"
 #include <circle/startup.h>
 #include <circle/bcm2835.h>
 #include <circle/bcmpropertytags.h>
@@ -36,6 +35,7 @@
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 #include <string.h>
+#include <strings.h>
 #include <exception>
 
 LOGMODULE ("bootguard");
@@ -44,6 +44,7 @@ static const char RecordDir[] = "SD:/data";
 static const char RecordFile[] = "SD:/data/boot.dat";	// (never in the root: see bootguard.h)
 
 static const char SettingsFile[] = "SD:/minidexed.lua";
+static const char *const ScriptDirs[] = { "SD:/lua", "SD:/lua/scripts" };	// (modules, startup.lua; scripts)
 
 static const u32 Magic = 0x5242444D;		// "MDBR"
 static const u32 Version = 1;
@@ -60,19 +61,22 @@ struct TBootRecord
 	u32 nRAMState;			// CBootGuard::TRAMState, of the Pi
 	u32 nRAMSerial;			// with this serial number (its low word)
 	u32 nLate;			// boots that ran StableSeconds, then failed (Settled clears it)
-	u32 nSettings;			// the settings file's stamp, as the last boot found it (0: none)
-	u8 Unused[512 - 9 * 4 - 160 - 4];
+	u32 nSettings;			// the settings' and scripts' stamp, as the last boot found it (0: none)
+	u32 nSilent;			// resets with no word after StableSeconds, in a row (SilentResets)
+	u8 Unused[512 - 10 * 4 - 160 - 4];
 	u32 nCheck;
 }
 PACKED;
 
 static_assert (sizeof (TBootRecord) == 512, "a boot record is one sector");
+static const u32 NotSilent = ~0u;		// nSilent: this boot ran SettledSeconds
 
 static TBootRecord s_Record;
 static bool s_bRecord = false;			// read (Begin), so it may be kept
 static LBA_t s_nSector = 0;			// its sector (0: not known: no raw write)
 static BYTE s_nDrive = 0;
 static bool s_bStable = false;			// this boot ran StableSeconds
+static bool s_bFailing = false;			// Note: it is about to end
 static unsigned s_nBeginTicks = 0;		// us, at Begin
 static char s_LastReason[sizeof s_Record.Reason] = "";
 
@@ -110,6 +114,12 @@ static void WatchdogStart (unsigned nSeconds)
 
 static volatile bool s_bWatching = false;	// the boot's watchdog runs (till Run takes it)
 
+// The hardware watchdog as Look sees it (core 0's main context writes them, but s_bMarked)
+static volatile unsigned s_nAliveTicks = 0;	// us, when it was started last
+static volatile unsigned s_nAliveMicros = 0;	// for so long (0: off)
+static volatile bool s_bMarked = false;		// any core: the hang marked
+static const unsigned HangMicros = 1500000;	// marked so long before the end
+
 static void Terminate (void)
 {
 	// (std::bad_alloc and the like: logged, then the halt reboots. Without
@@ -127,6 +137,32 @@ void CBootGuard::Install (void)
 	std::set_terminate (Terminate);
 	s_bWatching = true;
 	WatchdogStart (WatchdogSeconds);
+	Alive (WatchdogSeconds);
+}
+
+void CBootGuard::Alive (unsigned nSeconds)
+{
+	s_nAliveMicros = 0;
+	s_nAliveTicks = CTimer::GetClockTicks ();
+	DataSyncBarrier ();
+	s_nAliveMicros = nSeconds * 1000000;
+	if (s_bMarked)				// (it was slow, and goes on)
+	{
+		s_bMarked = false;
+		CBlackBox::SetHung (false);
+	}
+}
+
+void CBootGuard::Look (void)
+{
+	const unsigned nMicros = s_nAliveMicros, nStart = s_nAliveTicks;
+	// (signed: started anew just now, it may be a little after this core's clock)
+	if (   nMicros != 0 && !s_bMarked
+	    && (int) (CTimer::GetClockTicks () - nStart) >= (int) (nMicros - HangMicros))
+	{
+		s_bMarked = true;		// (one that Alive misses, it takes back a second later)
+		CBlackBox::SetHung (true);
+	}
 }
 
 void CBootGuard::Kick (void)
@@ -134,6 +170,7 @@ void CBootGuard::Kick (void)
 	if (s_bWatching)
 	{
 		WatchdogStart (WatchdogSeconds);
+		Alive (WatchdogSeconds);
 	}
 }
 
@@ -144,6 +181,7 @@ void CBootGuard::Handover (bool bStop)
 	{
 		return;
 	}
+	Alive (0);
 #ifndef LEAVE_QEMU_ON_HALT
 	PeripheralEntry ();
 	write32 (ARM_PM_RSTC, ARM_PM_PASSWD | ARM_PM_RSTC_RESET);
@@ -158,20 +196,26 @@ static const char *PanicReason (void)
 				       : "halted (abort, out of memory or a failed start)";
 }
 
+// A boot that failed after StableSeconds, its count cleared: the count is of
+// the late ones, two halves each (Begin adds this one's second)
+static void CountLate (void)
+{
+	if (s_Record.nLate < 4)				// (level 3's)
+	{
+		s_Record.nLate++;
+	}
+	s_Record.nUnfinished = 2 * s_Record.nLate - 1;
+}
+
 // Why this boot ends, in the record. Its half is there already (Begin's), but
-// after StableSeconds the count was cleared: then it is the late ones', two
-// halves each (Begin adds this one's second)
+// after StableSeconds
 void CBootGuard::Failed (const char *pReason)
 {
 	strncpy (s_Record.Reason, pReason, sizeof s_Record.Reason - 1);
 	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
 	if (s_bStable && s_Record.nUnfinished == 0)
 	{
-		if (s_Record.nLate < 4)			// (level 3's)
-		{
-			s_Record.nLate++;
-		}
-		s_Record.nUnfinished = 2 * s_Record.nLate - 1;
+		CountLate ();
 	}
 }
 
@@ -270,15 +314,41 @@ bool CBootGuard::Write (void)
 	return bOK;
 }
 
-// The settings file's size and date, as one number (0: it is not there)
+static u32 FileStamp (const FILINFO &rInfo)
+{
+	return ((u32) rInfo.fdate << 16 | rInfo.ftime) ^ (u32) rInfo.fsize * 16777619u;
+}
+
+// What a person changes on a computer to try it, as one number: the settings file's size and
+// date, and those of each .lua file among the modules and scripts (0: there is none)
 static u32 SettingsStamp (void)
 {
 	FILINFO Info;
-	if (f_stat (SettingsFile, &Info) != FR_OK)
+	u32 nStamp = f_stat (SettingsFile, &Info) == FR_OK ? FileStamp (Info) | 1 : 0;
+	for (const char *pDir : ScriptDirs)
 	{
-		return 0;
+		DIR Dir;
+		if (f_opendir (&Dir, pDir) != FR_OK)
+		{
+			continue;
+		}
+		while (f_readdir (&Dir, &Info) == FR_OK && Info.fname[0] != '\0')
+		{
+			const size_t n = strlen (Info.fname);
+			if ((Info.fattrib & AM_DIR) || n < 4 || strcasecmp (Info.fname + n - 4, ".lua") != 0)
+			{
+				continue;		// (nor the .bak, which MiniDexed writes)
+			}
+			u32 h = FileStamp (Info);
+			for (const char *p = Info.fname; *p != '\0'; p++)
+			{
+				h = (h ^ (u8) *p) * 16777619u;
+			}
+			nStamp += h | 1;		// (in any order)
+		}
+		f_closedir (&Dir);
 	}
-	return (((u32) Info.fdate << 16 | Info.ftime) ^ (u32) Info.fsize * 16777619u) | 1;
+	return nStamp;
 }
 
 static bool Valid (const TBootRecord &R)
@@ -344,6 +414,15 @@ unsigned CBootGuard::Begin (bool bLevels)
 	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
 
 	strcpy (s_LastReason, s_Record.Reason);
+	if (bReset && s_LastReason[0] == '\0' && CBlackBox::LastHung ())
+	{
+		strcpy (s_LastReason, "a hang: the main loop stopped");
+		// (after its minute the count was cleared: Failed's, for one that could not)
+		if (s_Record.nUnfinished == 0)
+		{
+			CountLate ();
+		}
+	}
 
 	// The count is in halves of a boot: each boot adds one as it starts;
 	// one that ended with a reason written (a halt, a hang the guard saw)
@@ -353,6 +432,10 @@ unsigned CBootGuard::Begin (bool bLevels)
 	// The PM_RSTS register reads the same after a power-on as after the
 	// watchdog: it cannot tell.)
 	unsigned nHalves = s_Record.nUnfinished;
+	const bool bSilent =    bReset && nHalves == 0 && s_LastReason[0] == '\0' && CBlackBox::LastCut ()
+			     && s_Record.nSilent != NotSilent;
+	s_Record.nSilent = !bSilent ? 0 : s_Record.nSilent < SilentResets + 2 ? s_Record.nSilent + 1
+									       : s_Record.nSilent;
 	const u32 nSettings = SettingsStamp ();
 	if (!bReset && nSettings != 0 && s_Record.nSettings != 0 && nSettings != s_Record.nSettings)
 	{
@@ -367,12 +450,17 @@ unsigned CBootGuard::Begin (bool bLevels)
 	{
 		nHalves--;				// (a power cut: level 1, or as it was)
 	}
+	else if (s_Record.nSilent >= SilentResets)
+	{
+		nHalves = 4 + 2 * (s_Record.nSilent - SilentResets);
+	}
 	s_Record.nSettings = nSettings;
 	s_nUnfinished = (nHalves + 1) / 2;
 
 	// The reset button held at power-on (its pin as the last stable boot
-	// had it: the settings are not read yet)
-	s_bButton = PinIsLow (s_Record.nResetPin);
+	// had it: the settings are not read yet). Held to open a locked card
+	// (reset_button.unlock_hold), it may still be down: that boot is open already
+	s_bButton = CBootMode::GetRequest () != CBootMode::Normal && PinIsLow (s_Record.nResetPin);
 	if (s_bButton)
 	{
 		CBootMode::Override (CBootMode::Normal);	// (to put something right: the card open)
@@ -413,6 +501,11 @@ unsigned CBootGuard::Begin (bool bLevels)
 
 bool CBootGuard::Commit (bool bCleared)
 {
+	if (s_bRecord)			// (what Settle changed, for the next boot after a reset)
+	{
+		s_Record.nCheck = Check (s_Record);
+		CBootMode::KeepRecord (&s_Record);
+	}
 	if (CBootMode::IsLocked ())
 	{
 		return false;
@@ -477,7 +570,7 @@ static u32 Serial (void)
 
 CBootGuard::TRAMState CBootGuard::GetRAMState (void)
 {
-	if (s_Record.nRAMSerial != Serial () || s_Record.nRAMState > RAMKept)
+	if (s_Record.nRAMSerial != Serial () || s_Record.nRAMState > RAMTriedTwice)
 	{
 		return RAMNotKnown;
 	}
@@ -486,18 +579,27 @@ CBootGuard::TRAMState CBootGuard::GetRAMState (void)
 
 bool CBootGuard::SetRAMState (TRAMState State)
 {
+	if (State != RAMKept && s_Record.nUnfinished > 0)
+	{
+		s_Record.nUnfinished--;		// (this boot ends at once, to try it: it did not fail)
+	}
 	s_Record.nRAMState = State;
 	s_Record.nRAMSerial = Serial ();
 	return s_bRecord;
 }
 
-void CBootGuard::Stable (unsigned nResetPin)
+bool CBootGuard::Stable (unsigned nResetPin)
 {
+	if (s_bFailing)
+	{
+		return false;
+	}
 	s_bStable = true;
 	s_Record.nUnfinished = 0;
 	s_Record.nResetPin = nResetPin;
 	s_Record.Reason[0] = '\0';
 	Write ();
+	return true;
 }
 
 bool CBootGuard::KeepResetPin (unsigned nPin)
@@ -517,9 +619,17 @@ unsigned CBootGuard::GetResetPin (void)
 
 void CBootGuard::Settled (void)
 {
-	if (s_Record.nLate != 0)			// (else nothing to write)
+	if (s_bFailing)
 	{
-		s_Record.nLate = 0;
+		return;
+	}
+	const bool bLate = s_Record.nLate != 0;
+	s_Record.nLate = 0;
+	s_Record.nSilent = NotSilent;
+	s_Record.nCheck = Check (s_Record);
+	CBootMode::KeepRecord (&s_Record);		// (RAM's is all that counts resets)
+	if (bLate)					// (else nothing to write to the card)
+	{
 		Write ();
 	}
 }
@@ -530,6 +640,7 @@ void CBootGuard::Clean (void)
 	{
 		s_Record.nUnfinished = 0;
 	}
+	s_Record.nSilent = 0;
 	s_Record.Reason[0] = '\0';
 	Write ();
 	CBlackBox::Close ();
@@ -567,6 +678,7 @@ void CBootGuard::Reboot (const char *pReason)
 
 void CBootGuard::Note (const char *pReason)
 {
+	s_bFailing = true;
 	Failed (pReason);
 	Write ();
 }

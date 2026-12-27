@@ -46,8 +46,8 @@
 // leaves its mark in that page, and the boot record (CBootGuard) says that
 // this Pi, by its serial number, was seen to. If it does not say so yet, the
 // first boot that would lock the card writes that it is trying, and
-// reboots, once. If nothing comes through, the card stays writable, and
-// the problems say so.
+// reboots; if nothing came through (a power cut just then, perhaps), once
+// more. If nothing does again, the card stays writable, and the problems say so.
 //
 #ifndef _bootmode_h
 #define _bootmode_h
@@ -72,7 +72,7 @@ public:
 	static const char *GetName (TMode Mode);
 	// The mode asked for this boot, or Unknown: none was. Once settled, the boot's
 	static TMode GetRequest (void)		{ return s_Mode != Unknown ? s_Mode : s_Request; }
-	static void Override (TMode Mode)	{ s_Request = Mode; }	// (the reset button held)
+	static void Override (TMode Mode)	{ s_Request = Mode; s_nMinutes = 0; }	// (the reset button held)
 	static bool IsLocked (void)		{ return s_bLocked; }
 	// Whether this Pi can lock its card: its RAM was not seen to fail
 	static bool CanLock (void);

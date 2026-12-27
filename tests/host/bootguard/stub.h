@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <strings.h>
 
 typedef uint8_t u8;
 typedef uint32_t u32;
@@ -106,7 +107,12 @@ enum DRESULT { RES_OK, RES_ERROR };
 #define FA_OPEN_ALWAYS		0x10
 struct FATFS { LBA_t database; unsigned csize; BYTE pdrv; };
 struct FIL { struct { FATFS *fs; u32 sclust; } obj; };
-struct FILINFO { u32 fsize; uint16_t fdate, ftime; };
+#define AM_DIR			0x10
+struct FILINFO { u32 fsize; uint16_t fdate, ftime; BYTE fattrib; char fname[64]; };
+struct DIR { unsigned n; };
+FRESULT f_opendir (DIR *pDir, const char *pPath);
+FRESULT f_readdir (DIR *pDir, FILINFO *pInfo);
+inline FRESULT f_closedir (DIR *) { return FR_OK; }
 FRESULT f_stat (const char *pPath, FILINFO *pInfo);
 FRESULT f_open (FIL *pFile, const char *pPath, int nMode);
 FRESULT f_read (FIL *, void *pBuffer, UINT nBytes, UINT *pRead);

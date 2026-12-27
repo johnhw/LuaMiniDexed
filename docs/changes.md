@@ -33,6 +33,13 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **A crash leaves word.** After a crash or a hang, the next start writes `minidexed-crash.log` to the card: what went wrong before it, with times, and the end of the log. Sound that comes late and input that is lost are in Problems now, and each problem says when it came ([configuring.md](configuring.md#after-a-crash)).
 - **A worn-out SD card can still be read.** Once a card took no more writes, the first save that failed made everything on it unreadable until a restart: performances, voices, and the files you wanted to copy off. Now only the save fails.
 - **The card taken out while MiniDexed runs,** files copied onto it on a computer, and put back: the next save damaged them. Now MiniDexed sees that the card has changed. (The first save after it may be refused: save again.)
+- **Safe boots:**
+  - A hang after the first minute counts as a crash does, so MiniDexed no longer restarts for ever. It is told from a switch-off, which never counts then.
+  - A script that you try out 20 seconds at a time is run each time you change it. After four short starts it used to be left out.
+  - A script that loops as it loads is stopped after 10 seconds, with a word in Problems, instead of restarting the Pi.
+  - A safe boot that you have played no longer restarts by itself in a break ([configuring.md](configuring.md#safety)).
+  - The last good settings are those that ran for 10 minutes, not one.
+- **A restart waits for a save.** A recording being saved was lost if a restart was asked for meanwhile (over FTP, MIDI or by a button). Ask twice for one at once.
 - **SH1106 displays:** the 1.3 inch OLEDs that look like an SSD1306 and show it shifted, with `ssd1306.controller = "sh1106"` (tried on a simulated one only).
 - **An instrument list for DAWs:** the console's `ins` writes the banks, voices and performances by name (`.ins`: Cakewalk, REAPER).
 - **A synth for pads,** in a kernel to build: it takes the harmonics of a WAV file on the card, or of a shape, and makes a long, soft, moving wave of them ([src/cores/pad](../src/cores/pad/README.md)).

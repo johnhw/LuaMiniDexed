@@ -19,6 +19,7 @@
 //
 #include "minidexed.h"
 #include "blackbox.h"
+#include "bootguard.h"
 #include "trace.h"
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
@@ -416,9 +417,10 @@ void CMiniDexed::Run (unsigned nCore)
 			}
 		}
 
-		while (m_CoreStatus[nCore] != CoreStatusExit)
+		while (1)
 		{
 			ProcessSound ();
+			CBootGuard::Look ();		// (core 0 may hang with its interrupts off)
 		}
 	}
 	else								// core 2 and 3
@@ -437,13 +439,6 @@ void CMiniDexed::Run (unsigned nCore)
 			DataMemBarrier ();
 
 			// now kicked from core 1
-
-			if (m_CoreStatus[nCore] == CoreStatusExit)
-			{
-				m_CoreStatus[nCore] = CoreStatusUnknown;
-
-				break;
-			}
 
 			assert (m_CoreStatus[nCore] == CoreStatusBusy);
 
