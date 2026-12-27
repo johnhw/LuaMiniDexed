@@ -15,6 +15,13 @@ cd "$OUT"
 tools/new-core.sh reed "Reed" > /dev/null
 tools/new-core.sh reed 2> /dev/null && { echo "FAILED: a core made over one that is there"; exit 1; }
 tools/new-core.sh waves 2> /dev/null && { echo "FAILED: a core with a module's name"; exit 1; }
+for name in string bit log int; do
+	tools/new-core.sh $name 2> /dev/null && { echo "FAILED: a core named $name, which Lua or C++ has"; exit 1; }
+	[ ! -e src/cores/$name ] || { echo "FAILED: $name: half a core is left"; exit 1; }
+done
+tools/new-core.sh odd 'R&B / "x" \ y' > /dev/null
+"$LUAJIT" -e 'local l = dofile("src/cores/odd/lua/odd.lua").label assert(l == [[R&B / "x" \ y]], l)' || { echo "FAILED: a label of any characters"; exit 1; }
+rm -r src/cores/odd
 tools/hear/hear.sh reed before.wav | sed '$d' | cut -c1-40 > before
 python3 -I - <<'PY'
 import re
