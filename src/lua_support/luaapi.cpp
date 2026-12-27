@@ -25,6 +25,8 @@
 #include "luaengine.h"
 #include "inflate.h"
 #include "blackbox.h"
+#include "filetask.h"
+#include "filework.h"
 #include "net/ftpworker.h"
 #include "net/telnet.h"
 #include <circle/device.h>
@@ -113,6 +115,20 @@ void CLuaAPI::Register (lua_State *L)
 	lua_setfield (L, -2, "BoxLogSize");
 	lua_pushnumber (L, CLuaEngine::RebootLatestSeconds);	// s; card.lua's RebootWait is within it
 	lua_setfield (L, -2, "RebootLatest");
+	// (md_file_ask's nWork, and the results that are not FatFs's: lua/files.lua)
+	static const struct { const char *pName; int nValue; } FileNames[] =
+	{
+		{"write", CFileWork::WorkWrite}, {"read", CFileWork::WorkRead}, {"list", CFileWork::WorkList},
+		{"stat", CFileWork::WorkStat}, {"mkdir", CFileWork::WorkMakeDir}, {"remove", CFileWork::WorkRemove},
+		{"replace", CFileWork::WorkReplace}, {"Full", -CFileWork::ErrorFull}, {"Large", -CFileWork::ErrorLarge},
+	};
+	lua_newtable (L);
+	for (const auto &F : FileNames)
+	{
+		lua_pushnumber (L, F.nValue);
+		lua_setfield (L, -2, F.pName);
+	}
+	lua_setfield (L, -2, "files");
 	SetConstants (L);
 	lua_setfield (L, -2, "constants");
 
@@ -406,6 +422,7 @@ void CLuaAPI::ClearQueue (void)
 	LeaveCritical ();
 
 	CloseDirs ();		// (the Lua that listed them is gone)
+	CFileTask::Finish ();	// (and what it was writing is written)
 }
 
 // ---------------------------------------------------------------------------
@@ -687,7 +704,7 @@ static const unsigned MaxOpenDirs = 8;
 static DIR s_Dirs[MaxOpenDirs];
 static bool s_bDirOpen[MaxOpenDirs];
 
-static void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
+void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
 {
 	pInfo->size = (double) pFileInfo->fsize;
 	pInfo->date = pFileInfo->fdate;

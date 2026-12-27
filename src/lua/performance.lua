@@ -81,6 +81,7 @@ local perf = require "perffile"
 local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
+local files = require "files"
 local jobs = require "jobs"
 local keep = require "kept"
 local cores = require "cores"
@@ -100,10 +101,9 @@ local log = util.logger("performance")
 -- after the others'; perfjson, as the boot does not load it.
 local M = {}
 
+local beside = files.beside             -- (for what a job wants of the card)
 local Omni, Disabled = channels.Omni, channels.Disabled
 
--- Bytes read per main-loop pass (one SD card sector)
-M.ReadChunk = 512
 -- The largest performance file read, or written (a bigger one would take the main
 -- loop's passes, and Lua's memory, for minutes)
 M.MaxFileSize = 1024 * 1024
@@ -410,9 +410,8 @@ end
 -- Selects a bank: only a valid bank is listed
 local function set_bank(b)
   if bank_valid(b) then
-    st.bank = b
-    st.perfs = perf.list_performances(st.banks, b)
-    yield("list bank")
+    local perfs = beside(perf.list_performances, st.banks, b)
+    st.bank, st.perfs = b, perfs        -- (both at once: the menus look meanwhile)
   end
 end
 
@@ -698,32 +697,12 @@ local function apply(p)
   hooks.run("performance.applied", p)
 end
 
--- A file's contents, M.ReadChunk bytes per step; nil and why if it cannot
--- be read whole (a read error is not its end: what came before it could
--- still run), or is over M.MaxFileSize
+-- A file's contents, or nil and why (over M.MaxFileSize: not read)
 local function read_file(path)
-  local f = io.open(path, "rb")
-  if not f and datafile.recover(path, true) then f = io.open(path, "rb") end
-  if not f then f = io.open(path .. datafile.Old, "rb") end     -- (a read-only card)
-  if not f then return nil, "cannot be read" end
-  local parts, size = {}, 0
-  while true do
-    local chunk, err = f:read(M.ReadChunk)
-    if not chunk and err then
-      f:close()
-      return nil, "cannot be read: " .. tostring(err)
-    end
-    if not chunk then break end
-    size = size + #chunk
-    if size > M.MaxFileSize then
-      f:close()
-      return nil, ("is over %d bytes (performance.MaxFileSize)"):format(M.MaxFileSize)
-    end
-    parts[#parts + 1] = chunk
-    yield("read chunk")
-  end
-  f:close()
-  return table.concat(parts)
+  local text, why, code = beside(datafile.read, path, M.MaxFileSize)
+  if text then return text end
+  if code == files.Large then return nil, ("is over %d bytes (performance.MaxFileSize)"):format(M.MaxFileSize) end
+  return nil, "cannot be read: " .. tostring(why)
 end
 
 -- A performance file's table parsed (in steps), what was not as given
@@ -860,7 +839,10 @@ end
 -- Writes M.export_text(tg) to path (as M.write_file: gathered, too, in the
 -- next passes)
 function M.export(path, tg, done)
-  return M.write_file(path, function() return M.export_text(tg, jobs.pause("export")) end, done)
+  return M.write_file(path, function()
+    beside(lfs.mkdirs, path:match("^(.*)/[^/]*$") or "")
+    return M.export_text(tg, jobs.pause("export"))
+  end, done)
 end
 
 -- The characters FAT forbids in a file name (besides control characters),
@@ -879,7 +861,6 @@ M.ExportDir = "SD:/export"
 -- Exports the performance to M.ExportDir, as its name .json (the menu's
 -- Export). Returns the file's path.
 function M.export_current(done)
-  lfs.mkdirs(M.ExportDir)
   -- (the bank and the number too: every bank's "Pad" was the same file)
   local path = ("%s/%03d_%06d_%s.json"):format(M.ExportDir, st.now.bank, st.now.id,
     safe_name(M.name()))
@@ -1046,13 +1027,13 @@ end
 local function do_save(default)
   local path = default and perf.DefaultFile or st.now.path
   if not path then return nil, "no file to save it to" end
-  if unread[path] and lfs.attributes(path) then
+  if unread[path] and beside(lfs.attributes, path) then
     local file = path:match("[^/]*$")
     if not default then
       return nil, file .. " did not load: it is not written over. Save as new, or mend it and load it again"
     end
     local kept = path .. ".bad"
-    local ok, why = lfs.replace(path, kept)
+    local ok, why = beside(lfs.replace, path, kept)
     if not ok then return nil, why end
     fault.warn(file, "did not load: kept as " .. kept)
   end
@@ -1068,9 +1049,9 @@ end
 
 -- A folder for bank b, listed: true, or nil and why
 local function make_bank(b, name)
-  local ok, why = lfs.mkdir(("%s/%03d_%s"):format(perf.Dir, b, name))
+  local ok, why = beside(lfs.mkdir, ("%s/%03d_%s"):format(perf.Dir, b, name))
   if not ok then return nil, why end
-  st.banks = perf.list_banks() or st.banks
+  st.banks = beside(perf.list_banks) or st.banks
   yield("list banks")
   return true
 end
@@ -1105,7 +1086,7 @@ end
 local function do_save_new(name)
   if not st.banks then return nil, NoBanks end
   if not st.banks.names[st.bank] then   -- (no folder for bank 1: files beside the folders are not listed)
-    st.banks = perf.list_banks() or st.banks    -- (there now, or missed in a card error?)
+    st.banks = beside(perf.list_banks) or st.banks    -- (there now, or missed in a card error?)
     yield("list banks")
     if st.banks.unread then return nil, st.banks.unread end
     if not st.banks.names[st.bank] then
@@ -1115,7 +1096,7 @@ local function do_save_new(name)
   end
   -- Listed again: a file that came over FTP since is not written over
   local proposed = M.new_name()
-  st.perfs = perf.list_performances(st.banks, st.bank)
+  st.perfs = beside(perf.list_performances, st.banks, st.bank)
   yield("list bank")
   if st.perfs.unread then return nil, st.perfs.unread end
   local other
@@ -1131,7 +1112,7 @@ local function do_save_new(name)
   if name == "" or name == proposed then name = "Perf" .. index end
   local file = index .. "_" .. name .. perf.Extension
   local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
-  if lfs.attributes(path) then return nil, path .. ": there already" end
+  if beside(lfs.attributes, path) then return nil, path .. ": there already" end
   local ok, why = save_to(path)
   if not ok then return nil, why end
   st.perfs.names[id], st.perfs.files[id] = name, file   -- as listing the bank would give it
@@ -1193,10 +1174,10 @@ local function do_delete(arg)
     return nil, "the default performance cannot be deleted"
   end
   local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
-  if not lfs.attributes(path) then return nil, path .. ": not there" end
-  local removed, why = os.remove(path)
+  if not beside(lfs.attributes, path) then return nil, path .. ": not there" end
+  local removed, why = beside(os.remove, path)
   if not removed then return nil, why end
-  os.remove(path .. datafile.Old)               -- (never put back: datafile.recover)
+  beside(os.remove, path .. datafile.Old)               -- (never put back: datafile.recover)
   yield("remove file")
 
   unread[path] = nil
@@ -1233,10 +1214,10 @@ end
 
 -- The banks on the card, and the performances of the one listed
 local function do_list()
-  st.banks = perf.list_banks()
+  st.banks = beside(perf.list_banks)
   yield("list banks")
   if bank_valid(st.bank) then
-    st.perfs = perf.list_performances(st.banks, st.bank)
+    st.perfs = beside(perf.list_performances, st.banks, st.bank)
     S.parameter_changed()               -- (the menus show their names)
   end
   return true

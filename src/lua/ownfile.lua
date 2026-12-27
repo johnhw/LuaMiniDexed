@@ -13,6 +13,7 @@
 
 local datafile = require "datafile"
 local fault = require "fault"
+local files = require "files"
 local hooks = require "hooks"
 local jobs = require "jobs"
 local lfs = require "lfs"
@@ -58,7 +59,7 @@ function M.save(path, text)
   hooks.as(false, jobs.write_file, path, function()
     local latest = waiting[path]
     waiting[path] = nil
-    local ok, why = put_aside(path)
+    local ok, why = files.beside(put_aside, path)
     if not ok then return nil, why end
     return latest
   end)

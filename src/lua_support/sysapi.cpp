@@ -747,6 +747,11 @@ static md_loop_info *s_pLoopStats = 0;
 
 void CLuaAPI::SetLoopStats (md_loop_info *pStats)		{ s_pLoopStats = pStats; }
 
+unsigned md_loop_pass (void)
+{
+	return s_pLoopStats != 0 ? s_pLoopStats->passes : 0;
+}
+
 void md_loop_stats (md_loop_info *pStats, int bReset)
 {
 	if (pStats != 0)
