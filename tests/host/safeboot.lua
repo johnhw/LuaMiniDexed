@@ -114,8 +114,11 @@ c = mode("{ lua = { watchdog_stop = 1, watchdog_hardware = 1 }, spi = { clock_kh
 check("watchdogs too short: held, said", c.lua.watchdog_stop == 100 and c.lua.watchdog_hardware == 5
   and said("watchdog_stop: 1 is not 0") and said("watchdog_hardware: 1 is not 0"))
 check("an SPI clock in MHz", c.spi.clock_khz == 1000 and said("spi.clock_khz"))
-c = mode("{ lua = { watchdog_stop = 0, watchdog_hardware = 0 } }")
-check("watchdogs off", c.lua.watchdog_stop == 0 and c.lua.watchdog_hardware == 0 and not said("watchdog"))
+c = mode("{ lua = { watchdog_stop = 0, watchdog_hardware = 0, late_note = 0 } }")
+check("watchdogs off", c.lua.watchdog_stop == 0 and c.lua.watchdog_hardware == 0 and c.lua.late_note == 0
+  and not said("watchdog") and not said("late_note"))
+c = mode("{ lua = { late_note = 1 } }")
+check("a late note of 1 ms: held, said", c.lua.late_note == 20 and said("late_note: 1 is not 0"))
 c = mode("{ sound = { sample_rate = 8000, chunk_size = 4096 } }", { MultiCore = false, AllToneGenerators = 1, Model = 1 })
 check("one core: two chunks a second at most", c.sound.sample_rate == 22050 and c.sound.chunk_size * 2 <= c.sound.sample_rate)
 c = mode("{ midi_led = { pin = 35 }, controls = { buttons = { { pin = 50, click = 'home' }, { pin = 27, click = 'home' } } } }")

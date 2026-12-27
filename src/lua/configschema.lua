@@ -363,7 +363,7 @@ M.schema = {
   { "lua.live_sync",                    "number", 0,            "beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
   { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card" },
   { "lua.restore_modules",              "bool",   false,        "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
-  { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never", min = 0, max = 10000 },
+  { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never; else at least 20", min = 0, max = 10000 },
   { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is); else 100 at least", min = 0, max = 10000 },
   { "lua.watchdog_reboot",              "number", 0,            "s before the system reboots; 0: never", min = 0, max = 3600 },
   { "lua.watchdog_hardware",            "number", 15,           "s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off; else 5 at least", min = 0, max = 15 },

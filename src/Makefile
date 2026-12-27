@@ -53,12 +53,13 @@ endif
 
 # make DSP_BACKEND=portable: the loops over samples in plain C++ on any Pi (audio/dsp/dsp.h), to
 # compare or to find a fault; else those by hand where there are some (a 64-bit Pi)
-# (.dsp-backend holds the last build's: every object depends on it, below)
+# (.build-options holds the last build's, and its NOLOG: every object depends on it, below)
 ifeq ($(DSP_BACKEND),portable)
 DEFINE += -DDSP_PORTABLE
 endif
-ifneq ($(shell cat .dsp-backend 2>/dev/null),$(DSP_BACKEND)$(if $(DSP_BACKEND),,by-hand))
-$(shell echo $(or $(DSP_BACKEND),by-hand) > .dsp-backend)
+BUILD_OPTIONS := $(or $(DSP_BACKEND),by-hand) $(if $(filter 1,$(NOLOG)),nolog,log)
+ifneq ($(shell cat .build-options 2>/dev/null),$(BUILD_OPTIONS))
+$(shell echo $(BUILD_OPTIONS) > .build-options)
 endif
 
 include $(patsubst %,cores/%/core.mk,$(CORES))
@@ -67,7 +68,7 @@ include ./Rules.mk
 
 # (the include paths and the defines are here and in the cores' core.mk: what is found by __has_include, and with it
 # how a class is laid out, may change with them, which no .d file says)
-$(OBJS) $(OBJS:.o=.d): .dsp-backend Makefile $(patsubst %,cores/%/core.mk,$(CORES))
+$(OBJS) $(OBJS:.o=.d): .build-options Makefile $(patsubst %,cores/%/core.mk,$(CORES))
 
 # (a header that has gone, which an older .d file names: no error, but what used
 # it is made again)

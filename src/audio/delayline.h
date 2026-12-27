@@ -52,7 +52,9 @@ public:
 	}
 
 	// Room for taps up to nLongest samples back, and the sample after (to
-	// interpolate); silent. Called once, before the audio starts.
+	// interpolate); silent. Called once, before the audio core reads this
+	// line (a TG's second one: while the TG plays on, as only a stereo
+	// synth, handed over later, has it read)
 	void Allocate (unsigned nLongest)
 	{
 		unsigned nSize = 1;

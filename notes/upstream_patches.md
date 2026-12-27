@@ -23,7 +23,7 @@ applies and still does what it says.
 
 | Diff | Project | What it gives | Why |
 |---|---|---|---|
-| [`luajit-baremetal.diff`](../src/patches/luajit-baremetal.diff) | LuaJIT | executable memory supplied by the kernel; a floor for the C stack; the watchdog can stop a pattern match | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask; recursion through C ran off the stack (no guard page), and a match that backtracks for ever runs in C, where the watchdog's hook never does |
+| [`luajit-baremetal.diff`](../src/patches/luajit-baremetal.diff) | LuaJIT | executable memory supplied by the kernel; a floor for the C stack; the watchdog can stop a pattern match; at most 4M entries in the table of texts | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask; recursion through C ran off the stack (no guard page), and a match that backtracks for ever runs in C, where the watchdog's hook never does |
 | [`circle-emmc-highspeed.diff`](../src/patches/circle-emmc-highspeed.diff) | Circle | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` ([`core/circle_stdlib_app.h`](../src/core/circle_stdlib_app.h)); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written ([`notes/recording.md`](recording.md), step 1) |
 | [`circle-emmc-poll.diff`](../src/patches/circle-emmc-poll.diff) | Circle | the SD card polled every 1 ms while it starts, and no wait for a voltage switch there is not | boot time: Circle waited 500 ms a poll |
 | [`circle-emmc-retry.diff`](../src/patches/circle-emmc-retry.diff) | Circle | between the tries of a card transfer the lines are reset and the card stopped; at most 2 s for the card to get ready; 50 MHz only if the card says it switched; a card reset that failed half way is made again at the next access | one CRC error of a transfer of several blocks failed all three tries; a card reset only in part was taken for ready, and took nothing until the Pi restarted; a card that died held the Pi for ever; one that refused high speed was clocked at 50 MHz |
@@ -155,6 +155,9 @@ Two more changes, both set by the host ([`luaengine.cpp`](../src/lua_support/lua
   still go too deep.
 - `lj_stop_c`: the pattern matcher checks it at each step and raises the watchdog's
   error. A match that backtracks for ever runs in C, where the watchdog's hook never runs.
+
+And `LJ_MAX_STRTAB` is 2^22, not 2^26: with two million texts held by scripts the table would have doubled to
+32 MB, over the heap's largest block, and from then on no text could be made at all, by anyone.
 
 **Limits:**
 

@@ -41,6 +41,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - The last good settings are those that ran for 10 minutes, not one.
 - **A restart waits for a save.** A recording being saved was lost if a restart was asked for meanwhile (over FTP, MIDI or by a button). Ask twice for one at once.
 - **Read-only, iron and lockdown:** what a mode turns off can no longer be turned on while it runs, nor the mode set by a board's file. The reset button may still be down when the Pi restarts to open the card.
+- **GPIO pins in scripts** are those of the header, 0 to 27. The others are the Pi's own: writing to one could take the SD card or the sound away.
 - **SH1106 displays:** the 1.3 inch OLEDs that look like an SSD1306 and show it shifted, with `ssd1306.controller = "sh1106"` (tried on a simulated one only).
 - **An instrument list for DAWs:** the console's `ins` writes the banks, voices and performances by name (`.ins`: Cakewalk, REAPER).
 - **A synth for pads,** in a kernel to build: it takes the harmonics of a WAV file on the card, or of a shape, and makes a long, soft, moving wave of them ([src/cores/pad](../src/cores/pad/README.md)).

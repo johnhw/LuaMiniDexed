@@ -103,13 +103,10 @@ void CGPIO::Release (unsigned nPin)
 // ---------------------------------------------------------------------------
 // The wiring tested (the main loop only)
 
-static const u32 HeaderPins = 0x0FFFFFFF;		// GPIO 0 to 27
-static const unsigned HeaderPinCount = CGPIO::WatchPins;
-
-// The pin's object, whatever its mode; 0 if it is not the header's, or an output
+// The pin's object, whatever its mode; 0 if it is no pin of the header, or an output
 static CGPIOPin *TestPin (unsigned nPin)
 {
-	if (nPin >= HeaderPinCount || s_bOutput[nPin])
+	if (nPin >= CGPIO::MaxPins || s_bOutput[nPin])
 	{
 		return 0;
 	}
@@ -123,7 +120,7 @@ static CGPIOPin *TestPin (unsigned nPin)
 
 u32 CGPIO::Levels (void)
 {
-	return CGPIOPin::ReadAll () & HeaderPins;
+	return CGPIOPin::ReadAll () & ((1u << MaxPins) - 1);
 }
 
 bool CGPIO::Pull (unsigned nPin, int nPull)

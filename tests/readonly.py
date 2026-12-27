@@ -240,7 +240,9 @@ def configured():
 	check("reboot normal: a file written", write_works(pi) == "true nil")
 	pi.type("reboot")
 	check("the boot after it: booted", pi.booted())
-	check("the boot after it: locked again, a count of one boot left as it is", pi.state() == "readonly 1 0", pi.state())
+	# (the open boot did not run its minute: if the card's record counted more than one half
+	# by then, that is cleared as the card is locked, one sector; the next boot writes nothing)
+	check("the boot after it: locked again", pi.state() in ("readonly 1 0", "readonly 1 1"), pi.state())
 	pi.type("reboot")
 	check("the one after that: booted", pi.booted())
 	check("the one after that: nothing written", pi.state() == "readonly 1 0", pi.state())

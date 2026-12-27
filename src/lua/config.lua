@@ -737,6 +737,7 @@ end
 M.Derived = {
   { "lua.watchdog_stop", off_or("lua.watchdog_stop", 100) },    -- (less stops what is only slow; ms, not s)
   { "lua.watchdog_hardware", off_or("lua.watchdog_hardware", 5) },      -- (less is over before the main loop's next kick)
+  { "lua.late_note", off_or("lua.late_note", 20) },             -- (ordinary passes take some ms: each would lose notes)
   -- the hostname as a DNS label (letters, digits, -): DHCP and mDNS take no
   -- other (a space or "!" was kept: D-O11)
   { "network.hostname", function(c, platform, warnings)

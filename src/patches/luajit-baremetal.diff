@@ -120,6 +120,22 @@ index 3316c2cf..e1ac91e6 100644
  #else
    lj_mem_free(cts->g, p, sz);
  #endif
+diff --git a/src/lj_def.h b/src/lj_def.h
+index cd48daa..0c8acff 100644
+--- a/src/lj_def.h
++++ b/src/lj_def.h
+@@ -55,7 +55,10 @@ typedef unsigned int uintptr_t;
+ #define LJ_MAX_BUF	LJ_MAX_MEM32	/* Max. buffer length. */
+ #define LJ_MAX_UDATA	LJ_MAX_MEM32	/* Max. userdata length. */
+ 
+-#define LJ_MAX_STRTAB	(1<<26)		/* Max. string table size. */
++/* MiniDexed: was 1<<26. A table of 4M entries is a block of 32 MB, more than
++** the heap has (16 MB): every new string was then "not enough memory". With
++** more strings than entries the chains just get longer. */
++#define LJ_MAX_STRTAB	(1<<22)		/* Max. string table size. */
+ #define LJ_MAX_HBITS	26		/* Max. hash bits. */
+ #define LJ_MAX_ABITS	28		/* Max. bits of array key. */
+ #define LJ_MAX_ASIZE	((1<<(LJ_MAX_ABITS-1))+1)  /* Max. array part size. */
 diff --git a/src/lj_mcode.c b/src/lj_mcode.c
 index f560a983..fb39c9c1 100644
 --- a/src/lj_mcode.c

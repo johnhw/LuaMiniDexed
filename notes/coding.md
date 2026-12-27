@@ -205,7 +205,8 @@ change to one follows the code around it.
 
 - Every member shared between contexts (an IRQ, a Circle task, the main loop,
   the audio cores) says in a comment which ones touch it and what guards it.
-- A spin lock is held for a copy, never for DSP or for clearing buffers.
+- A spin lock is held for a copy, never for DSP or for clearing buffers. (The one exception is a TG's,
+  held for its whole render, on purpose: [`tgevents.h`](../src/audio/tgevents.h).)
   Changes for the audio core go into a mailbox under the lock; the audio
   core takes them at the start of a buffer and applies them itself
   (`CEffects`). What the audio core owns, only it changes.

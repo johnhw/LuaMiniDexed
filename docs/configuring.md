@@ -1445,7 +1445,7 @@ These settings set how the system recovers when something goes wrong:
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
 | `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; else 5 to 15. Read at boot; off in QEMU |
 | `lua.memory_limit` | The most memory Lua may use (MB); 0: about 190. More is taken from the memory for recordings (and a synth core's samples), which have all but 256 MB, or what is above 1 GB if that is more. Past it a script gets "not enough memory", its garbage is freed and Lua goes on; if it cannot, it is reset; one block (a table's values, a string) may be up to 16 MB |
-| `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped |
+| `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped; else 20 at least |
 | `lua.restore_modules` | `true`: at boot, write the built-in modules missing from `SD:/lua/` there, as copies to edit (files already there are kept) |
 | `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |
 | `controls.guard` | Bad wiring kept from doing harm ([Wiring](wiring.md#the-protection-that-is-always-on)); `false`: no pin is looked at, and nothing switched off |
