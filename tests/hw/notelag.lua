@@ -6,7 +6,7 @@
 -- Usage: tools/deploy.py put tests/hw/notelag.lua lua/notelag.lua, a reset (the card's files
 -- are listed as Lua starts), then on the console:
 --   lua require("notelag").run()           every row: three minutes, and "notelag done" at the end
---   lua require("notelag").run("menu")     the rows with that in their names
+--   lua require("notelag").run("menu|FTP") the rows with one of these in their names
 -- A row's "wait" is the longest time between two looks at the queue: what a note that came at the
 -- worst moment would have waited (the notes, 10 ms apart, may miss it); then how many such times
 -- were over 2, 5 and 10 ms. "In" is what took most of the worst: a part of the main loop
@@ -145,13 +145,15 @@ local function get(what)
   scripts.sysex("ttyS1", ffi.new("uint8_t[7]", { 0xF0, 0x7D, 0x4D, 0x44, scripts.Commands.get, what, 0xF7 }), 7, 0)
 end
 
--- Where every list and value of the menus is, to be gone through in turn (menu.go opens nothing that acts)
+-- Where every list and value of the menus is, to be gone through in turn (but for what acts as it is opened: Save)
 local function places()
   local list = {}
   local function walk(path, depth)
     if not menu.go(path) then return end
     local names = {}
-    for _, it in ipairs(menu.list().items or {}) do names[#names + 1] = { tostring(it.name), it.menu ~= nil } end
+    for _, it in ipairs(menu.list().items or {}) do
+      if not menu.acts(it) then names[#names + 1] = { tostring(it.name), it.menu ~= nil } end
+    end
     for _, n in ipairs(names) do
       local where = (path == "/" and "" or path) .. "/" .. n[1]
       if not where:match("^/TG%d+") or where:match("^/TG1$") or where:match("^/TG1/") then
@@ -215,11 +217,13 @@ M.Tests = {
   end },
   { "a setting changed", 5, 200, function(n) config.set("midi.learn_pickup", n % 2 == 0) end },
   { "500 timed tasks at once", 5, 100, function() for _ = 1, 500 do sched.after(20, function() end) end end },
-  { "a script loaded", 6, 400, function(n) scripts.load(Dir .. (n % 2 + 1) .. ".lua") end,
+  { "a script loaded", 6, 400, function(n)
+    local name = "notelag" .. n % 2 + 1
+    assert(scripts.load(name, assert(datafile.read("SD:/" .. name .. ".lua"))))
+  end,
     function()
       local text = {}
-      for i = 1, 400 do text[i] = ("local function f%d(a, b) return { a, b, a + b, name = 'f%d' } end f%d(1, 2)")
-                                  :format(i % 150, i, i % 150) end
+      for i = 1, 400 do text[i] = ("do local function f(a, b) return { a, b, a + b, name = 'f%d' } end f(1, 2) end"):format(i) end
       for i = 1, 2 do datafile.write(Dir .. i .. ".lua", table.concat(text, "\n")) end
     end,
     function() for i = 1, 2 do scripts.unload("notelag" .. i) os.remove(Dir .. i .. ".lua") end end },
@@ -228,7 +232,6 @@ M.Tests = {
     for i = 1, 300 do garbage[i] = { i, "x" .. i } end
   end },
   { "the garbage collector, a cycle after another", 5, 1, function() collectgarbage("step", 1) end },
-  { "all that was compiled thrown away", 5, 500, function() jit.flush() end },
   { "the console: stats, state, perf", 5, 300, function(n) key(({ "stats", "state", "perf", "lua 1" })[n % 4 + 1]) end },
   { "its description asked for over MIDI", 5, 1000, function() get(1) end },
   { "the performance asked for over MIDI", 5, 1500, function() get(0) end },
@@ -266,9 +269,21 @@ for i = 1, math.min(2, #fonts) do       -- (in turn, with others between: read a
   end }
 end
 
+Tests[#Tests + 1] = { "all that was compiled thrown away", 5, 500, function() jit.flush() end }
+
 local function say(...) print(string.format(...)) end
 
-local function over(tests)
+-- How much LuaJIT has compiled: at maxtrace (or a full maxmcode) it throws all away
+local function compiled()
+  local ju, n, bytes = require "jit.util", 0, 0
+  for tr = 1, 65535 do
+    local mc = ju.tracemc(tr)
+    if mc then n, bytes = n + 1, bytes + #mc elseif tr > 8000 then break end
+  end
+  say("compiled: %d traces, %d KB of code", n, bytes / 1024)
+end
+
+local function over()
   unwatch()
   os.remove(Scratch)
   os.remove(checkpoint.Dir .. "/notelag.lua")
@@ -281,10 +296,24 @@ end
 local function run(tests, i)
   local t = tests[i]
   if not t then return over() end
-  if t[5] then t[5]() end
+  if t[5] then
+    local ok, err = pcall(t[5])
+    if not ok then say("%s, first: %s", t[1], tostring(err)) end
+  end
   sched.after(t[5] and 1500 or 100, function()        -- (what that began is over)
     count = 0
-    local function go() t[4](count) count = count + 1 end
+    local slow = {}                     -- its own that took over 8 ms: which, and what else there was
+    local function go()
+      local t0, traces, flushes, kb = now(), S.traces, S.flushes, collectgarbage "count"
+      local ok, err = pcall(t[4], count)
+      if not ok and count == 0 then say("%s: %s", t[1], tostring(err)) end
+      local us = now() - t0
+      if us > 8000 and #slow < 8 then
+        slow[#slow + 1] = ("the %dth %.1f ms (%d traces, %d flushes, %d to %d KB, menu at %s)"):format(count, us / 1000,
+          S.traces - traces, S.flushes - flushes, kb, collectgarbage "count", menu.path())
+      end
+      count = count + 1
+    end
     print("notelag: " .. t[1])                  -- (for who copies files meanwhile)
     midi.reset_latency()
     native.md_audio_chunk_max(1)
@@ -302,7 +331,9 @@ local function run(tests, i)
           l.sum / math.max(1, l.count), "<" .. midi.percentile(0.99), l.max, S.worst, S.over2, S.over5, S.over10,
           S.worst_in, S.traces, S.trace_us, S.flushes, native.md_audio_chunk_max(0),
           native.md_audio_underruns() - late, table.concat(parts, ", "))
+      for _, text in ipairs(slow) do say("  %s", text) end
       if t[6] then t[6]() end
+      if i == #tests - 1 then compiled() end
       sched.after(1500, function() run(tests, i + 1) end)
     end)
   end)
@@ -310,8 +341,11 @@ end
 
 function M.run(only)
   local tests = {}
+  jit.flush()                           -- (each run from the same: none compiled)
   for _, t in ipairs(Tests) do
-    if not only or t[1]:find(only, 1, true) then tests[#tests + 1] = t end
+    local wanted = not only
+    for part in (only or ""):gmatch("[^|]+") do wanted = wanted or t[1]:find(part, 1, true) end
+    if wanted then tests[#tests + 1] = t end
   end
   local _, us = config.audio_chunk(config.current)
   say("%s, %d TGs; a chunk is %d us", core.Name, tgs, us)
