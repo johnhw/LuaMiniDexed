@@ -23,6 +23,7 @@
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
 #include <circle/memory.h>
+#include <circle/sched/scheduler.h>
 #include <circle/synchronize.h>
 #include <circle/sound/pwmsoundbasedevice.h>
 #include <circle/sound/i2ssoundbasedevice.h>
@@ -266,7 +267,6 @@ bool CMiniDexed::SetupSoundQueue (void)
 
 bool CMiniDexed::Initialize (void)
 {
-	LOGNOTE("CMiniDexed::Initialize called");
 	assert (m_pConfig);
 	assert (m_pSoundDevice);
 
@@ -416,7 +416,7 @@ void CMiniDexed::Run (unsigned nCore)
 			}
 		}
 
-		while (m_CoreStatus[nCore] != CoreStatusExit)
+		while (true)
 		{
 			ProcessSound ();
 		}
@@ -437,13 +437,6 @@ void CMiniDexed::Run (unsigned nCore)
 			DataMemBarrier ();
 
 			// now kicked from core 1
-
-			if (m_CoreStatus[nCore] == CoreStatusExit)
-			{
-				m_CoreStatus[nCore] = CoreStatusUnknown;
-
-				break;
-			}
 
 			assert (m_CoreStatus[nCore] == CoreStatusBusy);
 
@@ -467,7 +460,6 @@ void CMiniDexed::SetMIDIChannel (uint8_t uchChannel, unsigned nTG)
 	       uchChannel == OmniMode ? "omni"
 	       : uchChannel == Disabled ? "off" : ch);
 
-	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (uchChannel < ChannelUnknown);

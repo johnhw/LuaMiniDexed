@@ -20,6 +20,7 @@
 #ifndef _notemod_h
 #define _notemod_h
 
+#include "beats.h"
 #include <math.h>
 #include <stdint.h>
 
@@ -210,9 +211,7 @@ public:
 		}
 		else if (n < Params)
 		{
-			// How many beats a cycle takes (as lua/notemod.lua's Syncs; 0: the rate's)
-			static const float Beats[] = { 0, 1 / 8.0f, 1 / 6.0f, 1 / 4.0f, 1 / 3.0f, 3 / 8.0f, 1 / 2.0f, 2 / 3.0f, 3 / 4.0f, 1,
-						       4 / 3.0f, 3 / 2.0f, 2, 3, 4, 8, 16, 32 };
+			// How many beats a cycle takes (0: the rate's)
 			const float fBeats = Beats[Whole (f, sizeof Beats / sizeof Beats[0] - 1)];
 			m_LFO[n % 4].fCycles = fBeats > 0 ? 1 / fBeats : 0;
 		}

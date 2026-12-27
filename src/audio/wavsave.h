@@ -77,6 +77,12 @@ public:
 		    unsigned nChannels, unsigned nSampleRate, TFormat Format,
 		    uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast = 0);
 
+	// The most frames a file of floats may have
+	static size_t MostFrames (unsigned nChannels)
+	{
+		return (0xFFFFFFFFu - HeaderBytes) / (nChannels * 4);
+	}
+
 	// The file's size (the header and the samples), and what is written:
 	// that rounded up to a whole sector
 	uint64_t GetFileBytes (void) const	{ return m_nFileBytes; }

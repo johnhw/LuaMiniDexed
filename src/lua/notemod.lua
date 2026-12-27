@@ -15,7 +15,7 @@ M.EGs, M.LFOs, M.Routes = 2, 2, 8
 -- (as notemod.h's TSource)
 M.Sources = { "off", "eg1", "eg2", "lfo1", "lfo2", "velocity", "key", "random",
               "mod_wheel", "foot_control", "breath_control", "aftertouch" }
--- (as CNoteMod::Set's Beats; those that the delay has, and longer ones)
+-- (as audio/beats.h has them; those of the delay, and longer ones)
 M.Syncs = { "off", "1/32", "1/16t", "1/16", "1/8t", "1/16d", "1/8", "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2", "1/2d", "1/1",
             "2/1", "4/1", "8/1" }
 M.Groups = { eg = true, lfo = true, route = true }

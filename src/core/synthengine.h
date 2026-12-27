@@ -61,7 +61,7 @@ public:
 	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
 	unsigned GetPolyphony (void) const { return m_nPolyphony; }
 	unsigned GetSampleRate (void) const { return m_nSampleRate; }
-	unsigned GetOversampling (void) const { return m_pTG[0]->GetOversampling (); }
+	unsigned GetOversampling (void) const { return m_nOversampling; }	// of the cores that do
 
 	// The synth cores there are, in the build's order; 0: past the last
 	static const TCoreInfo *GetCoreInfo (unsigned nCore);
@@ -275,6 +275,10 @@ private:
 	unsigned Voices (unsigned nTG, unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
+	float TGGain (unsigned nTG) const	// its volume and expression, as applied
+	{
+		return m_fTGApplied[nTG][TGParamVolume] * m_fTGApplied[nTG][TGParamExpression] / (127.0f * 127.0f);
+	}
 	void ToMono (unsigned nTG, unsigned nFrames);
 	CTG *GetSynth (unsigned nTG, unsigned nCore);
 	unsigned GetChannels (unsigned nTG) const { return m_Played[nTG].pTG->GetInfo ()->nChannels; }
@@ -357,7 +361,7 @@ private:
 	unsigned m_nTGDelayTo[CConfig::AllToneGenerators];
 	unsigned m_nTGDelayFade[CConfig::AllToneGenerators];
 	unsigned m_nTGDelaySince[CConfig::AllToneGenerators];	// samples in the line since a panic
-	unsigned m_nTGDelayRest[CConfig::AllToneGenerators] = { 0 };	// frames of silence yet to come
+	bool m_bTGDelayRest[CConfig::AllToneGenerators] = { false };	// a chunk of silence is still to come
 	bool m_bTGDelayEnds[CConfig::AllToneGenerators] = { false };	// a panic (core 0, or an IRQ), for the
 									// core that renders the TG
 	static constexpr float MaxFadeMs = 60000.0f;		// SetFade's longest

@@ -591,6 +591,7 @@ void CScreenConsole::ClearPane (unsigned nPane, unsigned nAttr)
 	if (nPane > 0)
 	{
 		TPane &rPane = m_Pane[nPane];
+		if (rPane.Kind == KindLog) DrainLog ();		// (what was printed before is before)
 		rPane.Attr = (u16) nAttr;
 		rPane.PendingFirst = 0;
 		rPane.PendingCount = 0;

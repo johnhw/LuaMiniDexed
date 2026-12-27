@@ -66,6 +66,9 @@ size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserve
 	// The block there, if it is the size; else it goes back (the recorder is stopped, and
 	// the audio core has seen it), and one is taken, as large as there is room for
 	const size_t nFrameBytes = nChannels * sizeof (float);
+	// (no more than a WAV file can hold: it could not be saved. A Pi 5 may have the memory)
+	const size_t nMost = CWavSave::MostFrames (nChannels);
+	if (nFrames > nMost) nFrames = nMost;
 	size_t nWant = nFrames * nFrameBytes;
 	if (nWant != m_nBufferBytes)
 	{

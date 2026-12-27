@@ -55,7 +55,6 @@ public:
 		activate ();
 	}
 
-	unsigned GetOversampling (void) const	{ return getOver (); }
 
 	// Dexed's load silences every note and leaves the voice's refresh to
 	// the next render, which puts each live note's envelopes at their

@@ -14,6 +14,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`tgbase`](tgbase.h) | what a core's `CToneGenerator` derives from: the queue, and the voice's parameters by number |
 | [`notemod`](notemod.h) | envelopes, LFOs and routes that move the parameters of each note by itself, for a core that asks ([`cores/api.md`](../cores/api.md#what-moves-each-note)) |
 | [`tgnotes`](tgnotes.h) | the same with notes: which voice a key takes, pedals, mono, glides, tunings. Not the DX7's, whose engine has its own |
+| [`beats`](beats.h) | the notes that the delay and the LFOs may be in time with |
 | [`halfband`](halfband.h) | from twice the rate down to it, for a core that wants that, and up again |
 | [`effect_mixer`](effect_mixer.hpp) | the TGs summed by gain and pan; also the sends |
 | [`effect_platervbstereo`](effect_platervbstereo.h) and [`effect_plate`](effect_plate.h), which runs it at any rate, [`effect_dattorro`](effect_dattorro.h) | the two reverbs |

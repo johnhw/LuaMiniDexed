@@ -34,7 +34,8 @@
 -- "eq.low_gain" (dB), "dattorro.predelay" (ms). A per-TG target needs its
 -- TG: tg = 2, or in the name ("tg2.pan"); a curve moves one TG (a
 -- modulation route can move several). A setting whose steps are whole
--- (portamento.time) moves in them. Other targets (a voice parameter, a
+-- (portamento.time) moves in them. A parameter of a voice too, of a synth
+-- that describes them (not the DX7's: synthcore.lua). Other targets (a DX7 voice's parameter, a
 -- switch, a choice, delay_ms) have no audio-rate form: a curve cannot move
 -- them (a modulation route can: modmatrix.lua).
 --

@@ -5,6 +5,7 @@
 // Exit status 0 if every check holds.
 
 #include "effect_delay.h"
+#include "beats.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -59,8 +60,27 @@ static void Set (D &d, float fLeft, float fRight, float fFeedback, float fTone, 
 	d.Clear ();		// the times at once, not gliding from the defaults
 }
 
+// The names of the notes in time, against their lengths: "1/8d" is half a beat and half as long again.
+// The arguments are lua/notemod.lua's Syncs: the same, and the delay's are the first of them
+static void Names (int argc, char **argv)
+{
+	bool bOK = argc - 1 == sizeof Beats / sizeof Beats[0];
+	char All[200] = "";
+	for (int i = 1; bOK && i < argc; i++)
+	{
+		int nUp = 0, nDown = 1;
+		char ch = 0;
+		sscanf (argv[i], "%d/%d%c", &nUp, &nDown, &ch);	// ("off": 0)
+		const float f = 4.0f * nUp / nDown * (ch == 'd' ? 1.5f : ch == 't' ? 2 / 3.0f : 1.0f);
+		if (fabsf (f - Beats[i - 1]) > 1e-6f) { printf ("%s: %g, not %g\n", argv[i], Beats[i - 1], f); bOK = false; }
+		if (i <= (int) DelayBeats) snprintf (All + strlen (All), sizeof All - strlen (All), "%s%s", i > 1 ? "," : "", argv[i]);
+	}
+	Check (bOK && !strcmp (All, DELAY_BEAT_NAMES), "the notes in time are as long as their names say, in C++ and in Lua");
+}
+
 int main (int argc, char **argv)
 {
+	Names (argc, argv);
 	static float L[Block * 100], R[Block * 100];
 	const unsigned N = Block * 100;		// 0.53 s
 

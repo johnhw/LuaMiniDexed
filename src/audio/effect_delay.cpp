@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "effect_delay.h"
+#include "beats.h"
 #include "common.h"
 #include <math.h>
 #include <string.h>
@@ -26,17 +27,12 @@ static const float Pi = 3.14159265f;
 static const float GlideTime = 0.05f;	// s: a change of time takes about this,
 static const float TempoGlideTime = 0.5f;	// and one of the tempo this
 
-// The beats of the notes a side may be in time with (sync_left's names, below): dotted (d) half as long
-// again, three of a triplet's (t) in the time of two. (Performances have the names: add, do not change)
-static const float Beats[] = { 0.0f, 0.125f, 1.0f / 6.0f, 0.25f, 1.0f / 3.0f, 0.375f, 0.5f, 2.0f / 3.0f,
-			       0.75f, 1.0f, 4.0f / 3.0f, 1.5f, 2.0f, 3.0f, 4.0f };
-
 const TEffectParameter CFeedbackDelay::Parameters[CFeedbackDelay::ParameterUnknown] =
 {
 	{ "time_left", 1.0f, 2000.0f, 375.0f, 1.03f, "ms", 0, TEffectParameter::FlagLog },
 	{ "time_right", 1.0f, 2000.0f, 500.0f, 1.03f, "ms", 0, TEffectParameter::FlagLog },
-	{ "sync_left", 0.0f, 14.0f, 0.0f, 1.0f, "", "off,1/32,1/16t,1/16,1/8t,1/16d,1/8,1/4t,1/8d,1/4,1/2t,1/4d,1/2,1/2d,1/1", 0 },
-	{ "sync_right", 0.0f, 14.0f, 0.0f, 1.0f, "", "off,1/32,1/16t,1/16,1/8t,1/16d,1/8,1/4t,1/8d,1/4,1/2t,1/4d,1/2,1/2d,1/1", 0 },
+	{ "sync_left", 0.0f, DelayBeats - 1.0f, 0.0f, 1.0f, "", DELAY_BEAT_NAMES, 0 },
+	{ "sync_right", 0.0f, DelayBeats - 1.0f, 0.0f, 1.0f, "", DELAY_BEAT_NAMES, 0 },
 	{ "feedback", 0.0f, 0.95f, 0.5f, 0.01f, "", 0, 0 },
 	{ "tone", 100.0f, 20000.0f, 10000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },	// 20000: none
 	{ "ping_pong", 0.0f, 1.0f, 0.0f, 0.05f, "", 0, 0 },

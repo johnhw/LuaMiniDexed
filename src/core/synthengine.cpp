@@ -152,7 +152,7 @@ bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 	// (from here the TG's curves, on the audio's core, move the new one's settings; it
 	// is rendered once m_pNext has it, all set)
 	__atomic_store_n (&m_pTG[nTG], pNew, __ATOMIC_RELEASE);
-	for (unsigned p = 0; p < TGParamCount; p++) ApplyTGParam (p, nTG, (float) m_nTGParam[nTG][p]);
+	for (unsigned p = 0; p < TGParamCount; p++) ApplyTGParam (p, nTG, m_fTGApplied[nTG][p]);	// (as a curve left it)
 	for (unsigned i = 0; i < 4; i++) pNew->SetResponse (i, m_bResponse[nTG][i] ? m_Response[nTG][i] : 0);
 	ApplyTuning (nTG);
 	static const unsigned Kept[] = { TGControlSustain, TGControlHold, TGControlModWheel, TGControlBreath,
@@ -185,6 +185,9 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 		TPlayed &rPlayed = m_Played[nTG];
 		CTG *pTG = __atomic_load_n (&m_pNext[nTG], __ATOMIC_ACQUIRE);
 		rPlayed.bLast = pTG != rPlayed.pTG && !rPlayed.bLast;
+		// (a volume and an expression set at once, by a curve here and by core 0, each with the
+		// other's from before: right again from here)
+		pTG->SetGain (TGGain (nTG));
 		if (pTG == rPlayed.pTG || rPlayed.bLast) continue;
 		if (pTG->GetInfo ()->nChannels > rPlayed.pTG->GetInfo ()->nChannels) m_TGDelay[nTG][1].Clear ();
 		pTG->SetFrame (m_nNextChunkFrame - nFrames);
@@ -454,7 +457,6 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 	const TTGParamInfo &Info = TGParamInfo[nParam];
 	TRACE (TraceSynth, "%s tg=%u v=%d", Info.pName, nTG + 1, nValue);
 
-	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	nValue = Clamp (nValue, Info.nMin, Info.nMax);
@@ -476,8 +478,7 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	switch (nParam)
 	{
 	case TGParamVolume: case TGParamExpression:	// (each as a curve may have it)
-		pTG->SetGain (m_fTGApplied[nTG][TGParamVolume] * m_fTGApplied[nTG][TGParamExpression]
-			      / (127.0f * 127.0f));
+		pTG->SetGain (TGGain (nTG));
 		break;
 	case TGParamPan:
 		tg_mixer->pan (nTG, fValue / 127.0f);
@@ -585,10 +586,8 @@ void CSynthEngine::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 	else
 		TRACE (TraceSynth, "keyup tg=%u note=%d", nTG + 1, (int) pitch);
 
-	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
 
 	if (m_pEventHook != 0 && pitch >= 0 && pitch <= 127)
 	{
@@ -621,10 +620,8 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 	if (fGain != 1.0f)
 		TRACE (TraceSynth, "keygain tg=%u note=%d gain=%.3f", nTG + 1, (int) pitch, (double) fGain);
 
-	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
 
 	if (m_pEventHook != 0 && pitch >= 0 && pitch <= 127)
 	{
@@ -713,7 +710,6 @@ void CSynthEngine::SetNotePressure (int16_t pitch, unsigned nTG, uint8_t uchValu
 
 int16_t CSynthEngine::ApplyNoteLimits (int16_t pitch, unsigned nTG)
 {
-	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return -1;  // Not an active TG
 
 	if (   pitch < (int16_t) m_nNoteLimitLow[nTG]
@@ -766,21 +762,17 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	else
 		TRACE (TraceSynth, "%s tg=%u v=%u", TGControls[nControl].pName, nTG + 1, nValue);
 
-	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
-	assert (m_pTG[nTG]);
 	if (m_pEventHook != 0)
 	{
 		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, 0);
 	}
 	if (nControl == TGControlPanic && nValue == 0)
-	{
 		for (unsigned i = TGControlSustain; i <= TGControlHold; i++) m_uchControl[nTG][i] = 0;
-		__atomic_store_n (&m_bTGDelayEnds[nTG], true, __ATOMIC_RELAXED);
-	}
 	m_uchControl[nTG][nControl] = nValue > 255 ? 255 : (uint8_t) nValue;
 	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue);
+	if (nControl == TGControlPanic && nValue == 0) __atomic_store_n (&m_bTGDelayEnds[nTG], true, __ATOMIC_RELEASE);
 }
 
 void CSynthEngine::ClearEffects (void)
@@ -797,25 +789,26 @@ void CSynthEngine::ClearEffects (void)
 // samples (about 10 ms), so moving it while the TG sounds does not click; a
 // change during a crossfade waits for it to end. Steady, it is one tap.
 //
-// A panic ends what is in the line too: it fades over a chunk, and what the notes that end have
-// left for CEffects::RestTime does not go into it. The line is not cleared then (it is on an audio core):
-// what is older than m_nTGDelaySince samples is taken as silence.
+// A panic ends what is in the line too: it fades over a chunk, and starts from silence after the
+// next, by when the notes have ended (which may be in that one). The line is not cleared then, as this is
+// on an audio core: what is older than m_nTGDelaySince samples is taken as silence.
 bool CSynthEngine::DelayTG (unsigned nTG, float *pSamples, unsigned nFrames)
 {
 	const unsigned nTarget = m_nTGDelay[nTG], nTo = m_nTGDelayTo[nTG];
-	unsigned &rSince = m_nTGDelaySince[nTG], &rRest = m_nTGDelayRest[nTG], &rFade = m_nTGDelayFade[nTG];
+	unsigned &rSince = m_nTGDelaySince[nTG], &rFade = m_nTGDelayFade[nTG];
+	bool &rRest = m_bTGDelayRest[nTG];
 	bool bEnds = false;
-	if (__atomic_load_n (&m_bTGDelayEnds[nTG], __ATOMIC_RELAXED))
+	if (__atomic_load_n (&m_bTGDelayEnds[nTG], __ATOMIC_ACQUIRE))
 	{
 		__atomic_store_n (&m_bTGDelayEnds[nTG], false, __ATOMIC_RELAXED);
 		bEnds = nTo != 0 || rFade != 0;
-		rRest = bEnds ? (unsigned) (CEffects::RestTime * m_nSampleRate) : 0;
+		rRest = bEnds;
 		if (!bEnds) rSince = 0;
 	}
-	if (rRest > 0 && !bEnds)
+	if (rRest && !bEnds)
 	{
 		memset (pSamples, 0, GetChannels (nTG) * nFrames * sizeof *pSamples);
-		rRest = rRest > nFrames ? rRest - nFrames : 0;
+		rRest = false;
 		rSince = rFade = 0;
 		m_nTGDelayTo[nTG] = nTarget;
 		return true;
@@ -937,7 +930,8 @@ void CSynthEngine::Silence (void)
 {
 	for (unsigned i = 0; i < CCurves::MaxCurves; i++)
 	{
-		m_Curves.Stop (i, 0, 0);	// synth.boot() sets the targets again
+		unsigned nTarget, nTG;
+		if (m_Curves.Stop (i, &nTarget, &nTG)) RestoreCurveTarget (nTarget, nTG);
 	}
 
 	for (unsigned i = 0; i < m_nToneGenerators; i++)
@@ -971,7 +965,6 @@ void CSynthEngine::SetTuning (unsigned nTG, const double *pHz)
 {
 	TRACE (TraceSynth, "tuning tg=%u %s", nTG + 1, pHz ? "table" : "equal");
 
-	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	m_bTuned[nTG] = pHz != 0;
@@ -1009,7 +1002,6 @@ void CSynthEngine::SetTuneOffset (float fCents)
 // meanwhile may get a part old, part new table.
 void CSynthEngine::ApplyTuning (unsigned nTG)
 {
-	assert (m_pTG[nTG]);
 	if (!m_bTuned[nTG] && m_nTuneOffset == 0)
 	{
 		m_pTG[nTG]->SetTuning (0);
@@ -1058,7 +1050,6 @@ void CSynthEngine::DumpEngine (int nTG, char *pBuffer, unsigned nSize)
 		return;
 	}
 
-	assert (m_pTG[nTG]);
 	unsigned n = m_pTG[nTG]->Dump (pBuffer, nSize);
 	if (n >= nSize)
 	{

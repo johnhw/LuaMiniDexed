@@ -78,11 +78,11 @@ public:
 		Event (EventKeyDown, (uint8_t) pitch, velo, nFrame, true, fGain);
 	}
 
-	void Control (unsigned nControl, uint8_t uchValue, unsigned nDelay = 0)
+	void Control (unsigned nControl, uint8_t uchValue)
 	{
 		if (nControl < ControlUnknown)
 		{
-			Event (EventControl, (uint8_t) nControl, uchValue, nDelay);
+			Event (EventControl, (uint8_t) nControl, uchValue, 0);
 		}
 	}
 

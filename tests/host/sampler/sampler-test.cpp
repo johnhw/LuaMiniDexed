@@ -318,6 +318,23 @@ int main (int argc, char **argv)
 		Check (RMS (Y.L, Y.L.size () - 2000) == 0, "in silence");
 	}
 
+	// Stereo: the strings' sides differ, not at width 0
+	V[ParamProgram] = 48, V[ParamBank] = 0;
+	rTG.LoadVoiceParams (V);
+	{
+		rTG.ClearSound ();
+		rTG.keydown (60, 100, 0);
+		TStereo X, Y;
+		Play (rTG, X, 48000);
+		rTG.SetVoiceParam (ParamWidth, 0);
+		Play (rTG, Y, 256);
+		Y.L.clear (), Y.R.clear ();
+		Play (rTG, Y, 9600);
+		double fX = 0, fY = 0;
+		for (size_t i = 0; i < Y.L.size (); i++) fX += fabs (X.L[i + 20000] - X.R[i + 20000]), fY += fabs (Y.L[i] - Y.R[i]);
+		Check (fX > 10 && fY == 0, "stereo, and mono at width 0", fX);
+	}
+
 	// The filter: held, as upstream's; its cutoff moved by an LFO in one go, no louder than the
 	// chord (it was up to 600,000 times full scale)
 	{
@@ -374,23 +391,6 @@ int main (int argc, char **argv)
 			// (resonance itself makes a harmonic louder, by its dB at the most)
 			Check (fPeak[1] < fPeak[0] * (r.fQ > 20 ? 20 : 1.5f), r.pWhat, fPeak[1] / fPeak[0]);
 		}
-	}
-
-	// Stereo: the strings' sides differ, not at width 0
-	V[ParamProgram] = 48, V[ParamBank] = 0;
-	rTG.LoadVoiceParams (V);
-	{
-		rTG.ClearSound ();
-		rTG.keydown (60, 100, 0);
-		TStereo X, Y;
-		Play (rTG, X, 48000);
-		rTG.SetVoiceParam (ParamWidth, 0);
-		Play (rTG, Y, 256);
-		Y.L.clear (), Y.R.clear ();
-		Play (rTG, Y, 9600);
-		double fX = 0, fY = 0;
-		for (size_t i = 0; i < Y.L.size (); i++) fX += fabs (X.L[i + 20000] - X.R[i + 20000]), fY += fabs (Y.L[i] - Y.R[i]);
-		Check (fX > 10 && fY == 0, "stereo, and mono at width 0", fX);
 	}
 
 	// More notes than it has voices, layered: all are heard of, none is lost; a hi-hat's group

@@ -89,7 +89,6 @@ public:
 	static constexpr const TCurveTarget *CurveTarget = nullptr;
 	void ApplyCurveTarget (unsigned n, float fValue) {}
 	float GetCurveTarget (unsigned n)		{ return 0.0f; }
-	unsigned GetOversampling (void) const		{ return 1; }
 	void SetResponse (unsigned nSource, const uint8_t *pTable) {}
 	void SetNoteGain (uint8_t uchKey, float fGain) {}
 	void SetNotePitch (uint8_t uchKey, float fSemitones) {}

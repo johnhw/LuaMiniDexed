@@ -281,7 +281,8 @@ function M.run(log)
     check(text(1, 60, 20):find("while paged back", 1, true), "following, the new line shown")
     check(T.md_test_screen_hash() ~= following, "the pane moved on by the line")
 
-    -- a pane cleared forgets its lines
+    -- a pane cleared forgets its lines, one printed just before too
+    T.md_test_screen_line(3, "00:00:11.00", "alpha", "a warning just before")
     N.md_pane_clear(1, 0x0107)
     T.md_test_screen_line(3, "00:00:11.00", "alpha", "after the clear")
     settled("pane cleared")

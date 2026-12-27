@@ -211,7 +211,8 @@ public:
 				if (!Sounds (rN)) continue;
 				const uint8_t uchState = rN.bDown ? 3 : IsHeld (rN) ? 2 : 1;
 				if (uchState > pState[rN.uchKey]) pState[rN.uchKey] = uchState;
-				const uint8_t uchLevel = (uint8_t) (LogLevel (i) * 16.0f);
+				const float fLevel = LogLevel (i) * 16.0f;
+				const uint8_t uchLevel = fLevel < 255.0f ? (uint8_t) fLevel : 255;	// (a note's gain may be over 1)
 				if (pLevel != 0 && uchLevel > pLevel[rN.uchKey]) pLevel[rN.uchKey] = uchLevel;
 			}
 		});

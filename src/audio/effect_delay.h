@@ -42,7 +42,7 @@ public:
 	{
 		ParameterTimeLeft,	// ms, 1..2000
 		ParameterTimeRight,	// ms, 1..2000
-		ParameterSyncLeft,	// 0: the time above; else a note's (Notes)
+		ParameterSyncLeft,	// 0: the time above; else a note's (beats.h)
 		ParameterSyncRight,
 		ParameterFeedback,	// 0..0.95, each echo's gain from the last
 		ParameterTone,		// Hz, the loop's low pass, 100..20000

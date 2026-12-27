@@ -8,4 +8,6 @@
 
 g++ -O2 -Wall -I"$SRC/audio" -I"$SRC/support" -o "$OUT/delay-test" \
 	"$HERE/delay-test.cpp" "$SRC/audio/effect_delay.cpp"
-"$OUT/delay-test"
+# (notemod.lua's list of the notes in time)
+mapfile -t SYNCS < <(sed -n '/^M.Syncs/,/}/p' "$SRC/lua/notemod.lua" | grep -o '"[^"]*"' | tr -d '"')
+"$OUT/delay-test" "${SYNCS[@]}"
