@@ -21,7 +21,6 @@
 local N = require "native"
 local S = require "synth"
 local ffi = require "ffi"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -32,16 +31,8 @@ end
 
 function M.run(log)
   local config, events, midi = require "config", require "events", require "midi"
-  local h = hash.new()
-  local failed, count = 0, 0
-  local function check(cond, what)
-    count = count + 1
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local was = {}
   for _, k in ipairs { "channel", "mono", "device", "polyphony", "voice" } do was[k] = S.get(1, k) end
 
@@ -286,9 +277,7 @@ function M.run(log)
   fresh()
   for k, v in pairs(was) do S.set(1, k, v) end
   midi.panic()
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

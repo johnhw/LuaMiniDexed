@@ -21,7 +21,6 @@
 
 local N = require "native"
 local S = require "synth"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -33,15 +32,8 @@ end
 local function down(tg) return select(2, S.voice_count(tg)) end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   -- a section that throws (the fault, as it was) fails, and the next runs
   local function section(name, fn)
     local ok, err = pcall(fn)
@@ -207,9 +199,7 @@ function M.run(log)
   end)
 
   N.md_tg_control(1, require("targets").Control.panic, 0)
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

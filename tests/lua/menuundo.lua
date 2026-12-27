@@ -34,7 +34,6 @@ local S = require "synth"
 local waves = require "waves"
 local fault = require "fault"
 local keycodes = require "keycodes"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -48,16 +47,7 @@ local function settle()
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
   local function counts() return ("%d/%d"):format(menu.undo_count()) end
   local saved = { volume = S.get(1, "volume"), cutoff = S.get(1, "cutoff") }
   local run = menu.UndoRun
@@ -403,9 +393,7 @@ function M.run(log)
   menu.undo_clear()
   for k, v in pairs(saved) do S.set(1, k, v) end
   menu.event("home")
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

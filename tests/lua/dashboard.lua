@@ -27,7 +27,6 @@ local screen = require "screen"
 local panels = require "panels"
 local fault = require "fault"
 local hooks = require "hooks"
-local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -36,15 +35,8 @@ local Slot = "screen.dashboard"
 
 function M.run(log)
   if not screentest.available(log) then return false end
-  local h = hash.new()
-  local failed = 0
-  local function check(ok, what)
-    h:add(what .. (ok and " ok" or " failed"))
-    if not ok then
-      failed = failed + 1
-      log("FAILED: " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function plain() return #screen.panes == 1 and screen.panes[1].name == "log" end
   local before = config.get(Slot)
 
@@ -202,9 +194,7 @@ function M.run(log)
   config.set(Slot, "")
 
   config.set(Slot, before)
-  log(("%d checks failed"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

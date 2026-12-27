@@ -14,20 +14,12 @@ local ffi = require "ffi"
 local native = require "native"
 local voices = require "voices"
 local synth = require "synth"
-local hash = require "tests.hash"
 
 local M = {}
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   local old = {}
   for _, name in ipairs { "channel", "volume", "pan", "cutoff", "mono" } do old[name] = synth.get(1, name) end
@@ -126,9 +118,7 @@ function M.run(log)
   for name, v in pairs(old) do synth.set(1, name, v) end
   check(synth.get(1, "channel") == old.channel and synth.get(1, "volume") == old.volume, "put back")
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

@@ -19,7 +19,6 @@ local perfjson = require "perfjson"
 local json = require "json"
 local datafile = require "datafile"
 local lfs = require "lfs"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -33,15 +32,8 @@ local function settle()
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   -- JSON
   local v = json.decode('{"a": [1, 2.5, -3e2, true, false, null, "x\\"\\u00e9\\n"], "b": {}, "c": []}')
@@ -125,9 +117,7 @@ function M.run(log)
   checkpoint.restore(cp)
   check(settle(), "as it was")
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

@@ -26,22 +26,12 @@ local hooks = require "hooks"
 local config = require "config"
 local fault = require "fault"
 local view = require "menuview"
-local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
 local M = {}
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(what, got, want)
-    local ok = got == want
-    h:add(what .. (ok and " ok" or " FAILED"))
-    if not ok then
-      failed = failed + 1
-      log(("FAILED: %s: %s (want %s)"):format(what, tostring(got), tostring(want)))
-    end
-  end
+  local check = require("tests.check").new(log)
   if not screentest.available(log) then return false end
   screentest.held(function()
     local plain_bg, plain_menu = panels.Theme.bg, view.Theme.highlight_bg
@@ -226,9 +216,7 @@ function M.run(log)
     end
 
   end, 0)
-  log(("%d checks failed"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

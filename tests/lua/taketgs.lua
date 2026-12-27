@@ -16,7 +16,6 @@ local performance = require "performance"
 local sched = require "sched"
 local synth = require "synth"
 local util = require "util"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -30,15 +29,8 @@ local function settle()
 end
 
 function M.run(log)
-  local h, failed = hash.new(), 0
-  local function check(ok, what, more)
-    h:add(what .. (ok and " ok" or " FAILED"))
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: %s"):format(what, tostring(more)))
-    end
-    return ok
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function get(tg) return performance.tg_states({ tg })[tg].voice_data end   -- (the hash has the channel in it)
 
   settle()
@@ -168,8 +160,7 @@ function M.run(log)
   settle()
   menu.undo_clear()
   check(io.open(path, "rb") == nil, "its file deleted")
-  log(("hash %s"):format(h:hex()))
-  return failed == 0
+  return checks.done()
 end
 
 return M

@@ -25,7 +25,6 @@ local performance = require "performance"
 local voices = require "voices"
 local S = require "synth"
 local K = require "keycodes"
-local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -33,16 +32,7 @@ local M = {}
 M.Dir = "SD:/test/library"
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
   local source = require "dx7library"
   local real, real_dir = source.dir, voices.Dir
   source.dir = M.Dir
@@ -250,9 +240,7 @@ function M.run(log)
   S.set(1, "voice", voice)
   S.voice_paste(1, before)
   performance.reload()
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

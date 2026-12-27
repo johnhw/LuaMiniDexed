@@ -15,19 +15,12 @@ local learn = require "learn"
 local midi = require "midi"
 local nrpn = require "nrpn"
 local synth = require "synth"
-local hash = require "tests.hash"
 
 local M = {}
 
 function M.run(log)
-  local h, failed = hash.new(), 0
-  local function check(ok, what, more)
-    h:add(what .. (ok and " ok" or " FAILED"))
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: %s"):format(what, tostring(more)))
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function cc(ch, ...)
     local t = { ... }
     for i = 1, #t, 2 do midi.input("virtual", 0xB0 + ch - 1, t[i], t[i + 1]) end
@@ -184,8 +177,7 @@ function M.run(log)
   for tg = 1, 4 do for _, p in ipairs(Paths) do synth.set(tg, p, saved[tg][p]) end end
   synth.voice_set(1, "op3.level", level)
   fx.set("reverb", "size", size)
-  log(("hash %s"):format(h:hex()))
-  return failed == 0
+  return checks.done()
 end
 
 return M

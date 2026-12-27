@@ -44,7 +44,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 |---|---|---|
 | Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the engine's patches, the tools and the schemas on the host: the table below |
 | The host kernel | `tests/run-all.sh --host` | the in-kernel tests and most suites (the next rows) on this computer: [`hostkernel/`](hostkernel/README.md) |
-| In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each prints a hash of its results |
+| In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each says PASS or FAIL; some have data frozen as well |
 | A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do ([`tests/lua/core.lua`](lua/core.lua)) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then [`run-remote.sh`](run-remote.sh) ([`src/cores/README.md`](../src/cores/README.md)). With several names (`SYNTH_CORE="dexed pad sid"`) the first, and then all together, a synth for each TG ([`tests/lua/synths.lua`](lua/synths.lua)) |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, the boot's modes ([`run-readonly.sh`](run-readonly.sh): a card nothing writes to, byte for byte, each way back, and the lockdowns, which take notes and little else), network bring-up, the welcome, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, whole boots on a made-up header that is wired wrongly ([`run-pinsafe.sh`](run-pinsafe.sh)), debug, the boot-loop guard, USB drives, a USB MIDI keyboard ([`run-usbmidi.sh`](run-usbmidi.sh): [`usbmididev.py`](usbmididev.py) is the keyboard, over QEMU's usb-redir; transfer errors, plugged in and out, MIDI to one that hangs), a program at the other end of the MIDI ([`run-remote.sh`](run-remote.sh): [`tools/lua-sysex.py`](../tools/lua-sysex.py) asks, sets and watches, over the same USB device) |
 | Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions ([`tests/fuzz.lua`](fuzz.lua)), then: no errors, no note left down, the console still answers. After a change to the menus, MIDI or actions |
@@ -187,7 +187,8 @@ The console takes the commands in [`src/lua/console.lua`](../src/lua/console.lua
 ## Adding a test
 
 - **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on success (copy
-  [`tests/lua/eq.lua`](lua/eq.lua)). The suite finds it. Run it once, check it passes, and freeze its hash.
+  [`tests/lua/eq.lua`](lua/eq.lua)). `tests/run-all.sh --host NAME` runs it here. Its checks go through [`tests.check`](lua/check.lua); only
+  data that is too much to write as checks is logged and frozen (`log("= ...")` lines, `FREEZE=1`).
   If it makes Lua errors on purpose, or needs a longer time limit, say so in [`tests/lib.sh`](lib.sh)
   (`inkernel_errors_ok`, `inkernel_limit`): [`tests/run-all.sh`](run-all.sh) and [`tests/hw/run-hw.sh`](hw/run-hw.sh) both
   read it. A test of the HDMI screen uses [`tests/lua/screentest.lua`](lua/screentest.lua) (the no-screen guard,

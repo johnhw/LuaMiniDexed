@@ -16,7 +16,6 @@ local ui = require "ui"
 local util = require "util"
 local hardware = require "hardware"
 local sched = require "sched"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -28,16 +27,7 @@ end
 local Switch = 26               -- (a pin the test card's settings leave free)
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED: %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name .. "=" .. tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   -- The encoders: slot 1 turned, slot 2's switch pressed
   local cfg = util.copy(config.current)
@@ -110,9 +100,7 @@ function M.run(log)
   end
   check("usb: not a kind", (hardware.usb("mouse")), nil)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

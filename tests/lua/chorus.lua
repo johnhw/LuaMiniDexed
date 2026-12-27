@@ -17,7 +17,6 @@ end
 local chorus_param = fx_param "chorus"
 local N = require "native"
 local config = require "config"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -35,16 +34,7 @@ local function fade_reaches(want)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   local saved = {}
   local names = {}
@@ -95,9 +85,7 @@ function M.run(log)
   N.md_fx_clear()
   check("fx clear", true, true)       -- (only that it returned)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

@@ -1,7 +1,6 @@
 -- Test of the equalizer's controls (fx.get, fx.set, fx.configure, the eq
 -- settings). Run with the console command "test eq". The sound itself is
--- tested on the host (tests/host/eq/). Each check logs a line only if it
--- fails; the hash covers every check's name and result. Leaves the EQ as it
+-- tested on the host (tests/host/eq/). Leaves the EQ as it
 -- was.
 
 local S = require "synth"
@@ -15,7 +14,6 @@ local function fx_param(e)
 end
 local eq_param = fx_param "eq"
 local config = require "config"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -24,16 +22,7 @@ local function f3(v)            -- a float to compare
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   local saved = {}
   local names = {}
@@ -81,9 +70,7 @@ function M.run(log)
   check("restored", f3(eq_param("high_gain")) .. " " .. f3(eq_param("mid2_q")),
         f3(saved.high_gain) .. " " .. f3(saved.mid2_q))
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

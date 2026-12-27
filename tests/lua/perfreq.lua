@@ -15,7 +15,6 @@ local perffile = require "perffile"
 local performance = require "performance"
 local scripts = require "scripts"
 local synth = require "synth"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -31,16 +30,7 @@ local function settle()                 -- the passes it took, or nil
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
   -- What done was given, each call: "true nil" (joined)
   local told = {}
   local function done(key)
@@ -232,9 +222,7 @@ function M.run(log)
   os.remove(lib)
   check("as it was", performance.current() == id0 and performance.where().path == where0.path, true)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

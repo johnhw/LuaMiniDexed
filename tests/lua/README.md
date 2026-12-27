@@ -1,8 +1,9 @@
 # The in-kernel tests
 
 Lua modules that run inside MiniDexed, in QEMU or on a Pi, and test it from there: `test NAME` on the console. Each has a function
-`run (log)` that logs what is wrong and returns whether all was right. What it checked goes into a hash, which the suite compares
-with [`tests/expected/`](../expected/README.md). How to run and add one is in [`tests/README.md`](../README.md#adding-a-test).
+`run (log)` that logs what is wrong and returns whether all was right. A test begins with
+[`tests.check`](check.lua), which counts and says; one that has data to freeze logs it (lines `= ...`, or a [`hash`](hash.lua)), and
+[`tests/expected/`](../expected/README.md) has what it should be. How to run and add one is in [`tests/README.md`](../README.md#adding-a-test).
 
 | About | Tests |
 |---|---|
@@ -18,7 +19,7 @@ with [`tests/expected/`](../expected/README.md). How to run and add one is in [`
 | faults found once, each as it showed | [`hunt`](hunt.lua), [`hunt2`](hunt2.lua), [`hunt3`](hunt3.lua), [`hunt4`](hunt4.lua), [`hunt5-boot`](hunt5-boot.lua), [`hunt5-files`](hunt5-files.lua), [`hunt5-midi`](hunt5-midi.lua), [`hunt5-net`](hunt5-net.lua), [`hunt5-runtime`](hunt5-runtime.lua), [`hunt5-screenui`](hunt5-screenui.lua), [`hunt5-synthlua`](hunt5-synthlua.lua) |
 | what somebody relies on who has only the card and the menus; what the original project's users asked for | [`robust`](robust.lua); [`issues`](issues.lua) |
 
-**Not tests, but shared by them:** [`hash`](hash.lua), [`screentest`](screentest.lua) (a guard for no screen, and the screen put back), [`smf`](smf.lua) (reads a MIDI file),
+**Not tests, but shared by them:** [`check`](check.lua), [`hash`](hash.lua), [`screentest`](screentest.lua) (a guard for no screen, and the screen put back), [`smf`](smf.lua) (reads a MIDI file),
 [`dx7algs`](dx7algs.lua) (the DX7's 32 algorithms as definitions). [`tests/lib.sh`](../lib.sh) knows them by name.
 
 ## Writing one

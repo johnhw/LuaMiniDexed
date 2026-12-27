@@ -27,7 +27,6 @@ local actions = require "actions"
 local keycodes = require "keycodes"
 local lineedit = require "lineedit"
 local sc = require "screenconsole"
-local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -39,16 +38,7 @@ function M.run(log)
   -- (the CPU guard off meanwhile: on a Pi just started it may log its own lines here)
   local guard = require "cpuguard"
   guard.stop()
-  local h = hash.new()
-  local failed = 0
-  local function check(what, got, want)
-    local ok = got == want
-    h:add(what .. (ok and " ok" or " FAILED"))
-    if not ok then
-      failed = failed + 1
-      log(("FAILED: %s: %s (want %s)"):format(what, tostring(got), tostring(want)))
-    end
-  end
+  local check = require("tests.check").new(log)
 
   -- the console's handler of the hook print, and the action console
   local function hooked()
@@ -251,9 +241,7 @@ function M.run(log)
   end, 0)
   local config = require "config"
   if config.current then guard.configure(config.current) end
-  log(("%d checks failed"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

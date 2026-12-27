@@ -20,7 +20,6 @@ local pinguard = require "pinguard"
 local sched = require "sched"
 local ui = require "ui"
 local util = require "util"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -53,16 +52,7 @@ local function pins(tied)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED: %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name .. "=" .. tostring(got))
-  end
+  local check = require("tests.check").new(log)
   local real_io, was_bad, was_used = pinguard.io, config.pins_bad, config.pins_used
   local problems, problem_count = fault.problems, fault.problem_count
   local function fresh() fault.problems, fault.problem_count = {}, 0 config.pins_bad = {} end
@@ -241,9 +231,7 @@ function M.run(log)
   config.pins_used = was_used
   fault.problems, fault.problem_count = problems, problem_count
   menu.event("home")
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

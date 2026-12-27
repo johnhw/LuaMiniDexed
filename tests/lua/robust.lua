@@ -16,7 +16,6 @@ local perffile = require "perffile"
 local performance = require "performance"
 local actions = require "actions"
 local fault = require "fault"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -26,16 +25,7 @@ local function wait_ms(ms)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   local saved = {}
   for _, k in ipairs { "channel", "velocity_low", "velocity_high", "bank", "voice" } do
@@ -185,9 +175,7 @@ function M.run(log)
   end
   N.md_tg_control(1, 3, 0)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log(("hash %s"):format(h:hex()))
-  return failed == 0
+  return check.done()
 end
 
 return M

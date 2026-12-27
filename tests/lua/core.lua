@@ -18,7 +18,6 @@ local performance = require "performance"
 local perffile = require "perffile"
 local perfjson = require "perfjson"
 local targets = require "targets"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -28,16 +27,10 @@ local function wait_ms(ms)
 end
 
 function M.run(log)
-  local h, failed = hash.new(), 0
   local C = targets.Control
   local problems, faults = fault.problem_count, N.md_fx_not_finite()
-  local function check(ok, what, more)
-    h:add(what)
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: %s"):format(what, tostring(more)))
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   -- whether the core says that it obeys a control (core.lua's uses)
   local function uses(control)
     for _, x in ipairs(core.spec.uses or {}) do if x == control then return true end end
@@ -272,9 +265,7 @@ function M.run(log)
   performance.reload()
   check(fault.problem_count == problems, "no problem reported",
         fault.problems[#fault.problems] and fault.problems[#fault.problems].text)
-  log(("%s: %d failed checks"):format(core.Name, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

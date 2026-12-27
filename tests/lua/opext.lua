@@ -10,7 +10,6 @@
 local ffi = require "ffi"
 local N = require "native"
 local synth = require "synth"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -23,15 +22,8 @@ local function wait_ms(ms)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   local ext = ffi.new("uint8_t[?]", Size)
   local function get(tg, op)
@@ -119,8 +111,7 @@ function M.run(log)
   check(all(1, 0), "a DX7 voice loaded: every operator's extension is 0 again")
   plays("the voice again")
 
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

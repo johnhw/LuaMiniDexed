@@ -8,7 +8,6 @@
 
 local N = require "native"
 local synth = require "synth"
-local hash = require "tests.hash"
 local rom = require "voices_rom"
 
 local M = {}
@@ -29,15 +28,8 @@ local function loudest()
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   local voice = require("ffi").new("uint8_t[156]")
   local hex = rom[11]                   -- E.PIANO 1
@@ -57,9 +49,7 @@ function M.run(log)
     wait_ms(10)
   end
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

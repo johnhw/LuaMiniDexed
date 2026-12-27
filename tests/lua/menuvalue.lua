@@ -20,21 +20,11 @@ local config = require "config"
 local fault = require "fault"
 local layout = require "menu.layout"
 local native = require "native"
-local hash = require "tests.hash"
 
 local M = {}
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   local volume, cutoff, mono = S.get(1, "volume"), S.get(1, "cutoff"), S.get(1, "mono")
   local delay, bank = S.tg_state(1).delay, S.get(1, "bank")
@@ -227,9 +217,7 @@ function M.run(log)
   S.set(1, "mono", mono)
   S.set(1, "delay_ms", delay)
   menu.event("home")
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

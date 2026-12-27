@@ -30,7 +30,6 @@ local S = require "synth"
 local keycodes = require "keycodes"
 local help = require "help"
 local util = require "util"
-local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -42,16 +41,7 @@ local Z = K.letter "Z"
 
 function M.run(log)
   if not screentest.available(log) then return false end
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
   local saved = {}
   for _, k in ipairs { "volume", "cutoff", "mono", "compressor.enabled", "pitch_bend.range" } do saved[k] = S.get(1, k) end
   local function key(code, mods) return keys.key(code, mods or 0) end
@@ -283,9 +273,7 @@ function M.run(log)
   for k, v in pairs(saved) do S.set(1, k, v) end
   panels.SlowMs = slow_ms
   menu.event("home")
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

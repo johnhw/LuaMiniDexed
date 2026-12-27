@@ -23,7 +23,6 @@ local voices = require "voices"
 local synth = require "synth"
 local patch = require "patch"
 local scripts = require "scripts"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -82,15 +81,8 @@ local function list(dir)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function ext_of(tg) return ffi.string((synth.voice_ext(tg)), E6) end
 
   -- every TG off but TG 1 and 2, on channels of their own
@@ -237,8 +229,7 @@ function M.run(log)
     synth.set(tg, "channel", channels[tg])
   end
 
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

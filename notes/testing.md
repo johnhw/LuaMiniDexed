@@ -12,7 +12,8 @@ the approach, the hardware tests, and what has and has not been tested.
 - **A frozen output changes only on purpose.** When a change is meant to alter one,
   check that the difference is that change and nothing else (for a hash, by running the
   test with the change taken out and getting the old hash), then re-freeze it and say why
-  in the commit. Adding a setting changes `test config`'s hash, for example.
+  in the commit. What can be frozen as text is (`log "= ..."`, as `test config` does with the settings that differ from the defaults): the diff then says what changed.
+  A test that only checks things has no frozen output: it says PASS or FAIL.
 - **On this computer first.** `tests/run-all.sh --host` runs the in-kernel tests and most suites in the kernel built as a program
   ([`tests/hostkernel`](../tests/hostkernel/README.md)): a minute for all, so run all. `--san` after a change to C++. A new test is an in-kernel one
   ([`tests/lua/`](../tests/lua/README.md)): it then runs here, in QEMU and on a Pi.
@@ -88,14 +89,13 @@ with QEMU's (`HASH_TRACE=1`).
 
 | Because | Tests |
 |---|---|
-| a DAC on I2S answers | `hardware` |
-| a Pi 4's defaults are 32 TGs of 32 notes | `config`, `configlua`, `cpuguard` |
+| a Pi 4's defaults are 32 TGs of 32 notes | `config`, `cpuguard` |
 | the card's own `minidexed.lua` (network, sound device, display, log) | `config` |
 | FTP cannot hide the files [`qemu/make-sd.sh`](../qemu/make-sd.sh) hides | `voices`, `perffile` |
-| FTP writes the files in another order, and of two banks with one number the first found wins | `patch`, `voices`, `perffile`; and by TG 1's voice `menuview`, `menuundo`, `menuvalue`, `library` |
+| FTP writes the files in another order, and of two banks with one number the first found wins | `patch`, `voices`, `perffile`; and by TG 1's voice `menuview` |
 | FTP leaves out empty folders | `perffile` |
 | the network is up: five checks fail | `hunt5-net` |
-| a USB keyboard and a gamepad are plugged in | `smoke`, `queue`, `hardware`; `gamepad` fails |
+| a USB keyboard and a gamepad are plugged in | `smoke`, `queue`; `gamepad` fails |
 
 - **"Did not reach 'quit'"** may still be a pass: the Pi restarts before TCP sends the last line
   again. Look at the test's log, then at the uptime on the next test's `> reboot` line: about

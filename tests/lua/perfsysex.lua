@@ -19,7 +19,6 @@ local scripts = require "scripts"
 local performance = require "performance"
 local checkpoint = require "checkpoint"
 local hooks = require "hooks"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -94,15 +93,8 @@ local function send(name, text, store)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   settle()
   local cp = checkpoint.take()
@@ -169,9 +161,7 @@ function M.run(log)
   checkpoint.restore(cp)
   check(settle() and synth.tg_state(2).pan == pan, "as it was")
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

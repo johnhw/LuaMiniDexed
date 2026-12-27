@@ -18,7 +18,6 @@ local patch = require "patch"
 local tuning = require "tuning"
 local datafile = require "datafile"
 local hooks = require "hooks"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -33,15 +32,8 @@ local function settle()
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   settle()
   local cp = checkpoint.take()
@@ -117,9 +109,7 @@ function M.run(log)
   checkpoint.restore(cp)
   check(settle() and checkpoint.text(checkpoint.take()) == text, "as it was")
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

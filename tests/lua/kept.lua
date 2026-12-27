@@ -20,7 +20,6 @@ local perf = require "perffile"
 local performance = require "performance"
 local util = require "util"
 local voices = require "voices"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -50,14 +49,8 @@ local function settle()
 end
 
 function M.run(log)
-  local h, failed = hash.new(), 0
-  local function check(ok, what, more)
-    h:add(what .. (ok and " ok" or " FAILED"))
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: %s"):format(what, tostring(more)))
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function load()
     local where = util.copy(performance.where())
     where.path = Path
@@ -168,9 +161,7 @@ function M.run(log)
   cp.where = was
   checkpoint.restore(cp)
   check(settle(), "as it was")
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

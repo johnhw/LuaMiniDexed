@@ -72,10 +72,11 @@ bash "$HOST/run.sh" --list > "$T/code"
 sed -n '/^### Host tests/,/^\[\?`tests\/run-all.sh`/p' tests/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"
 compare "host tests" tests/README.md
 
-# Each in-kernel test has its expected output, and each of those its test
-(. tests/lib.sh; inkernel_names) > "$T/code"
-(cd tests/expected && ls test-*.gz) | sed 's/^test-//; s/\.gz$//' > "$T/doc"
-compare "in-kernel tests" "tests/expected (test-NAME.gz)"
+# Each expected output of an in-kernel test has its test
+(. tests/lib.sh; inkernel_names) > "$T/tests"
+for n in $(cd tests/expected && ls test-*.gz | sed 's/^test-//; s/\.gz$//'); do
+	grep -qx "$n" "$T/tests" || { echo "FAILED: tests/expected/test-$n.gz: no such test"; STATUS=1; }
+done
 
 # The folders' READMEs. A file is named by its name without the ending, in
 # backticks (`arena` for arena.h and .cpp); that what they link to is there,

@@ -14,7 +14,6 @@ local hooks = require "hooks"
 local actions = require "actions"
 local targets = require "targets"
 local tempo = require "tempo"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -37,17 +36,7 @@ local function bundle(...)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    local ok = got == want
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
   local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-4 end
 
   -- 1. Parsing
@@ -346,9 +335,7 @@ function M.run(log)
   hooks.release("t_osc")
   check("the test's action gone", actions.run("t_act") and true or false, false)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

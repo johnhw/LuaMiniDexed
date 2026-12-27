@@ -21,8 +21,9 @@
 #                               card's minidexed.lua, then puts the card's back
 #   check_run NAME              runs smoke, queue or the in-kernel test NAME
 #                               (tests/lua/NAME.lua) and compares its output:
-#                               smoke's trace, queue's event counts or the
-#                               test's hash; adds to FAILED if it fails.
+#                               smoke's trace, queue's event counts, or for a test that has
+#                               tests/expected/test-NAME.gz its hash or its lines "= ..."; a
+#                               test must also say PASS; adds to FAILED if it fails.
 #                               Its files are in QOUT
 #   inkernel_names              the in-kernel tests' names (not the helpers)
 #
@@ -127,7 +128,7 @@ inkernel_names() {
 	local t
 	for t in "$TESTS"/lua/*.lua; do
 		t=$(basename "$t" .lua)
-		case $t in hash|screentest|smf|dx7algs|synths) ;; *) echo "$t" ;; esac
+		case $t in check|hash|screentest|smf|dx7algs|synths) ;; *) echo "$t" ;; esac
 	done
 }
 
@@ -182,16 +183,18 @@ check_run() {
 		printf "wait until 9000 require('main').settled\n${trace}test %s\n${wait}quit 0\n" "$name" > "$QOUT/test-$name.cmd"
 		run "test $name" env LUA_ERRORS_OK="$(inkernel_errors_ok "$name")" \
 			"$TESTS/run-qemu.sh" -t "$(inkernel_limit "$name")" "$QOUT/test-$name.cmd"
-		sed -n "s/^.*lua: \(test $name: hash .*\)$/\1/p" "$QOUT/test-$name.log" | tr -d '\r' > "$QOUT/test-$name.hash"
+		if ! grep -q "test $name: PASS" "$QOUT/test-$name.log"; then
+			echo "test $name: did not pass" >&2
+			[ -n "$FREEZE" ] && return		# (nor is its output frozen then: it was, twice)
+			FAILED+=("test $name")
+		fi
+		# (its checks are its own to judge; the expected file is for one that has data frozen: a hash, or lines "= ...")
+		[ -f "$EXPECTED/test-$name.gz" ] || { [ -n "${FAILED[*]}" ] || echo "test $name: passed"; return; }
+		sed -n "s/^.*lua: \(test $name: \(hash\|=\) .*\)$/\1/p" "$QOUT/test-$name.log" | tr -d '\r' > "$QOUT/test-$name.hash"
 		# (none logged is never as expected, nor to be frozen)
 		if [ ! -s "$QOUT/test-$name.hash" ]; then
 			echo "test $name: logged no hash" >&2
 			FAILED+=("test $name")
-			return
-		fi
-		# (nor is the result of a test that failed to be frozen: it was, twice)
-		if [ -n "$FREEZE" ] && grep -q "test $name: FAIL" "$QOUT/test-$name.log"; then
-			echo "test $name: failed, so not frozen" >&2
 			return
 		fi
 		if [ -n "$HOST_CARD" ] && [ -n "$(inkernel_arm "$name")" ]; then

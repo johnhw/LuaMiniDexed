@@ -9,20 +9,12 @@ local native = require "native"
 local fault = require "fault"
 local sched = require "sched"
 local box = require "blackbox"
-local hash = require "tests.hash"
 
 local M = {}
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function latest() local list = box.events() return list[#list] end
 
   -- 1. Events
@@ -97,9 +89,7 @@ function M.run(log)
   local since = box.chunk_times(t)
   check(since.count >= 0 and since.count <= t.count + 1000, "chunk times: since")
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

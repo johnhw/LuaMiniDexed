@@ -15,21 +15,13 @@ local N = require "native"
 local alg = require "algorithms"
 local hooks = require "hooks"
 local voices = require "voices"
-local hash = require "tests.hash"
 local dx7 = require "tests.dx7algs"
 
 local M = {}
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   -- refusals
   local Bad = {
@@ -155,9 +147,7 @@ function M.run(log)
 
   for n = alg.First, alg.Last do alg.clear(n) end
   check(next(alg.defined) == nil, "cleared")
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

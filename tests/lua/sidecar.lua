@@ -19,7 +19,6 @@ local N = require "native"
 local voices = require "voices"
 local synth = require "synth"
 local patch = require "patch"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -46,15 +45,8 @@ local function clean()
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function same(a, b) return a and b and ffi.string(a, 54) == ffi.string(b, 54) end
 
   lfs.mkdir(Dir)
@@ -235,8 +227,7 @@ function M.run(log)
   for _, name in ipairs(files) do os.remove(voices.Dir .. "/" .. name) end
   synth.voice_load(1, saved)
 
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

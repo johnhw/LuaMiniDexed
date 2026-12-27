@@ -30,7 +30,6 @@
 
 local N = require "native"
 local S = require "synth"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -40,16 +39,8 @@ local function wait_ms(ms)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed, count = 0, 0
-  local function check(cond, what)
-    count = count + 1
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function section(name, fn)
     local ok, err = pcall(fn)
     if not ok then check(false, name .. ": " .. tostring(err):gsub("^.-:%d+: ", "")) end
@@ -265,9 +256,7 @@ function M.run(log)
   scripts.unload("t_h5")
   scripts.errors.t_h5 = nil
   S.set(1, "channel", channel)
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

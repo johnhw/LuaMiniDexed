@@ -9,7 +9,6 @@ local N = require "native"
 local synth = require "synth"
 local channels = require "channels"
 local targets = require "targets"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -38,15 +37,8 @@ local function voice_of(note)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   -- channels.lua
   local C = channels
@@ -120,9 +112,7 @@ function M.run(log)
   sounding, down = synth.voice_count(1)
   check(down == 0, "panic: no key down")
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

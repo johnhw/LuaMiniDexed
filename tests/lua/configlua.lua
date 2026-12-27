@@ -7,7 +7,6 @@
 
 local config = require "config"
 local lfs = require "lfs"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -53,16 +52,7 @@ local function dump(t)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   if not lfs.attributes(Dir) then lfs.mkdir(Dir) end
   local pf = config.platform
@@ -334,9 +324,7 @@ function M.run(log)
   check("modules: none, as shipped", fault.SlowTimes, times)
   main.set_constants(config.current.modules)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

@@ -15,7 +15,6 @@ local function fx_param(e)
 end
 local delay_param = fx_param "delay"
 local config = require "config"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -24,16 +23,7 @@ local function f3(v)            -- a float to compare
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   local saved = {}
   local names = {}
@@ -86,9 +76,7 @@ function M.run(log)
   for _, name in ipairs(names) do delay_param(name, saved[name]) end
   check("restored", f3(delay_param("level")), f3(saved.level))
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

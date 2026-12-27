@@ -15,7 +15,6 @@ local hooks = require "hooks"
 local layers = require "layers"
 local expression = require "expression"
 local perffile = require "perffile"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -23,14 +22,8 @@ local Paths = { "channel", "note_low", "note_high", "note_shift", "note_fade.wid
                 "velocity_low", "velocity_high", "velocity_fade.width", "velocity_fade.curve", "mono" }
 
 function M.run(log)
-  local h, failed = hash.new(), 0
-  local function check(ok, what, more)
-    h:add(what)
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: %s"):format(what, tostring(more)))
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
   local function near(a, b, t) return type(a) == "number" and math.abs(a - b) <= (t or 1e-3) end
   local function wait_ms(ms)
     local t = N.md_clock_us()
@@ -222,9 +215,7 @@ function M.run(log)
     S.silence(tg)
     for _, x in ipairs(Paths) do S.set(tg, x, was[tg][x]) end
   end
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

@@ -23,7 +23,6 @@ local native = require "native"
 local sched = require "sched"
 local hooks = require "hooks"
 local bit = require "bit"
-local hash = require "tests.hash"
 local smfplay = require "smfplay"
 
 local M = {}
@@ -78,16 +77,7 @@ local function hex(s)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(what, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(what, tostring(got), tostring(want)))
-    end
-    h:add(what):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   -- Reading: 96 ticks a beat, 120 bpm then 60 from beat 2; running status
   local a = smf(1, 96, {
@@ -327,8 +317,7 @@ function M.run(log)
 
   hooks.off("midi.in", "t_smfplay", "t_smfplay")
   smfplay.stop()
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

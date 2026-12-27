@@ -12,7 +12,6 @@ local native = require "native"
 local events = require "events"
 local hooks = require "hooks"
 local scripts = require "scripts"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -84,17 +83,7 @@ local function upload(name, source, chunk, flags, wrong_hash)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    local ok = got == want
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   -- 1. The registry: order, replacing by name, owners, errors
   for _, p in ipairs { "t.a", "t.b", "t.c", "t.s", "t.x", "t.slow" } do hooks.point(p) end
@@ -434,9 +423,7 @@ function M.run(log)
   midi.capture = capture
   hooks.off("midi.cc", on)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

@@ -3,19 +3,11 @@
 
 local native = require "native"
 local ffi = require "ffi"
-local hash = require "tests.hash"
 
 local M = {}
 
 function M.run(log)
-  local h, failed = hash.new(), 0
-  local function check(name, got, want)
-    h:add(name):add(tostring(got))
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-  end
+  local check = require("tests.check").new(log)
 
   -- An ST7789 so slow that its first clear outlasts the hardware watchdog (BOOT-5)
   local spec = ffi.new("md_display_spec")
@@ -30,8 +22,7 @@ function M.run(log)
   for i = 1, 40 do t[i] = ffi.new("uint8_t[?]", 200000 + i * 1000) end
   check("Lua has some still", #t, 40)
 
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

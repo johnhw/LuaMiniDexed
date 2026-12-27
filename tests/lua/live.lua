@@ -16,24 +16,13 @@ local live = require "live"
 local tempo = require "tempo"
 local datafile = require "datafile"
 local lfs = require "lfs"
-local hash = require "tests.hash"
 
 local M = {}
 
 local W, D = string.byte("w"), string.byte("d")
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    local ok = got == want
-    if not ok then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   local saved_dir, saved_show, saved_enabled = scripts.Dir, live.Show, live.enabled
   local saved_probation = scripts.Probation
@@ -223,9 +212,7 @@ function M.run(log)
   scripts.Dir, live.Show, live.enabled = saved_dir, saved_show, saved_enabled
   _G.test_log = nil
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

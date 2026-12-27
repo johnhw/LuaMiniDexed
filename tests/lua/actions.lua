@@ -10,21 +10,11 @@ local hooks = require "hooks"
 local tuning = require "tuning"
 local S = require "synth"
 local config = require "config"
-local hash = require "tests.hash"
 
 local M = {}
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
   local N = native
 
   -- Specs
@@ -272,9 +262,7 @@ function M.run(log)
   check("actions that are not there", table.concat(said, " "),
         "controls.buttons[1].hold gamepad.bindings.x midi.cc[22] midi.cc[23].click")
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

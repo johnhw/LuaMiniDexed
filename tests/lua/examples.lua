@@ -22,7 +22,6 @@ local fx = require "fx"
 local performance = require "performance"
 local util = require "util"
 local voices = require "voices"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -119,17 +118,7 @@ local function go(path)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got == want))      -- (not the values: TG 1's voice
-              -- is the card's performance's)
-  end
+  local check = require("tests.check").new(log)
 
   -- The boot's problems message (the test card's bad banks) comes once the
   -- start-up performance plays: this test holds up the main loop, so it can
@@ -771,9 +760,7 @@ function M.run(log)
   midi.note_off(1, 60)
   wait_ms(30)
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

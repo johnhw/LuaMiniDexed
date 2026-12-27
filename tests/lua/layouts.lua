@@ -29,23 +29,13 @@ local sc = require "screenconsole"
 local view = require "consoleview"
 local config = require "config"
 local fault = require "fault"
-local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
 local M = {}
 
 function M.run(log)
   if not screentest.available(log) then return false end
-  local h = hash.new()
-  local failed = 0
-  local function check(what, got, want)
-    local ok = got == want
-    h:add(what .. (ok and " ok" or " FAILED"))
-    if not ok then
-      failed = failed + 1
-      log(("FAILED: %s: %s (want %s)"):format(what, tostring(got), tostring(want)))
-    end
-  end
+  local check = require("tests.check").new(log)
 
   local notes = 0
   local kbd = pckeyboard.new(function(m) if m[0] >= 0x90 then notes = notes + 1 end end)
@@ -317,9 +307,7 @@ function M.run(log)
   end
 
   screentest.held(on_screen, 0)
-  log(("%d checks failed"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

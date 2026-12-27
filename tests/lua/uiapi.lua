@@ -22,23 +22,13 @@ local spi = require "spi"
 local synth = require "synth"
 local voices = require "voices"
 local native = require "native"
-local hash = require "tests.hash"
 
 local M = {}
 
 local ESC = "\27"
 
 function M.run(log)
-  local h = hash.new()
-  local count, failed = 0, 0
-  local function check(name, got, want)
-    count = count + 1
-    if got ~= want then
-      failed = failed + 1
-      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
-    end
-    h:add(name):add(tostring(got))
-  end
+  local check = require("tests.check").new(log)
 
   -- Menus: where they are, and getting there
   local home = native.md_tg_count() == 1 and "/TG1" or "/"
@@ -256,9 +246,7 @@ function M.run(log)
   for _, x in ipairs(tg) do if type(x) == "table" and x[2] == "volume" then volume = volume + 1 end end
   check("layout.remove: that one", (items - #tg) .. " " .. volume, "1 0")
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

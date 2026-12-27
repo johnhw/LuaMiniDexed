@@ -9,21 +9,12 @@
 
 local N = require "native"
 local mdns = require "mdns"
-local hash = require "tests.hash"
 
 local M = {}
 
 function M.run(log)
-  local h = hash.new()
-  local failed, count = 0, 0
-  local function check(cond, what)
-    count = count + 1
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   check(N.md_net_state() == 0, "no network")
   local handle = N.md_udp_open(5353)
@@ -36,9 +27,7 @@ function M.run(log)
   check(ok == nil and type(why) == "string", "probe: refused, and why")
   check(pcall(mdns.poll) and pcall(mdns.unpublish, "hunt5") and pcall(mdns.goodbye), "poll, unpublish, goodbye: nothing to send")
 
-  log(("%d checks, %d failed"):format(count, failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

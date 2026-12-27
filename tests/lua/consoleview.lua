@@ -26,7 +26,6 @@ local send = require "send"
 local synth = require "synth"
 local sc = require "screenconsole"
 local view = require "consoleview"
-local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -34,16 +33,7 @@ local M = {}
 function M.run(log)
   local guard = require "cpuguard"      -- (it may log its own lines here)
   guard.stop()
-  local h = hash.new()
-  local failed = 0
-  local function check(what, got, want)
-    local ok = got == want
-    h:add(what .. (ok and " ok" or " FAILED"))
-    if not ok then
-      failed = failed + 1
-      log(("FAILED: %s: %s (want %s)"):format(what, tostring(got), tostring(want)))
-    end
-  end
+  local check = require("tests.check").new(log)
 
   -- 1. MIDI and OSC to the synth
   local seen = {}
@@ -230,9 +220,7 @@ function M.run(log)
   end, 0)
   local config = require "config"
   if config.current then guard.configure(config.current) end
-  log(("%d checks failed"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return check.done()
 end
 
 return M

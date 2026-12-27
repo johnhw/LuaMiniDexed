@@ -16,7 +16,6 @@ local N = require "native"
 local synth = require "synth"
 local voices = require "voices"
 local hooks = require "hooks"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -26,15 +25,8 @@ local function wait_ms(ms)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   local saved = ffi.new("uint8_t[156]")
   N.md_tg_voice_get(1, saved)
@@ -142,8 +134,7 @@ function M.run(log)
   for i = 0, 154 do if buf[i] ~= saved[i] then same = false end end
   check(same, "the voice restored")
 
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M

@@ -14,7 +14,6 @@ local events = require "events"
 local midi = require "midi"
 local targets = require "targets"
 local synth = require "synth"
-local hash = require "tests.hash"
 
 local M = {}
 
@@ -39,15 +38,8 @@ local function out_peak(ms)
 end
 
 function M.run(log)
-  local h = hash.new()
-  local failed = 0
-  local function check(cond, what)
-    h:add(what .. (cond and " ok" or " FAILED"))
-    if not cond then
-      failed = failed + 1
-      log("FAILED " .. what)
-    end
-  end
+  local checks = require("tests.check").new(log)
+  local check = checks.ok
 
   -- the output's peaks
   check(N.md_audio_peak(0, 0) == -1, "channel 0: none")
@@ -105,9 +97,7 @@ function M.run(log)
   inject(0xBF, 1, 0)
   events.drain()
 
-  log(("%d failed checks"):format(failed))
-  log("hash " .. h:hex())
-  return failed == 0
+  return checks.done()
 end
 
 return M
