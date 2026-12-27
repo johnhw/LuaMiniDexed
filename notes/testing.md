@@ -13,6 +13,9 @@ the approach, the hardware tests, and what has and has not been tested.
   check that the difference is that change and nothing else (for a hash, by running the
   test with the change taken out and getting the old hash), then re-freeze it and say why
   in the commit. Adding a setting changes `test config`'s hash, for example.
+- **On this computer first.** `tests/run-all.sh --host` runs the in-kernel tests and most suites in the kernel built as a program
+  ([`tests/hostkernel`](../tests/hostkernel/README.md)): a minute for all, so run all. `--san` after a change to C++. A new test is an in-kernel one
+  ([`tests/lua/`](../tests/lua/README.md)): it then runs here, in QEMU and on a Pi.
 - **Before each commit, test what it touches:** the host tests, the QEMU tests and the
   hardware tests that cover the change. Run the whole QEMU suite (`qemu/build.sh &&
   qemu/make-sd.sh && tests/run-all.sh`, ends with `ALL PASSED`) and the whole hardware

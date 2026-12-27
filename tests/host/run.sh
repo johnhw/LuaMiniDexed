@@ -6,7 +6,7 @@
 # with 77 and is counted as skipped, not passed. Prints a line per test (a
 # failure's last 20 lines under it) and a summary.
 #
-# Usage: tests/host/run.sh [NAME...]   (e.g. schema waves; default: all)
+# Usage: tests/host/run.sh [-j N] [NAME...]   (e.g. schema waves; default: all). N at a time: half the processors
 #        tests/host/run.sh --list      their names
 #   needs a host LuaJIT (tests/host/luajit.sh finds it), g++ and python3
 #
@@ -21,6 +21,8 @@ done
 # A test's name: its folder's (waves), or its file's (schema)
 name() { case $1 in "$HOST"/*/*) basename "$(dirname "$1")" ;; *) basename "$1" .sh ;; esac; }
 
+JOBS=$((($(nproc) + 1) / 2))
+[ "$1" = -j ] && JOBS=$2 && shift 2
 if [ "$1" = --list ]; then
 	for t in "${TESTS[@]}"; do name "$t"; done
 	exit
@@ -32,21 +34,21 @@ if [ $# -gt 0 ]; then
 	TESTS=("${PICKED[@]}")
 fi
 
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-PASSED=0 SKIPPED=() FAILED=()
-for t in "${TESTS[@]}"; do
-	n=$(name "$t")
-	bash "$t" > "$log" 2>&1
+DIR=$(mktemp -d)
+trap 'rm -rf "$DIR"' EXIT
+# One test: its line, and the end of a failure's output
+one() {
+	local n; n=$(name "$1")
+	bash "$1" > "$DIR/$n.log" 2>&1
 	case $? in
-	0) echo "host $n: passed"; PASSED=$((PASSED + 1)) ;;
-	77) echo "host $n: skipped ($(tail -1 "$log"))"; SKIPPED+=("$n") ;;
-	*)
-		echo "host $n: FAILED"
-		grep -v "^ok:" "$log" | tail -20 | sed 's/^/  /'
-		FAILED+=("$n")
-		;;
+	0) echo "host $n: passed"; touch "$DIR/$n.passed" ;;
+	77) echo "host $n: skipped ($(tail -1 "$DIR/$n.log"))"; touch "$DIR/$n.skipped" ;;
+	*) printf '%s\n' "host $n: FAILED" "$(grep -v "^ok:" "$DIR/$n.log" | tail -20 | sed 's/^/  /')"; touch "$DIR/$n.failed" ;;
 	esac
-done
-echo "host tests: $PASSED passed, ${#SKIPPED[@]} skipped${SKIPPED:+ (${SKIPPED[*]})}, ${#FAILED[@]} failed${FAILED:+ (${FAILED[*]})}"
+}
+export -f one name; export HOST DIR
+printf '%s\n' "${TESTS[@]}" | xargs -P "$JOBS" -I{} bash -c 'one "$1"' - {}
+ended() { (cd "$DIR" && for f in *."$1"; do [ -e "$f" ] && basename "$f" ".$1"; done); }
+mapfile -t PASSED < <(ended passed); mapfile -t SKIPPED < <(ended skipped); mapfile -t FAILED < <(ended failed)
+echo "host tests: ${#PASSED[@]} passed, ${#SKIPPED[@]} skipped${SKIPPED:+ (${SKIPPED[*]})}, ${#FAILED[@]} failed${FAILED:+ (${FAILED[*]})}"
 [ ${#FAILED[@]} -eq 0 ]

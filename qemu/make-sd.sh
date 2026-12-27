@@ -24,7 +24,8 @@
 #   qemu/make-sd.sh 'controls.encoders={}' ProfileEnabled=1
 #
 # For a hardware card (tools/make-hw-sd.sh), the environment changes it:
-#   SD_IMG     the image (default qemu/out/sd.img)
+#   QOUT       the folder it is made in (default qemu/out)
+#   SD_IMG     the image (default $QOUT/sd.img)
 #   SD_SIZE    its size (default 64M)
 #   SD_PART    if set, the image has an MBR partition table, with the FAT32
 #              file system in one partition at 1 MiB (as the Pi's firmware
@@ -43,7 +44,7 @@ set -e
 
 QDIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$QDIR/.." && pwd)
-OUT=$QDIR/out
+OUT=${QOUT:-$QDIR/out}
 IMG=${SD_IMG:-$OUT/sd.img}
 export MTOOLS_SKIP_CHECK=1
 
@@ -80,7 +81,7 @@ SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 if [ -d "$SOUNDPLANTAGE/performance" ]; then
 	# converted to Lua once (again when the porting script or perffile.lua
 	# changes)
-	SP=$OUT/soundplantage
+	SP=$QDIR/out/soundplantage
 	if [ ! -f "$SP/.stamp" ] || [ "$REPO/tools/ini2lua.py" -nt "$SP/.stamp" ] \
 	   || [ "$REPO/src/lua/perffile.lua" -nt "$SP/.stamp" ]; then
 		rm -rf "$SP" && cp -r "$SOUNDPLANTAGE/performance" "$SP"

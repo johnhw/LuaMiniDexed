@@ -218,7 +218,6 @@ knob that works with any core), a parameter shown only if another has some value
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W
   plugged in at power on (its issue 1042), a Komplete Kontrol A49 (discussion 1032), Arturia keyboards' chords on a Pi 1 to 3
   (Circle's issue 676: notes lost).
-- **Eight in-kernel tests on the host** (`sched`, `tempo`, `nrpn`, `osc`, `buttons`, `delay`, `display`, `eq`) with the natives stubbed: they passed so, hashes and all.
 - **Tidying, for when next in there:** `synthcore.lua`'s one function of 800 lines; `scripts.lua`'s SysEx half, `config.lua`'s pins and `console.lua`'s commands in files of their own; undo out of the menus;
   the kept values put back by two walks (`perffile.lua`, `perfjson.lua`); a core's constructor with five arguments of which it uses two; `panels.lua` in two, with a widget that a script may add.
 - **Tidying that saves nothing by itself:** [`menu.lua`](../src/lua/menu.lua) split into modules (MENUS-21); the

@@ -9,8 +9,8 @@
 # Usage: tests/test.sh [options]
 #   --fetch-toolchain  download the Arm GNU toolchain into ~/toolchains if
 #                      it is missing (about 150 MB)
-#   --host             the host tests and the patch editor's only (no QEMU, no kernel build: only
-#                      the host LuaJIT is built, if there is none)
+#   --host             the host tests, the patch editor's, and the kernel's own tests in the host kernel
+#                      (tests/hostkernel) only: no QEMU, no Arm toolchain
 #   --no-host          skip the host tests
 #   --no-build         use the kernel already built
 #   --full             rebuild circle-stdlib even if nothing in it changed
@@ -102,6 +102,18 @@ if [ $HOST = 1 ]; then
 	fi
 	echo "*** Host tests"
 	bash tests/host/run.sh || FAILED+=("host")
+	if command -v mkfs.vfat >/dev/null 2>&1 && command -v mcopy >/dev/null 2>&1; then
+		echo "*** The kernel's tests on this computer, with the sanitizers (tests/hostkernel)"
+		mkdir -p qemu/out
+		if bash tests/run-all.sh --host --san > qemu/out/run-host.log 2>&1; then
+			tail -1 qemu/out/run-host.log
+		else
+			grep -a "DIFFERS\|FAILED\|memory:\|does not build" qemu/out/run-host.log | sed 's/^/  /'
+			FAILED+=("host kernel")
+		fi
+	else
+		echo "host kernel: NOT TESTED (no dosfstools or mtools)"
+	fi
 	if command -v node >/dev/null 2>&1; then
 		echo "*** The patch editor's tests"
 		mkdir -p qemu/out

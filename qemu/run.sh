@@ -35,7 +35,7 @@ set -e
 QDIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$QDIR/.." && pwd)
 KERNEL=$REPO/src/kernel8.img
-IMG=$QDIR/out/sd.img
+IMG=${QOUT:-$QDIR/out}/sd.img
 
 TIMEOUT=""
 INPUT=""

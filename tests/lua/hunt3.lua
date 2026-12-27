@@ -81,7 +81,7 @@ function M.run(log)
 
   section("waves", function()
     local patch = require "patch"
-    local ok, ext, err = pcall(patch.op_ext_from_table, { wave = 0 / 0 }, nil, "", false)
+    local ok, ext, err = pcall(patch.op_ext_from_table, { wave = 0 / 0 }, ffi.new("uint8_t[?]", require("voices").ExtSize), "", false)
     check(ok and ext == nil and err ~= nil, "waves: NaN refused")
   end)
 

@@ -37,8 +37,9 @@ more than once, in December 2026. It adds to the other notes and does not repeat
 edit, in a clone on a Linux file system          (build.md, Where to build)
 src/luajit-host/src/luajit -e 'assert(loadfile("src/lua/X.lua"))'    # it parses
 tests/host/run.sh luasyntax lualint NAME...      # seconds; no kernel needed
-qemu/build.sh                                    # ALWAYS after a change to src/, Lua too
-tests/run-all.sh NAME...                         # makes the card, runs only these
+tests/run-all.sh --host [NAME...]                # the in-kernel tests and suites, here: all in a minute; it builds by itself
+tests/run-all.sh --host --san [NAME...]          # ... after a change to C++: the memory checked
+qemu/build.sh && tests/run-all.sh NAME...        # what the host cannot show (tests/hostkernel/README.md): cores, interrupts, drivers
 tools/lint.sh FILE.cpp                           # after a change to C++: seconds a file
 git diff, then git add PATHS, git commit
 ```

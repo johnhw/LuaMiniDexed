@@ -659,7 +659,10 @@ void md_exit (int nCode)
 		md_reboot ();		// (after the network has sent the log)
 	}
 
-#if AARCH == 64
+#if defined (HOST_KERNEL)		// (tests/hostkernel)
+	extern void HostExit (int nCode);
+	HostExit (nCode);
+#elif AARCH == 64
 	// SYS_EXIT (0x18) with { ADP_Stopped_ApplicationExit, code }
 	static volatile uint64_t Block[2];
 	Block[0] = 0x20026;

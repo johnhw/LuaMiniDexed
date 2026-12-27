@@ -215,7 +215,7 @@ for card in (dict(Own), {k: v for k, v in Own.items() if k != "performance.lua"}
 	had = "its own performance.lua" if "performance.lua" in card else "none"
 	S.card = dict(card)
 	status, text = script("run-hw.sh", "eq", out=os.path.join(Work, "hw"))
-	left = {k: v for k, v in S.card.items() if not k.startswith(("lua/tests/", "examples/"))}
+	left = {k: v for k, v in S.card.items() if not k.startswith(("lua/tests/", "examples/", "test/library/"))}
 	check(f"run-hw.sh: the card's own back ({had})", status == 1 and "FAILED: test eq" in text and left == card)
 
 # The next boot's mode (boot.mode, for that boot only)

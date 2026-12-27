@@ -1,0 +1,38 @@
+#!/bin/bash
+#
+# Runs the host kernel as qemu/run.sh runs QEMU, for tests/run-qemu.sh (RUNNER=tests/hostkernel/run.sh) or by hand.
+#
+# Usage: tests/hostkernel/run.sh [-t SECS] [-L LEVEL] [-i FILE] [-a OPTION=VALUE] [-l FILE]
+#   The options are qemu/run.sh's; those for a USB device, the network or the monitor are refused.
+#   QOUT       (environment) the folder with the card, sd.img (default qemu/out)
+#   HOSTCHECK  (environment) san: the build with the sanitizers (make SAN=1); valgrind: the plain one
+#              under valgrind, some 30 times slower
+#   STUBS=1    says each driver's function called that nothing stands for
+#
+HERE=$(cd "$(dirname "$0")" && pwd)
+TIMEOUT=60 LOG= INPUT=/dev/null
+export LOGLEVEL=4
+while getopts "t:l:gdm:L:i:a:n:u:k:" o; do
+	case $o in
+	t) TIMEOUT=$OPTARG ;;
+	l) LOG=$OPTARG ;;
+	L) LOGLEVEL=$OPTARG ;;
+	i) INPUT=$OPTARG ;;
+	a) for kv in $OPTARG; do export "OPT_${kv%%=*}=${kv#*=}"; done ;;
+	*) echo "hostkernel: -$o: QEMU only" >&2; exit 1 ;;
+	esac
+done
+[ -n "$LOG" ] && exec > "$LOG" 2>&1
+CMD=("$HERE/out/plain/hostkernel")
+case ${HOSTCHECK:-} in
+san)
+	CMD=("$HERE/out/san/hostkernel")
+	# (no UBSAN_OPTIONS=print_stacktrace: it aborts on the frames of LuaJIT's machine code)
+	export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
+	;;
+valgrind)
+	CMD=(valgrind -q --error-exitcode=9 --suppressions="$HERE/valgrind.supp" "${CMD[@]}")
+	TIMEOUT=$((TIMEOUT * 10))
+	;;
+esac
+timeout -k 5 "$TIMEOUT" "${CMD[@]}" "${QOUT:-$HERE/../../qemu/out}/sd.img" "$INPUT"

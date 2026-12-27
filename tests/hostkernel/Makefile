@@ -1,0 +1,107 @@
+#
+# The host kernel: MiniDexed's own C++, LuaJIT with our patch, Circle's FatFs, strings, logger and display
+# drivers, and the built-in Lua modules, as one Linux program (README.md here). Run in src/, whose core.mk
+# files and folders say what there is to compile:
+#
+#   make -C src -f ../tests/hostkernel/Makefile -j8 [SAN=1] [SYNTH_CORE=...]
+#
+# SAN=1: with the address and undefined-behaviour sanitizers, beside the plain one (out/san).
+# It needs g++, git, python3 and the submodules; no Arm toolchain, no QEMU, no built Circle.
+#
+HERE := ../tests/hostkernel
+OUT  := $(abspath $(HERE)/out)
+O    := $(OUT)/$(if $(SAN),san,plain)
+LUAJIT_HOST := luajit-host/src/luajit
+SYNTH_CORE ?= dexed
+CORES := $(filter dexed,$(SYNTH_CORE)) $(filter-out dexed,$(SYNTH_CORE))
+
+all: $(O)/hostkernel
+
+# Circle and LuaJIT as they are committed, with our diffs, in out/: the submodules' own trees are not touched
+CIRCLE := $(OUT)/circle
+LUAJIT := $(OUT)/luajit
+export GIT_CEILING_DIRECTORIES := $(OUT)
+CirclePatches := $(sort $(wildcard patches/circle-*.diff))
+HostapPatches := $(sort $(wildcard patches/hostap-*.diff))
+$(CIRCLE)/.done: $(CirclePatches) $(HostapPatches) $(HERE)/Makefile
+	@echo "  COPY  Circle, patched"
+	@rm -rf $(CIRCLE) && mkdir -p $(CIRCLE)
+	@git -C ../circle-stdlib/libs/circle archive HEAD include lib addon | tar -x -C $(CIRCLE)
+	@cd $(CIRCLE) && for p in $(abspath $(CirclePatches)); do git apply $$p || exit 1; done
+	@mkdir -p $(CIRCLE)/addon/wlan/hostap
+	@git -C ../circle-stdlib/libs/circle/addon/wlan/hostap archive HEAD wpa_supplicant src | tar -x -C $(CIRCLE)/addon/wlan/hostap
+	@cd $(CIRCLE)/addon/wlan/hostap && for p in $(abspath $(HostapPatches)); do git apply $$p || exit 1; done
+	@sed -i 's/asm volatile ("mrs %0, mpidr_el1".*/nMPIDR = 0;/' $(CIRCLE)/include/circle/multicore.h
+	@touch $@
+$(LUAJIT)/src/libluajit.a: patches/luajit-baremetal.diff $(HERE)/Makefile
+	@echo "  MAKE  LuaJIT, patched"
+	@rm -rf $(LUAJIT) && mkdir -p $(LUAJIT)
+	@git -C ../LuaJIT archive HEAD src dynasm | tar -x -C $(LUAJIT)
+	@cd $(LUAJIT) && git apply $(abspath $<)
+	@$(MAKE) -s -C $(LUAJIT)/src libluajit.a CC=gcc BUILDMODE=static E=@: XCFLAGS="-DLUAJIT_USE_SYSMALLOC"
+
+# What a core.mk says: its objects, its folders
+upstream = $(if $(filter yes,$(shell sh cores/apply-patches.sh $(1))),,$(error cores/$(1): the diffs do not go on its upstream/))
+OBJS :=
+INCLUDE := -I core -I audio -I lua_support -I midi -I support -I .
+DEFINE :=
+include $(patsubst %,cores/%/core.mk,$(CORES))
+CoreCpp := $(filter-out %/fm_fast_loops.o,$(OBJS))
+
+# The kernel's own: all but the start and the main loop, and the page tables (host.cpp has what stands for them)
+Own := $(filter-out core/kernel.cpp core/main.cpp lua_support/execmem.cpp,\
+	$(wildcard core/*.cpp audio/*.cpp lua_support/*.cpp midi/*.cpp net/*.cpp support/*.cpp))
+Circle := $(addprefix lib/,string ptrlist ptrarray ptrlistfiq device devicenameservice nulldevice time logger numberpool \
+	writebuffer sound/soundbasedevice net/ipaddress display classallocator chargenerator font8x16 font6x7 font8x8 font8x10 \
+	font8x12 font8x14 font12x22) $(addprefix addon/display/,hd44780device chardevice ssd1306device st7789device st7789display)
+Objects := $(Own:%.cpp=$(O)/%.o) $(CoreCpp:%=$(O)/%) $(Circle:%=$(O)/circle/%.o) \
+	$(O)/circle/ff.o $(O)/circle/ffunicode.o $(O)/support/inflate.o $(O)/host.o $(O)/luamodules.o
+
+# The heap's block sizes are the build's (tools/circle-build.sh)
+HeapSizes := $(shell sed -n 's/.*\(HEAP_BLOCK_BUCKET_SIZES=[0-9A-Fa-fx,]*\).*/\1/p' ../tools/circle-build.sh | head -1)
+# (not a signed overflow, nor a shift of a negative number: the DX7's engine counts its phases by them)
+Sanitize := $(if $(SAN),-fsanitize=address -fsanitize=undefined -fsanitize=float-cast-overflow \
+	-fno-sanitize=signed-integer-overflow -fno-sanitize=shift-base -fno-omit-frame-pointer)
+FLAGS = -O1 -g -w -MMD -MP -D__circle__=1 -DRASPPI=3 -DAARCH=64 -DSTDLIB_SUPPORT=3 -DARM_ALLOW_MULTI_CORE -DLEAVE_QEMU_ON_HALT \
+	-DHOST_KERNEL -D$(HeapSizes) $(DEFINE) $(Sanitize) -I $(HERE)/inc -I $(O) -I audio/dsp/compat $(INCLUDE) \
+	-I $(CIRCLE)/include -I $(CIRCLE)/addon -I $(LUAJIT)/src
+CXX = g++ -std=gnu++17 -fno-access-control -fno-rtti $(FLAGS)
+
+$(Objects): $(CIRCLE)/.done $(LUAJIT)/src/libluajit.a $(O)/cores/cores.h
+$(O)/cores/cores.h: FORCE
+	@mkdir -p $(@D); sh cores/cores.sh cores $(CORES) > $@.new; cmp -s $@.new $@ && rm $@.new || mv $@.new $@
+
+Compile = @mkdir -p $(@D); echo "  CPP   $(@:$(O)/%=%)"; $(CXX) -c -o $@ $<
+$(O)/circle/%.o: $(CIRCLE)/%.cpp ; $(Compile)
+$(O)/host.o: $(HERE)/host.cpp ; $(Compile)
+$(O)/%.o: %.cpp ; $(Compile)
+$(O)/%.o: %.cc ; $(Compile)
+$(O)/support/inflate.o: support/inflate.c
+	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
+$(O)/circle/%.o: $(CIRCLE)/addon/fatfs/%.c
+	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
+$(foreach f,$(Circle),$(eval $(CIRCLE)/$(f).cpp: $(CIRCLE)/.done))
+$(CIRCLE)/addon/fatfs/ff.c $(CIRCLE)/addon/fatfs/ffunicode.c: $(CIRCLE)/.done
+
+# The Lua modules, as LuaJIT.mk makes them for a 64-bit Pi
+$(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
+Modules := $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
+$(O)/luamodules.S: $(Modules) $(LUAJIT_HOST) lua/embed.py
+	@mkdir -p $(@D); python3 lua/embed.py $@ $(O)/luaz --bytecode $(LUAJIT_HOST) X $(Modules); touch $@
+$(O)/luamodules.o: $(O)/luamodules.S
+	@gcc -c -o $@ $<
+$(LUAJIT_HOST):
+	@$(MAKE) -s -C . $@ >/dev/null 2>&1; test -x $@
+
+# What nothing here stands for: drivers' functions, each made to return 0 (stubs.lua)
+Wrap := $(foreach f,fopen fopen64 fclose remove rename,-Wl,--wrap=$(f))
+$(O)/hostkernel: $(Objects) $(HERE)/stubs.lua
+	@echo "  LINK  $(notdir $(O))/hostkernel"
+	@$(LUAJIT_HOST) $(HERE)/stubs.lua $(O)/stubs.S $(LUAJIT)/src/libluajit.a $(Objects)
+	@gcc -c -o $(O)/stubs.o $(O)/stubs.S
+	@g++ $(Sanitize) -no-pie -Wl,-Ttext-segment=0x20000000 -rdynamic -o $@ $(Objects) $(O)/stubs.o $(LUAJIT)/src/libluajit.a -ldl -lm -lpthread $(Wrap)
+
+FORCE:
+.PHONY: all FORCE
+.SECONDARY:
+-include $(Objects:.o=.d)

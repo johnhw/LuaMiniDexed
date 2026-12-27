@@ -1,6 +1,6 @@
 name: Build
 
-# Runs the host tests and the patch editor's (tests/README.md), and builds the kernels and keeps them
+# Runs the host tests, the patch editor's and the kernel's own in the host kernel (tests/README.md), and builds the kernels and keeps them
 # as the run's artifacts. The QEMU suite is not run here. Releases are not
 # made here: notes/releasing.md (tools/package-release.sh) makes them.
 
@@ -25,7 +25,10 @@ jobs:
       - name: Get specific commits of git submodules
         run: bash -ex tools/submod.sh
 
-      - name: Run the host tests, and the patch editor's
+      - name: Install what makes the test card
+        run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
+
+      - name: Run the host tests, the patch editor's, and the kernel's in the host kernel
         run: tests/test.sh --host
 
   build64:

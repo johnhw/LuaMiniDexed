@@ -221,7 +221,7 @@ function M.run(log)
     local function voice(name)
       local v = ffi.new("uint8_t[?]", voices.VoiceSize)
       ffi.copy(v, voices.InitVoice, voices.VoiceSize)
-      ffi.copy(v + voices.NameOffset, name, #name)
+      ffi.copy(v + voices.NameOffset, name, math.min(#name, 10))
       return v
     end
     local function data(name)

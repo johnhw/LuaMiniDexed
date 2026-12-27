@@ -1,0 +1,400 @@
+// host.cpp: what stands for Circle's drivers, and a small kernel.cpp: the
+// boot, the main loop, a clock that only the code itself moves
+#define _GNU_SOURCE 1
+#include "luaapi.h"
+#include "luaengine.h"
+#include "minidexed.h"
+#include "screenconsole.h"
+#include "config.h"
+#include "bootguard.h"
+#include "bootmark.h"
+#include "blackbox.h"
+#include "execmem.h"
+#include "arena.h"
+#include "trace.h"
+#include <circle/bcmframebuffer.h>
+#include <circle/dmachannel.h>
+#include <circle/koptions.h>
+#include <circle/logger.h>
+#include <circle/memory.h>
+#include <circle/nulldevice.h>
+#include <circle/devicenameservice.h>
+#include <circle/machineinfo.h>
+#include <circle/sched/scheduler.h>
+#include <fatfs/ff.h>
+#include <fatfs/diskio.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdarg.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/mman.h>
+#include <string>
+#include <lua.h>
+#include <luajit.h>
+
+// ------------------------------------------------------------------ the clock
+static u64 s_nNow = 1000000;
+static CMiniDexed *s_pSynth = 0;
+static TPeriodicTimerHandler *s_Periodic[4];
+static unsigned s_nPeriodic = 0;
+struct TKTimer { u64 nAt; TKernelTimerHandler *pHandler; void *pParam, *pContext; bool bOn; };
+static TKTimer s_Timers[64];
+static bool s_bInAdvance = false;
+
+static void Audio (void)
+{
+	CMiniDexed *p = s_pSynth;
+	if (p == 0 || p->m_pSoundDevice == 0) return;
+	unsigned nFrames = p->m_nQueueSizeFrames - p->m_pSoundDevice->GetQueueFramesAvail ();
+	if (nFrames < p->m_nQueueSizeFrames / 2) return;
+	nFrames = p->m_nQueueSizeFrames / 2;
+	unsigned nStart = CTimer::GetClockTicks ();
+	p->m_Engine.BeginChunk (nFrames);
+	p->m_Engine.BeginMix (nFrames);
+	p->m_Engine.RenderShare (nFrames, true);	// (one core takes them all)
+	p->m_Engine.MixReady (true);
+	bool bDry = p->m_bRecordDry && p->m_Recording.GetRecorder ()->GetState () == CRecorder::StateRecording;
+	p->m_Engine.FinishStereo (p->m_Mix, nFrames, p->m_bChannelsSwapped, bDry ? p->m_Dry : 0);
+	p->RecordAndMute (bDry ? p->m_Dry : p->m_Mix, p->m_Mix, 2, nFrames, p->m_bChannelsSwapped);
+	p->m_VenueEQ.Process (p->m_Mix, 2, nFrames);
+	p->WriteOutput (p->m_Mix, 2, nFrames);
+	p->ChunkDone (nStart);
+}
+
+static void Advance (unsigned nUs)
+{
+	if (s_bInAdvance) { s_nNow += nUs; return; }
+	s_bInAdvance = true;
+	u64 nEnd = s_nNow + nUs;
+	while (s_nNow < nEnd)
+	{
+		u64 nNext = (s_nNow / 1000 + 1) * 1000;		// (a step of 1 ms)
+		if (nNext > nEnd) { s_nNow = nEnd; break; }
+		s_nNow = nNext;
+		if (nNext % 10000 == 0)
+		{
+			for (unsigned i = 0; i < s_nPeriodic; i++) (*s_Periodic[i]) ();
+			for (auto &T : s_Timers) if (T.bOn && T.nAt <= s_nNow)
+			{
+				T.bOn = false;
+				(*T.pHandler) ((TKernelTimerHandle) (&T - s_Timers + 1), T.pParam, T.pContext);
+			}
+		}
+		Audio ();
+	}
+	s_bInAdvance = false;
+}
+
+CTimer *CTimer::s_pThis = 0;
+CTimer::CTimer (CInterruptSystem *) : m_nMinutesDiff (0) { s_pThis = this; }
+CTimer::~CTimer (void) {}
+CTimer *CTimer::Get (void) { return s_pThis; }
+static unsigned s_nCallUs = getenv ("CALL_US") ? atoi (getenv ("CALL_US")) : 1;
+unsigned CTimer::GetClockTicks (void) { Advance (s_nCallUs); return (unsigned) s_nNow; }
+u64 CTimer::GetClockTicks64 (void) { Advance (s_nCallUs); return s_nNow; }
+unsigned CTimer::GetTicks (void) const { return s_nNow / 10000; }
+unsigned CTimer::GetUptime (void) const { return s_nNow / 1000000; }
+unsigned CTimer::GetTime (void) const { return s_nNow / 1000000; }
+unsigned CTimer::GetUniversalTime (void) const { return s_nNow / 1000000; }
+int CTimer::GetTimeZone (void) const { return 0; }
+boolean CTimer::GetLocalTime (unsigned *pS, unsigned *pU) { *pS = s_nNow / 1000000; *pU = s_nNow % 1000000; return TRUE; }
+boolean CTimer::GetUniversalTime (unsigned *pS, unsigned *pU) { return GetLocalTime (pS, pU); }
+CString *CTimer::GetTimeString (void)
+{
+	CString *p = new CString;
+	unsigned c = s_nNow / 10000;
+	p->Format ("%02u:%02u:%02u.%02u", c / 360000, c / 6000 % 60, c / 100 % 60, c % 100);
+	return p;
+}
+void CTimer::SimpleMsDelay (unsigned n) { Advance (n * 1000); }
+void CTimer::SimpleusDelay (unsigned n) { Advance (n); }
+void CTimer::RegisterPeriodicHandler (TPeriodicTimerHandler *p) { s_Periodic[s_nPeriodic++] = p; }
+TKernelTimerHandle CTimer::StartKernelTimer (unsigned nDelay, TKernelTimerHandler *p, void *pParam, void *pContext)
+{
+	for (auto &T : s_Timers) if (!T.bOn)
+	{
+		T = { s_nNow + nDelay * 10000, p, pParam, pContext, true };
+		return &T - s_Timers + 1;
+	}
+	abort ();
+}
+void CTimer::CancelKernelTimer (TKernelTimerHandle h) { s_Timers[h - 1].bOn = false; }
+
+// ------------------------------------------------------------- locks and memory
+extern "C" { void EnterCritical (unsigned) {} void LeaveCritical (void) {} unsigned CurrentExecutionLevel (void) { return 0; } }
+CSpinLock::CSpinLock (unsigned n) : m_nTargetLevel (n), m_nLocked (0) {}
+CSpinLock::~CSpinLock (void) {}
+void CSpinLock::Acquire (void) {}
+void CSpinLock::Release (void) {}
+CMemorySystem *CMemorySystem::s_pThis = 0;
+CMultiCoreSupport *CMultiCoreSupport::s_pThis = 0;
+CMultiCoreSupport::CMultiCoreSupport (CMemorySystem *) {}
+CMultiCoreSupport::~CMultiCoreSupport (void) {}
+boolean CMultiCoreSupport::Initialize (void) { return TRUE; }
+void CMultiCoreSupport::IPIHandler (unsigned, unsigned) {}
+unsigned char *CExecutableMemory::s_pPool = 0;
+size_t CExecutableMemory::s_nPoolSize = 0;
+unsigned CExecutableMemory::s_nBlocks, CExecutableMemory::s_nUsedBlocks;
+unsigned char *CExecutableMemory::s_pBlockUsed;
+bool CExecutableMemory::Initialize (size_t n)
+{
+	s_pPool = (unsigned char *) mmap (0, n, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+	s_nPoolSize = n; s_nBlocks = n / BlockSize;
+	s_pBlockUsed = (unsigned char *) calloc (1, s_nBlocks);
+	return true;
+}
+void *CExecutableMemory::Alloc (size_t n)		// (execmem.cpp's)
+{
+	unsigned nNeeded = (n + BlockSize - 1) / BlockSize, nRun = 0;
+	for (unsigned i = 0; i < s_nBlocks; i++)
+	{
+		nRun = s_pBlockUsed[i] ? 0 : nRun + 1;
+		if (nRun != nNeeded) continue;
+		memset (s_pBlockUsed + i + 1 - nNeeded, 1, nNeeded);
+		return s_pPool + (i + 1 - nNeeded) * BlockSize;
+	}
+	return 0;
+}
+void CExecutableMemory::Free (void *p, size_t n)
+{ if (p) memset (s_pBlockUsed + ((unsigned char *) p - s_pPool) / BlockSize, 0, (n + BlockSize - 1) / BlockSize); }
+extern "C" void *lj_mcode_ext_alloc (size_t n) { return CExecutableMemory::Alloc (n); }
+extern "C" void lj_mcode_ext_free (void *p, size_t n) { CExecutableMemory::Free (p, n); }
+
+// ------------------------------------------------------- the options, the console
+static const char *Opt (const char *p, const char *d) { std::string s = std::string ("OPT_") + p; const char *e = getenv (s.c_str ()); return e ? e : d; }
+static char s_Options[2048];
+CKernelOptions *CKernelOptions::s_pThis = (CKernelOptions *) s_Options;
+CKernelOptions *CKernelOptions::Get (void) { return s_pThis; }
+const char *CKernelOptions::GetAppOptionString (const char *p, const char *d) const { return !strcmp (p, "exit") ? "semihost" : Opt (p, d); }
+unsigned CKernelOptions::GetAppOptionDecimal (const char *p, unsigned d) const { const char *e = Opt (p, 0); return e ? atoi (e) : d; }
+
+class CConsoleFile : public CDevice		// the command file, as if typed
+{
+public:
+	CConsoleFile (const char *p) : m_f (p ? open (p, O_RDONLY) : -1) {}
+	int Read (void *p, size_t n) override { return m_f < 0 ? 0 : read (m_f, p, n); }
+	int Write (const void *p, size_t n) override { return fwrite (p, 1, n, stdout); }
+	int m_f;
+};
+
+void HostExit (int nCode) { fflush (0); _exit (nCode); }
+
+// ---------------------------------------------------- the card: FatFs on the image
+static int s_nImage = -1;
+extern "C" {
+DSTATUS disk_initialize (BYTE d) { return d == 0 ? 0 : STA_NOINIT; }
+DSTATUS disk_status (BYTE d) { return d == 0 ? 0 : STA_NOINIT; }
+DRESULT disk_read (BYTE d, BYTE *p, LBA_t s, UINT n)
+{ return d == 0 && pread (s_nImage, p, n * 512, (off_t) s * 512) == (ssize_t) n * 512 ? RES_OK : RES_ERROR; }
+DRESULT disk_write (BYTE d, const BYTE *p, LBA_t s, UINT n)
+{ return d == 0 && pwrite (s_nImage, p, n * 512, (off_t) s * 512) == (ssize_t) n * 512 ? RES_OK : RES_ERROR; }
+DRESULT disk_ioctl (BYTE d, BYTE c, void *p)
+{
+	if (d != 0) return RES_NOTRDY;
+	if (c == GET_SECTOR_COUNT) *(LBA_t *) p = lseek (s_nImage, 0, SEEK_END) / 512;
+	if (c == GET_SECTOR_SIZE) *(WORD *) p = 512;
+	if (c == GET_BLOCK_SIZE) *(DWORD *) p = 1;
+	return RES_OK;
+}
+void disk_protect (BYTE, int) {}
+DWORD get_fattime (void) { return (DWORD) (2026 - 1980) << 25 | 12 << 21 | 27 << 16; }
+void *ff_memalloc (UINT n) { return malloc (n); }
+void ff_memfree (void *p) { free (p); }
+int ff_mutex_create (int) { return 1; }
+void ff_mutex_delete (int) {}
+int ff_mutex_take (int) { return 1; }
+void ff_mutex_give (int) {}
+int ff_mutex_busy (int) { return 0; }
+void ff_mutex_let (int) {}
+
+// C's files on it (as circle-newlib's io.cpp has them: the same errno)
+static int Errno (FRESULT r)
+{
+	switch (r)
+	{
+	case FR_OK: return 0;
+	case FR_EXIST: return EEXIST;
+	case FR_NO_FILE: case FR_INVALID_NAME: return ENOENT;
+	case FR_NO_PATH: case FR_INVALID_DRIVE: return ENOTDIR;
+	case FR_NOT_ENOUGH_CORE: return ENOMEM;
+	case FR_TOO_MANY_OPEN_FILES: return ENFILE;
+	default: return EACCES;
+	}
+}
+static ssize_t CRead (void *c, char *p, size_t n)
+{ UINT k; FRESULT r = f_read ((FIL *) c, p, n, &k); if (r) { errno = EIO; return -1; } return k; }
+static ssize_t CWrite (void *c, const char *p, size_t n)
+{ UINT k; FRESULT r = f_write ((FIL *) c, p, n, &k); if (r || k != n) { errno = r ? EIO : ENOSPC; return 0; } return k; }
+static int CSeek (void *c, off64_t *o, int w)
+{
+	FIL *f = (FIL *) c;
+	off64_t n = *o + (w == SEEK_CUR ? (off64_t) f_tell (f) : w == SEEK_END ? (off64_t) f_size (f) : 0);
+	if (n < 0 || f_lseek (f, n) != FR_OK) { errno = EINVAL; return -1; }
+	*o = n;
+	return 0;
+}
+static int CClose (void *c) { FRESULT r = f_close ((FIL *) c); delete (FIL *) c; errno = Errno (r); return r ? -1 : 0; }
+FILE *__real_fopen (const char *, const char *);
+FILE *__wrap_fopen (const char *pPath, const char *pMode)
+{
+	if (pPath[0] == '/') return __real_fopen (pPath, pMode);
+	bool bPlus = strchr (pMode, '+') != 0;
+	BYTE m =   pMode[0] == 'r' ? (bPlus ? FA_READ | FA_WRITE : FA_READ)
+		 : pMode[0] == 'w' ? FA_CREATE_ALWAYS | FA_WRITE | (bPlus ? FA_READ : 0)
+		 : FA_OPEN_APPEND | FA_WRITE | (bPlus ? FA_READ : 0);
+	FIL *f = new FIL;
+	memset (f, 0, sizeof *f);
+	FRESULT r = f_open (f, pPath, m);
+	if (r != FR_OK) { delete f; errno = Errno (r); return 0; }
+	return fopencookie (f, pMode, cookie_io_functions_t { CRead, CWrite, CSeek, CClose });
+}
+int __real_fclose (FILE *);
+int __wrap_fclose (FILE *f) { return __real_fclose (f); }
+int __wrap_remove (const char *p) { errno = Errno (f_unlink (p)); return errno ? -1 : 0; }
+int __wrap_rename (const char *a, const char *b) { errno = Errno (f_rename (a, b)); return errno ? -1 : 0; }
+
+extern uintptr_t lj_cstack_floor;
+int char2int (char c) { return c; }
+void assertion_failed (const char *p, const char *f, unsigned l) { printf ("assert %s %s:%u\n", p, f, l); HostExit (3); }
+}
+
+// ------------------------------------------------------------------- the screen
+CBcmFrameBuffer::CBcmFrameBuffer (unsigned w, unsigned h, unsigned d, unsigned, unsigned, unsigned, boolean) : CDisplay (RGB565), m_DMAChannel (0)
+{
+	m_InitTags.SetDepth.nValue = d;
+	m_nBufferPtr = (u32) (uintptr) mmap (0, w * h * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+	m_nWidth = w; m_nHeight = h; m_nDepth = d;
+}
+CBcmFrameBuffer::~CBcmFrameBuffer (void) {}
+boolean CBcmFrameBuffer::Initialize (void) { return TRUE; }
+u32 CBcmFrameBuffer::GetWidth (void) const { return m_nWidth; }
+u32 CBcmFrameBuffer::GetHeight (void) const { return m_nHeight; }
+u32 CBcmFrameBuffer::GetDepth (void) const { return m_nDepth; }
+u32 CBcmFrameBuffer::GetPitch (void) const { return m_nWidth * 2; }
+u32 CBcmFrameBuffer::GetSize (void) const { return m_nWidth * m_nHeight * 2; }
+u32 CBcmFrameBuffer::GetBuffer (void) const { return m_nBufferPtr; }
+
+static struct { char *pTo; const char *pFrom; size_t nBytes; unsigned nCount, nTo, nFrom; } s_DMA;
+CDMAChannel::CDMAChannel (unsigned, CInterruptSystem *) {}
+CDMAChannel::~CDMAChannel (void) {}
+void CDMAChannel::Cancel (void) {}
+void CDMAChannel::SetCompletionRoutine (TDMACompletionRoutine *p, void *q) { m_pCompletionRoutine = p; m_pCompletionParam = q; }
+void CDMAChannel::SetupMemCopy2D (void *to, const void *from, size_t n, unsigned c, size_t nTo, unsigned, size_t nFrom, boolean)
+{ s_DMA = { (char *) to, (const char *) from, n, c, (unsigned) nTo, (unsigned) nFrom }; }
+void CDMAChannel::Start (void)			// (done at once, and its interrupt)
+{
+	auto D = s_DMA;
+	for (unsigned i = 0; i < D.nCount; i++)
+		memcpy (D.pTo + i * (D.nBytes + D.nTo), D.pFrom + i * (D.nBytes + D.nFrom), D.nBytes);
+	Advance (D.nBytes * D.nCount / 1000);		// (1 GB/s)
+	(*m_pCompletionRoutine) (0, 0, TRUE, m_pCompletionParam);
+}
+boolean CDMAChannel::GetStatus (void) { return TRUE; }
+
+// ---------------------------------------------------------------- memory, pins, the rest
+static size_t s_nUsed = 0;
+CHeapAllocator::CHeapAllocator (const char *) {}
+CHeapAllocator::~CHeapAllocator (void) {}
+void *CHeapAllocator::Allocate (size_t n) { s_nUsed += n; return aligned_alloc (64, (n + 63) & ~63ul); }
+void CHeapAllocator::Free (void *p) { free (p); }
+size_t CHeapAllocator::GetFreeSpace (void) const { return (this == &CMemorySystem::s_pThis->m_HeapLow ? 800ul << 20 : 0) - s_nUsed; }
+// Pins with nothing wired: each reads what it is driven to, or its pull
+static struct { bool bOut, bHigh, bPull; } s_Pin[64];
+static unsigned Level (unsigned n) { return n < 64 && (s_Pin[n].bOut ? s_Pin[n].bHigh : s_Pin[n].bPull); }
+CGPIOPin::CGPIOPin (unsigned n, TGPIOMode m, CGPIOManager *) : m_nPin (n), m_Mode (m), m_nValue (0) { SetMode (m); }
+CGPIOPin::CGPIOPin (void) : m_nPin (63) {}
+CGPIOPin::~CGPIOPin (void) {}
+void CGPIOPin::SetMode (TGPIOMode m, boolean)
+{
+	m_Mode = m;
+	auto &P = s_Pin[m_nPin & 63];
+	P.bOut = m == GPIOModeOutput;
+	if (m == GPIOModeInputPullUp) P.bPull = true;
+	if (m == GPIOModeInputPullDown || m == GPIOModeInput) P.bPull = false;
+}
+void CGPIOPin::SetPullMode (TGPIOPullMode m) { s_Pin[m_nPin & 63].bPull = m == GPIOPullModeUp; }
+void CGPIOPin::Write (unsigned v) { s_Pin[m_nPin & 63].bHigh = v != 0; }
+unsigned CGPIOPin::Read (void) const { return Level (m_nPin); }
+u32 CGPIOPin::ReadAll (void) { u32 n = 0; for (unsigned i = 0; i < 28; i++) n |= Level (i) << i; return n; }
+
+// ------------------------------------------------------------------ the little kernel
+static char s_Machine[4096];
+static CLuaEngine *s_pLua;
+static CConfig *s_pConfig;
+static CScreenConsole *s_pScreen;
+int main (int argc, char **argv)
+{
+	setvbuf (stdout, 0, _IOLBF, 0);
+	if (argc < 3 || (s_nImage = open (argv[1], O_RDWR)) < 0) return 2;
+	static FATFS Volume;
+	if (f_mount (&Volume, "SD:", 1) != FR_OK) { printf ("no card\n"); return 2; }
+	CConsoleFile Console (argv[2]);
+	new CTimer (0);
+	CMemorySystem::s_pThis = (CMemorySystem *) calloc (1, sizeof (CMemorySystem));
+	new CDeviceNameService;
+	uintptr nKept = ((uintptr) MEM_COHERENT_REGION - PAGE_SIZE) & ~0xFFFul;	// (the RAM that lasts through a restart)
+	if (mmap ((void *) nKept, 2 * PAGE_SIZE + 0x400000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == MAP_FAILED) { perror ("kept"); return 2; }
+	CBlackBox::Install ();
+	static CLogger Logger (getenv ("LOGLEVEL") ? atoi (getenv ("LOGLEVEL")) : 3, CTimer::Get ());
+	Logger.Initialize (&Console);
+	Logger.Write ("logger", LogNotice, "Circle (host) started");
+	s_pScreen = new CScreenConsole;
+	s_pScreen->AttachLogger (&Logger);
+	s_pConfig = new CConfig ("minidexed.lua");
+	s_pLua = new CLuaEngine;
+	if (!s_pLua->Initialize ()) return 2;
+	char Here; lj_cstack_floor = (uintptr_t) &Here - 96 * 1024;	// (the Pi's stack is 128 KB)
+	CLuaAPI::SetEngine (s_pLua);
+	CLuaAPI::SetConsole (&Console);
+	static md_loop_info Loop;
+	CLuaAPI::SetLoopStats (&Loop);
+	s_pConfig->Load (s_pLua);
+	auto Watch = [] { s_pLua->StartWatchdog (s_pConfig->GetLuaLateNote (), s_pConfig->GetLuaWatchdogStop (), s_pConfig->GetLuaWatchdogReboot (), 0, 0, 0); };
+	Watch ();
+	if (s_pConfig->GetScreenEnabled () && s_pScreen->Start ()) CLuaAPI::SetScreenConsole (s_pScreen);
+	s_pLua->RunString ("require('screen').boot_splash()", "=splash");
+	s_pScreen->SetBooting (false);
+	CMiniDexed *p = new CMiniDexed (s_pConfig, (CInterruptSystem *) s_Machine, (CGPIOManager *) s_Machine, (CI2CMaster *) s_Machine, 0);
+	if (!p->Initialize ()) return 2;
+	CLuaAPI::SetSynthesizer (s_pSynth = p);
+	CArena::Large ().Setup (malloc (256 << 20), 256 << 20);
+	CLuaEngine::SetMemoryLimit (s_pConfig->GetLuaMemoryLimit ());
+	if (!s_pLua->Start ()) { printf ("Lua did not start\n"); return 2; }
+	unsigned nPassUs = getenv ("PASS_US") ? atoi (getenv ("PASS_US")) : 200;
+	for (;;)
+	{
+		Loop.passes++;
+		p->Process (false);
+		p->RecordSlice ();
+		s_pLua->Tick ();
+		if (s_pLua->HasStopped ()) { printf ("Lua stopped\n"); HostExit (4); }
+		CLuaEngine::TResetRequest R = s_pLua->TakeResetRequest ();
+		if (R != CLuaEngine::ResetNone)
+		{
+			CLuaAPI::ClearQueue ();
+			CLuaAPI::CallHook ("console", "before_reset");
+			CLuaAPI::CloseUDPSockets ();
+			s_pScreen->Reset ();
+			s_pLua->Restart (R == CLuaEngine::ResetSafe);
+			s_pConfig->Reload (s_pLua);
+			if (!s_pLua->Start ()) { printf ("Lua did not start again\n"); return 2; }
+		}
+		if (CLuaAPI::USBRequested ()) CLuaAPI::SetUSBStarted (true);
+		s_pScreen->Update ();
+		Advance (nPassUs);
+	}
+}
+CMemorySystem *CMemorySystem::Get (void) { return s_pThis; }
+CScheduler *CScheduler::Get (void) { return (CScheduler *) s_Machine; }	// (no tasks here)
+CMachineInfo *CMachineInfo::Get (void) { return (CMachineInfo *) s_Machine; }
+TMachineModel CMachineInfo::GetMachineModel (void) const { return MachineModel3B; }
+const char *CMachineInfo::GetMachineName (void) const { return "Raspberry Pi 3 Model B"; }
+void *operator new[] (size_t n, int) { return ::operator new[] (n); }
+void *operator new (size_t n, int) { return ::operator new (n); }
+extern "C" void HostStub (const char *pName)	// (a driver's function nobody stands for: said once)
+{
+	if (getenv ("STUBS")) printf ("host: no %s here\n", pName);
+}
+extern "C" FILE *__wrap_fopen64 (const char *p, const char *m) { return __wrap_fopen (p, m); }

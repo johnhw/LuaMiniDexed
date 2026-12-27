@@ -1,0 +1,23 @@
+# What valgrind says and is harmless (tests/run-all.sh --host --valgrind)
+#
+# FatFs compares a name sought with a directory entry's 13 letters, past the name's end when it is shorter
+{
+   fatfs-name-1
+   Memcheck:Value8
+   fun:ff_wtoupper
+   ...
+   fun:dir_find
+}
+{
+   fatfs-name-2
+   Memcheck:Cond
+   fun:ff_wtoupper
+   ...
+   fun:dir_find
+}
+{
+   fatfs-name-3
+   Memcheck:Cond
+   fun:cmp_lfn
+   fun:dir_find
+}

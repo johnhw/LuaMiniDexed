@@ -15,7 +15,8 @@ BRANCH below: now `main`):
    tr -d '\r' < tools/sync-to-build-clone.sh | bash -s -- ~/build/MiniDexed-qemu
    cd ~/build/MiniDexed-qemu && qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh
    ```
-   It must end with `ALL PASSED`.
+   It must end with `ALL PASSED`. (Always all of it, whatever the host kernel said: the user, 27 December 2026.) Then the memory: `tests/run-all.sh --host --san` and
+   `tests/run-all.sh --host --valgrind`, each ending with `ALL PASSED on the host`.
 2. **The host tests:** [`tests/host/run.sh`](../tests/host/run.sh), run in the QEMU build clone. It must end
    with none failed and none skipped (a skipped test did not run: the Synth_Dexed
    submodule is not checked out). Among them, the schema must be current

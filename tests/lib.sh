@@ -1,5 +1,5 @@
 # tests/lib.sh: sourced by the test runners (tests/run-*.sh,
-# tests/hw/run-hw.sh). Sets TESTS (this folder), REPO, QOUT (qemu/out:
+# tests/hw/run-hw.sh). Sets TESTS (this folder), REPO, QOUT (qemu/out, or as it is set:
 # where tests/run-qemu.sh writes each run's log and trace) and OUT (the
 # runner's output folder: QOUT unless the runner set it). Then:
 #
@@ -36,7 +36,7 @@
 
 TESTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$TESTS/.." && pwd)
-QOUT=$REPO/qemu/out
+export QOUT=${QOUT:-$REPO/qemu/out}
 OUT=${OUT:-$QOUT}
 EXPECTED=$TESTS/expected
 export MTOOLS_SKIP_CHECK=1
@@ -83,6 +83,11 @@ run() {
 }
 
 card() {
+	# (on the host, whose runs have a folder each: a copy of the one that run-all.sh made)
+	if [ -n "$HOST_CARD" ] && [ $# = 0 ]; then
+		mkdir -p "$QOUT" && cp --sparse=always "$HOST_CARD/sd.img" "$HOST_CARD/minidexed.lua" "$QOUT/"
+		return
+	fi
 	"$REPO/qemu/make-sd.sh" "$@" >/dev/null || { echo "card: qemu/make-sd.sh failed" >&2; exit 1; }
 }
 
@@ -148,6 +153,13 @@ inkernel_errors_ok() {
 	esac
 }
 
+inkernel_arm() {
+	# these hash what differs on another processor: on the host they need only pass
+	case $1 in
+	jit|overdrive|quicknotes) echo 1 ;;
+	esac
+}
+
 check_run() {
 	local name=$1 wait trace
 	case $name in
@@ -166,7 +178,8 @@ check_run() {
 		trace=; [ -n "$HASH_TRACE" ] && trace='lua require("tests.hash").Trace = true\n'
 		wait=$(inkernel_wait "$name")
 		[ -n "$wait" ] && wait="wait $wait\n"
-		printf "${trace}test %s\n${wait}quit 0\n" "$name" > "$QOUT/test-$name.cmd"
+		# (the start-up done first: the host kernel is there sooner than that)
+		printf "wait until 9000 require('main').settled\n${trace}test %s\n${wait}quit 0\n" "$name" > "$QOUT/test-$name.cmd"
 		run "test $name" env LUA_ERRORS_OK="$(inkernel_errors_ok "$name")" \
 			"$TESTS/run-qemu.sh" -t "$(inkernel_limit "$name")" "$QOUT/test-$name.cmd"
 		sed -n "s/^.*lua: \(test $name: hash .*\)$/\1/p" "$QOUT/test-$name.log" | tr -d '\r' > "$QOUT/test-$name.hash"
@@ -179,6 +192,10 @@ check_run() {
 		# (nor is the result of a test that failed to be frozen: it was, twice)
 		if [ -n "$FREEZE" ] && grep -q "test $name: FAIL" "$QOUT/test-$name.log"; then
 			echo "test $name: failed, so not frozen" >&2
+			return
+		fi
+		if [ -n "$HOST_CARD" ] && [ -n "$(inkernel_arm "$name")" ]; then
+			echo "test $name: passed (its hash is of an Arm's samples or code)"
 			return
 		fi
 		run "test $name" expect "test-$name" "$QOUT/test-$name.hash" "test $name"

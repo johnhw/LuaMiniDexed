@@ -206,6 +206,7 @@ struct CLuaEngine
 {
 	static CLuaEngine *Get () { static CLuaEngine s; return &s; }
 	void RequestReboot (CBootMode::TMode) {}
+	bool IsInTick (void) const { return false; }
 };
 
 #endif

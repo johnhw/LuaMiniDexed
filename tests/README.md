@@ -1,6 +1,6 @@
 # Tests
 
-The tests run MiniDexed in QEMU, which emulates a Raspberry Pi 3. They check
+The tests run MiniDexed as a program on this computer ([`hostkernel/`](hostkernel/README.md)), and in QEMU, which emulates a Raspberry Pi 3. They check
 the Lua side (settings, performances, MIDI, menus, scripts, recovery) against
 known good output. The audio effects are tested on the host, where their
 output can be measured.
@@ -24,7 +24,9 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
 - The first build takes several minutes (it builds circle-stdlib); later ones
   about a minute.
 - The QEMU suite takes about 30 minutes, depending on the machine.
-- The host tests take a few minutes: `tests/test.sh --host` runs only those, and the patch editor's
+- **While you work: `tests/run-all.sh --host [NAME...]`,** the in-kernel tests and most suites on this computer: about a minute for
+  all, `--san` with the memory checked.
+- The host tests take some three minutes: `tests/test.sh --host` runs those, the in-kernel tests in the host kernel, and the patch editor's
   ([`patch_editor/tests/`](../patch_editor/tests/README.md)) if there is a `node`
   (and builds the host LuaJIT if there is none); after a build,
   `tests/host/run.sh [NAME...]` runs them, or the ones named.
@@ -41,6 +43,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 | Part | Script | Checks |
 |---|---|---|
 | Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the engine's patches, the tools and the schemas on the host: the table below |
+| The host kernel | `tests/run-all.sh --host` | the in-kernel tests and most suites (the next rows) on this computer: [`hostkernel/`](hostkernel/README.md) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each prints a hash of its results |
 | A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do ([`tests/lua/core.lua`](lua/core.lua)) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then [`run-remote.sh`](run-remote.sh) ([`src/cores/README.md`](../src/cores/README.md)). With several names (`SYNTH_CORE="dexed pad sid"`) the first, and then all together, a synth for each TG ([`tests/lua/synths.lua`](lua/synths.lua)) |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, the boot's modes ([`run-readonly.sh`](run-readonly.sh): a card nothing writes to, byte for byte, each way back, and the lockdowns, which take notes and little else), network bring-up, the welcome, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, whole boots on a made-up header that is wired wrongly ([`run-pinsafe.sh`](run-pinsafe.sh)), debug, the boot-loop guard, USB drives, a USB MIDI keyboard ([`run-usbmidi.sh`](run-usbmidi.sh): [`usbmididev.py`](usbmididev.py) is the keyboard, over QEMU's usb-redir; transfer errors, plugged in and out, MIDI to one that hangs), a program at the other end of the MIDI ([`run-remote.sh`](run-remote.sh): [`tools/lua-sysex.py`](../tools/lua-sysex.py) asks, sets and watches, over the same USB device) |

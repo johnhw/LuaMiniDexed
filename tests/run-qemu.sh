@@ -12,7 +12,10 @@
 #   RUN_OPTS  (environment) more options for qemu/run.sh, e.g. "-a trace=64"
 #             (word-split; an option's value cannot contain spaces)
 #   RUNNER    (environment) what runs the file: default qemu/run.sh;
-#             tests/hw/run.sh runs it on real hardware
+#             tests/hw/run.sh runs it on real hardware, tests/hostkernel/run.sh
+#             on this computer
+#   QOUT      (environment) the folder for the card and the output (default
+#             qemu/out)
 #   LUA_ERRORS_OK  (environment) if set, Lua errors in the log do not fail
 #             the run (for tests that cause them on purpose)
 #   LUA_STOP_OK  (environment) if set, "Lua stopped" (the watchdog, or a
@@ -39,7 +42,7 @@ EXPECTED=$2
 [ -f "$CMDFILE" ] || { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 1; }
 
 NAME=$(basename "$CMDFILE" .cmd)
-OUT=$REPO/qemu/out
+OUT=${QOUT:-$REPO/qemu/out}
 LOG=$OUT/$NAME.log
 TRACE=$OUT/$NAME.trace
 mkdir -p "$OUT"
