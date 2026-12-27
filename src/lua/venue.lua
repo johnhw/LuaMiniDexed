@@ -20,6 +20,7 @@ local card = require "card"
 local datafile = require "datafile"
 local fault = require "fault"
 local fx = require "fx"
+local kinds = require "kinds"
 local native = require "native"
 local ownfile = require "ownfile"
 local sched = require "sched"
@@ -53,7 +54,7 @@ local function save()
   if card.locked() then return end
   local t = {}
   for _, p in ipairs(M.params) do
-    if values[p.name] ~= p.default then t[p.name] = fx.to_file(p, values[p.name]) end
+    if values[p.name] ~= p.default then t[p.name] = kinds.from_number(p, values[p.name]) end
   end
   local ok, why = ownfile.save(M.File, "-- The venue EQ (venue.lua): an equalizer of the output for the room\nreturn "
     .. datafile.serialize(t, "") .. "\n")

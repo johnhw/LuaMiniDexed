@@ -224,8 +224,8 @@ local function effect_groups(add)
     local g = add { of = "effects", name = e.name, label = fx.label(e.name),
                     prefix = (e.name == "compressor" and "master." or "") .. e.name .. "." }
     for i, p in ipairs(e.params) do
-      g.rows[i] = { path = p.name, label = fx.label(p.name), default = fx.to_file(p, p.default),
-        kind = p.switch and "bool" or p.choices and "choice" or "real", choices = not p.switch and p.choices or nil }
+      g.rows[i] = { path = p.name, label = fx.label(p.name), default = p[3],
+        kind = p[2], choices = not p.switch and p.choices or nil }
       if not p.choices then
         local r = g.rows[i]
         r.min, r.max, r.unit, r.log = p.min, p.max, p.unit ~= "" and p.unit or nil, p.log or nil

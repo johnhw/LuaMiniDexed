@@ -26,6 +26,7 @@
 
 local util = require "util"
 local datafile = require "datafile"
+local kinds = require "kinds"
 local spec_of = require "corespec"
 local notemod = require "notemod"
 -- Fault, native, config and synth are required where used: the host's tools load this
@@ -238,8 +239,9 @@ function Core.new(name, number_of)
   end
 
   ---------------------------------------------------------------------------
-  -- A value as the menus, CCs and scripts have it: a number; a switch 0 or 1, a choice its
-  -- place from 0. And as the voice has it: true, "lowpass"
+  -- A value as the menus, CCs and scripts have it is a number, and as the voice has it true or
+  -- "lowpass" (kinds.lua)
+  local to_number, from_number = kinds.to_number, kinds.from_number
 
   -- The texts a string may be; and the place of one among them, from 0. One that is not there
   -- (a file of another card) has a place after the last, so that it shows, and can be gone back to
@@ -256,49 +258,19 @@ function Core.new(name, number_of)
     others[row.list], more[#more + 1] = more, v
     return #names + #more - 1
   end
-  local function name_at(row, n)
-    local names = names_of(row.list)
-    return names[n] or (others[row.list] or {})[n - #names]
+  for _, p in ipairs(params) do           -- (for kinds.lua)
+    local row = p.row
+    if row[2] == "string" then
+      row.names = function() return names_of(row.list) end
+      row.place = function(v) return place(row, v) end
+      row.named = function(n)
+        local names = names_of(row.list)
+        return names[n + 1] or (others[row.list] or {})[n + 1 - #names]
+      end
+    end
   end
   M.names = names_of                      -- (what a string of this list may be)
   local function last_place(row) return #names_of(row.list) + #(others[row.list] or {}) - 1 end
-
-  local function to_number(row, v)
-    if row[2] == "bool" then return v and 1 or 0 end
-    if row[2] == "string" then return place(row, v) end
-    if row[2] == "choice" then
-      for i, c in ipairs(row.choices) do if c == v then return i - 1 end end
-      return 0
-    end
-    return v
-  end
-
-  local function from_number(row, v)
-    if row[2] == "bool" then
-      if type(v) == "number" then return v >= 0.5 end
-    elseif row[2] == "string" then
-      if type(v) == "number" then return name_at(row, math.floor(v + 0.5) + 1) end
-    elseif row[2] == "choice" then
-      if type(v) == "number" then return row.choices[math.floor(v + 0.5) + 1] end
-    elseif row[2] == "number" and type(v) == "number" then
-      return math.floor(v + 0.5)
-    end
-    return v
-  end
-
-  -- A value as a file has it, as that number, kept to lo to hi; nil: it is not a value of the
-  -- row, or a name that is not in its list
-  local function from_file(row, v, lo, hi)
-    local kind = row[2]
-    if kind == "number" or kind == "real" then
-      if type(v) ~= "number" or v ~= v then return nil end
-      return util.clamp(kind == "number" and util.round(v) or v, lo, hi)
-    elseif kind == "string" then
-      for i, name in ipairs(names_of(row.list)) do if name == v then return i - 1 end end
-      return nil
-    end
-    return spec_of.fits(row, v) and to_number(row, v) or nil
-  end
 
   local function text_of(row, v)
     v = from_number(row, v)
@@ -845,10 +817,10 @@ function Core.new(name, number_of)
     local path, row = p.path, p.row
     local lo, hi = spec_of.own(row, "min") or 0, spec_of.own(row, "max") or (row.choices and #row.choices - 1 or 1)
     if row[2] == "string" then hi = last_place(row) end
-    local real = row[2] == "real"
     local group = p.group and p.group.group
-    return { kind = "voice", per_tg = true, min = lo, max = hi, whole = not real,
-       choice = row[2] == "bool" or row[2] == "choice" or row[2] == "string" or nil,
+    return { kind = "voice", per_tg = true, min = lo, max = hi, numbers = true,
+       -- (its range as the user has it: synth.params)
+       row = setmetatable({ min = row.min and lo, max = row.min and hi }, { __index = row }),
        key = p.n and ("%s%s.%s"):format(spec.bare and "" or "voice.", group, row[1]) or nil,
        part = group and { n = p.n, label = group_label(p.group, p.n), prefix = group .. (p.n or "") .. "." } or nil,
        fixed = row.move == "no" or not row.min and row.move ~= "step",
@@ -857,9 +829,7 @@ function Core.new(name, number_of)
        get = function(tg) return S.voice_number(tg, path) end,
        set = function(tg, v) return S.voice_put(tg, path, v) end,
        move = function(tg, v) S.voice_move(tg, path, v) end,
-       applied = function(tg) return S.voice_applied(tg, path) end,
-       to_file = function(v) return from_number(row, v) end,
-       from_file = function(v) return from_file(row, v, lo, hi) end }
+       applied = function(tg) return S.voice_applied(tg, path) end }
   end
 
   -- targets.lua: how a core's own TG setting may be moved: its curve (nil: none, it is in steps), and true
@@ -880,7 +850,7 @@ function Core.new(name, number_of)
     if not p then return nil end
     local row, c = p.row, host.curve_of(name, 1)
     local whole = row[2] == "number"
-    return { kind = "engine", per_tg = true, min = row.min, max = row.max, whole = whole, curve = c,
+    return { kind = "engine", per_tg = true, row = row, min = row.min, max = row.max, numbers = true, curve = c,
        key = p.n and p.group.group .. "." .. row[1] or nil,
        get = function(tg) return host.curve_value(c, tg, true) end,
        set = function(tg, v)

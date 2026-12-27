@@ -92,6 +92,7 @@ local hooks = require "hooks"
 local util = require "util"
 local actions = require "actions"
 local fault = require "fault"
+local kinds = require "kinds"
 local net = require "net"
 local sched = require "sched"
 local targets = require "targets"
@@ -459,20 +460,16 @@ local function target_path(segs)
   return path_of("", segs, 2)           -- /param/...
 end
 
--- v (0-1) over target t's range
-local function denorm(t, v)
+-- A number that came for target t, as t.set takes it: over its range (0-1), if that is asked for (norm) or
+-- it came as a float (a fader's) for a switch or a choice
+local function given(t, v, norm, float)
   if type(v) ~= "number" then return v end
-  return targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v) or v
-end
-
--- A number for a switch or a choice: float says whether it came as a float
-local function coerce(t, v, float)
-  if type(v) ~= "number" then return v end
-  if not t.choice then return t.whole and int(v) or v end       -- (a fader's 33.3)
-  local kind = t.row and t.row[2]       -- (a setting's; a voice's or an effect's takes the place itself)
-  if float and (kind or v <= 1) then return targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v) end
-  if kind == "bool" then return v ~= 0 end
-  return kind == "choice" and t.row.choices[v + 1] or v
+  if norm or float and t.choice and (v <= 1 or not t.numbers) then
+    local x = targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v)
+    if x ~= nil then return x end               -- (it has a range)
+  end
+  if t.choice and not t.numbers then return kinds.from_number(t.row, v) end
+  return t.whole and int(v) or v                -- (a fader's 33.3)
 end
 
 -- Sets path to the message's first argument (ty: its type tag)
@@ -487,9 +484,7 @@ local function set(path, norm, v, ty)
     return true
   end
   if t then
-    local float = ty == "f" or ty == "d"
-    if norm and not t.choice then v = denorm(t, v) end
-    v = coerce(t, v, float or norm)
+    v = given(t, v, norm, ty == "f" or ty == "d")
   end
   local ok
   if t then ok, why = actions.set(path, v) end

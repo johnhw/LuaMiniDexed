@@ -57,7 +57,7 @@ function M.run(log)
       local path = e.section .. "." .. p.name
       local r = rows[path]
       local kind = p.switch and "bool" or p.choices and "choice" or "real"
-      local default = fx.to_file(p, p.default)
+      local default = p[3]
       if not r then
         bad[#bad + 1] = path .. ": no row"
       elseif r[2] ~= kind then

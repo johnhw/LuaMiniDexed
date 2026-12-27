@@ -18,7 +18,8 @@
 --   fx.effects, fx.find(e, p)          the effects: { name, section, params,
 --                                      by = { [name] = param } }; a param:
 --                                      { name, min, max, default, step, unit,
---                                      choices, log, switch }
+--                                      choices, log, switch }, and a row of
+--                                      kinds.lua's: { name, kind, default as a file has it }
 --   fx.label(name)                     a name as the menus show it
 --                                      ("high_damp": "High damp"; M.Labels)
 --   fx.text(param, v)                  a value as the menus show it
@@ -60,6 +61,7 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
+local kinds = require "kinds"
 local util = require "util"
 local keep = require "kept"
 local synth = require "synth"
@@ -123,6 +125,8 @@ do
         param.switch = param.choices[1] == "off" and param.choices[2] == "on"
             and #param.choices == 2
       end
+      param[1], param[2] = param.name, param.switch and "bool" or param.choices and "choice" or "real"
+      param[3] = kinds.from_number(param, param.default)
       effect.params[#effect.params + 1] = param
       effect.by[param.name] = param
       p = p + 1
@@ -150,28 +154,12 @@ function M.find(e, p)
   return effect, effect and effect.by[p]
 end
 
--- A value given for param as its number (nil: not one)
+-- A value given for param, a file's or its number, as its number (nil: not one)
 function M.to_number(param, v)
-  if param.choices then
-    if type(v) == "boolean" and param.switch then return v and 1 or 0 end
-    if type(v) == "string" then
-      for i, c in ipairs(param.choices) do
-        if c == v:lower() then return i - 1 end
-      end
-      return nil
-    end
-  end
-  if type(v) ~= "number" or v ~= v then return nil end
-  v = math.max(param.min, math.min(param.max, v))
-  if param.choices then v = math.floor(v + 0.5) end
-  return v
-end
-
--- A value as a file has it
-function M.to_file(param, v)
-  if param.switch then return v >= 0.5 end
-  if param.choices then return param.choices[v + 1] end
-  return v
+  if type(v) == "string" and param.switch then v = ({ off = false, on = true })[v:lower()] end
+  v = kinds.taken(param, v)
+  if v == nil then return nil end
+  return kinds.to_number(param, v)
 end
 
 local function near(a, b)               -- (floats: equal to a part in 10^9)
@@ -187,7 +175,7 @@ end
 function M.value(e, p)
   local _, param = M.find(e, p)
   if not param then return nil end
-  return M.to_file(param, values[e][p])
+  return kinds.from_number(param, values[e][p])
 end
 
 -- Set and applied, unless it is the value already (force: applied anyway)
@@ -207,23 +195,13 @@ end
 
 function M.set_unit(e, p, x)
   local _, param = M.find(e, p)
-  if not param then return nil, ("%s.%s: not an effect's parameter"):format(tostring(e), tostring(p)) end
-  if param.log and param.min > 0 then
-    return M.set(e, p, param.min * (param.max / param.min) ^ x)
-  end
-  return M.set(e, p, param.min + x * (param.max - param.min))
+  return M.set(e, p, param and kinds.from_unit(param, x))
 end
 
 -- A parameter's value as set_unit takes it (0..1), or nil
 function M.get_unit(e, p)
   local _, param = M.find(e, p)
-  if not param then return nil end
-  local v = values[e][p]
-  if param.max <= param.min then return 0 end
-  if param.log and param.min > 0 then
-    return math.log(v / param.min) / math.log(param.max / param.min)
-  end
-  return (v - param.min) / (param.max - param.min)
+  return param and kinds.to_unit(param, M.value(e, p))
 end
 
 -- The table at path ("reverb.dattorro") of t, or nil
@@ -309,7 +287,7 @@ local function values_that(fn)
     for _, param in ipairs(effect.params) do
       local v = values[effect.name][param.name]
       if fn(v, param, settings[effect.name][param.name]) then
-        util.put(out, effect.section .. "." .. param.name, M.to_file(param, v))
+        util.put(out, effect.section .. "." .. param.name, kinds.from_number(param, v))
       end
     end
   end

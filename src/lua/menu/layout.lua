@@ -225,7 +225,7 @@ local Step = { __index = function(p, k) if k == "step" then return p.step_now() 
 local function make_range(L, t, name)
   local p = { min = t.min, max = t.max, step = 1 }
   local _, field = L.core.functions.voice_field(t.name:match("^voice%.(.+)$") or t.name)
-  if t.row then
+  if t.row and not t.numbers then
     if not row_range(p, t.row) then return false end
     -- (the default's value, not its number: to_number; a TG's channel has
     -- none here: "off" would silence it)

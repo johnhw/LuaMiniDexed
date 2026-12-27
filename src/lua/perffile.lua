@@ -29,7 +29,7 @@
 local datafile = require "datafile"
 local lfs = require "lfs"
 local bit = require "bit"
-local channels = require "channels"
+local kinds = require "kinds"
 local util = require "util"
 local keep = require "kept"
 local cores = require "cores"
@@ -200,7 +200,7 @@ for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 -- kinds.lua's.
 local check = setmetatable({
   response = function(v) if type(v) == "string" or type(v) == "table" then return v end end,
-}, { __index = require("kinds").check })
+}, { __index = kinds.check })
 check.voice = check.number
 for _, core in ipairs(cores.list) do for kind, fn in pairs(core.check) do check[kind] = fn end end
 
@@ -211,39 +211,9 @@ function M.check(s, v)
   return check[s[2]](v, s)
 end
 
--- A setting's value as a number and back: a choice's index from 0 and a
--- switch 0 or 1 (as C++'s parameters take them), a channel its place in
--- channels.All (1-18); anything else as it is. The menus step these
--- numbers, and MIDI learn scales a CC to them. s: the row (or its path).
-local channel_number = {}
-for i, ch in ipairs(channels.All) do channel_number[ch] = i end
-
-function M.to_number(s, v)
-  if type(s) == "string" then s = M.by_path[s] end
-  local kind = s[2]
-  if kind == "choice" then
-    for i, c in ipairs(s.choices) do if v == c then return i - 1 end end
-    return 0
-  elseif kind == "bool" then
-    return v and 1 or 0
-  elseif kind == "channel" then
-    return channel_number[v] or #channels.All
-  end
-  return v
-end
-
-function M.from_number(s, n)
-  if type(s) == "string" then s = M.by_path[s] end
-  local kind = s[2]
-  if kind == "choice" then
-    return s.choices[n + 1] or s.choices[1]
-  elseif kind == "bool" then
-    return n ~= 0 and n ~= false
-  elseif kind == "channel" then
-    return channels.All[n] or channels.Disabled
-  end
-  return n
-end
+-- A setting's value as a number and back (kinds.lua). s: its row, or its path
+function M.to_number(s, v) return kinds.to_number(type(s) == "string" and M.by_path[s] or s, v) end
+function M.from_number(s, n) return kinds.from_number(type(s) == "string" and M.by_path[s] or s, n) end
 
 -- The value at path ("pitch_bend.range") in t, or nil; and setting it,
 -- making the groups it needs (util.lua)
