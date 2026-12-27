@@ -9,8 +9,8 @@
 	url = https://github.com/LuaJIT/LuaJIT.git
 	branch = v2.1
 [submodule "reSID"]
-	path = reSID
+	path = src/cores/sid/upstream
 	url = https://github.com/daglem/reSID.git
 [submodule "TinySoundFont"]
-	path = TinySoundFont
+	path = src/cores/sampler/upstream
 	url = https://github.com/schellingb/TinySoundFont.git

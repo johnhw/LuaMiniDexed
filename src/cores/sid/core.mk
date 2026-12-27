@@ -2,16 +2,16 @@
 # The core sid: the C64's sound chip, by reSID (included by ../../Makefile)
 #
 
-RESID_DIR = ../reSID/src
+RESID_DIR = cores/sid/upstream/src
 
 OBJS += cores/sid/tonegenerator.o
 
-# MiniDexed's changes to reSID (patches/resid-*.diff), applied in this order when make
+# MiniDexed's changes to reSID (cores/sid/patches/resid-*.diff), applied in this order when make
 # starts (notes/upstream_patches.md)
-RESID_PATCHED := $(shell sh $(abspath patches/apply-patches.sh) $(RESID_DIR)/.. \
-	$(foreach p,tables render notes,$(abspath patches/resid-$(p).diff)))
+RESID_PATCHED := $(shell sh $(abspath cores/apply-patches.sh) $(RESID_DIR)/.. \
+	$(foreach p,tables render notes,$(abspath cores/sid/patches/resid-$(p).diff)))
 ifneq ($(RESID_PATCHED),yes)
-$(error reSID: patches/resid-*.diff do not apply (is the submodule there? git submodule update --init reSID))
+$(error reSID: cores/sid/patches/resid-*.diff do not apply (is the submodule there? git submodule update --init src/cores/sid/upstream))
 endif
 
 OBJS += $(addprefix $(RESID_DIR)/,sid.o voice.o wave.o envelope.o filter.o extfilt.o pot.o \

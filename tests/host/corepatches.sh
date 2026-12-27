@@ -1,13 +1,13 @@
 #!/bin/bash
 #
-# How a synth core's submodule gets our diffs (src/patches/apply-patches.sh), in small repositories made here:
+# How a synth core's submodule gets our diffs (src/cores/apply-patches.sh), in small repositories made here:
 # they go on, once; and again if a checkout has taken them off (tools/submod.sh), if a diff changed, or if the submodule
 # moved. And tools/sync-to-build-clone.sh stops at a clone that has not the submodules of the tree.
 #
 # Usage: tests/host/corepatches.sh
 #
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
-APPLY=$(ls "$REPO"/src/{patches,cores}/apply-patches.sh 2>/dev/null)
+APPLY=$REPO/src/cores/apply-patches.sh
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 STATUS=0

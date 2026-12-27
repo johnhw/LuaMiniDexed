@@ -18,6 +18,11 @@ REPO = os.path.dirname(HERE)
 SRC = os.path.join(REPO, "src")
 
 
+def foreign(path):
+	"""Not ours: a library beside src/, or a synth core's submodule"""
+	return path.startswith("../") or re.match(r"cores/\w+/upstream(/|$)", path)
+
+
 def database(work, everything):
 	"""compile_commands.json, and the files in it"""
 	version = subprocess.run(["aarch64-none-elf-g++", "-E", "-v", "-x", "c++", "/dev/null"],
@@ -30,13 +35,13 @@ def database(work, everything):
 	if "g++" in command:
 		args = command.split()
 		for name in sorted({re.sub(r"\.o$", ".cpp", o) for o in objects.split()}):
-			if not os.path.exists(os.path.join(SRC, name)) or name.startswith("../") and not everything:
+			if not os.path.exists(os.path.join(SRC, name)) or foreign(name) and not everything:
 				continue			# (C and assembler: not looked at)
 			files.append(name)
 			out, i = ["clang++", "--target=aarch64-none-elf", "-D__builtin_shuffle(a,...)=(a)"], 1	# (GCC's own)
 			while i < len(args):
 				a = args[i]
-				if a == "-I" and args[i + 1].startswith("../"):		# (a library's headers: not ours)
+				if a == "-I" and foreign(args[i + 1]):		# (a library's headers)
 					out += ["-isystem", args[i + 1]]
 					i += 1
 				elif a != "-O3":
@@ -98,7 +103,7 @@ def main():
 		if at in seen:
 			continue
 		seen.add(at)
-		if path.startswith("../"):
+		if foreign(path):
 			if everything:
 				print("%s:%s: %s [%s]" % (os.path.normpath(os.path.join("src", path)), m.group(2), m.group(4), m.group(5)))
 				others += 1
@@ -120,7 +125,7 @@ def main():
 			if k not in used:
 				print("lint: tools/lint-known.txt: not found any more: " + " | ".join(k))
 				bad += 1
-	print("lint: %d files, %d new%s" % (len(files), bad, ", %d in Synth_Dexed" % others if everything else ""))
+	print("lint: %d files, %d new%s" % (len(files), bad, ", %d in others' code" % others if everything else ""))
 	return 1 if bad else 0
 
 

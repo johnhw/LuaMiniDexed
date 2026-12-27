@@ -191,7 +191,7 @@ So that it can be checked, nothing else changes in these commits: **the compiled
 
 | Step | What |
 |---|---|
-| 1 | **The patches' stamp, a fault that is there now.** [`apply-patches.sh`](../src/patches/apply-patches.sh) notes in the submodule's git directory which diffs it put on, and believes that note. `git submodule update -f`, which [`tools/submod.sh`](../tools/submod.sh) runs, takes the diffs off and leaves the note: tried in a small repository, the script says "yes" over an unpatched tree. Moving a submodule in a clone that has it does the same. So it has to look at the tree as well |
+| 1 | **The patches' stamp, a fault that is there now.** [`apply-patches.sh`](../src/cores/apply-patches.sh) notes in the submodule's git directory which diffs it put on, and believes that note. `git submodule update -f`, which [`tools/submod.sh`](../tools/submod.sh) runs, takes the diffs off and leaves the note: tried in a small repository, the script says "yes" over an unpatched tree. Moving a submodule in a clone that has it does the same. So it has to look at the tree as well |
 | 2 | `src/cores/` to `synthcores/`: the folder, and every path to it. 134 files name it, nearly all of them tests, notes and headers; the ones that work with it are [`src/Makefile`](../src/Makefile), [`src/LuaJIT.mk`](../src/LuaJIT.mk), [`embed.py`](../src/lua/embed.py), [`cores.sh`](../src/cores/cores.sh), `new-core.sh`, `corecheck.lua`, `lint.sh` and the host tests' `lib.sh` |
 | 3 | reSID and TinySoundFont to their cores' `upstream/`, their nine diffs to `patches/` |
 | 4 | Synth_Dexed and its 26 diffs the same. Apart, as it reaches furthest: the patch editor's build and its list of sources (`built-from`), the render tools, a dozen host tests |

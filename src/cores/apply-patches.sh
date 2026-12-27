@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Apply MiniDexed's patches to a submodule (Synth_Dexed, reSID, TinySoundFont), in order.
+# Apply MiniDexed's patches to a submodule of a synth core (cores/NAME/upstream: Synth_Dexed, reSID, TinySoundFont), in order.
 # Usage: apply-patches.sh [-w] ROOT PATCH...   (prints yes or no)
 #   -w  the submodule's lines end in CR LF, the patches' in LF as all our files' do:
 #       lines are the same whatever their spaces (what a patch adds ends in LF)

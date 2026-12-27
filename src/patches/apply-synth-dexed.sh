@@ -16,4 +16,4 @@ if [ $# -eq 0 ]; then
 	done
 	[ $# -gt 0 ] || { echo "apply-synth-dexed.sh: no SYNTH_DEXED_PATCHES in cores/dexed/core.mk" >&2; echo no; exit; }
 fi
-exec sh "$HERE/apply-patches.sh" "$ROOT" "$@"
+exec sh "$HERE/../cores/apply-patches.sh" "$ROOT" "$@"

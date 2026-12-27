@@ -20,7 +20,7 @@
 //
 // TinySoundFont, as this core has it: all of it static, in each of the two files that
 // include this (font.cpp, tonegenerator.cpp; the header of the class does not). Our
-// changes to it are patches/tsf-*.diff (notes/upstream_patches.md).
+// changes to it are cores/sampler/patches/tsf-*.diff (notes/upstream_patches.md).
 //
 #ifndef _tsfsynth_h
 #define _tsfsynth_h

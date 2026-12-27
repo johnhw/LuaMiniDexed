@@ -7,7 +7,6 @@ The submodules are never edited in place: each change is a diff here, put on whe
 |---|---|---|
 | `circle-*.diff`, `hostap-*.diff`, `stdlib-*.diff` | Circle, its Wi-Fi's hostap, circle-stdlib | [`tools/circle-build.sh`](../../tools/circle-build.sh), in the order of their names |
 | `synth-dexed-*.diff` | Synth_Dexed | [`apply-synth-dexed.sh`](apply-synth-dexed.sh), in the order of the list in [`core.mk`](../cores/dexed/core.mk) |
-| `resid-*.diff`, `tsf-*.diff` | reSID, TinySoundFont | their cores' `core.mk`, with [`apply-patches.sh`](apply-patches.sh) |
 | `luajit-baremetal.diff` | LuaJIT | [`LuaJIT.mk`](../LuaJIT.mk) |
 
 The diffs of one submodule stack: each is against the tree with those before it. **When one changes, the submodule is reset and

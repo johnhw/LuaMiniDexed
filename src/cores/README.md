@@ -14,6 +14,9 @@ the same for every core. **A core is a folder here:** a class in C++ that makes 
 
 In each: `lua/NAME.lua`, what it is; `tonegenerator.h` and `tonegenerator.cpp`, its sound; `core.mk`, what to compile; perhaps `coreapi.h` and `coreapi.cpp`, functions for its own Lua.
 
+**All of a synth is in its folder,** other people's code too: `upstream/`, a submodule, never edited in place, and `patches/`, our changes to it, which
+[`apply-patches.sh`](apply-patches.sh) puts on as the build starts ([`notes/upstream_patches.md`](../../notes/upstream_patches.md) has each one's reason).
+
 ## Which a kernel has
 
 ```

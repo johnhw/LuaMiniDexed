@@ -2,7 +2,7 @@
 #
 # The core sampler (src/cores/sampler): its loader and its sound, with the kernel's own
 # soundfont and the example of the submodule TinySoundFont; our changes to TinySoundFont
-# (src/patches/tsf-*.diff) against it as it was. With the address and undefined behaviour
+# (src/cores/sampler/patches/tsf-*.diff) against it as it was. With the address and undefined behaviour
 # sanitisers. Its description's names are its C++'s. What fonts.lua reads of a file.
 #	RENDER=FILE.wav		only the factory voices, a phrase of each, to listen to; and
 #				each one's peak and loudness
@@ -14,11 +14,11 @@
 #
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
-TSF=$REPO/TinySoundFont
+TSF=$REPO/src/cores/sampler/upstream
 [ -f "$TSF/tsf.h" ] || skip "the submodule TinySoundFont is not checked out"
 cd "$SRC" || exit 1
-[ "$(sh patches/apply-patches.sh -w "$TSF" "$PWD"/patches/tsf-{check,level,samples,voices,render,filter}.diff)" = yes ] ||
-	{ echo "FAILED: patches/tsf-*.diff do not apply"; exit 1; }
+[ "$(sh cores/apply-patches.sh -w "$TSF" "$PWD"/cores/sampler/patches/tsf-{check,level,samples,voices,render,filter}.diff)" = yes ] ||
+	{ echo "FAILED: cores/sampler/patches/tsf-*.diff do not apply"; exit 1; }
 git -C "$TSF" show HEAD:tsf.h > "$OUT/tsf-upstream.h"
 python3 cores/sampler/builtin.py "$OUT/builtin.sf2"
 python3 cores/sampler/builtin.py "$OUT/again.sf2"

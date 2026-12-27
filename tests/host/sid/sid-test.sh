@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# The core sid's sound: our changes to reSID (src/patches/resid-*.diff) against reSID
+# The core sid's sound: our changes to reSID (src/cores/sid/patches/resid-*.diff) against reSID
 # clocked every cycle, and the core on top of it (src/cores/sid). Its description's names
 # are its C++'s. With RENDER=FILE.wav: only its factory voices, a phrase of each on the
 # 6581 and then the 8580, to listen to; and each one's peak and loudness.
@@ -10,13 +10,13 @@
 #
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
-[ -f "$REPO/reSID/src/sid.h" ] || { echo "the submodule reSID is not checked out"; exit 77; }
+[ -f "$REPO/src/cores/sid/upstream/src/sid.h" ] || { echo "the submodule reSID is not checked out"; exit 77; }
 cd "$SRC" || exit 1
-[ "$(sh patches/apply-patches.sh ../reSID "$PWD"/patches/resid-{tables,render,notes}.diff)" = yes ] ||
-	{ echo "FAILED: patches/resid-*.diff do not apply"; exit 1; }
+[ "$(sh cores/apply-patches.sh cores/sid/upstream "$PWD"/cores/sid/patches/resid-{tables,render,notes}.diff)" = yes ] ||
+	{ echo "FAILED: cores/sid/patches/resid-*.diff do not apply"; exit 1; }
 need_cores sid
-INC="-I$HERE/../tgqueue/inc -Icores/sid -I../reSID/src -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
-RESID=$(ls ../reSID/src/*.cc | grep -v version)
+INC="-I$HERE/../tgqueue/inc -Icores/sid -Icores/sid/upstream/src -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
+RESID=$(ls cores/sid/upstream/src/*.cc | grep -v version)
 # shellcheck disable=SC2086
 g++ -O2 -std=c++14 -Wall -Wno-parentheses -fsanitize=undefined,address -fno-sanitize-recover=all $INC \
 	-o "$OUT/sid-test" "$HERE/sid-test.cpp" cores/sid/tonegenerator.cpp $RESID || exit 1

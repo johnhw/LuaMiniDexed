@@ -2,7 +2,7 @@
 # from files on the card, voices that name one, and that file got ready in steps while the TG
 # plays on (lua/prepare.lua); stereo TGs. Run by tests/run-core.sh, with its kernel.
 #
-SF2=$REPO/TinySoundFont/examples/florestan-subset.sf2
+SF2=$REPO/src/cores/sampler/upstream/examples/florestan-subset.sf2
 D=$OUT/core-sampler
 mkdir -p "$D"
 cat > "$D/performance.lua" <<'EOF2'

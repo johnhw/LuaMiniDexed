@@ -14,7 +14,7 @@ All that runs on the Pi. C++ makes the sound and drives the hardware, Lua decide
 | [`net/`](net/) | the network and its services |
 | [`support/`](support/) | small helpers: memory, files, the boot, GPIO |
 | [`config/`](config/) | the files that go on the SD card |
-| [`patches/`](patches/) | our changes to Circle, Synth_Dexed, LuaJIT, reSID and TinySoundFont, as diffs |
+| [`patches/`](patches/) | our changes to Circle, LuaJIT and Synth_Dexed, as diffs; the other synth cores have theirs in their own folders |
 
 | File | What |
 |---|---|

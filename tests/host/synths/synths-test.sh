@@ -10,12 +10,12 @@
 . "$(dirname "$0")/../lib.sh"
 need_dexed
 need_cores dexed square pad sampler
-TSF=$REPO/TinySoundFont
+TSF=$REPO/src/cores/sampler/upstream
 [ -f "$TSF/tsf.h" ] || skip "the submodule TinySoundFont is not checked out"
 DIFFS=$(sed -n 's/.*foreach p,\([^,]*\),.*tsf-.*/\1/p' "$SRC/cores/sampler/core.mk")		# (the build's)
 # shellcheck disable=SC2046
-[ -n "$DIFFS" ] && [ "$(sh "$SRC/patches/apply-patches.sh" -w "$TSF" $(printf "$SRC/patches/tsf-%s.diff " $DIFFS))" = yes ] ||
-	{ echo "FAILED: patches/tsf-*.diff do not apply"; exit 1; }
+[ -n "$DIFFS" ] && [ "$(sh "$SRC/cores/apply-patches.sh" -w "$TSF" $(printf "$SRC/cores/sampler/patches/tsf-%s.diff " $DIFFS))" = yes ] ||
+	{ echo "FAILED: cores/sampler/patches/tsf-*.diff do not apply"; exit 1; }
 python3 "$SRC/cores/sampler/builtin.py" "$OUT/builtin.sf2"
 
 SHIM=$REPO/patch_editor/wasm/shim

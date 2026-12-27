@@ -4,7 +4,7 @@
 #   actions      docs/configuring.md's table (Controls) and actions.lua's,
 #                with those other modules register
 #   modules      src/lua/README.md and src/lua/; the core dexed's README and its lua/
-#   patches      notes/upstream_patches.md's table and src/patches/*.diff
+#   patches      notes/upstream_patches.md's table, and src/patches/*.diff and src/cores/*/patches/*.diff
 #   notes        notes/README.md's tables and notes/*.md
 #   host tests   tests/README.md's table and tests/host/
 #   READMEs      each folder has a README.md, and each names the files it answers
@@ -60,7 +60,7 @@ compare modules src/lua/README.md
 sed -n '/^## Its Lua modules/,$p' src/cores/dexed/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"
 compare "core modules" src/cores/dexed/README.md
 
-(cd src/patches && ls ./*.diff) | sed 's|^\./||' > "$T/code"
+ls src/patches/*.diff src/cores/*/patches/*.diff | sed 's|.*/||' > "$T/code"
 grep '^| \[\?`' notes/upstream_patches.md | cut -d'|' -f2 | names | grep '\.diff$' > "$T/doc"
 compare patches notes/upstream_patches.md
 
@@ -86,7 +86,7 @@ import subprocess
 from pathlib import PurePosixPath as Path
 
 # Folders that need none: only part of a path, one test's, or described in the README above
-NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/cores/\w+/lua|tests/host/.+|tests/(cmd|data)|"
+NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/cores/\w+/(lua|patches)|tests/host/.+|tests/(cmd|data)|"
 	r"docs/images|notes/hdmi-layout|patch_editor/site(/.*)?|patch_editor/tests/vectors|\.github(/.*)?")
 # READMEs that do not name every file: another list has them, or a pattern does
 NotAll = {".", "notes", "src/patches", "tests", "tests/host", "tests/expected"}
@@ -100,7 +100,7 @@ named = {d: {w for code in re.findall(r"`([^`\n]+)`", open(d / "README.md").read
 	     for w in re.split(r"[^\w-]+", code)} for d in readmes}
 for f in files:
 	d = next(d for d in f.parents if d in readmes)
-	if f.name[0] != "." and f.name != "README.md" and str(d) not in NotAll and f.name.split(".")[0] not in named[d]:
+	if f.name[0] != "." and f.name != "README.md" and f.suffix != ".diff" and str(d) not in NotAll and f.name.split(".")[0] not in named[d]:
 		bad.append(f"{d}/README.md does not name {f}")
 for b in sorted(bad):
 	print("FAILED: READMEs:", b)

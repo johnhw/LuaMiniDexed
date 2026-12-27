@@ -86,7 +86,7 @@ The 9 ms are the file's opening, once. The first version took 31: the tables are
 As it is, TinySoundFont believes its file: with a few bytes changed it read and wrote outside its memory (25 times, when the run was stopped). On a Pi nothing
 stops that from spoiling anything at all. With every allocation made to fail in turn it did no harm.
 
-One check before the tables are used (`tsf_hydra_check`, [`tsf-check.diff`](../src/patches/tsf-check.diff)) stops it: each list of indexes rises and ends inside its table, each sample is
+One check before the tables are used (`tsf_hydra_check`, [`tsf-check.diff`](../src/cores/sampler/patches/tsf-check.diff)) stops it: each list of indexes rises and ends inside its table, each sample is
 inside the samples, no more steps than 4 million; then each region is held inside the samples, and a preset has the regions that were made, not those
 that were counted. **6,000 damaged files then: no error** with the address sanitiser, 3,833 of them played. A sound font plays as before.
 The core's test does it again (`DAMAGED=6000 tests/host/sampler/sampler-test.sh`).

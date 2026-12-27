@@ -105,15 +105,15 @@ applies and still does what it says.
 | [`synth-dexed-sequence.diff`](../src/patches/synth-dexed-sequence.diff) | Synth_Dexed | an operator's tables as a list of up to 8 (`setOpTables`, in place of `setOpTable2`), a longer morph's loop, which goes from pair to pair; the sines `build_table` sums worked out once | long morphs ([`notes/waves.md`](waves.md#27-long-morphs-up-to-8-tables-p1-the-place-among-them-p2-the-tables-parameter) §2.7); a morph of two plays as before |
 | [`synth-dexed-layers.diff`](../src/patches/synth-dexed-layers.diff) | Synth_Dexed | a gain that a key goes down with (`keydown`'s third argument), which `setNoteGain` multiplies; in mono the gain goes from the key let go to the one that takes over in a line | soft layers ([`synth.md`](synth.md)); set after the key, the gain was heard to change, and mono jumped from one key's to the next |
 | [`synth-dexed-held.diff`](../src/patches/synth-dexed-held.diff) | Synth_Dexed | a held note goes through an edit of its voice, a glide through a change of key, what ends every note at once does it without a click; the volume is there in 5 ms, and a panic starts the compressor afresh | [below](#synth-dexed-helddiff-held-notes-edits-and-ends) ([`tests/host/voiceedit`](../tests/host/voiceedit/), [`controls`](../tests/host/controls/), [`tgqueue`](../tests/host/tgqueue/)) |
-| [`resid-tables.diff`](../src/patches/resid-tables.diff) | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
-| [`resid-render.diff`](../src/patches/resid-render.diff) | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
-| [`resid-notes.diff`](../src/patches/resid-notes.diff) | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
-| [`tsf-check.diff`](../src/patches/tsf-check.diff) | TinySoundFont | **a fix:** a file's tables checked before they are used, regions held inside the samples, compressed samples refused where they cannot be decoded | with a few bytes changed a file made it read and write outside its memory |
-| [`tsf-level.diff`](../src/patches/tsf-level.diff) | TinySoundFont | **a fix:** the attenuation of a region in decibels, and 0.4 of it as FluidSynth has it | it was a tenth of what the format says: quiet layers were as loud as the rest |
-| [`tsf-samples.diff`](../src/patches/tsf-samples.diff) | TinySoundFont | the samples as they are, 16 bits (`TSF_SHORT_SAMPLES`), in memory that the caller gives and fills | half the memory; a file read in steps while the notes go on |
-| [`tsf-voices.diff`](../src/patches/tsf-voices.diff) | TinySoundFont | a voice started for one region (`tsf_voice_start`), and moved as it plays: pitch, cutoff, resonance, gain (`tsf_voice_move`) | the notes, pedals, tunings and curves are ours |
-| [`tsf-render.diff`](../src/patches/tsf-render.diff) | TinySoundFont | gains that go in a line over a block; a cubic through four samples, round the loop too, in place of a line through two | steps every 64 samples were heard in quick envelopes; what is not the sample's is 24 dB lower |
-| [`tsf-filter.diff`](../src/patches/tsf-filter.diff) | TinySoundFont | **a fix:** a voice's filter is a state variable filter, with the same answer | an LFO on the cutoff made the biquad louder than the note, by up to 600,000 times full scale |
+| [`resid-tables.diff`](../src/cores/sid/patches/resid-tables.diff) | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
+| [`resid-render.diff`](../src/cores/sid/patches/resid-render.diff) | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
+| [`resid-notes.diff`](../src/cores/sid/patches/resid-notes.diff) | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
+| [`tsf-check.diff`](../src/cores/sampler/patches/tsf-check.diff) | TinySoundFont | **a fix:** a file's tables checked before they are used, regions held inside the samples, compressed samples refused where they cannot be decoded | with a few bytes changed a file made it read and write outside its memory |
+| [`tsf-level.diff`](../src/cores/sampler/patches/tsf-level.diff) | TinySoundFont | **a fix:** the attenuation of a region in decibels, and 0.4 of it as FluidSynth has it | it was a tenth of what the format says: quiet layers were as loud as the rest |
+| [`tsf-samples.diff`](../src/cores/sampler/patches/tsf-samples.diff) | TinySoundFont | the samples as they are, 16 bits (`TSF_SHORT_SAMPLES`), in memory that the caller gives and fills | half the memory; a file read in steps while the notes go on |
+| [`tsf-voices.diff`](../src/cores/sampler/patches/tsf-voices.diff) | TinySoundFont | a voice started for one region (`tsf_voice_start`), and moved as it plays: pitch, cutoff, resonance, gain (`tsf_voice_move`) | the notes, pedals, tunings and curves are ours |
+| [`tsf-render.diff`](../src/cores/sampler/patches/tsf-render.diff) | TinySoundFont | gains that go in a line over a block; a cubic through four samples, round the loop too, in place of a line through two | steps every 64 samples were heard in quick envelopes; what is not the sample's is 24 dB lower |
+| [`tsf-filter.diff`](../src/cores/sampler/patches/tsf-filter.diff) | TinySoundFont | **a fix:** a voice's filter is a state variable filter, with the same answer | an LFO on the cutoff made the biquad louder than the note, by up to 600,000 times full scale |
 
 ## How they are applied
 
@@ -135,7 +135,7 @@ applies and still does what it says.
     before it).
   - The patch editor's WebAssembly build ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh)) applies the
     same diffs the same way, so the browser plays the same engine.
-- **reSID:** [`src/cores/sid/core.mk`](../src/cores/sid/core.mk), in the same way ([`src/patches/apply-patches.sh`](../src/patches/apply-patches.sh), which
+- **reSID:** [`src/cores/sid/core.mk`](../src/cores/sid/core.mk), in the same way ([`src/cores/apply-patches.sh`](../src/cores/apply-patches.sh), which
   Synth_Dexed's script uses too), only when the core `sid` is built. Its patches stack too.
 - **TinySoundFont:** [`src/cores/sampler/core.mk`](../src/cores/sampler/core.mk), the same way, only for the core `sampler`. Its one
   file has CR LF line ends; the diffs have LF, as all our files, and are applied without regard to that (`-w`).
@@ -951,7 +951,7 @@ of a chord made it 36 times as loud, and a fast one at a high resonance went pas
 
 ## Reporting upstream
 
-None of these has been offered upstream. [`tsf-check.diff`](../src/patches/tsf-check.diff) and [`tsf-level.diff`](../src/patches/tsf-level.diff) are fixes for anyone who uses TinySoundFont. Two of Circle's are plain bug fixes that would apply to
+None of these has been offered upstream. [`tsf-check.diff`](../src/cores/sampler/patches/tsf-check.diff) and [`tsf-level.diff`](../src/cores/sampler/patches/tsf-level.diff) are fixes for anyone who uses TinySoundFont. Two of Circle's are plain bug fixes that would apply to
 anyone's:
 
 - the TCP ACK;
