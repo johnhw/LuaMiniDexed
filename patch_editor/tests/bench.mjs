@@ -1,12 +1,10 @@
 // Speed of the browser build: TGs playing every voice they have through
 // every effect; how many times faster than real time.
 // node patch_editor/tests/bench.mjs [ENGINE 0-2] [VOICES PER TG] [SYNTH, a described one by its name: its factory voices]
-import { readFileSync } from 'node:fs';
 import { engine, ROM } from './engine-api.mjs';
-import { completeSchema } from '../site/js/schema.js';
-import { createCores } from '../site/js/core/core.js';
 import { caller } from '../site/js/enginecall.js';
 import { createPrepare } from '../site/js/prepare.js';
+import { coreBytes, cores } from './site.mjs';
 
 const type = +(process.argv[2] ?? 0);		// 0 msfa, 1 mki, 2 opl
 const voices = +(process.argv[3] ?? 16);
@@ -16,10 +14,8 @@ const rate = 48000, seconds = 10;
 async function run(tgs) {
 	const E = await engine(rate, tgs, voices, type);
 	const P = E.tgParams();
-	const read = f => JSON.parse(readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8'));
-	const d = synth && read(`cores/${synth}.json`);
-	const core = d && createCores(completeSchema(read('schema.json'), E.M), E.M, [{ ...d, module: d.code && await import(`../site/cores/${synth}.js`) }]).of({ synth });
-	const prepare = createPrepare(caller(E.M));
+	const core = synth && cores.of({ synth });
+	const prepare = createPrepare(caller(E.M), { need: name => prepare.file(name, coreBytes(name)) });
 	for (let tg = 0; tg < tgs; tg++) {
 		if (core) {
 			const { voices: list } = core.banks[0], voice = list[tg % list.length];

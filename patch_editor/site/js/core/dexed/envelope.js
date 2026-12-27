@@ -23,36 +23,20 @@
 //   rates, levels   the eight sliders' specs (label, min, max, default ...)
 //   range        a pitch envelope's range in octaves: { path, default }
 
-import { slider, endRun } from '../../ui/slider.js';
+import { dragged, graph, handle, shade, svgEl as make } from '../../ui/graph.js';
+import { slider } from '../../ui/slider.js';
 import { Amp, Pitch, segments, time } from './egmodel.js';
-import { clamp, coalesce } from '../../util.js';
 
-// a value kept to its field's range (the schema's: 0..99)
-const within = (f, v) => clamp(v, f.min ?? 0, f.max ?? 99);
-
-const Svg = 'http://www.w3.org/2000/svg';
 const Tau = 0.005;			// seconds: below this, times look alike
 const MaxUnits = Math.log2(1 + 360 / Tau);	// the longest a segment takes
 const Fill = 2.5;			// longest segments the width fits at once
 const MinW = 20;			// px: the narrowest a segment is drawn (a handle wide)
 const Held = 34;			// px: the key held, after segment 3
 const Pad = { left: 10, right: 12, top: 22, bottom: 16 };
-// a drag: the first Lock px choose up and down (the level) or along (the
-// rate); then each px is PerPx of a step (Shift: Fine of that)
-const Lock = 5;
-const PerPx = { level: 0.5, rate: 0.35 };
-const Fine = 0.25;
+const PerPx = { level: 0.5, rate: 0.35 };	// of a step: a px of a drag (graph.js)
 const Decades = ['1 ms', '10 ms', '100 ms', '1 s', '10 s', '100 s'];
 
 const units = s => Math.log2(1 + s / Tau);
-let shades = 0;	// each graph's shade gradient has an id of its own
-
-const make = (tag, attrs = {}, parent) => {
-	const e = document.createElementNS(Svg, tag);
-	for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-	if (parent) parent.append(e);
-	return e;
-};
 
 // The eight sliders' specs, from the schema's fields at prefix rates.0 ..
 // levels.3 (field(path) gives one): [rates, levels]
@@ -73,14 +57,15 @@ export function envelope(spec, state, root) {
 
 	const el = document.createElement('div');
 	el.className = `eg eg-${kind.name}`;
-	const graph = document.createElement('div');
-	graph.className = 'eg-graph';
-	const svg = make('svg', { role: 'group', 'aria-label': spec.label ?? 'Envelope' }, graph);
+	const { box, svg, redraw } = graph(draw, { role: 'group', label: spec.label ?? 'Envelope', sized: w => {
+		const room = w - Pad.left - Pad.right - Held - 4 * MinW;
+		if (!frozen) k = Math.max(0.5, room / (Fill * MaxUnits));
+	} });
 	const caption = document.createElement('div');
 	caption.className = 'eg-caption';
 	const grid = document.createElement('div');
 	grid.className = 'eg-sliders';
-	el.append(graph, caption, grid);
+	el.append(box, caption, grid);
 
 	// the sliders: rates, then levels, a column for each segment
 	const sliders = [[], []];
@@ -96,13 +81,7 @@ export function envelope(spec, state, root) {
 	// the drawing's parts, made once
 	const lines = make('g', { class: 'eg-lines' }, svg);
 	const ruler = make('g', { class: 'eg-ruler' }, svg);
-	// the area's shade: a gradient whose colours are the theme's
-	// (--eg-area-top, --eg-area-bottom); a theme uses it as fill: var(--eg-shade)
-	const shadeId = `eg-shade-${++shades}`;
-	const shade = make('linearGradient', { id: shadeId, x1: 0, y1: 0, x2: 0, y2: 1 }, make('defs', {}, svg));
-	make('stop', { class: 'eg-shade-top', offset: 0 }, shade);
-	make('stop', { class: 'eg-shade-bottom', offset: 1 }, shade);
-	svg.style.setProperty('--eg-shade', `url(#${shadeId})`);
+	shade(svg);
 	const area = make('path', { class: 'eg-area' }, svg);
 	const held = make('path', { class: 'eg-held' }, svg);
 	const curve = make('path', { class: 'eg-curve' }, svg);
@@ -112,16 +91,9 @@ export function envelope(spec, state, root) {
 	const startDot = make('circle', { class: 'eg-start', r: kind.signed ? 4 : 2.5 }, svg);
 	make('title', {}, startDot).textContent = kind.signed
 		? 'A note starts at level 4: the pitch EG starts where it ends' : 'A note starts from silence';
-	const handles = [0, 1, 2, 3].map(i => {
-		const g = make('g', { class: 'eg-handle', tabindex: 0, role: 'slider' }, svg);
-		make('circle', { r: 8 }, g);
-		const t = make('text', { 'text-anchor': 'middle', dy: '0.35em' }, g);
-		t.textContent = i + 1;
-		make('title', {}, g);
-		return g;
-	});
+	const handles = [1, 2, 3, 4].map(n => handle(svg, n));
 
-	let width = 0, height = 0, k = 1, frozen = null, at = null;
+	let width = 0, height = 0, k = 1, frozen = false, at = null;
 
 	let active = null;		// the handle whose ruler is shown
 	function mark(i, on) {
@@ -146,8 +118,8 @@ export function envelope(spec, state, root) {
 		return { segs, x, w, yOf, plotH };
 	}
 
-	function draw() {
-		if (!width) return;
+	function draw(...size) {
+		[width, height] = size;
 		at = layout();
 		const { segs, x, w, yOf } = at;
 		const pts = [];
@@ -230,90 +202,21 @@ export function envelope(spec, state, root) {
 		return `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.abs(s) < 10 ? 1 : 0)} st`;
 	};
 
-	const redraw = coalesce(draw, requestAnimationFrame);
 	for (let i = 0; i < 4; i++) { state.watch(rp(i), redraw); state.watch(lp(i), redraw); }
 	if (spec.range) state.watch(spec.range.path, redraw);
 
-	new ResizeObserver(() => {
-		width = svg.clientWidth;
-		height = svg.clientHeight;
-		svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-		const room = width - Pad.left - Pad.right - Held - 4 * MinW;
-		if (!frozen) k = Math.max(0.5, room / (Fill * MaxUnits));
-		draw();
-	}).observe(svg);
-
 	handles.forEach((h, i) => {
-		let drag = null;
+		const knob = (path, f, value, per) => ({ path, min: f.min ?? 0, max: f.max ?? 99, value, per });
+		const drag = dragged(h, { state, box: el, label: `${spec.label ?? 'EG'} point ${i + 1}`,
+			up: knob(lp(i), spec.levels[i], () => levels()[i], PerPx.level), along: knob(rp(i), spec.rates[i], () => rates()[i], -PerPx.rate),
+			defaults: [[rp(i), spec.rates[i].default], [lp(i), spec.levels[i].default]],
+			ended: () => { frozen = false; mark(i, false); },
+			// (moved by keys, it shows its ruler until it loses the focus)
+			keyed: () => { if (!h.dataset.keyed) { h.dataset.keyed = 1; mark(i, true); } } });
+		h.addEventListener('pointerdown', () => { frozen = drag.now; });	// (the scale stays, for the drag)
 		h.addEventListener('pointerenter', () => mark(i, true));
-		h.addEventListener('pointerleave', () => { if (!drag) mark(i, false); });
-		// (moved by keys, it shows its ruler until it loses the focus)
+		h.addEventListener('pointerleave', () => { if (!drag.now) mark(i, false); });
 		h.addEventListener('blur', () => { delete h.dataset.keyed; mark(i, false); });
-		h.addEventListener('pointerdown', e => {
-			if (e.button !== 0) return;
-			e.preventDefault();
-			h.focus();
-			endRun();
-			h.setPointerCapture(e.pointerId);
-			drag = { l: levels()[i], r: rates()[i], axis: null, tx: 0, ty: 0, cx: e.clientX, cy: e.clientY };
-			frozen = k;
-			state.begin(`${spec.label ?? 'EG'} point ${i + 1}`);
-			el.classList.add('dragging');
-		});
-		h.addEventListener('pointermove', e => {
-			if (!drag) return;
-			const f = e.shiftKey ? Fine : 1;
-			let dx = e.clientX - drag.cx, dy = e.clientY - drag.cy;
-			drag.cx = e.clientX;
-			drag.cy = e.clientY;
-			if (!drag.axis) {
-				drag.tx += dx;
-				drag.ty += dy;
-				if (Math.hypot(drag.tx, drag.ty) < Lock) return;
-				drag.axis = Math.abs(drag.ty) >= Math.abs(drag.tx) ? 'level' : 'rate';
-				el.classList.add(`dragging-${drag.axis}`);
-				[dx, dy] = [drag.tx, drag.ty];
-			}
-			if (drag.axis === 'level') {
-				drag.l = within(spec.levels[i], drag.l - dy * PerPx.level * f);
-				state.set(lp(i), Math.round(drag.l));
-			} else {
-				drag.r = within(spec.rates[i], drag.r - dx * PerPx.rate * f);
-				state.set(rp(i), Math.round(drag.r));
-			}
-		});
-		const stop = () => {
-			if (!drag) return;
-			drag = null;
-			frozen = null;
-			state.end();
-			el.classList.remove('dragging', 'dragging-level', 'dragging-rate');
-			mark(i, false);
-		};
-		h.addEventListener('pointerup', stop);
-		h.addEventListener('pointercancel', stop);
-		h.addEventListener('dblclick', () => {
-			endRun();
-			state.begin(`${spec.label ?? 'EG'} point ${i + 1}: default`);
-			state.set(rp(i), spec.rates[i].default);
-			state.set(lp(i), spec.levels[i].default);
-			state.end();
-		});
-		h.addEventListener('keydown', e => {
-			const n = e.shiftKey ? 10 : 1;
-			let path, v;
-			if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-				path = lp(i);
-				v = within(spec.levels[i], levels()[i] + (e.key === 'ArrowUp' ? n : -n));
-			} else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-				path = rp(i);
-				v = within(spec.rates[i], rates()[i] + (e.key === 'ArrowLeft' ? n : -n));
-			} else return;
-			e.preventDefault();
-			endRun();
-			state.set(path, v);
-			if (!h.dataset.keyed) { h.dataset.keyed = 1; mark(i, true); }
-		});
 	});
 
 	return el;

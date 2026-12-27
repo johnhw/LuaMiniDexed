@@ -11,7 +11,10 @@
 -- lfs.mkdirs(path) makes a directory and those above it that are missing;
 -- lfs.replace(tmp, path) puts the file tmp in place of path, or of none
 -- (datafile.replace), so that a power cut leaves one or the other;
--- lfs.error_text(code) a FatFs error code's (FRESULT's) text.
+-- lfs.error_text(code) a FatFs error code's (FRESULT's) text;
+-- lfs.read(path [, most]) and lfs.write(path, tmp, text): a whole file, within files.beside (datafile.lua's are for all).
+--
+-- Within files.beside (a job's), all of this but io's goes by a task, and the job yields meanwhile: files.lua.
 --
 -- A card can stall a write for a second: that is not Lua stuck. After each
 -- file operation, here and through io and os (which this module wraps as
@@ -40,6 +43,7 @@ local bit = require "bit"
 local real = require "native"
 
 local card = require "card"
+local files = require "files"
 
 local kick = real.md_watchdog_kick
 local function after(...) kick() return ... end
@@ -66,11 +70,13 @@ local function retried(fn)
 end
 
 -- io and os too
+local beside                    -- (below)
 for _, name in ipairs { "remove", "rename" } do
   local fn = retried(os[name])
   os[name] = function(path, ...)
     local why = card.refusal(path)
     if why then return nil, why, 13 end         -- (EACCES)
+    if name == "remove" and files.is_beside() then return beside("remove", path) end
     return after(fn(path, ...))
   end
 end
@@ -139,6 +145,7 @@ local errors = {
   [17] = "not enough memory", [18] = "too many open files",
   [19] = "invalid parameter",
 }
+if files.Full then errors[files.Full], errors[files.Large] = "no space left", "too large" end
 
 -- A FatFs error code's text (as FRESULT: positive)
 function M.error_text(code)
@@ -149,6 +156,20 @@ local function result(code, path)       -- (1, or FatFs's error negated)
   if code == 1 then return true end
   code = -code
   return nil, ("%s: %s"):format(path, M.error_text(code)), code
+end
+
+-- By the task (files.lua): true, what was read, or nil, why, code. Refused for a file that is open: once more after
+-- a collection, as above
+local Open = { [7] = true, [16] = true, [18] = true }   -- (denied, locked, too many)
+function beside(work, path, other, data, most)
+  local code, got = files.ask(work, path, other, data, most)
+  if Open[-code] then
+    collectgarbage()
+    code, got = files.ask(work, path, other, data, most)
+  end
+  if code == 1 then return true, got end
+  local _, why = result(code, path)
+  return nil, why, -code, got
 end
 
 -- FAT date and time to seconds since 1970 (local time, no time zone)
@@ -188,6 +209,20 @@ end
 -- not be true.
 -- pause: called after every M.Some of them (a coroutine may yield in it)
 local function iterate(path, what, pause)
+  if files.is_beside() then
+    local ok, got, code, part = beside("list", path)
+    got = ok and got or part
+    if not ok and got == "" then error(("cannot open directory %s"):format(path), 2) end
+    local entry, size, at = ffi.new("md_fileinfo"), ffi.sizeof("md_fileinfo"), 0
+    return function()
+      if at + size <= #got then
+        ffi.copy(entry, ffi.cast("const char *", got) + at, size)
+        at = at + size
+        return what(entry)
+      end
+      if not ok then error(("%s: not read to its end: %s"):format(path, M.error_text(code)), 0) end
+    end
+  end
   local handle = native.md_fs_dir_open(path)
   if handle < 0 then
     error(("cannot open directory %s"):format(path), 2)
@@ -240,9 +275,16 @@ function M.attributes(path, name)
   local attrs
   if path:match("^%w+:/?$") or path == "/" then
     attrs = { mode = "directory", size = 0, modification = 0, access = 0, change = 0 }
+  elseif files.is_beside() then
+    local ok, got = beside("stat", path)
+    if ok then
+      ffi.copy(info, got, ffi.sizeof(info))
+      attrs = attributes_of(info)
+    end
   elseif native.md_fs_stat(path, info) ~= 0 then
     attrs = attributes_of(info)
-  else
+  end
+  if attrs == nil then
     return nil, ("cannot obtain information from file '%s'"):format(path)
   end
   if name then return attrs[name] end
@@ -252,6 +294,7 @@ end
 function M.mkdir(path)
   local why = card.refusal(path)
   if why then return nil, why, 10 end
+  if files.is_beside() then return beside("mkdir", path) end
   return result(native.md_fs_mkdir(path), path)
 end
 
@@ -265,7 +308,25 @@ end
 function M.replace(tmp, path)
   local why = card.refusal(path)
   if why then return nil, why, 10 end
+  if files.is_beside() then return beside("replace", path, tmp) end
   return result(native.md_fs_replace(tmp, path), path)
+end
+
+M.Largest = 16000000            -- bytes: more than this no text in memory has (the heap's largest block)
+
+function M.read(path, most)
+  if card.in_ram() and card.on_card(path) and real.md_sdram_holds(path) == 0 then
+    return nil, ("not in RAM (boot.sdram): %s"):format(path), 5
+  end
+  local ok, got, code = beside("read", path, nil, nil, math.min(most or M.Largest, M.Largest))
+  if not ok then return nil, got, code end
+  return got
+end
+
+function M.write(path, tmp, text)
+  local why = card.refusal(path, true)
+  if why then return nil, why, 10 end
+  return beside("write", path, tmp, text)
 end
 
 -- lfs.mkdirs(path): path and the directories above it that are missing

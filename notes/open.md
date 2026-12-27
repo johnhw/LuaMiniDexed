@@ -96,6 +96,8 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **The recovery as it is counted now** (27 December 2026): safe boots after two crashes, the hardware watchdog under its one owner, the restart at once when the audio stops (seen in QEMU, on a kernel made to stop it),
   the RAM page's new layout. The first start of a new kernel finds nothing of the last boot there, as after a power cut. And the serial port's sending through the devices' common queue, a note through thru to it timed.
 - **Mono (a Pi 1) and eight channels (a Pi 5)** on the common audio path: the same to the bit on a computer.
+- **What Lua had at most is never given back** to the rest: Circle's heap keeps freed blocks in lists by size, and joins none. Seen on a Pi 4 (`test buttons` makes so much garbage in one pass that 87 MB of 230 go there for good,
+  the first time; the next Lua uses them again). It takes such work, of several kinds, to come near the limit, and then the Pi restarts. If it is ever met in playing: free blocks at the heap's end given back, or LuaJIT's large blocks from the arena.
 - **An endurance run** of a night (`tests/test.sh endurance`; the longest so far, 0.8 hours, is [above](#first-to-finish-the-round-of-27-december-2026)): what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
@@ -160,9 +162,10 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
-- **Notes wait while Lua writes to the card** (a performance, a checkpoint, what MIDI learn learnt): 2 to 15 ms a sector, and 100 to 419 ms when the card pauses, which it did in two
-  runs of eight ([`performance.md`](performance.md#latency-boot-and-memory)). A write of a whole text by a Circle task, as FTP's worker does it, would end that: `jobs.write_steps` hands over the text and
-  yields until it is done. Nothing else in Lua may want the card meanwhile (`md_card_busy`). Other main-loop steps are under 10 ms, but for a long script compiled (13) and the dashboard laid out again (20).
+- **Notes wait while the main loop itself uses a file and the card pauses** ([`performance.md`](performance.md#latency-boot-and-memory)). The jobs' files go by a task ([`files.lua`](../src/lua/files.lua)). At once, still:
+  a voice stored or kept, and its sidecar; a script stored over SysEx; a recording of `record.save = "stop"` (the sound is muted then); a bank's voices, a checkpoint and a script read for the first time; what a script opens
+  itself. Such a one also waits if the task is in a write that the card holds up: FatFs lets one in at a time.
+- **Other main-loop steps** are under 10 ms, but for a long script compiled (13) and the dashboard laid out again as the help page closes (10; 20 to 48 in a long run, as LuaJIT compiles it anew).
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
@@ -229,7 +232,7 @@ knob that works with any core), a parameter shown only if another has some value
 - Finished notes are retired only when Lua asks (ENGINE-10).
 - FTP downloads are read in pieces that do not line up with sectors (net-12).
 - `display.Chunk`, for the quicker HD44780.
-- Store Voice and Keep write the bank and its sidecar in the key's event. If notes wait: `jobs.write_file` ([`jobs.lua`](../src/lua/jobs.lua)).
+- Store Voice and Keep write the bank and its sidecar in the key's event, and say at once how it went. In a job (`files.beside`) notes would not wait, and the menu would say so a moment later.
 - One byte of a DX7 voice written makes every live note's update run whole; and `op_table`, whose place is in the middle of `Dexed`.
 - A very long MIDI file as it is read: single passes of 28 ms on a PC.
 
@@ -266,7 +269,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square`, `pad` and `sid` are built; `sampler` is next, after the user has looked at the SID. Then: files dropped on the page (a WAV for the pad, a font).
+- **The editor for every synth** ([`editor-cores.md`](editor-cores.md)), all built: files dropped on the page (a WAV for the pad, a font), and the names of a card's banks and fonts asked of the Pi.
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.

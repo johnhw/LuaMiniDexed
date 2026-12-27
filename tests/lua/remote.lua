@@ -78,8 +78,9 @@ function M.run(log)
     return json.decode(m.bytes:sub(9, -2)), m.bytes:byte(7) + 128 * m.bytes:byte(8), m
   end
   local passes = 0                      -- how many more passes the last answer took (a large watch)
+  local early = {}
   local function ask(request, device, cable)
-    sent, number = {}, number + 1
+    sent, number, early = {}, number + 1, {}
     local text = type(request) == "string" and request or json.ascii(json.encode(request))
     message(device or "test", cable or 0, Header, { C.ask, number % 128, math.floor(number / 128) }, text)
     passes = 0
@@ -88,8 +89,10 @@ function M.run(log)
       sched.run()
       passes = passes + 1
     end
-    local m = sent[#sent]
+    local m = sent[1]
     if not m then return nil end
+    early = {}                  -- (a watch's first values, if they came in the same pass: told's)
+    for i = 2, #sent do early[i - 1] = sent[i] end
     if m.bytes:byte(5) == C.reply then return m.bytes:byte(7) end
     local a, n = answer_of(m)
     if n ~= number then return nil end
@@ -305,7 +308,7 @@ function M.run(log)
   local function told(ms, device, cable)
     local values, texts, n = {}, {}, 0
     local limit = N.md_clock_us() + ms * 1000
-    sent = {}
+    sent, early = early, {}
     while N.md_clock_us() < limit do
       N.md_watchdog_kick()
       sched.run()

@@ -1,11 +1,11 @@
 # The patch editor for every synth: the plan
 
 > **Read it** before you give a synth core an editor, or change what the page makes of a description. The editor as a whole: [`patch_editor.md`](patch_editor.md).
-> **State:** built for `square`, `pad` and `sid`; `sampler` is next, once the user has looked at the one before it.
+> **State:** built for all four: `square`, `pad`, `sid` and `sampler`. Files dropped on the page are for later.
 > **In short:** a synth's editor is made of its description in `src/cores/NAME/lua/`; only what a description cannot say, and an order of its own, are files in its `editor/`. No file outside its folder names it. If a core needs a line elsewhere, the framework is wrong, not the core.
-> `editor = false` in a description keeps the synth out: its TGs are kept as files have them, silent. Each test is a loop over the synths there are.
+> Every synth with a description is there; a TG of one that is not is kept as files have it, silent. Each test is a loop over the synths there are.
 
-[What is built](#what-is-built) says how it came out, and what the next ones need. The rest is the plan as it was written on 27 December 2026, from reading; what is guessed is said.
+[What is built](#what-is-built) says how it came out. The rest is the plan as it was written on 27 December 2026, from reading; what is guessed is said.
 
 ## What is built
 
@@ -21,7 +21,7 @@
 
 Where it differs from the plan below:
 
-- **Which synths are offered** a description says itself: `editor = false` keeps one out, and that line goes when its turn comes. Not `draft`, as planned: the square is a draft and the first wanted, and the other three are none.
+- **Which synths are offered:** all that have a description. Not those that are no `draft`, as planned: the square is one, and was the first wanted.
 - **In the edit, a voice is in `voice_data` whichever synth it is of,** and the voices that a TG had on others are in `sounds.NAME`, which no file has. So the picker, Compare, copy and undo needed no change. Files have it in `core.NAME`, as the Pi's do.
 - **A kernel without the synth does not leave the TG silent:** it plays a DX7 voice there. The page says so, asks the Pi what it has before it sends, and sends nothing without a yes.
 - **The live page and the editor share the cards, the drawings and the routes,** not every control: the live page's wait for the Pi's values, and it has the description's order, not `layout.json`'s.
@@ -32,7 +32,14 @@ Where it differs from the plan below:
 - **The wave is made in the audio thread,** 0.7 ms of each quantum of 2.7, so that the page never waits, and the old one plays on until it is there: about 0.4 s from the last move of a slider. A thread of its own would have to hand over 5 MB.
 - **The voices kept and the banks** are each synth's own list.
 
-**Measured** on one thread of a 4 GHz i7-6700K with other work running, so at the least. The engine went from 236 KB to 256 with the square, 303 with the pad and 366 with the SID.
+- **The sampler's banks are not in its description, but that is so on a card alone.** In the browser it has the built-in one, which the description has. A file that names a bank of the card's plays the voice of that number from the built-in bank, says so, and has
+  its bank again when it is written, as long as the voice is not changed. (Before, for any synth, the bank was lost.) A font's name is kept as a pad's sample is, and the built-in font plays the preset nearest to its number, as on the Pi.
+- **The built-in font is a file of the page's,** 0.5 MB, which the first TG that plays a sampler fetches. To the engine it is a font on a card: the core's own natives open it, from a stand-in for FatFs that has the files it was given. `editor/files.txt` says what makes it, `editor/builtin.cpp`
+  takes the place of the kernel's font, and the TG is silent until it has come. A worklet can fetch nothing, so it asks the page.
+- **What the four have in common is written once:** [`rows.js`](../patch_editor/site/js/ui/rows.js) (a row as a control) and [`shapes.js`](../patch_editor/site/js/ui/shapes.js) (what is drawn by its rows' shape) serve the editor and the live page, [`graph.js`](../patch_editor/site/js/ui/graph.js) all drawings, the DX7's too. Which fact
+  goes where: [`guide.md`](../src/cores/guide.md#its-patch-editor). Left apart: the live page's waiting for the Pi's values, and its voice picker, which asks the Pi for the names; the lines for the EGs, LFOs and routes in two `layout.json`s, which are those synths' own order.
+
+**Measured** on one thread of a 4 GHz i7-6700K with other work running, so at the least. The engine went from 236 KB to 256 with the square, 303 with the pad, 366 with the SID and 419 with the sampler (162 as it is sent, compressed).
 
 | 16 notes a TG, every effect | 4 TGs | 8 TGs |
 |---|---|---|
@@ -40,16 +47,11 @@ Where it differs from the plan below:
 | `square` | 30 | 12 to 30 |
 | `pad` | 3.1 | 1.6 |
 | `sid` | 4.4 | 1.5 |
+| `sampler` | 10 | 4.9 |
 
 So eight pads or SIDs with 16 notes each are near what a common computer can do, and past a slow one: it crackles, as nothing takes notes away here (the Pi has its CPU guard). The worklet times its own work, and
 over 85% of the time there is a line on the page says so, until it is under 60%. WebAssembly's SIMD gave 18% in all, and would keep out browsers of before
 2023: not used. A pad's wave takes 55 ms of work. The DX7's samples are the same bit for bit as before, over 28 of its 29 waves and every effect; the noise wave's seed is an address.
-
-**What the last one needs:**
-
-| For | What |
-|---|---|
-| `sampler` | banks that are not in the description; its native that opens a font takes a path, and is to be given the built-in font, fetched when it is first played |
 
 ## The aim, and how it is judged
 

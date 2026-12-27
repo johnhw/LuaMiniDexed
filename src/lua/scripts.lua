@@ -165,6 +165,8 @@ local hooks = require "hooks"
 local sched = require "sched"
 local datafile = require "datafile"
 local fault = require "fault"
+local files = require "files"
+local jobs = require "jobs"
 local config = require "config"
 local native = require "native"
 local util = require "util"
@@ -486,11 +488,21 @@ local function bak_of(name)
 end
 
 -- NAME.lua.bak := source, unless it is that already (or the card is read-only: nobody
--- asked for this save, so nothing is said)
+-- asked for this save, so nothing is said). By a job, beside the main loop
+local keeping = {}              -- [name] = the source that is to be written
 local function keep_good(name, source)
-  if card.locked() or datafile.read(bak_of(name)) == source then return end
-  local ok, err = datafile.write(bak_of(name), source)
-  if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
+  if card.locked() then return end
+  keeping[name] = source
+  jobs.add { kind = "write", where = "scripts", fn = function()
+    if keeping[name] ~= source then return true end     -- (another since, or it was deleted)
+    if files.beside(datafile.read, bak_of(name)) ~= source and keeping[name] == source then
+      local ok, err = files.beside(datafile.write, bak_of(name), source)
+      if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
+      if keeping[name] == nil then os.remove(bak_of(name)) end  -- (deleted meanwhile)
+    end
+    if keeping[name] == source then keeping[name] = nil end
+    return true
+  end }
 end
 
 function M.load_file(name, source)
@@ -518,7 +530,7 @@ function M.load_file(name, source)
     return true
   end
   if not loaded[name] then
-    local good = datafile.read(bak_of(name))
+    local good = keeping[name] or datafile.read(bak_of(name))
     if good and good ~= source and M.load(name, good, bak_of(name)) then
       log("%s: the last good version (%s) is loaded instead", name, bak_of(name))
       M.errors[name] = tostring(err)    -- (still: the file is broken)
@@ -571,7 +583,7 @@ end
 -- STEPS: 1 the script, 2 its last good one; cut after 1: none is loaded; retry: again, and what did not go is said
 function M.delete(name)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-  M.errors[name] = nil
+  M.errors[name], keeping[name] = nil, nil
   local there = false
   for _, path in ipairs { path_of(name), M.LibraryDir .. "/" .. name .. ".lua", bak_of(name) } do
     os.remove(path .. datafile.Old)             -- (first: it would be put back, datafile.recover)

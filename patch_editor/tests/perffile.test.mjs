@@ -6,22 +6,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import createEngine from '../site/engine.mjs';
-import { completeSchema } from '../site/js/schema.js';
 import { createCores } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { setTree } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
 import { put } from '../site/js/util.js';
+import { M, text, schema } from './site.mjs';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
-const M = await createEngine();
-M._ed_init(48000, 8, 16, 0);
-const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
+// (a page with the DX7 alone: the others are synths that it does not have)
 const cores = createCores(schema, M), core = cores.first, D = core.voices;
 const S = schema.sections;
 const F = perfFiles(schema, cores, { tgs: 8 });
-const demoText = readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8');
+const demoText = text('demo/performance.json');
 
 test('voices as the Pi keeps them', () => {
 	for (const [i, c] of V.normal.entries()) {

@@ -184,6 +184,14 @@ printed("patch_editor/site/schema.json", lua .. " tools/export-editor-schema.lua
 if not only then                        -- (each synth core that the editor has, but the DX7: src/cores/)
   for name in lib.output(lua .. " tools/export-editor-schema.lua . cores"):gmatch("%S+") do
     printed(("patch_editor/site/cores/%s.json"):format(name), lua .. " tools/export-editor-schema.lua . core " .. name)
+    -- (what else its page needs, a line each: a file of site/cores/, and what prints it)
+    local list = io.open(("%s/src/cores/%s/editor/files.txt"):format(repo, name))
+    for line in list and list:lines() or function() end do
+      local file, command = line:match("^(%S+)%s+(.+)$")
+      printed("patch_editor/site/cores/" .. file, command)
+      Files[#Files].binary = true
+    end
+    if list then list:close() end
     local code = ("src/cores/%s/editor/code.js"):format(name)
     local there = io.open(repo .. "/" .. code)
     if there then
@@ -199,7 +207,7 @@ printed("src/core/cp437.h", "python3 tools/cp437.py /dev/null /dev/stdout")
 printed("docs/images/gpio-pinmap.svg", "python3 tools/gpio-pinmap.py /dev/stdout")
 
 for _, f in ipairs(Files) do
-  if f.kernel or not only then lib.write(f[1], f.make()) end
+  if f.kernel or not only then lib.write(f[1], f.make(), f.binary) end
 end
 for _, path in ipairs(lib.stale) do
   io.stdout:write(lib.check and "stale: " or "made: ", path, lib.check and " (run tools/generate.lua)\n" or "\n")

@@ -829,7 +829,14 @@ function M.keep()
   booted = true
   local text = unkept
   unkept = nil
-  if text then keep(text, M.LastGood) end
+  if not text then return end
+  local jobs = package.loaded.jobs      -- (not in the host's tools)
+  if not jobs then return keep(text, M.LastGood) end
+  -- (a minute, or ten, into the playing: beside the main loop)
+  jobs.add { kind = "write", where = M.LastGood:match("[^/]*$"), fn = function()
+    require("files").beside(keep, text, M.LastGood)
+    return true
+  end }
 end
 
 -- What the sound runs with ({ sample_rate, chunk_size, quad_dac_8chan }): the settings'

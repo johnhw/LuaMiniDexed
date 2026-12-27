@@ -381,6 +381,20 @@ extern "C"
 	/* The file pTemp, whole and closed, in place of pPath (or of none): */ \
 	/* a power cut leaves pPath the old one or the new. 1, or -FRESULT */ \
 	X (int, md_fs_replace, (const char *pTemp, const char *pPath))	\
+	/* The same, and whole files, by a task beside the main loop (fileapi.cpp; lua/files.lua, whose alone they are). */ \
+	/* md_file_ask: nWork (native.constants.files) to pPath; write: the nSize bytes at pData, by way of the file */ \
+	/* pOther; replace: pOther in its place; read: no more than nSize bytes. All is copied. 1: begun; 0: the one */ \
+	/* before is still under way; or an error. md_file_result: 0 as it goes on, then 1, or -FRESULT, or the names' */ \
+	/* Full and Large, negated; and with it md_file_data, md_file_size: what was read, or the entries */ \
+	/* (md_fileinfo), there until md_file_drop or the next ask. md_file_finish: the rest of it now, waited for. */ \
+	/* md_loop_pass: which pass of the main loop this is */ \
+	X (int, md_file_ask, (int nWork, const char *pPath, const char *pOther, const void *pData, unsigned nSize)) \
+	X (int, md_file_result, (void)) \
+	X (const void *, md_file_data, (void)) \
+	X (unsigned, md_file_size, (void)) \
+	X (void, md_file_drop, (void)) \
+	X (void, md_file_finish, (void)) \
+	X (unsigned, md_loop_pass, (void)) \
 	/* Files written ('w') or deleted ('d') by another part of the */ \
 	/* system (the FTP server; a rename is both): md_fs_note queues */ \
 	/* one, md_fs_changed takes the oldest (0: none), its path in */ \

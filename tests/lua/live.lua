@@ -195,8 +195,11 @@ function M.run(log)
 
   -- 9. The last good version, kept as NAME.lua.bak
   local bak = scripts.Dir .. "/t_live.lua.bak"
+  local written = require "tests.written"
+  written()
   check(".bak: the last good one", datafile.read(bak), version("v11"))
   send("this is not Lua")
+  written()
   check(".bak: not a broken one", datafile.read(bak), version("v11"))
   scripts.unload("t_live")                      -- as at boot: none running
   check(".bak: broken file", scripts.load_file("t_live"), nil)

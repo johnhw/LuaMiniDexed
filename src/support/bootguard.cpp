@@ -69,6 +69,8 @@ unsigned CBootGuard::s_nLevel = 0;
 unsigned CBootGuard::s_nUnfinished = 0;
 bool CBootGuard::s_bButton = false;
 bool CBootGuard::s_bCardCounts = false;
+void (*CBootGuard::s_pWriter) (void (*pWrite) (void)) = 0;
+volatile bool CBootGuard::s_bInWrite = false;
 unsigned CBootGuard::s_nCardPin = 0;
 
 static u32 Check (const TBootRecord &R)
@@ -269,6 +271,33 @@ bool CBootGuard::Write (void)
 		return true;
 	}
 
+	// (the task is in one, and has the file open: a restart asked for just then)
+	const unsigned nStart = CTimer::GetClockTicks ();
+	while (s_bInWrite && CScheduler::IsActive () && CTimer::GetClockTicks () - nStart < 3 * CLOCKHZ)
+	{
+		CScheduler::Get ()->Yield ();
+	}
+	s_bInWrite = true;
+	const bool bOK = WriteFile ();
+	s_bInWrite = false;
+	return bOK;
+}
+
+void CBootGuard::WriteSoon (void)
+{
+	CKeptRAM::Seal ();
+	if (s_pWriter != 0)
+	{
+		(*s_pWriter) ([] { Write (); });
+	}
+	else
+	{
+		Write ();
+	}
+}
+
+bool CBootGuard::WriteFile (void)
+{
 	FIL File;
 	if (f_open (&File, RecordFile, FA_WRITE | FA_OPEN_EXISTING) != FR_OK)
 	{
@@ -571,7 +600,7 @@ bool CBootGuard::Stable (unsigned nResetPin)
 	}
 	Record ().nStage = StageRan;
 	Record ().nResetPin = nResetPin;
-	Write ();
+	WriteSoon ();
 	return true;
 }
 
@@ -604,7 +633,7 @@ void CBootGuard::Settled (void)
 	CKeptRAM::Seal ();
 	if (bCrashes)					// (else it is all one to the card)
 	{
-		Write ();
+		WriteSoon ();
 	}
 }
 

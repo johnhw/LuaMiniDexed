@@ -12,6 +12,7 @@ What runs Lua, and the functions it calls in C++ (the natives). The Lua itself i
 | [`sysapi`](sysapi.cpp) | GPIO, I2C, SPI, the display, the boot, the log, USB |
 | [`netapi`](netapi.cpp), [`screenapi`](screenapi.cpp), [`recordapi`](recordapi.cpp) | the network, the HDMI screen, the recorder |
 | [`luatest`](luatest.cpp) | natives for the tests alone |
+| [`fileapi`](fileapi.cpp), [`filetask.h`](filetask.h) | files for Lua's jobs, and the boot guard's, by a task beside the main loop: a card pauses for seconds, and notes go on ([`files.lua`](../lua/files.lua)) |
 
 ## How a native gets to Lua
 

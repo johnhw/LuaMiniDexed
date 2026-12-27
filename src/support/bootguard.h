@@ -130,6 +130,10 @@ public:
 	static bool CardCounts (void)		{ return s_bCardCounts; }
 	// Ran StableSeconds (false: not, it is about to fail: Note)
 	static bool Stable (unsigned nResetPin);
+
+	// Who writes the record that Stable and Settled have changed, beside the main loop (CFileTask::Call: a card
+	// may pause for seconds in a write, and the notes with it); none: they do, at once
+	static void SetWriter (void (*pWriter) (void (*pWrite) (void)))	{ s_pWriter = pWriter; }
 	// The reset button's pin as the settings have it, into the record now: a
 	// card about to be locked would not learn it from Stable. Not one that is
 	// low (held, or shorted: each power-on would be a safe boot). True if the
@@ -161,12 +165,16 @@ private:
 	static void HaltHook (void);
 	static void Failed (const char *pReason);	// the record: this boot ends so
 	static bool Write (void);
+	static bool WriteFile (void);
+	static void WriteSoon (void);
 
 	static volatile unsigned s_nWatchdogS;	// SHARED: core 0 sets it, core 1 and an interrupt read; guard: atomic
 	static unsigned s_nLevel;
 	static unsigned s_nUnfinished;
 	static bool s_bButton;
 	static bool s_bCardCounts;
+	static void (*s_pWriter) (void (*pWrite) (void));
+	static volatile bool s_bInWrite;	// (another task's Write waits for the card: core 0's alone)
 	static unsigned s_nCardPin;
 };
 
