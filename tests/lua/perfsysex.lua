@@ -137,7 +137,7 @@ function M.run(log)
   -- stored: a new performance of the bank, with the name sent
   local before = performance.last()
   local answered                        -- (sent when it is done)
-  local listen = hooks.on("midi.out", function(_, data) if data[4] == 0x7F then answered = data[6] end end)
+  local listen = hooks.on("midi.out", function(_, data) if data[4] == 0x7F and data[5] == 3 then answered = data[6] end end)
   local function store()
     answered = nil
     local status = send("Sent: Pad", text, true)
