@@ -64,10 +64,9 @@ BRANCH below: now `main`):
    clone). The QEMU suite builds only the Pi 3's kernel and the hardware pass the Pi 4's;
    the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).
 5. **The patch editor:** [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) must pass. The release ships the
-   committed [`patch_editor/site`](../patch_editor/site/), so if the sound code ([`src/audio`](../src/audio/), [`src/core`](../src/core/), the
-   Synth_Dexed patches) or the settings' schema changed since its engine was built,
-   rebuild it first ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh); [`tests/host/editor-schema.sh`](../tests/host/editor-schema.sh) checks
-   the schema) and commit the result. The tests also fail if [`help.html`](../patch_editor/site/help.html) is older than
+   committed [`patch_editor/site`](../patch_editor/site/), so it says so if the sound code changed since its engine was built:
+   build it again ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh)) and commit the result. ([`tests/host/editor-schema.sh`](../tests/host/editor-schema.sh) checks
+   the schema.) The tests also fail if [`help.html`](../patch_editor/site/help.html) is older than
    [`docs/patch_editor.md`](../docs/patch_editor.md).
 6. **The docs:** [`README.md`](../README.md) and [`docs/`](../docs/) must describe what the release does. What is new
    goes in [`docs/changes.md`](../docs/changes.md), with what to know when upgrading first; the README says what

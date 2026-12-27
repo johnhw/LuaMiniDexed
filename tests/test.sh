@@ -105,8 +105,9 @@ if [ $HOST = 1 ]; then
 	if command -v node >/dev/null 2>&1; then
 		echo "*** The patch editor's tests"
 		mkdir -p qemu/out
-		if bash patch_editor/tests/run.sh > qemu/out/editor-tests.log 2>&1; then
+		if EDITOR_ENGINE=warn bash patch_editor/tests/run.sh > qemu/out/editor-tests.log 2>&1; then
 			echo "patch editor: passed"
+			grep "^engine: OLDER" qemu/out/editor-tests.log
 		else
 			grep -A 12 "^✖\|^not ok\|^golden" qemu/out/editor-tests.log | head -60 | sed 's/^/  /'
 			FAILED+=("patch editor")

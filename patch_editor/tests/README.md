@@ -13,6 +13,7 @@
 
 | Beside them | What |
 |---|---|
+| [`engine-built-from.sh`](engine-built-from.sh) | whether the engine is of the sources as they are; [`run.sh`](run.sh) runs it |
 | [`vectors/dx7.json`](vectors/dx7.json) | **golden vectors:** what the Pi's own Lua gives, written by [`make-vectors.sh`](make-vectors.sh). Make them again when that Lua changes, never by hand |
 | [`vectors/responses.json`](vectors/responses.json) | response curves as a real Pi made them |
 | [`engine-api.mjs`](engine-api.mjs) | the engine's functions wrapped for the tests |

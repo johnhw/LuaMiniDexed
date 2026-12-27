@@ -118,7 +118,7 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 | a file read differently | the same files through both readers; [`tests/lua/perfjson.lua`](../tests/lua/perfjson.lua) on the Pi's side |
 | the library and the measure of loudness | [`tests/voicelibrary.test.mjs`](../patch_editor/tests/voicelibrary.test.mjs): files and zips made there, a sine of known loudness, volumes that match |
 | the live page and the Pi's answers | [`tests/matrix.test.mjs`](../patch_editor/tests/matrix.test.mjs), [`tests/remote.test.mjs`](../patch_editor/tests/remote.test.mjs) with a small fake Pi; [`tests/live-pi.mjs`](../patch_editor/tests/live-pi.mjs) with a real kernel in QEMU over USB MIDI ([`tests/run-remote.sh`](../tests/run-remote.sh)) |
-| the engine's code changing | the same sources, but **the built engine must be made again** ([`releasing.md`](releasing.md)) |
+| the engine's code changing | the same sources, but **the built engine must be made again**: [`tests/engine-built-from.sh`](../patch_editor/tests/engine-built-from.sh) fails when a file it was built from is another ([`wasm/built-from`](../patch_editor/wasm/built-from)). [`tests/test.sh`](../tests/test.sh) and CI only say so, as not everyone has Emscripten |
 | the help out of date | [`help.html`](../patch_editor/site/help.html) is made from [`docs/patch_editor.md`](../docs/patch_editor.md), and a test compares them |
 
 Run them with [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) (Node 20 or later; the host LuaJIT for the
