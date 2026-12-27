@@ -431,8 +431,8 @@ local function controls_pins(c, warnings, fixed_by)
   controls.encoders = keep(controls.encoders, "controls.encoders", M.EncoderFields)
   controls.buttons = keep(controls.buttons, "controls.buttons", M.ButtonFields)
   -- (if nothing else has it. Beside an ST7789, which needs it not, a script may have it)
-  local miso = spi and c.display.type ~= "st7789" and hw.spi_miso[c.spi.bus]
-  if miso then take(miso, "SPI " .. c.spi.bus .. "'s input") end
+  local miso = bus and hw["spi" .. bus] and c.display.type ~= "st7789" and hw.spi_miso[bus]
+  if miso then take(miso, "SPI " .. bus .. "'s input") end
   M.pins_used = used            -- (gpio.lua refuses them: E11)
 end
 M.pins_used = {}                -- pin -> what takes it, as the settings have it
