@@ -29,7 +29,7 @@
 
 LOGMODULE("udpmidi");
 
-CUDPMIDIReceiver::CUDPMIDIReceiver(CUDPMIDIHandler* pHandler)
+CUDPMIDIReceiver::CUDPMIDIReceiver(CNetMIDIHandler* pHandler)
 	: CTask(TASK_STACK_SIZE, true),
 	  m_pMIDISocket(nullptr),
 	  m_MIDIBuffer{0},
@@ -85,10 +85,10 @@ void CUDPMIDIReceiver::Run()
 				LOGDBG("MIDI socket receive error: %d", nMIDIResult);
 			if (nMIDIResult <= 0)
 				break;
-			m_pHandler->OnUDPMIDIDataReceived(m_MIDIBuffer, nMIDIResult);
+			m_pHandler->OnMIDIData(m_MIDIBuffer, nMIDIResult);
 		}
 
-		m_pHandler->OnUDPMIDIPoll();
+		m_pHandler->OnMIDIPoll();
 
 		// Allow other tasks to run
 		pScheduler->Yield();

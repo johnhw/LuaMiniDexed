@@ -69,8 +69,6 @@ class CScreenConsole;
 	enum								\
 	{								\
 		MD_EV_MIDI = 0,		/* a complete MIDI message */	\
-		MD_EV_BYTES = 1,	/* MIDI bytes (serial, UDP): C++ */	\
-					/* parses them, not queued */	\
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
 		MD_EV_LOST = 4,		/* messages that end sound were lost */ \

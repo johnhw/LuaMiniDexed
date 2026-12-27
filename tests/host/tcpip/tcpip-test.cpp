@@ -988,12 +988,12 @@ static void Telnet ()
 // What the RTP-MIDI server gives on, and its sessions' ends
 static std::vector<Bytes> s_Played;
 static unsigned s_nEnds;
-static struct : CAppleMIDIHandler
+static struct : CNetMIDIHandler
 {
 	CMIDIParser Parser {[] (const u8 *p, size_t n, void *) { s_Played.push_back (Bytes ((const char *) p, n)); }, 0};
-	void OnAppleMIDIDataReceived (const u8 *p, size_t n) override { Parser.Parse (p, n); }
-	void OnAppleMIDISessionEnd () override { Parser.Reset (); s_nEnds++; }
-	void OnAppleMIDIPoll () override {}
+	void OnMIDIData (const u8 *p, size_t n) override { Parser.Parse (p, n); }
+	void OnMIDISessionEnd () override { Parser.Reset (); s_nEnds++; }
+	void OnMIDIPoll () override {}
 } s_Handler;
 static CAppleMIDIParticipant *s_pRTP;
 

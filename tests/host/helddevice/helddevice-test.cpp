@@ -4,13 +4,15 @@
 // sensing (FE) and falls silent, the same, by itself, for that cable only;
 // one that never sends FE holds a note for as long as it likes. And what is
 // sent to a USB device (src/midi/midikeyboard.cpp): each message whole and in
-// order, a long SysEx in pieces, so that a slow one does not hold the caller.
+// order, a long SysEx in pieces, so that a slow one does not hold the caller. And the same of the
+// serial port (src/midi/serialmididevice.cpp), whose UART takes what its ring has room for.
 
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <assert.h>
+#include <string.h>
 #include <string>
 #include <vector>
 typedef uint8_t u8;
@@ -47,7 +49,7 @@ struct CLuaEngine
 enum { TraceMIDI = 1 };
 static unsigned g_nTraceMask = 0;
 static void TraceWrite (unsigned, const char *, ...) {}
-enum { MD_EV_BYTES = 1 };
+enum { MD_EV_KEYS = 2 };
 struct CMiniDexed { void Panic (const u8 *, size_t) {} };
 struct CLuaAPI
 {
@@ -121,14 +123,56 @@ static CUSBMIDIDevice s_USB;
 struct CDeviceNameService
 {
 	static CDeviceNameService *Get (void) { static CDeviceNameService s; return &s; }
-	void *GetDevice (const char *, bool) { return &s_USB; }
+	void *GetDevice (const char *p, bool) { return strcmp (p, "ttyS1") != 0 ? &s_USB : 0; }
 };
+
+// The UART: a ring that takes nFree bytes now
+class CInterruptSystem;
+#define SERIAL_OPTION_ONLCR 1
+#define CLOCK_ID_UART 0
+struct CMachineInfo
+{
+	static CMachineInfo *Get (void) { static CMachineInfo s; return &s; }
+	unsigned GetClockRate (int) { return 48000000; }
+};
+struct CConfig { unsigned GetMIDIBaudRate (void) { return 31250; } };
+struct CSerialDevice
+{
+	unsigned nFree = 0;
+	std::vector<u8> Got;
+	std::vector<int> In;				// bytes, or errors (below 0)
+	CSerialDevice (CInterruptSystem *, bool, unsigned);
+	bool Initialize (unsigned) { return true; }
+	unsigned GetOptions (void) { return 0; }
+	void SetOptions (unsigned) {}
+	int Write (const void *p, size_t n)
+	{
+		if (n > nFree) n = nFree;
+		nFree -= n;
+		Got.insert (Got.end (), (const u8 *) p, (const u8 *) p + n);
+		return n;
+	}
+	int Read (void *p, size_t)
+	{
+		if (In.empty ()) return 0;
+		int n = In.front ();
+		In.erase (In.begin ());
+		*(u8 *) p = n;
+		return n < 0 ? n : 1;
+	}
+};
+static CSerialDevice *s_pUART;
+CSerialDevice::CSerialDevice (CInterruptSystem *, bool, unsigned) { s_pUART = this; }
 
 #include "midiparser.cpp"
 #include "mididevice.cpp"
 #undef LOGMODULE
 #define LOGMODULE(name)
 #include "midikeyboard.cpp"
+#undef LOGMODULE
+#define LOGMODULE(name)
+#define LOGDBG(...) do {} while (0)
+#include "serialmididevice.cpp"
 
 class CInput : public CMIDIDevice
 {
@@ -296,6 +340,47 @@ int main (void)
 	for (unsigned i = 0; i < 5; i++) Keyboard.Send (Dump.data (), Dump.size (), 0);
 	Drain ();
 	Is (s_nNow - nBefore < 5000000 ? "once" : "again", "once", "a device that takes nothing: waited for once");
+
+	// ---- the serial port
+	CConfig Config;
+	CSerialMIDIDevice Serial (&Synth, 0, &Config);
+	Want.clear ();
+	auto Queue = [&] (size_t nSize)
+	{
+		std::vector<u8> SysEx (nSize, 0x11);
+		SysEx.front () = 0xF0;
+		SysEx.back () = 0xF7;
+		Serial.Send (SysEx.data (), nSize);
+		const u8 Note[3] = { 0x90, 60, 100 };
+		Serial.Send (Note, 3);
+		if (Want.size () + nSize + 3 > 30000) return;	// (the ring is full: whole messages are lost)
+		Want.insert (Want.end (), SysEx.begin (), SysEx.end ());
+		Want.insert (Want.end (), Note, Note + 3);
+	};
+	for (unsigned i = 0; i < 5; i++) Queue (4104), Queue (7);
+	Serial.Process ();
+	Is (s_pUART->Got.empty () ? "none" : "some", "none", "the UART's ring is full: the pass ends");
+	for (unsigned i = 0; i < 2000; i++)
+	{
+		s_pUART->nFree = i % 40;
+		Serial.Process ();
+	}
+	Is (s_pUART->Got == Want ? "all" : "not all", "all", "serial: whole and in order, as the UART takes it");
+	s_pUART->Got.clear ();
+	for (unsigned i = 0; i < 12; i++) Queue (4104);
+	s_pUART->nFree = 1000000;
+	for (unsigned i = 0; i < 20; i++) Serial.Process ();
+	unsigned nStarts = 0, nEnds = 0;
+	for (u8 b : s_pUART->Got) nStarts += b == 0xF0, nEnds += b == 0xF7;
+	Is (nStarts == 7 && nEnds == 7 ? "whole" : std::to_string (nStarts), "whole", "... more than it can hold: whole messages are lost");
+	s_Heard.clear ();
+	s_pUART->In = { 0x90, 60, 100, 61, -1, 0x90, 62, 100, 0xFF };
+	Serial.Process ();
+	Is (s_Heard, "0:903C64 0:903E64 0:803C00 0:803E00 ", "a byte lost: what is held is let go; one FF is noise");
+	s_Heard.clear ();
+	s_pUART->In = { 70, 100, 0xFF };
+	Serial.Process ();
+	Is (s_Heard, "0:FF ", "... no running status after it; and a second FF is a reset");
 
 	printf (s_nFailed == 0 ? "all ok\n" : "%d FAILED\n", s_nFailed);
 	return s_nFailed != 0;

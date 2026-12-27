@@ -74,7 +74,8 @@ void CMIDIDevice::SetThru (unsigned nRoute, const char *pFrom, const char *pTo, 
 
 CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 :	m_pSynthesizer (pSynthesizer),
-	m_bNetwork ((nFlags & Network) != 0),
+	m_nFlags (nFlags),
+	m_pParser (nullptr),
 	m_nEventDevice (0),
 	m_pSendRing (nullptr),
 	m_nSendIn (0),
@@ -87,6 +88,14 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 	m_SendLock (IRQ_LEVEL),
 	m_pHeld (nullptr)
 {
+	if (nFlags & Bytes)
+	{
+		m_pParser = new CMIDIParser ([] (const u8 *pMessage, size_t nLength, void *pThis)
+		{
+			static_cast<CMIDIDevice *> (pThis)->HandleParsed (pMessage, nLength);
+		}, this);
+	}
+
 	if (nFlags & SendQueued)
 	{
 		m_pSendRing = new u8[SendRingSize];
@@ -102,6 +111,7 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 
 CMIDIDevice::~CMIDIDevice (void)
 {
+	delete m_pParser;
 	delete [] m_pSendRing;
 	delete [] m_pSendBuffer;
 	delete m_pHeld;
@@ -171,7 +181,7 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 	// From network MIDI only if allowed (s_bNetworkReset), as the other script commands
 	if (uchCommand != 0)
 	{
-		if (m_bNetwork && !s_bNetworkReset)
+		if ((m_nFlags & Network) && !s_bNetworkReset)
 		{
 			LOGWARN ("%s SysEx from %s refused (lua.script_sysex_network)",
 				 uchCommand == CommandReset ? "Reset" : "Reboot", m_DeviceName.c_str ());
@@ -233,30 +243,34 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 	return true;
 }
 
-void CMIDIDevice::HandleRaw (unsigned nKind, const u8 *pData, size_t nLength)
+void CMIDIDevice::HandleRaw (const u8 *pData, size_t nLength)
 {
-	// MIDI bytes are parsed here, as they arrive (CMIDIParser); the rest
-	// (key reports) Lua parses
-	if (nKind == MD_EV_BYTES)
+	if (m_pParser != nullptr)
 	{
-		ParseRaw (pData, nLength);
+		StillThere ();
+		m_pParser->Parse (pData, nLength);
 	}
 	else
 	{
-		CLuaAPI::PushRaw (m_nEventDevice, nKind, pData, nLength);
+		CLuaAPI::PushRaw (m_nEventDevice, MD_EV_KEYS, pData, nLength);
 	}
+}
+
+void CMIDIDevice::InputLost (void)
+{
+	m_pParser->Reset ();
+	ReleaseHeld ();
 }
 
 bool CMIDIDevice::InjectRaw (const char *pDeviceName, const u8 *pData, size_t nLength)
 {
 	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
-	if (Iterator == s_DeviceMap.end () || Iterator->second->GetRawKind () == 0)
+	if (Iterator == s_DeviceMap.end () || !(Iterator->second->m_nFlags & (Bytes | Keys)))
 	{
 		return false;
 	}
 
-	CMIDIDevice *pDevice = Iterator->second;
-	pDevice->HandleRaw (pDevice->GetRawKind (), pData, nLength);
+	Iterator->second->HandleRaw (pData, nLength);
 
 	return true;
 }
@@ -342,7 +356,12 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 	{
 		if (m_nSendLength != 0)
 		{
+			const size_t nBefore = m_nSendDone;
 			m_nSendDone = TransmitPart (m_pSendBuffer, m_nSendLength, m_nSendDone, m_nSendCable);
+			if (m_nSendDone == nBefore)
+			{
+				break;
+			}
 			if (m_nSendDone >= m_nSendLength)
 			{
 				m_nSendLength = 0;
@@ -353,7 +372,14 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 		m_SendLock.Acquire ();
 		if (m_nSendOut == m_nSendIn)
 		{
+			unsigned nDropped = m_nSendDropped;
+			m_nSendDropped = 0;
 			m_SendLock.Release ();
+			if (nDropped != 0)	// (now, and not a line for each one)
+			{
+				LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
+					 m_DeviceName.c_str (), nDropped);
+			}
 			break;
 		}
 		unsigned nCable = m_pSendRing[m_nSendOut];
@@ -364,15 +390,7 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 			m_pSendBuffer[i] = m_pSendRing[(m_nSendOut + 3 + i) % SendRingSize];
 		}
 		m_nSendOut = (m_nSendOut + 3 + nLength) % SendRingSize;
-		unsigned nDropped = m_nSendDropped;
-		m_nSendDropped = 0;
 		m_SendLock.Release ();
-
-		if (nDropped != 0)
-		{
-			LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
-				 m_DeviceName.c_str (), nDropped);
-		}
 
 		m_nSendLength = nLength;
 		m_nSendDone = 0;
@@ -563,7 +581,7 @@ void CMIDIDevice::ProcessSensing (void)
 	{
 		if (   (m_pHeld->nSensing & 1 << nCable)
 		    &&    CTimer::GetClockTicks () - m_pHeld->nLastTicks[nCable]
-		       > (m_bNetwork ? SensingNetworkUs : SensingUs))
+		       > ((m_nFlags & Network) ? SensingNetworkUs : SensingUs))
 		{
 			nGone |= 1 << nCable;
 		}

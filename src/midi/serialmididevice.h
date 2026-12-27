@@ -24,12 +24,9 @@
 #define _serialmididevice_h
 
 #include "mididevice.h"
-#include "midiparser.h"
-#include "luaapi.h"
 #include "config.h"
 #include <circle/interrupt.h>
 #include <circle/serial.h>
-#include <circle/spinlock.h>
 #include <circle/types.h>
 
 class CMiniDexed;
@@ -50,35 +47,20 @@ public:
 	static bool GetReceived (unsigned *pBytes, unsigned *pErrors);
 
 protected:
-	void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) override;
-
-	// The bytes go to CMIDIParser (MIDI 1.0), then MIDIMessageHandler
-	void ParseRaw (const u8 *pData, size_t nLength) override;
-	unsigned GetRawKind (void) const override { return MD_EV_BYTES; }
+	// What the UART's ring takes now
+	size_t TransmitPart (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nCable) override;
+	void HandleParsed (const u8 *pMessage, size_t nLength) override;
 
 private:
 	void Receive (void);
-	static void MessageHandler (const u8 *pMessage, size_t nLength, void *pParam);
 
 private:
 	CConfig *m_pConfig;
 
 	// Null if the UART is already in use (e.g. as the log device, "logdev=ttyS1")
 	CSerialDevice *m_pSerial;
-	CMIDIParser m_Parser;
 	unsigned m_nResetTicks;			// us: the last System Reset not taken
 	bool m_bReset;				// there was one
-
-	// What is sent, whole messages only (one that does not fit is
-	// dropped, not cut), and passed on to the UART as it takes it: Circle's
-	// write buffer cut a bank dump's end, and lost what the UART's ring
-	// did not take, at any byte (thru corrupted, note offs lost)
-	static const unsigned SendSize = 16384;		// a power of 2
-	u8 m_Send[SendSize];
-	volatile unsigned m_nSendIn;
-	volatile unsigned m_nSendOut;
-	volatile unsigned m_nSendDropped;	// (under m_SendLock)
-	CSpinLock m_SendLock;
 
 	// (the main loop only)
 	static CSerialMIDIDevice *s_pThis;

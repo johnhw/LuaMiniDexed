@@ -10,6 +10,7 @@
 | [`applemidi`](applemidi.h) | RTP-MIDI: sessions and packets |
 | [`rtpjournal`](rtpjournal.h) | its recovery journal: the note offs that a lost packet had |
 | [`udpmidi`](udpmidi.h) | MIDI in plain UDP packets |
+| [`netmidi.h`](netmidi.h) | who takes what these two receive |
 
 The MIDI devices that the two MIDI protocols feed are in [`midi/`](../midi/). mDNS and OSC are Lua ([`mdns.lua`](../lua/mdns.lua), [`osc.lua`](../lua/osc.lua)), over UDP natives. Syslog is
 Circle's.

@@ -44,7 +44,6 @@ public:
 
 protected:
 	// The key reports go to Lua (lua/pckeyboard.lua makes the notes)
-	unsigned GetRawKind (void) const override { return MD_EV_KEYS; }
 
 private:
 	template <unsigned N>

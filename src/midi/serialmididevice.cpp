@@ -37,20 +37,17 @@ LOGMODULE("serialmididevice");
 // 0 corresponds to GP14/GP15 on all RPi versions.
 #define SERIAL_MIDI_DEVICE 0
 
+static const unsigned SendPassUs = 2000;	// at most so long a pass (the UART's ring is full before)
+
 CSerialMIDIDevice *CSerialMIDIDevice::s_pThis = 0;
 
 CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem *pInterrupt,
 				      CConfig *pConfig)
-:	CMIDIDevice (pSynthesizer, TrackHeld),
+:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld | Bytes),
 	m_pConfig (pConfig),
 	m_pSerial (0),
-	m_Parser (MessageHandler, this),
 	m_nResetTicks (0),
 	m_bReset (false),
-	m_nSendIn (0),
-	m_nSendOut (0),
-	m_nSendDropped (0),
-	m_SendLock (IRQ_LEVEL),
 	m_nBytes (0),
 	m_nErrors (0)
 {
@@ -108,44 +105,7 @@ void CSerialMIDIDevice::Process (void)
 		return;
 	}
 
-	// as much as the UART's ring takes (it says how much)
-	for (unsigned n = 0; n < 8; n++)
-	{
-		unsigned nIn = m_nSendIn;
-		unsigned nOut = m_nSendOut;
-		if (nIn == nOut)
-		{
-			break;
-		}
-		unsigned nFrom = nOut & (SendSize - 1);
-		unsigned nCount = nIn - nOut;
-		if (nCount > SendSize - nFrom)
-		{
-			nCount = SendSize - nFrom;	// (to the ring's end)
-		}
-		int nWritten = m_pSerial->Write (m_Send + nFrom, nCount);
-		if (nWritten <= 0)
-		{
-			break;
-		}
-		m_nSendOut = nOut + nWritten;
-		if ((unsigned) nWritten < nCount)
-		{
-			break;			// (the UART's ring is full)
-		}
-	}
-
-	// (once all that was queued has gone: not a line for each one lost)
-	if (m_nSendDropped != 0 && m_nSendIn == m_nSendOut)
-	{
-		m_SendLock.Acquire ();
-		unsigned nDropped = m_nSendDropped;
-		m_nSendDropped = 0;
-		m_SendLock.Release ();
-		LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
-			 GetDeviceName (), nDropped);
-	}
-
+	ProcessSend (SendPassUs);
 	Receive ();
 	ProcessSensing ();
 }
@@ -178,40 +138,30 @@ void CSerialMIDIDevice::Receive (void)
 		}
 
 		m_nBytes += nResult;
-		HandleRaw (MD_EV_BYTES, Buffer, nResult);
+		HandleRaw (Buffer, nResult);
 	}
 
 	// Bytes were lost or wrong, among those just read: a note off may
 	// have been, and with running status all that follows would be read a
-	// byte out of step (offs as ons). As a USB error: what is held is let
-	// go, and the parser waits for a status byte.
+	// byte out of step (offs as ons)
 	if (bError)
 	{
-		m_Parser.Reset ();
-		ReleaseHeld ();
+		InputLost ();
 	}
-}
-
-void CSerialMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
-{
-	StillThere ();
-	m_Parser.Parse (pData, nLength);
 }
 
 // A System Reset is one byte, FF, which a spike on the line can be read as:
 // on this line it takes two of them within ResetPairUs
 static const unsigned ResetPairUs = 1000000;
 
-void CSerialMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
+void CSerialMIDIDevice::HandleParsed (const u8 *pMessage, size_t nLength)
 {
-	CSerialMIDIDevice *pThis = static_cast<CSerialMIDIDevice *> (pParam);
-
 	if (pMessage[0] == 0xFF)
 	{
 		unsigned nNow = CTimer::GetClockTicks ();
-		bool bSecond = pThis->m_bReset && nNow - pThis->m_nResetTicks <= ResetPairUs;
-		pThis->m_bReset = !bSecond;
-		pThis->m_nResetTicks = nNow;
+		bool bSecond = m_bReset && nNow - m_nResetTicks <= ResetPairUs;
+		m_bReset = !bSecond;
+		m_nResetTicks = nNow;
 		if (!bSecond)
 		{
 			LOGDBG ("One System Reset alone: not taken (two in a second are)");
@@ -219,30 +169,13 @@ void CSerialMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void
 		}
 	}
 
-	pThis->MIDIMessageHandler (pMessage, nLength);
+	MIDIMessageHandler (pMessage, nLength);
 }
 
-// (in any context: the write buffer takes its lock at IRQ level)
-void CSerialMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCable)
+// (Circle's write buffer cut a bank dump's end, and lost what the UART's ring
+// did not take, at any byte: thru corrupted, note offs lost)
+size_t CSerialMIDIDevice::TransmitPart (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nCable)
 {
-	if (m_pSerial == 0 || nLength == 0)
-	{
-		return;
-	}
-
-	m_SendLock.Acquire ();
-	unsigned nIn = m_nSendIn;
-	if (SendSize - (nIn - m_nSendOut) < nLength)
-	{
-		m_nSendDropped++;		// (whole: a part would corrupt)
-	}
-	else
-	{
-		for (size_t i = 0; i < nLength; i++)
-		{
-			m_Send[(nIn + i) & (SendSize - 1)] = pMessage[i];
-		}
-		m_nSendIn = nIn + nLength;
-	}
-	m_SendLock.Release ();
+	const int nWritten = m_pSerial->Write (pMessage + nDone, nLength - nDone);
+	return nWritten > 0 ? nDone + nWritten : nDone;
 }
