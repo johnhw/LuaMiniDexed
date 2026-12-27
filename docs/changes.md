@@ -41,6 +41,10 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **MIDI learn** keeps a CC learnt for something that is not there now, until you learn that CC again or forget it.
 - **The synth asked over MIDI.** A program can ask MiniDexed what parameters it has, read and set them by name, and be told of each change as it is made ([Using Lua](using_lua.md#asking-the-synth-over-midi)). [`tools/lua-sysex.py`](../tools/lua-sysex.py) does it from the command line.
 - **The Pi keeps to its own network.** Nothing goes from it to the Internet, and nothing from there is answered, whatever the router lets through. A computer on another subnet can no longer reach it either, unless you set `network.local_only = false` ([configuring.md](configuring.md#network)).
+- **MIDI over the network (RTP-MIDI):**
+  - A pedal's release, a pitch bend or a wheel lost on the Wi-Fi is made good with the next packet, as a note's end was before: a lost pedal release left every note after it sounding.
+  - A session goes on when its program plays but seldom syncs, and is taken up again when the computer comes back after minutes out of reach.
+  - A second program on the same computer is refused while the first is there. It used to take the session, and the first played into nothing.
 - **Notes no longer wait** while the patch editor gets a performance from the Pi, or one is exported: with 32 TGs they could wait a tenth of a second.
 - **MIDI:** MiniDexed answers the standard Identity Request, so that an editor or a DAW can find which port it is on, and its version ([configuring.md](configuring.md#identity-request)).
 - **Nine morph waves that open like a filter,** each on one operator: `pdsaw`, `pdsquare`, `pdpulse`, `pddouble` and `pdsawpulse` (phase distortion, as the CZ-101's), `wsodd`, `wseven` and `wstilt` (waveshaping) and `wtscan`. Move `amount` from the sine and the high harmonics come in last ([configuring.md](configuring.md#operator-waves)). `waves.define_morph` takes up to 8 tables, and `waves.pd` and `waves.shape` make them ([Using Lua](using_lua.md)). The patch editor has the new waves too.

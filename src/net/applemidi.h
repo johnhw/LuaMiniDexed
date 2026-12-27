@@ -68,6 +68,8 @@ private:
 	void MIDIInvitationState();
 	void ConnectedState();
 	void EndSession();
+	bool FromInitiator() const;
+	bool InvitedAgain(const struct TAppleMIDISession& Packet);
 	void Reset();
 
 	bool SendPacket(CSocket* pSocket, CIPAddress* pIPAddress, u16 nPort, const void* pData, size_t nSize);
@@ -118,7 +120,8 @@ private:
 	u32 m_nInitiatorSSRC = 0;
 	u32 m_nSSRC = 0;
 
-	u64 m_nLastSyncTime = 0;
+	u64 m_nLastHeardTime = 0;
+	bool m_bForgotten = false;	// (timed out: the initiator's details are kept)
 
 	u16 m_nSequence = 0;		// the initiator's last packet's
 	bool m_bSequenceKnown = false;	// (a packet seen this session: M12)

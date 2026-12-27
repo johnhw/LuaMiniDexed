@@ -94,6 +94,31 @@ int main (void)
 	Receive (Packet (4, { 0xF7, 5, 0xF7 }));
 	Check ("a SysEx in segments, one repeated", "F0 01 02 03 04 F7 ", 5);
 
+	Receive (Packet (5, { 0xF0, 0x43, 1, 2, 0xF0 }));
+	Receive (Packet (7, { 0xF7, 5, 6, 0xF7 }));
+	Check ("a SysEx, its middle segment lost", "F0 43 01 02 ", 8);
+	Receive (Packet (8, { 0xF0, 0x43, 1, 2, 0xF0 }));
+	Receive (Packet (9, { 0x90, 60, 100 }));
+	Receive (Packet (10, { 0xF7, 40, 41, 0xF7 }));
+	Check ("a segment after a note", "F0 43 01 02 90 3C 64 ", 11);
+	s_nExpected = -1;
+	Receive (Packet (20, { 0xF0, 0x43, 1, 0xF0 }));
+	s_nExpected = -1;
+	Receive (Packet (30, { 0xF7, 40, 41, 0xF7 }));
+	Check ("a segment of another session", "F0 43 01 ", 31);
+
+	std::vector<u8> Marked = Packet (31, { 0x90, 61, 100 });
+	Marked[1] |= 0x80;
+	Receive (Marked);
+	Check ("the marker bit set", "90 3D 64 ", 32);
+
+	// (J: a journal, channel 1's pressure 5 and nothing else)
+	std::vector<u8> Journal = Packet (34, { 0x90, 62, 100 });
+	Journal[12] |= 0x40;
+	for (u8 b : { 0x20, 0, 32, 0x00, 4, 0x02, 5 }) Journal.push_back (b);
+	Receive (Journal);
+	Check ("pressure from the journal", "D0 05 90 3E 64 ", 35);
+
 	std::mt19937 Random (1);
 	for (unsigned i = 0; i < 200000; i++)
 	{

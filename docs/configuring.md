@@ -1057,7 +1057,7 @@ The device names are:
 When a device goes, what it left held is let go: its notes and pedals, and the pitch
 bend, mod wheel, breath, foot, expression and aftertouch it moved go back to rest. For
 USB that is when it is unplugged; for the network, when the network goes down (and for
-RTP-MIDI when its session ends, up to a minute after a sender that just disappears).
+RTP-MIDI when its session ends, a minute and a half after a sender that just disappears).
 A DIN lead pulled out says nothing, but most keyboards send active sensing: once one
 has, half a second of silence from it counts as unplugged (1.5 s for the network). A
 byte garbled on the serial line lets go too, as it may have been a note off. A
