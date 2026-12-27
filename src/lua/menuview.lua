@@ -19,7 +19,7 @@
 --   a switch (Off, On)   ■ On, the square lit when on
 --   a text               the text
 -- The highlight in the edit colours: an item's screen of its own is open
--- (Store, Learn CC: its LCD line under it), a name is typed, or a number.
+-- (Store, Learn CC: what it says under it), a name is typed, or a number.
 -- A label in the changed colour: the value is not its default. A number
 -- of fewer than M.Detents steps has a detent mark (·) for each, where they
 -- fit. A name being typed (menukeys.lua) shows its cursor.
@@ -266,11 +266,10 @@ end
 
 -- An item's rows (1 or 2): its label (and widget, inline), its widget. o
 -- says how it is shown (Shown, below): indent, mode (2 edited, 1
--- highlighted, 0 neither), lw the labels' width (inline), lcd the LCD's
--- line (shown for an item edited that has no record: a screen of its own);
--- f the number field open on it
+-- highlighted, 0 neither), lw the labels' width (inline); f the number
+-- field open on it
 local function item_rows(it, r, st, width, o, f)
-  local indent, lcd, lw = o.indent, o.lcd, o.lw
+  local indent, lw = o.indent, o.lw
   local highlight, editing = o.mode > 0, o.mode == 2
   local out = {}
   local label = new_row(width, st.fg, st.bg)
@@ -292,11 +291,10 @@ local function item_rows(it, r, st, width, o, f)
   label:add(mark .. name, fg, bg)
   if highlight then label:pad(width, bg) end
   out[1] = label:done()
-  local shown = r or (lcd and { text = lcd, kind = "text" })
-  if shown then
+  if r then
     local row = new_row(width, st.fg, st.bg)
     row:add((" "):rep(indent + 1))
-    if f then field(row, f.ed, f.error, st, width) else widget(row, shown, st, width, editing) end
+    if f then field(row, f.ed, f.error, st, width) else widget(row, r, st, width, editing) end
     out[2] = row:done()
   end
   return out
@@ -381,7 +379,7 @@ local Failed = { text = "err", kind = "text" }  -- (an item whose value cannot b
 
 -- What an item's rows show (item_rows' o): they are made again when one
 -- of these changed
-local Shown = { "has", "value", "text", "cursor", "kind", "default", "mode", "indent", "lw", "lcd",
+local Shown = { "has", "value", "text", "cursor", "kind", "default", "mode", "indent", "lw",
                 "ftext", "fpos", "ferror" }
 local o = {}                    -- (filled for each item in view)
 
@@ -458,7 +456,6 @@ function outline(width, height, st, state)
     for _, i in ipairs(l.shown) do lw = max(lw, #cells(l.items[i].name)) end
     lw = min(lw, floor(cw / 2))
   end
-  local lcd = select(3, menu.shown_text())
   -- each item's height (1, or 2 with a value under it; inline 1), known
   -- without reading its value: whether it has one is kept by item (and
   -- corrected as items in view are read)
@@ -480,10 +477,9 @@ function outline(width, height, st, state)
   local heights, total, hl_from, hl_to = {}, 0, 1, 1
   for n, i in ipairs(l.shown) do
     local it = l.items[i]
-    if has[it] == nil then value(i) end
     local hl = i == l.highlight and not on_back
-    local h = 1
-    if not st.inline and (has[it] or (hl and l.editing)) then h = 2 end
+    if has[it] == nil or hl then value(i) end   -- (a screen of its own shows something only while it is open)
+    local h = has[it] and not st.inline and 2 or 1
     heights[n] = h
     if hl then hl_from, hl_to = total + 1, total + h end
     total = total + h
@@ -505,8 +501,7 @@ function outline(width, height, st, state)
   local function draw(it, v, hl, editing, f)
     o.has, o.indent, o.lw = v ~= nil, indent, lw
     -- (the edit colours: a screen of its own, a name typed, a number field)
-    o.mode = editing and (not v or v.cursor ~= nil or f ~= nil) and 2 or hl and 1 or 0
-    o.lcd = editing and not v and lcd or nil
+    o.mode = editing and (not v or v.own or v.cursor ~= nil or f ~= nil) and 2 or hl and 1 or 0
     o.value, o.text, o.cursor = v and v.value, v and v.text or it.name, v and v.cursor
     o.kind, o.default = v and v.kind, v and v.default
     o.ftext, o.fpos, o.ferror = f and f.ed.text, f and f.ed.pos, f and f.error

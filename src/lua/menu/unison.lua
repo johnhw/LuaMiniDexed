@@ -118,7 +118,7 @@ function M.install(H, E)
   end
 
   local ps = setmetatable({}, { __mode = "k" })  -- [item] = its p (its range set at each read)
-  local Unison = {
+  H.unison = {
     tg = true,
     get = function(r, it, _, tg)
       local n = UnisonItems[it.param]
@@ -148,8 +148,6 @@ function M.install(H, E)
       end
     end,
   }
-
-  H.unison = E.value_handler(Unison)
 end
 
 return M

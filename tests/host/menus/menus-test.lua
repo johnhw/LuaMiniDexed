@@ -450,6 +450,21 @@ hold(nil)
 world.wait(20)
 
 ---------------------------------------------------------------------------
+-- The HDMI screen says which one, as the LCD does: a CC learnt (Enter forgets it; the one learnt above), a problem
+
+fault.warn("controls.encoders[1]", "pin 18")
+go "/MIDI/Learnt CCs"
+check("a CC learnt", shown "Learnt CCs", "CC21 ch1 TG1 Cutoff")
+check("and no value of a list's", menu.value(), nil)
+menu.event "back"
+check("not while it is closed", shown "Learnt CCs", nil)
+go "/Problems"
+menu.event "up"
+for _ = 1, 50 do menu.event "up" end
+check("a problem", shown "Problems":match(", (.*)"), "controls.encoders[1]: pin 18")
+menu.event "home"
+
+---------------------------------------------------------------------------
 -- Randomize: an algorithm of the DX7's
 
 synth.play_synth(1, "dexed")

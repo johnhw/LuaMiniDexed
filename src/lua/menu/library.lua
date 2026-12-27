@@ -96,41 +96,36 @@ function M.install(H, E)
     return to_choose(("Library: %d"):format(n), ids, 0, true)
   end
 
-  function H.library_voice(event)
-    local it, tg = E.item(), E.tg()
-    local L = lib()
-    local ids = voices_in(it.param)
-    local at = place(ids, L.current(tg))
-    if event == "up" or event == "down" then
-      local to = not at and (event == "up" and 1 or #ids) or at + (event == "up" and 1 or -1)
-      if ids[to] and hear(tg, ids[to]) then at = to end
-      E.flush()
-    elseif event == "select" then
-      if at then keep(tg) end
-      return
-    elseif event == "press_down" or event == "press_up" then
-      return E.shortcut(event)
-    elseif not E.is_redraw(event) then
-      return
-    end
-    local found_here = it.param == "found"
-    if not at then
-      E.screen("TG" .. tg, found_here and found_text or it.name,
-               #ids == 0 and "None" or #ids == 1 and "1 voice" or #ids .. " voices", false, #ids > 0)
-      return
-    end
-    E.screen("TG" .. tg, ("%d/%d"):format(at, #ids), name(ids[at]), at > 1, at < #ids)
-  end
-  E.Values[H.library_voice] = {
+  H.library_voice = {
     tg = true,
     get = function(r, it, _, tg)
+      local open = E.is_open(it)
       if not (S.library and lib().ready()) then return nil end
       local id = lib().current(tg)
-      local f = id and it.param ~= "found" and lib().file(it.param)
-      if not id or (f and (id < f.first or id >= f.first + f.count))
-         or not f and not place(voices_in(it.param), id) then return nil end
-      r.text = name(id)
+      local f = it.param ~= "found" and lib().file(it.param)
+      if not open and (not id or f and (id < f.first or id >= f.first + f.count)) then return nil end
+      local ids = voices_in(it.param)
+      local at = place(ids, id)
+      if at then
+        r.label, r.text = ("%d/%d"):format(at, #ids), name(id)
+        r.less, r.more = at > 1, at < #ids
+        return r
+      end
+      if not open then return nil end
+      r.label = it.param == "found" and found_text or it.name
+      r.text = #ids == 0 and "None" or #ids == 1 and "1 voice" or #ids .. " voices"
+      r.more, r.own = #ids > 0, true
       return r
+    end,
+    step = function(more, it, tg)
+      local ids = voices_in(it.param)
+      local at = place(ids, lib().current(tg))
+      local to = not at and (more and 1 or #ids) or at + (more and 1 or -1)
+      if ids[to] then hear(tg, ids[to]) end
+      E.flush()
+    end,
+    select = function(it, tg)
+      if place(voices_in(it.param), lib().current(tg)) then keep(tg) end
     end,
     choices = function(it, _, tg)
       local ids = voices_in(it.param)
@@ -140,12 +135,14 @@ function M.install(H, E)
     end,
   }
 
-  function H.keep(event)
-    if event == "select" then return keep(E.tg()) end
-    if event == "press_down" or event == "press_up" then return E.shortcut(event) end
-    if not E.is_redraw(event) then return end
-    E.screen("TG" .. E.tg(), "Select: keep", S.voice_name(E.tg()), false, false)
-  end
+  H.keep = { own = true,
+    get = function(r, _, _, tg)
+      r.at, r.text = "Select: keep", S.voice_name(tg)
+      r.label = r.at
+      return r
+    end,
+    select = function(_, tg) keep(tg) end,
+  }
 
   -------------------------------------------------------------------------
   -- The folders, filled as they are opened (menu.lua: a menu's fill)

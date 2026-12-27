@@ -16,7 +16,7 @@ local util = require "util"
 local M = {}
 
 function M.install(H, E)
-  local s, Values = E.s, E.Values
+  local s = E.s
   local chosen = { id = nil, bank = nil, tg = 1, to = 1 }       -- (tg 0: all)
   local peek                    -- the performance chosen, once it is read; false: it cannot be
 
@@ -52,8 +52,6 @@ function M.install(H, E)
     if t == 0 then return "All" end
     return peek.tgs[t] and ("%d %s"):format(t, peek.tgs[t].name) or "none"
   end
-  local function perf_text(id) return ("%03d:%03d %s"):format(perfs.bank(), id, perfs.name(id)) end
-  local function to_text() return chosen.tg == 0 and "The same" or ("TG%d"):format(chosen.to) end
 
   -- What Take takes: { { tg, to }, ... }, and the TGs here
   local function list_of()
@@ -68,7 +66,7 @@ function M.install(H, E)
   end
 
   local function take()
-    E.handle("back")
+    E.handle("update")                  -- (its list again)
     E.show_done("Take TGs", "Completed", tostring(peek and peek.name or ""), function(done)
       -- (read again: its file may have been saved since)
       return perfs.peek(chosen.id or 0, function(read, why)
@@ -90,77 +88,68 @@ function M.install(H, E)
     end)
   end
 
-  local function steps(what)            -- (the values its item steps through)
-    if what == "tg" then return tgs() end
+  local from = {
+    get = function(r, it)
+      local id = look()
+      r.at, r.text = ("%03d:%03d"):format(perfs.bank(), id), perfs.name(id)
+      r.title, r.label = it.name, r.at
+      r.less, r.more = true, true
+      return r
+    end,
+    step = function(more)
+      local id = look()
+      look(E.next_valid(id, id, perfs.last(), more, perfs.valid))
+    end,
+    turn = function(more)
+      local bank = perfs.bank()
+      perfs.choose_bank(E.next_valid(bank, bank, perfs.last_bank(), more, perfs.bank_valid))
+    end,
+    choices = function()
+      local names, ids = E.pick_banks(perfs.name, E.valid_to(perfs.last(), perfs.valid))
+      local bank = perfs.bank()
+      return { names = names, current = E.place(ids, look()), choose = function(k)
+        if perfs.bank() == bank then look(ids[k]) end
+        E.redraw()
+      end }
+    end,
+  }
+
+  -- One of a list of TGs, chosen[what]: list() their numbers, text(t) how one shows
+  local function one_of(what, list, text)
+    local function fixed() return what == "to" and chosen.tg == 0 end
+    return {
+      get = function(r)
+        look()
+        local all = list()
+        local at = E.place(all, chosen[what])
+        r.title, r.text = "Take", fixed() and "The same" or text(chosen[what])
+        r.less, r.more = not fixed() and at > 1, not fixed() and at < #all
+        return r
+      end,
+      step = function(more)
+        local all = list()
+        if not fixed() then chosen[what] = all[util.clamp(E.place(all, chosen[what]) + (more and 1 or -1), 1, #all)] end
+      end,
+      choices = function()
+        local all, names = list(), {}
+        for i, t in ipairs(all) do names[i] = text(t) end
+        return { names = names, current = E.place(all, chosen[what]), choose = function(k)
+          chosen[what] = all[k]
+          E.redraw()
+        end }
+      end,
+    }
+  end
+  local function here()
     local list = {}
     for t = 1, s.tgs do list[t] = t end
     return list
   end
 
-  local function show(what, item)
-    if what == "from" then
-      local id = look()
-      E.screen(item, ("%03d:%03d"):format(perfs.bank(), id), perfs.name(id), true, true)
-      return
-    end
-    look()
-    local list = steps(what)
-    local at = E.place(list, chosen[what])
-    local text = what == "tg" and tg_text(chosen.tg) or to_text()
-    local fixed = what == "to" and chosen.tg == 0 or #list < 2
-    E.screen("Take", item, text, not fixed and at > 1, not fixed and at < #list)
-  end
-
-  function H.take(event)
-    local what = s.parameter
-    if what == "take" then
-      if event == "update" then look() take() end
-      return
-    end
-    local item = E.item() and E.item().name
-    if event == "up" or event == "down" then
-      if what == "from" then
-        local id = look()
-        look(E.next_valid(id, id, perfs.last(), event == "up", perfs.valid))
-      elseif not (what == "to" and chosen.tg == 0) then
-        local list = steps(what)
-        local at = E.place(list, chosen[what]) + (event == "up" and 1 or -1)
-        chosen[what] = list[util.clamp(at, 1, #list)]
-      end
-    elseif (event == "press_up" or event == "press_down") and what == "from" then
-      local bank = perfs.bank()
-      perfs.choose_bank(E.next_valid(bank, bank, perfs.last_bank(), event == "press_up", perfs.bank_valid))
-    elseif not E.is_redraw(event) then
-      return
-    end
-    show(what, item)
-  end
-
-  Values[H.take] = {
-    get = function(r, it)
-      if it.param == "from" then r.text = perf_text(look())
-      elseif it.param == "tg" then look() r.text = tg_text(chosen.tg)
-      elseif it.param == "to" then r.text = to_text()
-      else return nil end
-      return r
-    end,
-    choices = function(it)
-      if it.param == "from" then
-        local names, ids = E.pick_banks(perfs.name, E.valid_to(perfs.last(), perfs.valid))
-        local bank = perfs.bank()
-        return { names = names, current = E.place(ids, look()), choose = function(k)
-          if perfs.bank() == bank then look(ids[k]) end
-          E.redraw()
-        end }
-      elseif it.param == "take" then return nil end
-      local list, names = steps(it.param), {}
-      for i, t in ipairs(list) do names[i] = it.param == "tg" and tg_text(t) or ("TG%d"):format(t) end
-      return { names = names, current = E.place(list, chosen[it.param]), choose = function(k)
-        chosen[it.param] = list[k]
-        E.redraw()
-      end }
-    end,
-  }
+  H.take = { by = {
+    from = from, tg = one_of("tg", tgs, tg_text), to = one_of("to", here, function(t) return ("TG%d"):format(t) end),
+    take = { act = function() look() take() end },
+  } }
 end
 
 return M
