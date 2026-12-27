@@ -5,10 +5,10 @@ USB descriptors checked before use (sizes, counts, strings).
 Why: a device with a bad descriptor halted the Pi or overran the stack.
 
 diff --git a/lib/usb/usbdevicefactory.cpp b/lib/usb/usbdevicefactory.cpp
-index 7521058128..ea3a4a153f 100644
+index d2dba725c7..80b37186d2 100644
 --- a/lib/usb/usbdevicefactory.cpp
 +++ b/lib/usb/usbdevicefactory.cpp
-@@ -251,7 +251,15 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
+@@ -288,7 +288,15 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
  		return 0;
  	}
  
@@ -24,7 +24,7 @@ index 7521058128..ea3a4a153f 100644
  	DMA_BUFFER (u8, ReportDescriptor, usReportDescriptorLength);
  
  	if (   TempFunction.GetHost ()->GetDescriptor (
-@@ -274,6 +282,12 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
+@@ -313,6 +321,12 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
  		u8 ucItem = *pDesc++;
  		nDescSize--;
  
@@ -86,10 +86,10 @@ index 6ca60f90b5..7b1aa7f4ff 100644
  				}
  			}
 diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
-index 75f7e5422e..6f8b94a3a4 100644
+index a6a49c0cee..c725b539f3 100644
 --- a/lib/usb/usbmidihost.cpp
 +++ b/lib/usb/usbmidihost.cpp
-@@ -135,6 +135,12 @@ boolean CUSBMIDIHostDevice::Configure (void)
+@@ -143,6 +143,12 @@ boolean CUSBMIDIHostDevice::Configure (void)
  			m_usBufferSize  = pEndpointDesc->wMaxPacketSize;
  			m_usBufferSize -=   pEndpointDesc->wMaxPacketSize
  					  % CUSBMIDIDevice::EventPacketSize;
@@ -100,13 +100,13 @@ index 75f7e5422e..6f8b94a3a4 100644
 +				return FALSE;
 +			}
  
- 			assert (m_pPacketBuffer == 0);
- 			m_pPacketBuffer = new u8[m_usBufferSize];
+ 			for (unsigned i = 0; i < RXBufferCount; i++)
+ 			{
 diff --git a/lib/usb/usbmouse.cpp b/lib/usb/usbmouse.cpp
-index 040d60f64b..afc007f10d 100644
+index 9cac434d70..7634bfa5cc 100644
 --- a/lib/usb/usbmouse.cpp
 +++ b/lib/usb/usbmouse.cpp
-@@ -240,6 +240,12 @@ void CUSBMouseDevice::DecodeReport (void)
+@@ -244,6 +244,12 @@ void CUSBMouseDevice::DecodeReport (void)
  		item = *pHIDReportDescriptor++;
  		usReportDescriptorLength--;
  
@@ -119,54 +119,46 @@ index 040d60f64b..afc007f10d 100644
  		switch(item & 0x03)
  		{
  		case 0:
-@@ -319,8 +325,11 @@ void CUSBMouseDevice::DecodeReport (void)
+@@ -323,8 +329,11 @@ void CUSBMouseDevice::DecodeReport (void)
  			switch(arg)
  			{
  			case HID_USAGE_PAGE_BUTTONS:
--				itemIndexes[itemIndex] = MouseItemButtons;
--				itemIndex++;
 +				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
 +				{
-+					itemIndexes[itemIndex] = MouseItemButtons;
-+					itemIndex++;
+ 				itemIndexes[itemIndex] = MouseItemButtons;
+ 				itemIndex++;
 +				}
  				break;
  			}
  			break;
-@@ -328,16 +337,25 @@ void CUSBMouseDevice::DecodeReport (void)
+@@ -332,16 +341,25 @@ void CUSBMouseDevice::DecodeReport (void)
  			switch(arg)
  			{
  			case HID_USAGE_X:
--				itemIndexes[itemIndex] = MouseItemXAxis;
--				itemIndex++;
 +				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
 +				{
-+					itemIndexes[itemIndex] = MouseItemXAxis;
-+					itemIndex++;
+ 				itemIndexes[itemIndex] = MouseItemXAxis;
+ 				itemIndex++;
 +				}
  				break;
  			case HID_USAGE_Y:
--				itemIndexes[itemIndex] = MouseItemYAxis;
--				itemIndex++;
 +				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
 +				{
-+					itemIndexes[itemIndex] = MouseItemYAxis;
-+					itemIndex++;
+ 				itemIndexes[itemIndex] = MouseItemYAxis;
+ 				itemIndex++;
 +				}
  				break;
  			case HID_USAGE_WHEEL:
--				itemIndexes[itemIndex] = MouseItemWheel;
--				itemIndex++;
 +				if (itemIndex < MouseItemCount)	// MiniDexed: bounded
 +				{
-+					itemIndexes[itemIndex] = MouseItemWheel;
-+					itemIndex++;
+ 				itemIndexes[itemIndex] = MouseItemWheel;
+ 				itemIndex++;
 +				}
  				break;
  			}
  			break;
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index c8a78d8758..82ef1ac5b9 100644
+index 8960b1c116..c4898b4c9e 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
 @@ -310,8 +310,10 @@ boolean CUSBStandardHub::EnumeratePorts (void)
@@ -182,7 +174,7 @@ index c8a78d8758..82ef1ac5b9 100644
  		{
  			continue;
  		}
-@@ -538,9 +540,17 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -540,9 +542,17 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  	//CLogger::Get ()->Write (FromHub, LogDebug, "Status change (0x%04X)",
  	//			(unsigned) usStatusBitmap);
  
@@ -201,7 +193,7 @@ index c8a78d8758..82ef1ac5b9 100644
  	}
  
  	for (unsigned nPort = 0; nPort < m_nPorts; nPort++)
-@@ -554,8 +564,10 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -556,8 +566,10 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  			REQUEST_IN | REQUEST_CLASS | REQUEST_TO_OTHER,
  			GET_STATUS, 0, nPort+1, m_pStatus[nPort], 4) != 4)
  		{
@@ -213,7 +205,7 @@ index c8a78d8758..82ef1ac5b9 100644
  		}
  
  		u16 usChangeStatus = m_pStatus[nPort]->wChangeStatus;
-@@ -563,8 +575,21 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -565,8 +577,21 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  		//CLogger::Get ()->Write (FromHub, LogDebug, "Change status is 0x%04X (port %u)",
  		//			(unsigned) usChangeStatus, nPort+1);
  
@@ -237,7 +229,7 @@ index c8a78d8758..82ef1ac5b9 100644
  
  		if (usChangeStatus & C_PORT_ENABLE__MASK)
  		{
-@@ -572,7 +597,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -574,7 +599,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
  				CLEAR_FEATURE, C_PORT_ENABLE, nPort+1, 0, 0) < 0)
  			{
@@ -246,7 +238,7 @@ index c8a78d8758..82ef1ac5b9 100644
  							"Cannot clear C_PORT_ENABLE (port %u)",
  							nPort+1);
  			}
-@@ -584,7 +609,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -586,7 +611,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
  				CLEAR_FEATURE, C_PORT_RESET, nPort+1, 0, 0) < 0)
  			{
@@ -255,7 +247,7 @@ index c8a78d8758..82ef1ac5b9 100644
  							"Cannot clear C_PORT_RESET (port %u)",
  							nPort+1);
  			}
-@@ -596,7 +621,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -598,7 +623,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
  				CLEAR_FEATURE, C_PORT_CONNECTION, nPort+1, 0, 0) < 0)
  			{
@@ -265,13 +257,13 @@ index c8a78d8758..82ef1ac5b9 100644
  							nPort+1);
  			}
 diff --git a/lib/usb/usbstring.cpp b/lib/usb/usbstring.cpp
-index 54e9bd471c..d58cea342a 100644
+index ae567ada0d..ab37011ada 100644
 --- a/lib/usb/usbstring.cpp
 +++ b/lib/usb/usbstring.cpp
-@@ -84,7 +84,7 @@ boolean CUSBString::GetFromDescriptor (u8 ucID, u16 usLanguageID)
+@@ -97,7 +97,7 @@ boolean CUSBString::GetFromDescriptor (u8 ucID, u16 usLanguageID)
+ 		return FALSE;
  	}
- 
- 	u8 ucLength = m_pUSBString->bLength;
+ #endif
 -	if (   ucLength < 2
 +	if (   ucLength <= 2			// MiniDexed: an empty string (2) is none
  	    || (ucLength & 1) != 0

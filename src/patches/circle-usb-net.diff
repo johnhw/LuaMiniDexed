@@ -19,10 +19,10 @@ index 97ba15eb12..9ed009b817 100644
  	boolean IsMulticast (void) const;
  	unsigned GetSize (void) const;
 diff --git a/include/circle/net/netdevlayer.h b/include/circle/net/netdevlayer.h
-index 8108f274ad..32d2b92da3 100644
+index 466ad5201d..0f0636732a 100644
 --- a/include/circle/net/netdevlayer.h
 +++ b/include/circle/net/netdevlayer.h
-@@ -37,7 +37,8 @@ public:
+@@ -38,7 +38,8 @@ public:
  
  	void Process (void);
  
@@ -31,8 +31,8 @@ index 8108f274ad..32d2b92da3 100644
 +	// it was pulled out)
  	const CMACAddress *GetMACAddress (void) const;
  
- 	void Send (const void *pBuffer, unsigned nLength);
-@@ -51,7 +52,8 @@ public:
+ 	void Send (CNetBuffer *pNetBuffer);
+@@ -52,7 +53,8 @@ public:
  private:
  	TNetDeviceType m_DeviceType;
  	CNetConfig *m_pNetConfig;
@@ -40,8 +40,8 @@ index 8108f274ad..32d2b92da3 100644
 +	CNetDevice *m_pDevice;			// (MiniDexed: the last one: only to compare)
 +	CMACAddress m_MACAddress;		// its
  
- 	CNetQueue m_TxQueue;
- 	CNetQueue m_RxQueue;
+ 	CNetBufferQueue m_TxQueue;
+ 	CNetBufferQueue m_RxQueue;
 diff --git a/include/circle/net/phytask.h b/include/circle/net/phytask.h
 index af678f1fe7..9fccc09706 100644
 --- a/include/circle/net/phytask.h
@@ -121,7 +121,7 @@ index 0f8c0a7fd1..bbd4c9fe57 100644
 +
  #endif
 diff --git a/include/circle/usb/lan7800.h b/include/circle/usb/lan7800.h
-index e46235699f..3e7ad6cfee 100644
+index 7b51ae830b..a8f6b66c3d 100644
 --- a/include/circle/usb/lan7800.h
 +++ b/include/circle/usb/lan7800.h
 @@ -36,6 +36,8 @@ public:
@@ -134,7 +134,7 @@ index e46235699f..3e7ad6cfee 100644
  
  	boolean SendFrame (const void *pBuffer, unsigned nLength);
 diff --git a/include/circle/usb/smsc951x.h b/include/circle/usb/smsc951x.h
-index b1eb17ac01..afb4e1cc09 100644
+index dec1ecdda9..9b684f23c1 100644
 --- a/include/circle/usb/smsc951x.h
 +++ b/include/circle/usb/smsc951x.h
 @@ -35,6 +35,8 @@ public:
@@ -160,10 +160,10 @@ index 00d10e2dac..39c23b2cd6 100644
  
  	boolean SendFrame (const void *pBuffer, unsigned nLength);
 diff --git a/lib/net/netdevlayer.cpp b/lib/net/netdevlayer.cpp
-index a90f33b808..d054cd9909 100644
+index 0887f78f76..3f57bae5d4 100644
 --- a/lib/net/netdevlayer.cpp
 +++ b/lib/net/netdevlayer.cpp
-@@ -74,7 +74,8 @@ boolean CNetDeviceLayer::Initialize (boolean bWaitForActivate)
+@@ -80,7 +80,8 @@ boolean CNetDeviceLayer::Initialize (boolean bWaitForActivate)
  		return FALSE;
  	}
  
@@ -173,7 +173,7 @@ index a90f33b808..d054cd9909 100644
  
  	// wait for Ethernet PHY to come up
  	unsigned nStartTicks = CTimer::Get ()->GetTicks ();
-@@ -101,23 +102,34 @@ boolean CNetDeviceLayer::Initialize (boolean bWaitForActivate)
+@@ -107,21 +108,32 @@ boolean CNetDeviceLayer::Initialize (boolean bWaitForActivate)
  
  void CNetDeviceLayer::Process (void)
  {
@@ -197,33 +197,39 @@ index a90f33b808..d054cd9909 100644
 -		new CPHYTask (m_pDevice);
 +		m_MACAddress = *pDevice->GetMACAddress ();
 +		new CPHYTask (m_DeviceType);
-+	}
-+	if (pDevice == 0)
-+	{
-+		return;
  	}
++	if (pDevice == 0)
++		{
++			return;
++		}
  
  	DMA_BUFFER (u8, Buffer, FRAME_BUFFER_SIZE);
  	unsigned nLength;
+ 	CNetBuffer *pTxBuffer;
 -	while (   m_pDevice->IsSendFrameAdvisable ()
 +	while (   pDevice->IsSendFrameAdvisable ()
- 	       && (nLength = m_TxQueue.Dequeue (Buffer)) > 0)
+ 	       && (pTxBuffer = m_TxQueue.Dequeue ()) != 0)
  	{
--		if (!m_pDevice->SendFrame (Buffer, nLength))
-+		if (!pDevice->SendFrame (Buffer, nLength))
+ 		void *pBuffer = pTxBuffer->GetPtr ();
+@@ -146,7 +158,7 @@ void CNetDeviceLayer::Process (void)
+ 			}
+ 		}
+ 
+-		if (!m_pDevice->SendFrame (pBuffer, nLength))
++		if (!pDevice->SendFrame (pBuffer, nLength))
  		{
  			CLogger::Get ()->Write (FromNetDev, LogWarning, "Frame dropped");
  
-@@ -125,7 +137,7 @@ void CNetDeviceLayer::Process (void)
- 		}
- 	}
+@@ -160,7 +172,7 @@ void CNetDeviceLayer::Process (void)
  
--	for (unsigned i = 0; i < MAX_RX_PER_ROUND && m_pDevice->ReceiveFrame (Buffer, &nLength); i++)
-+	for (unsigned i = 0; i < MAX_RX_PER_ROUND && pDevice->ReceiveFrame (Buffer, &nLength); i++)
+ 	assert (m_pRxBuffer != 0);
+ 	for (unsigned i = 0;    i < MAX_RX_PER_ROUND
+-			     && m_pDevice->ReceiveFrame (m_pRxBuffer->GetPtr (), &nLength); i++)
++			     && pDevice->ReceiveFrame (m_pRxBuffer->GetPtr (), &nLength); i++)
  	{
- 		if (0 < nLength && nLength <= FRAME_BUFFER_SIZE)
+ 		if (nLength == 0 || nLength >= FRAME_BUFFER_SIZE)	// (MiniDexed: dropped)
  		{
-@@ -136,12 +148,7 @@ void CNetDeviceLayer::Process (void)
+@@ -178,12 +190,7 @@ void CNetDeviceLayer::Process (void)
  
  const CMACAddress *CNetDeviceLayer::GetMACAddress (void) const
  {
@@ -236,8 +242,8 @@ index a90f33b808..d054cd9909 100644
 +	return m_MACAddress.IsValid () ? &m_MACAddress : 0;
  }
  
- void CNetDeviceLayer::Send (const void *pBuffer, unsigned nLength)
-@@ -171,10 +178,14 @@ boolean CNetDeviceLayer::Receive (void *pBuffer, unsigned *pResultLength)
+ void CNetDeviceLayer::Send (CNetBuffer *pNetBuffer)
+@@ -204,10 +211,14 @@ CNetBuffer *CNetDeviceLayer::Receive (void)
  
  boolean CNetDeviceLayer::IsRunning (void) const
  {

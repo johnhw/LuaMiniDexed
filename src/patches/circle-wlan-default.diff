@@ -5,22 +5,20 @@ A network named "default" is joined.
 Why: the driver took that name for none, and said that it had joined.
 
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 276dbadb2c..6ca7652ff7 100644
+index 7a4246962b..fd2c6da1e5 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
-@@ -2438,11 +2438,10 @@ etherbcmctl(Ether* edev, const void* buf, long n)
+@@ -2476,11 +2476,10 @@ etherbcmctl(Ether* edev, const void* buf, long n)
  		break;
  	case CMjoin:	/* join essid bssid channel wep|on|off|wpakey */
  		if(strcmp(cb->f[1], "") != 0){	/* empty string for no change */
 -			if(cistrcmp(cb->f[1], "default") != 0){
--				strncpy(ctlr->essid, cb->f[1], sizeof(ctlr->essid)-1);
--				ctlr->essid[sizeof(ctlr->essid)-1] = 0;
--			}else
--				memset(ctlr->essid, 0, sizeof(ctlr->essid));
 +			/* MiniDexed: "default" is a network's name too (it was
 +			   taken for none, and never joined) */
-+			strncpy(ctlr->essid, cb->f[1], sizeof(ctlr->essid)-1);
-+			ctlr->essid[sizeof(ctlr->essid)-1] = 0;
+ 				strncpy(ctlr->essid, cb->f[1], sizeof(ctlr->essid)-1);
+ 				ctlr->essid[sizeof(ctlr->essid)-1] = 0;
+-			}else
+-				memset(ctlr->essid, 0, sizeof(ctlr->essid));
  		}else if(ctlr->essid[0] == 0)
  			cmderror(cb, "essid not set");
  		if(parseether(ea, cb->f[2]) < 0)

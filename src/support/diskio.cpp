@@ -23,7 +23,8 @@ static const unsigned SectorSize = FF_MIN_SS;
 static const unsigned AheadSectors = 8;	// so many sectors at once take three times as long as one on a Pi 4
 static const BYTE CardDrive = 0;	// the first of:
 
-static const char *const DeviceNames[] = { "emmc1", "umsd1", "umsd2", "umsd3", "ufd1", "nvme1" };	// (as FF_VOLUME_STRS)
+static const char *const DeviceNames[] =	// (as FF_VOLUME_STRS)
+	{ "emmc1", "emmc2", "umsd1", "umsd2", "umsd3", "ufd1", "nvme1" };
 static_assert (sizeof DeviceNames / sizeof DeviceNames[0] == FF_VOLUMES, "a device for each volume");
 
 struct TVolume

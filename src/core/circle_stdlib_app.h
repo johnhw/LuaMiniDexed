@@ -33,6 +33,7 @@
 #include <wlan/hostap/wpa_supplicant/wpasupplicant.h>
 
 #include <circle_glue.h>
+#include <fatfs/ff.h>
 #include <string.h>
 
 /**

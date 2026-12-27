@@ -81,11 +81,11 @@ index 2aaa714865..58b9c65c48 100644
  {
  	return &m_IPAddress;
 diff --git a/lib/net/networklayer.cpp b/lib/net/networklayer.cpp
-index 9ee1b5319a..c1458fff50 100644
+index cdaf322463..33923eef99 100644
 --- a/lib/net/networklayer.cpp
 +++ b/lib/net/networklayer.cpp
-@@ -107,6 +107,17 @@ void CNetworkLayer::Process (void)
- 			{
+@@ -117,6 +117,19 @@ void CNetworkLayer::Process (void)
+ 
  				continue;
  			}
 +
@@ -97,12 +97,14 @@ index 9ee1b5319a..c1458fff50 100644
 +			    && !IPAddressDestination.IsMulticast ()
 +			    && !m_pNetConfig->IsReachable (pHeader->SourceAddress))
 +			{
++				delete pNetBuffer;
++
 +				continue;
 +			}
  		}
  		else
  		{
-@@ -227,6 +238,13 @@ boolean CNetworkLayer::Send (const CIPAddress &rReceiver, const void *pPacket, u
+@@ -242,6 +255,15 @@ boolean CNetworkLayer::Send (const CIPAddress &rReceiver, CNetBuffer *pNetBuffer
  		return FALSE;
  	}
  
@@ -110,6 +112,8 @@ index 9ee1b5319a..c1458fff50 100644
 +	// and with a syslog server out there each line logged would be one more)
 +	if (!m_pNetConfig->IsReachable (rReceiver))
 +	{
++		delete pNetBuffer;
++
 +		return FALSE;
 +	}
 +

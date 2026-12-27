@@ -50,10 +50,10 @@ index 4140a58ad7..1bb8e3130d 100644
  	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID);
  
 diff --git a/lib/input/keyboardbehaviour.cpp b/lib/input/keyboardbehaviour.cpp
-index 23c2f82f7b..aec23da571 100644
+index d529c98505..3f2d6009e8 100644
 --- a/lib/input/keyboardbehaviour.cpp
 +++ b/lib/input/keyboardbehaviour.cpp
-@@ -39,6 +39,13 @@ CKeyboardBehaviour::CKeyboardBehaviour (void)
+@@ -37,6 +37,13 @@ CKeyboardBehaviour::CKeyboardBehaviour (void)
  
  CKeyboardBehaviour::~CKeyboardBehaviour (void)
  {
@@ -68,10 +68,10 @@ index 23c2f82f7b..aec23da571 100644
  	m_pSelectConsoleHandler = 0;
  	m_pShutdownHandler = 0;
 diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
-index b28f16d678..8126483770 100644
+index 351ccd58fd..e2f4f39557 100644
 --- a/lib/usb/dwhcidevice.cpp
 +++ b/lib/usb/dwhcidevice.cpp
-@@ -140,12 +140,13 @@ boolean CDWHCIDevice::Initialize (boolean bScanDevices)
+@@ -146,12 +146,13 @@ boolean CDWHCIDevice::Initialize (boolean bScanDevices)
  #endif
  
  	// init class-specific allocators in USB library
@@ -111,7 +111,7 @@ index f4ee2e6151..5a6b043432 100644
  		pCurrentPosition = pDescEnd;
  	}
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index 72a6bcc5f6..30ba99c6be 100644
+index ff084c291a..6b7651b08b 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -319,6 +319,7 @@ boolean CUSBDevice::Initialize (void)
@@ -140,7 +140,7 @@ index 88d757538f..b125a0af53 100644
  
  			unsigned nValue = 1 << (ucInterval - 1);
 diff --git a/lib/usb/usbgamepadps4.cpp b/lib/usb/usbgamepadps4.cpp
-index 04b8924d59..e3e0dfe6fb 100644
+index 327bb742d4..be6e043283 100644
 --- a/lib/usb/usbgamepadps4.cpp
 +++ b/lib/usb/usbgamepadps4.cpp
 @@ -198,7 +198,8 @@ boolean CUSBGamePadPS4Device::Configure (void)
@@ -234,10 +234,10 @@ index 7b1aa7f4ff..d705d6aee3 100644
  
  s32 CUSBGamePadStandardDevice::BitGetSigned (const void *buffer, u32 offset, u32 length)
 diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
-index 206a326e2a..dd8cc05e28 100644
+index 0ef0a8a6da..6c32cf0800 100644
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
-@@ -176,7 +176,15 @@ boolean CUSBHIDDevice::SendToEndpointOutAsync (const void *pBuffer, unsigned nBu
+@@ -190,7 +190,15 @@ boolean CUSBHIDDevice::SendToEndpointOutAsync (const void *pBuffer, unsigned nBu
  	assert (pURB != 0);
  	pURB->SetCompletionRoutine (SendCompletionRoutine, pTempBuffer, this);
  
@@ -254,7 +254,7 @@ index 206a326e2a..dd8cc05e28 100644
  }
  
  void CUSBHIDDevice::SendCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext)
-@@ -212,7 +220,14 @@ boolean CUSBHIDDevice::StartRequest (void)
+@@ -226,7 +234,14 @@ boolean CUSBHIDDevice::StartRequest (void)
  	assert (pURB != 0);
  	pURB->SetCompletionRoutine (CompletionStub, 0, this);
  	
@@ -270,7 +270,7 @@ index 206a326e2a..dd8cc05e28 100644
  }
  
  void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
-@@ -283,7 +298,8 @@ void CUSBHIDDevice::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pC
+@@ -312,7 +327,8 @@ void CUSBHIDDevice::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pC
  	assert (pThis != 0);
  
  	pThis->m_hRetryTimer = 0;
@@ -281,12 +281,12 @@ index 206a326e2a..dd8cc05e28 100644
  		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
  	}
 diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
-index 9a55139ad3..a5dcb9df3a 100644
+index 8c86fd1ec0..2229c0149b 100644
 --- a/lib/usb/usbmidihost.cpp
 +++ b/lib/usb/usbmidihost.cpp
-@@ -237,7 +237,14 @@ boolean CUSBMIDIHostDevice::StartRequest (void)
- 
- 	pURB->SetCompleteOnNAK ();	// do not retry if request cannot be served immediately
+@@ -259,7 +259,14 @@ boolean CUSBMIDIHostDevice::StartRequest (void)
+ 		pURB->SetCompleteOnNAK (); // do not retry if request cannot be served immediately
+ 	}
  
 -	return GetHost ()->SubmitAsyncRequest (pURB);
 +	if (!GetHost ()->SubmitAsyncRequest (pURB))
@@ -301,10 +301,10 @@ index 9a55139ad3..a5dcb9df3a 100644
  
  void CUSBMIDIHostDevice::CompletionRoutine (CUSBRequest *pURB)
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index b6fc583743..ed3d88f39b 100644
+index fda34a67c4..841aedd3fa 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
-@@ -559,7 +559,14 @@ boolean CUSBStandardHub::StartStatusChangeRequest (void)
+@@ -561,7 +561,14 @@ boolean CUSBStandardHub::StartStatusChangeRequest (void)
  	assert (pURB != 0);
  	pURB->SetCompletionRoutine (CompletionStub, 0, this);
  
@@ -320,14 +320,13 @@ index b6fc583743..ed3d88f39b 100644
  }
  
  void CUSBStandardHub::CompletionRoutine (CUSBRequest *pURB)
-@@ -610,7 +617,10 @@ void CUSBStandardHub::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *
+@@ -612,7 +619,10 @@ void CUSBStandardHub::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *
  	assert (pThis != 0);
  
  	pThis->m_hRetryTimer = 0;
--	pThis->StartStatusChangeRequest ();
 +	if (!pThis->m_bGone)
 +	{
-+		pThis->StartStatusChangeRequest ();
+ 	pThis->StartStatusChangeRequest ();
 +	}
  }
  

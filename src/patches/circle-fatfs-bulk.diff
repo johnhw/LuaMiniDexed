@@ -8,7 +8,7 @@ Why: recordings are written a run of clusters at a time straight to the card
 512-byte clusters against 12-15 (`notes/recording.md`, step 1).
 
 diff --git a/addon/fatfs/ffconf.h b/addon/fatfs/ffconf.h
-index bd65f4c29a..136b84a30f 100644
+index 9011a9a839..8abb3d5129 100644
 --- a/addon/fatfs/ffconf.h
 +++ b/addon/fatfs/ffconf.h
 @@ -34,11 +34,15 @@

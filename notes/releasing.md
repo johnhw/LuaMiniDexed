@@ -188,3 +188,8 @@ name then gets the commit's hash, for test builds. It works in this order:
 1. Run `git push origin main VERSION`.
 2. Make a GitHub release from the tag, with the three zips and `SHA256SUMS.txt` attached and
    the first section of [`docs/changes.md`](../docs/changes.md) as its text.
+
+## 6. After it
+
+**Circle:** if upstream has made a release, move to it now, not before the next one of ours ([`upstream_patches.md`](upstream_patches.md#how-they-are-applied), To move to a newer Circle). Left for a year, it had
+201 commits and 53 conflicts.

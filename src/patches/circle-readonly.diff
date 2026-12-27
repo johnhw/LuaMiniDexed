@@ -6,10 +6,10 @@ Why: `boot.mode` (`support/bootmode.h`). FatFs refuses by itself, before it chan
 `support/diskio.h`); this is the last word, for whoever goes round it.
 
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
-index 69bba35a27..2a84e099fc 100644
+index 8600d73bc6..aaa5ebf8da 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
-@@ -622,8 +622,17 @@ int CEMMCDevice::Read (void *pBuffer, size_t nCount)
+@@ -708,8 +708,17 @@ int CEMMCDevice::Read (void *pBuffer, size_t nCount)
  	return nCount;
  }
  
@@ -28,10 +28,10 @@ index 69bba35a27..2a84e099fc 100644
  	{
  		return -1;
 diff --git a/addon/SDCard/emmc.h b/addon/SDCard/emmc.h
-index 608a087887..38a19e108f 100644
+index 570883b041..502c6459a1 100644
 --- a/addon/SDCard/emmc.h
 +++ b/addon/SDCard/emmc.h
-@@ -64,6 +64,11 @@ public:
+@@ -79,6 +79,11 @@ public:
  	static void SetHighSpeed (boolean bOn)	{ s_bHighSpeed = bOn; }
  	boolean IsHighSpeed (void) const	{ return m_bHighSpeedOn; }
  
@@ -43,7 +43,7 @@ index 608a087887..38a19e108f 100644
  	int Read (void *pBuffer, size_t nCount);
  	int Write (const void *pBuffer, size_t nCount);
  
-@@ -145,6 +150,8 @@ private:
+@@ -163,6 +168,8 @@ private:
  	u32 m_card_supports_hs;
  	boolean m_bHighSpeedOn;			// MiniDexed
  	static boolean s_bHighSpeed;

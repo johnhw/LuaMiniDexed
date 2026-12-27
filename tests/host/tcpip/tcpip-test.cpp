@@ -141,6 +141,7 @@ struct CClient
 	Bytes Got;
 	bool bOpen = false, bFIN = false, bRST = false, bMute = false;
 	unsigned nFINs = 0;
+	int nTakes = 65535;			// of each segment, so many bytes
 	std::function<bool (int nFlags, unsigned nData)> Drop = [] (int, unsigned) { return false; };
 
 	CClient (const THost &h_, u16 nPort_) : h (h_), nPort (nPort_) { static u16 s_n = 2000; nFrom = s_n++; }
@@ -185,6 +186,7 @@ struct CClient
 		if (nData == 0 && !(nFlags & FIN)) return;
 		if (W32 (f, 38) == nAck && (nData == 0 || nWindow > 0))
 		{
+			if (nData > nTakes) { nData = nTakes; nFlags &= ~FIN; }
 			Got.append (f, nAt, nData);
 			nAck += nData;
 			if (nFlags & FIN) { nAck++; bFIN = true; }
@@ -491,6 +493,71 @@ static void Losses ()
 	Download (c, 3000000);
 	for (unsigned i = 0; i < 3000 && !c.bFIN && !c.bRST; i++) Run ({&c}, 200);
 	Check (c.Got == s_File && c.bFIN, "the file, with 1% lost", c.Got.size ());
+}
+
+// A client with little room: its window is smaller than a segment, and of one it takes a part
+static void SmallWindow ()
+{
+	CClient c (Host (50), 20);
+	c.nWindow = c.nTakes = 100;
+	Download (c, 5000);
+	Run ({&c}, 200000);
+	Check (c.Got == s_File && c.bFIN, "the file, 100 bytes at a time", c.Got.size ());
+}
+
+// A SYN from nowhere for a connection, which gives another size for its segments
+static void LateSYN ()
+{
+	CClient c (Host (50), 20);
+	Download (c, 300000);
+	Run ({&c}, 50);
+	for (unsigned i = 0; i < 20; i++)
+	{
+		Run ({&c}, 5);
+		s_pDev->Rx.push_back (Segment (c.h, c.nFrom, c.nPort, c.nSeq - 70000, 0, SYN, 1000, "", Bytes ("\2\4\0\12", 4)));
+	}
+	Run ({&c}, 60000);
+	Check (c.Got == s_File && c.bFIN, "the file, SYNs in between", c.Got.size ());
+}
+
+// What is refused, dropped or given up leaves nothing in memory
+extern "C" size_t __sanitizer_get_current_allocated_bytes ();
+static void Memory ()
+{
+	Start ();
+	Serve (21, [] (CSocket *p) { delete p; });
+	CSocket Socket (s_pNet, IPPROTO_UDP);
+	Socket.Bind (5000);
+	THost h = Host (50);
+	s_pDev->Rx.push_back (ARP (h, 1, OwnIP));
+	const u8 Far[4] = {1, 1, 1, 1};
+	auto Round = [&] (unsigned n)
+	{
+		for (unsigned i = 0; i < n; i++)
+		{
+			Socket.SendTo ("x", 1, 0, CIPAddress (Far), 5000);		// beyond our network
+			THost f = {{1, 1, 1, 1}, {2, 0, 0, 0, 0, 9}};
+			s_pDev->Rx.push_back (UDP (f, OwnIP, 5000, 5000, "x"));
+			s_pDev->Rx.push_back (ARP (Host (51), 1, h.IP));		// (another's)
+			s_pDev->Rx.push_back (Segment (h, 9, 21, 1, 0, SYN, 1000, "", "", 15));
+			s_pDev->Rx.push_back (Segment (h, 9, 99, 1, 0, SYN, 1000, "", "", 15));
+			s_pDev->Rx.push_back (UDP (h, OwnIP, 9, 5001, "x"));		// (no one listens)
+			s_pDev->Rx.push_back (IP (h, OwnIP, 47, "x"));
+			// a port scan: the handshake reset
+			s_pDev->Rx.push_back (Segment (h, 1000 + i, 21, 1, 0, SYN, 1000, ""));
+			Run (5);
+			s_pDev->Rx.push_back (Segment (h, 1000 + i, 21, 2, 0, RST, 1000, ""));
+			Run (5);
+			s_pDev->Tx.clear ();
+		}
+		Run (2000);
+		s_pDev->Tx.clear ();
+	};
+	Round (100);
+	size_t nBefore = __sanitizer_get_current_allocated_bytes ();
+	Round (500);
+	long nMore = (long) (__sanitizer_get_current_allocated_bytes () - nBefore);
+	Check (nMore < 50000, "bytes more after 500 rounds", nMore);
 }
 
 static void ShutWindow ()
@@ -1245,7 +1312,7 @@ static const struct { const char *pName; void (*pCase) (); } Cases[] =
 {
 	{"packets", Packets}, {"damaged", Damaged}, {"closed-listener", ClosedListener}, {"vanish", Vanish},
 	{"lost-synack", LostSYNACK}, {"stale-handle", StaleHandle}, {"reset-in-send", ResetInSend}, {"lost-fin", LostFIN},
-	{"losses", Losses}, {"shut-window", ShutWindow}, {"connect", Connect}, {"arp", AddressResolution},
+	{"losses", Losses}, {"shut-window", ShutWindow}, {"small-window", SmallWindow}, {"late-syn", LateSYN}, {"memory", Memory}, {"connect", Connect}, {"arp", AddressResolution},
 	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"dhcp-moved", DHCPMoved},
 	{"repeated-syn", RepeatedSYN}, {"unreading", Unreading}, {"unreachable", Unreachable},
 	{"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"ftp-files", FTPFiles}, {"telnet", Telnet}, {"rtp", RTP}, {"rtp-sync", RTPSync},

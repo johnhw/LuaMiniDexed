@@ -12,10 +12,10 @@ Devices that override `GetChunk` do not count. Checked in QEMU (the null device 
 chunks the same way).
 
 diff --git a/include/circle/sound/soundbasedevice.h b/include/circle/sound/soundbasedevice.h
-index 912845fc25..58fe413d35 100644
+index c70d97e4b0..178220d51f 100644
 --- a/include/circle/sound/soundbasedevice.h
 +++ b/include/circle/sound/soundbasedevice.h
-@@ -158,6 +158,12 @@ public:
+@@ -159,6 +159,12 @@ public:
  	/// \note Can be called on any core.
  	unsigned GetQueueFramesAvail (void);
  
@@ -28,7 +28,7 @@ index 912845fc25..58fe413d35 100644
  	/// \param pCallback Callback which is called, when more sound data is needed
  	/// \param pParam User parameter to be handed over to the callback
  	/// \note Is called, when at least half of the queue is empty
-@@ -285,6 +291,7 @@ private:
+@@ -286,6 +292,7 @@ private:
  	void *m_pCallbackParam;
  
  	CSpinLock m_SpinLock;
@@ -37,10 +37,10 @@ index 912845fc25..58fe413d35 100644
  	u8 m_uchIEC958Status[IEC958_STATUS_BYTES];
  
 diff --git a/lib/sound/soundbasedevice.cpp b/lib/sound/soundbasedevice.cpp
-index a5294235b7..fb20652489 100644
+index da0574ebde..1bf06d57d1 100644
 --- a/lib/sound/soundbasedevice.cpp
 +++ b/lib/sound/soundbasedevice.cpp
-@@ -790,6 +790,11 @@ unsigned CSoundBaseDevice::GetChunkInternal (void *pBuffer, unsigned nChunkSize)
+@@ -803,6 +803,11 @@ unsigned CSoundBaseDevice::GetChunkInternal (void *pBuffer, unsigned nChunkSize)
  
  	m_SpinLock.Release ();
  

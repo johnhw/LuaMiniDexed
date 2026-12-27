@@ -6,10 +6,10 @@ Why: a task that ran its stack out wrote over what is below it and failed somewh
 a panic names it.
 
 diff --git a/include/circle/sched/task.h b/include/circle/sched/task.h
-index e3d78f091d..6a1470d8da 100644
+index 58245bb708..5a83bc3ce3 100644
 --- a/include/circle/sched/task.h
 +++ b/include/circle/sched/task.h
-@@ -100,8 +100,14 @@ private:
+@@ -115,8 +115,14 @@ private:
  
  	friend class CScheduler;
  
@@ -25,10 +25,10 @@ index e3d78f091d..6a1470d8da 100644
  	static void TaskEntry (void *pParam);
  
 diff --git a/lib/sched/scheduler.cpp b/lib/sched/scheduler.cpp
-index 0ec8eab09b..412bc47d6f 100644
+index 5a6d5bfe7e..baac92805d 100644
 --- a/lib/sched/scheduler.cpp
 +++ b/lib/sched/scheduler.cpp
-@@ -73,6 +73,15 @@ void CScheduler::Yield (void)
+@@ -74,6 +74,15 @@ void CScheduler::Yield (void)
  		return;
  	}
  	

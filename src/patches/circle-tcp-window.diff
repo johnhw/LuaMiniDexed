@@ -5,99 +5,94 @@ The receive window: 60000 bytes less what is queued, and a window update when it
 Why: the window was always full: a slow reader (an upload to the card) let the queue grow without
 limit (NET-3).
 
+On the Circle of Step 51 the queue counts its bytes itself, so only the window is left of this.
+
 diff --git a/include/circle/net/tcpconnection.h b/include/circle/net/tcpconnection.h
-index a4443bb420..2cee9e3a02 100644
+index 4d6c1ba985..ca7ffa8b3c 100644
 --- a/include/circle/net/tcpconnection.h
 +++ b/include/circle/net/tcpconnection.h
-@@ -113,6 +113,8 @@ private:
- 			     const void *pData = 0, unsigned nDataLength = 0);
+@@ -121,6 +121,8 @@ private:
+ 			     CNetBuffer *pData = 0);
  
  	void ScanOptions (TTCPHeader *pHeader);
 +
-+	void RxEnqueue (const u8 *pData, unsigned nLength);	// (MiniDexed)
++	void UpdateReceiveWindow (void);	// (MiniDexed)
  	
  	u32 CalculateISN (void);
  	
-@@ -164,6 +166,8 @@ private:
+@@ -174,6 +176,7 @@ private:
  	// Receive Sequence Variables
  	u32 m_nRCV_NXT;		// receive next
  	u32 m_nRCV_WND;		// receive window
-+	u32 m_nRxQueued;	// MiniDexed: bytes in m_RxQueue (the window is what is left)
 +	volatile boolean m_bWindowUpdate;	// MiniDexed: send the window opened
  	//u16 m_nRCV_UP;	// receive urgent pointer
  	u32 m_nIRS;		// initial receive sequence number
  
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index 69b681fca2..540181e6dc 100644
+index fe7d003342..06139e643f 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
-@@ -45,6 +45,9 @@
+@@ -48,6 +48,9 @@
  
- #define TCP_CONFIG_MSS			(MSS_R - 20)
+ #define TCP_CONFIG_MSS			(TCP_MSS_R - TCP_HEADER_LEN)
  #define TCP_CONFIG_WINDOW		(TCP_CONFIG_MSS * 10)
 +// MiniDexed: what is received is queued up to this (the window: NET-3); more
 +// than the send window, so a reader held up by the SD card is not left waiting
 +#define TCP_RX_WINDOW			60000
  
- #define TCP_CONFIG_RETRANS_BUFFER_SIZE	0x10000	// should be greater than maximum send window size
- 
-@@ -161,7 +164,9 @@ CTCPConnection::CTCPConnection (CNetConfig	*pNetConfig,
+ #define TCP_CONFIG_TX_THRESHOLD		0x10000	// TX stops, if this number of bytes is queued
+ #define TCP_CONFIG_RX_THRESHOLD		0x10000	// kicks RX, if this number of bytes is queued
+@@ -171,7 +174,8 @@ CTCPConnection::CTCPConnection (CNetConfig	*pNetConfig,
  	m_nSND_WND (TCP_CONFIG_WINDOW),
  	m_nSND_UP (0),
  	m_nRCV_NXT (0),
 -	m_nRCV_WND (TCP_CONFIG_WINDOW),
 +	m_nRCV_WND (TCP_RX_WINDOW),
-+	m_nRxQueued (0),
 +	m_bWindowUpdate (FALSE),
  	m_nIRS (0),
  	m_nSND_MSS (536),	// RFC 1122 section 4.2.2.6
- 	m_nReceiveTimeout (0),
-@@ -206,7 +211,9 @@ CTCPConnection::CTCPConnection (CNetConfig	*pNetConfig,
+ 	m_nIW (4 * m_nSND_MSS),
+@@ -228,7 +232,8 @@ CTCPConnection::CTCPConnection (CNetConfig	*pNetConfig,
  	m_nSND_WND (TCP_CONFIG_WINDOW),
  	m_nSND_UP (0),
  	m_nRCV_NXT (0),
 -	m_nRCV_WND (TCP_CONFIG_WINDOW),
 +	m_nRCV_WND (TCP_RX_WINDOW),
-+	m_nRxQueued (0),
 +	m_bWindowUpdate (FALSE),
  	m_nIRS (0),
  	m_nSND_MSS (536),	// RFC 1122 section 4.2.2.6
- 	m_nReceiveTimeout (0),
-@@ -504,9 +511,32 @@ int CTCPConnection::Receive (void *pBuffer, int nFlags)
- 		}
- 	}
+ 	m_nIW (4 * m_nSND_MSS),
+@@ -524,9 +529,28 @@ int CTCPConnection::Receive (CNetBuffer **ppNetBuffer, int nFlags)
+ 	size_t nLength = (*ppNetBuffer)->GetLength ();
+ 	assert (nLength <= FRAME_BUFFER_SIZE);
  
 +	// MiniDexed: the window opens by what was read (NET-3); Process sends
 +	// it once it is a segment again (not a byte at a time: RFC 1122 4.2.3.3)
-+	assert (m_nRxQueued >= nLength);
-+	m_nRxQueued -= nLength;
-+	const u32 nWindow = TCP_RX_WINDOW - min (m_nRxQueued, (u32) TCP_RX_WINDOW);
-+	if (   m_nRCV_WND < TCP_CONFIG_MSS
-+	    && nWindow >= TCP_CONFIG_MSS)
++	const u32 nWindowBefore = m_nRCV_WND;
++	UpdateReceiveWindow ();
++	if (   nWindowBefore < TCP_CONFIG_MSS
++	    && m_nRCV_WND >= TCP_CONFIG_MSS)
 +	{
 +		m_bWindowUpdate = TRUE;
 +	}
-+	m_nRCV_WND = nWindow;
 +
  	return nLength;
  }
  
-+// MiniDexed: what came, queued for Receive; the window shrinks by it, so a
-+// slow reader slows the sender, and the queue holds a window at most (one
-+// segment more: the last one taken may reach past it). Circle kept the
-+// window at TCP_CONFIG_WINDOW and queued all that came (NET-3).
-+void CTCPConnection::RxEnqueue (const u8 *pData, unsigned nLength)
++// MiniDexed: the window is what the queue for Receive has room for, so a slow
++// reader slows the sender, and the queue holds a window at most (one segment
++// more: the last one taken may reach past it). Circle kept the window at
++// TCP_CONFIG_WINDOW and queued all that came (NET-3).
++void CTCPConnection::UpdateReceiveWindow (void)
 +{
-+	m_RxQueue.Enqueue (pData, nLength);
-+	m_nRxQueued += nLength;
-+	m_nRCV_WND = TCP_RX_WINDOW - min (m_nRxQueued, (u32) TCP_RX_WINDOW);
++	m_nRCV_WND = TCP_RX_WINDOW - min (m_RxQueue.GetBytesQueued (), (size_t) TCP_RX_WINDOW);
 +}
 +
- int CTCPConnection::SendTo (const void *pData, unsigned nLength, int nFlags,
+ int CTCPConnection::SendTo (CNetBuffer *pNetBuffer, int nFlags,
  			    const CIPAddress &rForeignIP, u16 nForeignPort)
  {
-@@ -627,6 +657,14 @@ void CTCPConnection::Process (void)
- 		break;
+@@ -659,6 +683,14 @@ void CTCPConnection::Process (void)
+ 		m_TxEvent.Set ();
  	}
  
 +	// MiniDexed: the window opened by Receive, told to the sender (else it
@@ -108,49 +103,15 @@ index 69b681fca2..540181e6dc 100644
 +		SendSegment (TCP_FLAG_ACK, m_nSND_NXT, m_nRCV_NXT);
 +	}
 +
- 	u8 TempBuffer[FRAME_BUFFER_SIZE];
- 	unsigned nLength;
- 	while (    m_RetransmissionQueue.GetFreeSpace () >= FRAME_BUFFER_SIZE
-@@ -838,7 +876,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 	if (m_bRetransmit)
+ 	{
+ #ifdef TCP_DEBUG
+@@ -1433,7 +1465,7 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
  
- 			if (nDataLength > 0)
- 			{
--				m_RxQueue.Enqueue ((u8 *) pPacket+nDataOffset, nDataLength);
-+				RxEnqueue ((u8 *) pPacket+nDataOffset, nDataLength);
- 			}
+ 					m_nRCV_NXT = m_ReassemblyQueue.Dequeue (m_nRCV_NXT);
  
- 			m_nISS = CalculateISN ();
-@@ -964,7 +1002,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+-					// m_nRCV_WND should be adjusted here (section 3.7)
++					UpdateReceiveWindow ();		// (MiniDexed)
  
- 					if (nDataLength > 0)
- 					{
--						m_RxQueue.Enqueue ((u8 *) pPacket+nDataOffset, nDataLength);
-+						RxEnqueue ((u8 *) pPacket+nDataOffset, nDataLength);
- 					}
- 
- 					break;
-@@ -1048,6 +1086,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
- 				m_RetransmissionQueue.Flush ();
- 				m_TxQueue.Flush ();
- 				m_RxQueue.Flush ();
-+			m_nRxQueued = 0;
- 				NEW_STATE (TCPStateClosed);
- 				m_Event.Set ();
- 				return 1;
-@@ -1083,6 +1122,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
- 			m_RetransmissionQueue.Flush ();
- 			m_TxQueue.Flush ();
- 			m_RxQueue.Flush ();
-+			m_nRxQueued = 0;
- 			NEW_STATE (TCPStateClosed);
- 			m_Event.Set ();
- 			return 1;
-@@ -1282,7 +1322,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
- 			{
- 				if (nDataLength > 0)
- 				{
--					m_RxQueue.Enqueue ((u8 *) pPacket+nDataOffset, nDataLength);
-+					RxEnqueue ((u8 *) pPacket+nDataOffset, nDataLength);
- 
- 					m_nRCV_NXT += nDataLength;
- 
+ 					// following ACK could be piggybacked with data
+ 					SendSegment (TCP_FLAG_ACK, m_nSND_NXT, m_nRCV_NXT);

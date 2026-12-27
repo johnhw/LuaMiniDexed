@@ -42,7 +42,7 @@ mkdir "$OUT/o"
 ls "$HERE"/{world,plug-test}.cpp "$OUT"/lib/{device,devicenameservice,macaddress,netdevice,numberpool,ptrlist,string}.cpp \
 	"$OUT"/lib/input/{keyboardbehaviour,keyboardbuffer,keymap,mouse}.cpp "$OUT"/lib/fs/{partition,partitionmanager}.cpp \
 	"$U"/usb{device,configparser,function,hostcontroller,standardhub,request,endpoint,string,devicefactory}.cpp \
-	"$U"/usb{hiddevice,keyboard,massdevice,floppydevice,midi,midihost,cdcethernet}.cpp "$U"/usbgamepad*.cpp \
+	"$U"/usb{hiddevice,keyboard,keyboard8bitdo,massdevice,floppydevice,midi,midihost,cdcethernet}.cpp "$U"/usbgamepad*.cpp \
 	"$U"/{lan7800,smsc951x}.cpp "$U"/xhci*.cpp |
 	grep -v xhcimmiospace |
 	xargs -P "$(nproc)" -I{} sh -c 'g++ "$@" -c -o "$0/$(basename {} .cpp).o" {}' "$OUT/o" "${Flags[@]}"

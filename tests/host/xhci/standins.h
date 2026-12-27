@@ -116,7 +116,7 @@ struct CInterruptSystem
 };
 
 // logger.h, debug.h
-enum TLogSeverity { LogPanic, LogError, LogWarning, LogNotice, LogDebug };
+enum TLogSeverity { LogPanic, LogError, LogWarning, LogNotice, LogDebug, LogTrace };
 struct CLogger
 {
 	static CLogger *Get (void);
@@ -129,15 +129,19 @@ struct CLogger
 #define LOGWARN(...) CLogger::Get ()->Write (From, LogWarning, __VA_ARGS__)
 #define LOGNOTE(...) CLogger::Get ()->Write (From, LogNotice, __VA_ARGS__)
 #define LOGDBG(...) CLogger::Get ()->Write (From, LogDebug, __VA_ARGS__)
+#define LOGTRACE(...) CLogger::Get ()->Write (From, LogTrace, __VA_ARGS__)
 #define debug_hexdump(p, n, from) ((void) 0)
 
 // koptions.h, bcm2711.h, bcmpciehostbridge.h, bcmpropertytags.h
+#define USB_MIDI_BOOST_NO_DELAY_ON_IDLE 1
+#define USB_MIDI_BOOST_EARLY_RESUBMIT 2
+#define USB_MIDI_BOOST_NO_COMPLETE_ON_NAK 4
 struct CKernelOptions
 {
 	static CKernelOptions *Get (void) { static CKernelOptions s; return &s; }
 	unsigned GetUSBPowerDelay (void) { return 0; }
 	const char *GetUSBIgnore (void) { return ""; }
-	boolean GetUSBBoost (void) { return FALSE; }
+	unsigned GetUSBBoost (void) { return 0; }
 	boolean GetUSBFullSpeed (void) { return FALSE; }
 	const char *GetKeyMap (void) { return "US"; }
 };

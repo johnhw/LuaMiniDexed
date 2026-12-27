@@ -22,10 +22,10 @@ Why: the black box (`support/blackbox.h`) keeps the end of the log where a reset
 handler above has one user already, and does not see the text as written.
 
 diff --git a/include/circle/logger.h b/include/circle/logger.h
-index c62fae999b..bc8fcfb050 100644
+index 89a4147142..3de07e07cf 100644
 --- a/include/circle/logger.h
 +++ b/include/circle/logger.h
-@@ -46,6 +46,10 @@ struct TLogEvent;
+@@ -47,6 +47,10 @@ struct TLogEvent;
  
  typedef void TLogEventNotificationHandler (void);
  typedef void TLogPanicHandler (void);
@@ -36,7 +36,7 @@ index c62fae999b..bc8fcfb050 100644
  
  class CLogger		/// Writing logging messages to a target device
  {
-@@ -103,6 +107,9 @@ public:
+@@ -104,6 +108,9 @@ public:
  	/// \brief Register handler which is called, before the system is halted
  	void RegisterPanicHandler (TLogPanicHandler *pHandler);
  
@@ -46,7 +46,7 @@ index c62fae999b..bc8fcfb050 100644
  	/// \return Pointer to the (only) system object of CLogger
  	/// \note If no instance of CLogger exists, a dummy instance is created
  	static CLogger *Get (void);
-@@ -132,6 +139,9 @@ private:
+@@ -133,6 +140,9 @@ private:
  	TLogEventNotificationHandler *m_pEventNotificationHandler;
  	TLogPanicHandler *m_pPanicHandler;
  
@@ -57,7 +57,7 @@ index c62fae999b..bc8fcfb050 100644
  };
  
 diff --git a/include/circle/startup.h b/include/circle/startup.h
-index def09ad985..7a35a5359e 100644
+index 4fa1fec186..69185f82cf 100644
 --- a/include/circle/startup.h
 +++ b/include/circle/startup.h
 @@ -46,6 +46,9 @@ extern void (*g_pHaltHook) (void);
@@ -71,7 +71,7 @@ index def09ad985..7a35a5359e 100644
  extern char g_LastPanic[160];
  void error_halt (unsigned errnum) NORETURN;
 diff --git a/lib/logger.cpp b/lib/logger.cpp
-index 7231665aee..222aa32062 100644
+index 871cfe3f85..f3b49adacb 100644
 --- a/lib/logger.cpp
 +++ b/lib/logger.cpp
 @@ -59,6 +59,9 @@ struct TLogEvent
@@ -95,7 +95,7 @@ index 7231665aee..222aa32062 100644
  {
  	m_pBuffer = new char[LOGGER_BUFSIZE];
  
-@@ -189,18 +194,25 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
+@@ -192,18 +197,25 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
  	}
  #endif
  
@@ -122,7 +122,7 @@ index 7231665aee..222aa32062 100644
  	Buffer.Append (pSource);
  	Buffer.Append (": ");
  
-@@ -278,6 +290,11 @@ void CLogger::WriteNoAlloc (const char *pSource, TLogSeverity Severity, const ch
+@@ -281,6 +293,11 @@ void CLogger::WriteNoAlloc (const char *pSource, TLogSeverity Severity, const ch
  
  	strcat (Buffer, "\n");
  
@@ -134,7 +134,7 @@ index 7231665aee..222aa32062 100644
  	Write (Buffer);
  
  	if (Severity == LogPanic)
-@@ -316,6 +333,11 @@ void CLogger::Write (const char *pString)
+@@ -319,6 +336,11 @@ void CLogger::Write (const char *pString)
  
  	m_SpinLock.Acquire ();
  
@@ -146,7 +146,7 @@ index 7231665aee..222aa32062 100644
  	while (nLength--)
  	{
  		char c = *pString++;
-@@ -492,3 +514,12 @@ void CLogger::RegisterPanicHandler (TLogPanicHandler *pHandler)
+@@ -495,3 +517,12 @@ void CLogger::RegisterPanicHandler (TLogPanicHandler *pHandler)
  {
  	m_pPanicHandler = pHandler;
  }

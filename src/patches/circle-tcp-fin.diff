@@ -5,10 +5,10 @@ A connection the peer closed (FIN) told apart from one reset.
 Why: a transfer the peer ended was taken as failed, and one reset as done.
 
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index bff54a31c9..69b681fca2 100644
+index aa934cb4bf..fe7d003342 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
-@@ -461,11 +461,13 @@ int CTCPConnection::Receive (void *pBuffer, int nFlags)
+@@ -478,11 +478,13 @@ int CTCPConnection::Receive (CNetBuffer **ppNetBuffer, int nFlags)
  	{
  		switch (m_State)
  		{
@@ -24,10 +24,10 @@ index bff54a31c9..69b681fca2 100644
  		case TCPStateLastAck:
  		case TCPStateTimeWait:
 diff --git a/lib/net/transportlayer.cpp b/lib/net/transportlayer.cpp
-index d5c409f914..3d3936f805 100644
+index 453d01c8f8..b2696407ae 100644
 --- a/lib/net/transportlayer.cpp
 +++ b/lib/net/transportlayer.cpp
-@@ -334,7 +334,9 @@ int CTransportLayer::Receive (void *pBuffer, int nFlags, int hConnection)
+@@ -358,7 +358,9 @@ int CTransportLayer::Receive (CNetBuffer **ppNetBuffer, int nFlags, int hConnect
  	if (   hConnection >= (int) m_pConnection.GetCount ()
  	    || m_pConnection[hConnection] == 0)
  	{
@@ -37,4 +37,4 @@ index d5c409f914..3d3936f805 100644
 +		return -NET_ERROR_CONNECTION_RESET;
  	}
  
- 	assert (pBuffer != 0);
+ 	assert (ppNetBuffer != 0);

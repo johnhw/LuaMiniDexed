@@ -56,6 +56,9 @@ constexpr size_t TempSuffixLength = sizeof RecoveryTempSuffix - 1;
 // A passive data connection the client does not open in this time is given
 // up: else the worker waited for ever
 constexpr unsigned int AcceptTimeout = 10;
+// A file is sent so many bytes at a time: a TCP segment's data on Ethernet, as Circle makes segments
+// of its own of each Send
+constexpr UINT SegmentSize = 1460;
 
 const char MOTDBanner[] = "Welcome to the MiniDexed FTP server.";
 
@@ -727,7 +730,7 @@ void CFTPWorker::Retrieve(const char* pArgs)
 		FRESULT nResult;
 		{
 			CWithCard Card;
-			nResult = f_read(&File, m_DataBuffer, sizeof(m_DataBuffer), &nBytesRead);
+			nResult = f_read(&File, m_DataBuffer, SegmentSize, &nBytesRead);
 		}
 		if (nResult != FR_OK)
 		{

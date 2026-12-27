@@ -9,10 +9,10 @@ was taken for ready, and took nothing until the Pi restarted; a card that died h
 one that refused high speed was clocked at 50 MHz.
 
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
-index c96266f491..69bba35a27 100644
+index 112023d041..8600d73bc6 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
-@@ -1708,8 +1708,16 @@ int CEMMCDevice::CardReset (void)
+@@ -1789,8 +1789,16 @@ int CEMMCDevice::CardReset (void)
  
  	// Call initialization ACMD41
  	int card_is_busy = 1;
@@ -27,21 +27,21 @@ index c96266f491..69bba35a27 100644
 +		}
 +
  		u32 v2_flags = 0;
+ 		assert (v2_later >= 0);
  		if (v2_later)
- 		{
-@@ -2107,6 +2115,11 @@ int CEMMCDevice::CardReset (void)
- 				{
- 					LogWrite (LogError, "Switch to %s mode failed", m_card_supports_18v ? "SDR25" : "High Speed");
- 				}
-+				else if ((cmd6_resp[16] & 0x0F) != 1)	// Group 1's function now
-+				{
-+					// MiniDexed: it may refuse: its clock stays as it is
-+					LogWrite (LogWarning, "The card did not switch to high speed");
-+				}
- 				else
- 				{
- 					// Success; switch clock to 50MHz
-@@ -2303,6 +2316,10 @@ int CEMMCDevice::EnsureDataMode (void)
+@@ -2195,6 +2203,11 @@ int CEMMCDevice::CardReset (void)
+ 					{
+ 						LogWrite (LogError, "Switch to %s mode failed", m_card_supports_18v ? "SDR25" : "High Speed");
+ 					}
++					else if ((cmd6_resp[16] & 0x0F) != 1)	// Group 1's function now
++					{
++						// MiniDexed: it may refuse: its clock stays as it is
++						LogWrite (LogWarning, "The card did not switch to high speed");
++					}
+ 					else
+ 					{
+ 						// Success; switch clock to 50MHz
+@@ -2396,6 +2409,10 @@ int CEMMCDevice::EnsureDataMode (void)
  		int ret = CardReset ();
  		if (ret != 0)
  		{
@@ -52,7 +52,7 @@ index c96266f491..69bba35a27 100644
  			return ret;
  		}
  	}
-@@ -2335,7 +2352,7 @@ int CEMMCDevice::EnsureDataMode (void)
+@@ -2428,7 +2445,7 @@ int CEMMCDevice::EnsureDataMode (void)
  			return -1;
  		}
  	}
@@ -61,7 +61,7 @@ index c96266f491..69bba35a27 100644
  	{
  		// In the data transfer state - cancel the transmission
  		if(!IssueCommand (STOP_TRANSMISSION, 0))
-@@ -2357,6 +2374,10 @@ int CEMMCDevice::EnsureDataMode (void)
+@@ -2450,6 +2467,10 @@ int CEMMCDevice::EnsureDataMode (void)
  		int ret = CardReset ();
  		if (ret != 0)
  		{
@@ -72,7 +72,7 @@ index c96266f491..69bba35a27 100644
  			return ret;
  		}
  	}
-@@ -2444,9 +2465,25 @@ int CEMMCDevice::DoDataCommand (int is_write, u8 *buf, size_t buf_size, u32 bloc
+@@ -2537,9 +2558,25 @@ int CEMMCDevice::DoDataCommand (int is_write, u8 *buf, size_t buf_size, u32 bloc
  
  	int retry_count = 0;
  	int max_retries = 3;

@@ -18,7 +18,7 @@ need_circle
 # Circle as the build has it
 mkdir "$OUT/inc" "$OUT/inc/circle" "$OUT/inc/circle/sched" "$OUT/inc/circle/net" "$OUT/inc/fatfs" "$OUT/o"
 "$PATCHES" copy circle "$OUT/circle" include lib addon
-for h in circle/{types,string,util,timer,logger,device,spinlock,synchronize,sysconfig,bcmrandom,bcm54213,macb,alloc}.h \
+for h in circle/{types,string,util,timer,logger,device,debug,spinlock,synchronize,sysconfig,bcmrandom,bcm54213,macb,alloc}.h \
 	 circle/sched/{task,scheduler}.h circle/net/phytask.h fatfs/ff.h luaapi.h luaengine.h bootmode.h; do
 	echo '#include "circle-host.h"' > "$OUT/inc/$h"
 done
@@ -28,9 +28,9 @@ Flags=(-O1 -g -std=c++17 -w -DRASPPI=3 -DARM_ALLOW_MULTI_CORE -fsanitize=address
 L=$OUT/circle/lib
 {
 	ls "$L"/net/{arphandler,checksumcalculator,icmphandler,igmphandler,ipaddress,linklayer,netconfig,netdevlayer}.cpp
-	ls "$L"/net/{networklayer,netqueue,netsocket,routecache,retransmissionqueue,retranstimeoutcalc,socket}.cpp
+	ls "$L"/net/{networklayer,netqueue,netsocket,routecache,retranstimeoutcalc,socket,netbuffer,netbufferqueue,reassemblyqueue}.cpp
 	ls "$L"/net/{tcpconnection,tcprejector,transportlayer,udpconnection,netconnection,netsubsystem,nettask,dhcpclient}.cpp
-	ls "$L"/{sched/synchronizationevent,macaddress,netdevice,ptrarray}.cpp
+	ls "$L"/{sched/synchronizationevent,macaddress,netdevice,ptrarray,ptrlist}.cpp
 	ls "$SRC"/net/{ftpworker,ftpdaemon,telnet,applemidi,rtpjournal}.cpp "$SRC/midi/midiparser.cpp"
 	ls "$HERE"/*.cpp
 } | xargs -P 8 -I{} sh -c 'o=$1/o/$(basename "$2" .cpp).o; shift 2; exec g++ "$@" -c {} -o "$o"' sh "$OUT" {} "${Flags[@]}"

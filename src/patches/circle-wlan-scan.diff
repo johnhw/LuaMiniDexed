@@ -15,11 +15,19 @@ alone, or one that hides its name, was never found.
 Checked by: `tests/host/wpa` (`5ghz`, `hidden`, `hidden-fourth`, `no-scan-all`, `again`; `request`: the bytes for the chip).
 What a real chip makes of them has not been seen yet. To take it out: both diffs, together.
 
+Circle's own scan names one hidden network, on 2.4 GHz, since Step 51 (34d795df, hostap 966cab4a). This takes its place:
+5 GHz, two names, and any byte in them.
+
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 524f39dc02..011b5a6076 100644
+index 63785498e7..40f24ece92 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
-@@ -179,6 +179,8 @@ struct Ctlr {
+@@ -175,11 +175,12 @@ struct Ctlr {
+ 	int	chanid;
+ 	uchar	bssid[Eaddrlen];
+ 	char	essid[WNameLen + 1];
+-	char	scanssid[WNameLen + 1];	/* directed SSID for hidden-net scan */
+ 	WKey	keys[WNKeys];
  	Block	*rsp;
  	Block	*scanb;
  	int	scansecs;
@@ -28,8 +36,8 @@ index 524f39dc02..011b5a6076 100644
  	int	status;
  	int	chipid;
  	int	chiprev;
-@@ -2041,6 +2043,46 @@ wlscanstart(Ctlr *ctl)
- 	wlsetvar(ctl, "escan", params, sizeof params);
+@@ -2076,6 +2077,46 @@ wlscanstart(Ctlr *ctl, char *ssid)
+ 	wlsetvar(ctl, "escan", params, p - params);
  }
  
 +/* MiniDexed: every channel that the country allows (a list of none), 5 GHz's
@@ -75,23 +83,28 @@ index 524f39dc02..011b5a6076 100644
  #ifndef __circle__
  
  static uchar*
-@@ -2195,7 +2237,10 @@ lproc(void *a)
+@@ -2230,7 +2271,10 @@ lproc(void *a)
  				if(waserror())
  					ctlr->scansecs = 0;
  				else{
--					wlscanstart(ctlr);
+-					wlscanstart(ctlr, ctlr->scanssid);
 +					if(ctlr->scanall)
 +						wlscanall(ctlr);
 +					else
-+						wlscanstart(ctlr);
++						wlscanstart(ctlr, nil);
  					poperror();
  				}
  				secs = ctlr->scansecs;
-@@ -2556,7 +2601,15 @@ etherbcmctl(Ether* edev, const void* buf, long n)
+@@ -2594,12 +2638,15 @@ etherbcmctl(Ether* edev, const void* buf, long n)
  		if (ctlr->status != Disconnected)
  			wlcmdint(ctlr, 52, atoi(cb->f[1]));	/* DISASSOC */
  		break;
--	case CMescan:		/* escan seconds */
+-	case CMescan:		/* escan seconds [ssid] */
+-		if(cb->argc > 2 && cb->f[2] != nil)
+-			strncpy(ctlr->scanssid, cb->f[2], sizeof(ctlr->scanssid) - 1);
+-		else
+-			ctlr->scanssid[0] = '\0';
+-		ctlr->scanssid[sizeof(ctlr->scanssid) - 1] = '\0';
 +	case CMescan:		/* escan seconds [all [name in hex]...] (MiniDexed) */
 +		ctlr->scanall = cb->argc > 2;
 +		for(i = 0; i < nelem(ctlr->scannames); i++){

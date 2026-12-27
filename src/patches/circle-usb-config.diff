@@ -70,7 +70,7 @@ index 9a8b5a8416..f4ee2e6151 100644
  		return;
  	}
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index 9a67da26bf..18d38dceb8 100644
+index dbc710c359..eeb2a27639 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -30,7 +30,8 @@

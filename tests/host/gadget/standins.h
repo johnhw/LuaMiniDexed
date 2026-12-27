@@ -27,7 +27,7 @@ struct CPowerTags
 #define CBcmPropertyTags CPowerTags
 
 enum TMachineModel { MachineModelA, MachineModelAPlus, MachineModelZero, MachineModelZeroW, MachineModelZero2W,
-		     MachineModel3APlus, MachineModel4B, MachineModel400 };
+		     MachineModel3APlus, MachineModel4B, MachineModel400, MachineModelCM0 };
 struct CMachineInfo
 {
 	static CMachineInfo *Get (void) { static CMachineInfo s; return &s; }

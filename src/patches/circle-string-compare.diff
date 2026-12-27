@@ -5,7 +5,7 @@ circle-string-compare: CString::Compare of an empty string is equal to "" only
 Why: it gave "equal" for every string: an FTP login of nothing matched any user.
 
 diff --git a/lib/string.cpp b/lib/string.cpp
-index 2d820ab11d..14e4f4ecf9 100644
+index 2c82440c31..a497fe4e13 100644
 --- a/lib/string.cpp
 +++ b/lib/string.cpp
 @@ -199,7 +199,9 @@ int CString::Compare (const char *pString) const

@@ -375,7 +375,12 @@ static void UseNetwork (void)
 			CNetDevice *p = Use.Get ();
 			if (p)
 			{
-				s_nFrames += p->ReceiveFrame (Frame, &nLength);
+				if (p->ReceiveFrame (Frame, &nLength))
+				{
+					s_nFrames++;
+					CHECK (nLength == 60 && Frame[0] == 1 && Frame[59] == 1, "a frame of %u: %u %u",
+					       nLength, Frame[0], Frame[59]);
+				}
 				p->SendFrame (Frame, 60);
 				p->IsLinkUp ();
 			}
@@ -385,10 +390,12 @@ static void UseNetwork (void)
 	}
 }
 
-static void Adapter (int nSeed, int, int)
+// (bAcross64K: the adapter's object, and so the buffer in it, lies across 64 KB)
+static void Adapter (int nSeed, int bAcross64K, int)
 {
 	srand (nSeed);
 	CApp *a = Begin ();
+	g_bAcross64K = bAcross64K;
 	SetTask (UseNetwork);
 	TDevice *d = NewNet ();
 	for (int i = 0; i < 100; i++)
@@ -438,7 +445,7 @@ int main (int argc, char **argv)
 	Runs.push_back ({ "Guide held", GuideHeld, 0, 0, 0 });
 	Runs.push_back ({ "long reports", LongReports, 0, 0, 0 });
 	Runs.push_back ({ "buffers across 64 KB", Across64K, 0, 0, 0 });
-	for (int i = 1; i <= 3; i++) Runs.push_back ({ "a network adapter", Adapter, i, 0, 0 });
+	for (int i = 1; i <= 3; i++) Runs.push_back ({ "a network adapter", Adapter, i, i == 1, 0 });
 
 	// (plug-test N: that one, with its log)
 	const bool bOne = argc > 1;

@@ -10,7 +10,8 @@ why it was needed, and what it was checked with. For the others, the sections af
 
 The submodules are pinned:
 
-- circle-stdlib: v17.2, with Circle at b42d060 ([`tools/submod.sh`](../tools/submod.sh));
+- circle-stdlib: v21 (4fbab62), with Circle at its Step 51.1.1 (7a81e1b) and the hostap that this names, 966cab4 ([`tools/submod.sh`](../tools/submod.sh)). Moved on 27 December 2026
+  from v17.2 and a Circle of 10 January: [below](#the-move-to-circle-51);
 - LuaJIT: b82d612 (2.1);
 - reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: [`engines.md`](engines.md);
 - TinySoundFont: a3621a1 (16 November 2026).
@@ -28,7 +29,6 @@ applies and still does what it says.
 | [`circle-emmc-highspeed.diff`](../src/patches/circle-emmc-highspeed.diff) | Circle | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` ([`core/circle_stdlib_app.h`](../src/core/circle_stdlib_app.h)); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written ([`notes/recording.md`](recording.md), step 1) |
 | [`circle-emmc-poll.diff`](../src/patches/circle-emmc-poll.diff) | Circle | the SD card polled every 1 ms while it starts, and no wait for a voltage switch there is not | boot time: Circle waited 500 ms a poll |
 | [`circle-emmc-retry.diff`](../src/patches/circle-emmc-retry.diff) | Circle | between the tries of a card transfer the lines are reset and the card stopped; at most 2 s for the card to get ready; 50 MHz only if the card says it switched; a card reset that failed half way is made again at the next access | one CRC error of a transfer of several blocks failed all three tries; a card reset only in part was taken for ready, and took nothing until the Pi restarted; a card that died held the Pi for ever; one that refused high speed was clocked at 50 MHz |
-| [`circle-tcp-ack.diff`](../src/patches/circle-tcp-ack.diff) | Circle | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
 | [`circle-sound-underruns.diff`](../src/patches/circle-sound-underruns.diff) | Circle | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
 | [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff) | Circle | silence from every sound device at once, on any core (`CSoundBaseDevice::SilenceAll`, `SilenceBuffers`); a hook a panic calls first (`g_pPanicHook`); the sound's DMA buffers back in step after a missed interrupt; HDMI at a rate with no code of its own | a halt played the last two chunks round and round, loud, for 2 s; interrupts off for over a chunk left a buzz until a reboot; `sound.sample_rate = 64000` halted at every boot |
 | [`circle-log-hooks.diff`](../src/patches/circle-log-hooks.diff) | Circle | `CLogger::RegisterLineHandler`: each log line handed over with its severity and source; a hook called with what the logger writes, under its lock (`g_pLogWriteHook`) | the HDMI console shows the log in panes, coloured by severity; Circle's logger offered only the text written to its device; the black box ([`support/blackbox.h`](../src/support/blackbox.h)) keeps the end of the log where a reset leaves it: the line handler has one user already, and does not see the text as written |
@@ -44,7 +44,7 @@ applies and still does what it says.
 | [`circle-fatfs-safe.diff`](../src/patches/circle-fatfs-safe.diff) | Circle | `f_replace` (a file put in place of another, a power cut leaving one or the other); `f_unlink` and `f_replace` leave clusters that another name in the folder has; a card that refuses a write can still be read; a torn exFAT entry is passed over; a chain freed in pieces; `f_close` closes after an error too; `f_write_sectors`; a volume not unmounted while a task is in it | a power cut inside `f_rename` left two names on one file's clusters, and the clean-up freed the live file's |
 | [`circle-tcp-fin.diff`](../src/patches/circle-tcp-fin.diff) | Circle | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |
 | [`circle-tcp-window.diff`](../src/patches/circle-tcp-window.diff) | Circle | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
-| [`circle-tcpip-robust.diff`](../src/patches/circle-tcpip-robust.diff) | Circle | the TCP/IP stack's faults: what a packet, a peer or the link can do is refused, not asserted; connections that end; `CSocket::AcceptWithTimeout` | a client that connected and went, or one odd packet, halted the Pi; five halts in a few minutes end in a safe boot without a network |
+| [`circle-tcpip-robust.diff`](../src/patches/circle-tcpip-robust.diff) | Circle | the TCP/IP stack's faults: what a packet, a peer or the link can do is refused, not asserted; connections that end; what several losses, a small window or a late SYN did to a transfer; who deletes a buffer; `CSocket::AcceptWithTimeout` | a client that connected and went, or one odd packet, halted the Pi; five halts in a few minutes end in a safe boot without a network |
 | [`circle-tcpip-subnet.diff`](../src/patches/circle-tcpip-subnet.diff) | Circle | `CNetConfig::SetLocalOnly`: packets to and from addresses beyond our subnet are dropped | `network.local_only`: the Pi is kept off the Internet |
 | [`circle-wlan-robust.diff`](../src/patches/circle-wlan-robust.diff) | Circle | the Wi-Fi driver: a limit on each wait for the chip, errors that no one caught, an error stack for each task | a chip that did not answer held up the main loop, or halted the Pi while it played |
 | [`circle-wlan-scan.diff`](../src/patches/circle-wlan-scan.diff) | Circle | `escan SECONDS all NAME...`: a scan of every channel the country allows, 5 GHz too, that asks for hidden networks by name | with [`hostap-wpa-scan.diff`](../src/patches/hostap-wpa-scan.diff): the only scan was of 2.4 GHz, for any name |
@@ -53,13 +53,13 @@ applies and still does what it says.
 | [`circle-usb-wanted.diff`](../src/patches/circle-usb-wanted.diff) | Circle | `CUSBDevice::SetWanted`: the application asked of each USB device found, by its vendor and product, before it is configured. `CUSBDeviceFactory::SetWanted`: asked of each device's and interface's name before a driver is made | `boot.mode` without `usb_new` (iron) ignores a device that is new since the boot (`CKernel::USBWanted`): its descriptors are not even read. Without `usb_other` (the lockdowns) only hubs and MIDI get a driver (`CKernel::USBOnlyMIDI`) |
 | [`circle-usb-storage.diff`](../src/patches/circle-usb-storage.diff) | Circle | a USB drive's start-up: no medium (an empty card reader) gives up at once, else it waits at most 2 s for the unit to be ready (was 10 s) | it runs in the main loop: an empty card reader held it 10 s at each plug-in (two: a watchdog reset), why USB storage was left out until recording needed it (storage.lua) |
 | [`circle-usb-robust.diff`](../src/patches/circle-usb-robust.diff) | Circle | USB descriptors checked before use (sizes, counts, strings) | a device with a bad descriptor halted the Pi or overran the stack |
-| [`circle-usb-retry.diff`](../src/patches/circle-usb-retry.diff) | Circle | a HID device's and a hub's request made again after a transfer error; what the device held let go of meanwhile (a keyboard's keys, a pad's buttons: its sticks stay) | one error left a keyboard or a hub dead until replugged (DEV-D4, D5) |
+| [`circle-usb-retry.diff`](../src/patches/circle-usb-retry.diff) | Circle | a hub's request made again after a transfer error, and a HID device's when Circle's own 50 tries are over; what the device held let go of at the first error (a keyboard's keys, a pad's buttons: its sticks stay) | one error left a keyboard or a hub dead until replugged (DEV-D4, D5) |
 | [`circle-usb-config.diff`](../src/patches/circle-usb-config.diff) | Circle | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 (on a Pi 1 to 3 over 162 MHz) | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
 | [`circle-usb-errors.diff`](../src/patches/circle-usb-errors.diff) | Circle | what follows a USB error, a device that hangs or one pulled out. Both controllers: a transfer waits 3 s at most and is then taken back from the controller; a device that went out and in again is set up anew; a hub outlives one port's over-current, and a port the device refused on it; storage in pieces of 64 KB (32 on DWC), two tries, given up after 5 s of failures, and not deleted under a task in it (`SetGone`). xHCI: the errors named, a halted endpoint (EP0 at once, the others from `UpdatePlugAndPlay`) reset, a command that hangs aborted, pending requests freed. DWC: no more transactions than channels. The asserts hardware can reach are errors; a USB MIDI IN endpoint that halts, on a Pi 1 to 3, reset and started again | the first STALL left a device dead on a Pi 4, a hung one stopped the main loop, a recording could not be saved to a drive, a keyboard whose plug was knocked was dead (the bug hunt of 24 December 2026, DEVICES-2 to 14, 17, 18); one stall left that input dead (DEV-D6) |
 | [`circle-usb-halts.diff`](../src/patches/circle-usb-halts.diff) | Circle | what still halted. A key down as a PC keyboard goes; two tasks on one endpoint 0 (the second waits; `CXHCIEndpoint::Recover` gives way, else the wait looks like a device that does not answer); a third transfer on an endpoint that takes none (refused); endpoint 0 among a function's, a configuration of no length, a pad's fields over 32 bits or of none; the 17th request that waits, and intervals over 0.5 s, on a Pi 1 to 3; a request refused is freed; no retry timer for a device that is going; the event of a command ring that stopped is no command's | each was a halt, or memory lost to one, that a device can bring about ([`tests/host/xhci`](../tests/host/xhci/) `plug-test.cpp`) |
 | [`circle-usb-net.diff`](../src/patches/circle-usb-net.diff) | Circle | a network device can go: `~CNetDevice` takes it off the list, the net layer looks for it each round and holds it only so long (`CNetDeviceUse`), and a USB adapter is not deleted under a task in it | an adapter pulled out while the network ran halted the Pi; now it may go in again. On a Pi 1 to 3 its own socket is on USB as well |
-| [`circle-usb-setup.diff`](../src/patches/circle-usb-setup.diff) | Circle | a device's set-up. One that fails by a transfer is tried again, three times in all (not one that refuses, or takes 2 s); a device that does not give its name within a second is not asked for more; a hub plugged in later is waited for as long as it says; what a control request did not bring is 0; no buffer across 64 KB (xHCI); a pad's longer reports are no error | one bad transfer of some 20 left a device out until it was plugged in again; two devices that hang took the start of USB past the hardware watchdog, at every boot |
-| [`circle-usb-gadget.diff`](../src/patches/circle-usb-gadget.diff) | Circle | the Pi as a USB MIDI device (`usb.gadget`): a bus reset, another configuration and a message before the main loop's next pass are taken; what the computer does not read in 0.2 s is dropped, with one line in the log | each of the first three halted the Pi; a program that opened the port later got 2049 old messages at once ([`tests/host/gadget`](../tests/host/gadget/)) |
+| [`circle-usb-setup.diff`](../src/patches/circle-usb-setup.diff) | Circle | a device's set-up. One that fails by a transfer is tried again, three times in all (not one that refuses, or takes 2 s); a device that does not give its name within a second is not asked for more; a hub plugged in later is waited for as long as it says; what a control request did not bring is 0; no driver's buffer across 64 KB (xHCI: `CUSBRequest::GetBufferWithin64K`); a pad's longer reports are no error | one bad transfer of some 20 left a device out until it was plugged in again; two devices that hang took the start of USB past the hardware watchdog, at every boot |
+| [`circle-usb-gadget.diff`](../src/patches/circle-usb-gadget.diff) | Circle | the Pi as a USB MIDI device (`usb.gadget`): a bus reset, another configuration and a message before the main loop's next pass are taken; the device is removed when the computer sleeps or goes; what the computer does not read in 0.2 s is dropped, with one line in the log | each of the first three halted the Pi; a program that opened the port later got 2049 old messages at once ([`tests/host/gadget`](../tests/host/gadget/)) |
 | [`circle-display-failed.diff`](../src/patches/circle-display-failed.diff) | Circle | `CCharDevice::HasFailed`: a display on I2C did not take something it was sent | an OLED whose power went came back switched off, an HD44780 half a byte out, and neither was started again; Lua now does (`md_lcd_failed`, [`lua/display.lua`](../src/lua/display.lua)) |
 | [`circle-hd44780-fast.diff`](../src/patches/circle-hd44780-fast.diff) | Circle | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
 | [`circle-ssd1306-changes.diff`](../src/patches/circle-ssd1306-changes.diff) | Circle | an SSD1306 sent only what a write changed: each run of changed pages as one window of its changed columns, against a copy of what the display shows; an SH1106 driven as well | every write sent the whole frame, changed or not: 512 or 1024 bytes, 12-23 ms of busy wait in the main loop; an SSD1305's 132x64 frame overran its buffer; many 1.3 inch displays have one, and an SSD1306's windows mean nothing to it |
@@ -101,6 +101,33 @@ applies and still does what it says.
   - TinySoundFont's file has CR LF line ends; the diffs have LF, as all our files, and are applied without regard to that.
 - **LuaJIT:** [`src/LuaJIT.mk`](../src/LuaJIT.mk) applies the diff before building the static library, and
   rebuilds when the diff changes.
+
+## The move to Circle 51
+
+On 27 December 2026, over 201 commits of Circle and its new network stack. Where Circle had mended a fault of ours by then, its mending stands and ours went, if our host
+test passes with it. **Every guard is still there, in one form or the other.**
+
+| Of ours | Now |
+|---|---|
+| a 1-byte ACK (`circle-tcp-ack.diff`) | gone: Circle's 0ca09f83 is the same |
+| the network: the number of a FIN sent again; the count of losses in a row; the queues' own counts | gone: Circle's |
+| the network: the rest of [`circle-tcpip-robust.diff`](../src/patches/circle-tcpip-robust.diff) | made again, fault by fault, by the cases of [`tests/host/tcpip`](../tests/host/tcpip/). The new stack has faults of its own (the diff says which), with cases for three (`small-window`, `late-syn`, `memory`) |
+| a HID device asked again after an error | Circle's, up to 50 errors in a row; ours after them, and for the keys held |
+| a Pi 1 to 3's first USB device tried again | Circle's, with our limit (not one that refuses, or hangs for 2 s) |
+| the Wi-Fi's scan for hidden networks | ours: Circle's has 2.4 GHz and one name |
+| an endpoint that halted (xHCI), too few channels (DWC) | ours: Circle's is for transfers that wait, and its channels still end in an assert |
+| a computer that sleeps (`usb.gadget`) | Circle does not start its core anew any more; ours removes the MIDI device, or the notes it held would sound on |
+| a buffer across 64 KB (xHCI) | in one place, for every driver, where three drivers saw to it and one was missed |
+| FatFs's `diskio.cpp` | our own: [`support/diskio.cpp`](../src/support/diskio.cpp). Circle's volumes have an "SD2:" since, which is not used |
+
+**Come with it:** a wake-up that could be lost (`CSynchronizationEvent::Wait`), and a list read after its owner was deleted (`BlockTask`); a router with more than one element in its WPA field,
+which was never joined; a hang of a Pi 1 to 3 at a cold start; 8BitDo's and Xbox's wireless pads; FatFs R0.16 patch 2; TCP that keeps what comes out of order and mends losses without waiting.
+
+**Not in it yet** (Circle's `develop`): its own way to know which DMA buffer plays (582eb5f9, 5b605c81), for which a part of [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff) can go;
+one line for a MIDI port that nobody reads (e2cdb0c6, ca8b8821), for [`circle-usb-gadget.diff`](../src/patches/circle-usb-gadget.diff).
+
+**To look at after a move:** the host tests that compile Circle (`tcpip`, `wpa`, `xhci`, `gadget`, `dmasound`, `fatfs`, `ssd1306`, `hd44780`, `spi5`), QEMU's suites, then the Pi. A merge without a conflict was wrong four times here:
+a `continue` that no longer deleted its buffer, and handles that two new functions did not know.
 
 ## LuaJIT
 
@@ -273,13 +300,19 @@ of a chord made it 36 times as loud, and a fast one at a high resonance went pas
 
 ## Reporting upstream
 
-None of these has been offered upstream. [`tsf-check.diff`](../src/cores/sampler/patches/tsf-check.diff) and [`tsf-level.diff`](../src/cores/sampler/patches/tsf-level.diff) are fixes for anyone who uses TinySoundFont. Two of Circle's are plain bug fixes that would apply to
-anyone's:
+None of these has been offered upstream. The user does that: **nothing is sent from here.** Circle's CONTRIBUTING.md takes one pull request at a time that was made with an AI, tried on a real Pi, with a line
+`AI-Assisted:`. So it is a queue. All that is listed is still wrong in Circle 51.1.1, and in its `develop` of 8 December 2026 where that is said.
 
-- the TCP ACK;
-- the I2C time limit. Its one-second hold-off may be a policy that suits MiniDexed only.
+**Circle, in this order:**
 
-The SD poll interval may be taken as a fix too, since Linux polls at 10 ms.
+1. [`circle-clock-overflow.diff`](../src/patches/circle-clock-overflow.diff): the clock jumps after 95 hours (develop too).
+2. [`circle-string-compare.diff`](../src/patches/circle-string-compare.diff): an empty string is equal to any (develop too).
+3. [`circle-wlan-default.diff`](../src/patches/circle-wlan-default.diff): a network named "default" (develop too).
+4. [`circle-i2c-timeout.diff`](../src/patches/circle-i2c-timeout.diff): the limit on each wait (develop too). Its hold-off of a second may be a policy that suits MiniDexed only.
+5. [`circle-emmc-poll.diff`](../src/patches/circle-emmc-poll.diff) (develop too; Linux polls at 10 ms), then [`circle-emmc-retry.diff`](../src/patches/circle-emmc-retry.diff), which has to be made again for develop.
+6. The new network stack, one at a time out of [`circle-tcpip-robust.diff`](../src/patches/circle-tcpip-robust.diff): the UDP buffer deleted twice, an acknowledgment of part of a segment, a late SYN's segment size, `Bind`'s lock,
+   the memory of a listener that is reset, a segment sent again taken as a measure; then its other asserts that a packet reaches.
+   (The six are in develop too.)
+7. xHCI's 64 KB boundary, out of [`circle-usb-setup.diff`](../src/patches/circle-usb-setup.diff).
 
-The Synth_Dexed diffs are features built for this fork's design. The voice choice and
-the steal fix would be useful to Synth_Dexed on their own.
+**TinySoundFont:** [`tsf-check.diff`](../src/cores/sampler/patches/tsf-check.diff) and [`tsf-level.diff`](../src/cores/sampler/patches/tsf-level.diff) are fixes for anyone who uses it. Its README takes no pull requests made with an AI.

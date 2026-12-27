@@ -122,33 +122,33 @@ index 494caef75e..b0f1623643 100644
  
  	if (!bReceiveOK)
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index bbe004042c..34fa62b687 100644
+index a2759d80c8..0a3cec4ab3 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
-@@ -1292,10 +1292,14 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1426,11 +1426,15 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
  					{
  						// MiniDexed: a shut window: the peer is there,
- 						// and says so; opened: from what it has on (the
--						// byte that asked may be lost)
-+						// byte that asked may be lost). Closed by its
-+						// owner, it is not waited for without end
+ 						// and says so; opened: from what it has on (what
+-						// asked was not taken)
++						// asked was not taken). Closed by its owner, it is
++						// not waited for without end
  						if (nSEG_WND == 0)
  						{
--							m_nRetransmissionCount = MAX_RETRANSMISSIONS;
 +							if (!m_bFINQueued)
 +							{
-+								m_nRetransmissionCount = MAX_RETRANSMISSIONS;
-+							}
+ 							m_nRetransmissionCount = MAX_RETRANSMISSIONS;
  						}
++						}
  						else if (m_nSND_WND == 0)
  						{
+ 							m_bRetransmit = TRUE;
 diff --git a/lib/net/transportlayer.cpp b/lib/net/transportlayer.cpp
-index ce0a7c2ff0..852ce51c0a 100644
+index 5eda18c6db..69151249db 100644
 --- a/lib/net/transportlayer.cpp
 +++ b/lib/net/transportlayer.cpp
-@@ -96,22 +96,23 @@ void CTransportLayer::Process (void)
- 	u8 Buffer[FRAME_BUFFER_SIZE];
- 	while (m_pNetworkLayer->Receive (Buffer, &nResultLength, &Sender, &Receiver, &nProtocol))
+@@ -96,33 +96,28 @@ void CTransportLayer::Process (void)
+ 	assert (m_pNetworkLayer != 0);
+ 	while ((pNetBuffer = m_pNetworkLayer->Receive (&Sender, &Receiver, &nProtocol)) != 0)
  	{
 -		unsigned i;
 -		for (i = 0; i < m_pConnection.GetCount (); i++)
@@ -159,51 +159,65 @@ index ce0a7c2ff0..852ce51c0a 100644
 +		for (int bListening = 0; bListening <= 1 && !bConsumed; bListening++)
  		{
 -			if (m_pConnection[i] == 0)
--			{
++			for (unsigned i = 0; i < m_pConnection.GetCount () && !bConsumed; i++)
+ 			{
 -				continue;
 -			}
 -
 -			if (((CNetConnection *) m_pConnection[i])->PacketReceived (
--				Buffer, nResultLength, Sender, Receiver, nProtocol) != 0)
-+			for (unsigned i = 0; i < m_pConnection.GetCount () && !bConsumed; i++)
- 			{
+-				pNetBuffer, Sender, Receiver, nProtocol) != 0)
+-			{
+-				pNetBuffer = 0;
 -				break;
 +				CNetConnection *pConnection = (CNetConnection *) m_pConnection[i];
 +				bConsumed =    pConnection != 0
 +					    && !!pConnection->IsListening () == !!bListening
-+					    && pConnection->PacketReceived (Buffer, nResultLength,
-+									    Sender, Receiver, nProtocol) != 0;
++					    && pConnection->PacketReceived (pNetBuffer, Sender, Receiver,
++									    nProtocol) != 0;
  			}
  		}
  
 -		if (i >= m_pConnection.GetCount ())
-+		if (!bConsumed)
++		// send RESET on not consumed TCP segment
++		if (   !bConsumed
++		    && m_TCPRejector.PacketReceived (pNetBuffer, Sender, Receiver, nProtocol) == 0)
  		{
- 			// send RESET on not consumed TCP segment
- 			m_TCPRejector.PacketReceived (Buffer, nResultLength,
+-			// send RESET on not consumed TCP segment
+-			if (m_TCPRejector.PacketReceived (pNetBuffer,
+-							  Sender, Receiver, nProtocol) != 0)
+-			{
+-				pNetBuffer = 0;
+-			}
++			delete pNetBuffer;
+ 		}
+-
+-		delete pNetBuffer;
+ 	}
+ 
+ 	TICMPNotificationType Type;
 diff --git a/lib/net/udpconnection.cpp b/lib/net/udpconnection.cpp
-index a13e23f5f4..5fdf146111 100644
+index b0aa33d02a..b6dd67a21e 100644
 --- a/lib/net/udpconnection.cpp
 +++ b/lib/net/udpconnection.cpp
-@@ -121,13 +121,9 @@ int CUDPConnection::Close (void)
+@@ -122,14 +122,10 @@ int CUDPConnection::Close (void)
  
- int CUDPConnection::Send (const void *pData, unsigned nLength, int nFlags)
+ int CUDPConnection::Send (CNetBuffer *pNetBuffer, int nFlags)
  {
 -	if (m_nErrno < 0)
 -	{
 -		int nErrno = m_nErrno;
--		m_nErrno = 0;
--
--		return nErrno;
--	}
 +	// MiniDexed: what became of an earlier datagram (no one listened) does
 +	// not stop this one: it was a note off, say (Receive returns it)
-+	m_nErrno = 0;
+ 		m_nErrno = 0;
  
+-		return nErrno;
+-	}
+-
  	if (!m_bActiveOpen)
  	{
-@@ -236,13 +232,7 @@ int CUDPConnection::Receive (void *pBuffer, int nFlags)
- int CUDPConnection::SendTo (const void *pData, unsigned nLength, int nFlags,
+ 		return -NET_ERROR_OPERATION_NOT_SUPPORTED;
+@@ -234,13 +230,7 @@ int CUDPConnection::Receive (CNetBuffer **ppNetBuffer, int nFlags)
+ int CUDPConnection::SendTo (CNetBuffer *pNetBuffer, int nFlags,
  			    const CIPAddress &rForeignIP, u16 nForeignPort)
  {
 -	if (m_nErrno < 0)

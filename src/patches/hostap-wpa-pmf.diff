@@ -10,7 +10,7 @@ With `ieee80211w=2` ("always") the network is not joined, and pinsafe says why.
 Checked by: `tests/host/wpa`: the supplicant and the driver, as the kernel has them, against a made-up chip and access point.
 
 diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
-index 79906c26a3..b7869582cd 100644
+index 05e7173324..133d1a3e6a 100644
 --- a/src/drivers/driver_circle.cpp
 +++ b/src/drivers/driver_circle.cpp
 @@ -188,6 +188,14 @@ static int wpa_driver_circle_set_key (void *priv, wpa_driver_set_key_params *par

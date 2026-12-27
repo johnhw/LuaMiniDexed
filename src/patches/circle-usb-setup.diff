@@ -8,8 +8,15 @@ no buffer across 64 KB (xHCI); a pad's longer reports are no error.
 Why: one bad transfer of some 20 left a device out until it was plugged in again; two devices that
 hang took the start of USB past the hardware watchdog, at every boot.
 
+No buffer across 64 KB: xHCI takes none in one piece, and a driver's lies where the heap puts it.
+`CUSBRequest::GetBufferWithin64K` puts one that does so in another place, for every driver, for as long as the request lives.
+(A network adapter's receive buffer was missed when each driver saw to it.)
+
+On a Pi 1 to 3 the first device is tried again by Circle's own way (since Step 51: later, from UpdatePlugAndPlay); not
+if it refused, or hung for 2 s.
+
 diff --git a/include/circle/usb/usbhiddevice.h b/include/circle/usb/usbhiddevice.h
-index f475abc671..e27cff082f 100644
+index 6e33ae75c8..8b844e619d 100644
 --- a/include/circle/usb/usbhiddevice.h
 +++ b/include/circle/usb/usbhiddevice.h
 @@ -34,7 +34,9 @@ public:
@@ -56,36 +63,33 @@ index 36eaed9924..74f175233a 100644
  	CPtrList  m_HubList;
  	CSpinLock m_SpinLock;
  
-diff --git a/include/circle/usb/usbmidihost.h b/include/circle/usb/usbmidihost.h
-index e6141680b1..a619586e38 100644
---- a/include/circle/usb/usbmidihost.h
-+++ b/include/circle/usb/usbmidihost.h
-@@ -61,6 +61,7 @@ private:
- 
- 	u16 m_usBufferSize;
- 	u8 *m_pPacketBuffer;
-+	u8 *m_pAllocated;		// (MiniDexed: where it is in)
- 
- 	TKernelTimerHandle m_hTimer;
- 
 diff --git a/include/circle/usb/usbrequest.h b/include/circle/usb/usbrequest.h
-index 648c676a0d..5ff87eea53 100644
+index c25df0d141..364eac0d81 100644
 --- a/include/circle/usb/usbrequest.h
 +++ b/include/circle/usb/usbrequest.h
-@@ -25,6 +25,13 @@
- #include <circle/classallocator.h>
- #include <circle/types.h>
+@@ -52,6 +52,12 @@ public:
+ 	void *GetBuffer (void);
+ 	u32 GetBufLen (void) const;
  
-+// MiniDexed: where in a buffer of 2*size bytes (from the heap: a cache line's start) to
-+// put size bytes, up to 64 KB, so that they do not cross a 64 KB boundary (xHCI)
-+#define USB_WITHIN_64K(buffer, size)						\
-+	((((uintptr) (buffer) ^ ((uintptr) (buffer) + (size)-1)) & ~(uintptr) 0xFFFF)	\
-+	 ? (u8 *) (((uintptr) (buffer) + 0xFFFF) & ~(uintptr) 0xFFFF)		\
-+	 : (u8 *) (buffer))
++	// MiniDexed: xHCI takes no buffer (of 64 KB at most) across a 64 KB boundary in one
++	// piece: the buffer, or if it lies so, one beside it with the same in it, for as long
++	// as the request lives. Once it has come, what was received goes to the buffer
++	void *GetBufferWithin64K (void);
++	void Received (u32 nLength);
 +
- class CUSBRequest;
+ 	// isochronous transfers are delimited in packets
+ 	void AddIsoPacket (u16 usPacketSize);
+ 	unsigned GetNumIsoPackets (void) const;
+@@ -89,6 +95,9 @@ private:
+ 	boolean m_bCompleteOnNAK;
+ 	boolean m_bCompleteImmediately;
  
- typedef void TURBCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
++	u8 *m_pAllocated;			// MiniDexed: (GetBufferWithin64K)
++	u8 *m_pWithin64K;
++
+ 	DECLARE_CLASS_ALLOCATOR
+ };
+ 
 diff --git a/include/circle/usb/usbstandardhub.h b/include/circle/usb/usbstandardhub.h
 index 30e15092bb..66ca3ec86b 100644
 --- a/include/circle/usb/usbstandardhub.h
@@ -123,34 +127,53 @@ index bbc65d6c75..fd3478597e 100644
  
  	CSpinLock	 m_SpinLock;
 diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
-index 8126483770..29db7ca645 100644
+index e2f4f39557..89a4bae5c1 100644
 --- a/lib/usb/dwhcidevice.cpp
 +++ b/lib/usb/dwhcidevice.cpp
-@@ -216,9 +216,21 @@ void CDWHCIDevice::ReScanDevices (void)
+@@ -222,6 +222,8 @@ void CDWHCIDevice::ReScanDevices (void)
  		{
  			m_bRootPortEnabled = TRUE;
  
--			if (!m_RootPort.Initialize ())
-+			for (unsigned nTry = 0; nTry < 3; nTry++)	// MiniDexed: once before
++			const unsigned nFailures = GetFailures ();	// MiniDexed
++			const unsigned nStartTicks = m_pTimer->GetTicks ();
+ 			if (m_RootPort.Initialize ())
  			{
-+				const unsigned nFailures = GetFailures ();
-+				const unsigned nStartTicks = m_pTimer->GetTicks ();
-+				if (m_RootPort.Initialize ())
+ 				if (m_nRecoveryAttempts > 0)
+@@ -237,6 +239,12 @@ void CDWHCIDevice::ReScanDevices (void)
+ 				LOGTRACE ("Device enumeration failed (attempt %u)",
+ 					  m_nRecoveryAttempts + 1);
+ 
++				// MiniDexed: not again if the device refused, or hung for 2 s
++				if (!IsWorthAnotherTry (nFailures, nStartTicks))
 +				{
-+					break;
++					m_nRecoveryAttempts = USB_BOOT_RECOVERY_MAX_ATTEMPTS;
 +				}
 +
- 				LOGERR ("Cannot initialize root port");
-+				if (   !IsWorthAnotherTry (nFailures, nStartTicks)
-+				    || !EnableRootPort ())		// (resets it)
-+				{
-+					break;
-+				}
+ 				DisableRootPort (FALSE);
+ 				BeginRecoveryBackoff ();
  			}
+@@ -287,8 +295,17 @@ boolean CDWHCIDevice::UpdatePlugAndPlay (void)
+ 		unsigned nNow = m_pTimer->GetTicks ();
+ 		if ((int) (nNow - m_nRecoveryRetryAtTicks) >= 0)
+ 		{
+-			ReScanDevices ();
+-			bResult = TRUE;
++			// MiniDexed: with nothing there it waited half a second for it, the
++			// main loop with it (one plugged in later says so by an interrupt)
++			if (DeviceConnected ())
++			{
++				ReScanDevices ();
++				bResult = TRUE;
++			}
++			else
++			{
++				BeginRecoveryBackoff ();
++			}
  		}
- 		else
+ 	}
+ 
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index 30ba99c6be..6ee325ef9b 100644
+index 6b7651b08b..05e4724bcb 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -24,6 +24,7 @@
@@ -161,33 +184,55 @@ index 30ba99c6be..6ee325ef9b 100644
  #include <circle/usb/xhci.h>
  #include <circle/util.h>
  #include <circle/sysconfig.h>
-@@ -377,16 +378,24 @@ boolean CUSBDevice::Initialize (void)
- 	CString Product;
+@@ -376,10 +377,17 @@ boolean CUSBDevice::Initialize (void)
+ 
  	CUSBString USBString (this);
  
-+	// MiniDexed: the names are for the log only: a device that lets a request for one
++	// MiniDexed: the names are only for show: a device that lets a request for one
 +	// time out (3 s each, the main loop waiting) is not asked for more
 +	const unsigned nNameTicks = CTimer::Get ()->GetTicks ();
 +	const u16 usLanguageID = USBString.GetLanguageID ();
 +	#define ANSWERS_QUICKLY()	(CTimer::Get ()->GetTicks () - nNameTicks < HZ)
 +
+ 	CString Vendor;
  	if (   m_pDeviceDesc->iManufacturer != 0
  	    && m_pDeviceDesc->iManufacturer != 0xFF
 -	    && USBString.GetFromDescriptor (m_pDeviceDesc->iManufacturer, USBString.GetLanguageID ()))
 +	    && ANSWERS_QUICKLY ()
 +	    && USBString.GetFromDescriptor (m_pDeviceDesc->iManufacturer, usLanguageID))
  	{
- 		Product = USBString.Get ();
+ 		Vendor = USBString.Get ();
  	}
- 
+@@ -387,7 +395,8 @@ boolean CUSBDevice::Initialize (void)
+ 	CString Product;
  	if (   m_pDeviceDesc->iProduct != 0
  	    && m_pDeviceDesc->iProduct != 0xFF
 -	    && USBString.GetFromDescriptor (m_pDeviceDesc->iProduct, USBString.GetLanguageID ()))
 +	    && ANSWERS_QUICKLY ()
 +	    && USBString.GetFromDescriptor (m_pDeviceDesc->iProduct, usLanguageID))
  	{
- 		if (Product.GetLength () > 0)
+ 		Product = USBString.Get ();
+ 	}
+@@ -395,7 +404,8 @@ boolean CUSBDevice::Initialize (void)
+ 	CString SerialNumber;
+ 	if (   m_pDeviceDesc->iSerialNumber != 0
+ 	    && m_pDeviceDesc->iSerialNumber != 0xFF
+-	    && USBString.GetFromDescriptor (m_pDeviceDesc->iSerialNumber, USBString.GetLanguageID ()))
++	    && ANSWERS_QUICKLY ()
++	    && USBString.GetFromDescriptor (m_pDeviceDesc->iSerialNumber, usLanguageID))
+ 	{
+ 		SerialNumber = USBString.Get ();
+ 	}
+@@ -494,7 +504,8 @@ boolean CUSBDevice::Initialize (void)
+ 
+ 		if (   pInterfaceDesc->iInterface != 0
+ 		    && pInterfaceDesc->iInterface != 0xFF
+-		    && USBString.GetFromDescriptor (pInterfaceDesc->iInterface, USBString.GetLanguageID ()))
++		    && ANSWERS_QUICKLY ()
++		    && USBString.GetFromDescriptor (pInterfaceDesc->iInterface, usLanguageID))
  		{
+ 			 m_pFunction[nFunction]->SetProperty (CDevice::PropertyFunction,
+ 							      USBString.Get ());
 diff --git a/lib/usb/usbgamepad.cpp b/lib/usb/usbgamepad.cpp
 index 5244c99079..d7390e5e90 100644
 --- a/lib/usb/usbgamepad.cpp
@@ -202,10 +247,10 @@ index 5244c99079..d7390e5e90 100644
  		CLogger::Get ()->Write (FromUSBPad, LogError, "Cannot configure HID device");
  
 diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
-index dd8cc05e28..13713f7fb0 100644
+index 6c32cf0800..1282dab211 100644
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
-@@ -59,7 +59,7 @@ CUSBHIDDevice::~CUSBHIDDevice (void)
+@@ -73,7 +73,7 @@ CUSBHIDDevice::~CUSBHIDDevice (void)
  	m_pReportEndpoint = 0;
  }
  
@@ -214,7 +259,7 @@ index dd8cc05e28..13713f7fb0 100644
  {
  	if (GetNumEndpoints () < 1)
  	{
-@@ -133,6 +133,12 @@ boolean CUSBHIDDevice::ConfigureHID (unsigned nMaxReportSize)
+@@ -147,6 +147,12 @@ boolean CUSBHIDDevice::ConfigureHID (unsigned nMaxReportSize)
  		m_nMaxReportSize = nMaxReportSize;
  		assert (m_nMaxReportSize > 0);
  
@@ -228,7 +273,7 @@ index dd8cc05e28..13713f7fb0 100644
  		m_pReportBuffer = new u8[m_nMaxReportSize];
  	}
 diff --git a/lib/usb/usbhostcontroller.cpp b/lib/usb/usbhostcontroller.cpp
-index a6343e9cb1..203ea324a8 100644
+index a6343e9cb1..b0cb135643 100644
 --- a/lib/usb/usbhostcontroller.cpp
 +++ b/lib/usb/usbhostcontroller.cpp
 @@ -21,6 +21,7 @@
@@ -249,37 +294,21 @@ index a6343e9cb1..203ea324a8 100644
  {
  #if RASPPI <= 4
  	s_pThis = this;
-@@ -108,7 +110,28 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
+@@ -108,6 +110,13 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
  	pSetup->wIndex	      = usIndex;
  	pSetup->wLength	      = usDataSize;
  
--	CUSBRequest URB (pEndpoint, pData, usDataSize, pSetup);
 +	// MiniDexed: what a device does not send is 0, not what was in memory (xHCI
-+	// does not tell that it sent less); and a buffer across a 64 KB boundary,
-+	// which xHCI does not take in one piece, is replaced
++	// does not tell that it sent less)
 +	if (ucRequestType & REQUEST_IN)
 +	{
 +		memset (pData, 0, usDataSize);
 +	}
 +
-+	void *pBuffer = pData;
-+	u8 *pAllocated = 0;
-+#if RASPPI >= 4
-+	if (   usDataSize > 0
-+	    && USB_WITHIN_64K (pData, usDataSize) != pData)
-+	{
-+		pAllocated = new u8[usDataSize*2];
-+		assert (pAllocated != 0);
-+		pBuffer = USB_WITHIN_64K (pAllocated, usDataSize);
-+		memcpy (pBuffer, pData, usDataSize);
-+	}
-+#endif
-+
-+	CUSBRequest URB (pEndpoint, pBuffer, usDataSize, pSetup);
+ 	CUSBRequest URB (pEndpoint, pData, usDataSize, pSetup);
  
  	int nResult = -1;
- 
-@@ -120,8 +143,24 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
+@@ -120,8 +129,14 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
  	{
  		assert (pEndpoint != 0);
  		pEndpoint->ResetPID ();
@@ -292,20 +321,10 @@ index a6343e9cb1..203ea324a8 100644
  	}
 -	
 +
-+	if (pAllocated != 0)
-+	{
-+		if (ucRequestType & REQUEST_IN)
-+		{
-+			memcpy (pData, pBuffer, usDataSize);
-+		}
-+
-+		delete [] pAllocated;
-+	}
-+
  	delete pSetup;
  
  	return nResult;
-@@ -134,12 +173,25 @@ int CUSBHostController::Transfer (CUSBEndpoint *pEndpoint, void *pBuffer, unsign
+@@ -134,12 +149,25 @@ int CUSBHostController::Transfer (CUSBEndpoint *pEndpoint, void *pBuffer, unsign
  
  	if (!SubmitBlockingRequest (&URB, nTimeoutMs))
  	{
@@ -331,52 +350,87 @@ index a6343e9cb1..203ea324a8 100644
  boolean CUSBHostController::IsPlugAndPlay (void) const
  {
  	return m_bPlugAndPlay;
-diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
-index a5dcb9df3a..535333d8eb 100644
---- a/lib/usb/usbmidihost.cpp
-+++ b/lib/usb/usbmidihost.cpp
-@@ -41,6 +41,7 @@ CUSBMIDIHostDevice::CUSBMIDIHostDevice (CUSBFunction *pFunction)
- 	m_pEndpointIn (0),
- 	m_pEndpointOut (0),
- 	m_pPacketBuffer (0),
-+	m_pAllocated (0),
- 	m_hTimer (0),
- 	m_bHalted (FALSE),
- 	m_bError (FALSE),
-@@ -71,7 +72,8 @@ CUSBMIDIHostDevice::~CUSBMIDIHostDevice (void)
- 	delete m_pInterface;
- 	m_pInterface = 0;
+diff --git a/lib/usb/usbrequest.cpp b/lib/usb/usbrequest.cpp
+index 8d011dff58..1b4fdd6954 100644
+--- a/lib/usb/usbrequest.cpp
++++ b/lib/usb/usbrequest.cpp
+@@ -18,6 +18,8 @@
+ // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ //
+ #include <circle/usb/usbrequest.h>
++#include <circle/util.h>
++#include <circle/synchronize.h>
+ #include <assert.h>
  
--	delete [] m_pPacketBuffer;
+ CUSBRequest::CUSBRequest (CUSBEndpoint *pEndpoint, void *pBuffer, u32 nBufLen, TSetupData *pSetupData)
+@@ -33,7 +35,9 @@ CUSBRequest::CUSBRequest (CUSBEndpoint *pEndpoint, void *pBuffer, u32 nBufLen, T
+ 	m_pCompletionParam (0),
+ 	m_pCompletionContext (0),
+ 	m_bCompleteOnNAK (FALSE),
+-	m_bCompleteImmediately (FALSE)
++	m_bCompleteImmediately (FALSE),
++	m_pAllocated (0),
++	m_pWithin64K (0)
+ {
+ 	assert (m_pEndpoint != 0);
+ 	assert (m_pBuffer != 0 || m_nBufLen == 0);
+@@ -41,6 +45,10 @@ CUSBRequest::CUSBRequest (CUSBEndpoint *pEndpoint, void *pBuffer, u32 nBufLen, T
+ 
+ CUSBRequest::~CUSBRequest (void)
+ {
 +	delete [] m_pAllocated;
 +	m_pAllocated = 0;
- 	m_pPacketBuffer = 0;
++	m_pWithin64K = 0;
++
+ 	m_pEndpoint = 0;
+ 	m_pSetupData = 0;
+ 	m_pBuffer = 0;
+@@ -167,4 +175,43 @@ boolean CUSBRequest::IsCompleteImmediately (void) const
+ 	return m_bCompleteImmediately;
+ }
  
- 	delete m_pEndpointIn;
-@@ -146,8 +148,9 @@ boolean CUSBMIDIHostDevice::Configure (void)
- 			}
- 
- 			assert (m_pPacketBuffer == 0);
--			m_pPacketBuffer = new u8[m_usBufferSize];
--			assert (m_pPacketBuffer != 0);
-+			m_pAllocated = new u8[m_usBufferSize*2];
-+			assert (m_pAllocated != 0);
-+			m_pPacketBuffer = USB_WITHIN_64K (m_pAllocated, m_usBufferSize);
- 		}
- 		else							// Output EP
- 		{
-@@ -202,7 +205,8 @@ boolean CUSBMIDIHostDevice::SendEventsHandler (const u8 *pData, unsigned nLength
- 		return FALSE;
- 	}
- 
--	DMA_BUFFER (u8, Buffer, nLength);
-+	DMA_BUFFER (u8, Allocated, nLength*2);		// (MiniDexed: twice)
-+	u8 *Buffer = USB_WITHIN_64K (Allocated, nLength);
- 	memcpy (Buffer, pData, nLength);
- 
- 	unsigned nStartTicks = CTimer::Get ()->GetTicks ();
++// MiniDexed
++static boolean CrossesBoundary (const void *pBuffer, u32 nLength)
++{
++	return (((uintptr) pBuffer ^ ((uintptr) pBuffer + nLength-1)) & ~(uintptr) 0xFFFF) != 0;
++}
++
++void *CUSBRequest::GetBufferWithin64K (void)
++{
++	if (!CrossesBoundary (m_pBuffer, m_nBufLen))
++	{
++		return m_pBuffer;
++	}
++
++	assert (m_nBufLen <= 0x10000);
++	assert (m_pAllocated == 0);
++	m_pAllocated = new u8[m_nBufLen*2];
++	assert (m_pAllocated != 0);
++
++	m_pWithin64K = m_pAllocated;
++	if (CrossesBoundary (m_pWithin64K, m_nBufLen))
++	{
++		m_pWithin64K = (u8 *) (((uintptr) m_pWithin64K + 0xFFFF) & ~(uintptr) 0xFFFF);
++	}
++
++	memcpy (m_pWithin64K, m_pBuffer, m_nBufLen);
++
++	return m_pWithin64K;
++}
++
++void CUSBRequest::Received (u32 nLength)
++{
++	if (m_pWithin64K != 0)
++	{
++		CleanAndInvalidateDataCacheRange ((uintptr) m_pWithin64K, m_nBufLen);
++
++		memcpy (m_pBuffer, m_pWithin64K, nLength);
++	}
++}
++
+ IMPLEMENT_CLASS_ALLOCATOR (CUSBRequest)
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index ed3d88f39b..aaaf0a2c8a 100644
+index 841aedd3fa..c1793a88d5 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
 @@ -339,15 +339,56 @@ boolean CUSBStandardHub::EnumeratePorts (void)
@@ -439,7 +493,7 @@ index ed3d88f39b..aaaf0a2c8a 100644
 @@ -368,10 +409,12 @@ boolean CUSBStandardHub::EnumeratePorts (void)
  			CLogger::Get ()->Write (FromHub, LogError,
  						"Cannot get status of port %u", nPort+1);
- 
+ 		
 -			if (++nFailures >= 2)
 +			if (   ++nFailures >= 2
 +			    || !pHost->IsWorthAnotherTry (nHostFailures, nStartTicks))
@@ -462,22 +516,22 @@ index ed3d88f39b..aaaf0a2c8a 100644
  			continue;
  		}
  
-@@ -408,7 +456,14 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+@@ -408,8 +456,15 @@ boolean CUSBStandardHub::EnumeratePorts (void)
  			REQUEST_IN | REQUEST_CLASS | REQUEST_TO_OTHER,
  			GET_STATUS, 0, nPort+1, m_pStatus[nPort], 4) != 4)
  		{
--			return FALSE;
 +			if (   ++nFailures >= 2
 +			    || !pHost->IsWorthAnotherTry (nHostFailures, nStartTicks))
 +			{
-+				return FALSE;
-+			}
+ 			return FALSE;
+ 		}
 +			*pPorts |= 1 << nPort;
 +
 +			continue;
- 		}
++		}
  
  		//CLogger::Get ()->Write (FromHub, LogDebug, "Port %u status is 0x%04X", nPort+1, (unsigned) m_pStatus[nPort]->wPortStatus);
+ 		
 @@ -417,6 +472,7 @@ boolean CUSBStandardHub::EnumeratePorts (void)
  		{
  			CLogger::Get ()->Write (FromHub, LogError,
@@ -497,9 +551,9 @@ index ed3d88f39b..aaaf0a2c8a 100644
  
  			// MiniDexed: not left at address 0 (or one given again), where
  			// it answers with the next device
-@@ -477,12 +537,18 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+@@ -476,12 +536,18 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 			continue;
  		}
- 		m_bPortConfigured[nPort] = TRUE;
  
 +		const unsigned nHostFailures = pHost->GetFailures ();
 +		const unsigned nStartTicks = CTimer::Get ()->GetTicks ();
@@ -516,7 +570,7 @@ index ed3d88f39b..aaaf0a2c8a 100644
  			DisablePort (nPort);		// MiniDexed: as above
  
  			continue;
-@@ -491,6 +557,17 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+@@ -493,6 +559,17 @@ boolean CUSBStandardHub::EnumeratePorts (void)
  		CLogger::Get ()->Write (FromHub, LogDebug, "Port %u: Device configured", nPort+1);
  	}
  
@@ -534,7 +588,7 @@ index ed3d88f39b..aaaf0a2c8a 100644
  	// again check for over-current
  	TUSBHubStatus *pHubStatus = new TUSBHubStatus;
  	assert (pHubStatus != 0);
-@@ -503,7 +580,7 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+@@ -505,7 +582,7 @@ boolean CUSBStandardHub::EnumeratePorts (void)
  
  		delete pHubStatus;
  
@@ -543,7 +597,7 @@ index ed3d88f39b..aaaf0a2c8a 100644
  	}
  
  	if (pHubStatus->wHubStatus & HUB_OVER_CURRENT__MASK)
-@@ -776,12 +853,15 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -778,12 +855,15 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  			// MiniDexed: the connection as it is now that the change is
  			// cleared: one made between the status above and that was
  			// lost, the device not found
@@ -559,6 +613,39 @@ index ed3d88f39b..aaaf0a2c8a 100644
  			}
  
  			if (m_pStatus[nPort]->wPortStatus & PORT_CONNECTION__MASK)
+diff --git a/lib/usb/xhciendpoint.cpp b/lib/usb/xhciendpoint.cpp
+index 85abb50aff..70d76342b9 100644
+--- a/lib/usb/xhciendpoint.cpp
++++ b/lib/usb/xhciendpoint.cpp
+@@ -369,6 +369,7 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+ 		assert (pBuffer != 0);
+ 		assert (nBufLen > 0);
+ 		assert ((uintptr) pBuffer > MEM_KERNEL_END);
++		pBuffer = pURB->GetBufferWithin64K ();		// MiniDexed
+ 		CleanAndInvalidateDataCacheRange ((uintptr) pBuffer, nBufLen);
+ 
+ 		if (!EnqueueTRB (  XHCI_TRB_TYPE_NORMAL << XHCI_TRB_CONTROL_TRB_TYPE__SHIFT
+@@ -427,6 +428,7 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+ 			assert (pBuffer != 0);
+ 			assert (nBufLen > 0);
+ 			assert ((uintptr) pBuffer > MEM_KERNEL_END);
++			pBuffer = pURB->GetBufferWithin64K ();	// MiniDexed
+ 			CleanAndInvalidateDataCacheRange ((uintptr) pBuffer, nBufLen);
+ 
+ 			if (!EnqueueTRB (  XHCI_TRB_TYPE_DATA_STAGE << XHCI_TRB_CONTROL_TRB_TYPE__SHIFT
+@@ -535,6 +537,12 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
+ 
+ 		pURB->SetStatus (1);
+ 		m_nErrors = 0;
++
++		if (   m_uchEndpointType == 4 ? (pURB->GetSetupData ()->bmRequestType & REQUEST_IN) != 0
++					      : m_uchEndpointType > 4)		// (MiniDexed)
++		{
++			pURB->Received (pURB->GetResultLength ());
++		}
+ 	}
+ 	else if (   uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_UNDERRUN
+ 		 || uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_OVERRUN)
 diff --git a/lib/usb/xhciroothub.cpp b/lib/usb/xhciroothub.cpp
 index 780a58fdd5..6578db99fd 100644
 --- a/lib/usb/xhciroothub.cpp

@@ -7,7 +7,7 @@ Why: a halt restarts the Pi (the watchdog), and the boot record and the panic sc
 card's driver yields as it waits, so the main loop went on while the halt wrote the record.
 
 diff --git a/include/circle/sched/scheduler.h b/include/circle/sched/scheduler.h
-index 389135a44d..1c970c53d1 100644
+index e17eee256a..24ec1455f2 100644
 --- a/include/circle/sched/scheduler.h
 +++ b/include/circle/sched/scheduler.h
 @@ -100,6 +100,10 @@ public:
@@ -21,7 +21,7 @@ index 389135a44d..1c970c53d1 100644
  	/// \return Is the scheduler available in the system?
  	/// \note The scheduler is optional in Circle.
  	static boolean IsActive (void)
-@@ -133,6 +137,7 @@ private:
+@@ -137,6 +141,7 @@ private:
  	CSpinLock m_SpinLock;
  
  	static CScheduler *s_pThis;
@@ -30,10 +30,10 @@ index 389135a44d..1c970c53d1 100644
  
  #endif
 diff --git a/include/circle/startup.h b/include/circle/startup.h
-index 31b86d9bd7..0ee78bf38e 100644
+index 5f472203d6..8773c8235d 100644
 --- a/include/circle/startup.h
 +++ b/include/circle/startup.h
-@@ -38,6 +38,12 @@ int main (void);
+@@ -38,6 +38,12 @@ int MAINPROC (void);
  void sysinit (void) NORETURN;
  
  void halt (void) NORETURN;
@@ -47,7 +47,7 @@ index 31b86d9bd7..0ee78bf38e 100644
  void reboot (void) NORETURN;
  
 diff --git a/lib/logger.cpp b/lib/logger.cpp
-index 8a2c62d001..87f554bafa 100644
+index 66e46b1401..832a28fd47 100644
 --- a/lib/logger.cpp
 +++ b/lib/logger.cpp
 @@ -28,6 +28,27 @@
@@ -78,7 +78,7 @@ index 8a2c62d001..87f554bafa 100644
  struct TLogEvent
  {
  	TLogSeverity	Severity;
-@@ -198,6 +219,9 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
+@@ -201,6 +222,9 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
  
  	if (Severity == LogPanic)
  	{
@@ -89,10 +89,10 @@ index 8a2c62d001..87f554bafa 100644
  		{
  			(*m_pPanicHandler) ();
 diff --git a/lib/sched/scheduler.cpp b/lib/sched/scheduler.cpp
-index 68fd661fa8..0ec8eab09b 100644
+index 700105b317..5a6d5bfe7e 100644
 --- a/lib/sched/scheduler.cpp
 +++ b/lib/sched/scheduler.cpp
-@@ -27,6 +27,7 @@
+@@ -28,6 +28,7 @@
  static const char FromScheduler[] = "sched";
  
  CScheduler *CScheduler::s_pThis = 0;
@@ -100,7 +100,7 @@ index 68fd661fa8..0ec8eab09b 100644
  
  CScheduler::CScheduler (void)
  :	m_nTasks (0),
-@@ -54,6 +55,11 @@ CScheduler::~CScheduler (void)
+@@ -55,6 +56,11 @@ CScheduler::~CScheduler (void)
  
  void CScheduler::Yield (void)
  {
@@ -112,7 +112,7 @@ index 68fd661fa8..0ec8eab09b 100644
  	while ((m_nCurrent = GetNextTask ()) == MAX_TASKS)	// no task is ready
  	{
  		assert (m_nTasks > 0);
-@@ -105,6 +111,13 @@ void CScheduler::MsSleep (unsigned nMilliSeconds)
+@@ -106,6 +112,13 @@ void CScheduler::MsSleep (unsigned nMilliSeconds)
  
  void CScheduler::usSleep (unsigned nMicroSeconds)
  {
@@ -127,11 +127,11 @@ index 68fd661fa8..0ec8eab09b 100644
  	{
  		unsigned nTicks = nMicroSeconds * (CLOCKHZ / 1000000);
 diff --git a/lib/sysinit.cpp b/lib/sysinit.cpp
-index 833c24f39b..85c0cdd37d 100644
+index 95d5689554..51cf5cb215 100644
 --- a/lib/sysinit.cpp
 +++ b/lib/sysinit.cpp
-@@ -94,8 +94,15 @@ void set_qemu_exit_status (int nStatus)
- 	s_nExitStatus = nStatus;
+@@ -145,8 +145,15 @@ TStackInfo GetCurrentStack (void)
+ 	return __GetCurrentStackNoWeak ();
  }
  
 +void (*g_pHaltHook) (void) = 0;		// MiniDexed (startup.h)

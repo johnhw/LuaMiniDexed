@@ -32,6 +32,10 @@ typedef int boolean;
 #define IRQ_LEVEL 1
 #define TASK_STACK_SIZE 0x40000			// (the sanitizers' frames are big)
 #define DMA_BUFFER(type, name, size) type name[size]
+#define DATA_CACHE_LINE_LENGTH_MAX 64
+#define IS_CACHE_ALIGNED(ptr, size) (((uintptr) (ptr) & (DATA_CACHE_LINE_LENGTH_MAX-1)) == 0)
+#define DEBUG_HEXDUMP_ASCII 1
+static inline void DebugHexDump (const void *, unsigned, const char *, unsigned = 0) {}
 
 static inline u16 le2be16 (u16 n) { return __builtin_bswap16 (n); }
 static inline u16 be2le16 (u16 n) { return __builtin_bswap16 (n); }
@@ -155,7 +159,7 @@ public:
 	void Sleep (unsigned n) { usSleep (n * 1000000); }
 	void MsSleep (unsigned n) { usSleep (n * 1000); }
 	void usSleep (unsigned);
-	boolean BlockTask (CTask **ppList, unsigned nMicros);
+	boolean BlockTask (CTask **ppList, unsigned nMicros, const volatile boolean *pState = 0);
 	void WakeTasks (CTask **ppList);
 };
 

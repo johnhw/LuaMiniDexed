@@ -5,7 +5,7 @@ FatFs's file lock (`FF_FS_LOCK`).
 Why: FTP and Lua could remove, rename or write a file the other had open.
 
 diff --git a/addon/fatfs/ffconf.h b/addon/fatfs/ffconf.h
-index 136b84a30f..48ba74da87 100644
+index 8abb3d5129..34b90d2130 100644
 --- a/addon/fatfs/ffconf.h
 +++ b/addon/fatfs/ffconf.h
 @@ -286,7 +286,11 @@

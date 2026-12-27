@@ -1,6 +1,7 @@
 // host.cpp: what stands for Circle's drivers, and a small kernel.cpp: the
 // boot, the main loop, a clock that only the code itself moves
 #define _GNU_SOURCE 1
+#define MAINPROC CirclesMain			// (startup.h: main() is ours here)
 #include "luaapi.h"
 #include "luaengine.h"
 #include "minidexed.h"

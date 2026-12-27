@@ -15,8 +15,11 @@ alone, or one that hides its name, was never found.
 Checked by: `tests/host/wpa` (`5ghz`, `hidden`, `hidden-fourth`, `no-scan-all`, `again`; `request`: the bytes for the chip).
 What a real chip makes of them has not been seen yet. To take it out: both diffs, together.
 
+Circle's own scan names one hidden network, on 2.4 GHz, since Step 51 (34d795df, hostap 966cab4a). This takes its place:
+5 GHz, two names, and any byte in them.
+
 diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
-index fe50ee0985..edf8eda909 100644
+index b2ba379527..a5fd1001cb 100644
 --- a/src/drivers/driver_circle.cpp
 +++ b/src/drivers/driver_circle.cpp
 @@ -103,6 +103,9 @@ struct wpa_driver_circle_data
@@ -37,17 +40,29 @@ index fe50ee0985..edf8eda909 100644
  
  static void wpa_driver_circle_scan_timeout (void *eloop_ctx, void *timeout_ctx)
  {
-@@ -350,15 +354,49 @@ static int wpa_driver_circle_scan2 (void *priv, wpa_driver_scan_params *params)
+@@ -349,45 +353,49 @@ static int wpa_driver_circle_scan2 (void *priv, wpa_driver_scan_params *params)
  	assert (params->extra_ies_len == 0);
  	//assert (params->freqs == 0);
  
+-	// Pass a directed SSID to the driver so that hidden networks
+-	// (scan_ssid=1) are probed for and show up in the scan results. The
+-	// driver always probes with a wildcard too, so visible networks are
+-	// still found. Only one directed SSID per scan is supported.
+-	char ssid[32+1];
+-	ssid[0] = '\0';
 +	// MiniDexed: a hidden network is asked for by its name (scan_ssid=1).
 +	// The names come in turn with "any": the last two are kept
-+	for (size_t i = 0; i < params->num_ssids; i++)
-+	{
+ 	for (size_t i = 0; i < params->num_ssids; i++)
+ 	{
+-		if (params->ssids[i].ssid != 0 && params->ssids[i].ssid_len > 0)
 +		const auto *ssid = &params->ssids[i];
 +		if (ssid->ssid == 0 || ssid->ssid_len == 0 || ssid->ssid_len > 32)
-+		{
+ 		{
+-			assert (params->ssids[i].ssid_len <= 32);
+-			os_memcpy (ssid, params->ssids[i].ssid,
+-				   params->ssids[i].ssid_len);
+-			ssid[params->ssids[i].ssid_len] = '\0';
+-			break;
 +			continue;
 +		}
 +
@@ -61,9 +76,9 @@ index fe50ee0985..edf8eda909 100644
 +		{
 +			os_memcpy (drv->scan_names[1], drv->scan_names[0], sizeof name);
 +			os_memcpy (drv->scan_names[0], name, sizeof name);
-+		}
-+	}
-+
+ 		}
+ 	}
+ 
 +	// MiniDexed: two kinds of scan in turn, until a network is joined: the
 +	// one there always was (2.4 GHz, any name: the first, and quicker), and
 +	// one of every channel the country allows, with the hidden names. A chip
@@ -75,7 +90,19 @@ index fe50ee0985..edf8eda909 100644
 +
  	assert (drv->netdev != 0);
  	// increase scan duration here to be sure, scan is not started again
--	if (!drv->netdev->Control ("escan %u", SCAN_DURATION_SECS+2))
+-	boolean bOK;
+-	if (ssid[0] != '\0')
+-	{
+-		CString SSID (ssid);
+-		SSID.Replace (" ", "\\x20");	// escape spaces for the ctl parser
+-		bOK = drv->netdev->Control ("escan %u %s", SCAN_DURATION_SECS+2,
+-					    (const char *) SSID);
+-	}
+-	else
+-	{
+-		bOK = drv->netdev->Control ("escan %u", SCAN_DURATION_SECS+2);
+-	}
+-	if (!bOK)
 +	if (!(drv->scan_all ? drv->netdev->Control ("escan %u all %s %s", secs+2, drv->scan_names[0],
 +						    drv->scan_names[1])
 +			    : drv->netdev->Control ("escan %u", secs+2)))
@@ -89,7 +116,7 @@ index fe50ee0985..edf8eda909 100644
  				drv, drv->ctx);
  
  	return 0;
-@@ -588,6 +626,7 @@ static int wpa_driver_circle_associate (void *priv, wpa_driver_associate_params
+@@ -617,6 +625,7 @@ static int wpa_driver_circle_associate (void *priv, wpa_driver_associate_params
  
  	os_memcpy (drv->ssid, params->ssid, params->ssid_len);
  	drv->ssid_len = params->ssid_len;

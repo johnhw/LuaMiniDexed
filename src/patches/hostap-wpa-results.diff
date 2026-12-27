@@ -5,10 +5,10 @@ hostap-wpa-results: a scan has room for 512 networks
 Why: with very many networks around, what came after the 128th was not seen, at any scan.
 
 diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
-index b7869582cd..fe50ee0985 100644
+index 133d1a3e6a..b2ba379527 100644
 --- a/src/drivers/driver_circle.cpp
 +++ b/src/drivers/driver_circle.cpp
-@@ -387,7 +387,37 @@ static int chanspec2freq (u16 chanspec)
+@@ -416,7 +416,37 @@ static int chanspec2freq (u16 chanspec)
  	return -1;
  }
  
@@ -47,7 +47,7 @@ index b7869582cd..fe50ee0985 100644
  
  static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
  {
-@@ -416,12 +446,6 @@ static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
+@@ -445,12 +475,6 @@ static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
  	assert (drv->netdev != 0);
  	while (drv->netdev->ReceiveScanResult (buf, &len))
  	{
@@ -60,7 +60,7 @@ index b7869582cd..fe50ee0985 100644
  		// TODO: validate escan result data
  		brcmf_escan_result_le *scan_res = (brcmf_escan_result_le *) buf;
  
-@@ -460,8 +484,20 @@ static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
+@@ -489,8 +513,20 @@ static wpa_scan_results *wpa_driver_circle_get_scan_results2 (void *priv)
  			os_memcpy ((u8 *) res + sizeof *res, (u8 *) bss + bss->ie_offset,
  				   bss->ie_length);
  

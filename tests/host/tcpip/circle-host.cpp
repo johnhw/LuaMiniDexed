@@ -136,8 +136,9 @@ void CScheduler::usSleep (unsigned n)
 	Yield ();
 }
 
-boolean CScheduler::BlockTask (CTask **ppList, unsigned nMicros)
+boolean CScheduler::BlockTask (CTask **ppList, unsigned nMicros, const volatile boolean *pState)
 {
+	if (pState && *pState) return nMicros == 0;
 	CTask *p = s_Tasks[s_nCurrent];
 	p->m_pWaitListNext = *ppList;
 	*ppList = p;

@@ -12,10 +12,10 @@ Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready 
 Checked by: boot marks (`SD:/bootmarks.txt`) on the Pi 4.
 
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
-index e0d10a6afe..c96266f491 100644
+index c5510f0b64..112023d041 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
-@@ -1760,7 +1760,7 @@ int CEMMCDevice::CardReset (void)
+@@ -1839,7 +1839,7 @@ int CEMMCDevice::CardReset (void)
  #ifdef EMMC_DEBUG2
  			LogWrite (LogDebug, "Card is busy, retrying");
  #endif
@@ -24,15 +24,15 @@ index e0d10a6afe..c96266f491 100644
  		}
  	}
  
-@@ -1777,7 +1777,10 @@ int CEMMCDevice::CardReset (void)
- 	m_Host.SetClock (SD_CLOCK_NORMAL);
+@@ -1857,7 +1857,10 @@ int CEMMCDevice::CardReset (void)
+ 		m_Host.SetClock (SD_CLOCK_NORMAL);
  #endif
  
--	// A small wait before the voltage switch
-+	// A small wait before the voltage switch (MiniDexed: only if there is one)
+-		// A small wait before the voltage switch
++		// A small wait before the voltage switch (MiniDexed: only if there is one)
 +#ifndef USE_SDHOST
-+	if (m_card_supports_18v)
++		if (m_card_supports_18v)
 +#endif
- 	usDelay (5000);
- #endif
+ 		usDelay (5000);
+ 	}
  

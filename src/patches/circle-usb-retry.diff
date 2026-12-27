@@ -5,6 +5,9 @@ meanwhile (a keyboard's keys, a pad's buttons: its sticks stay).
 
 Why: one error left a keyboard or a hub dead until replugged (DEV-D4, D5).
 
+Since Step 51 Circle asks a HID device again by itself, up to 50 errors in a row, then never more. This lets go of
+the keys at the first error, and asks again every half second after the 50.
+
 diff --git a/include/circle/usb/usbgamepad.h b/include/circle/usb/usbgamepad.h
 index 8d4b88eb10..6d8ddc2e5a 100644
 --- a/include/circle/usb/usbgamepad.h
@@ -21,7 +24,7 @@ index 8d4b88eb10..6d8ddc2e5a 100644
  	/// \note Updates the m_State member variable
  	/// \note m_usReportSize member has to be set here or in Configure() of the subclass.
 diff --git a/include/circle/usb/usbhiddevice.h b/include/circle/usb/usbhiddevice.h
-index 403c9e74d9..e42fa0bb5d 100644
+index 51bcce5d2d..6e0a01d5d7 100644
 --- a/include/circle/usb/usbhiddevice.h
 +++ b/include/circle/usb/usbhiddevice.h
 @@ -24,6 +24,7 @@
@@ -53,10 +56,10 @@ index 403c9e74d9..e42fa0bb5d 100644
  private:
  	unsigned m_nMaxReportSize;
  
-@@ -66,6 +74,8 @@ private:
- 	CUSBEndpoint *m_pEndpointOut;		// interrupt out EP (optional)
+@@ -69,6 +77,8 @@ private:
  
- 	u8 *m_pReportBuffer;
+ 	unsigned m_nErrorCount;		// see CompletionRoutine()
+ 	unsigned m_nLastErrorTicksHZ;	// see CompletionRoutine()
 +
 +	TKernelTimerHandle m_hRetryTimer;	// MiniDexed
  };
@@ -112,20 +115,20 @@ index f423357f3f..5244c99079 100644
 +	}
 +}
 diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
-index 7ca87b11a6..4b2641b08e 100644
+index 0ea164f785..299c8752e3 100644
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
-@@ -30,7 +30,8 @@ CUSBHIDDevice::CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize)
- 	m_nMaxReportSize (nMaxReportSize),
- 	m_pReportEndpoint (0),
+@@ -44,7 +44,8 @@ CUSBHIDDevice::CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize)
  	m_pEndpointOut (0),
--	m_pReportBuffer (0)
-+	m_pReportBuffer (0),
+ 	m_pReportBuffer (0),
+ 	m_nErrorCount (0),
+-	m_nLastErrorTicksHZ (0)
++	m_nLastErrorTicksHZ (0),
 +	m_hRetryTimer (0)
  {
  	if (m_nMaxReportSize > 0)
  	{
-@@ -41,6 +42,12 @@ CUSBHIDDevice::CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize)
+@@ -55,6 +56,12 @@ CUSBHIDDevice::CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize)
  
  CUSBHIDDevice::~CUSBHIDDevice (void)
  {
@@ -138,17 +141,26 @@ index 7ca87b11a6..4b2641b08e 100644
  	delete [] m_pReportBuffer;
  	m_pReportBuffer = 0;
  
-@@ -228,6 +235,18 @@ void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
- 			if (pURB->GetUSBError () != USBErrorFrameOverrun)
+@@ -249,9 +256,26 @@ void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
+ 			}
+ 			m_nLastErrorTicksHZ = nNowHZ;
+ 
+-			if (++m_nErrorCount >= MaxConsecutiveErrors)
++			// MiniDexed: the report lost may have been a key let go: all
++			// that is held down is
++			if (++m_nErrorCount == 1)
++			{
++				ReleaseAll ();
++			}
++
++			if (m_nErrorCount >= MaxConsecutiveErrors)
  			{
  				bRestart = FALSE;
 +
-+				// MiniDexed: one error (a poor cable, a sag on a hub)
-+				// stopped the device for good, its keys held down.
-+				// All let go of, then the request again in 500 ms (an
-+				// unplugged device is removed by its hub before long:
-+				// the destructor cancels it)
-+				ReleaseAll ();
++				// MiniDexed: not given up for good (a poor cable, a sag on
++				// a hub): the request again in 500 ms (an unplugged device
++				// is removed by its hub before long: the destructor
++				// cancels it)
 +				if (m_hRetryTimer == 0)
 +				{
 +					m_hRetryTimer = CTimer::Get ()->StartKernelTimer (
@@ -157,7 +169,7 @@ index 7ca87b11a6..4b2641b08e 100644
  			}
  		}
  	}
-@@ -241,6 +260,27 @@ void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
+@@ -265,6 +289,27 @@ void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
  	}
  }
  
@@ -186,7 +198,7 @@ index 7ca87b11a6..4b2641b08e 100644
  {
  	CUSBHIDDevice *pThis = (CUSBHIDDevice *) pContext;
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index 82ef1ac5b9..333a4e7548 100644
+index c4898b4c9e..0bd5bbf217 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
 @@ -44,17 +44,25 @@ CUSBStandardHub::CUSBStandardHub (CUSBFunction *pFunction)
@@ -215,7 +227,7 @@ index 82ef1ac5b9..333a4e7548 100644
  	if (m_nDeviceNumber != 0)
  	{
  		CDeviceNameService::Get ()->RemoveDevice (DevicePrefix, m_nDeviceNumber, FALSE);
-@@ -514,11 +522,29 @@ void CUSBStandardHub::CompletionRoutine (CUSBRequest *pURB)
+@@ -516,11 +524,29 @@ void CUSBStandardHub::CompletionRoutine (CUSBRequest *pURB)
  		{
  			StartStatusChangeRequest ();
  		}
@@ -245,7 +257,7 @@ index 82ef1ac5b9..333a4e7548 100644
  void CUSBStandardHub::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
  {
  	CUSBStandardHub *pThis = (CUSBStandardHub *) pContext;
-@@ -589,6 +615,21 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+@@ -591,6 +617,21 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  			GetHost ()->ControlMessage (GetEndpoint0 (),
  				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
  				CLEAR_FEATURE, C_PORT_OVER_CURRENT, nPort+1, 0, 0);

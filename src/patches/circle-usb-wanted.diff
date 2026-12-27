@@ -56,7 +56,7 @@ index b0ca55f4ab..e9cfe06382 100644
  
  #endif
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index 18d38dceb8..e335148b3a 100644
+index eeb2a27639..33da4e116a 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -35,6 +35,8 @@
@@ -90,10 +90,10 @@ index 18d38dceb8..e335148b3a 100644
  	unsigned nAddress = s_DeviceAddressPool.AllocateNumber (FALSE);
  	if (nAddress == CNumberPool::Invalid)
 diff --git a/lib/usb/usbdevicefactory.cpp b/lib/usb/usbdevicefactory.cpp
-index ea3a4a153f..a15dfe3004 100644
+index 80b37186d2..7484a620fa 100644
 --- a/lib/usb/usbdevicefactory.cpp
 +++ b/lib/usb/usbdevicefactory.cpp
-@@ -52,11 +52,22 @@
+@@ -56,11 +56,22 @@
  #include <circle/usb/usbserialft231x.h>
  #include <circle/usb/usbtouchscreen.h>
  
