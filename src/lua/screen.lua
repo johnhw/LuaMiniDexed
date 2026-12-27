@@ -119,6 +119,8 @@
 --   screen.picture(path)    a picture file (tools/ansi2lua.py makes them from
 --                           ANSI art; SD:/pictures has some): its table, or
 --                           nil and why
+--   screen.art(picture)     whether a table is one: the attribute bytes a cell
+--                           (1 or 2) and its width; or nil and why
 --   screen.MaxPictureBytes, screen.MaxPictureInstructions   the most a
 --                           picture file may be, and run (more is not a
 --                           picture: the boot's splash runs before the
@@ -168,13 +170,15 @@
 --                           again keeps its place where it can); returns
 --                           the place, or nil and why (a built-in name, no
 --                           place left). A layout's design keeps its exact
---                           colours this way
---   screen.undefine(name)   a defined colour gone: its place has its own
---                           RGB again once no name has it. true, or nil
---                           and why
+--                           colours this way. One that another has defined
+--                           (a script, the theme) is its again once this goes
+--   screen.undefine(name)   the caller's definition gone: another's is back,
+--                           else its place has its own RGB again once no
+--                           name has it. true, or nil and why
 --   screen.attr(fg, bg)     the cell attribute, fg + 256 * bg
 --   screen.palette(colour, 0xRRGGBB)   a place's RGB (every cell drawn again)
---                           (what a script defined or set goes with it)
+--                           (what a script defined or set goes with it, and
+--                           what was before is back)
 --   screen.LabelColour      pane:field's labels
 --   screen.TitleColour      a frame's title, unless given one
 --   screen.LogColours       the log's lines, by severity: panic, error,
@@ -288,12 +292,13 @@ local function rgb_of(rgb)
   return rgb
 end
 
-local recoloured = {}           -- the places a script gave an RGB (M.palette): place -> its owner
+local recoloured = {}           -- the places given an RGB (M.palette): place -> a chain
+                                -- { owner (false: MiniDexed), rgb, replaced }, one an owner
 
 function M.palette(c, rgb)
-  local n = colour(c)
+  local n, owner = colour(c), hooks.owner_now() or false
   native.md_screen_palette(n, rgb_of(rgb))
-  recoloured[n] = hooks.owner_now()
+  recoloured[n] = { owner = owner, rgb = rgb, replaced = util.unstack(recoloured[n], owner) }
 end
 
 -- The colours scripts defined: name -> place; the places in use, place ->
@@ -301,7 +306,7 @@ end
 -- down, as far as 16, and those given back first (screen.reset forgets
 -- them all)
 local defined, places, by_rgb, free, next_place
-local definer                   -- name -> the script that defined it
+local definer                   -- name -> who defined it, a chain as recoloured's
 
 local function forget_defined()
   for name in pairs(defined or {}) do M.colours[name] = nil end
@@ -337,14 +342,9 @@ local function give(n)
   native.md_screen_palette(n, 0xFFFFFFFF)
 end
 
--- (owner: whose it is, false MiniDexed's, a theme's; nil: whoever calls)
-function M.define(name, rgb, owner)
-  if type(name) ~= "string" or name == "" then fail("%s is not a colour's name", tostring(name)) end
-  rgb = rgb_of(rgb)
-  if Builtin[name] then return nil, ("screen: %s is a colour of the palette's own"):format(name) end
-  if owner == nil then owner = hooks.owner_now() end
+-- The name's place in rgb: the place, or nil and why
+local function in_colour(name, rgb)
   local old = defined[name]
-  if not old then definer[name] = owner or nil end      -- (one there already stays whose it is)
   if old and places[old].rgb == rgb then return old end
   local n
   if old and places[old].users == 1 and not by_rgb[rgb] then     -- (its place, recoloured)
@@ -360,11 +360,34 @@ function M.define(name, rgb, owner)
   return n
 end
 
-function M.undefine(name)
+-- (owner: whose it is, false MiniDexed's, a theme's; nil: whoever calls)
+local function whose(owner)
+  if owner == nil then owner = hooks.owner_now() end
+  return owner or false
+end
+
+function M.define(name, rgb, owner)
+  if type(name) ~= "string" or name == "" then fail("%s is not a colour's name", tostring(name)) end
+  rgb = rgb_of(rgb)
+  if Builtin[name] then return nil, ("screen: %s is a colour of the palette's own"):format(name) end
+  local n, why = in_colour(name, rgb)
+  if not n then return nil, why end
+  owner = whose(owner)
+  definer[name] = { owner = owner, rgb = rgb, replaced = util.unstack(definer[name], owner) }
+  return n
+end
+
+function M.undefine(name, owner)
   local n = defined[name]
   if not n then return nil, ("screen: %s is not a defined colour"):format(tostring(name)) end
-  defined[name], M.colours[name], definer[name] = nil, nil, nil
-  give(n)
+  local before = definer[name]
+  local rest = util.unstack(before, whose(owner))
+  definer[name] = rest
+  if rest and rest ~= before then in_colour(name, rest.rgb)
+  elseif not rest then
+    defined[name], M.colours[name] = nil, nil
+    give(n)
+  end
   return true
 end
 
@@ -859,6 +882,20 @@ function M.blit(pane, x, y, art, first)
   end
 end
 
+function M.art(art)
+  local rows = type(art) == "table" and art.rows
+  if type(rows) ~= "table" then return nil, "not a picture (no rows)" end
+  local per, width = art.colours == 256 and 2 or 1, 0
+  for i, r in ipairs(rows) do
+    local chars, attrs = type(r) == "table" and r[1], type(r) == "table" and r[2]
+    if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars * per then
+      return nil, ("not a picture (row %d is not { chars, attrs })"):format(i)
+    end
+    width = max(width, #chars)
+  end
+  return per, type(art.w) == "number" and art.w or width
+end
+
 -- A picture's file, its size and its running: more is not a picture (the
 -- boot's splash runs before the synth is made)
 M.MaxPictureBytes, M.MaxPictureInstructions = 1048576, 1000000
@@ -872,9 +909,9 @@ function M.picture(path)
   end
   local t
   t, err = datafile.run(text, path, {}, { max_instructions = M.MaxPictureInstructions })
-  if type(t) ~= "table" or type(t.rows) ~= "table" then
-    return nil, err or (path .. ": not a picture (no rows)")
-  end
+  if not t then return nil, err end
+  local ok, why = M.art(t)
+  if not ok then return nil, path .. ": " .. why end
   return t
 end
 
@@ -918,11 +955,12 @@ local by_name = {}
 --   screen.again()               the one on top shown again; as drop_layouts
 --   screen.set_panes(list)       these panes on the screen: what a show does
 local layouts = {}
-local laid                      -- the one of them that M.panes is of (nil: the setting's, or panels')
+local foot = {}                 -- the setting's: its panes, names and specs, kept in the same way
+local laid                      -- the one that M.panes is of: one of layouts, or foot (nil: panels')
 
 local function is_asked(e)
   for _, other in ipairs(layouts) do if other == e then return true end end
-  return false
+  return e == foot
 end
 
 -- What is in the panes, for when they are back (p.under)
@@ -959,7 +997,8 @@ end
 -- These panes on the screen, entry's (nil: no one's to keep), in place of those there: 0,
 -- or C++'s reason why not
 local function lay(entry, panes, names, specs)
-  local kept = laid and is_asked(laid) and contents(M.panes)
+  local replaced = entry == laid and panes ~= M.panes   -- (its own, by others)
+  local kept = laid and not replaced and is_asked(laid) and contents(M.panes)
   local r = native.md_screen_layout(specs, #panes)
   if r ~= 0 then return r end
   for i, p in ipairs(M.panes) do
@@ -1037,8 +1076,8 @@ function M.redraw()
   hooks.run("screen.layout", M.panes)
 end
 
--- A list of panes on the screen (nil: the default), entry's (nil: the setting's, or
--- panels'): true, or nil and why
+-- A list of panes on the screen (nil: the default), entry's (nil: panels'): true, or
+-- nil and why
 local function set_layout(list, entry)
   if list == nil then           -- one log pane, within the margins
     local x, y, w, h = M.area()
@@ -1098,7 +1137,7 @@ end
 -- The picture alone on the screen, centred, row rows down: C++'s panes
 -- taken away (the pane objects stay), the background cleared
 local function show_alone(art, row)
-  local w = art.w or (type(art.rows[1]) == "table" and #tostring(art.rows[1][1])) or 0
+  local _, w = M.art(art)
   native.md_screen_layout(nil, 0)
   native.md_pane_clear(0, M.background.fg + 256 * M.background.bg)
   M.blit(nil, max(0, floor((Columns - w) / 2)), row, art)
@@ -1113,9 +1152,9 @@ function M.splash(art, ms, row)
     art, err = M.picture(art)
     if not art then return nil, err end
   end
-  if type(art) ~= "table" or type(art.rows) ~= "table" then
-    return nil, "not a picture (no rows)"
-  end
+  local ok
+  ok, err = M.art(art)
+  if not ok then return nil, err end
   local cols, rows = M.size()
   if cols == 0 then return nil, "no screen" end
   -- every cell kept (pane 0 reads them all), for the background and the
@@ -1126,7 +1165,6 @@ function M.splash(art, ms, row)
     native.md_pane_read(0, 0, y, chars, a, cols)
     snap[y] = { ffi.string(chars, cols), a }
   end
-  local ok
   ok, err = pcall(show_alone, art, row)
   if ok then native.md_screen_freeze(ms) end
   native.md_screen_layout(shown_specs, shown_n)
@@ -1180,16 +1218,31 @@ local function log_colours()
   native.md_screen_log_colours(log_attrs, #LogOrder)
 end
 
--- The setting's layout: true, or nil and why (warned)
+-- entry's panes on the screen again, with what was in them, and put there since
+local function lay_again(entry)
+  if lay(entry, entry.panes, entry.names, entry.specs) ~= 0 then return nil, "refused" end
+  M.redraw()
+  if laid == entry then put_back(entry.panes) end       -- (else a handler laid out another)
+  return true
+end
+
+-- The setting's layout, made anew from it (also if another lies over it): true, or nil and
+-- why (warned)
 local function apply_layout(cfg)
-  local ok, err = set_layout(cfg.screen.panes)
+  local ok, err = set_layout(cfg.screen.panes, foot)
   if not ok then
     local kept = #M.panes > 0   -- (at the start: the default, which the panes match)
     fault.warn(config.File:match("[^/]*$"), ("screen.panes: %s (%s)"):format(err,
                kept and "the layout kept" or "the default layout"))
-    if not kept then set_layout(nil) end
+    if not kept then set_layout(nil, foot) end
   end
   return ok, err
+end
+
+-- ... or as it was, if it was there before
+local function show_setting()
+  if foot.panes and laid ~= foot then return lay_again(foot) end
+  return apply_layout(config.current)
 end
 
 -- The list without those out(entry) says, and those
@@ -1228,7 +1281,7 @@ function M.again()
     layouts, gone = sorted_out(function(e) return e == top end)
     ended(gone)
   end
-  apply_layout(config.current)
+  show_setting()
   if why then return nil, why end
   return true
 end
@@ -1265,16 +1318,13 @@ function M.layout(list)
     local gone
     layouts, gone = {}, layouts
     ended(gone)
-    ok, err = apply_layout(config.current)
+    ok, err = show_setting()
   else
     local entry = { key = owner or false, owner = owner, setting = list == nil }
     function entry.show()
-      if entry.setting then return apply_layout(config.current) end
-      if not entry.panes then return set_layout(list, entry) end
-      if lay(entry, entry.panes, entry.names, entry.specs) ~= 0 then return nil, "refused" end
-      M.redraw()
-      if laid == entry then put_back(entry.panes) end       -- (else a handler laid out another)
-      return true
+      if entry.setting then return show_setting() end
+      if entry.panes then return lay_again(entry) end
+      return set_layout(list, entry)
     end
     ok, err = M.put_layout(entry)
   end
@@ -1323,20 +1373,21 @@ hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 -- (a script's layout stays: the setting's comes back when the script goes)
 config.on_change({ "screen.panes", "screen.margin_x", "screen.margin_y" }, function(cfg)
-  local top = layouts[#layouts]
-  if not top or top.setting then apply_layout(cfg) end
+  if laid == foot then apply_layout(cfg) return end
+  for _, p in ipairs(foot.panes or {}) do setmetatable(p, Gone) end
+  foot.panes = nil              -- (made anew once it is back)
 end)
 -- A script's layout goes with it: the one before is back. So do its colours.
 hooks.on_release("screen", function(owner)
-  local mine = {}
-  for name, by in pairs(definer) do
-    if by == owner then mine[#mine + 1] = name end
-  end
-  for _, name in ipairs(mine) do M.undefine(name) end
-  for n, by in pairs(recoloured) do
-    if by == owner then
-      recoloured[n] = nil
-      if not places[n] then native.md_screen_palette(n, 0xFFFFFFFF) end
+  local names = {}
+  for name in pairs(definer) do names[#names + 1] = name end
+  table.sort(names)             -- (the places given back in the same order each time)
+  for _, name in ipairs(names) do M.undefine(name, owner) end
+  for n, top in pairs(recoloured) do
+    local rest = util.unstack(top, owner)
+    recoloured[n] = rest
+    if rest ~= top then
+      native.md_screen_palette(n, rest and rest.rgb or places[n] and places[n].rgb or 0xFFFFFFFF)
     end
   end
   M.drop_layouts(function(e) return e.owner == owner end)

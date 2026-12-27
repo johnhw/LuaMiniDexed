@@ -106,6 +106,8 @@ function M.run(log)
     check(reads > 0, "the source read again")
     check(pcall(function() panels.get("msgs"):print("two") end), "the log printed to again")
     T.md_test_screen_run(100, 0)
+    local msgs = screen.pane "msgs.log"
+    check(msgs:read(0, msgs.h - 2, 3) == "one" and msgs:read(0, msgs.h - 1, 3) == "two", "what was printed before is back")
     h:add(T.md_test_screen_hash())
 
     -- 5. refusals

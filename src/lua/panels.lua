@@ -50,7 +50,7 @@
 --                           its inside is blank, and nothing of it is drawn
 --                           or updated (no panes, no widgets; prints to it
 --                           dropped). The screen is laid out again at once
---                           (lines printed to a panel's log go). It holds
+--                           (what was printed to its log before is back with it). It holds
 --                           for later layouts too, until switched back or
 --                           the script that switched it off (each that
 --                           did) goes. true, or nil and why
@@ -475,12 +475,19 @@ local function split(parts, at, length, what)
   return out
 end
 
+local SplitFields = { cols = Any, rows = Any, size = Any, weight = Any }        -- (split checks them)
+local PanelFields = { name = Text, title = Text, align = Align, widgets = Any, pad = whole(0), role = Text,
+                      border = Border, accent = Colour, size = Any, weight = Any }
+for _, key in ipairs(PanelColours) do PanelFields[key] = Colour end
+
 local MaxDepth = 32             -- splits within splits (a tree that holds itself: an error)
 
 local function place(node, x, y, w, h, out, path, depth)
   if type(node) ~= "table" then fail("%s is not a table", path) end
   if depth > MaxDepth then fail("%s: splits more than %d deep", path, MaxDepth) end
   if node.cols or node.rows then
+    options(SplitFields, node, path)
+    if node.cols and node.rows then fail("%s: cols or rows, not both", path) end
     local across = node.cols ~= nil
     local parts = node.cols or node.rows
     if type(parts) ~= "table" or #parts == 0 then fail("%s: an empty split", path) end
@@ -544,7 +551,9 @@ local function resolve(v)
 end
 
 -- A theme's sections, and the checks of their keys that are not colours
-local PanelChecks = { border = Border }
+local PanelChecks = { border = Border, accent = Colour }
+for _, key in ipairs(PanelColours) do PanelChecks[key] = Colour end
+local OtherSections = { define = true, panels = true, roles = true }
 local Sections = { panel = PanelChecks, keys = { release = Levels },
                    vu = { colours = Levels, dim = ColourList }, menu = {}, names = {} }
 
@@ -554,7 +563,14 @@ local function validate(t)
   local function section(s, where, checks)
     if s == nil then return end
     if type(s) ~= "table" then fail("theme: %s is not a table", where) end
-    for k, v in pairs(s) do (checks[k] or Colour)(v, "theme", where .. "." .. tostring(k)) end
+    for k, v in pairs(s) do
+      local check = checks[k]
+      if not check and checks == PanelChecks then fail("theme: %s has no %s", where, tostring(k)) end
+      (check or Colour)(v, "theme", where .. "." .. tostring(k))
+    end
+  end
+  for name in pairs(t) do
+    if not Sections[name] and not OtherSections[name] then fail("theme: no section %s", tostring(name)) end
   end
   for name, checks in pairs(Sections) do section(t[name], name, checks) end
   for _, group in ipairs { "panels", "roles" } do
@@ -581,7 +597,7 @@ local function apply_theme(t, name)
   local next_names = t and type(t.define) == "table" and t.define or {}
   local kept = {}
   for _, n in ipairs(theme_defined) do
-    if next_names[n] ~= nil then kept[#kept + 1], kept[n] = n, true else screen.undefine(n) end
+    if next_names[n] ~= nil then kept[#kept + 1], kept[n] = n, true else screen.undefine(n, false) end
   end
   theme_defined = kept
   theme, theme_name = t, name
@@ -775,6 +791,24 @@ local function fit(text, width, align)
   return screen.raw((" "):rep(l) .. s .. (" "):rep(width - #s - l))
 end
 
+-- Things side by side in width columns from col, gap between them: each its own width, or an
+-- equal share of what the others leave. Where each is, its columns (cut at the edge: 0, none),
+-- and the column after them all
+local function side_by_side(things, col, width, gap)
+  local fixed, free = gap * (#things - 1), 0
+  for _, t in ipairs(things) do
+    if t.width then fixed = fixed + t.width else free = free + 1 end
+  end
+  local share = free > 0 and floor(max(0, width - fixed) / free) or 0
+  local at, span, x = {}, {}, col
+  for i, t in ipairs(things) do
+    local own = t.width or share
+    at[i], span[i] = x, max(0, min(own, col + width - x))
+    x = x + own + gap
+  end
+  return at, span, x
+end
+
 local Label = kind("label", { fg = Colour, align = Align, width = whole(1) })
 function M.label(text, o)
   if type(text) ~= "table" then return widget("label", o, { rows = 1, text = tostring(text) }) end
@@ -805,17 +839,10 @@ local function art_of(w, art)
   elseif type(art) ~= "table" then
     bad(w.kind, "art", art, "a picture or its path")
   end
-  if type(art.rows) ~= "table" or #art.rows == 0 then return nil, "panels: " .. w.kind .. ": no rows" end
-  w.per = art.colours == 256 and 2 or 1         -- (attribute bytes a cell)
-  local cols = 0
-  for i, r in ipairs(art.rows) do
-    local chars, attrs = type(r) == "table" and r[1], type(r) == "table" and r[2]
-    if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars * w.per then
-      return nil, ("panels: %s: row %d is not { chars, attrs }"):format(w.kind, i)
-    end
-    cols = max(cols, #chars)
-  end
-  w.lines, w.cols = art.rows, art.w or cols
+  local per, cols = screen.art(art)
+  if not per then return nil, ("panels: %s: %s"):format(w.kind, cols) end
+  if #art.rows == 0 then return nil, ("panels: %s: no rows"):format(w.kind) end
+  w.per, w.cols, w.lines = per, cols, art.rows          -- (per: attribute bytes a cell)
   return true
 end
 
@@ -1168,9 +1195,9 @@ function Vu.prepare(w, panel)
   for i = 1, #w.lit do w.unlit[i] = dim[i] or panel.off end
 end
 function Vu.draw(w, s, col, row, width)
-  local l = screen.cells(w.label)
+  local l = screen.cells(w.label):sub(1, width)
   s:put(col, row, screen.raw(l), s.label)
-  w.at, w.span = col + #l, max(0, width - #l)
+  w.at, w.span = col + #l, width - #l
   w.seg = {}                    -- each cell's part of the colours
   local seg = 1
   for i = 0, w.span - 1 do
@@ -1264,7 +1291,7 @@ end
 -- [ and ] drawn once; the cells between them as the value changes
 function Bar.draw(w, s, col, row, width)
   if w.inline then
-    local l = screen.cells(w.label)
+    local l = screen.cells(w.label):sub(1, width)
     if #l > 0 then
       s:put(col, row, screen.raw(l), s.label)
       col, width = col + #l + 1, max(0, width - #l - 1)
@@ -1328,23 +1355,14 @@ function M.table(columns, o)
   else w.rows, w.fill = 1, true end     -- (the rows left, as the layout is made)
   return w
 end
--- Where each column goes (a space between them; one with no width an
--- equal share of what the others leave; one past the edge cut, or left
--- out), and the headings
+-- Where each column goes, and the headings
 function Table.draw(w, s, col, row, width)
-  local fixed, free = 0, 0
-  for _, c in ipairs(w.cols) do
-    if c.width then fixed = fixed + c.width else free = free + 1 end
-  end
-  local share = free > 0 and floor(max(0, width - fixed - (#w.cols - 1)) / free) or 0
-  local x = col
-  w.at, w.span = {}, {}
+  local x
+  w.at, w.span, x = side_by_side(w.cols, col, width, 1)
   for i, c in ipairs(w.cols) do
-    w.at[i], w.span[i] = x, max(0, min(c.width or share, col + width - x))
     if w.heading and w.span[i] > 0 then
-      s:put(x, row, fit(c.heading or "", w.span[i], c.align), s.label)
+      s:put(w.at[i], row, fit(c.heading or "", w.span[i], c.align), s.label)
     end
-    x = x + (c.width or share) + 1
   end
   -- the rows up (range) in the heading row, after the columns
   w.range_at, w.range_w = x, w.range and max(0, col + width - x) or 0
@@ -1558,17 +1576,10 @@ function M.row(...)
   return w
 end
 function Row.draw(w, s, col, row, width)
-  local fixed, free = 0, 0
-  for _, p in ipairs(w.parts) do
-    if p.width then fixed = fixed + p.width else free = free + 1 end
-  end
-  local share = free > 0 and floor(max(0, width - fixed) / free) or 0
-  local c = col
-  for _, p in ipairs(w.parts) do
-    local pw = min(p.width or share, col + width - c)
-    p.hidden = pw <= 0
-    if not p.hidden then draw(p, s, c, row, pw) end
-    c = c + (p.width or share)
+  local at, span = side_by_side(w.parts, col, width, 0)
+  for i, p in ipairs(w.parts) do
+    p.hidden = span[i] == 0
+    if not p.hidden then draw(p, s, at[i], row, span[i]) end
   end
 end
 function Row.update(w, s, ms)
@@ -1682,8 +1693,9 @@ end
 -- the panel's for the pane made: text_pane, log_pane, input_pane)
 local function make(p, i)
   local spec = p.panel
-  local called = spec.name or spec.title or tostring(i)
+  local called = tostring(spec.name or spec.title or i)
   local what = "panel " .. called
+  options(PanelFields, spec, what)
   -- its colours: its own, the theme's for its name, for its role, else for
   -- every panel (themed); each with accent for border_fg and title_fg
   local from = { spec, theme and theme.panels and spec.name and theme.panels[spec.name],
@@ -1702,10 +1714,8 @@ local function make(p, i)
                                w = p.w, h = p.h }, Panel)
   for _, key in ipairs(PanelColours) do panel[key] = resolve(Colour(value(key), what, key)) end
   panel.border = Border(value("border"), what, "border")
-  if spec.align ~= nil then Align(spec.align, what, "align") end
-  if spec.title ~= nil then Text(spec.title, what, "title") end
-  local pad = spec.pad == nil and 1 or whole(0)(spec.pad, what, "pad")
   local ix, iy, iw, ih = p.x + 1, p.y + 1, p.w - 2, p.h - 2
+  local pad = util.clamp(floor(spec.pad or 1), 0, floor((iw - 1) / 2))          -- (a column left between)
   panel.ix, panel.iy, panel.iw, panel.ih, panel.pad = ix, iy, iw, ih, pad
   panel.placed = {}
   if spec.name and off[spec.name] ~= nil then   -- (its frame and title, blank inside)
@@ -1753,7 +1763,7 @@ local function make(p, i)
   if logw then
     local input = logw.input and 1 or 0
     if ih - top - input < 1 then fail("%s: no rows left for its log", what) end
-    local lx, lw = ix + pad, max(1, iw - 2 * pad)
+    local lx, lw = ix + pad, iw - 2 * pad
     pane("log_pane", "log", { kind = "log", x = lx, y = iy + top, w = lw, h = ih - top - input,
                        level = logw.level, source = logw.source, wrap = logw.wrap,
                        source_width = logw.source_width })
@@ -1786,7 +1796,7 @@ local function build(tree)
 end
 
 local function draw_widgets(panel, s)
-  local width = max(0, panel.iw - 2 * panel.pad)        -- (a pad wider than the inside: none)
+  local width = panel.iw - 2 * panel.pad
   for _, pl in ipairs(panel.placed) do draw(pl.w, s, 0, pl.row, width) end
 end
 

@@ -105,7 +105,7 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 
 - **Each script has one layout, and they lie on each other** (the user's decision, 26 December 2026: when a script's goes, the
   one before it is back). [`screen.lua`](../src/lua/screen.lua) keeps the list, the setting's at its foot; only the top one is
-  on the screen. A layout of panes that is under another keeps its pane objects, and what is written to them meanwhile, so a
+  on the screen. A layout of panes that is under another (the setting's too) keeps its pane objects, and what is written to them meanwhile, so a
   script need not know. Panels are made again from their tree.
 - **A page over the rest** (`panels.overlay`: the help, the whole screen's console, the wiring's) is one more on that list.
   Pages may lie over each other and are closed in any order. A script that lays the screen out closes them, as it expects its

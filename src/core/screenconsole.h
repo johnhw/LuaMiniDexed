@@ -222,7 +222,7 @@ private:
 		u8 Severity;
 		u8 Pane;			// 0: a log line; else printed to that pane
 		u16 Attr;			// a printed line's
-		u16 Place;			// a printed line's: its pane's m_PlaceId then
+		u16 Place;			// a printed line's: its pane's TPane::Place then
 		u32 Key;			// a printed line's (Print): 0, or as its pane's last
 		unsigned Number;		// in the history: lines ever added before it
 		char Time[MaxTime];
@@ -256,7 +256,15 @@ private:
 		// a ring in its own cells of m_Pending
 		unsigned PendingFirst, PendingCount;
 		bool Redraw;			// written again from the history
+		u16 Place;			// log: its place's Id (TPlace)
 		TKept Kept;			// log
+	};
+	struct TPlace				// where a log pane is, or was
+	{
+		u64 Key;			// its rectangle (0: none)
+		u16 Id;				// a new one for each new place
+		unsigned nLayout;		// the last layout that had it (m_nLayouts)
+		TKept Kept;
 	};
 	struct TJob				// a 2D pixel copy: nCount blocks of nBytes,
 	{					// each stride skipped after each block
@@ -276,7 +284,8 @@ private:
 		       const char *pSource, const char *pText, u32 nKey = 0);
 	bool Replaces (const TLine &rLine);
 	void DrainLog (void);
-	bool Takes (const TPane &rPane, unsigned nPane, const TLine &rLine) const;
+	bool Takes (const TPane &rPane, const TLine &rLine) const;
+	TPlace &GetPlace (const md_pane_spec &rSpec);
 	template <typename TEmit> void WrapLine (const TPane &rPane, const TLine &rLine,
 						 TEmit Emit) const;
 	unsigned CountRows (const TPane &rPane, const TLine &rLine) const;
@@ -361,13 +370,13 @@ private:
 	unsigned m_nHistory;			// lines there
 	unsigned m_nPrinted[MaxPanes + 1];	// of them, those of each pane (0: the log)
 	unsigned m_nHistoryIn;			// lines ever added
-	// each pane's place, kept while a layout has fewer panes: a line
-	// printed to a pane is shown by the pane in its place, not by another
-	// (m_PlaceId: a new one for each new place)
-	u64 m_PlaceKey[MaxPanes + 1];
-	TKept m_Kept[MaxPanes + 1];		// (SetLayout: SC4)
-	u16 m_PlaceId[MaxPanes + 1];
-	u16 m_nPlaces;
+	// the log panes' places, kept while other layouts are shown: a line
+	// printed to a pane is shown by the log pane in the same rectangle,
+	// whatever its number, and by no other. The one unused the longest goes
+	static const unsigned MaxPlaces = 2 * MaxPanes;
+	TPlace m_Places[MaxPlaces];
+	u16 m_nPlaces;				// Ids given
+	unsigned m_nLayouts;
 
 	// the cells, the pane each belongs to, and the changed column range of
 	// each row (x1 > x2: none)

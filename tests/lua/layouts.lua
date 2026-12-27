@@ -152,6 +152,21 @@ function M.run(log)
     cover:close()
     check("then the setting's", screen.pane "log" ~= nil, true)
 
+    -- the setting's own panes, that a script fills
+    config.set("screen.panes", { { name = "mine", kind = "text", x = 1, y = 1, w = 20, h = 3 } })
+    local mine = screen.pane "mine"
+    mine:put(0, 0, "the setting's")
+    cover:open(panel "page")
+    mine:put(0, 1, "meanwhile")
+    cover:close()
+    check("the setting's panes, too", screen.pane "mine" == mine and text(mine, 0) .. "," .. text(mine, 1),
+          "the setting's,meanwhile")
+    cover:open(panel "page")
+    config.set("screen.panes", nil)
+    check("another setting under the page: the page stays", cover:shown() and mine.gone, true)
+    cover:close()
+    check("and is there after", screen.pane "log" ~= nil and screen.pane "mine", nil)
+
     -- 3. pages over each other
     by("t_a", panels.show, panel "a")
     local one, two = panels.overlay(), panels.overlay()
@@ -256,7 +271,7 @@ function M.run(log)
     local ended = false
     local nothing = setmetatable({}, { __index = function() return 0 end })
     local shared = { kept = {}, result = function() return nil end, findings = function() return {} end,
-      watching = function() return { moved = nothing, spare = {}, knobs = {}, pressed = {} } end,
+      watching = function() return { moved = nothing, followed = nothing, spare = {}, knobs = {}, pressed = {} } end,
       picture = function() return { "the header" } end, report_lines = function() return {} end,
       serial_console = function() return true end, serial_errors = function() return nil end,
       changed = function() end, rewired = function() end, opening = function() page.close() end,
@@ -267,7 +282,8 @@ function M.run(log)
     for _, from in ipairs { "the dashboard", "its console" } do
       sc.focus(from == "its console")
       check("the walkthrough from " .. from, guide.start(shared), true)
-      pass(100)
+      screentest.until_(function() sched.run() return panels.get "wiring.step" ~= nil end, 3000)
+      pass(50)
       check("its page", panels.get "wiring.step" ~= nil, true)
       check("its keys play nothing", plays(), false)
       press(K.Escape)

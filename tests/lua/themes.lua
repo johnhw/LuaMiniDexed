@@ -97,6 +97,10 @@ function M.run(log)
           got == nil and tostring(why):find("panel.bg", 1, true) ~= nil, true)
     themes.broken = { vu = { colours = {} } }
     check("a meters' colours not a list refused", panels.set_theme("broken"), nil)
+    themes.broken = { panell = { bg = 3 } }
+    check("a section misspelt refused", panels.set_theme("broken"), nil)
+    themes.broken = { roles = { audio = { acent = 3 } } }
+    check("a panel's colour misspelt refused", panels.set_theme("broken"), nil)
     check("still the one before, again", panels.theme(), "ember")
     themes.broken = { roles = { audio = { accent = 50 } }, panels = { audio = { accent = 51 } } }
     check("a theme by name and role", panels.set_theme("broken"), true)
@@ -142,6 +146,30 @@ function M.run(log)
     check("and a layout shown in it", panels.show(tree) and panels.get("audio").bg,
           screen.colours.theme_bg)
     panels.stop()
+    panels.set_theme(nil)
+
+    -- colours that a script gives to a name, and a place, of another's
+    local rgb, set_rgb = {}, N.md_screen_palette
+    N.md_screen_palette = function(n, v) rgb[n] = v set_rgb(n, v) end
+    panels.set_theme("ember")
+    local own = themes.ember.define.theme_bg
+    hooks.as("t_a", screen.define, "theme_bg", 0xFF0000)
+    check("a script recolours the theme's", rgb[screen.colours.theme_bg], 0xFF0000)
+    hooks.as("t_b", screen.define, "theme_bg", 0x00FF00)
+    hooks.release("t_a")
+    check("another over it", rgb[screen.colours.theme_bg], 0x00FF00)
+    hooks.release("t_b")
+    check("both gone: the theme's again", rgb[screen.colours.theme_bg], own)
+    hooks.as("t_a", screen.palette, "theme_bg", 0xFF0000)
+    hooks.release("t_a")
+    check("its place recoloured, and back", rgb[screen.colours.theme_bg], own)
+    hooks.as("t_a", screen.palette, "red", 0x123456)
+    hooks.as("t_b", screen.palette, "red", 0x654321)
+    hooks.release("t_b")
+    check("two on one place: the first's is back", rgb[1], 0x123456)
+    hooks.release("t_a")
+    check("then the palette's own", rgb[1], 0xFFFFFFFF)
+    N.md_screen_palette = set_rgb
     panels.set_theme(nil)
 
     -- the setting: live, under a script's, a name not known a problem

@@ -13,7 +13,7 @@
 --            them gives its own colours for what would use those greys;
 --            given back when the theme goes)
 --   panel    every panel's colours (panels.Theme's): fg, bg, label, on, off
---            (lit and unlit squares), error (a source's "err"), border
+--            (lit and unlit squares), active (those of a thing in use), error (a source's "err"), border
 --            ("single", "double"), border_fg, border_bg, title_fg, accent
 --            (every frame and title)
 --   roles    a panel's by its role (a layout's panel { role = ... }): the
@@ -37,7 +37,7 @@
 --            sounds no notes); a name a theme does not set is the
 --            layout's default (these set no hint, connected or idle)
 -- panels.set_theme checks every colour, and refuses a theme with one that
--- is not.
+-- is not, or with a part that is none of these.
 --
 -- The dark themes below are made by dark(colours, t): seven colours of
 -- their own by RGB (bg, edge, raised, text, label, dim, white), defined as

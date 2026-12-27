@@ -47,6 +47,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Encoders:** steps missed, or made the wrong way, when a contact bounced at the wrong moment. Cheap KY-040s without capacitors gain the most.
 - **ANSI art can scroll on the HDMI screen:** a panel's `scroller` moves a picture of any height through a fixed area, at a speed you choose, round and round, to and fro or once ([configuring.md](configuring.md)).
 - **What was on the HDMI screen comes back.** When a script that laid the screen out is unloaded, the layout before it (the dashboard, say) is shown again; it was the plain log. F1 or F11 no longer lose a script's own layout. And one widget that is always slow stops alone, not the whole dashboard.
+- **The HDMI screen, smaller things:** the help page (F1) no longer cuts off the ends of lines; what was printed in the dashboard's OSC log is still there after F11 and back; a misspelt field in a layout of panels or in a theme is refused by name, where it was passed over; a colour that a script gave another value has its own again when the script goes.
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
 
 ## lua-1.6 (since lua-1.5)
