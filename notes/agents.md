@@ -10,7 +10,7 @@
 
 ## Before the first edit
 
-1. Read `CLAUDE.md` if there is one, [`coding.md`](coding.md), and the index's row for your change.
+1. Read [`claude.md`](../claude.md), [`coding.md`](coding.md), and the index's row for your change.
 2. Find where the code runs. **Lua** ([`src/lua/`](../src/lua/)) decides; **C++** makes sound and drives hardware;
    a **synth core** (a folder in [`src/cores/`](../src/cores/)) is reached only through `require "cores"` and
    `CToneGenerator`. If a user might want to change it, it belongs in Lua.
@@ -178,7 +178,7 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
 - **`sound.chunk_size` counts both channels:** 256 is 128 frames, 2.7 ms at 48 kHz. Timings came out
   at half their cost because of it.
 - **Compile for the others.** A Pi 5 lacks some I2C calls and a Pi 1 and 2 are 32-bit
-  (`std::min (int, long)`). Before a merge, build every model.
+  (`std::min (int, long)`). After a change to such code build every model before the merge (`tools/build-hw-all.sh "$PWD"`, 20 minutes): the tranches do it only for a release.
 - **Speed is measured, not reasoned.** Estimates here were out by a factor of two and more. The same
   code at another address differs by up to 2%, and a Pi drifts from day to day: compare in one
   session, with a duplicate as the noise. A field added in the middle of `Dexed` cost 0.5%: new

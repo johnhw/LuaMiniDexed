@@ -25,11 +25,7 @@
   nothing found, so whatever they say is new. A false alarm goes into [`tools/lint-known.txt`](../tools/lint-known.txt) with its reason, not into a habit of
   reading past it. Tried and left out: cppcheck (201 findings, no fault), and clang's `nonblocking` attribute, which would have to be put on some 50 functions,
   Circle's among them, to say what [`audiopath.py`](../tools/audiopath.py) reads from the kernel.
-- **QEMU runs must end.** Each run stops at its `quit`, or is killed at its time limit
-  (`qemu/run.sh -t`). Never `pkill -f` a pattern that matches your own shell, nor wait with
-  `pgrep -f`, which finds itself; never run another QEMU, [`make-sd.sh`](../qemu/make-sd.sh) or build in a clone
-  while its suite runs. Run the suite on an idle host: QEMU under load can trip the real-time
-  Lua watchdog.
+- **QEMU runs must end,** and the suite wants an idle computer and a clone to itself: [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead, Shells).
 
 ## The tranches
 
@@ -113,7 +109,7 @@ frozen output, not its checks: keep it short.
 - In a clone where the QEMU suite runs, give it a folder of its own (`QOUT=$PWD/qemu/out/pi`, as `tranches.txt` does): both write `test-NAME.log`.
 - A card left from an older version fails many more: refresh it first.
 
-The last whole run was on 27 December 2026, after the fixes of the review and the hunt: only those in `known.txt`.
+The last run was on 27 December 2026, in one boot, of the kernel with Circle 51 and the card in RAM (6a31f2cd): 109 tests, and only those in `known.txt` differed.
 
 ## What the Pi 4 has shown (December 2026)
 

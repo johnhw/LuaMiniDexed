@@ -132,8 +132,8 @@ The form's results are claims. After steps 1 to 4, in the clone made for it:
    feature with none, is sent back unless the form says why it cannot have one.
 4. **Look at what it did to the tests.** One removed, loosened, skipped or given more time, and each frozen
    output that changed, needs a reason that holds.
-5. **Wide effects** (the main loop, the engine, a submodule, the build): the whole QEMU suite, and every
-   model's build.
+5. **Wide effects** (the main loop, the engine, a submodule, the build): `tests/test.sh medium --host` (which leaves the Pi out), the QEMU suites that
+   the index names, and every model's build.
 6. **CI** is green on its last commit. GitHub may ask before it runs a newcomer's: say yes only after step 1's
    checks, and never if `.github/` or a script it runs changed and was not read.
 7. **What is left for the maintainer:** what needs a Pi, a screen or ears, with how to try it.

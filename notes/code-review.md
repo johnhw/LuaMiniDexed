@@ -127,13 +127,10 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    round, give each fix agent its own build clone and branch and its own files. A change
    one agent needs in another's file goes to the integrator, not into the file. Each fix
    gets its targeted tests (the QEMU tests and host tests that cover it). The integrator
-   merges the branches, fixes what crosses them, and runs the full QEMU suite and the host
-   tests before the merge into main. Re-freeze an expected hash only after checking that
-   the difference is the change, and run `gzip -t` on a committed hash. Bisect if the suite
+   merges the branches, fixes what crosses them, and runs `light` after each commit and `medium` for the merge
+   ([`testing.md`](testing.md#the-tranches)), with the QEMU suites of what the fixes touch, by name. The whole QEMU run comes with the next release. Bisect if a test
    fails after a batch. A fix keeps the behaviour unless the finding was about the
-   behaviour: a frozen output that changes must be explained by the fix. Lua is LuaJIT
-   (Lua 5.1): no `//` or bitwise operators; check each edited file with the host LuaJIT's
-   `loadfile`.
+   behaviour: a frozen output that changes must be explained by the fix ([`agents.md`](agents.md#tests-that-mislead), Tests that mislead).
 6. **Record it.** The worst findings and the user's decisions go in [`history.md`](history.md), what is
    left in [`open.md`](open.md), and what the fixes changed in the subject's note and the docs. Expect
    another round: reviews have usually been repeated until one turns up only small things.

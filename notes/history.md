@@ -11,7 +11,7 @@ The releases: `git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-
 
 | When | What |
 |---|---|
-| 8-15 | **The move to Lua** (CLAUDE.md's Steps 1-11): each part checked against the C++ it replaced, then the C++ removed. Scripts, hooks, resets, a scheduler, curves; the ini files replaced |
+| 8-15 | **The move to Lua,** in eleven steps (`lua-plan.md`, [below](#the-old-notes)): each part checked against the C++ it replaced, then the C++ removed. Scripts, hooks, resets, a scheduler, curves; the ini files replaced |
 | 8-15 | **Features on the way:** the original's quirks and many of upstream's issues fixed; microtuning, new effects, the modulation matrix, MIDI learn, the telnet console; then the operator waves. A pass on a real Pi 4 found what QEMU could not |
 | 16-17 | **The patch editor:** feasibility, three mock-ups with the user's comments, then the rest |
 | 19-21 | **The HDMI screen:** panes, panels, the menus, a console, the dashboard; two reviews and a hunt; seen on a real monitor, merged on the 21st (077736c) |
@@ -29,6 +29,8 @@ The releases: `git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-
 | 26 | **`boot.mode` as a table of capabilities** ([`bootmodes.lua`](../src/lua/bootmodes.lua)), with `lockdown` and `headless-lockdown` ([`design.md`](design.md#robustness), Robustness) |
 | 26-27 | **A code review and a bug hunt of everything, and one round of fixes for both:** 233 findings by 21 reviewers and 160 by 15 hunters, who ran the real source against made-up controllers, cards, networks and players, and the whole of Lua on the real engine; then twelve fixers in clones of their own. The worst: work lost by an undo and a save, a PC keyboard with a key down that halted the Pi when it was unplugged, a sampler's filter that ran away, a worn card that could not be read any more, a hang that restarted the Pi for ever. New in the tests: Circle's whole USB stack and the Wi-Fi supplicant in a made-up world (`xhci`, `wpa`), the menus and the performances whole (`menus`, `perfs`), what a note obeys in every synth (`cores`) |
 | 27 | **All of a synth core in its own folder,** its submodule and our diffs too (`upstream/`, `patches/`), the same machine code; tests that keep it so, and that no two cores define the same thing ([`synthcores.md`](synthcores.md)) |
+| 27 | **A review for complexity** and what followed: tests in a kernel that runs on the computer ([`tests/hostkernel`](../tests/hostkernel/README.md)), every made file by one generator, the settings, the TGs' state and the menus each in one form ([`open.md`](open.md#under-way-fewer-ideas-the-same-features-from-27-december-2026) has what is left). The DX7's engine our own code; Circle 51.1.1 ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)). The tests in four tranches |
+| 27 | **The card in RAM** (`boot.sdram`: [`design.md`](design.md#the-card-in-ram)) |
 
 ## The code review of 23 December 2026
 
