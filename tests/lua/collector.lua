@@ -56,6 +56,8 @@ function M.run(log)
   check(pause == 200, "the pause", pause)
   collectgarbage()
   collector.tick()
+  while collectgarbage "count" < 1.3 * collector.base do passes(1) end
+  collector.tick()                      -- (it has begun a cycle, and is not through)
   collectgarbage "stop"
   local kept
   freed, most, kept = 0, 0, collectgarbage "count"

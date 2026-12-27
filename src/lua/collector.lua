@@ -32,10 +32,14 @@ local left = 0                  -- KB as the last pass ended
 local owed = 0                  -- us, for what was added since the cycle began
 
 function M.tick()
+  if not collectgarbage "isrunning" then        -- (stopped by a script, perhaps within a cycle: so it stays)
+    working = false
+    return
+  end
   local kb = collectgarbage "count"
   if not working then
     if kb < M.base then M.base = kb end         -- (another collected: collectgarbage())
-    if kb < M.base * (1 + M.Grown / 100) or not collectgarbage "isrunning" then return end
+    if kb < M.base * (1 + M.Grown / 100) then return end
     working, left, owed = true, kb, 0
   end
   owed = owed + M.KBUs * math.max(0, kb - left)
