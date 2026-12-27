@@ -273,6 +273,8 @@ class Dexed
     void setPortamento(uint8_t portamento_mode, uint8_t portamento_glissando, uint8_t portamento_time);
     void setPortamentoMode(uint8_t portamento_mode);
     uint8_t getPortamentoMode(void);
+    void setPortamentoSwitch(bool on);
+    bool getPortamentoSwitch(void);
     void setPortamentoGlissando(uint8_t portamento_glissando);
     uint8_t getPortamentoGlissando(void);
     void setPortamentoTime(uint8_t portamento_time);

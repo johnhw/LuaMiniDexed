@@ -385,9 +385,16 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
   int32_t previousKeyDown = lastKeyDown;
   lastKeyDown = pitch;
 
+  // MiniDexed: fingered (in mono): a glide only from a key still held
   int32_t porta = -1;
   if ( controllers.portamento_enable_cc && previousKeyDown >= 0 )
-    porta = controllers.portamento_cc;
+  {
+    bool legato = false;
+    for (uint8_t i = 0; i < used_notes; i++)
+      if (voices[i].keydown) { legato = true; break; }
+    if (!monoMode || controllers.portamento_full_time || legato)
+      porta = controllers.portamento_cc;
+  }
 
   uint8_t note = currentNote;
   uint8_t keydown_counter = 0;
@@ -716,6 +723,8 @@ void Dexed::resetControllers(void)
   controllers.aftertouch_cc = 0;
   controllers.portamento_enable_cc = false;
   controllers.portamento_cc = 0;
+  controllers.portamento_full_time = false;
+  controllers.portamento_switch = true;
   controllers.refresh();
 }
 
@@ -1041,12 +1050,8 @@ void Dexed::setPortamento(uint8_t portamento_mode, uint8_t portamento_glissando,
   portamento_time = constrain(portamento_time, 0, 99);
 
   controllers.portamento_cc = portamento_time;
-  controllers.portamento_enable_cc = portamento_mode > 0;
-
-  if (portamento_time > 0)
-    controllers.portamento_enable_cc = true;
-  else
-    controllers.portamento_enable_cc = false;
+  controllers.portamento_full_time = portamento_mode > 0;
+  controllers.portamento_enable_cc = portamento_time > 0 && controllers.portamento_switch;
 
   controllers.values_[kControllerPortamentoGlissando] = portamento_glissando;
 
@@ -1055,15 +1060,28 @@ void Dexed::setPortamento(uint8_t portamento_mode, uint8_t portamento_glissando,
 
 void Dexed::setPortamentoMode(uint8_t portamento_mode)
 {
+  // MiniDexed: 0 fingered, 1 full time (it turned portamento off and on)
   portamento_mode = constrain(portamento_mode, 0, 1);
-  controllers.portamento_enable_cc = portamento_mode > 0;
+  controllers.portamento_full_time = portamento_mode > 0;
 
   controllers.refresh();
 }
 
 uint8_t Dexed::getPortamentoMode(void)
 {
-  return(controllers.portamento_enable_cc);
+  return(controllers.portamento_full_time);
+}
+
+// MiniDexed: the portamento switch (CC 65): off, no glide whatever the time
+void Dexed::setPortamentoSwitch(bool on)
+{
+  controllers.portamento_switch = on;
+  controllers.portamento_enable_cc = controllers.portamento_cc > 0 && on;
+}
+
+bool Dexed::getPortamentoSwitch(void)
+{
+  return(controllers.portamento_switch);
 }
 
 void Dexed::setPortamentoGlissando(uint8_t portamento_glissando)
@@ -1083,11 +1101,7 @@ void Dexed::setPortamentoTime(uint8_t portamento_time)
 {
   portamento_time = constrain(portamento_time, 0, 99);
   controllers.portamento_cc = portamento_time;
-
-  if (portamento_time > 0)
-    controllers.portamento_enable_cc = true;
-  else
-    controllers.portamento_enable_cc = false;
+  controllers.portamento_enable_cc = portamento_time > 0 && controllers.portamento_switch;
 
   controllers.refresh();
 }

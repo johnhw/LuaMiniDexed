@@ -126,6 +126,11 @@ class Controllers {
     uint8_t modwheel_cc;
     bool portamento_enable_cc;
     int32_t portamento_cc;
+    // MiniDexed: portamento's mode (false: fingered, in mono only from a
+    // key still held; true: full time) and its switch (CC 65): it glides
+    // when the time is above 0 and the switch is on
+    bool portamento_full_time;
+    bool portamento_switch;
     bool portamento_gliss_cc;
     int32_t masterTune;
     // MiniDexed: the logfreq of each MIDI note (128, ascending), or NULL:

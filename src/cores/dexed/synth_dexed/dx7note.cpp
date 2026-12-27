@@ -351,9 +351,18 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
     if (ctrls->values_[kControllerPitchStep] == 0) {
       pb = ((float) (pb << 11)) * ((float) ctrls->values_[kControllerPitchRange]) / 12.0;
     } else {
-      int stp = 12 / ctrls->values_[kControllerPitchStep];
-      pb = pb * stp / 8191;
-      pb = (pb * (8191 / stp)) << 11;
+      // MiniDexed: steps of the step's semitones, up to the range (the
+      // range was ignored: always an octave, in 12 / step pieces, and the
+      // top piece only at the wheel's very end). The wheel's travel each
+      // way is cut into equal parts, one a step and one for none, so a
+      // 7-bit wheel (at most 8064 up) reaches the top step too.
+      int step = ctrls->values_[kControllerPitchStep];
+      int steps = ctrls->values_[kControllerPitchRange] / step;
+      int mag = pb < 0 ? -pb : pb;
+      int n = mag * (steps + 1) / (pb < 0 ? 8192 : 8191);
+      if (n > steps) n = steps;
+      pb = n * step * ((1 << 24) / 12);
+      if (pitchbend < 0x2000) pb = -pb;
     }
   }
   int32_t pitch_base = pb + ctrls->masterTune;
