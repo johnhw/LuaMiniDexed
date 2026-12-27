@@ -268,6 +268,7 @@ shown.
 
 - **Add files…** takes `.syx` files of any name (banks, single voices) and `.zip` files of them, folders and
   all. You can also drop them on the window. This browser keeps them for the next time; **Remove** takes one out.
+  Another file of the same name is added beside the first, as `bank (2).syx`.
 - Type part of a voice's name, or of its file's or folder's, in any order: `yamaha brass`. A
   sound that is there many times is listed once.
 - The up and down arrows, or a click, put each voice in the TG as you come to it, and play a note of it (**Hear

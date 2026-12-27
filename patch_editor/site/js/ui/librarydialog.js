@@ -94,17 +94,19 @@ export function libraryDialog({ state, sound, voices, keep }) {
 		await read();
 		let came = 0;
 		const wrong = [];
-		for (const { name, bytes } of some) {
+		for (const { name: own, bytes } of some) {
+			const name = L.nameFor(own, bytes), damaged = [];
 			say(`Reading ${name}…`);
 			await new Promise(r => setTimeout(r));
 			try {
-				const n = await L.add(name, bytes);
-				if (!n) { wrong.push(`${name}: no DX7 voices in it`); continue; }
+				const n = await L.add(name, bytes, damaged);
+				if (damaged.length) wrong.push(`${name}: ${damaged.length} damaged, left out: ${damaged.slice(0, 3).join(', ')}${damaged.length > 3 ? '…' : ''}`);
+				if (!n) { if (!damaged.length) wrong.push(`${name}: no DX7 voices in it`); continue; }
 				came += n;
 				await store.put(name, bytes).catch(e => wrong.push(`${name}: not kept by the browser (${e.message}): gone when the page is closed`));
 			} catch (e) { wrong.push(`${name}: ${e.message}`); }
 		}
-		say(wrong.length ? `${wrong.join('; ')}.` : `${came} voices added.`, wrong.length > 0);
+		say([...(came || !wrong.length ? [`${came} voices added`] : []), ...wrong].join('; ') + '.', wrong.length > 0);
 		fill();
 	}
 	async function open(t) {
