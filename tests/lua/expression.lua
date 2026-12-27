@@ -32,6 +32,13 @@ local function peak(ms)
   return most
 end
 
+-- Until a chunk's peak is as is(p) says, or 0.5 s (on a busy computer QEMU's audio is some 50 ms behind)
+local function heard(is)
+  local t = N.md_clock_us()
+  while not is(N.md_tg_peak(1)) and N.md_clock_us() - t < 500000 do N.md_watchdog_kick() end
+  wait_ms(5)
+end
+
 local function voice_of(note)
   local i = 1
   while true do
@@ -75,11 +82,11 @@ function M.run(log)
   local p1 = peak(40)
   expression.note_gain(1, 60, 0.5)
   expression.note_gain(1, 67, 0.5)
-  wait_ms(10)
+  heard(function(p) return p < 0.75 * p1 end)
   local p2 = peak(40)
   expression.note_gain(1, 60, 1)
   expression.note_gain(1, 67, 1)
-  wait_ms(10)
+  heard(function(p) return p > 0.75 * p1 end)
   local p3 = peak(40)
   local ratio = p2 / ((p1 + p3) / 2)
   check(p1 > 0 and ratio > 0.4 and ratio < 0.6, "gain 0.5 halves the output")
