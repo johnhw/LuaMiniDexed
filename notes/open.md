@@ -80,6 +80,10 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
 
 ## Not tried on real hardware
 
+- **The card in RAM** (`boot.sdram`; the host test `fatfs`, QEMU). On a Pi: how long it loads (reckoned: 20 s for 200 MB, as the bus gives 12 MB/s and a step is 32 KB a pass), and whether notes are late
+  meanwhile ([`notelag.lua`](../tests/hw/notelag.lua); `sdram.Sectors`); how long a sync is, with 1 MB and with a new kernel; a voice's and a performance's load before and after; the card really pulled out while it plays, put back,
+  and a sync then (the driver takes it up again after one error: is that so for a card that was not asked anything for hours?); another card in, and a sync (refused?); the power cut in a sync;
+  `deploy.py try` with it on. And undecided: whether the card's clock should be stopped as well.
 - **An endurance run.** [`tests/hw/endurance.py`](../tests/hw/endurance.py) was tried for minutes only. A night of it (`-f 8`) is to come: what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's

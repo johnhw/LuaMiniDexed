@@ -14,6 +14,7 @@
 #define DEFAULT_BootUSBSettle	60
 #define DEFAULT_BootUSBNew	true
 #define DEFAULT_BootUSBOther	true
+#define DEFAULT_BootSDRAM	false
 #define DEFAULT_BootSysEx	true
 #define DEFAULT_BootScripts	true
 #define DEFAULT_BootControls	true

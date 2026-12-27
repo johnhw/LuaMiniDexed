@@ -51,6 +51,7 @@ class Server:
 		self.busy = 0		# this many connections more are refused (421)
 		self.broken = set()	# paths whose transfer breaks off
 		self.cut = {}		# path -> this many copies of it more are not whole
+		self.ram = None		# the card is in RAM: what the card itself has; "locked": and is read-only
 		self.on_reboot = lambda: None
 		self.reboots = 0
 		self.mode = None	# the last SITE REBOOT's
@@ -120,7 +121,14 @@ class Server:
 						if self.cut.get(path):
 							self.cut[path] -= 1
 							self.card[path] = self.card[path][:7]
-				say("451 Aborted" if path in self.broken else "226 Complete")
+				say("451 Aborted" if path in self.broken else
+				    "226 Complete, in RAM only: SITE SYNC" if cmd == "STOR" and self.ram is not None else "226 Complete")
+			elif line.strip() == "SITE SYNC" and self.ram is not None:
+				if "locked" in self.ram:
+					say("550 Not synced: the SD card is read-only (boot.mode).")
+				else:
+					self.ram = dict(self.card)
+					say("200 Synced: 1 KB written to the card.")
 			elif cmd == "BYE" or cmd == "SITE" and arg.upper().split()[:1] == ["REBOOT"]:
 				self.mode = arg.upper()[7:]
 				self.reboots += 1
@@ -254,6 +262,8 @@ class Pi:
 		if self.deaf:
 			self.deaf -= 1
 			return
+		if S.ram is not None:
+			S.card = {k: v for k, v in S.ram.items() if k != "locked"}
 		self.booted, self.build = self.now + 5, self.boot(config)
 		if self.build in self.hangs or not self.build:
 			self.booted += 20
@@ -356,6 +366,26 @@ check("kernel: a copy that is not whole: no reboot", got is not None and "NOT wh
 S.cut = {}
 got, _ = deploy_here(p, "kernel", "--no-lua", New_img)
 check("kernel: sent, and rebooted", got is None and S.card["kernel8-rpi4.img"] == New and S.reboots == 1)
+
+# ---- a card in RAM (boot.sdram): a reboot forgets what was not synced
+
+for args in ("try", "--no-lua", New_img), ("kernel", "--no-lua", New_img):
+	p = Pi({"config.txt": Config, "kernel8-rpi4.img": Old}, "old-1")
+	S.ram = dict(S.card)
+	got, text = deploy_here(p, *args)
+	check(f"{args[0]}, the card in RAM: installed, and started", got is None and p.build == "new-2" and "Synced" in text)
+	p = Pi({"config.txt": Config, "kernel8-rpi4.img": Old}, "old-1")
+	S.ram = dict(S.card, locked=True)
+	got, text = deploy_here(p, *args)
+	check(f"{args[0]}, in RAM and read-only: said, and no reboot", got is not None and "in RAM only, and is lost" in got and S.reboots == 0 and p.build == "old-1")
+S.ram = {}
+got, text = deploy_here(p, "put", New_img, "x.img")
+check("put, the card in RAM: said", got is None and "deploy.py sync writes it" in text and S.ram == {})
+got, text = deploy_here(p, "sync")
+check("sync", got is None and "x.img" in S.ram)
+S.ram = None
+got, text = deploy_here(p, "sync")
+check("sync, to a kernel that has none", got is None)
 
 # ---- the card's Lua modules brought up to date with the kernel (lua-sync)
 

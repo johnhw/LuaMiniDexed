@@ -56,7 +56,7 @@
 --
 -- Where: record.target "auto" uses the first USB drive if one is plugged in
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
--- one only. While the card is read-only (boot.mode) a save needs a drive;
+-- one only. While the card is read-only (boot.mode), or has no room in RAM (boot.sdram), a save needs a drive;
 -- without one it is refused, and what was recorded is kept until there is.
 --
 -- With record.midi, the MIDI that came in ("in"), what each TG was given
@@ -306,7 +306,8 @@ local function volume()
       return nil, mounted == false and "the USB drive: " .. tostring(why) or "no USB drive"
     end
   end
-  if card.locked() then return nil, "read-only SD card: plug in a USB drive" end
+  -- (in RAM too: it would be gone at power off)
+  if card.mode() ~= "normal" then return nil, "read-only SD card: plug in a USB drive" end
   return "SD:"
 end
 
@@ -456,6 +457,11 @@ function M.save(name)
   -- (a Broadcast WAV bext chunk: the time reference, the first sample in
   -- samples since the boot, places consecutive saves on a DAW's timeline)
   local build = package.loaded.buildinfo or require "buildinfo"
+  -- (a file is written whole, or not begun)
+  local kb = i.frames * i.channels * (settings.format == "16" and 2 or 4) / 1024
+  if card.in_ram() and vol == "SD:" and kb > native.md_sdram_kb(1) then
+    return nil, ("no room in RAM (boot.sdram) for %.0f MB: plug in a USB drive"):format(kb / 1024)
+  end
   local r = native.md_record_save(path, settings.format == "16" and 1 or 0,
     -- (the Pi and the session in the description too: a file copied out
     -- of its folder still says where it came from)

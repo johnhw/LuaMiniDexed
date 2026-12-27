@@ -20,6 +20,7 @@ local boot = { level = 0, locked = false, devices = 1 }
 package.loaded.native = {
   md_boot_mode = function() return 0 end,
   md_card_locked = function() return boot.locked and 1 or 0 end,
+  md_sdram_state = function() return boot.sdram or 0 end,
   md_boot_level = function() return boot.level end,
   md_reboot = note "reboot",
   md_reboot_as = note "reboot as",

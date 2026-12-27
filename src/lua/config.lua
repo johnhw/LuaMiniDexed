@@ -62,7 +62,7 @@
 -- if there are any; 2, those too, with M.SafeOff turned off (what could
 -- have taken the boot down: the network, the HDMI screen); 3, every
 -- setting's default, M.SafeOff off too. Nothing is kept as the last good
--- settings then.
+-- settings then, and the card is not put in RAM (boot.sdram), whatever the mode.
 --
 -- The boot's mode (boot.mode: src/support/bootmode.h): platform.BootMode is
 -- the one asked for this boot, over the file's; platform.CanLock false says
@@ -966,6 +966,7 @@ function M.load(path, platform)
       root.reset_button.pin = lookup(own, "reset_button.pin")
     end
   end
+  if level >= 1 then held["boot.sdram"] = false end
   if level >= 2 then
     for _, path in ipairs(M.SafeOff) do held[path] = false end
   end

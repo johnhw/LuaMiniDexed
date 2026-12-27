@@ -905,7 +905,7 @@ The actions:
 | Voices | `voice_keep`: the voice of the TG whose menus are open (else TG 1) into the [favourites](#the-library); `voice_keep:N`: TG N's |
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
-| System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `reboot_normal` `reboot_readonly` `reboot_iron` `reboot_lockdown` `reboot_headless_lockdown` (restart in that [mode](#read-only-iron-and-lockdown), for that boot only) |
+| System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `sync` (what has changed in [RAM](#the-card-in-ram) written to the card), `reboot_normal` `reboot_readonly` `reboot_iron` `reboot_lockdown` `reboot_headless_lockdown` (restart in that [mode](#read-only-iron-and-lockdown), for that boot only) |
 | HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `console_view` (a Lua console over the whole screen, or the dashboard again), `wiring` (what was found of the wiring, or gone again, while [pinsafe](wiring.md) runs), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
@@ -1488,7 +1488,8 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 
 - **`readonly`: nothing writes to the SD card,** from power on to power off. The card's driver refuses, so no script,
   upload or fault can get round it, and a power cut cannot damage the card.
-- **`iron`** is that, without FTP, live reload, scripts over MIDI, and USB devices plugged in later.
+- **`iron`** is that, without FTP, live reload, scripts over MIDI, and USB devices plugged in later. And once the card's
+  files are [in RAM](#the-card-in-ram), some seconds after the start, the card is not read any more either: it could be taken out.
 - **`lockdown`** is an instrument with its own controls and nothing else: it takes MIDI from the serial port and USB, its
   buttons and encoders, and shows its LCD or OLED.
 - **`headless-lockdown`** is a box that turns MIDI into sound. It has no display, no controls and no menus, and starts none of
@@ -1498,6 +1499,7 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 |---|---|---|---|---|---|
 | Notes, CCs, program changes, bend, pressure, RPNs and NRPNs, the MIDI clock: serial and USB | on | on | on | on | on |
 | The SD card written <!-- card restore --> | on | off | off | off | off |
+| The SD card in use after the start, not only its files in RAM ([below](#the-card-in-ram)) <!-- sdcard --> | on | on | off | off | off |
 | FTP; scripts loaded as they are sent <!-- ftp live_reload --> | on | on | off | off | off |
 | Scripts and performances over MIDI <!-- script_sysex --> | on | on | off | off | off |
 | USB devices plugged in later <!-- usb_new --> | on | on | off | off | off |
@@ -1521,8 +1523,8 @@ your own can have other modes.
 
 What you will notice:
 
-- **A save says "Not saved", and that the card is read-only.** An upload over FTP is refused with the same
-  reason. What MiniDexed writes by itself (the log after a boot with problems, the last good
+- **In `readonly` a save says "Not saved", and that the card is read-only.** An upload over FTP is refused with the same
+  reason. With the files in RAM (`boot.sdram`; always in `iron` and the lockdowns), a save works, and lasts until the power goes. What MiniDexed writes by itself (the log after a boot with problems, the last good
   settings) is left out without a word.
 - **Recordings go to a USB drive.** Without one, you are told when a recording starts that there is no drive
   to save it to. It is kept in memory, and can be saved once a drive is plugged in (in iron, one that was there
@@ -1570,6 +1572,47 @@ iron is on if you have it on: it is a way back, and anyone on that network can u
 The first time a card is locked on a Pi, the Pi may reboot once by itself (twice, if the power goes just then). The request to unlock is kept in the Pi's
 memory (RAM), not on the card, and this checks that it lives through a reboot. If it did not, the card is
 left open with everything on, and the Problems menu says so.
+
+### The card in RAM
+
+```lua
+boot.sdram = true
+```
+
+MiniDexed then reads the card's files into its memory soon after it has started, and from then on does not use the card at all. All
+goes on as before: the menus, FTP, scripts, saves. But they work on the files in RAM, so voices and performances load faster, no pause of
+the card can be felt, and nothing on the card can be damaged. You could even pull it out.
+
+**What you save is lost at power off or a restart, unless you ask for a sync.** That writes all that has changed to the card, and lets go of the card again:
+
+| From | How |
+|---|---|
+| The menus | **SD Card**, at the end of the top menu, which also says how much is not saved yet: turn to `Sync? Yes`, then Select |
+| A button, a PC key, a game controller | the action `sync`: `{ pin = 5, hold = "sync" }` |
+| The console, Telnet | `sync`; `sync state` says how much there is to write |
+| FTP | `SITE SYNC`, or `tools/deploy.py sync` |
+| A script | [`sdram.sync()`](using_lua.md#the-card-in-ram) |
+
+- **From the menus, a button or the console, MiniDexed waits while it writes,** a second or so for a few performances: what sounds goes on, and the
+  notes you play meanwhile come late. A sync over FTP does not hold the notes up.
+- **A sync is whole or not at all.** If the power goes in the middle, the card is as before or as after it (the next start finishes the work). So
+  start MiniDexed once before you put such a card in a computer.
+- **It has to be the same card, and unchanged.** If you wrote to it on a computer meanwhile, or another card is in, the sync is refused and nothing is
+  written; what you saved is still in RAM. Fetch it over FTP, if you need it.
+- **A new kernel sent over FTP needs a sync too,** or the restart does not find it. `tools/deploy.py kernel` and `try` do it.
+
+**What is left out:** kernels, the Pi's boot firmware and `overlays/`, and recordings (`recordings/`, or `record.path`). They are in the listings, but
+cannot be read; written anew, they can. The list is `LeaveOut` in [`sdram.lua`](../src/lua/sdram.lua): the
+setting `modules = { sdram = { LeaveOut = { ... } } }` gives another, as patterns of Lua's.
+
+**If it does not fit,** the card is used as ever, in every mode, and Problems says how much there is and how much memory for it. On a Pi with 1 GB that is some
+490 MB, less what recording and samples have taken; a quarter stays free for those and for what you save.
+
+**When:** a second or two after the start-up performance plays, while you play: a normal card takes about 20 s for 200 MB (reckoned, not measured). Until
+it is done the card is in use, and a save goes to it (or is refused, if it is read-only).
+
+**With `boot.mode`:** `normal` as above. In `readonly` files can be written in RAM, but never synced: the card stays as it is, byte for byte. `iron` and the lockdowns
+always have it, whatever `boot.sdram` says. Recordings go to a USB drive in all of those. A [safe boot](#safety) uses the card itself.
 
 ### Changing settings while running
 

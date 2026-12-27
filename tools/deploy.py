@@ -44,6 +44,9 @@
 #                      written only once all of it has come)
 #   rm REMOTE          delete a file
 #   ls [REMOTE]        list a folder
+#   sync               a card in RAM (boot.sdram): what has changed written to the
+#                      card. kernel, try and lua-sync do it before they reboot;
+#                      what lua, put, put-dir and rm did is lost without it
 #   reboot [MODE]      reboot (FTP's SITE REBOOT; BYE to an older kernel,
 #                      which has no SITE and reboots on BYE). MODE: normal,
 #                      readonly, iron, lockdown or headless-lockdown (no way
@@ -143,8 +146,21 @@ def mkdirs(ftp, path):
 def put(ftp, local, rpath):
 	mkdirs(ftp, rpath)
 	with open(local, "rb") as f:
-		ftp.storbinary("STOR " + rpath, f)
-	print(f"{local} -> {rpath} ({os.path.getsize(local)} bytes)")
+		reply = ftp.storbinary("STOR " + rpath, f)
+	print(f"{local} -> {rpath} ({os.path.getsize(local)} bytes)"
+	      + (" in RAM only: deploy.py sync writes it to the card" if "in RAM only" in reply else ""))
+
+
+def sync(ftp):
+	"""What was sent is on the card, also if that is in RAM: else the end, before a reboot loses it"""
+	try:
+		ftp.sock.settimeout(300)
+		print(ftp.sendcmd("SITE SYNC"))
+	except ftplib.error_perm as e:
+		if str(e)[:3] in ("501", "502"):	# (a kernel that has no such thing)
+			return
+		sys.exit(f"deploy: what was sent is in RAM only, and is lost at a reboot: {e}. "
+			 "A card that is read-only: deploy.py reboot normal, then again")
 
 
 def close(ftp):
@@ -407,6 +423,7 @@ def try_kernel(a):
 		sys.exit("deploy: config.txt names no kernel8-rpi4.img: no trial")
 	put(ftp, a.file, remote("kernel8-try.img"))
 	ftp.storbinary("STOR " + remote("tryboot.txt"), io.BytesIO(tryboot.encode("latin-1")))
+	sync(ftp)
 	close(ftp)
 	asked = time.time()
 	out = console_lua(a.ip, 'print("TRY=" .. tostring(require("native").md_tryboot()))', 3)
@@ -429,6 +446,7 @@ def try_kernel(a):
 		close(ftp)
 		sys.exit("deploy: not installed: the card's kernel8-rpi4.img is NOT whole. The trial kernel still runs. "
 			 + PutAgain)
+	sync(ftp)
 	got = None
 	for _ in range(2):		# (asked again, if the first was lost)
 		asked = time.time()
@@ -481,6 +499,7 @@ def main():
 	s.add_argument("remote")
 	s = sub.add_parser("ls")
 	s.add_argument("remote", nargs="?", default="")
+	sub.add_parser("sync")
 	s = sub.add_parser("reboot")
 	s.add_argument("mode", nargs="?", choices=["normal", "readonly", "iron", "lockdown", "headless-lockdown"])
 	a = p.parse_args()
@@ -524,10 +543,13 @@ def main():
 		if not put_whole(ftp, a.file, remote(os.path.basename(a.file))):
 			close(ftp)
 			sys.exit("deploy: the card's kernel is NOT whole, and was not rebooted: try again before it is")
+		sync(ftp)
 		reboot(ftp)
 	elif a.cmd == "lua-sync":
 		kernel = os.path.join(a.clone, "sdcard", "kernel8-rpi4.img")
 		ok = lua_sync(ftp, a.clone, kernel if os.path.exists(kernel) else None)
+		if ok:
+			sync(ftp)
 		if ok and not a.no_reboot:
 			reboot(ftp)
 		else:
@@ -560,6 +582,9 @@ def main():
 		print(f"{remote(a.remote)} -> {local}")
 	elif a.cmd == "rm":
 		ftp.delete(remote(a.remote))
+		close(ftp)
+	elif a.cmd == "sync":
+		sync(ftp)
 		close(ftp)
 	elif a.cmd == "ls":
 		# MiniDexed's server lists the working folder whatever path

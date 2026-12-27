@@ -199,7 +199,8 @@ bool CKernel::Initialize (void)
 
 	// The card open to write, unless boot.mode or a request says not
 	// (nothing has written to it before this)
-	CBootMode::Settle ((CBootMode::TMode) m_Config.GetBootModeId (), m_Config.GetResetButtonPin ());
+	CBootMode::Settle ((CBootMode::TMode) m_Config.GetBootModeId (), m_Config.GetResetButtonPin (),
+			   m_Config.GetBootSDRAM ());
 
 	// What the mode is without that is C++'s (lua/bootmodes.lua)
 	CMIDIDevice::SetSysEx (m_Config.GetBootSysEx ());

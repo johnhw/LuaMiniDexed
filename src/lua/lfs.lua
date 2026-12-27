@@ -32,7 +32,8 @@
 -- While the SD card is read-only (boot.mode: card.lua), what would write to it
 -- here or through io and os fails with that as why, and a file opened to
 -- write shows it on the display (C++ would refuse it anyway, as "permission
--- denied").
+-- denied"). With the card in RAM (boot.sdram), a file that was left out (sdram.lua) cannot be
+-- opened to read, and why says so.
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -81,6 +82,10 @@ do
       if why then return nil, why, 13 end
     end
     local f, err, code = open(path, mode, ...)
+    if f and card.in_ram() and real.md_sdram_holds(path) == 0 then
+      f:close()
+      f, err, code = nil, ("not in RAM (boot.sdram): %s"):format(path), 5       -- (EIO)
+    end
     kick()
     return f, err, code
   end
