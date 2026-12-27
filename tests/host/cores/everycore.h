@@ -210,6 +210,7 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 	};
 	Do ("a key's pressure moves its note", 65, [&] (G *p) { Press (p); p->keydown (60, 100); Pitch (p, 0); p->SetNotePressure (60, 127); });
 	Do ("and no other", 60, [&] (G *p) { Press (p); p->keydown (60, 100); Pitch (p, 0); p->SetNotePressure (62, 127); });
+	Do ("mono: nor the next key", 62, [&] (G *p) { Press (p); Set (p, TGParamMono, 1); p->keydown (60, 100); Pitch (p, 0); p->SetNotePressure (60, 127); p->keydown (62, 100); });
 	Do ("nor the note that takes its place", 62, [&] (G *p) { Press (p); p->SetVoices (1); p->keydown (60, 100); Pitch (p, 0); p->SetNotePressure (60, 127); p->keydown (62, 100); });
 }
 
@@ -260,6 +261,17 @@ template <class TMake, class TCheck> void Keys (TMake Make, TCheck Check)
 	auto Own = [&] { p->GetVoiceInfo (0, nKey, bDown, bHeld, bSounds, f, fGain, fPitch); };
 	Fresh (); p->SetVoices (1); Down (60); p->SetNoteGain (60, 0.25f); p->SetNotePitch (60, 3); Down (62); Own ();
 	Check (nKey == 62 && fGain == 1 && fPitch == 0, "a note that takes another's place has a gain and a pitch of its own", fGain);
+
+	p->keydownAt (64, 100, 0); p->SetNoteGain (64, 0.5f); p->SetNotePitch (64, 2); Play (1); Own ();
+	Check (nKey == 64 && fGain == 0.5f && fPitch == 2, "given as its key waits: from its first sample", fPitch);
+	Fresh (); Play (1); p->keydown (60, 100, 640); Play (1); p->SetNoteGain (60, 0.5f); p->SetNotePitch (60, 1); p->SetNotePitch (60, 2); Play (12); Own ();
+	Check (nKey == 60 && fGain == 0.5f && fPitch == 2, "as it is due later: the last that it was given", fPitch);
+	Fresh (); Set (TGParamMono, 1); Down (60); p->SetNoteGain (60, 0.25f); p->SetNotePitch (60, 3); Down (65); Own ();
+	Check (nKey == 65 && fGain == 1 && fPitch == 0, "mono: the next key has not the last one's own", fPitch);
+	p->SetNotePitch (65, 5); Up (65); Own ();
+	Check (nKey == 60 && fGain == 0.25f && fPitch == 3, "and back, each has its own", fPitch);
+	Down (65); p->SetNotePitch (60, 1); Up (65); Own ();
+	Check (fPitch == 1, "changed as it waits under the other", fPitch);
 
 	// the wheel, foot, breath, pressure: each by its own range, switch and response
 	static const struct { unsigned nControl, nParam; } Sources[] =

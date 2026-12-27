@@ -149,18 +149,6 @@ public:
 			}
 		});
 	}
-	void SetNoteGain (uint8_t uchKey, float fGain)
-	{
-		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.fGain = rN.fKeyGain * (rN.fOwn = fGain); });
-	}
-	void SetNotePitch (uint8_t uchKey, float fSemitones)
-	{
-		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.fOffset = fSemitones; });
-	}
-	void SetNotePressure (uint8_t uchKey, uint8_t uchValue)
-	{
-		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.uchPressure = uchValue & 127; });
-	}
 
 	unsigned GetVoiceCount (unsigned &rDown, unsigned &rPedals)
 	{
@@ -235,17 +223,28 @@ protected:
 	friend CBase;
 
 	enum TState : uint8_t { NoteOff, NoteOn, NoteReleased, NoteEnding };	// (Ending: its last block)
-	struct TNote
+	struct TPlayed				// what its key gives a note: as it went down, and since
+	{
+		uint8_t uchVelocity = 0, uchPressure = 0;
+		float fKeyGain = 1, fOwn = 1;	// the gain it went down with; its own (SetNoteGain)
+		float fOffset = 0;		// its own pitch, semitones (SetNotePitch)
+
+		void Set (unsigned nWhat, float f)
+		{
+			if (nWhat == CBase::OwnGain) fOwn = f;
+			else if (nWhat == CBase::OwnPitch) fOffset = f;
+			else uchPressure = (uint8_t) f;
+		}
+	};
+	struct TNote : TPlayed
 	{
 		TState State = NoteOff;
-		uint8_t uchKey = 0, uchVelocity = 0;
-		uint8_t uchPressure = 0;	// its key's own
+		uint8_t uchKey = 0;
 		bool bDown = false;		// its key is down
 		bool bSostenuto = false;	// held by that pedal
 		uint32_t nAge = 0;
-		float fGain = 1;		// the two below together: start at it, and ramp it
-		float fKeyGain = 1, fOwn = 1;	// what its key went down with; its own (SetNoteGain)
-		float fPitch = 0, fOffset = 0;	// semitones: as it glides, and its own offset
+		float fGain = 1;		// fKeyGain and fOwn together: start at it, and ramp it
+		float fPitch = 0;		// semitones, as it glides
 	};
 	TNote m_Note[nMaxNotes];
 
@@ -334,17 +333,30 @@ protected:
 	unsigned m_nVoices;			// the most now
 
 	// CTGEvents'
+	void OnNoteOwn (unsigned nWhat, uint8_t uchKey, float f)
+	{
+		if (uchKey > 127) return;
+		if (m_bMono) m_Key[uchKey].Set (nWhat, f);	// (it may come back to this key)
+		for (TNote &rN : m_Note)
+		{
+			if (!Sounds (rN) || rN.uchKey != uchKey) continue;
+			rN.Set (nWhat, f);
+			rN.fGain = rN.fKeyGain * rN.fOwn;
+		}
+	}
 	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity, float fGain)
 	{
 		if (uchKey > 127) return;
 		if (uchVelocity == 0) { OnKeyUp (uchKey); return; }
+		TPlayed Played;
+		Played.uchVelocity = uchVelocity;
+		Played.fKeyGain = fGain;
 		if (m_bMono)
 		{
 			Unhold (uchKey);
 			m_uchHeld[m_nHeld++] = uchKey;
-			m_uchKeyVelocity[uchKey] = uchVelocity;
-			m_fKeyGain[uchKey] = fGain;
-			Start (0, uchKey, uchVelocity, fGain, m_Note[0].bDown);
+			m_Key[uchKey] = Played;
+			Start (0, uchKey, Played, m_Note[0].bDown);
 			return;
 		}
 		// a note at rest, or in its last block; if there are as many as there may be, the one let
@@ -364,7 +376,7 @@ protected:
 				nBest = i;
 			}
 		}
-		Start (nBest, uchKey, uchVelocity, fGain, false);
+		Start (nBest, uchKey, Played, false);
 	}
 
 	void OnKeyUp (uint8_t uchKey)
@@ -377,7 +389,7 @@ protected:
 				if (m_nHeld > 0)		// back to the key held before it
 				{
 					const uint8_t uchLast = m_uchHeld[m_nHeld - 1];
-					Start (0, uchLast, m_uchKeyVelocity[uchLast], m_fKeyGain[uchLast], true);
+					Start (0, uchLast, m_Key[uchLast], true);
 					return;
 				}
 				m_Note[0].bDown = false;
@@ -454,7 +466,8 @@ private:
 		return n;
 	}
 
-	void Start (unsigned i, uint8_t uchKey, uint8_t uchVelocity, float fGain, bool bLegato)
+	// (bLegato: the note goes on, with its velocity, at another key)
+	void Start (unsigned i, uint8_t uchKey, const TPlayed &rPlayed, bool bLegato)
 	{
 		TNote &rN = m_Note[i];
 		const float fTo = KeyPitch (uchKey);
@@ -466,15 +479,13 @@ private:
 		if (!bGlide)		rN.fPitch = fTo;
 		else if (!bLegato)	rN.fPitch = m_fLastPitch;
 		m_fLastPitch = fTo;
-		rN.fKeyGain = fGain;
-		if (!bLegato) rN.fOwn = 1.0f;
-		rN.fGain = fGain * rN.fOwn;
+		const uint8_t uchVelocity = bLegato ? rN.uchVelocity : rPlayed.uchVelocity;
+		static_cast<TPlayed &> (rN) = rPlayed;
+		rN.uchVelocity = uchVelocity;
+		rN.fGain = rN.fKeyGain * rN.fOwn;
 		if (bLegato) return;
 		const bool bIdle = rN.State == NoteOff;
 		rN.State = NoteOn;
-		rN.uchVelocity = uchVelocity;
-		rN.fOffset = 0;
-		rN.uchPressure = 0;
 		if (bNoteMod) m_Mod.Start (m_NoteMod[i], bIdle);
 		rN.bSostenuto = false;
 		Synth ()->StartNote (i, bIdle);
@@ -528,8 +539,7 @@ private:
 	bool m_bPedal[3] = { false, false, false };	// sustain, sostenuto, hold
 	uint8_t m_uchHeld[129];			// mono: the keys down, the last last
 	unsigned m_nHeld = 0;
-	uint8_t m_uchKeyVelocity[128];
-	float m_fKeyGain[128];
+	TPlayed m_Key[128];			// mono: what each was given
 
 	// the wheel, foot, breath, pressure: 0..127; their responses; and the range (0..99)
 	// and three switches of each

@@ -125,10 +125,10 @@ public:
 		ControllersRefreshNow ();
 	}
 	// The voices of a key: a gain of their own, a pitch offset in semitones
-	void SetNoteGain (uint8_t uchKey, float fGain)	{ setNoteGain (uchKey, fGain); }
-	void SetNotePitch (uint8_t uchKey, float fSemitones)
+	void OnNoteOwn (unsigned nWhat, uint8_t uchKey, float f)
 	{
-		setNotePitch (uchKey, (int32_t) lrintf (fSemitones * (16777216.0f / 12.0f)));
+		if (nWhat == OwnGain) setNoteGain (uchKey, f);
+		else if (nWhat == OwnPitch) setNotePitch (uchKey, (int32_t) lrintf (f * (16777216.0f / 12.0f)));
 	}
 	// Each note's log2 (Hz) * (1 << 24), kept by the caller; 0: equal temperament
 	void SetTuning (const int32_t *pLogFreq)	{ setTuning (pLogFreq); }

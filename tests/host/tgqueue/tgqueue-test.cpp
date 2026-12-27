@@ -223,6 +223,28 @@ static void Gains (void)
 		       "a key's gain, from the first sample");
 	}
 
+	{		// a note's own gain and pitch, given as its key waits
+		CPlay P;
+		P.keydownAt (60, 100, 0);
+		P.keydown (62, 100, 1024);
+		P.SetNoteGain (60, 0.5f); P.SetNotePitch (60, 2);
+		P.Run ();
+		P.SetNotePitch (62, 3);
+		for (int i = 0; i < 8; i++) P.Run ();
+		int nNote;
+		bool bDown, bHeld, bSounding;
+		float fLevel, fGain, fPitch;
+		bool bGood = false, bLater = false;
+		for (unsigned v = 0; v < 16; v++)
+		{
+			P.GetVoiceInfo (v, nNote, bDown, bHeld, bSounding, fLevel, fGain, fPitch);
+			if (nNote == 60) bGood = fGain == 0.5f && fabsf (fPitch - 2) < 1e-3f;
+			if (nNote == 62) bLater = fGain == 1 && fabsf (fPitch - 3) < 1e-3f;
+		}
+		Check (bGood, "a note's own gain and pitch, given as its key waits for the chunk");
+		Check (bLater, "... and as it is due later");
+	}
+
 	// (the same gain for both keys: the steps the sound has itself)
 	CPlay P (true), Q (true);
 	P.keydown (40, 100, 0, 1.0f); Q.keydown (40, 100, 0, 1.0f);
