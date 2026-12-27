@@ -9,6 +9,23 @@ MiniDexed reads two kinds of file from the SD card:
 
 Both are plain Lua, but you don't need to know Lua to edit them.
 
+**In this page**
+
+| To | See |
+|---|---|
+| edit the settings | [The settings file](#the-settings-file), [board presets](#board-presets), [what applies at once](#changing-settings-while-running); [every setting](settings.md) has a page of its own |
+| set up the sound | [Sound](#sound), [latency](#audio-latency), [how many TGs and notes](#synth-engine), [TG presets](#tg-presets), [oversampling](#oversampling), [effects](#effects), [the venue EQ](#the-venue-eq) |
+| see and control it | [Displays](#displays), [HDMI screen](#hdmi-screen), [the menus](#the-menus), [buttons and knobs](#controls), [game controllers](#game-controllers) |
+| connect it | [MIDI](#midi), [network](#network), [OSC](#osc) |
+| record | [Recording](#recording) |
+| keep it running | [Safety](#safety), [after a crash](#after-a-crash), [read-only, iron and lockdown](#read-only-iron-and-lockdown), [the card in RAM](#the-card-in-ram) |
+| write performances | [Performances](#performances), [the format](#the-format), [voices as tables](#voices-as-tables), [operator waves](#operator-waves), [beyond the DX7](#beyond-the-dx7), [soft layers](#soft-layers), [response curves](#response-curves), [modulation](#modulation), [microtuning](#microtuning) |
+| add voices | [Voices](#voices), [the library](#the-library) |
+| write a program that talks to it | [SysEx](#sysex), [Identity Request](#identity-request), [operator waves over SysEx](#operator-waves-over-sysex) |
+| come from an older version | [Converting old `.ini` files](#converting-old-ini-files) |
+
+Performance → Load is an item of [the menus](#the-menus); `sound.device` is a setting.
+
 ## The settings file
 
 `minidexed.lua` is a list of `section.name = value` lines:
@@ -70,6 +87,21 @@ is as if you had not written it.)
 board in such a file, a value that is the default, or what the release's card had for its
 own hardware, gives way to the board's, since it cannot be told from one you chose; the log names each. If you
 meant one, keep only the settings you want in the file: then what is there counts.
+
+The boards there are, by the name to write:
+
+| `board =` | The board |
+|---|---|
+| `"luaminidexed"` | the README's [pinout](../README.md#pinout): the release's card has it |
+| `"pirate_audio"` | Pimoroni's Pirate Audio |
+| `"DT-DX"` | DTronics DT-DX |
+| `"serdaco_mp32l"` | Serdaco's MP32L |
+| `"chrissy-mt32-pi-midi-hat"` | Chrissy's mt32-pi MIDI hat |
+| `"dxeus_machina_eurorack"`, `"genxnoise_desktop_module"` | genXnoise's Eurorack and desktop modules |
+| `"diyelectromusic-RpiMiniDexedHD44780"`, `"diyelectromusic-RpiMiniDexedSSD1306"` | diyelectromusic's IO module, with an LCD or an OLED |
+| `"diyelectromusic-RPi400MIDIAudio"` | its MIDI and audio module for a Pi 400 |
+| `"diyelectromusic-RpiQuadDACMiniDexed"` | its board with four DACs (a Pi 5) |
+| `"diyelectromusic-RpiV1MiniDexedIOBoard"` | its IO board for a Pi 1 |
 
 To add a board, put a file of its settings in `boards/` (and send it to
 [`hwconfig/`](../hwconfig/) upstream).
@@ -138,7 +170,7 @@ at 48 kHz.
   more, because the engine works a block at a time instead of two at a time. On a Pi
   4 it is safe up to about 32 TGs; 64 TGs come too close to the limit.
 - A bigger chunk gives more room for CPU spikes, at the cost of a longer delay.
-- To measure your own setup on a Pi, run `tests/hw/load.sh -x 'sound.chunk_size = 128'
+- To measure your own setup on a Pi, run, from the source, `tests/hw/load.sh -x 'sound.chunk_size = 128'
   TGS POLYPHONY`. The CPU guard (`engine.cpu_guard`) also sheds notes if chunks come
   near their time.
 
@@ -853,6 +885,51 @@ its own by RGB. To change the look, edit a theme there or add one
 rearrange it: the keyboard and the title have sizes, the other panels share the screen
 by weight, so it fits any screen size and margins.
 
+### The menus
+
+They are the same on an LCD or OLED and on the HDMI screen. [Quick start](quickstart.md#3-find-your-way-round)
+says how to get about them; what each has:
+
+| In the top menu | |
+|---|---|
+| **Tone** | a menu for each TG, in groups of eight: below |
+| **Effects** | Reverb, Delay, Chorus, EQ, Stereo and Compressor: every parameter ([Effects](#effects)) |
+| **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
+| **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); [Take TGs](#where-they-live) |
+| **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others |
+| **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
+| **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
+| **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
+| **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
+| **Record** | only if `record.mode` was not `"off"` at the start: Rec/Stop, File, Save ([Recording](#recording)) |
+
+| In a TG's menu | |
+|---|---|
+| **Voice**, **Bank** | each is loaded as you turn to it |
+| **Library** | your collections of voices ([The library](#the-library)) |
+| **Volume**, **Pan**, **Reverb-Send**, **Delay-Send**, **Detune** | the mix |
+| **Overdrive**, **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
+| **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
+| **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
+| **Modulation** | for the mod wheel, foot control, breath control and aftertouch: how far each goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
+| **Channel**, **Device** | the MIDI channel, and the inputs the TG plays from |
+| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm, the pitch envelope and the LFO. Name; Store, into a bank; Keep, into your favourites; Randomize |
+| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Filter, Filter Pos), the velocity range, and the [fades](#soft-layers) of both |
+| **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
+| **Delay** | the whole TG sounds this many ms late |
+| **Compressor** | the TG's own: On, Pre-gain, Threshold, Ratio, Attack, Release |
+| **Response** | [curves](#response-curves) for the velocity and each controller |
+
+**What is kept.** All that you change in the TGs' menus and Effects, the macros, the tempo and the first thru route belong to the
+performance: Performance → Save keeps them, and loading another without saving loses them. Venue EQ and the CCs learnt keep
+themselves. PCCH, Clock and Master Volume last until the Pi restarts: to keep those, change the
+[settings file](#the-settings-file).
+
+**To enter a name with a knob** (Edit Voice → Name, Performance → Save → New): turn for the letter, press and turn to move along
+the name, and click to save a new performance. Long press goes back. A PC keyboard types it.
+
+**Save as default** writes `performance.lua`, the performance that the Pi starts with.
+
 ### Controls
 
 (A knob or button that does nothing: [Wiring](wiring.md) finds out why.)
@@ -860,7 +937,9 @@ by weight, so it fits any screen size and margins.
 Buttons and encoders run **actions**. Each control has triggers: `click`,
 `double_click`, `long_press`, `hold`, `press`, `release` and, for encoders, `turn`
 and `press_turn`. Each trigger names an action. `press` and `release` fire at once
-(a foot switch as a sustain pedal: `press = "set:sustain=127", release = "set:sustain=0"`).
+(a foot switch as a sustain pedal: `press = "set:sustain=127", release = "set:sustain=0"`). A
+`hold` fires after `hold_time` ms, whatever the press did before; how quick a double click and how long a
+long press are, `controls.double_click` and `controls.long_press` say (400 ms).
 
 ```lua
 controls.encoders = {
@@ -880,6 +959,11 @@ controls.midi_channel = 16      -- the channel they come on (default: any)
 midi.cc[46] = "action:down"     -- a click
 midi.cc[20] = { click = "mute", long_press = "panic" }
 ```
+
+Each button goes from its pin to ground, and so does an encoder's switch. **The menu knob, held down for two
+minutes, restarts the Pi** (as it comes: `hold = "reboot", hold_time = 120000`). An encoder that takes two clicks of the knob to move
+one step needs `resolution = "half"`; one that takes four, `"quarter"`. Encoders and buttons are lists: `controls.encoders = { ... }`
+replaces the whole list, the menu knob too, so give all you have.
 
 A MIDI button is pressed at 64 and more, and let go below. Its controller must send both: one that sends 127 at each press and
 never a 0 (some foot controllers do, if they are not set otherwise) is held down for ever after the first.
@@ -986,8 +1070,28 @@ midi.program_out = "ttyS1"       -- send menu voice changes out here
 performance.select_channel = 16  -- program changes on ch 16 pick performances ("omni", "off")
 ```
 
-**What CCs do:** `midi.cc` is one map, `[CC] = what`, for CCs 0-119 (120-127
-are always the channel mode messages). The shipped file lists the default map;
+**Program changes and banks.** On a TG's channel a program change picks a voice: 0-31 one of the bank's 32, and 32-127 those of
+the next three banks (`midi.expand_pc_across_banks = false`: 0-31 only). Bank select, CC 0 and CC 32, picks the bank first: bank 1 is
+0 and 0, bank 2 is 0 and 1. On the channel `performance.select_channel`, a program change picks a performance instead (0 the
+first), bank select the performance bank, and CC 7 is the master volume.
+
+**What CCs do.** As it comes:
+
+| CC | Does | CC | Does |
+|---|---|---|---|
+| 0, 32 | bank select | 64 | sustain |
+| 1 | mod wheel | 65 | portamento off or on |
+| 2 | breath control | 66 | sostenuto |
+| 4 | foot control | 69 | hold |
+| 5 | portamento time | 71 | resonance |
+| 7 | volume | 74 | cutoff |
+| 10 | pan | 91 | reverb send |
+| 11 | expression | 94 | detune |
+| 46, 47 | the menus: down, up | 51, 52 | program up, down |
+| 48, 49, 50 | back, select, home | 53, 54 and 55, 56 | bank up, down, and TG up, down |
+
+`midi.cc` is that map, `[CC] = what`, for CCs 0-119 (120-127
+are always the channel mode messages). The shipped file lists it;
 change one entry with `midi.cc[21] = "resonance"`, or give the whole table. What a
 CC can do:
 
@@ -1107,6 +1211,22 @@ What is learnt is kept in `midi-learn.lua` on the card, one line a CC; it can be
 left out, is said in Problems and not lost: the next CC learnt puts it aside as
 `midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). The actions `learn` and `learn_mode`
 do the same as the menu items, from a button.
+
+### SysEx
+
+What MiniDexed understands, from any input, besides [its own messages](#operator-waves-over-sysex) and those of
+[scripts and parameters](using_lua.md#asking-the-synth-over-midi):
+
+| Message | Does |
+|---|---|
+| A DX7 voice (`F0 43 0n 00 ...`) | plays it on the TGs of channel `n` (0-15) |
+| A DX7 bank (`F0 43 0n 09 ...`) | saves it as a new voice bank ([Voices](#voices)) |
+| A DX7 parameter change (`F0 43 1n ...`) | changes the voice as it plays |
+| A DX7 voice request (`F0 43 2n 00 F7`) | answered with the voice of the first TG on the channel |
+| A TX816's performance parameters (`F0 43 1n 04 pp vv F7`) | mono, pitch bend, portamento, controllers, volume, tuning |
+| Universal Master Volume (`F0 7F 7F 04 01 ll hh F7`) | the master volume |
+| MIDI Tuning Standard: a bulk dump, or changes of single notes | tunes every TG, until a System Reset |
+| Identity Request | [answered](#identity-request) |
 
 ### Network
 
@@ -1392,7 +1512,7 @@ not connected after 30 s). Each is logged. They are kept to be seen without a se
 - once the start-up performance plays, the display shows how many there were and the
   first (often the cause of the rest), and the log is written to `minidexed.log` on the
   card;
-- the **Problems** item at the end of the top menu shows the first and the latest 31,
+- the **Problems** item, near the end of the top menu, shows the first and the latest 31,
   oldest first: turn to go through them, Select writes the log to the card again (as the
   `save_log` action does).
 
@@ -1558,7 +1678,7 @@ these, then edit `minidexed.lua`.
 | The reset button (`reset_button.pin`), as you power on | Hold it down, then switch on: a safe boot, with the card open | every mode |
 | The card, in a computer | Edit `minidexed.lua` | every mode |
 | The reset button, while running | Hold it for 10 s (`reset_button.unlock_hold`; it makes a safe reset on the way, at 3 s). It does not matter if it is still down as the Pi restarts | all but `headless-lockdown` |
-| The menus | **SD Card**, at the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select | all but `headless-lockdown` |
+| The menus | **SD Card**, near the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select | all but `headless-lockdown` |
 | A button or an encoder | Give it the action `reboot_normal`: `{ pin = 5, hold = "reboot_normal", hold_time = 10000 }` | all but `headless-lockdown` |
 | The serial console | `reboot normal` | all but `headless-lockdown` |
 | Telnet | `reboot normal` | `readonly`, `iron` |
@@ -1587,7 +1707,7 @@ the card can be felt, and nothing on the card can be damaged. You could even pul
 
 | From | How |
 |---|---|
-| The menus | **SD Card**, at the end of the top menu, which also says how much is not saved yet: turn to `Sync? Yes`, then Select |
+| The menus | **SD Card**, near the end of the top menu, which also says how much is not saved yet: turn to `Sync? Yes`, then Select |
 | A button, a PC key, a game controller | the action `sync`: `{ pin = 5, hold = "sync" }` |
 | The console, Telnet | `sync`; `sync state` says how much there is to write |
 | FTP | `SITE SYNC`, or `tools/deploy.py sync` |
