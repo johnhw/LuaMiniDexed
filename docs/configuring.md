@@ -1668,7 +1668,7 @@ with its range. The useful ones:
 | `phase` | Where each note's oscillators start. `"random"` (the default): at a random phase, so that every note sounds alike however many came before; a voice with oscillator key sync on starts at zero, as its own setting says. `"sync"`: at zero, as with key sync, whatever the voice has. Give `"sync"` to the TGs of a unison (several TGs playing one voice, detuned) to have them start each note in phase: a fat attack, then the detune's beating. TG menu: Phase. |
 | `mono`, `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
 | `pitch_bend = { range = 12, step = 1 }` | The bend's range in semitones (0-12). `step` 0 bends smoothly; 1-12 bends in steps of that many semitones, up to the range (range 12, step 1: a chromatic run to the octave). The wheel's travel is shared out evenly between the steps, so a wheel that sends only 7 bits reaches the top one too. |
-| `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
+| `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. In mono it glides back too, when the upper key is let go. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch` (see [Response curves](#response-curves)). TG menu: Response. |
 | `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and [`ini2lua.py`](../tools/ini2lua.py) write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
 | `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see [Operator waves](#operator-waves)). |
@@ -1973,7 +1973,8 @@ and a route.
   (an operator's level, -99 to 99 steps of 0.75 dB: a tremolo or a fade of one
   operator, a carrier's loudness or a modulator's brightness). These move at audio rate.
 - **A voice parameter** (`"op3.level"`, `"voice.feedback"`; not `"op3.wave"`) or
-  `delay_ms`: set every 5 ms in their own steps, so use them for slow movement.
+  `delay_ms`: set every 5 ms in their own steps, so use them for slow movement. On the DX7 the notes held go on
+  through it, each envelope from where it is, and an operator's level is heard at once.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
   compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).

@@ -57,11 +57,8 @@ public:
 
 	unsigned GetOversampling (void) const	{ return getOver (); }
 
-	// Dexed's load silences every note and leaves the voice's refresh to
-	// the next render, which puts each live note's envelopes at their
-	// sustain (Env::update, for editing a held note): a note struck between
-	// the load and that render would skip its attack (silent if level 3 is
-	// 0). No note lives at the load, so the refresh is done here: the LFO's.
+	// Dexed's load ends every note and leaves the LFO's settings to the next
+	// render's refresh (refreshNotes): done here, as there is no note to refresh
 	void loadVoiceParameters (uint8_t* data)
 	{
 		m_SpinLock.Acquire ();
@@ -77,8 +74,20 @@ public:
 	// voices), which keydown and the render read
 	void setMonoMode (bool bMono)		{ Locked ([&] { Dexed::setMonoMode (bMono); }); }
 	// the operators' extension: a block sees an operator's bytes all old or
-	// all new
-	void setOpExt (uint8_t op, const uint8_t *ext)	{ Locked ([&] { Dexed::setOpExt (op, ext); }); }
+	// all new. The notes playing take its frequency, EG shift and key curve
+	// as they take an edit of the voice's bytes
+	void setOpExt (uint8_t op, const uint8_t *ext)
+	{
+		Locked ([&]
+		{
+			uint8_t Old[OP_EXT_SIZE] = { 0 };
+			getOpExt (op, Old);
+			Dexed::setOpExt (op, ext);
+			if (memcmp (Old + OP_EXT_FREQ_SYSTEM, ext + OP_EXT_FREQ_SYSTEM,
+				    OP_EXT_KEY_CURVE + 1 - OP_EXT_FREQ_SYSTEM) != 0)
+				doRefreshVoice ();
+		});
+	}
 	void resetOpExt (void)			{ Locked ([&] { Dexed::resetOpExt (); }); }
 	// an operator's tables: once these return no block reads the old one
 	// (lua/waves.lua may then have it rebuilt)
@@ -125,10 +134,14 @@ public:
 		ControllersRefreshNow ();
 	}
 	// The voices of a key: a gain of their own, a pitch offset in semitones
-	void SetNoteGain (uint8_t uchKey, float fGain)	{ setNoteGain (uchKey, fGain); }
+	// (under the lock: the audio core moves the voices about: BeginShrink)
+	void SetNoteGain (uint8_t uchKey, float fGain)
+	{
+		Locked ([&] { setNoteGain (uchKey, fGain); });
+	}
 	void SetNotePitch (uint8_t uchKey, float fSemitones)
 	{
-		setNotePitch (uchKey, (int32_t) lrintf (fSemitones * (16777216.0f / 12.0f)));
+		Locked ([&] { setNotePitch (uchKey, (int32_t) lrintf (fSemitones * (16777216.0f / 12.0f))); });
 	}
 	// Each note's log2 (Hz) * (1 << 24), kept by the caller; 0: equal temperament
 	void SetTuning (const int32_t *pLogFreq)	{ setTuning (pLogFreq); }
@@ -387,6 +400,7 @@ private:
 	}
 
 	unsigned TargetBits (const float *pApplied, unsigned nPitch) const;
+	void ApplyController (unsigned nParam, int nValue, const float *pApplied);
 
 	// A live voice, for GetVoiceInfo and GetNotes (under m_SpinLock),
 	// found by its key (ProcessorVoice::key, synth-dexed-keys.diff: as it

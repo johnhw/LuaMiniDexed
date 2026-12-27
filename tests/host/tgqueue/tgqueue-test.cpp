@@ -15,7 +15,8 @@
 // the notes on the old settings).
 
 // And the pedals and what ends notes (synth-dexed-pedals.diff): no key, pedal
-// or note is left held by them, and none is cut while something holds it.
+// or note is left held by them, and none is cut while something
+// holds it. What ends every note at once does it without a click (synth-dexed-held.diff).
 
 #include "tonegenerator.h"
 
@@ -102,6 +103,17 @@ public:
 		}
 		return '-';
 	}
+	// Whether note n sounds on, 40 chunks later
+	bool Sounds (int n)
+	{
+		for (int i = 0; i < 40; i++) Run ();
+		int nNote;
+		bool bDown, bHeld, bSounding;
+		float f;
+		for (unsigned v = 0; v < 16; v++)
+			if (GetVoiceInfo (v, nNote, bDown, bHeld, bSounding, f, f, f) && nNote == n && bSounding) return true;
+		return false;
+	}
 	unsigned Pedals (void)	{ unsigned d, p; GetVoiceCount (d, p); return p; }
 };
 
@@ -162,6 +174,17 @@ static void Pedals (void)
 			Check (Q.State (60) == 'r', "... until that is up");
 		}
 	}
+	for (A::TControl Other : { A::ControlSustain, A::ControlSostenuto })
+	{
+		CPlay P;		// hold lets go of its notes at the next key: not of another pedal's
+		P.Do (A::ControlHold, 1).On (60);
+		P.Do (Other, 1).Off (60).On (72);
+		Check (P.State (60) == 'h' && P.Sounds (60), "hold: the next key leaves what another pedal holds");
+		P.Off (72).Do (A::ControlHold, 0).Do (Other, 0);
+		Check (!P.Sounds (60) && !P.Sounds (72), "... until that is up");
+		P.Do (A::ControlHold, 1).On (62).Off (62).On (74);
+		Check (!P.Sounds (62), "... and hold's own are let go");
+	}
 	{
 		CPlay P;		// fewer voices, and a note in the same chunk
 		P.On (60).On (62).On (64).Do (A::ControlSostenuto, 1).Off (60).Off (62).Off (64);
@@ -207,6 +230,40 @@ static float Peak (CToneGenerator *p, unsigned nChunks)
 	return fPeak;
 }
 
+// What ends every note at once: no click (the sound went from where it was to 0
+// from one sample to the next)
+static void Ends (void)
+{
+	typedef CToneGenerator A;
+	static const char *const Name[] = { "a panic", "notes off", "mono", "a voice loaded" };
+	for (unsigned nOver : { 1u, 4u })
+		for (int i = 0; i < 4; i++)
+		{
+			CToneGenerator P (16, 48000, nOver);
+			float fMost = 0, fWorst = 0, fRest = 0;
+			for (unsigned nChunks = 40; nChunks < 60; nChunks++)	// (each at another place of the wave)
+			{
+				P.setMonoMode (false);
+				P.keydown (48, 127);
+				Peak (&P, nChunks);
+				fMost = fmaxf (fMost, s_fStep);
+				const float fLast = s_Buffer[255];
+				uint8_t Voice[156];
+				P.getVoiceData (Voice);
+				if (i < 2) P.Control (i == 0 ? A::ControlPanic : A::ControlNotesOff, 0);
+				else if (i == 2) P.setMonoMode (true);
+				else P.loadVoiceParameters (Voice);
+				Peak (&P, 1);
+				fWorst = fmaxf (fWorst, fmaxf (s_fStep, fabsf (s_Buffer[0] - fLast)));
+				Peak (&P, 40);
+				fRest = fmaxf (fRest, Peak (&P, 1));
+			}
+			char What[100];
+			snprintf (What, sizeof What, "%s: no click (a step of %.4f, the note's %.4f)", Name[i], fWorst, fMost);
+			Check (fWorst < 2.5f * fMost && fRest < 1e-4f, What);
+		}
+}
+
 static void Gains (void)
 {
 	float fFirst[3], fLater[3];
@@ -242,6 +299,7 @@ static void Gains (void)
 int main (void)
 {
 	Pedals ();
+	Ends ();
 	Gains ();
 	Check (Flood (10, [] (CToneGenerator *p) { p->keyup (72); p->keyup (74); }) == 0,
 	       "key ups after a few controls");
