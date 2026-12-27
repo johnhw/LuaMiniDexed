@@ -7,6 +7,7 @@ Small parts that need little of the rest. Several are tested on the host as they
 | [`arena`](arena.h) | the memory for large blocks, such as a recording or a soundfont ([`notes/memory.md`](../../notes/memory.md)) |
 | [`bootguard`](bootguard.h) | counts boots that failed and makes the next one safer; restarts the Pi after a halt |
 | [`bootmode`](bootmode.h) | whether the card may be written (`boot.mode`), and the request that survives a reset |
+| [`keptram`](keptram.h) | the page of RAM that a reset leaves (the request, the boot record, the black box), and how the last boot ended |
 | [`blackbox`](blackbox.h) | the last things that went wrong and the end of the log, kept through a reset for the boot after a crash |
 | [`bootmark`](bootmark.h) | the time of each step of the boot |
 | [`runwriter`](runwriter.h), [`bulkfile`](bulkfile.h) | a large file written fast, straight to the card ([`notes/recording.md`](../../notes/recording.md)) |

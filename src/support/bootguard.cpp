@@ -391,7 +391,9 @@ unsigned CBootGuard::Begin (bool bLevels)
 	if (bCard)
 	{
 		s_nCardPin = Card.nResetPin;
-		s_bCardCounts = Card.nCrashes != 0 || Card.nCuts > 1 || Card.Reason[0] != '\0';
+		// (one cut, found at each power-on, makes no safe boot)
+		s_bCardCounts =    Card.nCrashes != 0 || Card.Reason[0] != '\0'
+				|| Card.nCuts + (Card.nStage == StageStarted) > 1;
 	}
 	if (!bReset || R.nMagic != Magic || (bCard && R.nBoots < Card.nBoots))
 	{
