@@ -182,6 +182,19 @@ local function played(name)
 end
 local v, now = played "SOUND 2052"
 check(v and now and ffi.string(v.bytes + 145, 10) == "SOUND 2052" and v.bytes[134] == 2052 % 32, "one from a zip")
+do      -- no more of a file read between two pauses than zipfile.Piece
+  local zipfile = require "zipfile"
+  local piece, pauses = zipfile.Piece, 0
+  local function pause() pauses = pauses + 1 end
+  zipfile.Piece = 512
+  local path = "SD:/sysex/library/Stored.zip"
+  local list = assert(zipfile.list(path, pause))
+  local in_list = pauses
+  local data = assert(zipfile.read(path, list[1], pause))
+  zipfile.Piece = piece
+  check(#data == list[1].size and data == zipfile.read(path, list[1]) and in_list > 20000 / 512
+        and pauses - in_list >= #data / 512, "a zip read in pieces", in_list .. " " .. pauses)
+end
 v = played "SINGLE B"
 check(v and v.bytes[134] == 601 % 32 and ffi.string(v.bytes + 145, 8) == "SINGLE B" and v.bytes[155] == 63, "a single one")
 v = played "SOUND 402"

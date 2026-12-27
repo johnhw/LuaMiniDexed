@@ -310,7 +310,11 @@ function M.run(log)
   local fault = require "fault"
   local lfs = require "lfs"
   learn.forget()
+  local jobs = require "jobs"
+  check("written in steps, not in the player's event", jobs.busy(), true)
+  jobs.step_us = {}
   written()
+  check("... its end in two: each takes the card 10 ms", (jobs.step_us.close and jobs.step_us.replace) ~= nil, true)
   local bad = learn.File .. ".bad"
   os.remove(bad)
   datafile.write(learn.File, 'return { { channel = 1, cc = 20, path = "cutoff" }, { channel = 1, cc = 21, path = "tg1.pan" } }')
