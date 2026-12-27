@@ -1084,6 +1084,23 @@ local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp [, done
 
 Buttons can do the same with the actions `checkpoint_save:N` and `checkpoint_restore:N`.
 
+## The card in RAM
+
+With [`boot.sdram`](configuring.md#the-card-in-ram) files are read and written as ever, in memory. A script that has saved something and wants it on the card asks for a sync:
+
+```lua
+local sdram = require "sdram"
+
+local asked, why = sdram.sync(function(ok, why)   -- after the saves asked for before it
+  print(ok and "on the card" or why)              -- (another card is in, say)
+end)                            -- nil and why in readonly, iron and the lockdowns
+local s = sdram.status()        -- s.state ("off", "loading", "on"), and in KB s.unwritten (not on the
+                                -- card yet), s.held, s.room (what can still be written)
+```
+
+The notes wait while it writes: ask for it between songs. Without `boot.sdram` it does nothing, and says true. `require("card").locked()` says whether a
+save will be refused.
+
 ## Recording
 
 ```lua

@@ -10,6 +10,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -33,7 +34,7 @@ def database(work, everything):
 	with open(os.path.join(work, "command")) as f:
 		command, objects = f.read().split("\n")[:2]
 	if "g++" in command:
-		args = command.split()
+		args = shlex.split(command)
 		for name in sorted({re.sub(r"\.o$", ".cpp", o) for o in objects.split()}):
 			if not os.path.exists(os.path.join(SRC, name)) or foreign(name) and not everything:
 				continue			# (C and assembler: not looked at)
@@ -44,7 +45,9 @@ def database(work, everything):
 				if a == "-I" and foreign(args[i + 1]):		# (a library's headers)
 					out += ["-isystem", args[i + 1]]
 					i += 1
-				elif a != "-O3":
+				elif a == "-isystem" and "/lib/gcc/" in os.path.realpath(args[i + 1]):
+					i += 1			# (GCC's own headers, which this Circle names: as below)
+				elif a not in ("-O3", "-nostdinc"):
 					out.append(a)
 				i += 1
 			for d in system:

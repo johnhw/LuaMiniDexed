@@ -88,13 +88,27 @@ was there two or three times (Save over an unreadable performance, then the same
 - **A generated file nobody made again.** After a change to the effects' or the settings' tables, or a merge: [`tools/generate.lua`](../tools/generate.lua), and
   [`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh) after one to the engine. Read the diff: a generator that no longer understood its source once left two settings out without a word.
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
-- **The wrong tree was built.** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) syncs from the tree it is run from into the
-  clone it is given. Run from inside the clone it syncs nothing. Check the version in the boot log.
+- **The wrong kernel, or the wrong clone:** [below](#clones-and-kernels).
 - **`try` tells builds apart by `git describe`,** which it reads from the image: commit before building, or it refuses.
 - **The wrong synth core.** `make` builds `dexed` unless `SYNTH_CORE` says otherwise;
   the first line of `src/cores/cores.h` names those of the last build. The DX7's tests fail on another core.
 - **A build of old objects:** after a header is moved or deleted, `make` stops at a stale `.d` file
   naming it. Delete the `.d` and `.o` files that do, not the tree.
+
+### Clones and kernels
+
+In December 2026 a kernel of another clone was tested, or installed, at least five times, and its results believed for a while. The rule: **one job, one clone, one kernel, and the tools of that clone.**
+
+- **Run each script from the clone it is for:** `~/build/X/tools/deploy.py`, `~/build/X/tests/hw/run-hw.sh`. They go by the clone that they are in, not by the folder you stand in, and no other clone is a default.
+- **A Pi's kernel is built in the clone itself:** `cd ~/build/X && tools/build-hw-all.sh "$PWD" 4`, then `tools/deploy.py try`. Given another clone, `build-hw-all.sh` first copies this tree into it.
+- **What refuses:** `deploy.py` a kernel that is of another commit than its own clone's (`--any`), and `run-hw.sh` a Pi that runs one (`ANY_BUILD=1`). If one of these stops you, it is
+  most likely right. Commit, build, install, test: in that order, and again after each commit that changes the kernel.
+- **Which is it?** `tools/deploy.py build FILE...` for an image; the console's `lua print(require("buildinfo").describe)` for what runs. Dozens of failures at once, or a new function that "is nil", are an
+  old kernel until shown otherwise.
+- **A new clone** is made with [`tools/clone-built.sh`](../tools/clone-built.sh) `FROM TO BRANCH`: seconds, and nothing is built again. After a plain `cp -a` the builds put the paths right themselves
+  (`circle_own_paths`; the host kernel starts afresh): without that they emptied the original's C library, or compiled against its headers.
+- **Know what each is for.** Name a clone after its job (`~/build/w-usbaudio`), its branch the same, and delete it when its branch is merged. `~/build/MiniDexed` is for releases.
+- **The Pi is one, too:** one run at a time. A run that was cut short leaves a test's settings on the card: the first line of its `minidexed.lua` says so, and where the card's own are.
 
 ### Tests that mislead
 
@@ -106,8 +120,6 @@ was there two or three times (Save over an unreadable performance, then the same
   freeze behind fuzz runs that "did not reach quit". Run it ten times, alone, on both versions.
 - **One clone, one job.** The suite, ad-hoc QEMU, [`make-sd.sh`](../qemu/make-sd.sh), builds and syncs share `qemu/out`
   and the objects. Edit nothing in a clone while its suite runs. Use another clone.
-- **A copied clone still builds in the old one.** `circle-stdlib/Config.mk` has absolute paths, so the first build in a `cp -a`
-  of a built clone deletes the original's C library. Copy with [`tools/clone-built.sh`](../tools/clone-built.sh): seconds, and nothing is built again.
 - **A test that passes only on a busy host proves as little** as one that fails there. One passed for its author, with eleven others building, and never on an idle computer.
 - **A pass says what was tested.** 69 of 69 host tests passed on the code in which the review and the hunt of 26 December 2026 then found 390 things to mend, eighteen of them halts or lost work.
 - **An old log looks like a new result.** `ALL PASSED` at the end of a log may be yesterday's. A

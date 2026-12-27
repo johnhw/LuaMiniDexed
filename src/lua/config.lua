@@ -60,7 +60,7 @@
 -- after boots that did not finish; the reset button held at power-on is
 -- level 2): 1, the last good settings (M.LastGood) instead of the file's,
 -- if there are any, with M.SafeOffFirst turned off (a USB audio interface may
--- have come since they were good); 2, those too, with M.SafeOff turned off (what could
+-- have come since they were good; the card is not put in RAM, whatever the mode); 2, those too, with M.SafeOff turned off (what could
 -- have taken the boot down: the network, the HDMI screen); 3, every
 -- setting's default, M.SafeOff off too. Nothing is kept as the last good
 -- settings then.
@@ -94,7 +94,7 @@ for name, v in pairs(schema) do M[name] = v end         -- (schema, sections, Ha
 
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
-M.SafeOffFirst = { "sound.also_usb" }                   -- a safe boot's off (level 1 and up)
+M.SafeOffFirst = { "sound.also_usb", "boot.sdram" }     -- a safe boot's off (level 1 and up)
 M.SafeOff = { "network.enabled", "screen.enabled" }     -- ... from level 2
 M.current = nil                 -- set when M.File is loaded
 

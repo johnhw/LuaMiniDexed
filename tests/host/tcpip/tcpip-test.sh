@@ -19,7 +19,7 @@ need_circle
 mkdir "$OUT/inc" "$OUT/inc/circle" "$OUT/inc/circle/sched" "$OUT/inc/circle/net" "$OUT/inc/fatfs" "$OUT/o"
 "$PATCHES" copy circle "$OUT/circle" include lib addon
 for h in circle/{types,string,util,timer,logger,device,debug,spinlock,synchronize,sysconfig,bcmrandom,bcm54213,macb,alloc}.h \
-	 circle/sched/{task,scheduler}.h circle/net/phytask.h fatfs/ff.h luaapi.h luaengine.h bootmode.h; do
+	 circle/sched/{task,scheduler}.h circle/net/phytask.h fatfs/ff.h luaapi.h luaengine.h bootmode.h ramcard.h; do
 	echo '#include "circle-host.h"' > "$OUT/inc/$h"
 done
 

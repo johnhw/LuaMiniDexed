@@ -678,13 +678,29 @@ extern "C"
 	/* The boot's mode (boot.mode), its place in lua/bootmodes.lua's */ \
 	/* table from 0 (normal). md_reboot_as: a reboot into a mode, that */ \
 	/* boot only, which reboots by itself after nMinutes (0: it does */ \
-	/* not); 0: no such mode, or too long. md_card_locked: 1 if nothing can write to the SD card; */ \
+	/* not); 0: no such mode, or too long. md_card_locked: 1 if nothing can write to the SD card */ \
+	/* (its files in RAM can be written all the same); */ \
 	/* md_card_busy: 1 while another */ \
 	/* task is in a read or a write of it (a card may pause for seconds in one) */ \
 	X (unsigned, md_boot_mode, (void)) \
 	X (int, md_reboot_as, (unsigned nMode, unsigned nMinutes)) \
 	X (int, md_card_locked, (void)) \
 	X (int, md_card_busy, (void)) \
+	/* The card in RAM (support/ramcard.h, driven by lua/sdram.lua). md_sdram_state: 0 off, 1 loading, 2 on: */ \
+	/* the card is let go, and all its files are in RAM. md_sdram_begin, md_sdram_let_go and md_sdram_sync: 0, or */ \
+	/* why not. md_sdram_hold: the folder or file to load next ("": the file system's own, first): its size in KB */ \
+	/* or a FatFs error, negative; then md_sdram_step reads up to so many sectors of it: how many, 0 it is all */ \
+	/* there, -1 the card failed, -2 no memory. md_sdram_holds: 0 for a file that was left out. In KB: what it */ \
+	/* takes (0), can still take (1), what the card has not yet (2). md_sdram_sync holds the main loop up */ \
+	X (int, md_sdram_state, (void)) \
+	X (const char *, md_sdram_begin, (void)) \
+	X (int, md_sdram_hold, (const char *pPath)) \
+	X (int, md_sdram_step, (unsigned nSectors)) \
+	X (const char *, md_sdram_let_go, (void)) \
+	X (void, md_sdram_give_up, (void)) \
+	X (int, md_sdram_holds, (const char *pPath)) \
+	X (unsigned, md_sdram_kb, (unsigned nWhat)) \
+	X (const char *, md_sdram_sync, (void)) \
 	/* As md_reboot, the next boot only from tryboot.txt (the firmware's */ \
 	/* one-shot flag: a kernel on trial; any later reset boots */ \
 	/* config.txt's again). 0 if the firmware refused the flag (no */ \

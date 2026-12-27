@@ -301,7 +301,12 @@ static void Compressors (void)
 	};
 	auto Hard = [] (CToneGenerator *p, bool bHard)
 	{
-		if (bHard) p->setCompressorParameters (20, -40, 20, 0.001f, 1); else p->setCompressorParameters (0, -20, 5, 0.005f, 0.2f);
+		float f[TGParamCount] = { 0 };
+		const float Set[2][5] = { { 0, -20, 5, 5, 200 }, { 20, -40, 20, 1, 1000 } };	// (the attack and release in ms)
+		static const unsigned Param[5] = { TGParamCompressorPreGain, TGParamCompressorThreshold, TGParamCompressorRatio,
+						   TGParamCompressorAttack, TGParamCompressorRelease };
+		for (unsigned i = 0; i < 5; i++) f[Param[i]] = Set[bHard][i];
+		p->setCompressorParameters (f);
 	};
 	auto Run = [] (CToneGenerator *p, unsigned n)	// (Peak, with the compressor a chunk leaves to its caller)
 	{

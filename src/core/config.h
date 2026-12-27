@@ -70,6 +70,7 @@ public:
 	N  (BootUSBSettle,                "boot.usb_settle")	/* s: without boot.has.usb_new */ \
 	B  (BootUSBNew,                   "boot.has.usb_new")	/* what boot.mode has: lua/bootmodes.lua */ \
 	B  (BootUSBOther,                 "boot.has.usb_other") \
+	B  (BootSDRAM,                    "boot.sdram")	/* the card in RAM: lua/sdram.lua */ \
 	B  (BootSysEx,                    "boot.has.sysex") \
 	B  (BootScripts,                  "boot.has.scripts") \
 	B  (BootControls,                 "boot.has.controls") \

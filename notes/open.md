@@ -82,6 +82,10 @@ Planned and not begun, whenever it is wanted: [the patch editor for every synth]
 
 - **Sound to a USB audio interface** (`sound.also_usb`, built on 27 December 2026): on no real controller and no real interface. A C-Media dongle first, then a class 2.0 interface, then one
   with MIDI; the steps, in order, are in [`usb-audio.md`](usb-audio.md#the-day-that-one-is-plugged-in). What decides is what its interrupts take from the notes under load.
+- **The card in RAM** (`boot.sdram`; the host test `fatfs`, QEMU). On a Pi: how long it loads (reckoned: 20 s for 200 MB, as the bus gives 12 MB/s and a step is 32 KB a pass), and whether notes are late
+  meanwhile ([`notelag.lua`](../tests/hw/notelag.lua); `sdram.Sectors`); how long a sync is, with 1 MB and with a new kernel; a voice's and a performance's load before and after; the card really pulled out while it plays, put back,
+  and a sync then (the driver takes it up again after one error: is that so for a card that was not asked anything for hours?); another card in, and a sync (refused?); the power cut in a sync;
+  `deploy.py try` with it on. And undecided: whether the card's clock should be stopped as well.
 - **The recovery as it is counted now** (27 December 2026): safe boots after two crashes, the hardware watchdog under its one owner, the restart at once when the audio stops (seen in QEMU, on a kernel made to stop it),
   the RAM page's new layout. The first start of a new kernel finds nothing of the last boot there, as after a power cut. And the serial port's sending through the devices' common queue, a note through thru to it timed.
 - **Mono (a Pi 1) and eight channels (a Pi 5)** on the common audio path: the same to the bit on a computer.

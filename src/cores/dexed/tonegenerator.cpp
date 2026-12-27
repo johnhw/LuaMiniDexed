@@ -52,11 +52,7 @@ void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
 	case TGParamCompressor:	setCompressor (nValue != 0);				return;
 	case TGParamCompressorPreGain: case TGParamCompressorThreshold:
 	case TGParamCompressorRatio: case TGParamCompressorAttack: case TGParamCompressorRelease:
-		setCompressorParameters (pApplied[TGParamCompressorPreGain],
-					      pApplied[TGParamCompressorThreshold],
-					      pApplied[TGParamCompressorRatio],
-					      pApplied[TGParamCompressorAttack] / 1000.0f,
-					      pApplied[TGParamCompressorRelease] / 1000.0f);
+		setCompressorParameters (pApplied);
 		return;
 	case TGParamDetune:	setMasterTune ((int8_t) nValue);		return;
 	case TGParamCutoff:	setFilterCutoff (fValue / 99.0f);		return;

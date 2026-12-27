@@ -7,6 +7,7 @@
 #                             Circle's addons, and keeps the stamp
 #   circle_is_built ARGS...   0 if the last build_circle had these ARGS,
 #                             these options and these diffs
+#   circle_own_paths          (run at once) a copied clone's paths made its own
 #   circle_forget             the stamp gone: the next build is a whole one
 
 CIRCLE_OPTIONS=(
@@ -46,6 +47,24 @@ circle_stamp() {
 		cat src/patches/{series,{stdlib,circle,hostap}-*.diff}
 	} | git hash-object --stdin
 }
+
+# circle-stdlib's Config.mk files hold the clone's own path. In one that was copied it is the other's, and a build
+# here emptied that one's C library: made this one's (with their times, or make builds it all again)
+circle_own_paths() {
+	local here=$PWD was f time
+	was=$(sed -n 's#^CIRCLEHOME = \(.*\)/circle-stdlib/libs/circle$#\1#p' circle-stdlib/Config.mk 2>/dev/null)
+	[ -n "$was" ] && [ ! "$was" -ef "$here" ] || return 0
+	echo "*** This clone was copied from $was: its paths made its own"
+	time=$(mktemp)
+	for f in circle-stdlib/Config.mk circle-stdlib/libs/circle/Config.mk; do
+		[ -f "$f" ] || continue
+		touch -r "$f" "$time"
+		sed -i "s#$was/#$here/#g" "$f"
+		touch -r "$time" "$f"
+	done
+	rm -f "$time"
+}
+circle_own_paths
 
 circle_is_built() {
 	[ -f circle-stdlib/libs/circle/Config.mk ] \

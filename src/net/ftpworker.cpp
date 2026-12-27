@@ -21,7 +21,8 @@
 //
 
 // MiniDexed: one path for every command (Resolve), commands taken as lines,
-// folders listed as they are read, a protected file named by lua/net.lua.
+// folders listed as they are read, a protected file named by lua/net.lua. The
+// card in RAM (ramcard.h) is FatFs's affair; here only the words about it.
 
 #include <circle/logger.h>
 #include <circle/net/in.h>
@@ -39,6 +40,7 @@
 #include "luaapi.h"
 #include "luaengine.h"
 #include "bootmode.h"
+#include "ramcard.h"
 
 // Use a per-instance name for the log macros
 #define From m_LogName
@@ -523,11 +525,17 @@ bool CFTPWorker::ResolveFile(const char* pArgs, CString& rPath)
 	return false;
 }
 
+// On the card, while its files are in RAM (boot.sdram)
+static bool IsInRAM(const char* pPath)
+{
+	return CRAMCard::IsOn() && strncasecmp(pPath, "SD:", 3) == 0;
+}
+
 // A path that is to be written, on a card that is locked (boot.mode): replies
 // 550, and how it is opened
 bool CFTPWorker::IsLocked(const char* pPath)
 {
-	if (!CBootMode::IsLocked() || strncasecmp(pPath, "SD:", 3) != 0)
+	if (!CBootMode::IsLocked() || CRAMCard::IsOn() || strncasecmp(pPath, "SD:", 3) != 0)
 		return false;
 
 	char Buffer[TextBufferSize];
@@ -707,6 +715,12 @@ void CFTPWorker::Retrieve(const char* pArgs)
 	if (f_open(&File, Path, FA_READ) != FR_OK)
 	{
 		SendStatus(TFTPStatus::FileActionNotTaken, "Could not open file for reading.");
+		return;
+	}
+	if (IsInRAM(Path) && !CRAMCard::Holds(File))	// (451: it is there, as 450 would not say)
+	{
+		f_close(&File);
+		SendStatus(TFTPStatus::ActionAborted, "This file is on the card only, and not in RAM (boot.sdram).");
 		return;
 	}
 
@@ -925,7 +939,10 @@ void CFTPWorker::Store(const char* pArgs)
 	if (bSuccess)
 	{
 		md_fs_note('w', Path);		// (Lua: lua/live.lua)
-		SendStatus(TFTPStatus::TransferComplete, "Transfer complete.");
+		SendStatus(TFTPStatus::TransferComplete,	// (tools/deploy.py looks for "in RAM only")
+			   !IsInRAM(Path) ? "Transfer complete."
+			   : CBootMode::IsLocked() ? "Transfer complete, in RAM only: gone at power off (boot.mode)."
+						   : "Transfer complete, in RAM only: SITE SYNC writes it to the card.");
 	}
 	else
 		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
@@ -1170,6 +1187,25 @@ void CFTPWorker::Site(const char* pArgs)
 	if (!CheckLoggedIn())
 		return;
 
+	// SITE SYNC: the card in RAM written to the card, here and now: the main loop, and what it
+	// plays, goes on, but for one that wants a file
+	if (strcasecmp(pArgs, "SYNC") == 0)
+	{
+		const bool bOn = CRAMCard::IsOn();
+		const unsigned nKB = CRAMCard::GetUnwritten();
+		const char* pWhy = md_sdram_sync();
+		CString Text;
+		if (pWhy != nullptr)
+			Text.Format("Not synced: %s.", pWhy);
+		else if (bOn)
+			Text.Format("Synced: %u KB written to the card.", nKB);
+		else
+			Text = "All is on the card: it is in use.";
+		LOGNOTE("%s", static_cast<const char*>(Text));
+		SendStatus(pWhy != nullptr ? TFTPStatus::FileNotFound : TFTPStatus::Success, Text);
+		return;
+	}
+
 	// SITE REBOOT, or SITE REBOOT NORMAL (or another mode's name: the next
 	// boot's mode, that boot only: bootmode.h)
 	// (not 502: that is a server without SITE, to tools/deploy.py)
@@ -1193,7 +1229,7 @@ void CFTPWorker::Site(const char* pArgs)
 			Names.Append(CBootMode::GetName((CBootMode::TMode) i));
 		}
 		CString Text;
-		Text.Format("SITE REBOOT, or SITE REBOOT and a boot.mode: %s.", (const char *) Names);
+		Text.Format("SITE SYNC, SITE REBOOT, or SITE REBOOT and a boot.mode: %s.", (const char *) Names);
 		SendStatus(TFTPStatus::SyntaxError, Text);
 		return;
 	}

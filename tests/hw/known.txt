@@ -13,4 +13,5 @@ gamepad fails a gamepad is plugged in
 hunt5-net fails the network is up: five checks
 hardware fails a USB keyboard and a gamepad are plugged in
 remote fails the supply is too weak (its warning is a problem that the test does not expect), and only on some runs
+sdram boot the card is in RAM from then on, and only a restart uses it again
 record boot it takes all the memory that is left, and only a restart gives it back

@@ -26,6 +26,7 @@
 #include "bootguard.h"
 #include "bootmode.h"
 #include "diskio.h"
+#include "ramcard.h"
 #include "blackbox.h"
 #include "minidexed.h"
 #include "userinterface.h"
@@ -253,6 +254,11 @@ void md_reboot (void)
 	{
 		CLuaAPI::GetSynthesizer ()->MuteOutput ();
 	}
+	if (CRAMCard::GetUnwritten () > 0 && !CBootMode::IsLocked ())
+	{
+		CLogger::Get ()->Write ("sdram", LogWarning, "%u KB of the card in RAM were not written to it (sync): lost",
+					CRAMCard::GetUnwritten ());
+	}
 	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
 }
 
@@ -286,6 +292,24 @@ int md_card_busy (void)
 {
 	return DiskCardBusy () || CFTPWorker::IsWithCard () ? 1 : 0;
 }
+
+int md_sdram_state (void)			{ return CRAMCard::GetState (); }
+const char *md_sdram_begin (void)		{ return CRAMCard::Begin (); }
+int md_sdram_hold (const char *pPath)		{ return CRAMCard::Hold (pPath); }
+int md_sdram_step (unsigned nSectors)		{ return CRAMCard::HoldStep (nSectors); }
+const char *md_sdram_let_go (void)		{ return CRAMCard::LetGo (); }
+void md_sdram_give_up (void)			{ CRAMCard::GiveUp (); }
+int md_sdram_holds (const char *pPath)		{ return CRAMCard::Holds (pPath) ? 1 : 0; }
+
+unsigned md_sdram_kb (unsigned nWhat)
+{
+	return   nWhat == 0 ? CRAMCard::GetHeld ()
+	       : CRAMCard::GetState () == CRAMCard::Off ? 0
+	       : nWhat == 1 ? CRAMCard::GetRoom () : CRAMCard::GetUnwritten ();
+}
+
+// (the watchdogs are told that it goes on: many files may take longer than Lua ever may)
+const char *md_sdram_sync (void)		{ return CRAMCard::Sync (md_watchdog_pass); }
 
 // (tools/deploy.py's "try": a kernel that hangs is reset by the watchdog
 // into the old one. In this boot's mode: one tried from a boot that was
