@@ -286,6 +286,7 @@ void CRecorder::Write (const float *pSamples, unsigned nChannels, unsigned nFram
 		}
 		return;
 	}
+	DataMemBarrier ();		// (the buffer, its limit and the rest as Start had them, not from before)
 	if (m_State != StateRecording || nChannels != m_nChannels || pSamples == 0)
 	{
 		return;
