@@ -49,7 +49,7 @@ public:
 	bool Running (void);			// running, link up or WLAN connected
 	unsigned State (void) const		// see md_net_state
 	{
-		return (m_pNet ? 1 : 0) | (m_bNetworkInit ? 2 : 0) | (m_bNetworkReady ? 4 : 0);
+		return m_pNet ? 1 : 0;
 	}
 	u32 IPAddress (void);
 	// The WLAN's SSID, connected (cut to nSize): its length; -1 if none
@@ -71,7 +71,7 @@ public:
 	// session and the console's client 0 or 1, FTP's as many as there are
 	enum TService { ServiceRTPMIDI, ServiceFTP, ServiceTelnet };
 	unsigned Clients (unsigned nService) const;
-	void SetReady (bool bInit, bool bReady);	// net.lua's state, kept over a Lua reset
+	void SetReady (bool bInit, bool bReady);	// net.lua says how far it is: the trace, the boot's times
 	void TestLink (int nState) { m_nTestLink = nState; }	// tests: 0 down, 1 up, -1 real
 
 private:
@@ -82,8 +82,6 @@ private:
 	CBcm4343Device *m_WLAN;
 	bool m_bFailed;			// it did not start: not tried again until a reboot
 	CWPASupplicant *m_WPASupplicant;
-	bool m_bNetworkReady;
-	bool m_bNetworkInit;
 	CRTPMIDIDevice *m_pRTPMIDI;
 	CUDPMIDIDevice *m_pUDPMIDI;
 	CFTPDaemon *m_pFTPDaemon;

@@ -36,7 +36,6 @@
 --                         and the kernel's main loop, for FTP, SysEx and the button)
 
 local native = require "native"
-local bit = require "bit"
 local ffi = require "ffi"
 local config = require "config"
 local fault = require "fault"
@@ -144,7 +143,6 @@ local ready = false             -- the network is up
 local chosen = nil              -- the mDNS name chosen (NET-8)
 local naming = nil              -- choosing one: { names, i, asked (us) }
 M.ProbeLimit = 3                -- s a probe may take (then: as free; the services wait for it)
-local again = false             -- Lua was reset with the network up: a name, and published
 local address = 0               -- the address "net.up" last ran with
 
 -- The names a unit tries, in order: the hostname (as a DNS label: letters,
@@ -235,7 +233,8 @@ local function clash(s)
   end
 end
 
--- The network has come up for the first time: start the services
+-- The network has come up for the first time, or Lua was reset with it up:
+-- start the services (one that runs already goes on: C++ says that it listens)
 local function start_services()
   log("the network is up: starting the services")
   init = true
@@ -347,14 +346,10 @@ end
 -- started.
 function M.start(settings)
   cfg = settings or config.current
-  local state = native.md_net_state()
-  if not started and bit.band(state, 1) ~= 0 then
-    -- Lua was restarted: the network runs on
+  if not started and native.md_net_state() ~= 0 then
+    -- Lua was restarted: the network runs on (tick does the rest, as at boot)
     started = true
-    init = bit.band(state, 2) ~= 0
-    ready = bit.band(state, 4) ~= 0
     log("the network is already started")
-    again = init
     return started
   end
   if not cfg.network.enabled then
@@ -403,13 +398,6 @@ function M.tick()
     if cfg.network.mdns and not chosen and not choose() then return end
     start_services()
   end
-  if again and running and (not cfg.network.mdns or choose()) then
-    again = false
-    if ready then                       -- (else below)
-      publish_all()
-      tell()                            -- (the new state's scripts have not heard)
-    end
-  end
   -- (a probe the link dropped under is sent again once it is back)
   if not running and naming then naming.asked = nil end
   if ready and running and (renaming or (chosen and mdns.conflict())) then
@@ -428,12 +416,11 @@ function M.tick()
     log("the network is up again")
     ready = true
     native.md_net_ready(1, 1)
-    -- (else rename, or the name once chosen, does both)
-    if not renaming and not again then
+    if not renaming then                -- (else rename does both)
       publish_all()
       tell()
     end
-  elseif ready and running and not renaming and not again and native.md_net_ip() ~= address then
+  elseif ready and running and not renaming and native.md_net_ip() ~= address then
     log("the address is now %s", M.format_ip(native.md_net_ip()))
     tell()
   end

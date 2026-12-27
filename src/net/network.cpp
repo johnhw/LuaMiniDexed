@@ -40,8 +40,6 @@ CNetwork::CNetwork (CMiniDexed *pSynth)
 	m_WLAN (nullptr),
 	m_bFailed (false),
 	m_WPASupplicant (nullptr),
-	m_bNetworkReady (false),
-	m_bNetworkInit (false),
 	m_pRTPMIDI (nullptr),
 	m_pUDPMIDI (nullptr),
 	m_pFTPDaemon (nullptr),
@@ -299,10 +297,10 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort,
 			 u16 nPassiveFirst, u16 nPassiveLast)
 {
 	assert (pUser && pPassword);
-	if (!m_pNet || m_pFTPDaemon)
+	if (!m_pNet || m_pFTPDaemon)		// (there since before a Lua reset: it listens)
 	{
-		TRACE (TraceNet, "ftp 0");
-		return false;
+		TRACE (TraceNet, "ftp %d", m_pFTPDaemon != nullptr);
+		return m_pFTPDaemon != nullptr;
 	}
 
 	m_FTPUser = pUser;
@@ -339,8 +337,8 @@ bool CNetwork::StartTelnet (unsigned nPort)
 {
 	if (!m_pNet || m_pTelnet)
 	{
-		TRACE (TraceNet, "telnet %u 0", nPort);
-		return false;
+		TRACE (TraceNet, "telnet %u %d", nPort, m_pTelnet != nullptr);
+		return m_pTelnet != nullptr;
 	}
 	m_pTelnet = new CTelnetConsole (nPort);
 	if (!m_pTelnet->Initialize ())
@@ -369,12 +367,10 @@ void CNetwork::SetReady (bool bInit, bool bReady)
 {
 	TRACE (TraceNet, "ready init=%d ready=%d", bInit, bReady);
 	static bool s_bMarked = false;	// (the boot's: not a reconnection's)
-	if (bReady && !m_bNetworkReady && !s_bMarked)
+	if (bReady && !s_bMarked)
 	{
 		BootMark ("network ready");
 		s_bMarked = true;
 	}
-	m_bNetworkInit = bInit;
-	m_bNetworkReady = bReady;
 }
 
