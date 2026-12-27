@@ -1,7 +1,9 @@
 # Testing
 
-[`tests/README.md`](../tests/README.md) says how to run the QEMU suite and the host tests. This file covers
-the approach, the hardware tests, and what has and has not been tested.
+> **Read it** to know which tests to run when, and before you touch the real Pi: its [rules](#rules-so-that-the-pi-stays-reachable) are binding. How to run and add tests, and what each checks: [`tests/README.md`](../tests/README.md).
+> **State:** the user's rule for the tranches, of 27 December 2026; what the Pi 4 has shown so far is at the end.
+> **In short:** while you work, test what you touch, on this computer first. `tests/test.sh light` after every commit, `medium` after a run of commits or a merge, `full` and `endurance` for a tagged release only, always in that order.
+> A frozen output changes only on purpose. A kernel goes on the Pi by `tools/deploy.py try` alone.
 
 ## The approach
 

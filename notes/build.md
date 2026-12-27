@@ -1,7 +1,13 @@
 # Building MiniDexed and running it in QEMU
 
-The commands assume Linux (or WSL2) on x86_64, Debian or Ubuntu. To just run the tests,
-[`tests/test.sh`](../tests/test.sh) does all of this ([`tests/README.md`](../tests/README.md)). [`tools/README.md`](../tools/README.md) lists the scripts.
+> **Read it** to set up a computer, to build for QEMU or a Pi, to put a kernel on one, or to debug. To run the tests alone, [`tests/README.md`](../tests/README.md) is enough: [`tests/test.sh`](../tests/test.sh) fetches and builds what it needs.
+> **State:** as it is done now, on Linux or WSL2 (x86_64, Debian or Ubuntu). [`tools/README.md`](../tools/README.md) lists the scripts.
+> **In short:** build in a clone on a Linux file system, one for each job, with that clone's own scripts: `qemu/build.sh`, or `tools/build-hw-all.sh "$PWD" 4` and then `tools/deploy.py try`.
+> A Lua module copied to the card and edited there takes the built-in one's place.
+
+**Parts:** [Where to build](#where-to-build), [One-time setup](#one-time-setup), [Refreshing a Pi during development](#refreshing-a-pi-during-development),
+[Hardware build (all Pi models)](#hardware-build-all-pi-models), [QEMU (headless boot, startup and debug testing)](#qemu-headless-boot-startup-and-debug-testing),
+[What QEMU needs of the source](#what-qemu-needs-of-the-source), [LuaJIT](#luajit), [Debugging](#debugging).
 
 ## Where to build
 

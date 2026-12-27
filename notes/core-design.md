@@ -1,19 +1,17 @@
 # Why a synth core is as it is
 
-A synth core is **one Lua file that says what it is and what it can do** (`pad.lua`, data only), with its own private Lua
-and C++ behind it. A kernel has one or several, and each TG says which it plays. This note has the reasons: for whoever changes
-that form, or the host's side of it.
+> **Read it** before you change the form of a synth core's description, or the host's side of the cores. To write a core you need [`src/cores/`](../src/cores/README.md) alone; where this differs from [`api.md`](../src/cores/api.md), that is right.
+> **State:** built, but for what [`open.md`](open.md#synth-cores) has.
+> **In short:** a synth core is one Lua file of data that says what it is and can do, with its own Lua and C++ behind it. A kernel has one or several, and each TG says which it plays; who has one core notices nothing.
+> The host names nothing of a core's. A developer writes a core; a user configures it, and it plays on whatever they write.
 
 | To know | Read |
 |---|---|
-| how one is written, and what it has to have and do, field by field | [`src/cores/`](../src/cores/README.md): a quickstart, a guide, a FAQ and [`api.md`](../src/cores/api.md). Where this note differs, that is right |
+| how one is written, field by field | [`src/cores/`](../src/cores/README.md): a quickstart, a guide, a FAQ and [`api.md`](../src/cores/api.md) |
 | what may never change once it is released, and what a file holds | [`compatibility.md`](compatibility.md) |
 | how the synth is asked over MIDI what it has | [`remote.md`](remote.md) |
 | the SID, the sampler and the pad: their sound, their cost | [`engines.md`](engines.md) |
-| what is not built | [`open.md`](open.md#synth-cores) |
-
-**Who does what:** a developer writes a core. A user does not make or load one: they configure the one
-they have, in `minidexed.lua`, and it must go on playing whatever they write there.
+| where a core's files go, and how to bring one in | [`synthcores.md`](synthcores.md) |
 
 ## What is whose
 

@@ -1,21 +1,14 @@
 # Operator waves and TX81Z operator features
 
-Each of a voice's 6 operators can have a waveform other than the sine:
+> **Read it** before you change an operator's waves, their tables, the TX81Z's features, or the operator extension in files, banks and SysEx. The user's side is in [`docs/using_lua.md`](../docs/using_lua.md#operator-waves) (operator waves) and [`docs/configuring.md`](../docs/configuring.md).
+> **State:** all built. **The code cites the section numbers: do not renumber.**
+> **In short:** each operator has a wave and two parameters, `(wave, p1, p2)`, listed once in [`waves.lua`](../src/cores/dexed/lua/waves.lua). They are in 13 bytes an operator beside the DX7's 156 (§5), which go wherever the voice goes. A DX7 voice loaded sets them all back.
+> With everything off the sound is the DX7's, sample for sample. An id is never used again.
 
-- the TX81Z's 8 waveforms (W1–W8);
-- three **harmonic blends** with an amount: even, odd and rich;
-- **harmonic tables** built from a list of harmonics: all-harmonic and odd-harmonic
-  series, an even series, an FS1R-style resonance, and any a script defines;
-- **noise**: a band of noise around the operator's frequency.
-
-The same extension adds the TX81Z's other per-operator features (§2.4): its frequency
-system (the ratio table, FINE, the fixed-frequency ranges) and EG shift.
-
-W1, with every new feature off, is the DX7's operator: a voice with every operator set
-that way renders exactly as the DX7 engine does, sample for sample. DX7 voices, banks and
-SysEx are unchanged. The user's side is in [`docs/configuring.md`](../docs/configuring.md) (banks, SysEx) and
-[`docs/using_lua.md`](../docs/using_lua.md#operator-waves) (operator waves); this is the design. Section numbers are cited in the
-code; keep them.
+**Parts:** [2. The waves](#2-the-waves), [3. Sound, levels and compatibility](#3-sound-levels-and-compatibility),
+[4. The engine (C++, `src/cores/dexed/synth_dexed, waves`)](#4-the-engine-c-srccoresdexedsynth_dexed-waves),
+[5. The operator extension: one format, everywhere](#5-the-operator-extension-one-format-everywhere), [6. Storage and control (Lua)](#6-storage-and-control-lua),
+[7. SysEx](#7-sysex), [8. Performance: budgets and measurements](#8-performance-budgets-and-measurements), [9. Still open, and later](#9-still-open-and-later).
 
 ## 1. In short
 

@@ -1,9 +1,13 @@
 # Synth cores: where they live, and how new ones come in
 
-How the synth cores are kept in this repository, the two ways to bring in somebody else's synth, and a plan for the first by the second way, an electric piano (**not begun**).
+> **Read it** before you add a synth core, move a file of one, or bring in somebody else's synth. What a core must do is in [`api.md`](../src/cores/api.md), how to write one in [`guide.md`](../src/cores/guide.md), why it is so in [`core-design.md`](core-design.md).
+> **State:** the layout and its tests are built. The electric piano is a plan, not begun, and paused by the user (27 December 2026).
+> **In short:** all of a synth in one folder of [`src/cores/`](../src/cores/): our code, the upstream's, our changes to it. Two ways in: a submodule with diffs, if the project is a library already; else what makes the sound is cut out into `engine/`,
+> which knows nothing of MiniDexed: first bit for bit as the original, then better. Tests keep it tidy, not good intentions.
 
-What a core must do is not repeated here: [`src/cores/api.md`](../src/cores/api.md) is the contract, [`guide.md`](../src/cores/guide.md) how to write one,
-[`core-design.md`](core-design.md) why it is so.
+**Parts:** [The layout](#the-layout), [Which way](#which-way), [Submodule and diff](#submodule-and-diff), [Scavenge and wrap](#scavenge-and-wrap),
+[The first: an electric piano, after Frodhes](#the-first-an-electric-piano-after-frodhes), [What is shared by all in a kernel](#what-is-shared-by-all-in-a-kernel),
+[Keeping it from sprawling](#keeping-it-from-sprawling).
 
 ## In short
 

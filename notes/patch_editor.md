@@ -1,9 +1,9 @@
 # The patch editor
 
-A static web page that edits a whole performance (voices, TG settings, effects), plays it
-with the Pi's own engine compiled to WebAssembly, and imports, exports and sends it to a
-Pi. The user's side is [`docs/patch_editor.md`](../docs/patch_editor.md), and the file format [`docs/editor_format.md`](../docs/editor_format.md).
-This is the design.
+> **Read it** before you change the patch editor or its live page. The user's side is [`docs/patch_editor.md`](../docs/patch_editor.md), the file format [`docs/editor_format.md`](../docs/editor_format.md), its files [`patch_editor/README.md`](../patch_editor/README.md).
+> **State:** built. The editor for every synth core: [`editor-cores.md`](editor-cores.md).
+> **In short:** a static page that edits a whole performance, plays it with the Pi's own C++ compiled to WebAssembly, and sends it to a Pi. No second synthesizer, no framework, no build step for the site.
+> What a parameter is comes from the Pi's own tables, never typed again. What had to be written twice is held to the Pi's by tests.
 
 ## What was decided
 

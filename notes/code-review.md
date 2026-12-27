@@ -1,8 +1,9 @@
 # Code review guide
 
-What a code review on this project is for, what it looks for, and how one is run. It is
-drawn from the reviews asked for in December 2026, so that "a code review, you know the
-drill" means the same thing to every agent. Read [`coding.md`](coding.md) first: a review applies it.
+> **Read it** when asked for a code review ("you know the drill"), with [`coding.md`](coding.md), which a review applies. For faults in what the program does: [`bug-hunt.md`](bug-hunt.md). For a stranger's pull request: [`pr-review.md`](pr-review.md).
+> **State:** a guide, drawn from the reviews of December 2026.
+> **In short:** a good review leaves the code shorter and gives a user more control, and loses nothing. Areas are read by reviewers who edit nothing; sceptics then try each finding *and its fix*, as one fix in seven
+> was wrong; the user decides what is fixed. A short report is a good result.
 
 ## The purpose
 

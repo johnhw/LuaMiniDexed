@@ -1,9 +1,16 @@
 # How this MiniDexed is built
 
-This is the design as it stands: what runs in C++, what runs in
-Lua, and why. [`architecture.md`](architecture.md) has it drawn. The user's side is in [`docs/`](../docs/); how to build, test and release is in
-[`build.md`](build.md), [`testing.md`](testing.md) and [`releasing.md`](releasing.md). The larger parts have notes of their own:
-[`synth.md`](synth.md), [`waves.md`](waves.md), [`hdmi.md`](hdmi.md), [`recording.md`](recording.md), [`patch_editor.md`](patch_editor.md).
+> **Read it** before you move anything between C++ and Lua, or change the main loop, resets, faults, the boot, the card, scripts, settings or performance files: the part on your subject, and [Decisions taken](#decisions-taken).
+> **State:** as built. [`architecture.md`](architecture.md) has it drawn.
+> **In short:** Lua decides everything that a user might change; C++ has what runs at audio rate or in an interrupt, the drivers, and what must work with Lua stuck. One main loop on core 0 does all in short steps, as notes wait for it.
+> Every piece of Lua runs guarded, and each failure has a smaller way back than a restart: drop the script, reset Lua, safe mode, a safe boot.
+
+**Parts:** [Goals](#goals), [The split](#the-split), [The main loop and latency](#the-main-loop-and-latency), [Robustness](#robustness),
+[The card in RAM](#the-card-in-ram), [Bad wiring](#bad-wiring), [Scripts and hooks](#scripts-and-hooks), [Settings and performances](#settings-and-performances),
+[Conventions (scripts' side)](#conventions-scripts-side), [Decisions taken](#decisions-taken).
+
+The larger parts have notes of their own: [`synth.md`](synth.md), [`waves.md`](waves.md), [`core-design.md`](core-design.md), [`hdmi.md`](hdmi.md), [`recording.md`](recording.md), [`memory.md`](memory.md),
+[`remote.md`](remote.md), [`patch_editor.md`](patch_editor.md). The user's side is in [`docs/`](../docs/).
 
 ## Goals
 

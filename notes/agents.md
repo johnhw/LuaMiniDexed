@@ -1,8 +1,12 @@
 # For agents working on this
 
-How work is done here, and what has gone wrong before. Everything in the traps happened, most of it
-more than once, in December 2026. It adds to the other notes and does not repeat them: the index
-([`README.md`](README.md)) says which to read for what you are changing.
+> **Read it** before your first edit, whatever you change; [`README.md`](README.md) then says which note is about your subject.
+> **State:** binding. Every trap here happened, most more than once, in December 2026.
+> **In short:** never push; keep the real Pi reachable (`tools/deploy.py try` only); one job, one clone, one kernel, each with its own tools; `tests/test.sh light` after every
+> commit, `medium` after a run of them or a merge, `full` for a tagged release alone; the Lua is inside the kernel, so build after an edit; stop only what you started; say what was not tested.
+
+**Parts:** [Before the first edit](#before-the-first-edit), [The rules](#the-rules), [The working loop](#the-working-loop),
+[Faults that keep coming back](#faults-that-keep-coming-back), [Traps](#traps), [Working with other agents](#working-with-other-agents), [Reporting](#reporting).
 
 ## Before the first edit
 

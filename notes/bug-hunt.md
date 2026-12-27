@@ -1,9 +1,14 @@
 # Bug hunt guide
 
-How to run a bug hunt on this project, drawn from the seven hunts of December 2026 (tests
-`hunt` to `hunt4`, `hunt5-AREA`; the last one's harnesses are in `~/build/hunt-2026-12-26/work/`, to be copied
-and built on). A bug hunt is not a code review ([`code-review.md`](code-review.md)): it looks
-for behaviour that goes wrong, not for code that could be simpler.
+> **Read it** when asked for a bug hunt, or to brief a hunter; its list of what finds bugs, and what misleads, also serves whoever looks for one. For code that could be simpler: [`code-review.md`](code-review.md).
+> **State:** a guide, drawn from the seven hunts of December 2026 (their tests: `hunt` to `hunt4`, `hunt5-AREA`).
+> **In short:** the instrument must never crash, hang, go silent, boot-loop or lose work, whatever is done to it. Find first and fix nothing; then one list, by what a player would meet; then fix, each with a test that failed before.
+> Our newest code is the worst. Never leave the Pi unusable.
+
+**Parts:** [The goal](#the-goal), [The shape of a hunt](#the-shape-of-a-hunt), [What finds bugs](#what-finds-bugs),
+[Classes of failure to try](#classes-of-failure-to-try), [The tools](#the-tools), [The hunters' brief](#the-hunters-brief).
+
+The last hunt's harnesses are in `~/build/hunt-2026-12-26/work/`, to be copied and built on.
 
 ## The goal
 

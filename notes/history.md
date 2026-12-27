@@ -1,8 +1,11 @@
 # How it got here
 
-This fork began on 15 November 2026 from upstream MiniDexed (probonopd's, 3f0fb34).
-Upstream is not followed: the changes are too wide to merge either way. Releases are the
-`lua-*` tags (`git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-*'`).
+> **Read it** to learn when and why something was done, what the user decided then, or where an old plan is. Nobody needs it to change the code: the subject's note says what is so now.
+> **State:** a record, added to in a line or two for each large piece of work.
+> **In short:** a fork of upstream MiniDexed (probonopd's, 3f0fb34) of 15 November 2026, not followed since, as the changes are too wide to merge either way. In December 2026 all but the sound went to Lua, then came the features, speed,
+> the synth cores, and three rounds of review and hunt. Releases are the `lua-*` tags.
+
+The releases: `git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-*'`.
 
 ## December 2026
 

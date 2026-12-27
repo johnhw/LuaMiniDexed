@@ -1,7 +1,8 @@
 # What is open
 
-Everything unfinished, untried or undecided, in one place. Take an item out when it is
-done; the commit says how. How things came to be is in [`history.md`](history.md).
+> **Read it** before you begin something (it may be known, or waiting for the user), and when you look for something to do.
+> **State:** the one list of everything unfinished, untried or undecided. Take an item out when it is done; the commit says how. What was done is in [`history.md`](history.md).
+> **In short:** first what is under way, then what is to be judged by ear, tried on hardware, known to be wrong, measured, taken out in time or decided, and last the ideas. A paused or undecided item waits for the user's word.
 
 ## Under way: fewer ideas, the same features (from 27 December 2026)
 

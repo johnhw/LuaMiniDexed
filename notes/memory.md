@@ -1,7 +1,9 @@
 # Memory: two parts, and what happens when one is full
 
-The rule: **what is too large to fit is refused, and nothing else is the worse for it.** A recording
-may be shorter than asked, and a soundfont may not load. Notes, the menus, a save and the network go on.
+> **Read it** before you take more than some hundred KB in C++, write a core with samples, or touch the arena, Lua's limit or what happens when memory runs out.
+> **State:** built, and tried on a Pi 4.
+> **In short:** what is too large to fit is refused, and nothing else is the worse for it. Large blocks (recordings, samples, the card in RAM) come from `CArena::Large ()`, on core 0 alone, never from the heap, which would lose those over 16 MB.
+> Ask, look at the answer, say it if there is none. A `new` whose size a file or a user can choose must not be written: when it fails, the Pi restarts.
 
 ## The split
 

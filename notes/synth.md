@@ -1,8 +1,9 @@
 # The synth beyond the DX7
 
-What the engine has that a DX7 has not, and how each part is built. The user's side is in
-[`docs/configuring.md`](../docs/configuring.md) and [`docs/using_lua.md`](../docs/using_lua.md); the operator waves have their own note,
-[`waves.md`](waves.md); what it all costs is in [`performance.md`](performance.md).
+> **Read it** before you change or add a feature of the DX7's engine, the modulation matrix, soft layers or game controllers. The operator waves have [`waves.md`](waves.md), what each costs is in [`performance.md`](performance.md).
+> **State:** all built; at the end, what is not wanted. The user's side is in [`docs/configuring.md`](../docs/configuring.md) and [`docs/using_lua.md`](../docs/using_lua.md).
+> **In short:** with a feature unused the output is the DX7's, bit for bit, and no slower. A new voice field goes in the operator extension, never in the DX7's 156 bytes. A mode is chosen once a block. What is set and what modulation makes of it
+> are kept apart, and only the first is ever saved.
 
 ## The rules
 

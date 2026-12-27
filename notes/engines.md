@@ -1,8 +1,11 @@
 # Three engines: a SID, a sampler and pads
 
-There are five synth cores ([`core-design.md`](core-design.md#what-each-core-showed) has what each showed): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
-a SID with **reSID** ([`src/cores/sid`](../src/cores/sid/)); a sampler with **TinySoundFont** ([`src/cores/sampler`](../src/cores/sampler/)); and pads after **PADsynth** ([`src/cores/pad`](../src/cores/pad/)), our own code: the last section. The first two were read and timed on 25 December 2026. (The first timings were of a
-trial with both engines in the DX7's kernel, the branch `engines-trial`: not the cores, and never to be merged.)
+> **Read it** before you change the core `sid`, `sampler` or `pad`, pick an engine for a new one, or ask what a note of theirs costs. How they are used is in [their READMEs](../src/cores/README.md).
+> **State:** all three are built, measured on a Pi 4 and heard. What is not done is said in each part.
+> **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth.
+> A DX7 note takes 1.2 us a block, a sampler's voice 2, a pad's note 5, a SID's 7 to 9. Files are read 16 KB a pass, since notes wait for the main loop.
+
+[`core-design.md`](core-design.md#what-each-core-showed) has what each showed of the form of a core.
 
 ## The choice
 

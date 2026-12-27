@@ -1,12 +1,13 @@
 # Simulated users
 
-How to try something that people work with, a menu, a set-up, a question and its answers, on thousands of made-up people
-before a real one meets it. It was done for the walkthrough of new hardware ([`docs/wiring.md`](../docs/wiring.md#let-it-try-each-part-with-you), December 2026), and found in a
-day what reading, unit tests and QEMU had not. This is how, for the next such thing.
+> **Read it** before you try a menu, a set-up or a dialogue on made-up people, or change the walkthrough of new hardware ([`docs/wiring.md`](../docs/wiring.md#let-it-try-each-part-with-you)), for which it was done.
+> **State:** a method, and a rig that is kept: [`tests/simusers/`](../tests/simusers/).
+> **In short:** the real code, a made-up world with its own truth, a user who sees only what a person sees, a clock of its own and a seed. Begin with the careful user in a right world. Judge by whether everything works *at the next start*, not by what the screen said.
+> Half of the first failures are the simulator's. It does not see or hear: a person still must.
 
-The rig for the walkthrough is kept, in [`tests/simusers/`](../tests/simusers/): `tests/simusers/run.sh 40` plays 40 users in
-half a minute, `-k lcd` those of one kind, `-v SEED` one of them again with its log. It is a help for whoever works on the walkthrough, not
-part of any suite, and a start for another rig: its world, clock, hands and sums can be taken as they are. It replaces natives and modules by
+It found in a day what reading, unit tests and QEMU had not. The rig: `tests/simusers/run.sh 40` plays 40 users in
+half a minute, `-k lcd` those of one kind, `-v SEED` one of them again with its log. The full tranche plays 200 before a release. It is
+a start for another rig, too: its world, clock, hands and sums can be taken as they are. It replaces natives and modules by
 hand, so a new native that the code calls has to be added there (`no native md_...`).
 
 ## What it is
