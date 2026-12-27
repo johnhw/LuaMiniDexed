@@ -1464,6 +1464,7 @@ These settings set how the system recovers when something goes wrong:
 | `reset_button.unlock_hold` | How long to hold it to open a [read-only card](#read-only-iron-and-lockdown) (ms; 10000); 0: never |
 | `boot.mode`, `boot.usb_settle` | [Read-only, iron and lockdown](#read-only-iron-and-lockdown) |
 | `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
+| `midi_led.board`, `fault_led.board` | The [Pi's own LEDs](#the-pis-own-leds) do the same, with nothing wired: `true` unless you say `false` |
 | `midi_led.pin` | Flashes on MIDI input; lit all the while a [recording](#recording) is saved, as notes are not played then |
 | `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop), and a script that has not loaded after 10 s. At least 100, or 0 |
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
@@ -1491,6 +1492,25 @@ read-only, `blackbox last` on the console shows the same. It is kept in the Pi's
 power cut does not: let the Pi restart by itself, which takes 2 to 15 seconds, and do not pull the plug. (Restarting with a
 button on the Pi's RUN pins looks like a hang, and writes the file too.) If it says that the power was lost for a moment, the Pi did not crash:
 use a stronger supply or a shorter, thicker cable.
+
+#### The Pi's own LEDs
+
+They need no wiring and no setting:
+
+| | Green | Red |
+|---|---|---|
+| Starting | lit | lit |
+| Ready | dark | dark |
+| MIDI comes in | flashes | |
+| A script or the Lua code fails | | blinks for 2 s (`fault_led.hold`) |
+| Safe mode, or Lua has stopped | | blinks until that is over |
+
+- **No lights is the normal state** of a Pi that nobody plays. Both lit for longer than a start takes: it did not start.
+- **Which Pis have a red one** that can be switched: the A+, B+, 2, 3, 4 and 5, and the Compute Modules 4 and 5. The Zeros and
+  the Pi 400 have one LED, which is the green one here; the first Pi 1s' red one is always lit. On a Pi 5 both are in one lamp.
+- **The firmware's own signals** come before any of this: counted green blinks at power on mean that it found no kernel or no card.
+- `midi_led.board = false` keeps the green one dark; `fault_led.board = false` leaves the red one lit, as a power light.
+- LEDs of your own on GPIO pins (`midi_led.pin`, `fault_led.pin`) work as well as these, or in place of them.
 
 ### Read-only, iron and lockdown
 

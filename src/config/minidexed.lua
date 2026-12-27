@@ -373,6 +373,7 @@ midi_led = {
   pin = nil,           -- nil: none
   flash = 30,          -- 1 to 1000; ms it stays lit after a message
   active_low = false,  -- lit when the pin is low
+  board = true,        -- the Pi's own green LED flashes too; false: it stays dark
 }
 
 -- Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped
@@ -380,6 +381,7 @@ fault_led = {
   pin = nil,           -- nil: none. Read at boot
   hold = 2000,         -- 0 to 600000; ms it stays lit after a Lua error; 0: until a reset
   active_low = false,  -- lit when the pin is low
+  board = true,        -- the Pi's own red LED: dark after the boot, blinking for any of these; false: it is left lit. Read at boot
 }
 
 -- Microtuning: a Scala scale and keyboard mapping, every TG

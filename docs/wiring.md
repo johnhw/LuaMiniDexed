@@ -62,7 +62,8 @@ The Pi's own LED says that it is alive, even if nothing else works yet:
 | Two short blinks every two seconds | all is well |
 | 1 to 9 long blinks, then a pause | so many things are wrong: see the report |
 
-(This is while the walkthrough, `debug.pinsafe` or the demo runs. It blinks when the SD card is used, too.)
+(This is while the walkthrough, `debug.pinsafe` or the demo runs. After that it flashes for
+MIDI: [the Pi's own LEDs](configuring.md#the-pis-own-leds).)
 
 ## Let it only look
 

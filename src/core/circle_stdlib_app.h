@@ -147,7 +147,7 @@ class CStdlibAppStdio: public CStdlibAppScreen
 public:
         CStdlibAppStdio (const char *kernel)
                 : CStdlibAppScreen (kernel),
-                  mEMMC (&mInterrupt, &mTimer, &mActLED),
+                  mEMMC (&mInterrupt, &mTimer),      // (without the green LED: CBoardLED's)
 #if !defined(__aarch64__) || !defined(LEAVE_QEMU_ON_HALT)
                   //mConsole (&mScreen, TRUE)
                   mConsole (&mNullDevice, &mScreen)

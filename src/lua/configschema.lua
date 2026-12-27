@@ -376,10 +376,12 @@ M.schema = {
   { "midi_led.pin",                     "pin",    nil,          "nil: none" },
   { "midi_led.flash",                   "number", 30,           "ms it stays lit after a message", min = 1, max = 1000 },
   { "midi_led.active_low",              "bool",   false,        "lit when the pin is low" },
+  { "midi_led.board",                   "bool",   true,         "the Pi's own green LED flashes too; false: it stays dark" },
 
   { "fault_led.pin",                    "pin",    nil,          "nil: none. Read at boot" },
   { "fault_led.hold",                   "number", 2000,         "ms it stays lit after a Lua error; 0: until a reset", min = 0, max = 600000 },
   { "fault_led.active_low",             "bool",   false,        "lit when the pin is low" },
+  { "fault_led.board",                  "bool",   true,         "the Pi's own red LED: dark after the boot, blinking for any of these; false: it is left lit. Read at boot" },
 
   { "tuning.scale",                     "string", nil,          "a Scala scale, e.g. \"SD:/tuning/werckmeister3.scl\"; nil: equal temperament" },
   { "tuning.keymap",                    "string", nil,          "its Scala keyboard mapping (.kbm); nil: note 60 is the first degree, A4 (69) 440 Hz" },

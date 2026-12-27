@@ -90,6 +90,7 @@ function M.survey(cfg)
   end
   result = survey.run(io, opts)
   survey.leave(io, result, opts)
+  native.md_act_led(-1)
 end
 
 ---------------------------------------------------------------------------
@@ -444,7 +445,7 @@ local function sign()
     s = n > 0 and "wrong" or "well"
   end
   local on = blink.lit(s, now, n)
-  if on or on ~= lit then               -- (the SD card's driver puts it out)
+  if on ~= lit then
     lit = on
     native.md_act_led(on and 1 or 0)
   end
@@ -512,8 +513,8 @@ function M.stop()
   walk_wanted = false
   task:cancel()
   sign_task:cancel()
-  task, sign_task = nil, nil
-  native.md_act_led(0)
+  task, sign_task, lit = nil, nil, nil
+  native.md_act_led(-1)         -- (MIDI's again)
   hooks.off("tick", "pinsafe", false)
   hooks.off("ui.input", "pinsafe", false)
   if page_wanted then page_wanted = false page.close() end

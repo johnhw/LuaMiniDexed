@@ -182,7 +182,8 @@ local function configure_rest(cfg)
   native.md_midi_ignore_all_notes_off(settings.ignore_all_notes_off and 1 or 0)
   settings.dump = cfg.debug.midi_dump
   M.set_cc(cfg.midi.cc)
-  -- the MIDI LED: C++'s MIDI handler flashes it
+  -- the MIDI LED, and the Pi's own green one: C++'s MIDI handler flashes them
+  native.md_act_led_midi(cfg.midi_led.board and 1 or 0)
   native.md_midi_led(cfg.midi_led.pin or 0, cfg.midi_led.flash, cfg.midi_led.active_low and 1 or 0)
 end
 function M.configure(cfg)

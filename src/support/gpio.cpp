@@ -20,7 +20,10 @@
 //
 #include "gpio.h"
 #include "trace.h"
+#include <circle/actled.h>
+#include <circle/bcmpropertytags.h>
 #include <circle/gpiopin.h>
+#include <circle/machineinfo.h>
 #include <circle/timer.h>
 #include <circle/synchronize.h>
 
@@ -328,19 +331,153 @@ unsigned CGPIO::RecoverI2C (void)
 	return nResult;
 }
 
+// ---------------------------------------------------------------------------
+// The Pi's own LEDs
+
+static volatile bool s_bBooting = false;
+static volatile bool s_bGreenMIDI = false;
+static volatile int s_nGreenTaken = -1;
+static volatile bool s_bGreenLit = false;
+static volatile bool s_bLit = false;		// the MIDI LED's flash
+
+// Also from the MIDI interrupt handlers; in a critical section
+static void ShowGreen (void)
+{
+	const bool bLit = s_nGreenTaken >= 0 ? s_nGreenTaken != 0
+					     : s_bBooting || (s_bGreenMIDI && s_bLit);
+	CActLED *pLED = CActLED::Get ();
+	if (pLED == 0 || bLit == s_bGreenLit)
+	{
+		return;
+	}
+	s_bGreenLit = bLit;
+	if (bLit)
+	{
+		pLED->On ();
+	}
+	else
+	{
+		pLED->Off ();
+	}
+	TRACE (TraceGPIO, "green_led %s", bLit ? "on" : "off");
+}
+
+// The pins are those of Raspberry Pi's device trees (led_pwr). On most models
+// the LED is on a chip that only the firmware reaches: some 0.1 ms, so not
+// for every note (main loop only)
+static void WriteRed (bool bLit)
+{
+	TRACE (TraceGPIO, "red_led %s", bLit ? "on" : "off");
+
+	unsigned nPin = 0;		// a GPIO of the chip, or
+	unsigned nFirmwarePin = 0;	// one of the firmware's
+	bool bActiveLow = false;
+	switch (CMachineInfo::Get ()->GetMachineModel ())
+	{
+	case MachineModelAPlus:
+	case MachineModelBPlus:
+	case MachineModel2B:
+		nPin = 35;
+		break;
+
+	case MachineModel3B:
+		nFirmwarePin = EXP_GPIO_BASE + 7;
+		break;
+
+	case MachineModel3APlus:
+	case MachineModel3BPlus:
+	case MachineModel4B:
+	case MachineModelCM4:
+		nFirmwarePin = EXP_GPIO_BASE + 2;
+		bActiveLow = true;
+		break;
+
+	case MachineModel5:
+	case MachineModel500:
+	case MachineModelCM5:
+	case MachineModelCM5Lite:
+		nPin = 44;
+		bActiveLow = true;
+		break;
+
+	default:
+		return;
+	}
+
+	const unsigned nLevel = bLit != bActiveLow ? HIGH : LOW;
+	if (nPin != 0)
+	{
+		static CGPIOPin *pPin = 0;
+		if (pPin == 0)
+		{
+			pPin = new CGPIOPin (nPin, GPIOModeOutput);
+		}
+		pPin->Write (nLevel);
+	}
+	else
+	{
+		CBcmPropertyTags Tags;
+		TPropertyTagGPIOState State;
+		State.nGPIO = nFirmwarePin;
+		State.nState = nLevel;
+		Tags.GetTag (PROPTAG_SET_SET_GPIO_STATE, &State, sizeof State, 8);
+	}
+}
+
+void CBoardLED::Booting (void)
+{
+	EnterCritical ();
+	s_bBooting = true;
+	ShowGreen ();
+	LeaveCritical ();
+}
+
+void CBoardLED::Booted (void)
+{
+	EnterCritical ();
+	s_bBooting = false;
+	ShowGreen ();
+	LeaveCritical ();
+}
+
+bool CBoardLED::IsBooting (void)
+{
+	return s_bBooting;
+}
+
+void CBoardLED::ShowMIDI (bool bOn)
+{
+	EnterCritical ();
+	s_bGreenMIDI = bOn;
+	ShowGreen ();
+	LeaveCritical ();
+}
+
+void CBoardLED::Take (int nLit)
+{
+	EnterCritical ();
+	s_nGreenTaken = nLit;
+	ShowGreen ();
+	LeaveCritical ();
+}
+
 // The MIDI LED: its pin is used from the MIDI interrupt handlers, so it is
 // written directly (not through CGPIO::Write, which may make the pin)
 static CGPIOPin *volatile s_pLED = 0;
 static volatile unsigned s_nLEDPin = 0;
 static volatile unsigned s_nFlashTicks = 0;
 static volatile unsigned s_nOffTicks = 0;
-static volatile bool s_bLit = false;
 static volatile bool s_bActiveLow = false;
 static bool s_bHeld = false;			// (Hold: the main loop only)
 
 static void SetLED (bool bLit)
 {
 	s_bLit = bLit;
+	ShowGreen ();
+	if (s_pLED == 0)
+	{
+		return;
+	}
 	s_bLevel[s_nLEDPin] = bLit != s_bActiveLow;
 	s_pLED->Write (bLit != s_bActiveLow ? HIGH : LOW);
 	TRACE (TraceGPIO, "midi_led pin=%u %s", s_nLEDPin, bLit ? "on" : "off");
@@ -352,10 +489,11 @@ void CMIDILED::Configure (unsigned nPin, unsigned nFlashMs, bool bActiveLow)
 	       bActiveLow ? 1 : 0);
 
 	EnterCritical ();
-	if (s_pLED != 0 && s_bLit)
+	if (s_bLit)
 	{
 		SetLED (false);
 	}
+	s_nFlashTicks = nFlashMs * (CLOCKHZ / 1000);
 	bool bRelease = s_pLED != 0 && nPin != s_nLEDPin;
 	s_pLED = 0;
 	LeaveCritical ();
@@ -375,17 +513,19 @@ void CMIDILED::Configure (unsigned nPin, unsigned nFlashMs, bool bActiveLow)
 	}
 
 	EnterCritical ();
+	if (s_bLit)			// (a message meanwhile, on the Pi's own)
+	{
+		SetLED (false);
+	}
 	s_nLEDPin = nPin;
-	s_nFlashTicks = nFlashMs * (CLOCKHZ / 1000);
 	s_bActiveLow = bActiveLow;
-	s_bLit = false;
 	s_pLED = s_pPins[nPin];
 	LeaveCritical ();
 }
 
 void CMIDILED::Trigger (void)
 {
-	if (s_pLED == 0)
+	if (s_pLED == 0 && !s_bGreenMIDI)
 	{
 		return;
 	}
@@ -410,7 +550,7 @@ void CMIDILED::Hold (bool bHold)
 
 void CMIDILED::Update (void)
 {
-	if (s_pLED == 0 || !s_bLit || s_bHeld)
+	if (!s_bLit || s_bHeld)
 	{
 		return;
 	}
@@ -435,6 +575,31 @@ static bool s_bFaultLit = false;
 static CFaultLED::TState s_FaultState = CFaultLED::StateNormal;
 static bool s_bError = false;
 static unsigned s_nErrorTicks = 0;		// the last error
+static bool s_bFaultBoard = false;		// the Pi's red LED too
+static bool s_bFault = false;			// any of them now, since
+static unsigned s_nFaultTicks = 0;
+static int s_nRedLit = -1;			// (-1: as the firmware left it)
+
+static void ShowRed (unsigned nNow)
+{
+	const bool bFault = s_bError || s_FaultState != CFaultLED::StateNormal;
+	if (bFault && !s_bFault)
+	{
+		s_nFaultTicks = nNow;
+	}
+	s_bFault = bFault;
+	if (!s_bFaultBoard)
+	{
+		return;
+	}
+	const bool bLit = bFault ? (nNow - s_nFaultTicks) / BlinkTicks % 2 == 0
+				 : CBoardLED::IsBooting ();
+	if (s_nRedLit != (bLit ? 1 : 0))
+	{
+		s_nRedLit = bLit ? 1 : 0;
+		WriteRed (bLit);
+	}
+}
 
 static void SetFaultLED (bool bLit)
 {
@@ -447,19 +612,20 @@ static void SetFaultLED (bool bLit)
 	TRACE (TraceGPIO, "fault_led pin=%u %s", s_nFaultPin, bLit ? "on" : "off");
 }
 
-void CFaultLED::Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow)
+void CFaultLED::Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow, bool bBoard)
 {
 	TRACE (TraceGPIO, "fault_led_config pin=%u hold=%u low=%u", nPin, nHoldMs,
 	       bActiveLow ? 1 : 0);
 
 	SetFaultLED (false);
 	s_nFaultPin = 0;
+	s_nHoldTicks = nHoldMs * (CLOCKHZ / 1000);
+	s_bFaultBoard = bBoard;
 	if (nPin == 0 || nPin >= CGPIO::MaxPins)
 	{
 		return;
 	}
 
-	s_nHoldTicks = nHoldMs * (CLOCKHZ / 1000);
 	s_bFaultActiveLow = bActiveLow;
 	if (!CGPIO::Write (nPin, bActiveLow))	// an output, off
 	{
@@ -491,16 +657,12 @@ void CFaultLED::SetState (TState State)
 
 void CFaultLED::Update (void)
 {
-	if (s_nFaultPin == 0)
-	{
-		return;
-	}
-
 	unsigned nNow = CTimer::GetClockTicks ();
 	if (s_bError && s_nHoldTicks != 0 && nNow - s_nErrorTicks >= s_nHoldTicks)
 	{
 		s_bError = false;
 	}
+	ShowRed (nNow);
 
 	switch (s_FaultState)
 	{

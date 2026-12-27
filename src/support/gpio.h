@@ -21,7 +21,8 @@
 // The GPIO pins that Lua reads and writes (md_gpio_read, md_gpio_write),
 // and the MIDI activity LED, which the MIDI handler flashes directly (also
 // when Lua is busy or stopped). Lua configures it (md_midi_led). And the
-// fault LED, which shows that Lua failed (CFaultLED).
+// fault LED, which shows that Lua failed (CFaultLED). Both also show on the
+// Pi's own LEDs (CBoardLED).
 //
 #ifndef _gpio_h
 #define _gpio_h
@@ -87,6 +88,25 @@ public:
 	static unsigned RecoverI2C (void);
 };
 
+// The Pi's own LEDs: both are lit while it boots, then dark; the green one
+// flashes with the MIDI LED, the red one (power) blinks at a fault. The
+// Zeros, the Pi 400 and the first Pi 1s have no red one that can be switched:
+// nothing is done there.
+class CBoardLED
+{
+public:
+	static void Booting (void);		// the green one lit (the firmware lit the red)
+	static void Booted (void);		// both free for what they show
+	static bool IsBooting (void);
+
+	// Whether the green one shows MIDI (midi_led.board)
+	static void ShowMIDI (bool bOn);
+
+	// The green one is lit (1) or dark (0) for someone else (pinsafe), whatever
+	// MIDI comes, until it is given back (-1)
+	static void Take (int nLit);
+};
+
 class CMIDILED
 {
 public:
@@ -119,8 +139,9 @@ public:
 	};
 
 	// nPin 0: none. nHoldMs: lit for so long after an error; 0: until a
-	// reset. bActiveLow: lit when the pin is low.
-	static void Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow);
+	// reset. bActiveLow: lit when the pin is low. bBoard: the Pi's red LED
+	// too, which blinks for all of them.
+	static void Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow, bool bBoard);
 	static unsigned GetPin (void);		// 0: none
 
 	// An error was caught (Lua, md_fault_led)

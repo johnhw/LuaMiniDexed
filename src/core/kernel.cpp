@@ -130,6 +130,7 @@ void CKernel::SplitMemory (unsigned nLuaMB)
 
 bool CKernel::Initialize (void)
 {
+	CBoardLED::Booting ();
 	BootMark ("kernel");
 	if (!CStdlibAppStdio::Initialize ())
 	{
@@ -315,7 +316,7 @@ bool CKernel::Initialize (void)
 
 	CLuaAPI::SetSynthesizer (m_pDexed);
 	CFaultLED::Configure (m_Config.GetFaultLEDPin (), m_Config.GetFaultLEDHold (),
-			      m_Config.GetFaultLEDActiveLow ());
+			      m_Config.GetFaultLEDActiveLow (), m_Config.GetFaultLEDBoard ());
 	SplitMemory (m_Config.GetLuaMemoryLimit ());
 	CLuaEngine::SetMemoryLimit (m_Config.GetLuaMemoryLimit ());
 	BootMark ("synth");
@@ -527,6 +528,10 @@ void CKernel::Run (void)
 			     || CTimer::GetClockTicks () - m_nLuaStartTicks >= nUSBStartMicros))
 		{
 			bUpdated = StartUSB ();
+		}
+		if (m_USBState != USBNotStarted && CBoardLED::IsBooting ())
+		{
+			CBoardLED::Booted ();
 		}
 
 		unsigned nStart = CTimer::GetClockTicks ();

@@ -33,7 +33,6 @@
 #include "encoder.h"
 #include "serialmididevice.h"
 #include "gamepad.h"
-#include <circle/actled.h>
 #include <circle/bcmpropertytags.h>
 #include <circle/bcmrandom.h>
 #include <circle/cputhrottle.h>
@@ -111,21 +110,14 @@ unsigned md_i2c_recover (void)
 	return CGPIO::RecoverI2C ();
 }
 
-void md_act_led (int bOn)
+void md_act_led (int nLit)
 {
-	CActLED *pLED = CActLED::Get ();
-	if (pLED == 0)
-	{
-		return;
-	}
-	if (bOn)
-	{
-		pLED->On ();
-	}
-	else
-	{
-		pLED->Off ();
-	}
+	CBoardLED::Take (nLit);
+}
+
+void md_act_led_midi (int bOn)
+{
+	CBoardLED::ShowMIDI (!!bOn);
 }
 
 int md_serial_received (uint32_t *pBytes, uint32_t *pErrors)

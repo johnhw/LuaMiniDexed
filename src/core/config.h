@@ -126,6 +126,7 @@ public:
 	N  (FaultLEDPin,                  "fault_led.pin",                    0) \
 	N  (FaultLEDHold,                 "fault_led.hold",                   2000)	/* ms, 0: until a reset */ \
 	B  (FaultLEDActiveLow,            "fault_led.active_low",             false) \
+	B  (FaultLEDBoard,                "fault_led.board",                  true) \
 	B  (ScreenEnabled,                "screen.enabled",                   true)
 
 public:

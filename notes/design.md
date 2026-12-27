@@ -54,7 +54,7 @@ went to Lua. Looked at and left, so as not to ask again without a new reason:
 - **Finding modules on the card** (`luaengine`: the index, `BUILD` and `MANIFEST`): it is
   what loads Lua, safe mode included.
 - **The HDMI log panes' wrapping and history:** they show the log before Lua runs and in a
-  panic. **The fault LED** and the reset button's settings: they work with Lua stopped.
+  panic. **The fault LED** (the Pi's red one too) and the reset button's settings: they work with Lua stopped.
 - **FTP, telnet, RTP-MIDI:** tasks with waiting sockets of their own, which Lua has not.
 - **What a device holds** (notes, pedals, let go when it is unplugged, or its active sensing
   stops): the messages go the way of its own, thru routes included.
