@@ -131,10 +131,12 @@ CControlEncoder::CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nDa
 {
 	m_Clock.ConnectInterrupt (ClockHandler, this, FALSE);	// (acknowledged there)
 	m_Data.ConnectInterrupt (DataHandler, this, FALSE);
+	EnterCritical ();		// (a storm at once would switch off one not on yet)
 	m_Clock.EnableInterrupt (GPIOInterruptOnFallingEdge);
 	m_Clock.EnableInterrupt2 (GPIOInterruptOnRisingEdge);
 	m_Data.EnableInterrupt (GPIOInterruptOnFallingEdge);
 	m_Data.EnableInterrupt2 (GPIOInterruptOnRisingEdge);
+	LeaveCritical ();
 }
 
 CControlEncoder::~CControlEncoder (void)

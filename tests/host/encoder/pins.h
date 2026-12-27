@@ -22,8 +22,8 @@ typedef bool boolean;
 #define ARM_IRQ_GPIO3 52
 #define PeripheralEntry() ((void) 0)
 #define PeripheralExit() ((void) 0)
-#define EnterCritical() ((void) 0)
-#define LeaveCritical() ((void) 0)
+void EnterCritical (void);
+void LeaveCritical (void);
 #define TRACE(...) ((void) 0)
 
 u32 read32 (u32 nAddress);
@@ -62,8 +62,8 @@ public:
 	void ConnectInterrupt (TGPIOInterruptHandler *pHandler, void *pParam, boolean bAutoAck = TRUE);
 	void DisconnectInterrupt (void);
 	// (Circle asserts that one is off as it is switched on, and the other way round)
-	void EnableInterrupt (int) { assert (!m_bOn[0]); SetOn (0, true); }
-	void EnableInterrupt2 (int) { assert (!m_bOn[1]); SetOn (1, true); }
+	void EnableInterrupt (int) { assert (!m_bOn[0]); SetOn (0, true); Storm (this); }
+	void EnableInterrupt2 (int) { assert (!m_bOn[1]); SetOn (1, true); Storm (this); }
 	void DisableInterrupt (void) { assert (m_bOn[0]); SetOn (0, false); }
 	void DisableInterrupt2 (void) { assert (m_bOn[1]); SetOn (1, false); }
 	void AcknowledgeInterrupt (void);
@@ -71,8 +71,10 @@ public:
 
 private:
 	friend class CGPIOManager;
+	friend void LeaveCritical (void);
 	void InterruptHandler (void) { (*m_pHandler) (m_pParam); }
 	void SetOn (unsigned n, bool bOn);
+	static void Storm (CGPIOPin *pPin);
 
 	bool m_bOn[2] = { false, false };
 	unsigned m_nPin;
