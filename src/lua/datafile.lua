@@ -171,8 +171,23 @@ function M.replace(tmp, path)
   return true
 end
 
--- Reads a whole file; nil, error if it cannot be read
-function M.read(path)
+-- lfs, if this is within files.beside (a job's: the task does it, and the job yields meanwhile); else nil
+local function beside()
+  local files = package.loaded.files            -- (not in the host's tools)
+  return files and files.is_beside() and package.loaded.lfs or nil
+end
+
+-- Reads a whole file; nil, error if it cannot be read. most (a job's: within files.beside): more bytes
+-- than that are not read; then the third value is files.Large
+function M.read(path, most)
+  local lfs = beside()
+  if lfs then
+    local text, why, code = lfs.read(path, most)
+    if not text and M.recover(path) then text, why, code = lfs.read(path, most) end
+    if not text then text = lfs.read(path .. M.Old, most) end   -- (as below)
+    if text then return text end
+    return nil, why, code
+  end
   local f, err = io.open(path, "rb")
   if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
   if not f then f = io.open(path .. M.Old, "rb") end    -- (a read-only card: not put back)
@@ -190,6 +205,8 @@ end
 -- the new one is whole, before it is put there; nil and why from it: it is not
 function M.write(path, text, ready)
   local tmp = path .. M.Tmp
+  local lfs = not ready and beside()
+  if lfs then return lfs.write(path, tmp, text) end
   local f, err = io.open(tmp, "wb")
   if not f then return nil, err end
   local ok

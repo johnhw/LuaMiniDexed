@@ -85,6 +85,9 @@ serial(*chunked(bank, 100))
 serial(*chunked(bank[:-1] + [0x00, 0xF7], 100))
 serial("90 3c 64 80 3c 00")
 
+# (what ended the notes before is done: whether a note right after it, in the same chunk of the sound, stayed
+# was the clock's to say, and so whether the TG that moves below has any)
+say("wait 50")
 say("# fuzz: random bytes, mostly data, in random chunks")
 rnd = random.Random(816)
 for _ in range(40):

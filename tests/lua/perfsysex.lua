@@ -11,6 +11,7 @@
 -- could not be. Leaves the synthesizer as it
 -- found it (a checkpoint), and the card.
 
+local datafile = require "datafile"
 local ffi = require "ffi"
 local bit = require "bit"
 local N = require "native"
@@ -138,13 +139,13 @@ function M.run(log)
     settle()
     return answered
   end
-  local open = io.open
-  io.open = function(path, mode)
-    if path:find("Sent_ Pad", 1, true) and mode == "wb" then return nil, "the card is full" end
-    return open(path, mode)
+  local write = datafile.write
+  datafile.write = function(path, ...)
+    if path:find("Sent_ Pad", 1, true) then return nil, "the card is full" end
+    return write(path, ...)
   end
   check(store() == St.store_failed and performance.last() == before, "a full card: said")
-  io.open = open
+  datafile.write = write
   local stored = store()
   hooks.off("midi.out", listen)
   if stored == St.ok then

@@ -24,6 +24,7 @@
 #include "bootmode.h"
 #include "bootmark.h"
 #include "luaapi.h"
+#include "filetask.h"
 #include "gpio.h"
 #include <circle/logger.h>
 #include <circle/memory.h>
@@ -450,6 +451,7 @@ void CKernel::Run (void)
 		Arm (DeadlineTrial, (u64) CBootMode::GetMinutes () * 60 * 1000000);
 	}
 
+	CBootGuard::SetWriter (CFileTask::Call);
 	m_nStableStart = CTimer::GetClockTicks ();
 	unsigned nPassStart = m_nStableStart;
 	unsigned nLuaTime = 0;			// Lua's part of the last pass
