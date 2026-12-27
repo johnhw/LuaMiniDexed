@@ -52,6 +52,7 @@
 
 struct ProcessorVoice {
   uint8_t midi_note;
+  uint8_t key;       // MiniDexed: the key it went down as (before the transpose)
   uint8_t velocity;
   int16_t porta;
   bool keydown;
