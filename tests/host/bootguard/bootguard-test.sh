@@ -9,8 +9,8 @@
 . "$(dirname "$0")/../lib.sh"
 
 # (every header they include is the one that stands in for Circle and FatFs)
-for h in $(sed -n 's/^#include <\(.*\)>.*/\1/p' "$SRC"/support/{bootguard,bootmode,keptram,blackbox}.{h,cpp} | sort -u); do
-	case $h in stddef.h|string.h|strings.h|exception) continue ;; esac
+for h in $(sed -n 's/^#include <\(.*\)>.*/\1/p' "$SRC"/support/{bootguard,bootmode,keptram,blackbox}.{h,cpp} "$SRC/support/ramcard.h" | sort -u); do
+	case $h in stddef.h|stdint.h|string.h|strings.h|exception) continue ;; esac
 	mkdir -p "$OUT/inc/$(dirname "$h")"
 	echo '#include "stub.h"' > "$OUT/inc/$h"
 done

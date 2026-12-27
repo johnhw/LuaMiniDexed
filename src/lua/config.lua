@@ -67,7 +67,8 @@
 --
 -- The boot's mode (boot.mode: src/support/bootmode.h): platform.BootMode is
 -- the one asked for this boot, over the file's; platform.CanLock false says
--- that this Pi cannot lock its card (then it is normal, with a problem). A
+-- that this Pi cannot lock its card (then it is normal, with a problem);
+-- platform.CardUnfinished that a sync could not be finished (readonly, with a problem). A
 -- safe boot takes the mode (and the reset button's pin) from the file itself,
 -- not from the settings it uses: a card is not opened by a crash. What each mode
 -- is without is bootmodes.lua's table: the settings it holds are held (whatever the file,
@@ -872,6 +873,13 @@ local function boot_mode(root, own, platform, warn)
     warn("boot", ("boot.mode %s: not used: the card stays writable. A request to unlock it is kept in "
       .. "RAM through a reboot, and this Pi's was not: reboot to try again"):format(mode))
     mode = "normal"
+  end
+  -- (half written, C++ locks it whatever the mode is: ramcard.h)
+  if platform.CardUnfinished then
+    warn("boot", "a sync to the SD card was cut, and could not be finished: the card is read-only (boot.mode readonly), "
+      .. "so that nothing gets worse. The next start tries again. If it stays so, copy your files over FTP, look for errors on "
+      .. "the card with a computer, and delete its data/sync.dat")
+    if not mode or mode == "normal" then mode = "readonly" end
   end
   return mode
 end

@@ -187,9 +187,12 @@ public:
                 // A sync that the power cut is finished (support/ramcard.h), before any
                 // file is read: whatever boot.mode is, for the card is half written
                 CEMMCDevice::SetReadOnly (FALSE);
-                if (CRAMCard::Finish ())
+                const CRAMCard::TFinish Sync = CRAMCard::Finish ();
+                if (Sync != CRAMCard::NoSync)
                 {
-                        mLogger.Write (GetKernelName (), LogNotice, "A sync to the SD card was cut: finished");
+                        mLogger.Write (GetKernelName (), Sync == CRAMCard::Finished ? LogNotice : LogWarning,
+                                       "A sync to the SD card was cut: %s", Sync == CRAMCard::Finished
+                                       ? "finished" : "it could not be finished, so the card is read-only");
                         f_mount (&mFileSystem, "SD:", 1);
                 }
                 CEMMCDevice::SetReadOnly (CBootMode::IsLocked ());

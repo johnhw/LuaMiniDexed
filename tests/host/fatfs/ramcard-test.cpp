@@ -47,6 +47,9 @@ static struct TShared				// (all processes')
 *S;
 static long s_nFail = -1;			// this command fails, and those after it
 static bool s_bLands = false;			// though what it wrote is there
+static bool s_bOther = false;			// another card is in: nothing on it is ours,
+static uint8_t s_Journals[2][512];		// but perhaps a journal of its own (the last two that were named here)
+static uint32_t s_nJournal;			// where
 
 static void Check (bool bOK, const string &Text)
 {
@@ -58,11 +61,23 @@ int CDevice::Read (void *p, size_t n)
 	S->nCommands++;
 	if ((s_nFail >= 0 && S->nCommands >= s_nFail) || m_nOffset + n > s_nSize) return -1;
 	memcpy (p, s_pDisk + m_nOffset, n);
+	if (s_bOther)
+	{
+		memset (p, 0xA5, n);
+		if (m_nOffset / 512 == s_nJournal && n == 512) memcpy (p, s_Journals[0], n);
+	}
 	return n;
 }
 int CDevice::Write (const void *p, size_t n)
 {
 	S->nCommands++;
+	if (s_bOther) { Check (false, "written to another card, at " + to_string (m_nOffset / 512)); return n; }
+	if (n == 512 && !memcmp (p, "MDSY", 4))
+	{
+		memcpy (s_Journals[0], s_Journals[1], n);
+		memcpy (s_Journals[1], p, n);
+		s_nJournal = m_nOffset / 512;
+	}
 	const bool bFails = (s_nFail >= 0 && S->nCommands >= s_nFail) || m_nOffset + n > s_nSize;
 	if (bFails && (S->nCommands > s_nFail || !s_bLands)) return -1;
 	for (size_t i = 0; i < n; i += 512)
@@ -213,7 +228,9 @@ static void Run (function<void ()> fn)
 static void Mount (void)			// (as circle_stdlib_app.h)
 {
 	Check (f_mount (&s_FS, "SD:", 1) == FR_OK, "mounted");
-	if (CRAMCard::Finish ()) Check (f_mount (&s_FS, "SD:", 1) == FR_OK, "mounted again");
+	const CRAMCard::TFinish Sync = CRAMCard::Finish ();
+	Check (Sync != CRAMCard::Unfinished && !CRAMCard::IsUnfinished (), "a cut sync finished");
+	if (Sync != CRAMCard::NoSync) Check (f_mount (&s_FS, "SD:", 1) == FR_OK, "mounted again");
 }
 static bool HoldAll (const string &Path)
 {
@@ -587,6 +604,70 @@ int main (void)
 		[&] (long, const TFiles &New, bool bEnd) { return bEnd ? vector<TFiles> { New } : vector<TFiles> { Old, New }; });
 		Untouched ("after the cuts");
 
+		// The power goes, and the next start cannot finish it: the journal is damaged, or the card fails. Then nothing
+		// is taken for done, and the start after that finishes it
+		unsigned nNamed = 0;
+		for (long k = 0; k < 400 && nNamed < 12; k++)
+		{
+			S->nUndo = 0;
+			S->nHash = 0;
+			Run ([&]
+			{
+				Mount ();
+				Load ();
+				TFiles New = Old;
+				srand (nSeed);
+				Much (New, true);
+				S->nSectors = 0;
+				S->nCut = 3 * k;
+				CRAMCard::Sync (0);
+				S->nHash = s_nJournal != 0 && !memcmp (s_pDisk + (size_t) s_nJournal * 512, "MDSY", 4) ? s_nJournal : 0;
+			});
+			S->nCut = -1;
+			const size_t nJournal = S->nHash * 512;
+			if (nJournal != 0)
+			{
+				nNamed++;
+				const uint32_t *pJ = (const uint32_t *) (s_pDisk + nJournal);
+				uint8_t *pData = s_pDisk + (size_t) (pJ[2] + rand () % pJ[3]) * 512 + rand () % 512;
+				const vector<uint8_t> Cut (s_pDisk, s_pDisk + s_nSize);
+				*pData ^= 0x40;
+				Run ([&]
+				{
+					f_mount (&s_FS, "SD:", 1);
+					Check (CRAMCard::Finish () == CRAMCard::Unfinished && CRAMCard::IsUnfinished (), "a damaged journal is told");
+				});
+				*pData ^= 0x40;
+				Check (!memcmp (&Cut[0], s_pDisk, s_nSize), "a damaged journal: nothing is written, and it stays");
+				for (int nFail = 0; S->nHash != 0; nFail += 1 + rand () % 5)
+				{
+					Run ([&]
+					{
+						f_mount (&s_FS, "SD:", 1);
+						s_nFail = S->nCommands + 1 + nFail;
+						const bool bDone = CRAMCard::Finish () == CRAMCard::Finished;
+						Check (bDone == (S->nCommands < s_nFail), "a start whose card fails at " + to_string (nFail));
+						Check (bDone != CRAMCard::IsUnfinished (), "... is told");
+						Check (bDone || !memcmp (s_pDisk + nJournal, "MDSY", 4), "... and the journal stays");
+						if (bDone) S->nHash = 0;
+					});
+				}
+				Run ([&]
+				{
+					Mount ();
+					TFiles New = Old;
+					srand (nSeed);
+					Much (New, false);
+					Same (New, "finished by a later start");
+					Sound ("finished by a later start");
+				});
+			}
+			Undo ();
+		}
+		nSeed++;
+		Check (nNamed > 3, "syncs cut once the journal was named: " + to_string (nNamed));
+		Untouched ("after the starts that failed");
+
 		// The card fails at each command; more is written; then it does not fail
 		Early (Old, "fails", nSeed++, [&] (long k, TFiles &New)
 		{
@@ -597,6 +678,12 @@ int main (void)
 			Check ((pWhy == 0) == bAll, "what a sync says of a card that fails at " + to_string (k) + ": " + (pWhy ? pWhy : "all is well"));
 			Check ((CRAMCard::GetUnwritten () == 0) == (pWhy == 0), "what it leaves to be written");
 			s_nFail = -1;
+			if (pWhy != 0)				// (another card in, then this one again)
+			{
+				s_bOther = true;
+				Check (CRAMCard::Sync (0) != 0, "a sync to another card, after one that failed at " + to_string (k));
+				s_bOther = false;
+			}
 			srand (k);
 			Change (New, 5);
 			Check (CRAMCard::Sync (0) == 0, "the next sync, after one that failed at " + to_string (k));

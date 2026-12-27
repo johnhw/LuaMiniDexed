@@ -28,6 +28,7 @@
 #include "screenconsole.h"
 #include "bootguard.h"
 #include "bootmode.h"
+#include "ramcard.h"
 #include "tg.h"			// (BlockFrames)
 #include <circle/logger.h>
 #include <assert.h>
@@ -210,6 +211,8 @@ bool CConfig::CallLoad (CLuaEngine *pLua, bool bRunning)
 		lua_setfield (L, -2, "BootMode");
 	}
 	lua_pushboolean (L, CBootMode::CanLock ());	lua_setfield (L, -2, "CanLock");
+	// a cut sync that could not be finished: the card is locked, whatever the mode (ramcard.h)
+	lua_pushboolean (L, CRAMCard::IsUnfinished ());	lua_setfield (L, -2, "CardUnfinished");
 	lua_pushnumber (L, CTG::BlockFrames);			lua_setfield (L, -2, "BlockFrames");
 	if (bRunning)						// (what the sound was started with)
 	{

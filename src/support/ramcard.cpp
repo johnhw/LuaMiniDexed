@@ -107,11 +107,14 @@ static bool s_bNoRoom;					// (Loading) something written did not fit
 static FIL s_SyncFile;					// kept open, so that nobody removes it
 static LBA_t s_nSyncSector;				// its one sector
 // What a sync that the card failed in left to be done first by the next: the journal's name taken back, as it is not
-// known whether it came to be written; or its data written again
+// known whether it came to be written; or its data written again. Not before that card is seen to be there: the user may
+// have put in another
 static enum { CutNone, CutTakeBack, CutReplay } s_Cut;
+static uint64_t s_nCutCheck;				// the journal's nCheck
 static void (*s_pKick) (void) = 0;
 
 CRAMCard::TState CRAMCard::s_State = CRAMCard::Off;
+bool CRAMCard::s_bUnfinished = false;
 unsigned CRAMCard::s_nDirty = 0;
 
 struct CVolumeLock
@@ -586,8 +589,10 @@ static uint64_t CheckOf (const TJournal &J)
 	return Hash ((const uint8_t *) &J, sizeof J - sizeof J.nCheck, 1);
 }
 
-// One is named in s_Journal, read from nSector: written where it belongs, if all of it is there. False: the card failed
-static bool Replay (LBA_t nSector, uint8_t *pBuffer)
+// One is named in s_Journal, read from nSector: written where it belongs, then no longer named. If not all of it is there
+// nothing is written, and it stays: an earlier try may have written a part
+enum TReplay { Replayed, CardFailed, Damaged };
+static TReplay Replay (LBA_t nSector, uint8_t *pBuffer)
 {
 	const TJournal &J = s_Journal;
 	const uint32_t nIndex = (J.nCount + PerIndex - 1) / PerIndex, nAll = nIndex + J.nCount;
@@ -597,17 +602,21 @@ static bool Replay (LBA_t nSector, uint8_t *pBuffer)
 		n = nAll - i < MaxRun ? nAll - i : MaxRun;
 		if (!DiskCard (false, pBuffer, J.nFirst + i, n))
 		{
-			return false;
+			return CardFailed;
 		}
 		nHash = Hash (pBuffer, n * SectorSize, nHash);
 		Kick ();
 	}
+	if (nHash != J.nHash)
+	{
+		return Damaged;
+	}
 	static uint32_t To[PerIndex];
-	for (uint32_t i = 0; nHash == J.nHash && i < J.nCount;)
+	for (uint32_t i = 0; i < J.nCount;)
 	{
 		if (i % PerIndex == 0 && !DiskCard (false, To, J.nFirst + i / PerIndex, 1))
 		{
-			return false;
+			return CardFailed;
 		}
 		const unsigned nAt = i % PerIndex;
 		unsigned n = 1;
@@ -618,13 +627,13 @@ static bool Replay (LBA_t nSector, uint8_t *pBuffer)
 		if (   !DiskCard (false, pBuffer, J.nFirst + nIndex + i, n)
 		    || !DiskCard (true, pBuffer, To[nAt], n))
 		{
-			return false;
+			return CardFailed;
 		}
 		i += n;
 		Kick ();
 	}
 	memset (&s_Journal, 0, sizeof s_Journal);
-	return DiskCard (true, &s_Journal, nSector, 1);
+	return DiskCard (true, &s_Journal, nSector, 1) ? Replayed : CardFailed;
 }
 
 // s_Journal read from nSector: whether it names one
@@ -644,24 +653,38 @@ static LBA_t FileSector (const FIL &rFile)
 	return pFS->database + (LBA_t) pFS->csize * (rFile.obj.sclust - 2);
 }
 
-bool CRAMCard::Finish (void)
+CRAMCard::TFinish CRAMCard::Finish (void)
 {
+	s_bUnfinished = false;
 	FIL File;
-	if (f_open (&File, SyncFile, FA_READ) != FR_OK)
+	const FRESULT Result = f_open (&File, SyncFile, FA_READ);
+	if (Result == FR_DISK_ERR)
 	{
-		return false;
+		s_bUnfinished = true;			// (it is not known whether there is one)
+		return Unfinished;
+	}
+	if (Result != FR_OK)
+	{
+		return NoSync;
 	}
 	const LBA_t nSector = f_size (&File) == SectorSize ? FileSector (File) : 0;
 	f_close (&File);
-	bool bNamed;
-	if (nSector == 0 || !ReadJournal (nSector, &bNamed) || !bNamed)
+	bool bNamed = false;
+	if (nSector == 0 || (ReadJournal (nSector, &bNamed) && !bNamed))
 	{
-		return false;
+		return NoSync;
 	}
-	uint32_t *pBuffer = new uint32_t[MaxRun * SectorSize / 4];
-	Replay (nSector, (uint8_t *) pBuffer);		// (if the card fails: the next start's to finish)
-	delete [] pBuffer;
-	return true;
+	if (bNamed)
+	{
+		uint32_t *pBuffer = new uint32_t[MaxRun * SectorSize / 4];
+		s_bUnfinished = Replay (nSector, (uint8_t *) pBuffer) != Replayed;
+		delete [] pBuffer;
+	}
+	else
+	{
+		s_bUnfinished = true;
+	}
+	return s_bUnfinished ? Unfinished : Finished;
 }
 
 const char *CRAMCard::LetGo (void)
@@ -952,19 +975,42 @@ static const char *SyncVolume (void)
 	{
 		return "the SD card does not answer: nothing is written";
 	}
-	bool bNamed;
-	memset (&s_Journal, 0, sizeof s_Journal);
-	if (   (s_Cut == CutTakeBack && !DiskCard (true, &s_Journal, s_nSyncSector, 1))
-	    || (   s_Cut == CutReplay
-		&& (!ReadJournal (s_nSyncSector, &bNamed) || (bNamed && !Replay (s_nSyncSector, s_pBuffer)))))
+	// A sync that failed as it was written where it belongs: only this card has its journal. (None: the other card, or
+	// it was finished though the card said that it failed. Same tells)
+	if (s_Cut == CutReplay)
 	{
-		return Failed;
+		bool bNamed;
+		if (!ReadJournal (s_nSyncSector, &bNamed))
+		{
+			return Failed;
+		}
+		if (bNamed && s_Journal.nCheck == s_nCutCheck)
+		{
+			switch (Replay (s_nSyncSector, s_pBuffer))
+			{
+			case CardFailed:
+				return Failed;
+			case Damaged:
+				return "the last sync is half written, and the SD card has damaged the rest: fetch what you saved over FTP";
+			case Replayed:
+				break;
+			}
+		}
 	}
-	s_Cut = CutNone;
 	if (!Same ())
 	{
 		return "not the SD card that was loaded, or it was changed since: nothing is written";
 	}
+	// ... or as it was named: nothing was written where it belongs, so the card is as it was
+	if (s_Cut == CutTakeBack)
+	{
+		memset (&s_Journal, 0, sizeof s_Journal);
+		if (!DiskCard (true, &s_Journal, s_nSyncSector, 1))
+		{
+			return Failed;
+		}
+	}
+	s_Cut = CutNone;
 
 	uint32_t nCount = 0;
 	EachDirty ([&] (LBA_t n, const uint8_t *) { nCount += !IsNew (n); return true; });
@@ -1033,6 +1079,7 @@ static const char *SyncVolume (void)
 	s_Journal.nCount = nCount;
 	s_Journal.nHash = nHash;
 	s_Journal.nCheck = CheckOf (s_Journal);
+	s_nCutCheck = s_Journal.nCheck;
 	s_Cut = CutTakeBack;
 	if (!DiskCard (true, &s_Journal, s_nSyncSector, 1))
 	{

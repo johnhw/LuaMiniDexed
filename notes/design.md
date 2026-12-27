@@ -234,7 +234,10 @@ what a file means) is Lua's.
   names it; the rest (the FAT, folders, files changed in place) goes to a free place first, and one sector, `SD:/data/sync.dat`, says where. Then it is written where it belongs. The next
   start finishes it if that was cut, before any file is read, in every mode: the card is not left half written because `iron` was asked for.
   The host test cuts it, and the start after it, after every sector.
+- **A sync that cannot be finished** (the card fails again, or the journal is damaged) leaves the journal where it is, and the card locked for that boot, whatever its mode: `readonly`, and Problems says why. Used as ever, what
+  was saved then would be written over by the old journal at the next start that can read it. A sync that failed while MiniDexed runs is taken up again only on the card that has its journal: another may have been put in.
 - **The same card.** Before a byte is written the FAT and the folders as loaded (or as last synced) are compared with the card's, by hashes. If anything else wrote to it, the sync is refused.
+  It is a help, not a proof: a file changed in place, with its size, date and clusters as they were, is not seen. To compare all of the card would take as long as to load it.
 - **The boot guard** cannot tell a card that is let go that a boot went well. So with `boot.sdram` it does as on a locked card: the card's record is cleared as the boot begins, and RAM's counts
   ([`bootmode.cpp`](../src/support/bootmode.cpp), `Settle`). A Pi whose RAM does not live through a reset would then not count its crashes; none is known. In a safe boot the card is
   used, in every mode: loading it may be what failed.

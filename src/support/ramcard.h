@@ -50,8 +50,12 @@ public:
 	// What has changed to the card. 0: all is on it (also if it was never let go), or why not: what was not
 	// written then waits still. Holds the volume, and its caller: pKick is called every so often
 	static const char *Sync (void (*pKick) (void));
-	// As the card is mounted: a sync that the power cut finished. True: it has to be mounted again
-	static bool Finish (void);
+	// As the card is mounted: a sync that the power cut finished. Finished: it has to be mounted again. Unfinished: the
+	// card failed, or the journal is damaged. The card may be half written then: nothing may be written to it, and the
+	// journal stays, for the next start to try again (CBootMode::Lock)
+	enum TFinish { NoSync, Finished, Unfinished };
+	static TFinish Finish (void);
+	static bool IsUnfinished (void)	{ return s_bUnfinished; }
 
 	// In KB: what it takes, what it can still take, what the card has not yet
 	static unsigned GetHeld (void);
@@ -67,6 +71,7 @@ public:
 
 private:
 	static TState s_State;
+	static bool s_bUnfinished;
 	static unsigned s_nDirty;		// sectors
 };
 
