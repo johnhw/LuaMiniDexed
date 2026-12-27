@@ -29,6 +29,7 @@ local menukeys = require "menukeys"
 local midi = require "midi"
 local performance = require "performance"
 local pckeyboard = require "pckeyboard"
+local screen = require "screen"
 local synth = require "synth"
 local view = require "menuview"
 
@@ -77,7 +78,11 @@ local function shown(name)
 end
 local style, state = view.style {}, {}
 local function on_screen(text)
-  for _, row in ipairs(view.rows(44, 14, style, state)) do if row.key:find(text, 1, true) then return true end end
+  for _, row in ipairs(view.rows(44, 14, style, state)) do
+    local line = {}
+    for i = 1, #row.runs, 2 do line[#line + 1] = screen.cells(row.runs[i]) end
+    if table.concat(line):find(text, 1, true) then return true end
+  end
   return false
 end
 local function key(name, mods, pad) return menukeys.key(keycodes[name], mods or 0, pad) end
