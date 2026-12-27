@@ -50,6 +50,9 @@ class Env {
 
     static void init_sr(FRAC_NUM sample_rate);
     void transfer(Env &src);
+    // MiniDexed: the level from here on (as getsample gives it), for EG
+    // shift's release (Dx7Note::keyup)
+    void setLevel(int32_t level) { level_ = level; }
 
   private:
 

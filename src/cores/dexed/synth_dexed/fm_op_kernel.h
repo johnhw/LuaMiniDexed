@@ -17,11 +17,33 @@
 #ifndef __FM_OP_KERNEL_H
 #define __FM_OP_KERNEL_H
 
+#include <stddef.h>  // MiniDexed: NULL, and the types below
+#include <stdint.h>
+
+// MiniDexed: the noise wave's state, each note's own (FmOpKernel::seed_noise):
+// four PCG generators (32 bits each), and its two noises, each between its
+// last two values, a and b (t: how far, 0..1; primed: drawn yet)
+struct FmNoise {
+  uint32_t rng[4];
+  float t, a[2], b[2];
+  bool primed;
+};
+
 struct FmOpParams {
   int32_t level_in;      // value to be computed (from level to gain[0])
   int32_t gain_out;      // computed value (gain[1] to gain[0])
   int32_t freq;
   int32_t phase;
+  // MiniDexed: the operator's wave (0: the sine) and, for a blend, its
+  // amount this block (0..99: the note's, plus the TG's offset)
+  uint8_t wave;
+  uint8_t amount;
+  // MiniDexed: for a table wave (16 and up), its table this block
+  // (FmOpKernel::table), else NULL
+  const int32_t *table;
+  // MiniDexed: the noise wave's width this block (0..99), and its state
+  uint8_t width;
+  FmNoise noise;
 };
 
 class FmOpKernel {
@@ -42,6 +64,42 @@ class FmOpKernel {
     static void compute_fb(int32_t *output, int32_t phase0, int32_t freq,
                            int32_t gain1, int32_t gain2,
                            int32_t *fb_buf, int32_t fb_gain, bool add);
+
+    // MiniDexed: the operators' waves (notes/waves.md): the
+    // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
+    // at amount 1..99 (0: the sine), and from FirstTableWave on, the
+    // harmonic tables (table: build_table's; NULL: the sine); any other a
+    // sine. As compute (input NULL: as compute_pure) and compute_fb.
+    // WaveNoise: a band of noise around the operator's frequency, mixed
+    // with the sine by the amount (0: the sine, 99: the band alone), as
+    // wide as width (0..99) says, from noise (NULL: the sine).
+    static const uint8_t MaxWave = 7;
+    static const uint8_t WaveEven = 8, WaveOdd = 9, WaveRich = 10, WaveNoise = 11;
+    static const uint8_t FirstTableWave = 16;
+    static void compute_wave(uint8_t wave, uint8_t amount, const int32_t *table,
+                             int32_t *output, const int32_t *input,
+                             int32_t phase0, int32_t freq,
+                             int32_t gain1, int32_t gain2, bool add,
+                             FmNoise *noise = NULL, uint8_t width = 0);
+    static void compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table,
+                                int32_t *output, int32_t phase0,
+                                int32_t freq, int32_t gain1, int32_t gain2,
+                                int32_t *fb_buf, int32_t fb_shift, bool add,
+                                FmNoise *noise = NULL, uint8_t width = 0);
+    // A note's noise state from seed (any value: a different one for each
+    // note and operator gives a different noise)
+    static void seed_noise(FmNoise *noise, uint64_t seed);
+
+    // MiniDexed: the harmonic tables, TableSlots of them, each one cycle
+    // of TableSize points in the sine table's form (a delta, then the
+    // value; Q24). build_table makes slot's from n harmonics (amps[k] and
+    // phases[k], in radians, of harmonic k + 1; phases NULL: all 0),
+    // scaled to a peak of 1. It is for one core (the main one), and only
+    // for a slot no operator uses: an operator takes a table at its next
+    // block. false: no such slot, n not 1..MaxHarmonics, or all silent.
+    static const int TableSlots = 64, TableSize = 1024, MaxHarmonics = 64;
+    static bool build_table(int slot, const float *amps, const float *phases, int n);
+    static const int32_t *table(int slot);   // NULL: no such slot
 };
 
 #endif

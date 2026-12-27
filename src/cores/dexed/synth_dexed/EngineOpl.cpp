@@ -112,6 +112,118 @@ inline int16_t oplSin( uint16_t phase, uint16_t env ) {
     }    
 }
 
+// MiniDexed: the TX81Z's waves, W2..W8 (W: 1..7), as EngineMkI's
+// (notes/waves.md §4.2): the second half silent, the phase at
+// twice the rate, the sign dropped, the log doubled. W 0 is oplSin.
+template <int W> static inline int16_t oplWave(uint16_t phase, uint16_t env) {
+    if (W == 0)
+        return oplSin(phase, env);
+    const bool Half = W >= 2, Double = W >= 4, Abs = W >= 6, Square = (W & 1) != 0;
+    if (Half && (phase & 0x200))
+        return 0;
+    if (Double)
+        phase <<= 1;
+    const uint16_t lg = sinLog(phase);
+    const bool isSigned = !Abs && (lg & SignBit);
+    uint32_t expVal = lg & ~SignBit;
+    if (Square)
+        expVal <<= 1;
+    expVal += env << 3;
+    if (expVal > 0xFFF)         // (silent from 12 octaves down)
+        expVal = 0xFFF;
+    uint32_t result = 0x0400 + sinExpTable[( expVal & 0xff ) ^ 0xFF];
+    result <<= 1;
+    result >>= ( expVal >> 8 );
+    if( isSigned )
+        return -(int32_t) result - 1;
+    else
+        return result;
+}
+
+typedef int16_t (*OplWaveFn)(uint16_t phase, uint16_t env);
+static const OplWaveFn oplWaves[FmOpKernel::MaxWave + 1] = {
+    oplWave<0>, oplWave<1>, oplWave<2>, oplWave<3>, oplWave<4>, oplWave<5>, oplWave<6>, oplWave<7>
+};
+
+// The wave of id w that this engine plays: 0 (the sine) for any it has not
+static inline uint8_t oplWaveOf(uint8_t w) {
+    return w <= FmOpKernel::MaxWave ? w : 0;
+}
+
+int32_t EngineOpl::wave(uint8_t w, uint16_t phase, uint16_t env) {
+    return oplWaves[oplWaveOf(w)](phase, env);
+}
+
+// As compute (input zeros: compute_pure) and compute_fb, with wave W
+// (1..MaxWave: the sine, 0, is compute's own)
+template <int W>
+static void opl_wave_kernel(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq,
+                            int32_t gain1, int32_t gain2, const int32_t *adder) {
+    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+    int32_t gain = gain1;
+    int32_t phase = phase0;
+    for (uint8_t i = 0; i < _N_; i++) {
+        gain += dgain;
+        int32_t y = oplWave<W>((phase + input[i]) >> 14, gain);
+        output[i] = (y << 14) + adder[i];
+        phase += freq;
+    }
+}
+
+template <int W>
+static void opl_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder) {
+    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+    int32_t gain = gain1;
+    int32_t phase = phase0;
+    int32_t y0 = fb_buf[0];
+    int32_t y = fb_buf[1];
+    for (uint8_t i = 0; i < _N_; i++) {
+        gain += dgain;
+        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+        y0 = y;
+        y = oplWave<W>((phase + scaled_fb) >> 14, gain) << 14;
+        output[i] = y + adder[i];
+        phase += freq;
+    }
+    fb_buf[0] = y0;
+    fb_buf[1] = y;
+}
+
+typedef void (*OplKernel)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, const int32_t *);
+typedef void (*OplKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *);
+static const OplKernel oplKernels[FmOpKernel::MaxWave + 1] = {
+    0, opl_wave_kernel<1>, opl_wave_kernel<2>, opl_wave_kernel<3>,
+    opl_wave_kernel<4>, opl_wave_kernel<5>, opl_wave_kernel<6>, opl_wave_kernel<7>
+};
+static const OplKernelFb oplKernelsFb[FmOpKernel::MaxWave + 1] = {
+    0, opl_wave_kernel_fb<1>, opl_wave_kernel_fb<2>, opl_wave_kernel_fb<3>,
+    opl_wave_kernel_fb<4>, opl_wave_kernel_fb<5>, opl_wave_kernel_fb<6>, opl_wave_kernel_fb<7>
+};
+
+void EngineOpl::compute_wave(uint8_t w, int32_t *output, const int32_t *input, int32_t phase0, int32_t freq,
+                             int32_t gain1, int32_t gain2, bool add) {
+    w = oplWaveOf(w);
+    if (w == 0) {
+        if (input)
+            compute(output, input, phase0, freq, gain1, gain2, add);
+        else
+            compute_pure(output, phase0, freq, gain1, gain2, add);
+        return;
+    }
+    oplKernels[w](output, input ? input : zeros, phase0, freq, gain1, gain2, add ? output : zeros);
+}
+
+void EngineOpl::compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                                int32_t *fb_buf, int32_t fb_shift, bool add) {
+    w = oplWaveOf(w);
+    if (w == 0) {
+        compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+        return;
+    }
+    oplKernelsFb[w](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros);
+}
+
 void EngineOpl::compute(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add) {
     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
     int32_t gain = gain1;
@@ -187,17 +299,17 @@ void EngineOpl::render(int32_t *output, FmOpParams *params, int32_t algorithm, i
                 // todo: more than one op in a feedback loop
                 if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
                     // cout << op << " fb " << inbus << outbus << add << endl;
-                    compute_fb(outptr, param.phase, param.freq,
+                    compute_fb_wave(param.wave, outptr, param.phase, param.freq,
                                            gain1, gain2,
                                            fb_buf, feedback_shift, add);
                 } else {
                     // cout << op << " pure " << inbus << outbus << add << endl;
-                    compute_pure(outptr, param.phase, param.freq,
+                    compute_wave(param.wave, outptr, NULL, param.phase, param.freq,
                                              gain1, gain2, add);
                 }
             } else {
                 // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
-                compute(outptr, buf_[inbus - 1].get(),
+                compute_wave(param.wave, outptr, buf_[inbus - 1].get(),
                                     param.phase, param.freq, gain1, gain2, add);
             }
             has_contents[outbus] = true;

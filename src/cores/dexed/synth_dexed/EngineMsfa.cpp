@@ -44,18 +44,18 @@ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, 
         // todo: more than one op in a feedback loop
         if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
           // cout << op << " fb " << inbus << outbus << add << endl;
-          FmOpKernel::compute_fb(outptr, param.phase, param.freq,
-                                 gain1, gain2,
-                                 fb_buf, feedback_shift, add);
+          FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
+                                      gain1, gain2,
+                                      fb_buf, feedback_shift, add, &param.noise, param.width);
         } else {
           // cout << op << " pure " << inbus << outbus << add << endl;
-          FmOpKernel::compute_pure(outptr, param.phase, param.freq,
-                                   gain1, gain2, add);
+          FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, NULL, param.phase, param.freq,
+                                   gain1, gain2, add, &param.noise, param.width);
         }
       } else {
         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
-        FmOpKernel::compute(outptr, buf_[inbus - 1].get(),
-                            param.phase, param.freq, gain1, gain2, add);
+        FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, buf_[inbus - 1].get(),
+                                 param.phase, param.freq, gain1, gain2, add, &param.noise, param.width);
       }
       has_contents[outbus] = true;
     } else if (!add) {

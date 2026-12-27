@@ -245,6 +245,704 @@ void FmOpKernel::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
   fb_buf[1] = y;
 }
 
+// MiniDexed: the operators' waves (notes/waves.md). Each kernel
+// below is one of these loops, with a lookup in place of Sin::lookup (a
+// functor: phase, 1 << 24 a cycle, to the wave in Q24), but for the NEON
+// ones, which compute four samples at a time.
+
+// The gain's step a sample, from gain1 to gain2 over a block (as compute)
+static inline int32_t gain_step(int32_t gain1, int32_t gain2) {
+  return (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+}
+
+#ifndef __ARM_NEON
+static const int32_t zeros[_N_] = {0};
+#endif
+
+// As compute and compute_pure's C code: in the modulation, busin added
+// (zeros: none of either)
+template <class L>
+static void kernel(const L &lookup, const int32_t *in, const int32_t *busin, int32_t *out,
+                   int32_t phase, int32_t freq, int32_t gain1, int32_t gain2) {
+  int32_t gain = gain1, dgain = gain_step(gain1, gain2);
+  for (int i = 0; i < _N_; i++) {
+    gain += dgain;
+    int32_t y = lookup(phase + in[i]);
+    out[i] = busin[i] + (int32_t) (((int64_t) y * (int64_t) gain) >> 24);
+    phase += freq;
+  }
+}
+
+// As compute_fb
+template <class L>
+static void kernel_fb(const L &lookup, int32_t *output, int32_t phase, int32_t freq,
+                      int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add) {
+  int32_t gain = gain1, dgain = gain_step(gain1, gain2);
+  int32_t y0 = fb_buf[0];
+  int32_t y = fb_buf[1];
+  for (int i = 0; i < _N_; i++) {
+    gain += dgain;
+    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+    y0 = y;
+    y = lookup(phase + scaled_fb);
+    y = ((int64_t) y * (int64_t) gain) >> 24;
+    output[i] = add ? output[i] + y : y;
+    phase += freq;
+  }
+  fb_buf[0] = y0;
+  fb_buf[1] = y;
+}
+
+// The TX81Z's waves, W2..W8. Each is the sine with up to four steps,
+// which wave W (1..7: W2..W8) has: the second half of the cycle silent
+// (W3..W8: W >= 2), the phase at twice the rate (W5..W8: W >= 4), the
+// absolute value (W7, W8: W >= 6), and squared with the sign kept (W2,
+// W4, W6, W8: W odd). Every wave peaks at the sine's level.
+template <int W> struct Wave {
+  static const bool Half = W >= 2;
+  static const bool Double = W >= 4;
+  static const bool Abs = W >= 6;
+  static const bool Square = (W & 1) != 0;
+
+  // The wave at phase, from the sine table
+  int32_t operator()(int32_t phase) const {
+    if (Half && (phase & (1 << 23)))
+      return 0;
+    if (Double)
+      phase = (int32_t) ((uint32_t) phase << 1);
+    int32_t y = Sin::lookup(phase);
+    if (Abs && y < 0)
+      y = -y;
+    if (Square) {
+      int32_t y2 = (int32_t) (((int64_t) y * (int64_t) y) >> 24);
+      y = y < 0 ? -y2 : y2;
+    }
+    return y;
+  }
+};
+
+#ifdef __ARM_NEON
+// As neon_fm_kernel (the same polynomial for the sine, the same gain
+// ramp), four samples at a time, with the wave's steps
+template <int W>
+static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
+                        int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2) {
+  typedef Wave<W> T;
+  const int32_t dgain = gain_step(gain1, gain2);
+  const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
+  const int32x4_t freq = vdupq_n_s32(freq_arg);
+  const int32x4_t freq4 = vshlq_n_s32(freq, 2);
+  const int32x4_t mask23 = vdupq_n_s32(0x7fffff);
+  const int32x4_t half = vdupq_n_s32(0x800000);
+  const int32x4_t quarter = vdupq_n_s32(0x400000);
+  const float32x4_t c0 = vdupq_n_f32(coeffs_arg[0]), c1 = vdupq_n_f32(coeffs_arg[1]);
+  const float32x4_t c2 = vdupq_n_f32(coeffs_arg[2]), c3 = vdupq_n_f32(coeffs_arg[3]);
+  int32x4_t phase = vmlaq_s32(vdupq_n_s32(phase0), freq, lanes);
+  float32x4_t gainf = vcvtq_n_f32_s32(vmlaq_s32(vdupq_n_s32(gain1), vdupq_n_s32(dgain), lanes), 24);
+  const float32x4_t dgainf = vcvtq_n_f32_s32(vdupq_n_s32(dgain), 22);  // four samples' worth
+
+  for (int i = 0; i < _N_; i += 4) {
+    int32x4_t p = vaddq_s32(vld1q_s32(in + i), phase);
+    phase = vaddq_s32(phase, freq4);
+    int32x4_t silent = vdupq_n_s32(0);
+    if (T::Half)
+      silent = (int32x4_t) vtstq_s32(p, half);
+    if (T::Double)
+      p = vshlq_n_s32(p, 1);
+    int32x4_t sign = (int32x4_t) vtstq_s32(p, half);
+    // |sine| over each half cycle: a polynomial of the distance from its peak
+    float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t y = vmlaq_f32(c1, x2, c0);
+    y = vmlaq_f32(c2, x2, y);
+    y = vmlaq_f32(c3, x2, y);
+    if (T::Square)
+      y = vmulq_f32(y, y);
+    y = vmulq_f32(y, gainf);
+    gainf = vaddq_f32(gainf, dgainf);
+    int32x4_t yi = vcvtq_n_s32_f32(y, 24);
+    if (!T::Abs)
+      yi = veorq_s32(yi, sign);
+    if (T::Half)
+      yi = vbicq_s32(yi, silent);
+    vst1q_s32(out + i, vaddq_s32(yi, vld1q_s32(busin + i)));
+  }
+}
+#else
+template <int W>
+static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
+                        int32_t phase, int32_t freq, int32_t gain1, int32_t gain2) {
+  kernel(Wave<W>(), in, busin, out, phase, freq, gain1, gain2);
+}
+#endif
+
+template <int W>
+static void wave_kernel_fb(int32_t *output, int32_t phase, int32_t freq, int32_t gain1, int32_t gain2,
+                           int32_t *fb_buf, int32_t fb_shift, bool add) {
+  kernel_fb(Wave<W>(), output, phase, freq, gain1, gain2, fb_buf, fb_shift, add);
+}
+
+typedef void (*WaveKernel)(const int32_t *, const int32_t *, int32_t *,
+                           int32_t, int32_t, int32_t, int32_t);
+typedef void (*WaveKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t,
+                             int32_t *, int32_t, bool);
+static const WaveKernel wave_kernels[] = {
+  0, wave_kernel<1>, wave_kernel<2>, wave_kernel<3>,
+  wave_kernel<4>, wave_kernel<5>, wave_kernel<6>, wave_kernel<7>
+};
+static const WaveKernelFb wave_kernels_fb[] = {
+  0, wave_kernel_fb<1>, wave_kernel_fb<2>, wave_kernel_fb<3>,
+  wave_kernel_fb<4>, wave_kernel_fb<5>, wave_kernel_fb<6>, wave_kernel_fb<7>
+};
+
+// MiniDexed: the blends (notes/waves.md): the sine s plus
+// harmonics 2 and 3 by the amount a (1..99, as a / 99), scaled to the
+// sine's peak (BlendScale: 1 / the peak, from tools/blend-scale.py):
+//   even  sin p + a sin 2p             = s (1 + 2a c)
+//   odd   sin p + a sin 3p             = s (1 + a (3 - 4 s^2))
+//   rich  sin p + a sin 2p + a^2 sin 3p
+// where c = cos p. Each is y = s (A + B c + C s^2), A, B and C per block
+// (with the scale); the kernels need c only when B is not 0 (but odd).
+static const float BlendScale[3][100] = {
+  // even
+  1.0000000f, 0.9997961f, 0.9991861f, 0.9981751f, 0.9967716f, 0.9949869f, 0.9928350f, 0.9903319f,
+  0.9874955f, 0.9843450f, 0.9809003f, 0.9771819f, 0.9732104f, 0.9690064f, 0.9645897f, 0.9599798f,
+  0.9551955f, 0.9502545f, 0.9451738f, 0.9399692f, 0.9346559f, 0.9292476f, 0.9237576f, 0.9181977f,
+  0.9125794f, 0.9069127f, 0.9012074f, 0.8954720f, 0.8897146f, 0.8839426f, 0.8781626f, 0.8723808f,
+  0.8666027f, 0.8608334f, 0.8550775f, 0.8493391f, 0.8436221f, 0.8379297f, 0.8322652f, 0.8266312f,
+  0.8210302f, 0.8154643f, 0.8099357f, 0.8044459f, 0.7989966f, 0.7935890f, 0.7882245f, 0.7829039f,
+  0.7776282f, 0.7723981f, 0.7672143f, 0.7620772f, 0.7569874f, 0.7519451f, 0.7469506f, 0.7420041f,
+  0.7371056f, 0.7322553f, 0.7274531f, 0.7226988f, 0.7179926f, 0.7133340f, 0.7087231f, 0.7041595f,
+  0.6996430f, 0.6951733f, 0.6907500f, 0.6863730f, 0.6820417f, 0.6777558f, 0.6735150f, 0.6693188f,
+  0.6651669f, 0.6610587f, 0.6569939f, 0.6529720f, 0.6489926f, 0.6450552f, 0.6411593f, 0.6373045f,
+  0.6334904f, 0.6297165f, 0.6259822f, 0.6222872f, 0.6186309f, 0.6150129f, 0.6114328f, 0.6078900f,
+  0.6043841f, 0.6009147f, 0.5974812f, 0.5940833f, 0.5907205f, 0.5873923f, 0.5840983f, 0.5808381f,
+  0.5776112f, 0.5744172f, 0.5712556f, 0.5681261f,
+  // odd
+  1.0000000f, 1.0102041f, 1.0206186f, 1.0312500f, 1.0421053f, 1.0531915f, 1.0645161f, 1.0760870f,
+  1.0879121f, 1.1000000f, 1.1123596f, 1.1250000f, 1.1360751f, 1.1441162f, 1.1496150f, 1.1529726f,
+  1.1545190f, 1.1545285f, 1.1532307f, 1.1508189f, 1.1474569f, 1.1432842f, 1.1384200f, 1.1329665f,
+  1.1270120f, 1.1206325f, 1.1138940f, 1.1068536f, 1.0995613f, 1.0920604f, 1.0843887f, 1.0765794f,
+  1.0686615f, 1.0606602f, 1.0525978f, 1.0444938f, 1.0363652f, 1.0282270f, 1.0200923f, 1.0119726f,
+  1.0038779f, 0.9958170f, 0.9877976f, 0.9798262f, 0.9719086f, 0.9640500f, 0.9562545f, 0.9485258f,
+  0.9408671f, 0.9332811f, 0.9257699f, 0.9183355f, 0.9109792f, 0.9037024f, 0.8965060f, 0.8893906f,
+  0.8823567f, 0.8754047f, 0.8685346f, 0.8617464f, 0.8550399f, 0.8484150f, 0.8418712f, 0.8354080f,
+  0.8290249f, 0.8227213f, 0.8164966f, 0.8103499f, 0.8042806f, 0.7982878f, 0.7923706f, 0.7865283f,
+  0.7807599f, 0.7750645f, 0.7694411f, 0.7638889f, 0.7584068f, 0.7529940f, 0.7476495f, 0.7423722f,
+  0.7371613f, 0.7320158f, 0.7269346f, 0.7219170f, 0.7169618f, 0.7120683f, 0.7072354f, 0.7024622f,
+  0.6977478f, 0.6930913f, 0.6884918f, 0.6839484f, 0.6794603f, 0.6750265f, 0.6706463f, 0.6663188f,
+  0.6620431f, 0.6578184f, 0.6536440f, 0.6495191f,
+  // rich
+  1.0000000f, 0.9998979f, 0.9995907f, 0.9990759f, 0.9983491f, 0.9974046f, 0.9962352f, 0.9948325f,
+  0.9931872f, 0.9912892f, 0.9891283f, 0.9866942f, 0.9839769f, 0.9809675f, 0.9776582f, 0.9740425f,
+  0.9701161f, 0.9658765f, 0.9613235f, 0.9564590f, 0.9512876f, 0.9458156f, 0.9400514f, 0.9340055f,
+  0.9276898f, 0.9211174f, 0.9143027f, 0.9072608f, 0.9000075f, 0.8925587f, 0.8849308f, 0.8771399f,
+  0.8692022f, 0.8611332f, 0.8529485f, 0.8446627f, 0.8362904f, 0.8278450f, 0.8193399f, 0.8107872f,
+  0.8021989f, 0.7935859f, 0.7849587f, 0.7763271f, 0.7677001f, 0.7590862f, 0.7504934f, 0.7419288f,
+  0.7333993f, 0.7249111f, 0.7164697f, 0.7080806f, 0.6997483f, 0.6914773f, 0.6832715f, 0.6751344f,
+  0.6670692f, 0.6590787f, 0.6511655f, 0.6433318f, 0.6355796f, 0.6279106f, 0.6203262f, 0.6128278f,
+  0.6054163f, 0.5980925f, 0.5908573f, 0.5837110f, 0.5766541f, 0.5696868f, 0.5628091f, 0.5560211f,
+  0.5493226f, 0.5427135f, 0.5361933f, 0.5297617f, 0.5234181f, 0.5171622f, 0.5109932f, 0.5049106f,
+  0.4989135f, 0.4930013f, 0.4871731f, 0.4814281f, 0.4757655f, 0.4701843f, 0.4646837f, 0.4592627f,
+  0.4539204f, 0.4486558f, 0.4434678f, 0.4383556f, 0.4333181f, 0.4283543f, 0.4234632f, 0.4186438f,
+  0.4138951f, 0.4092160f, 0.4046056f, 0.4000628f,
+};
+
+// (and in Q24 for the scalar code: feedback is a chain of dependent
+// samples, where float conversions cost more than integer multiplies)
+struct BlendCoeffs { float a, b, c; int32_t ia, ib, ic; };
+
+static BlendCoeffs blend_coeffs(uint8_t wave, uint8_t amount) {
+  int k = wave - FmOpKernel::WaveEven;
+  float x = amount / 99.0f, scale = BlendScale[k][amount];
+  float k2 = k == 1 ? 0.0f : 2.0f * x;               // sin 2p's: 2 s c
+  float k3 = k == 0 ? 0.0f : (k == 1 ? x : x * x);    // sin 3p's: s (3 - 4 s^2)
+  BlendCoeffs r = { (1.0f + 3.0f * k3) * scale, k2 * scale, -4.0f * k3 * scale, 0, 0, 0 };
+  r.ia = (int32_t) (r.a * (1 << 24) + 0.5f);
+  r.ib = (int32_t) (r.b * (1 << 24) + 0.5f);
+  r.ic = (int32_t) (r.c * (1 << 24) - 0.5f);
+  return r;
+}
+
+#ifdef __ARM_NEON
+// sin (pi x / 2) on -1..1, an odd polynomial (least squares; within 6e-7)
+static const float sinq_arg[4] = {
+  1.5707909877351383f, -0.6458926627133289f, 0.07943397081305151f, -0.0043328816394043535f
+};
+
+// As wave_kernel: x is the distance from the sine's peak in its half cycle
+// (-1..1), and |s| = cos (pi x / 2) its polynomial. In the same terms
+// c = cos p = -sign (s) sin (pi x / 2), so with q = sin (pi x / 2)
+//   y = s (A + B c + C s^2) = sign (s) |s| (A + C s^2) - B |s| q
+// one sign to apply, and no second phase.
+template <bool Cos>
+static void blend_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
+                         int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2,
+                         BlendCoeffs k) {
+  const int32_t dgain = gain_step(gain1, gain2);
+  const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
+  const int32x4_t freq = vdupq_n_s32(freq_arg);
+  const int32x4_t freq4 = vshlq_n_s32(freq, 2);
+  const int32x4_t mask23 = vdupq_n_s32(0x7fffff);
+  const int32x4_t half = vdupq_n_s32(0x800000);
+  const int32x4_t quarter = vdupq_n_s32(0x400000);
+  const uint32x4_t signbit = vdupq_n_u32(0x80000000);
+  const float32x4_t c0 = vdupq_n_f32(coeffs_arg[0]), c1 = vdupq_n_f32(coeffs_arg[1]);
+  const float32x4_t c2 = vdupq_n_f32(coeffs_arg[2]), c3 = vdupq_n_f32(coeffs_arg[3]);
+  const float32x4_t d0 = vdupq_n_f32(sinq_arg[0]), d1 = vdupq_n_f32(sinq_arg[1]);
+  const float32x4_t d2 = vdupq_n_f32(sinq_arg[2]), d3 = vdupq_n_f32(sinq_arg[3]);
+  const float32x4_t ka = vdupq_n_f32(k.a), kb = vdupq_n_f32(k.b), kc = vdupq_n_f32(k.c);
+  int32x4_t phase = vmlaq_s32(vdupq_n_s32(phase0), freq, lanes);
+  float32x4_t gainf = vcvtq_n_f32_s32(vmlaq_s32(vdupq_n_s32(gain1), vdupq_n_s32(dgain), lanes), 24);
+  const float32x4_t dgainf = vcvtq_n_f32_s32(vdupq_n_s32(dgain), 22);  // four samples' worth
+
+  for (int i = 0; i < _N_; i += 4) {
+    int32x4_t p = vaddq_s32(vld1q_s32(in + i), phase);
+    phase = vaddq_s32(phase, freq4);
+    float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t sa = vmlaq_f32(c1, x2, c0);                     // |s|
+    sa = vmlaq_f32(c2, x2, sa);
+    sa = vmlaq_f32(c3, x2, sa);
+    float32x4_t y = vmulq_f32(sa, vmlaq_f32(ka, kc, vmulq_f32(sa, sa)));
+    y = vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y),
+                                        vandq_u32(vtstq_s32(p, half), signbit)));
+    if (Cos) {
+      float32x4_t q = vmlaq_f32(d2, x2, d3);                     // sin (pi x / 2)
+      q = vmlaq_f32(d1, x2, q);
+      q = vmlaq_f32(d0, x2, q);
+      q = vmulq_f32(q, x);
+      y = vmlsq_f32(y, vmulq_f32(kb, sa), q);
+    }
+    y = vmulq_f32(y, gainf);
+    gainf = vaddq_f32(gainf, dgainf);
+    vst1q_s32(out + i, vaddq_s32(vcvtq_n_s32_f32(y, 24), vld1q_s32(busin + i)));
+  }
+}
+#endif
+
+// The blend from the sine table, in Q24: s (A + B c + C s^2), c only for
+// B (Cos)
+template <bool Cos> struct Blend {
+  BlendCoeffs k;
+  explicit Blend(const BlendCoeffs &coeffs) : k(coeffs) {}
+  int32_t operator()(int32_t phase) const {
+    int32_t s = Sin::lookup(phase);
+    int32_t s2 = (int32_t) (((int64_t) s * s) >> 24);
+    int32_t h = k.ia + (int32_t) (((int64_t) k.ic * s2) >> 24);
+    if (Cos)
+      h += (int32_t) (((int64_t) k.ib * Sin::lookup(phase + (1 << 22))) >> 24);
+    return (int32_t) (((int64_t) s * h) >> 24);
+  }
+};
+
+#ifndef __ARM_NEON
+template <bool Cos>
+static void blend_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
+                         int32_t phase, int32_t freq, int32_t gain1, int32_t gain2,
+                         BlendCoeffs k) {
+  kernel(Blend<Cos>(k), in, busin, out, phase, freq, gain1, gain2);
+}
+#endif
+
+// MiniDexed: the harmonic tables (build_table). Their kernels are the
+// scalar loops everywhere: NEON cannot gather.
+static int32_t __attribute__ ((aligned(64)))
+  wave_tables[FmOpKernel::TableSlots][FmOpKernel::TableSize << 1];
+
+const int32_t *FmOpKernel::table(int slot) {
+  return slot >= 0 && slot < TableSlots ? wave_tables[slot] : NULL;
+}
+
+bool FmOpKernel::build_table(int slot, const float *amps, const float *phases, int n) {
+  if (slot < 0 || slot >= TableSlots || n < 1 || n > MaxHarmonics || amps == NULL)
+    return false;
+  static double s[TableSize], c[TableSize], y[TableSize];
+  for (int i = 0; i < TableSize; i++) {
+    s[i] = sin(2 * M_PI * i / TableSize);
+    c[i] = cos(2 * M_PI * i / TableSize);
+    y[i] = 0;
+  }
+  for (int k = 0; k < n; k++) {         // harmonic k + 1
+    if (amps[k] == 0.0f)
+      continue;
+    double ph = phases ? phases[k] : 0.0;
+    double a = amps[k] * cos(ph), b = amps[k] * sin(ph);  // sin (x + ph)
+    for (int i = 0; i < TableSize; i++) {
+      int m = (i * (k + 1)) & (TableSize - 1);
+      y[i] += a * s[m] + b * c[m];
+    }
+  }
+  double peak = 0;
+  for (int i = 0; i < TableSize; i++)
+    peak = fabs(y[i]) > peak ? fabs(y[i]) : peak;
+  if (peak < 1e-9)
+    return false;
+  int32_t *tab = wave_tables[slot];
+  int32_t first = (int32_t) floor(y[0] / peak * (1 << 24) + 0.5), v = first;
+  for (int i = 0; i < TableSize; i++) {
+    int32_t next = i + 1 < TableSize ? (int32_t) floor(y[i + 1] / peak * (1 << 24) + 0.5) : first;
+    tab[(i << 1) + 1] = v;
+    tab[i << 1] = next - v;
+    v = next;
+  }
+  return true;
+}
+
+// A table, as Sin::lookup
+struct Table {
+  const int32_t *tab;
+  explicit Table(const int32_t *t) : tab(t) {}
+  int32_t operator()(int32_t phase) const {
+    const int32_t SHIFT = 24 - 10;      // (TableSize: 1 << 10)
+    int32_t lowbits = phase & ((1 << SHIFT) - 1);
+    int32_t phase_int = (phase >> (SHIFT - 1)) & ((FmOpKernel::TableSize - 1) << 1);
+    return tab[phase_int + 1] + (int32_t) (((int64_t) tab[phase_int] * lowbits) >> SHIFT);
+  }
+};
+
+// MiniDexed: the noise wave: a band of noise around the operator's
+// frequency, i sin p + q cos p, where i and q are two noises, independent,
+// as Csound's randi makes them: PCG (noise_values) draws a value rate
+// times a sample, and each noise moves in a straight line from one to the next (its spectrum
+// falls 12 dB an octave above about the rate). In quadrature the band is
+// steady: a single noise times the sine would be noise gated by the sine,
+// silent at each of its zeros, a buzz at twice the frequency. Narrow, it is
+// the sine wavering; wide, a plain noise. The amount m mixes it with the
+// sine: (1 - m + m i) sin p + m q cos p.
+//
+// The rate is the operator's frequency times 0.02 * 2^(width / 9) (width
+// 0: 2%, 99: 40 times), at most a value every 2 samples (a hiss: down 3 dB
+// at about a fifth of the sample rate, 10 kHz at 48 kHz). The band is
+// scaled to the sine's level (its RMS, whatever the width). The values are
+// drawn four at a time, the noises filled four at a time where their lines
+// are long, and the sines and the products are NEON's.
+// GCC's vectors (NEON on the Pi; plain code where there is none)
+typedef float Float4 __attribute__ ((vector_size (16)));
+typedef uint32_t Uint4 __attribute__ ((vector_size (16)));
+typedef int32_t Int4 __attribute__ ((vector_size (16)));
+static inline Float4 load4(const float *p) { Float4 v; __builtin_memcpy(&v, p, 16); return v; }
+static inline void store4(float *p, Float4 v) { __builtin_memcpy(p, &v, 16); }
+static inline Float4 splat4(float x) { Float4 v = { x, x, x, x }; return v; }
+
+// PCG's 32-bit member (O'Neill, pcg-random.org: RXS M XS, 32 bits of
+// state and of output), four streams at once
+static inline Uint4 pcg32x4(Uint4 &state) {
+  Uint4 old = state;
+  state = old * 747796405u + 2891336453u;
+  Uint4 word = ((old >> ((old >> 28u) + 4u)) ^ old) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+
+void FmOpKernel::seed_noise(FmNoise *noise, uint64_t seed) {
+  // (splitmix64, so that neighbouring seeds give unrelated streams)
+  for (int k = 0; k < 4; k += 2) {
+    uint64_t z = (seed += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    z ^= z >> 31;
+    noise->rng[k] = (uint32_t) z;
+    noise->rng[k + 1] = (uint32_t) (z >> 32);
+  }
+  noise->t = 0;
+  for (int k = 0; k < 2; k++)
+    noise->a[k] = noise->b[k] = 0;
+  noise->primed = false;
+}
+
+// The noises' next count values (rounded up to four; none for 0), i into
+// e0 and q into e1: the halves of each PCG value (16 bits are plenty)
+static int noise_values(FmNoise *n, int count, float *e0, float *e1) {
+  Uint4 state;
+  __builtin_memcpy(&state, n->rng, 16);
+  for (int k = 0; k < count; k += 4) {
+    Uint4 r = pcg32x4(state);
+    Int4 i = (Int4) r >> 16, q = (Int4) (r << 16) >> 16;
+    store4(e0 + k, __builtin_convertvector(i, Float4) * (1.0f / 32768));
+    store4(e1 + k, __builtin_convertvector(q, Float4) * (1.0f / 32768));
+  }
+  __builtin_memcpy(n->rng, &state, 16);
+  return count > 0 ? (count + 3) & ~3 : 0;
+}
+
+static const float Ks[_N_ + 8] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72 };
+static const int MaxValues = _N_ / 2 + 8;  // a block's (at most _N_ / 2 + 1)
+
+// At a low rate (long lines): a line at a time, its samples c + s * k (k =
+// 1, 2, ...) four at a time; the last four of a line may run on past it,
+// and the next line, or the padding (sn and cs have _N_ + 4), takes them
+static void noise_lines(FmNoise *n, float rate, float dry, float g, float *sn, float *cs) {
+  float step = 1 / rate;
+  float t = n->t, a0 = n->a[0], d0 = n->b[0] - a0, a1 = n->a[1], d1 = n->b[1] - a1;
+  float e0[MaxValues], e1[MaxValues];
+  int made = noise_values(n, (int) (t + rate * _N_), e0, e1), used = 0;
+  for (int i = 0; i < _N_;) {
+    // the samples before the line's end: t + rate * k < 1 (t: -rate..1)
+    float before = (1 - t) * step;
+    int m = before > _N_ ? _N_ : (before > 0 ? (int) before : 0);
+    if (t + rate * (m + 1) < 1)
+      m++;                              // (rounding)
+    if (m > _N_ - i)
+      m = _N_ - i;
+    Float4 c0 = splat4(dry + g * (a0 + d0 * t)), s0 = splat4(g * d0 * rate);
+    Float4 c1 = splat4(g * (a1 + d1 * t)), s1 = splat4(g * d1 * rate);
+    for (int k = 0; k < m; k += 4) {
+      Float4 kk = load4(Ks + k);
+      store4(sn + i + k, c0 + s0 * kk);
+      store4(cs + i + k, c1 + s1 * kk);
+    }
+    i += m;
+    t += rate * m;
+    if (i < _N_) {                      // the next sample is on the next lines
+      if (used == made)                 // (more than the rounded count foresaw)
+        made += noise_values(n, 1, e0 + made, e1 + made);
+      t -= 1;
+      a0 += d0;
+      d0 = e0[used] - a0;
+      a1 += d1;
+      d1 = e1[used] - a1;
+      used++;
+    }
+  }
+  n->t = t;
+  n->a[0] = a0;
+  n->b[0] = a0 + d0;
+  n->a[1] = a1;
+  n->b[1] = a1 + d1;
+}
+
+#ifdef __ARM_NEON
+// a + b * c, fused where the FPU can (vmlaq_f32 is a multiply, then an add)
+static inline float32x4_t madd4(float32x4_t a, float32x4_t b, float32x4_t c) {
+#ifdef __ARM_FEATURE_FMA
+  return vfmaq_f32(a, b, c);
+#else
+  return vmlaq_f32(a, b, c);
+#endif
+}
+
+// p[idx]: four floats from p's first four (idx: their bytes' places)
+static inline float32x4_t pick4(const float *p, uint8x16_t idx) {
+#ifdef __aarch64__
+  return vreinterpretq_f32_u8(vqtbl1q_u8(vld1q_u8((const uint8_t *) p), idx));
+#else
+  uint8x8x2_t t = { { vld1_u8((const uint8_t *) p), vld1_u8((const uint8_t *) (p + 2)) } };
+  return vreinterpretq_f32_u8(vcombine_u8(vtbl2_u8(t, vget_low_u8(idx)), vtbl2_u8(t, vget_high_u8(idx))));
+#endif
+}
+#endif
+
+// At a high rate (short lines): the values the block needs first, then each
+// line's start and slope (the mix and the gain in them), then each sample
+// from its place (8.24 fixed point: a block spans at most 33 lines): a
+// lookup and a multiply-add a noise. With NEON, four samples at once: they
+// are on the first's line and at most the two after (the rate is at most
+// 0.5), so each table's four from the first's line, shuffled (tbl)
+static void noise_samples(FmNoise *n, float rate, float dry, float g, float *sn, float *cs) {
+  const float Q = 1.0f / (1 << 24);
+  uint32_t step = (uint32_t) (rate * (1 << 24));
+  // (t below 0 from noise_lines: the last sample on the line before, by
+  // less than a sample; taken as at this line's start)
+  uint32_t place = n->t > 0 ? (uint32_t) (n->t * (1 << 24)) : 0;
+  int draws = (int) ((place + step * _N_) >> 24);
+  float e0[MaxValues + 2], e1[MaxValues + 2];
+  e0[0] = n->a[0];
+  e0[1] = n->b[0];
+  e1[0] = n->a[1];
+  e1[1] = n->b[1];
+  noise_values(n, draws, e0 + 2, e1 + 2);
+  // (+ 4: the NEON loop reads four from a block's last line)
+  float c0[MaxValues + 4], s0[MaxValues + 4], c1[MaxValues + 4], s1[MaxValues + 4];
+  for (int k = 0; k <= draws; k++) {
+    c0[k] = dry + g * e0[k];
+    s0[k] = g * (e0[k + 1] - e0[k]) * Q;
+    c1[k] = g * e1[k];
+    s1[k] = g * (e1[k + 1] - e1[k]) * Q;
+  }
+#ifdef __ARM_NEON
+  static const uint32_t Lanes[4] = { 1, 2, 3, 4 };
+  uint32x4_t pos = vmlaq_n_u32(vdupq_n_u32(place), vld1q_u32(Lanes), step);
+  const uint32x4_t step4 = vdupq_n_u32(4 * step), bytes = vdupq_n_u32(0x03020100);
+  const uint32x4_t frac = vdupq_n_u32(0xffffff);
+  for (int i = 0; i < _N_; i += 4) {
+    uint32x4_t line = vshrq_n_u32(pos, 24);
+    uint32_t first = vgetq_lane_u32(line, 0);
+    // each lane's line from the first's (0 to 2), as its float's bytes
+    uint8x16_t idx = vreinterpretq_u8_u32(vmlaq_n_u32(bytes, vsubq_u32(line, vdupq_n_u32(first)), 0x04040404));
+    float32x4_t f = vcvtq_f32_u32(vandq_u32(pos, frac));
+    vst1q_f32(sn + i, madd4(pick4(c0 + first, idx), pick4(s0 + first, idx), f));
+    vst1q_f32(cs + i, madd4(pick4(c1 + first, idx), pick4(s1 + first, idx), f));
+    pos = vaddq_u32(pos, step4);
+  }
+#else
+  for (int i = 0; i < _N_; i++) {
+    uint32_t p = place + step * (i + 1), line = p >> 24;
+    float f = (float) (p & 0xffffff);
+    sn[i] = c0[line] + s0[line] * f;
+    cs[i] = c1[line] + s1[line] * f;
+  }
+#endif
+  n->t = (float) ((place + step * _N_) & 0xffffff) * Q;
+  n->a[0] = e0[draws];
+  n->b[0] = e0[draws + 1];
+  n->a[1] = e1[draws];
+  n->b[1] = e1[draws + 1];
+}
+
+// A block's multipliers of the sine (sn) and the cosine (cs)
+static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *sn, float *cs) {
+  // the band's RMS: the sine's (1 / sqrt(2)); each noise's is 1 / sqrt(2)
+  // times uniform values' (variance 1/3) between them, 2/9 on average
+  const float Gain = 0.70710678f * 2.1213203f;  // (1 / sqrt(2/9))
+  static const float Ninth[9] = {       // 2^(k / 9)
+    1.0f, 1.0800597f, 1.1665290f, 1.2599210f, 1.3607900f,
+    1.4697344f, 1.5874011f, 1.7144747f, 1.8517092f
+  };
+  if (width > 99)
+    width = 99;
+  float wet = (float) (amount > 99 ? 99 : amount) * (1.0f / 99), dry = 1 - wet;
+  if (!n->primed) {
+    float i[4], q[4];
+    noise_values(n, 2, i, q);
+    n->a[0] = i[0];
+    n->b[0] = i[1];
+    n->a[1] = q[0];
+    n->b[1] = q[1];
+    n->primed = true;
+  }
+  // the rate, in values a sample: freq (1 << 24 a cycle a sample) * 0.02
+  // * 2^(width / 9)
+  float rate = (float) (freq < 0 ? -freq : freq) * (0.02f / (1 << 24))
+               * (float) (1 << (width / 9)) * Ninth[width % 9];
+  rate = rate > 0.5f ? 0.5f : (rate < 1e-6f ? 1e-6f : rate);
+  if (rate < 0.1f)
+    noise_lines(n, rate, dry, wet * Gain, sn, cs);
+  else
+    noise_samples(n, rate, dry, wet * Gain, sn, cs);
+}
+
+// sin p * sn + cos p * cs, the next of each (for the C kernels, which call
+// it once a sample, in order), in integers: with feedback each sample waits
+// for the last, and conversions to float and back would add to the wait
+struct Quadrature {
+  int32_t sn[_N_], cs[_N_];             // (Q24)
+  mutable int i;
+  Quadrature(const float *s, const float *c) : i(0) {
+    for (int k = 0; k < _N_; k++) {
+      sn[k] = (int32_t) (s[k] * (1 << 24));
+      cs[k] = (int32_t) (c[k] * (1 << 24));
+    }
+  }
+  int32_t operator()(int32_t phase) const {
+    int64_t y = (int64_t) Sin::lookup(phase) * sn[i] + (int64_t) Sin::lookup(phase + (1 << 22)) * cs[i];
+    i++;
+    return (int32_t) (y >> 24);
+  }
+};
+
+#ifdef __ARM_NEON
+// The sine at four phases (1 << 24 a cycle), as wave_kernel's: its
+// polynomial of the distance from the peak, the sign from the half cycle
+static inline float32x4_t sine4(int32x4_t p) {
+  const int32x4_t mask23 = vdupq_n_s32(0x7fffff), half = vdupq_n_s32(0x800000);
+  const int32x4_t quarter = vdupq_n_s32(0x400000);
+  const float32x4_t c0 = vdupq_n_f32(coeffs_arg[0]), c1 = vdupq_n_f32(coeffs_arg[1]);
+  const float32x4_t c2 = vdupq_n_f32(coeffs_arg[2]), c3 = vdupq_n_f32(coeffs_arg[3]);
+  uint32x4_t neg = vandq_u32(vtstq_s32(p, half), vdupq_n_u32(0x80000000));
+  float32x4_t x = vcvtq_n_f32_s32(vsubq_s32(vandq_s32(p, mask23), quarter), 22);
+  float32x4_t x2 = vmulq_f32(x, x);
+  float32x4_t y = madd4(c1, x2, c0);
+  y = madd4(c2, x2, y);
+  y = madd4(c3, x2, y);
+  return vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y), neg));
+}
+
+// As wave_kernel, the wave sin p * sn + cos p * cs
+static void noise_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
+                         int32_t phase0, int32_t freq_arg, int32_t gain1, int32_t gain2,
+                         const float *sn, const float *cs) {
+  const int32_t dgain = gain_step(gain1, gain2);
+  const int32x4_t lanes = vld1q_s32(const_0_1_2_3_arg);
+  const int32x4_t freq = vdupq_n_s32(freq_arg);
+  const int32x4_t freq4 = vshlq_n_s32(freq, 2);
+  const int32x4_t quarter = vdupq_n_s32(0x400000);
+  int32x4_t phase = vmlaq_s32(vdupq_n_s32(phase0), freq, lanes);
+  float32x4_t gainf = vcvtq_n_f32_s32(vmlaq_s32(vdupq_n_s32(gain1), vdupq_n_s32(dgain), lanes), 24);
+  const float32x4_t dgainf = vcvtq_n_f32_s32(vdupq_n_s32(dgain), 22);  // four samples' worth
+
+  for (int i = 0; i < _N_; i += 4) {
+    int32x4_t p = vaddq_s32(vld1q_s32(in + i), phase);
+    phase = vaddq_s32(phase, freq4);
+    float32x4_t y = vmulq_f32(sine4(p), vld1q_f32(sn + i));
+    y = madd4(y, sine4(vaddq_s32(p, quarter)), vld1q_f32(cs + i));
+    y = vmulq_f32(y, gainf);
+    gainf = vaddq_f32(gainf, dgainf);
+    vst1q_s32(out + i, vaddq_s32(vcvtq_n_s32_f32(y, 24), vld1q_s32(busin + i)));
+  }
+}
+#endif
+
+static inline bool is_noise(uint8_t wave, uint8_t amount, const FmNoise *noise) {
+  return wave == FmOpKernel::WaveNoise && amount > 0 && noise != NULL;
+}
+
+static inline bool is_blend(uint8_t wave, uint8_t amount) {
+  return wave >= FmOpKernel::WaveEven && wave <= FmOpKernel::WaveRich && amount > 0 && amount <= 99;
+}
+
+void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+                              const int32_t *input, int32_t phase0, int32_t freq,
+                              int32_t gain1, int32_t gain2, bool add,
+                              FmNoise *noise, uint8_t width) {
+  const int32_t *in = input ? input : zeros, *busin = add ? output : zeros;
+  if (wave >= FirstTableWave && table != NULL)
+    kernel(Table(table), in, busin, output, phase0, freq, gain1, gain2);
+  else if (is_noise(wave, amount, noise)) {
+    float sn[_N_ + 4] __attribute__ ((aligned(16))), cs[_N_ + 4] __attribute__ ((aligned(16)));
+    noise_scale(noise, freq, amount, width, sn, cs);
+#ifdef __ARM_NEON
+    noise_kernel(in, busin, output, phase0, freq, gain1, gain2, sn, cs);
+#else
+    kernel(Quadrature(sn, cs), in, busin, output, phase0, freq, gain1, gain2);
+#endif
+  }
+  else if (is_blend(wave, amount)) {
+    BlendCoeffs k = blend_coeffs(wave, amount);
+    if (wave != WaveOdd)
+      blend_kernel<true>(in, busin, output, phase0, freq, gain1, gain2, k);
+    else
+      blend_kernel<false>(in, busin, output, phase0, freq, gain1, gain2, k);
+  } else if (wave >= 1 && wave <= MaxWave)
+    wave_kernels[wave](in, busin, output, phase0, freq, gain1, gain2);
+  else if (input)       // (the sine; a blend at amount 0 too)
+    compute(output, input, phase0, freq, gain1, gain2, add);
+  else
+    compute_pure(output, phase0, freq, gain1, gain2, add);
+}
+
+void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+                                 int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                                 int32_t *fb_buf, int32_t fb_shift, bool add,
+                                 FmNoise *noise, uint8_t width) {
+  if (wave >= FirstTableWave && table != NULL)
+    kernel_fb(Table(table), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+  else if (is_noise(wave, amount, noise)) {
+    float sn[_N_ + 4], cs[_N_ + 4];
+    noise_scale(noise, freq, amount, width, sn, cs);
+    kernel_fb(Quadrature(sn, cs), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+  }
+  else if (is_blend(wave, amount)) {
+    BlendCoeffs k = blend_coeffs(wave, amount);
+    if (wave != WaveOdd)
+      kernel_fb(Blend<true>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+    else
+      kernel_fb(Blend<false>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+  } else if (wave >= 1 && wave <= MaxWave)
+    wave_kernels_fb[wave](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+  else
+    compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+}
+
 ////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////

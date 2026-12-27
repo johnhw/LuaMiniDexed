@@ -35,6 +35,38 @@ struct VoiceStatus {
   char pitchStep;
 };
 
+// MiniDexed: an operator's extension of the DX7 voice (the bytes below; see
+// notes/waves.md). Dexed keeps one per operator, OP1 first.
+enum {
+  OP_EXT_WAVE,          // 0..127, 0: the sine
+  OP_EXT_P1,            // 0..99: a blend's amount, a series' slope, res's centre
+  OP_EXT_P2,            // 0..99: a series' count, res's width
+  OP_EXT_AMOUNT_VEL,    // 0..7: the amount's velocity sensitivity
+  OP_EXT_FREQ_SYSTEM,   // 0: the DX7's bytes, 1: TX81Z ratio, 2: TX81Z fixed
+  OP_EXT_TX_COARSE,     // 0..63
+  OP_EXT_TX_FINE,       // 0..15
+  OP_EXT_TX_RANGE,      // 0..7
+  OP_EXT_EG_SHIFT,      // 0..3: off, 48, 24, 12 dB
+  OP_EXT_SIZE
+};
+typedef uint8_t OpExt[OP_EXT_SIZE];
+
+// MiniDexed: the TX81Z's frequency for an operator extension (its frequency
+// system 1, ratio, or 2, fixed), as logfreq, with the DX7's detune (0..14);
+// *mode 1 if fixed
+int32_t tx81z_freq(int midinote, const uint8_t *ext, int detune, const Controllers *ctrls, int *mode);
+
+// MiniDexed: the frequency an extension's TX81Z system gives (no note, no
+// detune): the ratio for system 1, the Hz for 2; 0 for the DX7's own (0)
+double tx81z_freq_value(const uint8_t *ext);
+
+// MiniDexed: an envelope level (Env::getsample) with EG shift (1..3: the
+// top 48, 24, 12 dB), below the envelope's peak top
+static inline int32_t eg_shift_level(int32_t level, int32_t top, int shift) {
+  int32_t drop = top - level;
+  return drop > 0 ? top - (drop >> shift) : level;
+}
+
 class Dx7Note {
   public:
     Dx7Note();
@@ -59,6 +91,14 @@ class Dx7Note {
     int32_t loudness(uint8_t mask) const;
     // MiniDexed: added to the pitch modulation (logfreq), 0: none
     void setPitchOffset(int32_t offset) { pitch_offset_ = offset; }
+    // MiniDexed: the TG's operator extensions (6, OP1 first) and amount
+    // offsets (-99..99, OP1 first), and table slots (FmOpKernel::table;
+    // -1: none; OP1 first), kept by Dexed; NULL: none
+    void setOpExt(const OpExt *ext, const int8_t *amount_offset, const int8_t *table) {
+      op_ext_ = ext;
+      amount_offset_ = amount_offset;
+      op_table_ = table;
+    }
     int32_t getPitchOffset(void) const { return pitch_offset_; }
     void transferState(Dx7Note& src);
     void transferSignal(Dx7Note &src);
@@ -85,6 +125,28 @@ class Dx7Note {
     int32_t porta_curpitch_[6];
     int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
     int32_t pitch_offset_;  // MiniDexed: setPitchOffset
+    // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
+    // note's velocity sets it (op 0 is OP6, as params_)
+    const OpExt *op_ext_;
+    const int8_t *amount_offset_;
+    const int8_t *op_table_;
+    uint8_t note_amount_[6];
+    void initAmounts(int velocity);
+    // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
+    // each note of this voice, and each of its operators, a new one
+    uint64_t noise_seed_;
+    // MiniDexed: operator op's frequency (logfreq) for midinote, and its
+    // mode (1: fixed): from the DX7's bytes, or the TX81Z's (the operator
+    // extension's frequency system)
+    int32_t opFreq(const uint8_t patch[156], int op, int midinote, const Controllers *ctrls, int *mode);
+    // MiniDexed: EG shift (the operator extension's): the envelope's level
+    // kept within the top 96 >> shift dB below its peak (eg_top_), until
+    // the key is released (then on to silence from the level it was at)
+    void initEgShift(int op, int outlevel);
+    uint8_t eg_shift_[6];
+    int32_t eg_top_[6];
+    int32_t eg_level_[6];
+    bool released_;
 };
 
 #endif

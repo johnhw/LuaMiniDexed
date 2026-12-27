@@ -228,6 +228,24 @@ class Dexed
     // breath, 3 aftertouch): 128 entries, kept by the caller; NULL: none.
     // Takes effect at the next ControllersRefresh.
     void setControllerCurve(uint8_t source, const uint8_t *curve);
+    // MiniDexed: an operator's extension of the voice (op 0..5 is OP1..OP6;
+    // OP_EXT_SIZE bytes, dx7note.h), each byte held to its largest value
+    // (getOpExtMax). Notes playing take it at their next block, but for
+    // the amount velocity sets (at a note-on or a voice edit).
+    void setOpExt(uint8_t op, const uint8_t *ext);
+    void getOpExt(uint8_t op, uint8_t *ext);
+    static uint8_t getOpExtMax(uint8_t field);
+    // every operator's extension and amount offset to 0, and its table to
+    // none (a DX7 voice)
+    void resetOpExt(void);
+    // MiniDexed: the table (FmOpKernel::build_table's slot; -1: none) an
+    // operator plays, if its wave is a table wave (op 0..5 is OP1..OP6)
+    void setOpTable(uint8_t op, int slot);
+    int8_t getOpTable(uint8_t op) { return op < 6 ? op_table[op] : -1; }
+    // MiniDexed: added to every note's amount of an operator (op 0..5 is
+    // OP1..OP6; -99..99), at each block
+    void setOpAmountOffset(uint8_t op, int offset);
+    int8_t getOpAmountOffset(uint8_t op) { return op < 6 ? op_amount_offset[op] : 0; }
     void setSustain(bool sustain);
     bool getSustain(void);
     void setSostenuto(bool sostenuto);
@@ -377,6 +395,9 @@ class Dexed
     };
     FRAC_NUM samplerate;
     uint8_t data[NUM_VOICE_PARAMETERS];
+    OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
+    int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
+    int8_t op_table[6];             // MiniDexed: setOpTable
     uint8_t max_notes;
     uint8_t used_notes;
     PluginFx fx;

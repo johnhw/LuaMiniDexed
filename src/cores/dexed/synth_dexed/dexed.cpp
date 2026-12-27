@@ -72,6 +72,8 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   hold = false;
   voices = NULL;
 
+  resetOpExt(); // MiniDexed: every operator as the DX7 has it
+
   max_notes=maxnotes;
   if (max_notes > 0)
   {
@@ -79,6 +81,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
     for (uint8_t i = 0; i < max_notes; i++)
     {
       voices[i].dx7_note = new Dx7Note; // sizeof(Dx7Note) = 692
+      voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table);
       voices[i].keydown = false;
       voices[i].sustained = false;
       voices[i].sostenuted = false;
@@ -272,6 +275,48 @@ void Dexed::setControllerCurve(uint8_t source, const uint8_t *curve)
     case 2: controllers.breath.curve = curve; break;
     case 3: controllers.at.curve = curve; break;
   }
+}
+
+uint8_t Dexed::getOpExtMax(uint8_t field)
+{
+  static const uint8_t Max[OP_EXT_SIZE] = { 127, 99, 99, 7, 2, 63, 15, 7, 3 };
+  return field < OP_EXT_SIZE ? Max[field] : 0;
+}
+
+void Dexed::setOpExt(uint8_t op, const uint8_t *ext)
+{
+  if (op >= 6)
+    return;
+  for (uint8_t i = 0; i < OP_EXT_SIZE; i++)
+  {
+    uint8_t max = getOpExtMax(i);
+    op_ext[op][i] = ext[i] < max ? ext[i] : max;
+  }
+}
+
+void Dexed::getOpExt(uint8_t op, uint8_t *ext)
+{
+  if (op < 6)
+    memcpy(ext, op_ext[op], OP_EXT_SIZE);
+}
+
+void Dexed::resetOpExt(void)
+{
+  memset(op_ext, 0, sizeof(op_ext));
+  memset(op_amount_offset, 0, sizeof(op_amount_offset));
+  memset(op_table, -1, sizeof(op_table));
+}
+
+void Dexed::setOpTable(uint8_t op, int slot)
+{
+  if (op < 6)
+    op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+}
+
+void Dexed::setOpAmountOffset(uint8_t op, int offset)
+{
+  if (op < 6)
+    op_amount_offset[op] = offset < -99 ? -99 : (offset > 99 ? 99 : offset);
 }
 
 void Dexed::setNoteGain(uint8_t pitch, float gain)
