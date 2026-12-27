@@ -28,10 +28,10 @@ while getopts "t:l:gdm:L:i:a:n:" opt; do
 	esac
 done
 [ -n "$INPUT" ] || { echo "tests/hw/run.sh: needs -i FILE" >&2; exit 1; }
-# (a Pi on a weak supply says so when it dips: in the middle of a test that counts the problems. It looks at the start only)
+# (a Pi on a weak supply says so when it dips: in the middle of a test that counts the problems. Not here)
 T=$(mktemp)
 trap 'rm -f "$T"' EXIT
-sed '/^wait until /a lua require("cpuguard").PowerEvery = math.huge' "$INPUT" > "$T"
+sed '/^wait until /a lua local g = require "cpuguard" local f = g.sense g.sense = function() local s = f() s.low_power = nil return s end' "$INPUT" > "$T"
 INPUT=$T
 if [ -n "$ONE_BOOT" ]; then
 	mapfile -t lines < <(grep -v "^quit" "$INPUT")

@@ -45,7 +45,9 @@ def database(work, everything):
 				if a == "-I" and foreign(args[i + 1]):		# (a library's headers)
 					out += ["-isystem", args[i + 1]]
 					i += 1
-				elif a != "-O3":
+				elif a == "-isystem" and "/lib/gcc/" in os.path.realpath(args[i + 1]):
+					i += 1			# (GCC's own headers, which this Circle names: as below)
+				elif a not in ("-O3", "-nostdinc"):
 					out.append(a)
 				i += 1
 			for d in system:

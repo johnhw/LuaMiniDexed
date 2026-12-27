@@ -51,7 +51,7 @@ Ends = re.compile(r"^(assertion_failed|halt|std::terminate|__cxa_pure_virtual|ab
 
 # Who calls through a pointer there, and what
 Indirect = [
-	r"^CMiniDexed::(ProcessSound|WriteHDMI)\(",		# the sound devices'
+	r"^CMiniDexed::(ProcessSound|WriteOutput|WriteHDMI)\(",		# the sound devices'
 	r"^CSoundBaseDevice::GetChunkInternal\(",		# the channels swapped, a device's own
 	r"^CSynthEngine::(RenderShare|FinishTGs|BeginChunk|ApplyCurve|ApplyTGParam)\(",	# a CTG's; the info's pFinishFour
 	r"^CCurves::Process\(",				# CSynthEngine::ApplyCurve
