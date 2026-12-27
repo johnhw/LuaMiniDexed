@@ -188,6 +188,15 @@ world.write(scripts.Dir .. "/mine.lua", "return {}")
 try { name = "a script stored", dir = scripts.Dir, start = function() end,
   run = function() return scripts.store("mine", "return { new = true }") end }
 
+world.write(scripts.Dir .. "/mine.lua.bak", "return { good = true }")
+try { name = "a script deleted", dir = scripts.Dir, start = function() end,
+  run = function() return scripts.delete("mine") end,
+  may = function(files, how, ok, why)
+    local there, good = files[scripts.Dir .. "/mine.lua"], files[scripts.Dir .. "/mine.lua.bak"]
+    if there and not good then return "it is there still, and its last good version is lost" end
+    if there and how ~= "cut" and tostring(why):find("no such script", 1, true) then return "it is there, and it is said that there is none" end
+  end }
+
 local checkpoint = require "checkpoint"
 lfs.mkdirs(checkpoint.Dir)
 world.write(checkpoint.Dir .. "/one.lua", "return {}")

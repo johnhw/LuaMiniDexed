@@ -571,12 +571,14 @@ end
 function M.delete(name)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
   M.errors[name] = nil
-  os.remove(bak_of(name))
-  local a = os.remove(path_of(name))
-  local b = os.remove(M.LibraryDir .. "/" .. name .. ".lua")
-  os.remove(path_of(name) .. datafile.Old)      -- (never put back: datafile.recover)
-  os.remove(M.LibraryDir .. "/" .. name .. ".lua" .. datafile.Old)
-  if a or b then return true end
+  local there = false
+  for _, path in ipairs { path_of(name), M.LibraryDir .. "/" .. name .. ".lua", bak_of(name) } do
+    os.remove(path .. datafile.Old)             -- (first: it would be put back, datafile.recover)
+    local ok, why = os.remove(path)
+    if not ok and lfs.attributes(path) then return nil, ("%s: not removed: %s"):format(path, tostring(why)) end
+    there = there or ok
+  end
+  if there then return true end
   return nil, name .. ": no such script"
 end
 
