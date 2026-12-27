@@ -115,7 +115,7 @@ presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add 
 | Setting | Default | Meaning |
 |---|---|---|
 | `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
-| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | Hz, 22050 to 192000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000: with `sound.device = "hdmi"` the nearest is used. |
+| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | Hz, 22050 to 192000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000: with `sound.device = "hdmi"` the nearest is used. A DAC on a Pi 5 has the same but for 24000. |
 | `sound.chunk_size` | the [TG preset](#tg-presets)'s, else `256` on a Pi 2 and up (`1024` with `quad_dac_8chan`), `1024` on a Pi 1, `2304` for HDMI | Samples per audio buffer, all channels counted. Smaller means less latency but more CPU (see [Audio latency](#audio-latency)). |
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |

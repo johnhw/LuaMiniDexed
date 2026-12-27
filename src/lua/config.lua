@@ -99,6 +99,7 @@ M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
 M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
 M.HdmiRates = { 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: all that HDMI has
+M.Pi5DacRates = { 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: a Pi 5's I2S (Circle's gpioclock-rp1.cpp)
 M.HdmiChunkUnit = 384           -- samples (all channels): HDMI's chunk is a multiple (Circle's assert)
 M.HdmiChunks = 6                -- HDMI's default chunk, in those units
 M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lua too)
@@ -746,17 +747,21 @@ M.Derived = {
     end
   end },
   -- the sample rate: the file's, the preset's (resolve), else 48 kHz. HDMI
-  -- has only its own (M.HdmiRates: another halted the kernel, at each boot)
+  -- has only its own (M.HdmiRates: another halted the kernel, at each boot),
+  -- and so has a Pi 5's I2S (another gave no sound)
   { "sound.sample_rate", function(c, platform, warnings)
     local sound = c.sound
     if sound.sample_rate == nil then sound.sample_rate = M.SampleRate end
-    if sound.device ~= "hdmi" or hdmi_rate(sound.sample_rate) then return end
-    local nearest = M.HdmiRates[1]
-    for _, rate in ipairs(M.HdmiRates) do
+    local rates = sound.device == "hdmi" and M.HdmiRates
+      or sound.device == "i2s" and platform.Model == 5 and M.Pi5DacRates
+    if not rates then return end
+    local nearest = rates[1]
+    for _, rate in ipairs(rates) do
       if math.abs(rate - sound.sample_rate) < math.abs(nearest - sound.sample_rate) then nearest = rate end
     end
-    warnings[#warnings + 1] = ("sound.sample_rate: HDMI has no %s Hz: %d is used")
-      :format(tostring(sound.sample_rate), nearest)
+    if nearest == sound.sample_rate then return end
+    warnings[#warnings + 1] = ("sound.sample_rate: %s has no %s Hz: %d is used")
+      :format(rates == M.HdmiRates and "HDMI" or "a Pi 5's I2S", tostring(sound.sample_rate), nearest)
     sound.sample_rate = nearest
   end },
   -- any number of TGs from 1 to the platform's most

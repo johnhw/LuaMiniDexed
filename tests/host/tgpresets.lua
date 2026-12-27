@@ -98,9 +98,10 @@ end
 
 -- The sample rate: HDMI has only its own (another halted the kernel at each
 -- boot), as the device (the nearest, said) or beside it (not used)
-local function rate(device, hz, also)
+-- And a Pi 5's I2S (another gave no sound)
+local function rate(device, hz, also, platform)
   local c, w = config.resolve({ sound = { device = device, sample_rate = hz, also_hdmi = also },
-                                screen = { enabled = true } }, Pi4)
+                                screen = { enabled = true } }, platform or Pi4)
   return ("%s %s %d"):format(tostring(c.sound.sample_rate), tostring(c.sound.also_hdmi), #w)
 end
 for _, hz in ipairs(config.HdmiRates) do
@@ -112,6 +113,12 @@ check("hdmi 100000", rate("hdmi", 100000), "96000 false 1")
 check("hdmi 47999", rate("hdmi", 47999), "48000 false 1")
 check("i2s 64000, hdmi by the screen", rate("i2s", 64000), "64000 false 0")
 check("i2s 64000, hdmi asked for", rate("i2s", 64000, true), "64000 false 1")
+local Pi5 = {}
+for k, v in pairs(Pi4) do Pi5[k] = v end
+Pi5.Model = 5
+check("i2s 64000 on a Pi 5", rate("i2s", 64000, false, Pi5), "48000 false 1")
+check("i2s 24000 on a Pi 5", rate("i2s", 24000, false, Pi5), "22050 false 1")
+check("i2s 96000 on a Pi 5", rate("i2s", 96000, false, Pi5), "96000 false 0")
 -- Below 16384 Hz the engine's table of pitches overflows: from 22050 only
 check("i2s 8000", rate("i2s", 8000):match(" (%d)$"), "1")
 check("i2s 8000: a rate the engine plays", tonumber((rate("i2s", 8000):match("^%d+"))) >= 22050, true)

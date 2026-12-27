@@ -1,0 +1,68 @@
+diff --git a/addon/display/st7789display.cpp b/addon/display/st7789display.cpp
+index 7bd29ca..eaf8f70 100644
+--- a/addon/display/st7789display.cpp
++++ b/addon/display/st7789display.cpp
+@@ -524,11 +524,8 @@ void CST7789Display::SendByte (u8 uchByte, boolean bIsData)
+ 	m_pSPIMaster->SetClock (m_nClockSpeed);
+ 	m_pSPIMaster->SetMode (m_CPOL, m_CPHA);
+ 
+-#ifndef NDEBUG
+-	int nResult =
+-#endif
+-		m_pSPIMaster->Write (m_nChipSelect, &uchByte, sizeof uchByte);
+-	assert (nResult == (int) sizeof uchByte);
++	// (MiniDexed: an error is logged by the SPI driver, not asserted on)
++	m_pSPIMaster->Write (m_nChipSelect, &uchByte, sizeof uchByte);
+ }
+ 
+ void CST7789Display::SendData (const void *pData, size_t nLength)
+@@ -542,9 +539,5 @@ void CST7789Display::SendData (const void *pData, size_t nLength)
+ 	m_pSPIMaster->SetClock (m_nClockSpeed);
+ 	m_pSPIMaster->SetMode (m_CPOL, m_CPHA);
+ 
+-#ifndef NDEBUG
+-	int nResult =
+-#endif
+-		m_pSPIMaster->Write (m_nChipSelect, pData, nLength);
+-	assert (nResult == (int) nLength);
++	m_pSPIMaster->Write (m_nChipSelect, pData, nLength);	// (MiniDexed: as above)
+ }
+diff --git a/lib/spimaster-rp1.cpp b/lib/spimaster-rp1.cpp
+index 9ed8c9e..13f1dd9 100644
+--- a/lib/spimaster-rp1.cpp
++++ b/lib/spimaster-rp1.cpp
+@@ -197,6 +197,7 @@ void CSPIMaster::SetClock (unsigned nClockSpeed)
+ 	assert (nClockSpeed > CLOCK_RATE_HZ / 0xFFFE + 1);
+ 	assert (nClockSpeed <= CLOCK_RATE_HZ);
+ 
++	write32 (SPI_SSIENR, 0);	// MiniDexed: else it does not change (WriteRead enables it)
+ 	write32 (SPI_BAUDR, ((CLOCK_RATE_HZ + nClockSpeed - 1) / nClockSpeed + 1) & 0xFFFE);
+ }
+ 
+@@ -221,6 +222,7 @@ void CSPIMaster::SetMode (unsigned CPOL, unsigned CPHA)
+ 		nCtrlr0 |= SPI_CTRLR0_SCPHA;
+ 	}
+ 
++	write32 (SPI_SSIENR, 0);	// MiniDexed: as above
+ 	write32 (SPI_CTRLR0, nCtrlr0);
+ }
+ 
+@@ -281,7 +283,9 @@ int CSPIMaster::WriteRead (unsigned nChipSelect, const void *pWriteBuffer, void
+ 
+ 	while (nReadCount || nWriteCount)
+ 	{
+-		unsigned nBytes = SPI_FIFO_LENGTH - read32 (SPI_TXFLR);
++		// MiniDexed: what is under way has room in the receive FIFO, however late
++		// it is read (another task has the CPU): it overflowed, an error
++		unsigned nBytes = SPI_FIFO_LENGTH - (nReadCount - nWriteCount);
+ 		if (nWriteCount < nBytes)
+ 		{
+ 			nBytes = nWriteCount;
+@@ -321,6 +325,7 @@ int CSPIMaster::WriteRead (unsigned nChipSelect, const void *pWriteBuffer, void
+ 			LOGWARN ("SPI error 0x%X", nStatus);
+ 
+ 			read32 (SPI_ICR);
++			write32 (SPI_SSIENR, 0);	// MiniDexed: both FIFOs emptied
+ 
+ 			nResult = -1;
+ 

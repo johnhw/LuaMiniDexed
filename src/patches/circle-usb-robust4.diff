@@ -1,29 +1,8 @@
---- a/lib/usb/usbdevice.cpp
-+++ b/lib/usb/usbdevice.cpp
-@@ -30,7 +30,8 @@
- #include <circle/debug.h>
- #include <assert.h>
- 
--#define MAX_CONFIG_DESC_SIZE		1024		// best guess
-+#define MAX_CONFIG_DESC_SIZE		4096		// MiniDexed: was 1024, a "best guess": a
-+						// synth with USB audio and MIDI went past it (DEV-D8)
- 
- static const char FromDevice[] = "usbdev";
- 
---- a/lib/usb/usbconfigparser.cpp
-+++ b/lib/usb/usbconfigparser.cpp
-@@ -36,7 +36,7 @@
- 	assert (m_pBuffer != 0);
- 	
- 	if (   m_nBufLen < 4		// wTotalLength must exist
--	    || m_nBufLen > 1024)	// best guess
-+	    || m_nBufLen > 4096)	// MiniDexed: as usbdevice.cpp's (was 1024)
- 	{
- 		return;
- 	}
+diff --git a/lib/sound/hdmisoundbasedevice.cpp b/lib/sound/hdmisoundbasedevice.cpp
+index 2f73a43..b1c4625 100644
 --- a/lib/sound/hdmisoundbasedevice.cpp
 +++ b/lib/sound/hdmisoundbasedevice.cpp
-@@ -202,6 +202,8 @@
+@@ -202,6 +202,8 @@ boolean CHDMISoundBaseDevice::Start (void)
  			CLogger::Get ()->Write (From, LogError,
  						"Requires HDMI display with audio support");
  
@@ -32,7 +11,24 @@
  			m_State = HDMISoundError;
  
  			return FALSE;
-@@ -234,7 +236,18 @@
+@@ -229,12 +231,34 @@ boolean CHDMISoundBaseDevice::Start (void)
+ 
+ 			return FALSE;
+ 		}
+-		assert (m_ulPixelClockRate <= 162000000UL);
++		// MiniDexed: refused, not asserted, as a Pi 4's below (a mode for a wide
++		// monitor, made in config.txt, halted at every boot)
++		if (m_ulPixelClockRate > 162000000UL)
++		{
++			CLogger::Get ()->Write (From, LogError,
++						"Pixel clock %lu Hz: HDMI sound needs 162 MHz at most",
++						m_ulPixelClockRate);
++
++			m_State = HDMISoundError;
++
++			return FALSE;
++		}
+ #else
  		// TODO? manage clocks for RASPPI >= 4
  		m_ulAudioClockRate = 108000000UL;
  		m_ulPixelClockRate = CMachineInfo::Get ()->GetClockRate (CLOCK_ID_PIXEL_BVB);
@@ -52,3 +48,30 @@
  #endif
  
  #ifdef HDMI_DEBUG
+diff --git a/lib/usb/usbconfigparser.cpp b/lib/usb/usbconfigparser.cpp
+index 9a8b5a8..f4ee2e6 100644
+--- a/lib/usb/usbconfigparser.cpp
++++ b/lib/usb/usbconfigparser.cpp
+@@ -36,7 +36,7 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
+ 	assert (m_pBuffer != 0);
+ 	
+ 	if (   m_nBufLen < 4		// wTotalLength must exist
+-	    || m_nBufLen > 1024)	// best guess
++	    || m_nBufLen > 4096)	// MiniDexed: as usbdevice.cpp's (was 1024)
+ 	{
+ 		return;
+ 	}
+diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
+index 9a67da2..18d38dc 100644
+--- a/lib/usb/usbdevice.cpp
++++ b/lib/usb/usbdevice.cpp
+@@ -30,7 +30,8 @@
+ #include <circle/debug.h>
+ #include <assert.h>
+ 
+-#define MAX_CONFIG_DESC_SIZE		1024		// best guess
++#define MAX_CONFIG_DESC_SIZE		4096		// MiniDexed: was 1024, a "best guess": a
++						// synth with USB audio and MIDI went past it (DEV-D8)
+ 
+ static const char FromDevice[] = "usbdev";
+ 
