@@ -470,8 +470,12 @@ void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctr
 
   // MiniDexed: the operators' waves and amounts, again only if the TG's
   // extensions changed (or this note's amounts: initAmounts)
-  uint32_t ext_serial = ext_serial_ != NULL ? *ext_serial_ : 0;
+  // (read relaxed, a plain load each block; ordered with Dexed's release,
+  // by a fence, only when it has changed and the extensions are read)
+  uint32_t ext_serial = ext_serial_ != NULL ? __atomic_load_n(ext_serial_, __ATOMIC_RELAXED) : 0;
   const bool ext_set = op_ext_ != NULL && (ext_serial == 0 || ext_serial != ext_seen_);
+  if (ext_set)
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
 
   // ==== OP RENDER ====
   for (int op = 0; op < 6; op++) {

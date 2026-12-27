@@ -441,7 +441,13 @@ class Dexed
     // MiniDexed: counts the changes to the three above (never 0: the notes
     // set their operators' waves and amounts again on a change)
     uint32_t op_ext_serial = 1;
-    void opExtChanged(void) { if (++op_ext_serial == 0) op_ext_serial = 1; }
+    // MiniDexed: after the change is written (another core's notes read the
+    // count first, acquire, then what it guards: a note that sees the new
+    // count sees the change, and it is set once for it: Dx7Note::prepare)
+    void opExtChanged(void) {
+      uint32_t s = op_ext_serial + 1;
+      __atomic_store_n(&op_ext_serial, s == 0 ? 1 : s, __ATOMIC_RELEASE);
+    }
     uint8_t max_notes;
     uint8_t used_notes;
     PluginFx fx;

@@ -436,7 +436,6 @@ uint8_t Dexed::getOpExtMax(uint8_t field)
 
 void Dexed::setOpExt(uint8_t op, const uint8_t *ext)
 {
-  opExtChanged();
   if (op >= 6)
     return;
   for (uint8_t i = 0; i < OP_EXT_SIZE; i++)
@@ -444,6 +443,7 @@ void Dexed::setOpExt(uint8_t op, const uint8_t *ext)
     uint8_t max = getOpExtMax(i);
     op_ext[op][i] = ext[i] < max ? ext[i] : max;
   }
+  opExtChanged();
 }
 
 void Dexed::getOpExt(uint8_t op, uint8_t *ext)
@@ -454,26 +454,26 @@ void Dexed::getOpExt(uint8_t op, uint8_t *ext)
 
 void Dexed::resetOpExt(void)
 {
-  opExtChanged();
   memset(op_ext, 0, sizeof(op_ext));
   memset(op_amount_offset, 0, sizeof(op_amount_offset));
   memset(op_gain, 0, sizeof(op_gain));
   memset(op_table, -1, sizeof(op_table));
   memset(op_table2, -1, sizeof(op_table2));
+  opExtChanged();
 }
 
 void Dexed::setOpTable(uint8_t op, int slot)
 {
-  opExtChanged();
   if (op < 6)
     op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+  opExtChanged();
 }
 
 void Dexed::setOpTable2(uint8_t op, int slot)
 {
-  opExtChanged();
   if (op < 6)
     op_table2[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+  opExtChanged();
 }
 
 void Dexed::setOpGain(uint8_t op, int gain)
@@ -484,9 +484,9 @@ void Dexed::setOpGain(uint8_t op, int gain)
 
 void Dexed::setOpAmountOffset(uint8_t op, int offset)
 {
-  opExtChanged();
   if (op < 6)
     op_amount_offset[op] = offset < -99 ? -99 : (offset > 99 ? 99 : offset);
+  opExtChanged();
 }
 
 void Dexed::setNoteGain(uint8_t pitch, float gain)
