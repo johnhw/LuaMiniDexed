@@ -92,7 +92,7 @@ M.sections = {
   { "boot", "The boot's mode: whether anything may write to the SD card, and what is left out so that it cannot disturb a performance (docs/configuring.md, Read-only, iron and lockdown, says how to get back)" },
   { "sound", "Sound output" },
   { "engine", "Synthesizer" },
-  { "synth", "The synth core's own (src/cores/README.md)" },
+  { "synth", "The voices' parameters: what the menus call them, how far they go, what a new voice starts with (docs/configuring.md, The voice's parameters)" },
   { "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
   { "delay", "Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off" },
   { "chorus", "Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off" },
@@ -354,7 +354,7 @@ M.schema = {
       return power, ("%s is not 1, 2, 4, 8, 16 or 32: %d is used"):format(tostring(v), power)
     end },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
-  { "synth.params",                     "core_params", NONE,    "the parameters your way: { width = { label = \"Duty\", init = 20, min = 5, max = 60, step = 5, hide = true } }" },
+  { "synth.params",                     "core_params", NONE,    "by a parameter's name (an operator's: op.NAME), any of label, init, min, max, step and hide, e.g. { [\"op.level\"] = { label = \"Volume\", init = 90 }, [\"op.coarse\"] = { max = 8 } }" },
 
   -- (the effects' rows: below, from fxparams.lua)
 
@@ -406,7 +406,7 @@ M.schema = {
   { "display.show_cc_edits",            "bool",   true,         "a value a CC moves (the CC map, MIDI learn) is shown for a moment" },
   { "display.welcome",                  "string", "LuaMiniDexed",  "shown at power on until a control or a PC key is first used (that input does nothing else), each line centred; one line has the IP address put under it once the network is up; \\n splits the lines (and leaves the address out); \"\": none (at the next boot)" },
 
-  { "screen.enabled",                   "bool",   true,         "the HDMI screen (1920x1080) shows the log; false: no framebuffer at all, no cost to the sound (at the next boot)" },
+  { "screen.enabled",                   "bool",   true,         "the HDMI screen (1920x1080): the dashboard, or the log without one (screen.dashboard); false: no framebuffer at all, no cost to the sound (at the next boot)" },
   { "screen.fps",                       "number", 30,           "frames a second the screen is drawn at", min = 1, max = 60 },
   { "screen.budget_us",                 "number", 4000,         "us a frame may spend drawing; what is left waits for the next frame", min = 200, max = 30000 },
   { "screen.margin_x",                  "number", 4,            "columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside", min = 0, max = 40 },
@@ -423,7 +423,7 @@ M.schema = {
   { "screen.theme",                     "string", "",           "the colour theme of the dashboard and every layout of panels: plain, midnight, neon, ember, or one a script adds (lua/themes.lua); one a script sets (panels.set_theme) stands over it while the script is loaded; one not known is a problem; \"\": the default theme (themes.Default)" },
 
   { "hd44780.i2c_address",              "i2c",    nil,          "nil: on GPIO pins; an I2C backpack is often 0x27" },
-  { "hd44780.pin_enable",                       "pin",    17,        "without a backpack, the LCD's E" },
+  { "hd44780.pin_enable",                       "pin",    17,        "without a backpack: the pin of the LCD's E" },
   { "hd44780.pin_register_select",      "pin",    4,        "its RS" },
   { "hd44780.pin_read_write",           "pin",    nil,          "nil: not connected" },
   { "hd44780.pin_data4",                        "pin",    22,        "its D4 to D7: the LCD is driven by four data lines" },
@@ -444,7 +444,7 @@ M.schema = {
   { "spi.clock_khz",                    "number", 15000,        "kHz, the bus's speed", min = 1000, max = 125000 },
 
   { "st7789.data",                      "pin",    nil,          "the D/C pin" },
-  { "st7789.select",                    "number", 0,            "CE0 or CE1", min = 0, max = 1 },
+  { "st7789.select",                    "number", 0,            "the chip select: 0 is CE0 (GPIO 8 on bus 0), 1 is CE1 (GPIO 7)", min = 0, max = 1 },
   { "st7789.reset",                     "pin",    nil,          "nil: none" },
   { "st7789.backlight",                 "pin",    nil,          "nil: none" },
   { "st7789.width",                     "number", 240,          "pixels", min = 1, max = 480 },
@@ -452,16 +452,16 @@ M.schema = {
   { "st7789.rotation",                  "choice", 0,            "degrees: 0, 90, 180 or 270", choices = { 0, 90, 180, 270 } },
   { "st7789.small_font",                        "bool",   false,        "twice as many letters a line" },
 
-  { "controls.double_click",            "number", 400,          "ms", min = 10, max = 5000 },
-  { "controls.long_press",              "number", 400,          "ms", min = 10, max = 5000 },
+  { "controls.double_click",            "number", 400,          "ms from the first press in which a second one makes it a double click", min = 10, max = 5000 },
+  { "controls.long_press",              "number", 400,          "ms a button is held for a long press", min = 10, max = 5000 },
   { "controls.midi_channel",            "channel", "omni",      "the channel of midi.cc's actions and buttons" },
   { "controls.midi_notes",              "bool",   false,        "midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs" },
   { "controls.guard",                   "bool",   true,         "bad wiring kept from doing harm: a shorted LED's or display's pin is not driven, a button that chatters or an encoder pin with a signal on it is switched off (each is a problem: the menu's Problems); false: nothing is looked at" },
-  { "controls.encoders",                        "encoders", MENU_ENCODERS, "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter" },
+  { "controls.encoders",                        "encoders", MENU_ENCODERS, "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: \"full\" (the default); \"half\" for a knob that takes two detents to move one step, \"quarter\" for one that takes four" },
   { "controls.buttons",                 "buttons", NONE,        "GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
 
   { "network.enabled",                  "bool",   false,        "the master switch: false, no network at all (the device is not started, nor any service below)" },
-  { "network.type",                     "choice", "wlan",       "wlan or ethernet", choices = { "wlan", "ethernet" } },
+  { "network.type",                     "choice", "wlan",       "wlan (Wi-Fi) or ethernet (a cable)", choices = { "wlan", "ethernet" } },
   { "network.hostname",                 "string", HOSTNAME,    "the name on the network (DHCP, mDNS): letters, digits and -", max_length = 30,
     -- a DNS label: DHCP and mDNS take no other (a space or "!" was kept: D-O11)
     fix = function(v)
@@ -521,7 +521,7 @@ M.schema = {
   { "lua.memory_limit",                 "number", 0,            "MB Lua may use; 0: all but 64 MB of the heap, about 190. Past it, a script gets \"not enough memory\", its garbage is freed and Lua goes on; one block (a table's values, a string) may be up to 16 MB", min = 0, max = 4096 },
 
   { "reset_button.pin",                 "pin",    nil,          "to ground; nil: none. Held down as the Pi is switched on, the boot is a safe one" },
-  { "reset_button.hold",                        "number", 3000,         "ms", min = 100, max = 60000 },
+  { "reset_button.hold",                        "number", 3000,         "ms it is held to reset", min = 100, max = 60000 },
   { "reset_button.unlock_hold",         "number", 10000,        "ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never", min = 0, max = 60000 },
 
   { "midi_led.pin",                     "pin",    nil,          "nil: none. Lit all the while a recording is saved, as notes are not played then" },

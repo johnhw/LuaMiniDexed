@@ -31,7 +31,7 @@
 // X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
 #define REVERB_PARAMETERS(X)								\
 	X (Type, "type", 0.0f, 1.0f, 0.0f, 1.0f, "", "plate,dattorro", FlagNone, "plate, or dattorro (Jon Dattorro's, from his 1997 paper)") \
-	X (Size, "size", 0.0f, 1.0f, 0.7f, 0.01f, "", 0, FlagNone, "each of the reverb's settings (both types take them)") \
+	X (Size, "size", 0.0f, 1.0f, 0.7f, 0.01f, "", 0, FlagNone, "how long the tail is: higher is longer") \
 	X (HighDamp, "high_damp", 0.0f, 1.0f, 0.5f, 0.01f, "", 0, FlagNone, "the loss of highs in the tail") \
 	X (LowDamp, "low_damp", 0.0f, 1.0f, 0.5f, 0.01f, "", 0, FlagNone, "the loss of lows in the tail: the plate only") \
 	X (LowPass, "low_pass", 0.0f, 1.0f, 0.3f, 0.01f, "", 0, FlagNone, "darkens the reverb: the plate's output filter, Dattorro's input bandwidth (lower is darker)") \
