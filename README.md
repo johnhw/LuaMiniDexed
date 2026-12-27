@@ -130,6 +130,8 @@ The **[Quick start](docs/quickstart.md)** has all this step by step, with the me
 | see what is new | [What changed](docs/changes.md) |
 | build or develop it | [Development notes](notes/README.md) |
 
+These pages are the newest source's, and may be ahead of the last release. Each release has its own copy, in `docs/` in its zip.
+
 ## Pinout
 
 All devices on Raspberry Pi GPIOs are **optional**. This map shows one full setup: an I2S DAC, serial MIDI in and out, two rotary encoders, and a display on I2C or SPI. The encoders' pins are clear of every display's, so the same wiring takes any of them. The pins marked free are for LEDs and buttons.

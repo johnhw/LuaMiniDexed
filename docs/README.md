@@ -23,7 +23,7 @@ For people who play MiniDexed or write scripts for it. How it is built is in [`n
   in the same commit, and gets its line in `changes.md`.
 - **Plain English:** short sentences, British spelling, and no word the reader has not been given.
 - **Some lists are checked against the code:** the actions and the settings that apply at once (`configuring.md`) and the hook points
-  (`using_lua.md`), by the host tests `doclists` and `hooks`; every link by `doclinks`.
+  (`using_lua.md`), by the host tests `doclists` and `hooks`; every link by `doclinks`; the examples, and that every menu item is named, by `docsamples`.
 - After a change to `patch_editor.md` run [`tools/md2html.py`](../tools/md2html.py), and commit the Help tab it makes. It knows only the Markdown that is
   used there now.
 - Links lead to headings (`configuring.md#modulation`), so a heading renamed breaks them: `doclinks` says which.

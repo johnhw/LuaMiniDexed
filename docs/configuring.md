@@ -896,7 +896,7 @@ says how to get about them; what each has:
 | **Effects** | Reverb, Delay, Chorus, EQ, Stereo and Compressor: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
 | **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); [Take TGs](#where-they-live) |
-| **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others |
+| **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
 | **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
@@ -906,15 +906,16 @@ says how to get about them; what each has:
 | In a TG's menu | |
 |---|---|
 | **Voice**, **Bank** | each is loaded as you turn to it |
+| **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
 | **Volume**, **Pan**, **Reverb-Send**, **Delay-Send**, **Detune** | the mix |
 | **Overdrive**, **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
 | **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
-| **Modulation** | for the mod wheel, foot control, breath control and aftertouch: how far each goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
+| **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
 | **Channel**, **Device** | the MIDI channel, and the inputs the TG plays from |
 | **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm, the pitch envelope and the LFO. Name; Store, into a bank; Keep, into your favourites; Randomize |
-| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Filter, Filter Pos), the velocity range, and the [fades](#soft-layers) of both |
+| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Filter, Filter Pos), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
 | **Delay** | the whole TG sounds this many ms late |
 | **Compressor** | the TG's own: On, Pre-gain, Threshold, Ratio, Attack, Release |
@@ -2005,7 +2006,7 @@ ops = { { level = 99, wave = "pdsaw", amount = 0, count = 16 }, ... }
 mod = {
   egs = { { rates = { 80, 40, 30, 60 }, levels = { 99, 30, 30, 0 } } },
   routes = { { source = "eg1", target = "op1.amount", depth = 99, tg = 1 } },
-},
+}
 ```
 
 ### Soft layers
