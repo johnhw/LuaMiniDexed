@@ -28,7 +28,9 @@
 --   /midi/poly_aftertouch ch note value
 --   /midi/raw bytes...            a MIDI message: ints, or an OSC MIDI (m)
 --       Each plays as MIDI from the device "osc": the hooks, the CC map,
---       MIDI learn and the modulation matrix see it as any other.
+--       MIDI learn and the modulation matrix see it as any other. The
+--       notes and pedals it holds are let go when the network goes down,
+--       and when OSC is turned off or moved (their ends would not come).
 --   /tg/N/PATH value              a TG's setting, voice parameter or
 --                                 control, as targets.lua names them
 --                                 ("/tg/1/cutoff 70", "/tg/2/op3/level",
@@ -95,6 +97,7 @@ local sched = require "sched"
 local targets = require "targets"
 local tempo = require "tempo"
 local config = require "config"
+local held = require "held"
 local midi = require "midi"
 
 local M = {}
@@ -339,7 +342,18 @@ M.reply = reply
 ---------------------------------------------------------------------------
 -- What the addresses do
 
-local function midi_in(...) return midi.input("osc", ...) end
+local down = held.new()         -- what the senders hold down
+local function midi_in(status, d1, d2)
+  midi.input("osc", status, d1, d2)
+  if type(status) == "string" then status, d1, d2 = byte(status, 1, 3) end
+  down:message(0, status, d1, d2)
+end
+
+-- Lets go of it: the notes off and pedals up to come are lost
+local function release()
+  down:let_go(function(_, status, d1) midi.input("osc", status, d1, 0) end)
+end
+hooks.on("net.down", release, { name = "osc", owner = false })
 
 -- A MIDI value: an int as it is, a float 0-1 (or a boolean) to 0-max
 local function mval(msg, k, max)
@@ -473,6 +487,7 @@ local function coerce(t, v, float)
     local i = float and floor((v < 0 and 0 or v > 1 and 1 or v) * (#list - 1) + 0.5) or v
     return list[i + 1] or v
   end
+  if t.whole then return int(v) or v end        -- (a fader's 33.3)
   return v
 end
 
@@ -480,6 +495,13 @@ end
 local function set(path, norm, v, ty)
   if v == nil then return false end
   local t, why = targets.find(path)
+  if t and norm and t.variants and type(t.tg) ~= "number" then
+    -- (every TG's, and they play several synths: each over its own range)
+    for tg = 1, native.md_tg_count() do
+      if targets.at(t, tg) then set(("tg%d.%s"):format(tg, t.name), norm, v, ty) end
+    end
+    return true
+  end
   if t then
     local float = ty == "f" or ty == "d"
     if norm then v = denorm(t, v) end
@@ -496,6 +518,7 @@ local function get(msg, segs, address)
   local t = path and targets.find(path)
   if not t or not t.get then return false end
   local tg = type(t.tg) == "number" and t.tg or t.per_tg and 1 or nil
+  t = targets.at(t, tg) or t            -- (of "all": as on TG 1, which may play another synth)
   local v = t.get(tg)
   if norm and type(v) == "number" and t.min and t.max and t.max > t.min then
     v = (v - t.min) / (t.max - t.min)
@@ -702,6 +725,7 @@ function M.configure(cfg)
   if M.handle_ and (not enabled or port ~= M.port) then
     native.md_udp_close(M.handle_)
     M.handle_ = nil
+    release()
   end
   M.enabled, M.port, M.reply_port = enabled, port, n.osc_reply_port
   next_try = 0

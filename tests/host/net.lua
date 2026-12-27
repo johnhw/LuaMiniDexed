@@ -127,7 +127,7 @@ net.tick()
 check("a conflict", { "unpublish MiniDexed", "probe MiniDexed-Llama" })
 link = false
 for _ = 1, 50 do net.tick() end
-check("the link down", { "unpublish MiniDexed" })
+check("the link down", { "unpublish MiniDexed", "net.down nil" })
 link = true
 net.tick()
 net.tick()
@@ -152,7 +152,7 @@ link = false
 net.tick()
 link = true
 net.tick()
-check("after a Lua reset, no mDNS: the link back", { "unpublish MiniDexed", "net.up MiniDexed" })
+check("after a Lua reset, no mDNS: the link back", { "unpublish MiniDexed", "net.down nil", "net.up MiniDexed" })
 -- ... another address (a new lease)
 native.md_net_ip = function() return 7 end
 net.tick()

@@ -12,7 +12,8 @@
 -- The services (M.Services) are a list: a script may add one, or change
 -- one's port, before the network comes up. When the network comes up, and
 -- each time it comes back, or has another address, the hook point "net.up"
--- runs (ip, name): the menus show the address (hooks.lua).
+-- runs (ip, name): the menus show the address (hooks.lua). "net.down" runs
+-- when it goes.
 --
 -- The name (NET-8): with mDNS on, network.hostname is asked for on the
 -- network first (three queries, 250 ms apart: RFC 6762's probe). If another
@@ -422,6 +423,7 @@ function M.tick()
     -- (the note offs and pedal ups to come are lost)
     native.md_midi_release("rtp")
     native.md_midi_release("udp")
+    hooks.run("net.down")               -- (OSC's: osc.lua)
   elseif not ready and running then
     log("the network is up again")
     ready = true

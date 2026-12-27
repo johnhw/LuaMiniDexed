@@ -164,6 +164,8 @@
 --       or address changed (net.lua; and once after a full reset): ip the address as text ("192.168.1.20"), name
 --       the name on the network (net.name(): network.hostname, or
 --       "MiniDexed-Llama" if another host has that)
+--   net.down ()
+--       the network went down (the notes and pedals held over it are let go)
 --   osc.message (address, args, msg)
 --       an OSC message (osc.lua), before osc.map and the built-in
 --       addresses. true: used up.
@@ -284,7 +286,7 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "osc.message" } do
   M.Points[p] = "used"
 end
-for _, p in ipairs { "midi.after", "midi.panic", "net.up", "voice.edited", "target.moved",
+for _, p in ipairs { "midi.after", "midi.panic", "net.up", "net.down", "voice.edited", "target.moved",
         "learn.learnt", "learn.several", "display.draw", "menu.build", "menu.shown",
         "performance.load", "performance.applied", "performance.save", "tempo.start",
         "tempo.stop", "tempo.continue", "tick", "file.changed", "screen.layout",
