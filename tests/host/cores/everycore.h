@@ -244,6 +244,15 @@ template <class TMake, class TCheck> void Keys (TMake Make, TCheck Check)
 		Pedal (nPedal, 127); Pedal (G::ControlPanic, 0); Down (60); Up (60);
 		Check (Held () == 0, "a panic puts it up", Held ());
 	}
+	for (unsigned nPedal : { (unsigned) G::ControlSustain, (unsigned) G::ControlSostenuto, (unsigned) G::ControlHold })
+	{
+		Fresh (); Down (60); Pedal (nPedal, 127); Up (60); Pedal (G::ControlNotesOff, 0);
+		Check (Held () == 0, "all notes off: what a pedal holds is let go too", Held ());
+		Down (62); Up (62);
+		Check (nPedal == G::ControlSostenuto || State (62) == 2, "and the pedal is still down", State (62));
+	}
+	Fresh (); Play (1); p->keydown (60, 100, 2400); p->keyup (60, 4800); Play (2); Pedal (G::ControlNotesOff, 0); p->keydown (60, 100); Play (100);
+	Check (State (60) == 3, "a key struck after all notes off is not ended by a key up from before", State (60));
 	Fresh (); Pedal (G::ControlSustain, 127); Down (60); Up (60); Pedal (G::ControlSostenuto, 127); Pedal (G::ControlSustain, 0);
 	Check (Held () == 0, "sostenuto takes only the keys that are down", Held ());
 

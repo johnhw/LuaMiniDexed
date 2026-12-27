@@ -328,8 +328,9 @@ protected:
 			}
 			Event.nSeq = m_nSeq++;
 
-			// A panic or notes off drops the note ons still waiting
-			// (queued before it, due later): a strum stops too. A
+			// A panic or notes off drops the keys still waiting
+			// (queued before it, due later): a strum stops too, and no
+			// key up of it ends a note struck afterwards. A
 			// panic (also a full reset's) drops every event due later:
 			// a delayed sustain or hold would come on after it, and
 			// every note then hang
@@ -340,7 +341,7 @@ protected:
 				for (unsigned i = 0; i < m_nPending; i++)
 				{
 					const TEvent &rOld = m_Pending[i];
-					if (!(   (bPanic || rOld.Type == EventKeyDown)
+					if (!(   (bPanic || rOld.Type != EventControl)
 					      && (int32_t) (rOld.nTime - Event.nTime) > 0))
 					{
 						m_Pending[j++] = rOld;

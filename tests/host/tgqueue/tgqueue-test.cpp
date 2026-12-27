@@ -223,6 +223,15 @@ static void Gains (void)
 		       "a key's gain, from the first sample");
 	}
 
+	{		// a strum, all notes off, and one of its keys struck again and held
+		CPlay P;
+		P.keydown (60, 100, 2048);
+		P.keyup (60, 4096);
+		P.Run ();
+		P.Do (CTG::ControlNotesOff, 0).On (60);
+		for (int i = 0; i < 24; i++) P.Run ();
+		Check (P.State (60) == 'd', "all notes off: no key up from before it ends a note struck later");
+	}
 	{		// a note's own gain and pitch, given as its key waits
 		CPlay P;
 		P.keydownAt (60, 100, 0);

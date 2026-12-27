@@ -412,9 +412,9 @@ protected:
 			{
 				m_Note[i].bDown = false;
 				if (uchControl == CBase::ControlPanic) Stop (i);
+				else if (m_Note[i].State == NoteOn) Release (i);	// (whatever the pedals, which stay as they are)
 			}
 			if (uchControl == CBase::ControlPanic) m_bPedal[0] = m_bPedal[1] = m_bPedal[2] = false;
-			LetGo ();
 			break;
 		case CBase::ControlModWheel:	m_uchSource[0] = uchValue;	break;
 		case CBase::ControlFoot:	m_uchSource[1] = uchValue;	break;
