@@ -17,6 +17,8 @@
 set -ex
 cd "$(dirname "$0")/.."
 
+# (circle-stdlib's is recorded by git too, for who looks or clones without this script: tests/host/submodules.sh
+# fails, and says how, if only one of them is moved)
 CircleStdlib=4fbab627a86f2bfba1697c1b4d3f310c48be27aa	# v21
 Circle=7a81e1b480fe7d19fc1fc695b89bff0a0848f44b		# Step51.1.1
 
