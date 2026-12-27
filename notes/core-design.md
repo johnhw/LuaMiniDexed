@@ -105,6 +105,11 @@ record of what was released; the answers over MIDI, and so an editor for a new c
 - **What a value means is the kernel's alone** (`corespec.unlike`). A description on the card with a choice's names in another order gave the C++ another wave, with no word; one from before a
   parameter came gave the engine 0 for it (the SID's filter shut).
 - **`code` may use the host's modules.** It is in the same commit as they are, and the tests find what breaks.
+- **Too many notes: one let go goes first, the softest; else the oldest that only a pedal holds; else the oldest** (`Least` in [`audio/tgnotes.h`](../src/audio/tgnotes.h)), for a new note and for fewer voices alike. Of keys
+  that are down not the softest: a pad's note just struck, in a slow attack, is the softest of all. The DX7 takes the oldest too.
+- **What a note is given as it waits goes with its key** (its own gain, pitch and pressure), not in events of their own: a bend that came before a key due later would be lost, and a stream of them would fill the queue.
+- **All notes off lets go what a pedal holds,** in every synth: it is what a player sends when a pedal-up was lost. The pedals stay as they are.
+- **A synth that a TG leaves gives back its files** once they were kept their time, and a TG that comes back later reads them again.
 - **What takes long is prepared first** (next section).
 - **When something fails, it plays on:** the rule of the whole project ([`design.md`](design.md#robustness), Robustness). The table for a core is in
   [`src/cores/api.md`](../src/cores/api.md#when-something-fails).

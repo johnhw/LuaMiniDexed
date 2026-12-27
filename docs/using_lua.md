@@ -328,7 +328,7 @@ hooks.on("midi.note_off", function(ch, note)
 end)
 ```
 
-A panic, or All Notes Off, drops the note ons still waiting.
+A panic, or All Notes Off, drops the notes still waiting.
 
 ### In time with the music
 

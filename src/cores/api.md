@@ -131,6 +131,7 @@ of `Render`, and all that the host asks about notes. The core has these, public,
 | `StartNote (i, idle)` | note i starts; `idle` false: it still sounds, and goes on from there |
 | `GetLevel (i)` | how loud it is now, 1 the most |
 | `ReleaseNote (i)`, `StopNote (i)` | if it is to know that a note is let go, or given up |
+| `OnClear ()` | if it has more to forget than its notes, which have all ended: a filter after them |
 
 As it renders it reads what a note is, `m_Note[i]`: `uchKey`, `uchVelocity`, `State` (`NoteReleased`: let go), and `fGain`, **to which it ramps the note over
 the block**: then nothing clicks, as a note given up (a panic, fewer voices) has a gain of 0 for one block more, and is ended. `NotePitch (i, SharedPitch (),
