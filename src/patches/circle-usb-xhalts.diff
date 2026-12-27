@@ -1,0 +1,389 @@
+diff --git a/include/circle/usb/xhci.h b/include/circle/usb/xhci.h
+index b5770c0..847aca1 100644
+--- a/include/circle/usb/xhci.h
++++ b/include/circle/usb/xhci.h
+@@ -335,6 +335,7 @@ PACKED;
+ #define XHCI_TRB_COMPLETION_CODE_RING_OVERRUN			15
+ #define XHCI_TRB_COMPLETION_CODE_EVENT_RING_FULL_ERROR		21
+ #define XHCI_TRB_COMPLETION_CODE_MISSED_SERVICE_ERROR		23
++#define XHCI_TRB_COMPLETION_CODE_COMMAND_RING_STOPPED		24	// MiniDexed
+ 
+ // Link TRB
+ #define XHCI_LINK_TRB_CONTROL_TC				(1 << 1)
+diff --git a/include/circle/usb/xhciendpoint.h b/include/circle/usb/xhciendpoint.h
+index 86b6fdd..4478a59 100644
+--- a/include/circle/usb/xhciendpoint.h
++++ b/include/circle/usb/xhciendpoint.h
+@@ -61,6 +61,7 @@ public:
+ 	// here and on the device, and a request made meanwhile started. From a
+ 	// task. FALSE: not yet (it was just now), call again.
+ 	boolean Recover (void);
++	boolean IsInTransfer (void) const	{ return m_bInTransfer; }
+ 
+ #ifndef NDEBUG
+ 	void DumpStatus (void);
+diff --git a/include/circle/usb/xhciusbdevice.h b/include/circle/usb/xhciusbdevice.h
+index 4140a58..1bb8e31 100644
+--- a/include/circle/usb/xhciusbdevice.h
++++ b/include/circle/usb/xhciusbdevice.h
+@@ -48,6 +48,10 @@ public:
+ 
+ 	// MiniDexed: FALSE if an endpoint waits to be (CXHCIEndpoint::Recover)
+ 	boolean RecoverEndpoints (void);
++	boolean IsEndpoint0Busy (void) const	// a task waits for a control message
++	{
++		return m_pEndpoint[0] != 0 && m_pEndpoint[0]->IsInTransfer ();
++	}
+ 
+ 	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID);
+ 
+diff --git a/lib/input/keyboardbehaviour.cpp b/lib/input/keyboardbehaviour.cpp
+index 23c2f82..aec23da 100644
+--- a/lib/input/keyboardbehaviour.cpp
++++ b/lib/input/keyboardbehaviour.cpp
+@@ -39,6 +39,13 @@ CKeyboardBehaviour::CKeyboardBehaviour (void)
+ 
+ CKeyboardBehaviour::~CKeyboardBehaviour (void)
+ {
++	// MiniDexed: a key was down as it went: the timer would run on in freed memory
++	if (m_hTimer != 0)
++	{
++		CTimer::Get ()->CancelKernelTimer (m_hTimer);
++		m_hTimer = 0;
++	}
++
+ 	m_pKeyPressedHandler = 0;
+ 	m_pSelectConsoleHandler = 0;
+ 	m_pShutdownHandler = 0;
+diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
+index b28f16d..8126483 100644
+--- a/lib/usb/dwhcidevice.cpp
++++ b/lib/usb/dwhcidevice.cpp
+@@ -140,12 +140,13 @@ boolean CDWHCIDevice::Initialize (boolean bScanDevices)
+ #endif
+ 
+ 	// init class-specific allocators in USB library
+-	INIT_PROTECTED_CLASS_ALLOCATOR (CUSBRequest, DWHCI_MAX_CHANNELS*2, MAX_TARGET_LEVEL);
+-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCITransferStageData, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
+-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNonPeriodic, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
+-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerPeriodic, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
+-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNoSplit, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
+-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerIsochronous, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
++	// (MiniDexed: as many as m_TransactionQueue holds: a request that waits keeps one of each)
++	INIT_PROTECTED_CLASS_ALLOCATOR (CUSBRequest, DWHCI_MAX_CHANNELS*4, MAX_TARGET_LEVEL);
++	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCITransferStageData, DWHCI_MAX_CHANNELS*4, MAX_TARGET_LEVEL);
++	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNonPeriodic, DWHCI_MAX_CHANNELS*4, MAX_TARGET_LEVEL);
++	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerPeriodic, DWHCI_MAX_CHANNELS*4, MAX_TARGET_LEVEL);
++	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNoSplit, DWHCI_MAX_CHANNELS*4, MAX_TARGET_LEVEL);
++	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerIsochronous, DWHCI_MAX_CHANNELS*4, MAX_TARGET_LEVEL);
+ 
+ 	PeripheralEntry ();
+ 
+diff --git a/lib/usb/usbconfigparser.cpp b/lib/usb/usbconfigparser.cpp
+index f4ee2e6..5a6b043 100644
+--- a/lib/usb/usbconfigparser.cpp
++++ b/lib/usb/usbconfigparser.cpp
+@@ -127,6 +127,14 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
+ 			return;
+ 		}
+ 
++		// MiniDexed: endpoint 0 is not a function's (xhciendpoint.cpp asserts it)
++		if (   ucDescType == DESCRIPTOR_ENDPOINT
++		    && (pCurrentPosition->Endpoint.bEndpointAddress & 0x0F) == 0)
++		{
++			m_pErrorPosition = pCurrentPosition;
++			return;
++		}
++
+ 		ucLastDescType = ucDescType;
+ 		pCurrentPosition = pDescEnd;
+ 	}
+diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
+index 72a6bcc..30ba99c 100644
+--- a/lib/usb/usbdevice.cpp
++++ b/lib/usb/usbdevice.cpp
+@@ -319,6 +319,7 @@ boolean CUSBDevice::Initialize (void)
+ 
+ 	if (   m_pConfigDesc->bLength         != sizeof *m_pConfigDesc
+ 	    || m_pConfigDesc->bDescriptorType != DESCRIPTOR_CONFIGURATION
++	    || m_pConfigDesc->wTotalLength    <  sizeof *m_pConfigDesc	// MiniDexed
+ 	    || m_pConfigDesc->wTotalLength    >  MAX_CONFIG_DESC_SIZE)
+ 	{
+ 		LogWrite (LogError, "Invalid configuration descriptor");
+diff --git a/lib/usb/usbendpoint.cpp b/lib/usb/usbendpoint.cpp
+index 88d7575..b125a0a 100644
+--- a/lib/usb/usbendpoint.cpp
++++ b/lib/usb/usbendpoint.cpp
+@@ -94,9 +94,9 @@ CUSBEndpoint::CUSBEndpoint (CUSBDevice *pDevice, const TUSBEndpointDescriptor *p
+ 		}
+ 		else
+ 		{
+-			if (ucInterval > 16)
+-			{
+-				ucInterval = 16;
++			if (ucInterval > 13)		// MiniDexed: 0.5 s at most (was 16, 4 s):
++			{				// dwhcidevice.cpp asserts on more
++				ucInterval = 13;
+ 			}
+ 
+ 			unsigned nValue = 1 << (ucInterval - 1);
+diff --git a/lib/usb/usbgamepadps4.cpp b/lib/usb/usbgamepadps4.cpp
+index 04b8924..e3e0dfe 100644
+--- a/lib/usb/usbgamepadps4.cpp
++++ b/lib/usb/usbgamepadps4.cpp
+@@ -198,7 +198,8 @@ boolean CUSBGamePadPS4Device::Configure (void)
+ void CUSBGamePadPS4Device::ReportHandler (const u8 *pReport, unsigned nReportSize)
+ {
+ 	if (   pReport != 0
+-	    && nReportSize == REPORT_SIZE)
++	    && nReportSize == REPORT_SIZE
++	    && pReport[0] == 0x01)		// MiniDexed: the only one laid out like this
+ 	{
+ 		//debug_hexdump (pReport, m_usReportSize, FromUSBPadPS4);
+ 
+@@ -236,7 +237,7 @@ void CUSBGamePadPS4Device::DecodeReport (const u8 *pReportBuffer) {
+ 	                              GamePadButtonRight, (GamePadButtonRight | GamePadButtonDown),
+ 				      GamePadButtonDown, (GamePadButtonDown | GamePadButtonLeft),
+ 				      GamePadButtonLeft, (GamePadButtonLeft| GamePadButtonUp), 0x00 };
+-	m_State.buttons = hat2buttons[pReport->btn.dpad];
++	m_State.buttons = pReport->btn.dpad < 9 ? hat2buttons[pReport->btn.dpad] : 0;	// MiniDexed
+ 
+ 	if (pReport->btn.triangle)
+ 		m_State.buttons |= GamePadButtonTriangle;
+diff --git a/lib/usb/usbgamepadstandard.cpp b/lib/usb/usbgamepadstandard.cpp
+index 7b1aa7f..d705d6a 100644
+--- a/lib/usb/usbgamepadstandard.cpp
++++ b/lib/usb/usbgamepadstandard.cpp
+@@ -130,7 +130,11 @@ boolean CUSBGamePadStandardDevice::Configure (void)
+ 		return FALSE;
+ 	}
+ 
+-	assert (m_usReportSize != 0);
++	if (m_usReportSize == 0)		// MiniDexed: controls of no size: not asserted on
++	{
++		return FALSE;
++	}
++
+ 	if (!CUSBGamePadDevice::Configure ())
+ 	{
+ 		CLogger::Get ()->Write (FromUSBPadStd, LogError, "Cannot configure gamepad device");
+@@ -260,6 +264,16 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
+ 			count = arg;
+ 			break;
+ 		case HID_INPUT:
++			// MiniDexed: no field is over 32 bits, no report over 96 bytes
++			// (Configure reads them from a buffer of 100): not a pad
++			if (   size > 32
++			    || count > 1024
++			    || offset + count * size > 96*8)
++			{
++				m_State.naxes = m_State.nhats = m_State.nbuttons = 0;
++				return;
++			}
++
+ 			if ((arg & 0x03) == 0x02)	// INPUT(Data,Var)
+ 			{
+ 				if (state == GamePadAxis)
+@@ -319,29 +333,17 @@ u32 CUSBGamePadStandardDevice::BitGetUnsigned (const void *buffer, u32 offset, u
+ 		return 0;
+ 	}
+ 
+-	u8 *bits = (u8 *)buffer;
++	// MiniDexed: the bytes the field is in, no more (four at a time ran past
++	// the end of the report)
++	const u8 *bits = (const u8 *) buffer + offset / 8;
+ 	unsigned shift = offset % 8;
+-	offset = offset / 8;
+-	bits = bits + offset;
+-	unsigned number = *(unsigned *)bits;
+-	offset = shift;
+-
+-	unsigned result = 0;
+-	if (length > 24)
++	unsigned long long number = 0;
++	for (unsigned i = 0; i * 8 < shift + length; i++)
+ 	{
+-		result = (((1 << 24) - 1) & (number >> offset));
+-		bits = bits + 3;
+-		number = *(unsigned *)bits;
+-		length = length - 24;
+-		unsigned result2 = (((1 << length) - 1) & (number >> offset));
+-		result = (result2 << 24) | result;
+-	}
+-	else
+-	{
+-		result = (((1 << length) - 1) & (number >> offset));
++		number |= (unsigned long long) bits[i] << (i * 8);
+ 	}
+ 
+-	return result;
++	return (u32) (number >> shift) & (length < 32 ? (1U << length) - 1 : ~0U);
+ }
+ 
+ s32 CUSBGamePadStandardDevice::BitGetSigned (const void *buffer, u32 offset, u32 length)
+diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
+index 206a326..dd8cc05 100644
+--- a/lib/usb/usbhiddevice.cpp
++++ b/lib/usb/usbhiddevice.cpp
+@@ -176,7 +176,15 @@ boolean CUSBHIDDevice::SendToEndpointOutAsync (const void *pBuffer, unsigned nBu
+ 	assert (pURB != 0);
+ 	pURB->SetCompletionRoutine (SendCompletionRoutine, pTempBuffer, this);
+ 
+-	return GetHost ()->SubmitAsyncRequest (pURB, nTimeoutMs);
++	if (!GetHost ()->SubmitAsyncRequest (pURB, nTimeoutMs))
++	{
++		delete pURB;			// MiniDexed: refused: not left behind
++		delete [] pTempBuffer;
++
++		return FALSE;
++	}
++
++	return TRUE;
+ }
+ 
+ void CUSBHIDDevice::SendCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext)
+@@ -212,7 +220,14 @@ boolean CUSBHIDDevice::StartRequest (void)
+ 	assert (pURB != 0);
+ 	pURB->SetCompletionRoutine (CompletionStub, 0, this);
+ 	
+-	return GetHost ()->SubmitAsyncRequest (pURB);
++	if (!GetHost ()->SubmitAsyncRequest (pURB))
++	{
++		delete pURB;			// MiniDexed: refused: each was lost, 256 are a halt
++
++		return FALSE;
++	}
++
++	return TRUE;
+ }
+ 
+ void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
+@@ -283,7 +298,8 @@ void CUSBHIDDevice::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pC
+ 	assert (pThis != 0);
+ 
+ 	pThis->m_hRetryTimer = 0;
+-	if (!pThis->StartRequest ())
++	if (   !pThis->m_bGone
++	    && !pThis->StartRequest ())
+ 	{
+ 		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
+ 	}
+diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
+index 9a55139..a5dcb9d 100644
+--- a/lib/usb/usbmidihost.cpp
++++ b/lib/usb/usbmidihost.cpp
+@@ -237,7 +237,14 @@ boolean CUSBMIDIHostDevice::StartRequest (void)
+ 
+ 	pURB->SetCompleteOnNAK ();	// do not retry if request cannot be served immediately
+ 
+-	return GetHost ()->SubmitAsyncRequest (pURB);
++	if (!GetHost ()->SubmitAsyncRequest (pURB))
++	{
++		delete pURB;			// MiniDexed: refused: each was lost, 256 are a halt
++
++		return FALSE;
++	}
++
++	return TRUE;
+ }
+ 
+ void CUSBMIDIHostDevice::CompletionRoutine (CUSBRequest *pURB)
+diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
+index b6fc583..ed3d88f 100644
+--- a/lib/usb/usbstandardhub.cpp
++++ b/lib/usb/usbstandardhub.cpp
+@@ -559,7 +559,14 @@ boolean CUSBStandardHub::StartStatusChangeRequest (void)
+ 	assert (pURB != 0);
+ 	pURB->SetCompletionRoutine (CompletionStub, 0, this);
+ 
+-	return GetHost ()->SubmitAsyncRequest (pURB);
++	if (!GetHost ()->SubmitAsyncRequest (pURB))
++	{
++		delete pURB;			// MiniDexed: refused: each was lost, 256 are a halt
++
++		return FALSE;
++	}
++
++	return TRUE;
+ }
+ 
+ void CUSBStandardHub::CompletionRoutine (CUSBRequest *pURB)
+@@ -610,7 +617,10 @@ void CUSBStandardHub::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *
+ 	assert (pThis != 0);
+ 
+ 	pThis->m_hRetryTimer = 0;
+-	pThis->StartStatusChangeRequest ();
++	if (!pThis->m_bGone)
++	{
++		pThis->StartStatusChangeRequest ();
++	}
+ }
+ 
+ void CUSBStandardHub::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
+diff --git a/lib/usb/xhcicommandmanager.cpp b/lib/usb/xhcicommandmanager.cpp
+index 51a2732..1d11163 100644
+--- a/lib/usb/xhcicommandmanager.cpp
++++ b/lib/usb/xhcicommandmanager.cpp
+@@ -287,6 +287,13 @@ void CXHCICommandManager::CommandCompleted (TXHCITRB *pCommandTRB, u8 uchComplet
+ 				(unsigned) uchSlotID);
+ #endif
+ 
++	// MiniDexed: Abort's own event, no command's: it names the place of the next one,
++	// which would take it for its answer
++	if (uchCompletionCode == XHCI_TRB_COMPLETION_CODE_COMMAND_RING_STOPPED)
++	{
++		return;
++	}
++
+ 	if (   m_bCommandCompleted			// does happen on timeout only
+ 	    || m_pCurrentCommandTRB != pCommandTRB)
+ 	{
+diff --git a/lib/usb/xhciendpoint.cpp b/lib/usb/xhciendpoint.cpp
+index 2f3bdf2..85abb50 100644
+--- a/lib/usb/xhciendpoint.cpp
++++ b/lib/usb/xhciendpoint.cpp
+@@ -243,6 +243,15 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)
+ 
+ 	pURB->SetCompletionRoutine (CompletionRoutine, 0, this);
+ 
++#ifdef NO_BUSY_WAIT
++	// MiniDexed: another task has a transfer here (a drive's reset and Recover
++	// both use EP0): it ends within some 3 s
++	while (m_bInTransfer)
++	{
++		CScheduler::Get ()->Yield ();
++	}
++#endif
++
+ 	m_bInTransfer = TRUE;			// MiniDexed
+ 	if (m_bHalted)
+ 	{
+@@ -342,7 +351,13 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+ 	}
+ 	else
+ 	{
+-		assert (m_pURB[1] == 0);
++		if (m_pURB[1] != 0)		// MiniDexed: refused, not asserted on: the device
++		{				// has not taken the two before it
++			m_SpinLock.Release ();
++
++			return FALSE;
++		}
++
+ 		m_pURB[1] = pURB;
+ 	}
+ 	m_SpinLock.Release ();
+@@ -654,6 +669,13 @@ boolean CXHCIEndpoint::Recover (void)
+ 	{
+ 		return FALSE;
+ 	}
++
++	// (another task has EP0: later. To wait for it here would look like a
++	// device that does not answer)
++	if (m_pDevice->IsEndpoint0Busy ())
++	{
++		return FALSE;
++	}
+ 	m_nRecoverTicks = nStartTicks;
+ 
+ 	assert (m_pXHCIDevice != 0);

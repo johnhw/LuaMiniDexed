@@ -1,0 +1,350 @@
+diff --git a/include/circle/macaddress.h b/include/circle/macaddress.h
+index 97ba15e..9ed009b 100644
+--- a/include/circle/macaddress.h
++++ b/include/circle/macaddress.h
+@@ -41,6 +41,7 @@ public:
+ 	const u8 *Get (void) const;
+ 	void CopyTo (u8 *pBuffer) const;
+ 
++	boolean IsValid (void) const		{ return m_bValid; }	// MiniDexed: was it set?
+ 	boolean IsBroadcast (void) const;
+ 	boolean IsMulticast (void) const;
+ 	unsigned GetSize (void) const;
+diff --git a/include/circle/net/netdevlayer.h b/include/circle/net/netdevlayer.h
+index 8108f27..32d2b92 100644
+--- a/include/circle/net/netdevlayer.h
++++ b/include/circle/net/netdevlayer.h
+@@ -37,7 +37,8 @@ public:
+ 
+ 	void Process (void);
+ 
+-	// returns 0, if net device is not available yet
++	// returns 0, if net device is not available yet (MiniDexed: the last one's, once
++	// it was pulled out)
+ 	const CMACAddress *GetMACAddress (void) const;
+ 
+ 	void Send (const void *pBuffer, unsigned nLength);
+@@ -51,7 +52,8 @@ public:
+ private:
+ 	TNetDeviceType m_DeviceType;
+ 	CNetConfig *m_pNetConfig;
+-	CNetDevice *m_pDevice;
++	CNetDevice *m_pDevice;			// (MiniDexed: the last one: only to compare)
++	CMACAddress m_MACAddress;		// its
+ 
+ 	CNetQueue m_TxQueue;
+ 	CNetQueue m_RxQueue;
+diff --git a/include/circle/net/phytask.h b/include/circle/net/phytask.h
+index af678f1..9fccc09 100644
+--- a/include/circle/net/phytask.h
++++ b/include/circle/net/phytask.h
+@@ -26,13 +26,13 @@
+ class CPHYTask : public CTask
+ {
+ public:
+-	CPHYTask (CNetDevice *pDevice);
++	CPHYTask (TNetDeviceType DeviceType);		// MiniDexed: was the device
+ 	~CPHYTask (void);
+ 
+ 	void Run (void);
+ 
+ private:
+-	CNetDevice *m_pDevice;
++	TNetDeviceType m_DeviceType;
+ };
+ 
+ #endif
+diff --git a/include/circle/netdevice.h b/include/circle/netdevice.h
+index 0f8c0a7..bbd4c9f 100644
+--- a/include/circle/netdevice.h
++++ b/include/circle/netdevice.h
+@@ -49,7 +49,7 @@ enum TNetDeviceSpeed
+ class CNetDevice	/// Base class (interface) of net devices
+ {
+ public:
+-	virtual ~CNetDevice (void) {}
++	virtual ~CNetDevice (void)			{ RemoveNetDevice (FALSE); }
+ 
+ 	/// \return Type of this net device
+ 	virtual TNetDeviceType GetType (void)		{ return NetDeviceTypeEthernet; }
+@@ -104,11 +104,44 @@ public:
+ protected:
+ 	void AddNetDevice (void);
+ 
++	// MiniDexed: not found any more; bWait: and no task is in it when this returns
++	// (from a task: CUSBFunction::SetGone, before a USB device is deleted)
++	void RemoveNetDevice (boolean bWait = TRUE);
++
+ private:
++	friend class CNetDeviceUse;
++	volatile unsigned m_nInUse = 0;			// MiniDexed (tasks only)
++
+ 	static unsigned s_nDeviceNumber;
+ 	static CNetDevice *s_pDevice[MAX_NET_DEVICES];
+ 
+ 	static const char *s_SpeedString[NetDeviceSpeedUnknown];
+ };
+ 
++/// \brief MiniDexed: the net device of a type for as long as this lives, if there is one.
++///	    It may be on USB and pulled out: a pointer to it is not kept beyond this, and
++///	    it is not deleted before this ends
++class CNetDeviceUse
++{
++public:
++	CNetDeviceUse (TNetDeviceType Type)
++	:	m_pDevice (CNetDevice::GetNetDevice (Type))
++	{
++		if (m_pDevice != 0) m_pDevice->m_nInUse++;
++	}
++
++	~CNetDeviceUse (void)
++	{
++		if (m_pDevice != 0) m_pDevice->m_nInUse--;
++	}
++
++	CNetDeviceUse (const CNetDeviceUse &) = delete;
++	CNetDeviceUse &operator= (const CNetDeviceUse &) = delete;
++
++	CNetDevice *Get (void) const			{ return m_pDevice; }
++
++private:
++	CNetDevice *m_pDevice;
++};
++
+ #endif
+diff --git a/include/circle/usb/lan7800.h b/include/circle/usb/lan7800.h
+index e462356..3e7ad6c 100644
+--- a/include/circle/usb/lan7800.h
++++ b/include/circle/usb/lan7800.h
+@@ -36,6 +36,8 @@ public:
+ 
+ 	boolean Configure (void);
+ 
++	void SetGone (void) override	{ RemoveNetDevice (); }		// MiniDexed
++
+ 	const CMACAddress *GetMACAddress (void) const;
+ 
+ 	boolean SendFrame (const void *pBuffer, unsigned nLength);
+diff --git a/include/circle/usb/smsc951x.h b/include/circle/usb/smsc951x.h
+index b1eb17a..afb4e1c 100644
+--- a/include/circle/usb/smsc951x.h
++++ b/include/circle/usb/smsc951x.h
+@@ -35,6 +35,8 @@ public:
+ 
+ 	boolean Configure (void);
+ 
++	void SetGone (void) override	{ RemoveNetDevice (); }		// MiniDexed
++
+ 	const CMACAddress *GetMACAddress (void) const;
+ 
+ 	boolean SendFrame (const void *pBuffer, unsigned nLength);
+diff --git a/include/circle/usb/usbcdcethernet.h b/include/circle/usb/usbcdcethernet.h
+index 00d10e2..39c23b2 100644
+--- a/include/circle/usb/usbcdcethernet.h
++++ b/include/circle/usb/usbcdcethernet.h
+@@ -36,6 +36,8 @@ public:
+ 
+ 	boolean Configure (void);
+ 
++	void SetGone (void) override	{ RemoveNetDevice (); }		// MiniDexed
++
+ 	const CMACAddress *GetMACAddress (void) const;
+ 
+ 	boolean SendFrame (const void *pBuffer, unsigned nLength);
+diff --git a/lib/net/netdevlayer.cpp b/lib/net/netdevlayer.cpp
+index a90f33b..d054cd9 100644
+--- a/lib/net/netdevlayer.cpp
++++ b/lib/net/netdevlayer.cpp
+@@ -74,7 +74,8 @@ boolean CNetDeviceLayer::Initialize (boolean bWaitForActivate)
+ 		return FALSE;
+ 	}
+ 
+-	new CPHYTask (m_pDevice);
++	m_MACAddress = *m_pDevice->GetMACAddress ();
++	new CPHYTask (m_DeviceType);
+ 
+ 	// wait for Ethernet PHY to come up
+ 	unsigned nStartTicks = CTimer::Get ()->GetTicks ();
+@@ -101,23 +102,34 @@ boolean CNetDeviceLayer::Initialize (boolean bWaitForActivate)
+ 
+ void CNetDeviceLayer::Process (void)
+ {
+-	if (m_pDevice == 0)
++	// MiniDexed: looked for each time: a USB adapter may have been pulled out, or have
++	// come back (another object, perhaps at the old one's place)
++	CNetDeviceUse Device (m_DeviceType);
++	CNetDevice *pDevice = Device.Get ();
++	if (pDevice != m_pDevice)
+ 	{
+-		m_pDevice = CNetDevice::GetNetDevice (m_DeviceType);
+-		if (m_pDevice == 0)
++		m_pDevice = pDevice;
++		if (pDevice == 0)
+ 		{
++			CLogger::Get ()->Write (FromNetDev, LogWarning, "Net device removed");
++
+ 			return;
+ 		}
+ 
+-		new CPHYTask (m_pDevice);
++		m_MACAddress = *pDevice->GetMACAddress ();
++		new CPHYTask (m_DeviceType);
++	}
++	if (pDevice == 0)
++	{
++		return;
+ 	}
+ 
+ 	DMA_BUFFER (u8, Buffer, FRAME_BUFFER_SIZE);
+ 	unsigned nLength;
+-	while (   m_pDevice->IsSendFrameAdvisable ()
++	while (   pDevice->IsSendFrameAdvisable ()
+ 	       && (nLength = m_TxQueue.Dequeue (Buffer)) > 0)
+ 	{
+-		if (!m_pDevice->SendFrame (Buffer, nLength))
++		if (!pDevice->SendFrame (Buffer, nLength))
+ 		{
+ 			CLogger::Get ()->Write (FromNetDev, LogWarning, "Frame dropped");
+ 
+@@ -125,7 +137,7 @@ void CNetDeviceLayer::Process (void)
+ 		}
+ 	}
+ 
+-	for (unsigned i = 0; i < MAX_RX_PER_ROUND && m_pDevice->ReceiveFrame (Buffer, &nLength); i++)
++	for (unsigned i = 0; i < MAX_RX_PER_ROUND && pDevice->ReceiveFrame (Buffer, &nLength); i++)
+ 	{
+ 		if (0 < nLength && nLength <= FRAME_BUFFER_SIZE)
+ 		{
+@@ -136,12 +148,7 @@ void CNetDeviceLayer::Process (void)
+ 
+ const CMACAddress *CNetDeviceLayer::GetMACAddress (void) const
+ {
+-	if (m_pDevice == 0)
+-	{
+-		return 0;
+-	}
+-
+-	return m_pDevice->GetMACAddress ();
++	return m_MACAddress.IsValid () ? &m_MACAddress : 0;
+ }
+ 
+ void CNetDeviceLayer::Send (const void *pBuffer, unsigned nLength)
+@@ -171,10 +178,14 @@ boolean CNetDeviceLayer::Receive (void *pBuffer, unsigned *pResultLength)
+ 
+ boolean CNetDeviceLayer::IsRunning (void) const
+ {
+-	return m_pDevice != 0 && m_pDevice->IsLinkUp ();
++	CNetDeviceUse Device (m_DeviceType);
++
++	return m_pDevice != 0 && Device.Get () != 0 && Device.Get ()->IsLinkUp ();
+ }
+ 
+ boolean CNetDeviceLayer::SetMulticastFilter (const u8 Groups[][MAC_ADDRESS_SIZE])
+ {
+-	return m_pDevice != 0 && m_pDevice->SetMulticastFilter (Groups);
++	CNetDeviceUse Device (m_DeviceType);
++
++	return Device.Get () != 0 && Device.Get ()->SetMulticastFilter (Groups);
+ }
+diff --git a/lib/net/phytask.cpp b/lib/net/phytask.cpp
+index 53cb9cc..ce819f8 100644
+--- a/lib/net/phytask.cpp
++++ b/lib/net/phytask.cpp
+@@ -21,25 +21,27 @@
+ #include <circle/sched/scheduler.h>
+ #include <assert.h>
+ 
+-CPHYTask::CPHYTask (CNetDevice *pDevice)
+-:	m_pDevice (pDevice)
++CPHYTask::CPHYTask (TNetDeviceType DeviceType)
++:	m_DeviceType (DeviceType)
+ {
+ 	SetName ("netphy");
+ }
+ 
+ CPHYTask::~CPHYTask (void)
+ {
+-	m_pDevice = 0;
+ }
+ 
+ void CPHYTask::Run (void)
+ {
+ 	while (1)
+ 	{
+-		assert (m_pDevice != 0);
+-		if (!m_pDevice->UpdatePHY ())
+ 		{
+-			return;
++			CNetDeviceUse Device (m_DeviceType);
++			if (   Device.Get () == 0		// MiniDexed: pulled out
++			    || !Device.Get ()->UpdatePHY ())
++			{
++				return;
++			}
+ 		}
+ 
+ 		CScheduler::Get ()->MsSleep (2000);
+diff --git a/lib/netdevice.cpp b/lib/netdevice.cpp
+index ba4b512..0c9a586 100644
+--- a/lib/netdevice.cpp
++++ b/lib/netdevice.cpp
+@@ -18,6 +18,8 @@
+ // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ //
+ #include <circle/netdevice.h>
++#include <circle/sched/scheduler.h>
++#include <circle/sysconfig.h>
+ 
+ const char *CNetDevice::s_SpeedString[NetDeviceSpeedUnknown] =
+ {
+@@ -41,6 +43,33 @@ void CNetDevice::AddNetDevice (void)
+ 	}
+ }
+ 
++// MiniDexed
++void CNetDevice::RemoveNetDevice (boolean bWait)
++{
++	for (unsigned i = 0; i < s_nDeviceNumber; i++)
++	{
++		if (s_pDevice[i] == this)
++		{
++			s_nDeviceNumber--;
++			for (; i < s_nDeviceNumber; i++)
++			{
++				s_pDevice[i] = s_pDevice[i+1];
++			}
++			s_pDevice[s_nDeviceNumber] = 0;
++
++			break;
++		}
++	}
++
++#ifdef NO_BUSY_WAIT
++	while (   bWait
++	       && m_nInUse > 0)
++	{
++		CScheduler::Get ()->Yield ();
++	}
++#endif
++}
++
+ const char *CNetDevice::GetSpeedString (TNetDeviceSpeed Speed)
+ {
+ 	if (Speed >= NetDeviceSpeedUnknown)
+diff --git a/lib/usb/usbcdcethernet.cpp b/lib/usb/usbcdcethernet.cpp
+index 88b3a35..3f0dc04 100644
+--- a/lib/usb/usbcdcethernet.cpp
++++ b/lib/usb/usbcdcethernet.cpp
+@@ -182,7 +182,11 @@ boolean CUSBCDCEthernetDevice::ReceiveFrame (void *pBuffer, unsigned *pResultLen
+ 
+ 		m_pURB->SetCompleteOnNAK ();
+ 
+-		GetHost ()->SubmitAsyncRequest (m_pURB);
++		if (!GetHost ()->SubmitAsyncRequest (m_pURB))
++		{
++			delete m_pURB;			// MiniDexed: refused: again later
++			m_pURB = 0;
++		}
+ 	}
+ 
+ 	return bResult;

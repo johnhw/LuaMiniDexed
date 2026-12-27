@@ -66,6 +66,9 @@ applies and still does what it says.
 | [`circle-usb-robust3.diff`](../src/patches/circle-usb-robust3.diff) | Circle | a USB MIDI IN endpoint that halts is reset and started again (on xHCI, [`circle-usb-xerrors.diff`](../src/patches/circle-usb-xerrors.diff) does it for every device) | one stall left a Pi 4's USB MIDI input dead (DEV-D6) |
 | [`circle-usb-robust4.diff`](../src/patches/circle-usb-robust4.diff) | Circle | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 (on a Pi 1 to 3 over 162 MHz) | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
 | [`circle-usb-xerrors.diff`](../src/patches/circle-usb-xerrors.diff) | Circle | what follows a USB error, a device that hangs or one pulled out. Both controllers: a transfer waits 3 s at most and is then taken back from the controller; a device that went out and in again is set up anew; a hub outlives one port's over-current, and a port the device refused on it; storage in pieces of 64 KB (32 on DWC), two tries, given up after 5 s of failures, and not deleted under a task in it (`SetGone`). xHCI: the errors named, a halted endpoint (EP0 at once, the others from `UpdatePlugAndPlay`) reset, a command that hangs aborted, pending requests freed. DWC: no more transactions than channels. The asserts hardware can reach are errors | the first STALL left a device dead on a Pi 4, a hung one stopped the main loop, a recording could not be saved to a drive, a keyboard whose plug was knocked was dead (the bug hunt of 24 December 2026, DEVICES-2 to 14, 17, 18) |
+| [`circle-usb-xhalts.diff`](../src/patches/circle-usb-xhalts.diff) | Circle | what still halted. A key down as a PC keyboard goes; two tasks on one endpoint 0 (the second waits; `CXHCIEndpoint::Recover` gives way, else the wait looks like a device that does not answer); a third transfer on an endpoint that takes none (refused); endpoint 0 among a function's, a configuration of no length, a pad's fields over 32 bits or of none; the 17th request that waits, and intervals over 0.5 s, on a Pi 1 to 3; a request refused is freed; no retry timer for a device that is going; the event of a command ring that stopped is no command's | each was a halt, or memory lost to one, that a device can bring about ([`tests/host/xhci`](../tests/host/xhci/) `plug-test.cpp`) |
+| [`circle-usb-xnet.diff`](../src/patches/circle-usb-xnet.diff) | Circle | a network device can go: `~CNetDevice` takes it off the list, the net layer looks for it each round and holds it only so long (`CNetDeviceUse`), and a USB adapter is not deleted under a task in it | an adapter pulled out while the network ran halted the Pi; now it may go in again. On a Pi 1 to 3 its own socket is on USB as well |
+| [`circle-usb-xsetup.diff`](../src/patches/circle-usb-xsetup.diff) | Circle | a device's set-up. One that fails by a transfer is tried again, three times in all (not one that refuses, or takes 2 s); a device that does not give its name within a second is not asked for more; a hub plugged in later is waited for as long as it says; what a control request did not bring is 0; no buffer across 64 KB (xHCI); a pad's longer reports are no error | one bad transfer of some 20 left a device out until it was plugged in again; two devices that hang took the start of USB past the hardware watchdog, at every boot |
 | [`circle-display-failed.diff`](../src/patches/circle-display-failed.diff) | Circle | `CCharDevice::HasFailed`: a display on I2C did not take something it was sent | an OLED whose power went came back switched off, an HD44780 half a byte out, and neither was started again; Lua now does (`md_lcd_failed`, [`lua/display.lua`](../src/lua/display.lua)) |
 | [`circle-i2c-timeout3.diff`](../src/patches/circle-i2c-timeout3.diff) | Circle | the same limits in the Pi 5's I2C driver (`i2cmaster-rp1.cpp`) | a stuck bus held the main loop half a second a transfer |
 | [`circle-hd44780-fast.diff`](../src/patches/circle-hd44780-fast.diff) | Circle | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
@@ -170,7 +173,7 @@ trace; `test jit`; `test recursion` (the floor); [`tests/run-watchdog.sh`](../te
 
 ## Circle
 
-Two build options also change how Circle behaves, without a diff ([`tools/circle-build.sh`](../tools/circle-build.sh), for every
+Build options also change how Circle behaves, without a diff ([`tools/circle-build.sh`](../tools/circle-build.sh), for every
 build):
 
 - **`NO_CALIBRATE_DELAY`:** Circle's delay-loop calibration took 0.27 s at every boot. It
@@ -188,6 +191,11 @@ build):
 
   FatFs's lock becomes a scheduler mutex. All of MiniDexed's file and USB work runs in
   tasks on core 0 for this reason.
+- **`EXCLUDE_USB_...`** (audio, touch screens, mice, printers, Bluetooth, serial adapters): nothing here
+  uses them, and each driver's parser has asserts that a device's descriptors or reports reach (a
+  monitor with a touch panel, its USB lead plugged in). Without a driver a device is passed over.
+- **`NO_REPEAT_ENABLE`:** Circle's own repeat of a PC keyboard's keys, on a timer that outlived the
+  keyboard. Lua repeats keys itself.
 
 ### `circle-emmc-poll.diff`: the SD card polled every 1 ms
 

@@ -36,7 +36,6 @@ LOGMODULE ("network");
 CNetwork::CNetwork (CMiniDexed *pSynth)
 :	m_pSynth (pSynth),
 	m_pNet (nullptr),
-	m_pNetDevice (nullptr),
 	m_WLAN (nullptr),
 	m_bFailed (false),
 	m_WPASupplicant (nullptr),
@@ -167,7 +166,6 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 			// Continue without the supplicant
 		}
 	}
-	m_pNetDevice = CNetDevice::GetNetDevice (NetDeviceType);
 
 	TRACE (TraceNet, "started");
 	return true;
@@ -175,7 +173,8 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 
 bool CNetwork::Running (void)
 {
-	if (!m_pNet || !m_pNetDevice)
+	// (no device was ever there: nor has a test's link anything to go over)
+	if (!m_pNet || !m_pNet->GetNetDeviceLayer ()->GetMACAddress ())
 	{
 		return false;
 	}
@@ -184,10 +183,10 @@ bool CNetwork::Running (void)
 		return m_nTestLink != 0;
 	}
 
+	// (the device's link too. The device itself is not kept here: one on
+	// USB may be pulled out)
 	bool bRunning = m_pNet->IsRunning();
-	if (m_pNetDevice->GetType() == NetDeviceTypeEthernet)
-		bRunning &= m_pNetDevice->IsLinkUp();
-	else if (m_pNetDevice->GetType() == NetDeviceTypeWLAN)
+	if (m_WLAN)
 		bRunning &= (m_WPASupplicant && m_WPASupplicant->IsConnected());
 
 	return bRunning;

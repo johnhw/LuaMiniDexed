@@ -1054,6 +1054,11 @@ The device names are:
 - `udp`: MIDI over UDP;
 - `ukbd1`: a USB PC keyboard.
 
+**Plug in before you play.** While a USB device is being set up, the notes wait: 0.2 s for a
+keyboard, 0.3 s for a drive (up to 2 s for a slow one), 0.5 s for a PS4 pad, most of a second for a hub
+with two devices in it. What is played meanwhile sounds after it. A device that does not answer
+costs 3 s and more, and the log names it.
+
 When a device goes, what it left held is let go: its notes and pedals, and the pitch
 bend, mod wheel, breath, foot, expression and aftertouch it moved go back to rest. For
 USB that is when it is unplugged; for the network, when the network goes down (and for
@@ -1077,7 +1082,7 @@ The MIDI menu can also set the thru route, and so can each performance.
 | `midi.voice_dump_device` | `"ttyS1"` | Where those voice dumps go |
 | `usb.gadget` | `false` | `true`: the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), instead of a host for USB keyboards. Not on a Pi 5 |
 | `usb.gadget_pin` | not set | With `usb.gadget`, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode |
-| `usb.gadget_name`, `usb.gadget_maker` | `"MiniDexed"`, `"probonopd"` | In gadget mode, what the computer calls it (at most 32 letters, without accents) |
+| `usb.gadget_name`, `usb.gadget_maker` | `"MiniDexed"`, `"probonopd"` | In gadget mode, what the computer calls it (at most 32 letters, without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it (unplugged, asleep) |
 | `usb.gadget_vendor`, `usb.gadget_product` | `0x1209`, `0xF043` | And its USB ID. A computer may remember a name by it: change the product half if a new name does not show |
 
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a

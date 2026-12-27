@@ -1,0 +1,673 @@
+diff --git a/include/circle/usb/usbhiddevice.h b/include/circle/usb/usbhiddevice.h
+index f475abc..e27cff0 100644
+--- a/include/circle/usb/usbhiddevice.h
++++ b/include/circle/usb/usbhiddevice.h
+@@ -34,7 +34,9 @@ public:
+ 	CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize = 0);
+ 	~CUSBHIDDevice (void);
+ 
+-	boolean ConfigureHID (unsigned nMaxReportSize = 0);
++	// (MiniDexed: bAnyLength: asked for up to a whole packet, as it may send
++	// longer reports beside the one we know: each would be an error)
++	boolean ConfigureHID (unsigned nMaxReportSize = 0, boolean bAnyLength = FALSE);
+ 
+ 	void SetGone (void) override	{ m_bGone = TRUE; }	// MiniDexed
+ 
+diff --git a/include/circle/usb/usbhostcontroller.h b/include/circle/usb/usbhostcontroller.h
+index 36eaed9..74f1752 100644
+--- a/include/circle/usb/usbhostcontroller.h
++++ b/include/circle/usb/usbhostcontroller.h
+@@ -75,9 +75,19 @@ public:
+ 	// UpdatePlugAndPlay
+ 	virtual void RecoverEndpoints (void) {}
+ 
++	// MiniDexed: whether a device's set-up that failed is worth another try: a
++	// transfer or command went wrong since nFailures (GetFailures) was taken,
++	// which was not a device's refusal (a STALL), and none waited its 3 s out
++	unsigned GetFailures (void) const	{ return m_nFailures; }
++	void CountFailure (void)		{ m_nFailures++; }
++	boolean IsWorthAnotherTry (unsigned nFailures, unsigned nStartTicks) const;
++
+ public:
+ 	boolean IsPlugAndPlay (void) const;
+ 
++	// MiniDexed: the first scan is over: the main loop runs, and waits
++	boolean IsRunning (void) const		{ return !m_bFirstUpdateCall; }
++
+ 	// must be called from TASK_LEVEL, if Plug-and-Play is enabled
+ 	// returns TRUE if device tree might have been updated (always TRUE on first call)
+ 	boolean UpdatePlugAndPlay (void) override;
+@@ -104,6 +114,8 @@ private:
+ 	boolean m_bPlugAndPlay;
+ 	boolean m_bFirstUpdateCall;
+ 
++	unsigned m_nFailures;			// MiniDexed (tasks only)
++
+ 	CPtrList  m_HubList;
+ 	CSpinLock m_SpinLock;
+ 
+diff --git a/include/circle/usb/usbmidihost.h b/include/circle/usb/usbmidihost.h
+index e614168..a619586 100644
+--- a/include/circle/usb/usbmidihost.h
++++ b/include/circle/usb/usbmidihost.h
+@@ -61,6 +61,7 @@ private:
+ 
+ 	u16 m_usBufferSize;
+ 	u8 *m_pPacketBuffer;
++	u8 *m_pAllocated;		// (MiniDexed: where it is in)
+ 
+ 	TKernelTimerHandle m_hTimer;
+ 
+diff --git a/include/circle/usb/usbrequest.h b/include/circle/usb/usbrequest.h
+index 648c676..5ff87ee 100644
+--- a/include/circle/usb/usbrequest.h
++++ b/include/circle/usb/usbrequest.h
+@@ -25,6 +25,13 @@
+ #include <circle/classallocator.h>
+ #include <circle/types.h>
+ 
++// MiniDexed: where in a buffer of 2*size bytes (from the heap: a cache line's start) to
++// put size bytes, up to 64 KB, so that they do not cross a 64 KB boundary (xHCI)
++#define USB_WITHIN_64K(buffer, size)						\
++	((((uintptr) (buffer) ^ ((uintptr) (buffer) + (size)-1)) & ~(uintptr) 0xFFFF)	\
++	 ? (u8 *) (((uintptr) (buffer) + 0xFFFF) & ~(uintptr) 0xFFFF)		\
++	 : (u8 *) (buffer))
++
+ class CUSBRequest;
+ 
+ typedef void TURBCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
+diff --git a/include/circle/usb/usbstandardhub.h b/include/circle/usb/usbstandardhub.h
+index 30e1509..66ca3ec 100644
+--- a/include/circle/usb/usbstandardhub.h
++++ b/include/circle/usb/usbstandardhub.h
+@@ -52,6 +52,9 @@ public:
+ 
+ private:
+ 	boolean EnumeratePorts (void);
++	boolean SetUpPorts (u16 *pPorts);	// MiniDexed: a bit for each port to set up;
++						// returns those worth another try
++	boolean CheckOverCurrent (void);
+ 
+ 	void DeleteDeviceAt (unsigned nPortIndex);	// MiniDexed
+ 	void OverCurrentAt (unsigned nPortIndex);
+diff --git a/include/circle/usb/xhcirootport.h b/include/circle/usb/xhcirootport.h
+index bbc65d6..fd34785 100644
+--- a/include/circle/usb/xhcirootport.h
++++ b/include/circle/usb/xhcirootport.h
+@@ -39,6 +39,9 @@ public:
+ 	boolean Initialize (void);
+ 	boolean Configure (void);
+ 
++	// MiniDexed: the last one failed by a transfer: ReScanDevices tries again
++	boolean IsTryAgain (void) const		{ return m_bTryAgain; }
++
+ 	u8 GetPortID (void) const;
+ 	TUSBSpeed GetPortSpeed (void);		// port must be enabled before
+ 
+@@ -68,6 +71,7 @@ private:
+ 
+ 	CXHCIUSBDevice	*m_pUSBDevice;
+ 
++	boolean m_bTryAgain;			// MiniDexed
+ 	volatile boolean m_bDisconnected;	// MiniDexed: set in the interrupt
+ 
+ 	CSpinLock	 m_SpinLock;
+diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
+index 8126483..29db7ca 100644
+--- a/lib/usb/dwhcidevice.cpp
++++ b/lib/usb/dwhcidevice.cpp
+@@ -216,9 +216,21 @@ void CDWHCIDevice::ReScanDevices (void)
+ 		{
+ 			m_bRootPortEnabled = TRUE;
+ 
+-			if (!m_RootPort.Initialize ())
++			for (unsigned nTry = 0; nTry < 3; nTry++)	// MiniDexed: once before
+ 			{
++				const unsigned nFailures = GetFailures ();
++				const unsigned nStartTicks = m_pTimer->GetTicks ();
++				if (m_RootPort.Initialize ())
++				{
++					break;
++				}
++
+ 				LOGERR ("Cannot initialize root port");
++				if (   !IsWorthAnotherTry (nFailures, nStartTicks)
++				    || !EnableRootPort ())		// (resets it)
++				{
++					break;
++				}
+ 			}
+ 		}
+ 		else
+diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
+index 30ba99c..6ee325e 100644
+--- a/lib/usb/usbdevice.cpp
++++ b/lib/usb/usbdevice.cpp
+@@ -24,6 +24,7 @@
+ #include <circle/usb/usbendpoint.h>
+ #include <circle/usb/usbdevicefactory.h>
+ #include <circle/usb/usbstring.h>
++#include <circle/timer.h>
+ #include <circle/usb/xhci.h>
+ #include <circle/util.h>
+ #include <circle/sysconfig.h>
+@@ -377,16 +378,24 @@ boolean CUSBDevice::Initialize (void)
+ 	CString Product;
+ 	CUSBString USBString (this);
+ 
++	// MiniDexed: the names are for the log only: a device that lets a request for one
++	// time out (3 s each, the main loop waiting) is not asked for more
++	const unsigned nNameTicks = CTimer::Get ()->GetTicks ();
++	const u16 usLanguageID = USBString.GetLanguageID ();
++	#define ANSWERS_QUICKLY()	(CTimer::Get ()->GetTicks () - nNameTicks < HZ)
++
+ 	if (   m_pDeviceDesc->iManufacturer != 0
+ 	    && m_pDeviceDesc->iManufacturer != 0xFF
+-	    && USBString.GetFromDescriptor (m_pDeviceDesc->iManufacturer, USBString.GetLanguageID ()))
++	    && ANSWERS_QUICKLY ()
++	    && USBString.GetFromDescriptor (m_pDeviceDesc->iManufacturer, usLanguageID))
+ 	{
+ 		Product = USBString.Get ();
+ 	}
+ 
+ 	if (   m_pDeviceDesc->iProduct != 0
+ 	    && m_pDeviceDesc->iProduct != 0xFF
+-	    && USBString.GetFromDescriptor (m_pDeviceDesc->iProduct, USBString.GetLanguageID ()))
++	    && ANSWERS_QUICKLY ()
++	    && USBString.GetFromDescriptor (m_pDeviceDesc->iProduct, usLanguageID))
+ 	{
+ 		if (Product.GetLength () > 0)
+ 		{
+diff --git a/lib/usb/usbgamepad.cpp b/lib/usb/usbgamepad.cpp
+index 5244c99..d7390e5 100644
+--- a/lib/usb/usbgamepad.cpp
++++ b/lib/usb/usbgamepad.cpp
+@@ -56,7 +56,7 @@ CUSBGamePadDevice::~CUSBGamePadDevice (void)
+ boolean CUSBGamePadDevice::Configure (void)
+ {
+ 	assert (m_usReportSize != 0);
+-	if (!CUSBHIDDevice::ConfigureHID (m_usReportSize))
++	if (!CUSBHIDDevice::ConfigureHID (m_usReportSize, TRUE))
+ 	{
+ 		CLogger::Get ()->Write (FromUSBPad, LogError, "Cannot configure HID device");
+ 
+diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
+index dd8cc05..13713f7 100644
+--- a/lib/usb/usbhiddevice.cpp
++++ b/lib/usb/usbhiddevice.cpp
+@@ -59,7 +59,7 @@ CUSBHIDDevice::~CUSBHIDDevice (void)
+ 	m_pReportEndpoint = 0;
+ }
+ 
+-boolean CUSBHIDDevice::ConfigureHID (unsigned nMaxReportSize)
++boolean CUSBHIDDevice::ConfigureHID (unsigned nMaxReportSize, boolean bAnyLength)
+ {
+ 	if (GetNumEndpoints () < 1)
+ 	{
+@@ -133,6 +133,12 @@ boolean CUSBHIDDevice::ConfigureHID (unsigned nMaxReportSize)
+ 		m_nMaxReportSize = nMaxReportSize;
+ 		assert (m_nMaxReportSize > 0);
+ 
++		if (   bAnyLength			// MiniDexed
++		    && m_nMaxReportSize < m_pReportEndpoint->GetMaxPacketSize ())
++		{
++			m_nMaxReportSize = m_pReportEndpoint->GetMaxPacketSize ();
++		}
++
+ 		assert (m_pReportBuffer == 0);
+ 		m_pReportBuffer = new u8[m_nMaxReportSize];
+ 	}
+diff --git a/lib/usb/usbhostcontroller.cpp b/lib/usb/usbhostcontroller.cpp
+index a6343e9..203ea32 100644
+--- a/lib/usb/usbhostcontroller.cpp
++++ b/lib/usb/usbhostcontroller.cpp
+@@ -21,6 +21,7 @@
+ #include <circle/usb/usbhcirootport.h>
+ #include <circle/usb/usbstandardhub.h>
+ #include <circle/timer.h>
++#include <circle/util.h>
+ #include <assert.h>
+ 
+ struct TPortStatusEvent
+@@ -42,7 +43,8 @@ CUSBHostController *CUSBHostController::s_pThis = 0;
+ 
+ CUSBHostController::CUSBHostController (boolean bPlugAndPlay)
+ :	m_bPlugAndPlay (bPlugAndPlay),
+-	m_bFirstUpdateCall (TRUE)
++	m_bFirstUpdateCall (TRUE),
++	m_nFailures (0)
+ {
+ #if RASPPI <= 4
+ 	s_pThis = this;
+@@ -108,7 +110,28 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
+ 	pSetup->wIndex	      = usIndex;
+ 	pSetup->wLength	      = usDataSize;
+ 
+-	CUSBRequest URB (pEndpoint, pData, usDataSize, pSetup);
++	// MiniDexed: what a device does not send is 0, not what was in memory (xHCI
++	// does not tell that it sent less); and a buffer across a 64 KB boundary,
++	// which xHCI does not take in one piece, is replaced
++	if (ucRequestType & REQUEST_IN)
++	{
++		memset (pData, 0, usDataSize);
++	}
++
++	void *pBuffer = pData;
++	u8 *pAllocated = 0;
++#if RASPPI >= 4
++	if (   usDataSize > 0
++	    && USB_WITHIN_64K (pData, usDataSize) != pData)
++	{
++		pAllocated = new u8[usDataSize*2];
++		assert (pAllocated != 0);
++		pBuffer = USB_WITHIN_64K (pAllocated, usDataSize);
++		memcpy (pBuffer, pData, usDataSize);
++	}
++#endif
++
++	CUSBRequest URB (pEndpoint, pBuffer, usDataSize, pSetup);
+ 
+ 	int nResult = -1;
+ 
+@@ -120,8 +143,24 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
+ 	{
+ 		assert (pEndpoint != 0);
+ 		pEndpoint->ResetPID ();
++
++		if (   URB.GetStatus ()			// (no error: refused before it began)
++		    || URB.GetUSBError () != USBErrorStall)
++		{
++			CountFailure ();
++		}
+ 	}
+-	
++
++	if (pAllocated != 0)
++	{
++		if (ucRequestType & REQUEST_IN)
++		{
++			memcpy (pData, pBuffer, usDataSize);
++		}
++
++		delete [] pAllocated;
++	}
++
+ 	delete pSetup;
+ 
+ 	return nResult;
+@@ -134,12 +173,25 @@ int CUSBHostController::Transfer (CUSBEndpoint *pEndpoint, void *pBuffer, unsign
+ 
+ 	if (!SubmitBlockingRequest (&URB, nTimeoutMs))
+ 	{
++		if (   URB.GetStatus ()			// (no error: refused before it began)
++		    || URB.GetUSBError () != USBErrorStall)
++		{
++			CountFailure ();		// MiniDexed
++		}
++
+ 		return -1;
+ 	}
+ 
+ 	return URB.GetResultLength ();
+ }
+ 
++// MiniDexed
++boolean CUSBHostController::IsWorthAnotherTry (unsigned nFailures, unsigned nStartTicks) const
++{
++	return    m_nFailures != nFailures
++	       && CTimer::Get ()->GetTicks () - nStartTicks < 2*HZ;
++}
++
+ boolean CUSBHostController::IsPlugAndPlay (void) const
+ {
+ 	return m_bPlugAndPlay;
+diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
+index a5dcb9d..535333d 100644
+--- a/lib/usb/usbmidihost.cpp
++++ b/lib/usb/usbmidihost.cpp
+@@ -41,6 +41,7 @@ CUSBMIDIHostDevice::CUSBMIDIHostDevice (CUSBFunction *pFunction)
+ 	m_pEndpointIn (0),
+ 	m_pEndpointOut (0),
+ 	m_pPacketBuffer (0),
++	m_pAllocated (0),
+ 	m_hTimer (0),
+ 	m_bHalted (FALSE),
+ 	m_bError (FALSE),
+@@ -71,7 +72,8 @@ CUSBMIDIHostDevice::~CUSBMIDIHostDevice (void)
+ 	delete m_pInterface;
+ 	m_pInterface = 0;
+ 
+-	delete [] m_pPacketBuffer;
++	delete [] m_pAllocated;
++	m_pAllocated = 0;
+ 	m_pPacketBuffer = 0;
+ 
+ 	delete m_pEndpointIn;
+@@ -146,8 +148,9 @@ boolean CUSBMIDIHostDevice::Configure (void)
+ 			}
+ 
+ 			assert (m_pPacketBuffer == 0);
+-			m_pPacketBuffer = new u8[m_usBufferSize];
+-			assert (m_pPacketBuffer != 0);
++			m_pAllocated = new u8[m_usBufferSize*2];
++			assert (m_pAllocated != 0);
++			m_pPacketBuffer = USB_WITHIN_64K (m_pAllocated, m_usBufferSize);
+ 		}
+ 		else							// Output EP
+ 		{
+@@ -202,7 +205,8 @@ boolean CUSBMIDIHostDevice::SendEventsHandler (const u8 *pData, unsigned nLength
+ 		return FALSE;
+ 	}
+ 
+-	DMA_BUFFER (u8, Buffer, nLength);
++	DMA_BUFFER (u8, Allocated, nLength*2);		// (MiniDexed: twice)
++	u8 *Buffer = USB_WITHIN_64K (Allocated, nLength);
+ 	memcpy (Buffer, pData, nLength);
+ 
+ 	unsigned nStartTicks = CTimer::Get ()->GetTicks ();
+diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
+index ed3d88f..aaaf0a2 100644
+--- a/lib/usb/usbstandardhub.cpp
++++ b/lib/usb/usbstandardhub.cpp
+@@ -339,15 +339,56 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 			{
+ 				nMsDelay = nUSBPowerDelay;
+ 			}
++			else if (GetHost ()->IsRunning ())
++			{
++				// MiniDexed: the main loop waits, notes with it: twice
++				// what the hub says, as others do. A device that is
++				// slower is found by its status change
++				unsigned nMsHub = m_pHubDesc->bPwrOn2PwrGood * 2 * 2;	// (in 2 ms)
++				nMsDelay = nMsHub < 100 ? 100 : nMsHub < nMsDelay ? nMsHub : nMsDelay;
++			}
+ 		}
+ 		CTimer::Get ()->MsDelay (nMsDelay);
+ 	}
+ 
++	// MiniDexed: a transfer that fails (a poor lead, a plug pushed in slowly) left the
++	// device out until it was plugged in again: its port is tried three times
++	u16 usPorts = 0xFFFF;
++	for (unsigned nTry = 0; nTry < 3 && usPorts != 0; nTry++)
++	{
++		if (!SetUpPorts (&usPorts))
++		{
++			return FALSE;
++		}
++	}
++
++	return CheckOverCurrent ();
++}
++
++boolean CUSBStandardHub::SetUpPorts (u16 *pPorts)
++{
++	CUSBHostController *pHost = GetHost ();
++	assert (pHost != 0);
++
++	CUSBEndpoint *pEndpoint0 = GetEndpoint0 ();
++	assert (pEndpoint0 != 0);
++
++	const u16 usPorts = *pPorts;
++	*pPorts = 0;
++
+ 	// now detect devices, reset and initialize them
+ 	unsigned nFailures = 0;		// MiniDexed: a hub that does not answer is given up,
+ 					// not asked again for each port (3 s each)
+ 	for (unsigned nPort = 0; nPort < m_nPorts; nPort++)
+ 	{
++		if (!(usPorts & (1 << nPort)))
++		{
++			continue;
++		}
++
++		const unsigned nHostFailures = pHost->GetFailures ();
++		const unsigned nStartTicks = CTimer::Get ()->GetTicks ();
++
+ 		if (m_pDevice[nPort] != 0)
+ 		{
+ 			m_pDevice[nPort]->ReScanDevices ();
+@@ -368,10 +409,12 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 			CLogger::Get ()->Write (FromHub, LogError,
+ 						"Cannot get status of port %u", nPort+1);
+ 
+-			if (++nFailures >= 2)
++			if (   ++nFailures >= 2
++			    || !pHost->IsWorthAnotherTry (nHostFailures, nStartTicks))
+ 			{
+ 				return FALSE;
+ 			}
++			*pPorts |= 1 << nPort;
+ 
+ 			continue;
+ 		}
+@@ -399,6 +442,11 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 		{
+ 			CLogger::Get ()->Write (FromHub, LogError, "Cannot reset port %u", nPort+1);
+ 
++			if (pHost->IsWorthAnotherTry (nHostFailures, nStartTicks))
++			{
++				*pPorts |= 1 << nPort;
++			}
++
+ 			continue;
+ 		}
+ 
+@@ -408,7 +456,14 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 			REQUEST_IN | REQUEST_CLASS | REQUEST_TO_OTHER,
+ 			GET_STATUS, 0, nPort+1, m_pStatus[nPort], 4) != 4)
+ 		{
+-			return FALSE;
++			if (   ++nFailures >= 2
++			    || !pHost->IsWorthAnotherTry (nHostFailures, nStartTicks))
++			{
++				return FALSE;
++			}
++			*pPorts |= 1 << nPort;
++
++			continue;
+ 		}
+ 
+ 		//CLogger::Get ()->Write (FromHub, LogDebug, "Port %u status is 0x%04X", nPort+1, (unsigned) m_pStatus[nPort]->wPortStatus);
+@@ -417,6 +472,7 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 		{
+ 			CLogger::Get ()->Write (FromHub, LogError,
+ 						"Port %u is not enabled", nPort+1);
++			*pPorts |= 1 << nPort;
+ 
+ 			continue;
+ 		}
+@@ -454,6 +510,10 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 		if (!m_pDevice[nPort]->Initialize ())
+ 		{
+ 			DeleteDeviceAt (nPort);
++			if (pHost->IsWorthAnotherTry (nHostFailures, nStartTicks))
++			{
++				*pPorts |= 1 << nPort;
++			}
+ 
+ 			// MiniDexed: not left at address 0 (or one given again), where
+ 			// it answers with the next device
+@@ -477,12 +537,18 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 		}
+ 		m_bPortConfigured[nPort] = TRUE;
+ 
++		const unsigned nHostFailures = pHost->GetFailures ();
++		const unsigned nStartTicks = CTimer::Get ()->GetTicks ();
+ 		if (!m_pDevice[nPort]->Configure ())
+ 		{
+ 			CLogger::Get ()->Write (FromHub, LogWarning,
+ 						"Port %u: Cannot configure device", nPort+1);
+ 
+ 			DeleteDeviceAt (nPort);
++			if (pHost->IsWorthAnotherTry (nHostFailures, nStartTicks))
++			{
++				*pPorts |= 1 << nPort;
++			}
+ 			DisablePort (nPort);		// MiniDexed: as above
+ 
+ 			continue;
+@@ -491,6 +557,17 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 		CLogger::Get ()->Write (FromHub, LogDebug, "Port %u: Device configured", nPort+1);
+ 	}
+ 
++	return TRUE;
++}
++
++boolean CUSBStandardHub::CheckOverCurrent (void)
++{
++	CUSBHostController *pHost = GetHost ();
++	assert (pHost != 0);
++
++	CUSBEndpoint *pEndpoint0 = GetEndpoint0 ();
++	assert (pEndpoint0 != 0);
++
+ 	// again check for over-current
+ 	TUSBHubStatus *pHubStatus = new TUSBHubStatus;
+ 	assert (pHubStatus != 0);
+@@ -503,7 +580,7 @@ boolean CUSBStandardHub::EnumeratePorts (void)
+ 
+ 		delete pHubStatus;
+ 
+-		return FALSE;
++		return TRUE;			// MiniDexed: its devices stay
+ 	}
+ 
+ 	if (pHubStatus->wHubStatus & HUB_OVER_CURRENT__MASK)
+@@ -776,12 +853,15 @@ void CUSBStandardHub::HandlePortStatusChange (void)
+ 			// MiniDexed: the connection as it is now that the change is
+ 			// cleared: one made between the status above and that was
+ 			// lost, the device not found
++			const u16 usPortStatus = m_pStatus[nPort]->wPortStatus;
+ 			if (GetHost ()->ControlMessage (GetEndpoint0 (),
+ 				REQUEST_IN | REQUEST_CLASS | REQUEST_TO_OTHER,
+ 				GET_STATUS, 0, nPort+1, m_pStatus[nPort], 4) != 4)
+ 			{
+ 				CLogger::Get ()->Write (FromHub, LogWarning,
+ 							"Cannot get port status (port %u)", nPort+1);
++
++				m_pStatus[nPort]->wPortStatus = usPortStatus;
+ 			}
+ 
+ 			if (m_pStatus[nPort]->wPortStatus & PORT_CONNECTION__MASK)
+diff --git a/lib/usb/xhciroothub.cpp b/lib/usb/xhciroothub.cpp
+index 780a58f..6578db9 100644
+--- a/lib/usb/xhciroothub.cpp
++++ b/lib/usb/xhciroothub.cpp
+@@ -71,6 +71,14 @@ boolean CXHCIRootHub::Initialize (void)
+ 		m_pRootPort[nPort]->Configure ();
+ 	}
+ 
++	for (unsigned nPort = 0; nPort < m_nPorts; nPort++)	// MiniDexed
++	{
++		if (m_pRootPort[nPort]->IsTryAgain ())
++		{
++			m_pRootPort[nPort]->ReScanDevices ();
++		}
++	}
++
+ 	return TRUE;
+ }
+ 
+diff --git a/lib/usb/xhcirootport.cpp b/lib/usb/xhcirootport.cpp
+index cd18d12..ef34873 100644
+--- a/lib/usb/xhcirootport.cpp
++++ b/lib/usb/xhcirootport.cpp
+@@ -30,6 +30,7 @@ CXHCIRootPort::CXHCIRootPort (u8 uchPortID, CXHCIDevice *pXHCIDevice)
+ 	m_pXHCIDevice (pXHCIDevice),
+ 	m_pMMIO (pXHCIDevice->GetMMIOSpace ()),
+ 	m_pUSBDevice (0),
++	m_bTryAgain (FALSE),
+ 	m_bDisconnected (FALSE)
+ {
+ 	assert (XHCI_IS_PORTID (uchPortID));
+@@ -46,13 +47,20 @@ CXHCIRootPort::~CXHCIRootPort (void)
+ 
+ boolean CXHCIRootPort::Initialize (void)
+ {
++	const boolean bAgain = m_bTryAgain;	// MiniDexed
++	m_bTryAgain = FALSE;
++
+ 	if (!IsConnected ())
+ 	{
+ 		return FALSE;
+ 	}
+ 
++	const unsigned nFailures = m_pXHCIDevice->GetFailures ();
++	const unsigned nStartTicks = CTimer::Get ()->GetTicks ();
++
+ 	assert (m_nPortIndex < XHCI_CONFIG_MAX_PORTS);
+-	if (XHCI_IS_USB2_PORT (m_nPortIndex+1))
++	if (   XHCI_IS_USB2_PORT (m_nPortIndex+1)
++	    || bAgain)				// (it has an address already)
+ 	{
+ 		if (!Reset (100000))
+ 		{
+@@ -95,6 +103,8 @@ boolean CXHCIRootPort::Initialize (void)
+ 		delete m_pUSBDevice;
+ 		m_pUSBDevice = 0;
+ 
++		m_bTryAgain = m_pXHCIDevice->IsWorthAnotherTry (nFailures, nStartTicks);
++
+ 		return FALSE;
+ 	}
+ 
+@@ -123,6 +133,8 @@ boolean CXHCIRootPort::Configure (void)
+ 		return FALSE;
+ 	}
+ 
++	const unsigned nFailures = m_pXHCIDevice->GetFailures ();
++	const unsigned nStartTicks = CTimer::Get ()->GetTicks ();
+ 	if (!m_pUSBDevice->Configure ())
+ 	{
+ 		CLogger::Get ()->Write (From, LogWarning, "Cannot configure device");
+@@ -130,6 +142,8 @@ boolean CXHCIRootPort::Configure (void)
+ 		delete m_pUSBDevice;
+ 		m_pUSBDevice = 0;
+ 
++		m_bTryAgain = m_pXHCIDevice->IsWorthAnotherTry (nFailures, nStartTicks);
++
+ 		return FALSE;
+ 	}
+ 
+@@ -181,17 +195,21 @@ boolean CXHCIRootPort::ReScanDevices (void)
+ 		return m_pUSBDevice->ReScanDevices ();
+ 	}
+ 
+-	if (!Initialize ())
++	for (unsigned nTry = 0; nTry < 3; nTry++)	// MiniDexed: once before
+ 	{
+-		return FALSE;
+-	}
++		if (   Initialize ()
++		    && Configure ())
++		{
++			return TRUE;
++		}
+ 
+-	if (!Configure ())
+-	{
+-		return FALSE;
++		if (!m_bTryAgain)
++		{
++			break;
++		}
+ 	}
+ 
+-	return TRUE;
++	return FALSE;
+ }
+ 
+ boolean CXHCIRootPort::RemoveDevice (void)
+diff --git a/lib/usb/xhciusbdevice.cpp b/lib/usb/xhciusbdevice.cpp
+index d61c56d..f77c9cf 100644
+--- a/lib/usb/xhciusbdevice.cpp
++++ b/lib/usb/xhciusbdevice.cpp
+@@ -142,6 +142,8 @@ boolean CXHCIUSBDevice::Initialize (void)
+ 		CLogger::Get ()->Write (From, LogWarning,
+ 					"Cannot set device address (%d)", nResult);
+ 
++		m_pXHCIDevice->CountFailure ();		// MiniDexed
++
+ 		return FALSE;
+ 	}
+ 
