@@ -106,12 +106,11 @@ private:
 		// SHARED: core 1 moves it before a chunk, every audio core reads it within; guard: flag m_CoreStatus
 		double fNow = 0, fAFrame = 2.0 / 48000;
 	};
-	static TBeat &Get (void)
-	{
-		static TBeat Beat;
-		return Beat;
-	}
+	// (made as the kernel starts: made where it is first asked for, the audio would look, each time, whether it is)
+	static TBeat s_Beat;
+	static TBeat &Get (void)	{ return s_Beat; }
 };
+inline CBeat::TBeat CBeat::s_Beat;
 
 // What moves the parameters of each note by itself: envelopes, LFOs, and the routes from them, and
 // from what the note is played with, to the parameters whose row in the core's description says
