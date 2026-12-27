@@ -92,13 +92,13 @@ export function voiceTab(d) {
 		const left = cards.map(c => ({ ...c, items: c.items.filter(it => (it.setting ? !set.has(it.setting) : pathsOf(it).some(p => !placed.has(p)))) })).filter(c => c.items.length);
 		list = [...put, ...left.map(c => ({ ...c, title: put.some(p => p.key === c.key) ? `${c.title}: other` : c.title, part: layout.parts?.[0][0] }))];
 	}
-	const making = groups.flatMap(g => g.rows).some(r => r.made) && groups.find(g => g.rows.some(r => r.list));
+	const waits = groups.find(g => g.rows.some(r => r.list));		// (what such a text names has to be got ready)
 	return {
 		routes: cards.flatMap(c => c.items.flatMap(it => it.routes ?? [])),
 		parts: layout?.parts ?? (list.length > Few ? list.map(c => [c.key || 'voice', c.title]) : [['voice', 'Voice']]),
 		groups: list.map(({ key, title, items, part, rows }, i) => ({ title, schema: 'voice', root: VoiceRoot, area: 'voice', rows,
 			part: part ?? (list.length > Few ? key || 'voice' : 'voice'),
-			note: sources.includes(key) ? { source: key } : making && `${making.name}${making.n || ''}` === key ? { prepared: true } : undefined,
+			note: sources.includes(key) ? { source: key } : waits && `${waits.name}${waits.n || ''}` === key ? { prepared: true } : undefined,
 			items: [...i === 0 ? [{ widget: 'patch' }, 'name'] : [], ...items.map(made)] })),
 	};
 }

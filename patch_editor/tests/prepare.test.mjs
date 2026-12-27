@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPrepare } from '../site/js/prepare.js';
-import { cores } from './site.mjs';
+import { coreBytes, cores } from './site.mjs';
 
 const Steps = 5;
 function rig({ fail = () => 0, sounding = () => false } = {}) {
@@ -122,6 +122,33 @@ test('all of it at once, for who can wait', () => {
 	assert.deepEqual(r.take(), ['open a', 'voice 0: 1 7', 'open b', 'voice 1: 2 7']);
 });
 
+test('a file that is to be here first: asked for once, and opened when it has come; one that does not is said', () => {
+	const asked = [], given = [], log = [], told = [];
+	let clock = 0;
+	const call = Object.assign((name, ...a) => { log.push(name); return 1; }, { text: () => '', file: (...a) => given.push(a) });
+	const P = createPrepare(call, { now: () => clock, tell: (t, s) => told.push(s), need: name => asked.push(name) });
+	const wants = [{ at: 0, key: 'font', open: ['open'], step: 'step', close: 'close', error: 'why', keep: 1000, file: 'a.sf2' }];
+	const run = () => { clock += 200; P.tick(1); P.tick(1); };
+	P.call('prepare', 0, Float32Array.of(0), wants);
+	P.call('prepare', 1, Float32Array.of(0), wants);
+	run(); run();
+	assert.deepEqual([asked, log, P.busy, told.at(-1).loads], [['a.sf2'], [], true, true]);
+	P.file('a.sf2', null, 'gone');
+	assert.deepEqual([told.at(-1), P.busy], [{ state: 'failed', loads: true, why: 'gone' }, false]);
+	P.call('ed_tg_core', 0, 1);
+	P.call('ed_tg_core', 1, 1);
+	P.call('prepare', 0, Float32Array.of(0), wants);
+	run();
+	assert.deepEqual(asked, ['a.sf2', 'a.sf2'], 'wanted anew: asked for again');
+	P.file('a.sf2', Uint8Array.of(1, 2));
+	run();
+	assert.deepEqual([given, log.includes('open'), told.at(-1).state], [[['a.sf2', Uint8Array.of(1, 2)]], true, 'ready']);
+	const none = createPrepare(call);
+	none.call('prepare', 0, Float32Array.of(0), wants);
+	none.finish();				// (nobody brings it: no waiting for ever)
+	assert.equal(none.busy, false);
+});
+
 test('in the worklet: made while it plays, a little in each quantum, and the engine is not asleep', async () => {
 	let Processor = null;
 	Object.assign(globalThis, { sampleRate: 48000, currentTime: 0, registerProcessor: (_, c) => { Processor = c; },
@@ -129,6 +156,7 @@ test('in the worklet: made while it plays, a little in each quantum, and the eng
 	await import('../site/js/worklet.js');
 	const some = cores.list.filter(c => c.wants?.(c.initVoice()).length);
 	assert.ok(some.length > 0);
+	delete globalThis.TextEncoder;			// (a worklet has none)
 	const bytes = readFileSync(new URL('../site/engine.wasm', import.meta.url));
 	for (const core of some) {
 		const w = new Processor(), voice = core.initVoice();
@@ -140,6 +168,7 @@ test('in the worklet: made while it plays, a little in each quantum, and the eng
 		let quanta = 0;
 		while (last() !== 'ready' && Date.now() - from < 20000) {
 			w.process([], [out]);
+			for (const m of w.port.posted.filter(m => m.need)) { assert.equal(m.sent, undefined); w.port.onmessage({ data: { file: m.need, bytes: coreBytes(m.need) } }); m.need = null; }
 			if (++quanta % 20 === 0) await new Promise(r => setTimeout(r, 5));	// (the clock goes on: it waits a moment first)
 		}
 		assert.equal(last(), 'ready', core.Name);

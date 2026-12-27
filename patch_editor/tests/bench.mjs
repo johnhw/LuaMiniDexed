@@ -4,7 +4,7 @@
 import { engine, ROM } from './engine-api.mjs';
 import { caller } from '../site/js/enginecall.js';
 import { createPrepare } from '../site/js/prepare.js';
-import { cores } from './site.mjs';
+import { coreBytes, cores } from './site.mjs';
 
 const type = +(process.argv[2] ?? 0);		// 0 msfa, 1 mki, 2 opl
 const voices = +(process.argv[3] ?? 16);
@@ -15,7 +15,7 @@ async function run(tgs) {
 	const E = await engine(rate, tgs, voices, type);
 	const P = E.tgParams();
 	const core = synth && cores.of({ synth });
-	const prepare = createPrepare(caller(E.M));
+	const prepare = createPrepare(caller(E.M), { need: name => prepare.file(name, coreBytes(name)) });
 	for (let tg = 0; tg < tgs; tg++) {
 		if (core) {
 			const { voices: list } = core.banks[0], voice = list[tg % list.length];

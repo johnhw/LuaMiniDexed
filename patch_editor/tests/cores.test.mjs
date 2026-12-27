@@ -19,7 +19,7 @@ import { refsOf } from '../site/js/ui/shapes.js';
 import { createMeter } from '../site/js/loudness.js';
 import { checked } from '../site/js/saving.js';
 import { at, equal, leaves, plain, put } from '../site/js/util.js';
-import { DX7, F, M, cores, demo, descriptions, loudest, raw, read, rig, schema } from './site.mjs';
+import { DX7, F, M, coreBytes, cores, demo, descriptions, loudest, raw, read, rig, schema } from './site.mjs';
 
 const here = f => new URL(f, import.meta.url), layout = read('layout.json');
 const others = cores.list.slice(1);
@@ -45,8 +45,11 @@ function anyVoice(core, d, roll) {
 const slide = core => core.names.find(p => fieldOf(core, p).type === 'number');
 const fieldOf = (core, path) => core.panel(layout.tg).schema.sections.voice.get(path);
 
+// (what its page fetches when it is first played)
+const files = d => Object.values(d.module?.lists ?? {}).flatMap(l => l.file ?? []);
+
 test('every synth that the schema names is there, and none is refused', () => {
-	assert.deepEqual(readdirSync(here('../site/cores')).sort(), descriptions.flatMap(d => [`${d.name}.json`, ...d.code ? [`${d.name}.js`] : []]).sort());
+	assert.deepEqual(readdirSync(here('../site/cores')).sort(), descriptions.flatMap(d => [`${d.name}.json`, ...d.code ? [`${d.name}.js`] : [], ...files(d)]).sort());
 	assert.deepEqual(readdirSync(here('vectors/cores')).sort(), raw.cores.map(n => `${n}.json`).sort());
 	assert.deepEqual([cores.refused, others.map(c => c.Name)], [[], raw.cores]);
 });
@@ -78,7 +81,8 @@ test('voices: read, written and given to the engine as the Pi does', () => {
 			assert.deepEqual(V.paths.filter(p => at(v, p) === undefined), [], what);
 			const values = core.values(v), theirs = core.names.map(p => c.values[p] ?? V.defaults[p]);
 			assert.ok(close(values, theirs), `${what}: ${values}, ${theirs}`);
-			const wants = core.wants(v).map(w => ({ key: w.key.replace(/^.*?\n/, ''), open: w.open.map(a => (a === null ? 'none' : ArrayBuffer.isView(a) ? [...a] : a)) }));
+			// (a file: here alone. On the Pi it is in the kernel)
+			const wants = core.wants(v).filter(w => !w.file).map(w => ({ key: w.key.replace(/^.*?\n/, ''), open: w.open.map(a => (a === null ? 'none' : ArrayBuffer.isView(a) ? [...a] : a)) }));
 			assert.deepEqual(wants.map(w => [w.key, w.open[0]]), (c.wants ?? []).map(w => [w.key, w.open[0]]), what);
 			assert.ok(close(wants.flatMap(w => w.open.slice(1).flat()).filter(x => x !== 'none'), (c.wants ?? []).flatMap(w => w.open.slice(1).flat()).filter(x => x !== 'none')), what);
 			const tg = { synth: core.Name, voice_data: { ...v, kept: kept.length ? kept : undefined } };
@@ -103,6 +107,21 @@ test('TGs that play them: read as the Pi reads them, and written with nothing lo
 				if (at(c.out, path) === undefined) assert.deepEqual(v, schema.sections.tg.get(path)?.default, `${what}: ${path}`);
 			assert.deepEqual(JSON.parse(F.text('tg', F.read(JSON.stringify(out), 'tg').value)), out, `${what}: again`);
 		}
+});
+
+test('a bank of the card\'s: said, and named again in a file until the voice is another', () => {
+	for (const core of others.filter(c => descriptions.find(d => d.name === c.Name).max_bank > c.banks.length)) {
+		const own = { bank: core.banks.length + 2, voice: 5 };
+		const { value, warnings } = F.read(file('tg', { synth: core.Name, core: { [core.Name]: own } }), 'tg');
+		assert.match(warnings.join(), /bank: \d+ is on the Pi's card, not here/);
+		assert.equal(value.voice_data.name, core.banks[0].voices[4].name);
+		const out = tg => JSON.parse(F.text('tg', tg)).core[core.Name];
+		assert.deepEqual(out(value), { ...own, voice_data: {} });
+		assert.deepEqual(out(F.read(F.text('tg', value), 'tg').value), { ...own, voice_data: {} }, 'again');
+		const changed = structuredClone(plain(value));
+		put(changed.voice_data, slide(core), fieldOf(core, slide(core)).max);
+		assert.deepEqual([out(changed).bank, out(changed).voice_data.name], [undefined, value.voice_data.name]);
+	}
 });
 
 test('a performance of several synths: there and back, with one that is not here', () => {
@@ -150,15 +169,17 @@ test('every factory voice sounds, and as the same code does on this computer', a
 		const native = spawnSync('bash', [fileURLToPath(here('native/native.sh')), core.Name], { encoding: 'utf8' });
 		if (native.status === 2) t.diagnostic(`${core.Name}: only that they sound (${native.stderr.trim() || 'no g++'})`);
 		else assert.equal(native.status, 0, native.stderr);
-		const words = a => (a === null ? 'none' : ArrayBuffer.isView(a) ? `[ ${a.length} ${[...a].join(' ')}` : a);
+		const words = a => (a === null ? 'none' : ArrayBuffer.isView(a) ? `[ ${a.length} ${[...a].join(' ')}` : typeof a === 'string' ? `"${a}` : a);
+		const made = [];
 		const cases = voices.map(v => {
 			const values = [...Float32Array.from(core.values(v))], [w, more] = core.wants(v);
 			assert.equal(more, undefined, 'one thing at a time');
 			if (!w) return `play ${values.length} ${values.join(' ')}`;
 			values[w.at] = '$';
 			// (each is the n-th that is made, so its number)
-			const n = voices.indexOf(v) + 1;
-			return `call ${w.open[0]} ${w.open.length - 1} ${w.open.slice(1).map(words).join(' ')}\nuntil ${w.step} 2 ${n} 0\nplay ${values.length} ${values.join(' ')}`;
+			if (made.includes(w.key)) { assert.equal(made.length, 1); return `play ${values.length} ${values.join(' ')}`; }
+			const n = made.push(w.key);
+			return `${w.file ? `file ${w.file} ${fileURLToPath(here(`../site/cores/${w.file}`))}\n` : ''}call ${w.open[0]} ${w.open.length - 1} ${w.open.slice(1).map(words).join(' ')}\nuntil ${w.step} 2 ${n} 0\nplay ${values.length} ${values.join(' ')}`;
 		}).join('\n');
 		const buffer = native.status === 0 ? execFileSync(native.stdout.trim(), { input: cases, maxBuffer: 1 << 30 }) : null;
 		const { P, prepare, log } = await rig(1);
@@ -232,7 +253,7 @@ test('a TG goes to another synth and back: heard as each, and its voice sent onc
 });
 
 test('the volumes that match, with a DX7 beside them', async () => {
-	const m = await createMeter({ createEngine, schema, cores, engine: M });
+	const m = await createMeter({ createEngine, schema, cores, engine: M, file: async name => coreBytes(name) });
 	const tg = (core, volume) => ({ ...demo().tg[0], synth: core.first ? undefined : core.Name, voice_data: core.initVoice(), volume });
 	for (const core of others) {
 		const got = await m.match([tg(DX7, 100), tg(core, 60)]);

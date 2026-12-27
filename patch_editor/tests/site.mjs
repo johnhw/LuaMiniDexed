@@ -3,6 +3,7 @@
 //   read(file)               a JSON file of site/
 //   M, raw, schema           the engine; schema.json, and it completed
 //   descriptions             of the synths but the DX7, each with its module
+//   coreBytes(name)          a file that a synth's page fetches (prepare.js)
 //   cores, DX7, D            all the synths (core.js); the DX7, and its files (dx7.js)
 //   F                        perffile.js's; demo(): the demo performance, an edit
 //   rig(call)                an engine that plays, and a sound on it: { P, sound, prepare, log, render }. log: its calls;
@@ -19,6 +20,7 @@ import { createSound } from '../site/js/sound.js';
 
 const TGs = 8, Chunk = 256;
 export const text = file => readFileSync(new URL(`../site/${file}`, import.meta.url), 'utf8');
+export const coreBytes = name => new Uint8Array(readFileSync(new URL(`../site/cores/${name}`, import.meta.url)));
 export const read = file => JSON.parse(text(file));
 
 export const M = await createEngine();
@@ -36,12 +38,13 @@ export async function rig(tgs = TGs) {
 	const P = await createEngine(), log = [], refused = [];		// (refused: the slots the engine would not build: one an operator plays)
 	P._ed_init(48000, tgs, 16, 0);
 	const play = caller(P);
-	const prepare = createPrepare((name, ...a) => {
+	const call = (name, ...a) => {
 		log.push([name, ...a]);
 		const got = play(name, ...a);
 		if (name === 'ed_wave_table' && !got) refused.push(a[0]);
 		return got;
-	});
+	};
+	const prepare = createPrepare(Object.assign(call, { file: play.file, text: play.text }), { need: name => prepare.file(name, coreBytes(name)) });
 	const sound = createSound({ schema, cores, engine: M, call: prepare.call, tgs });
 	const render = chunks => {
 		const out = new Float32Array(Chunk * chunks);

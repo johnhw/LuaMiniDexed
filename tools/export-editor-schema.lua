@@ -16,8 +16,8 @@
 --                 operators on): what a voice table leaves out
 --   ext           an operator's extension's bytes (voices.lua's ExtFields):
 --                 size, and at: each field's offset by its name
---   cores         the other synths that the editor has (src/cores/, but for one whose description
---                 says editor = false), by name: each has a file of its own, below
+--   cores         the other synths that the editor has (src/cores/), by name: each has a file of
+--                 its own, below
 --   sysex         the Pi's upload protocol (scripts.lua): the header, the
 --                 command numbers, what GET may ask for (texts), the answers' statuses by name, and the
 --                 largest script, performance and names it takes
@@ -62,7 +62,7 @@ do
       local spec = dofile(path)
       local mistakes = corespec.check(spec)
       assert(#mistakes == 0, path .. ": " .. table.concat(mistakes, "; "))
-      if spec.editor ~= false and not spec.bare then synth_names[#synth_names + 1], synths[name] = name, spec end
+      if not spec.bare then synth_names[#synth_names + 1], synths[name] = name, spec end
     end
   end
   list:close()

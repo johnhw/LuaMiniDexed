@@ -36,7 +36,7 @@ There is no framework and no build step for the pages: edit a file and reload.
 | File | By | From |
 |---|---|---|
 | [`schema.json`](site/schema.json), [`demo/rom.json`](site/demo/rom.json) | [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) | the Pi's Lua |
-| [`cores/`](site/cores/) | [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) | each synth's description, layout and `code.js`, [`src/cores/`](../src/cores/) |
+| [`cores/`](site/cores/) | [`tools/generate.lua`](../tools/generate.lua) | each synth's description, layout and `code.js`, and what its `files.txt` names (the sampler's font), [`src/cores/`](../src/cores/) |
 | [`help.html`](site/help.html) | [`tools/md2html.py`](../tools/md2html.py) | [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`engine.wasm`](site/engine.wasm), [`engine.mjs`](site/engine.mjs) | [`wasm/build.sh`](wasm/build.sh) | the sound code in `src/` |
 

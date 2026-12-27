@@ -3,7 +3,8 @@
 #
 #   ENGINE_FLAGS, ENGINE_FILES     the sound engine's, whichever cores there are (arrays)
 #   core_mk NAME VARIABLE     the variable as its core.mk leaves it (OBJS, DEFINE; paths from src/)
-#   core_files NAME           its sources, whole paths, one a line; false, and why, if they are not all here. Our diffs are
+#   core_files NAME           its sources, whole paths, one a line (for what is assembler, a .cpp of its name in the core's
+#                             editor/); false, and why, if they are not all here. Our diffs are
 #                             put on its submodule first, as the build does (src/cores/apply-patches.sh)
 
 ENGINE_FLAGS=(-D__circle__ -I"$WASM/shim" -I"$WASM/shim/cores" -include "$WASM/shim/config_wasm.h" -I"$OUT" -I"$SRC" -I"$SRC/audio"
@@ -20,7 +21,7 @@ core_files() {
 		[ "$(sh "$SRC/cores/apply-patches.sh" "$1")" = yes ] || { echo "$1: our diffs do not go on its upstream/" >&2; return 1; }
 	fi
 	for o in $(core_mk "$1" OBJS); do
-		f=$(ls "$SRC/${o%.o}".cpp "$SRC/${o%.o}".cc "$SRC/${o%.o}".c 2>/dev/null | head -1)
+		f=$(ls "$SRC/cores/$1/editor/$(basename "${o%.o}")".cpp "$SRC/${o%.o}".cpp "$SRC/${o%.o}".cc "$SRC/${o%.o}".c 2>/dev/null | head -1)
 		[ -n "$f" ] || { echo "$1: nothing to compile for $o" >&2; return 1; }
 		echo "$f"
 	done

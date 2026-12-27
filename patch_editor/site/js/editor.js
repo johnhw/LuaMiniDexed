@@ -343,6 +343,7 @@ async function compare(t) {
 	let m, lufs;
 	try {
 		m = await measured();
+		await m.ready([tg, { ...tg, voice_data: voice }]);
 		lufs = m.tg(tg);
 	} catch (e) { return say(`Not compared: ${e.message}`); }
 	const volume = Number.isFinite(lufs) ? m.volume({ ...tg, voice_data: voice }, lufs).volume : tg.volume;

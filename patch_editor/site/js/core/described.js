@@ -102,7 +102,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 			return got ?? 1;
 		};
 		const bank = one('bank', d.max_bank), n = one('voice', PerBank);
-		if (!banks[bank - 1]) warnings.push(`${where}bank: ${bank} is on the Pi's card, not here: ${banks[0].name}`);
+		if (!banks[bank - 1]) warnings.push(`${where}bank: ${bank} is on the Pi's card, not here: ${banks[0].name} plays; the bank is kept while the voice is not changed`);
 		const { voices } = banks[bank - 1] ?? banks[0];
 		return structuredClone(voices[Math.min(n, voices.length) - 1]);
 	}
@@ -118,6 +118,9 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		if (given(file.core) && !isObject(file.core)) out.core = file.core;	// (said, and kept)
 		for (const [name, t] of Object.entries(isObject(file.core) ? file.core : {})) {
 			if (name !== d.name || !isObject(t)) { kept.push([[`core.${name}`, t, null]]); continue; }
+			// (a bank of the card's: named again, with the voice left out, while what plays in its place is as it was)
+			if (Number.isInteger(t.bank) && t.bank > banks.length && t.bank <= d.max_bank && (!given(t.voice_data) || blank(t.voice_data)))
+				kept.push([[`core.${name}.voice_data`, {}, fileVoice(bankVoice(t, [], ''))], ...['bank', 'voice'].map(k => [`core.${name}.${k}`, t[k], null])]);
 			for (const [k, v] of Object.entries(t)) {
 				if (settings.some(s => s.path === k)) { out[name] = { ...(isObject(out[name]) ? out[name] : {}), [k]: v }; continue; }
 				if (VoiceKeys.has(k)) {
@@ -174,11 +177,11 @@ export function described(d, { schema, engine: M, number: place, first }) {
 	function wants(voice) {
 		return listed.flatMap(p => {
 			const v = valueOf(voice, p), { list } = p, of = p.path.slice(0, p.path.length - p.row.path.length);
-			if (!list.open || !list.names().includes(v)) return [];
-			const key = list.key ? list.key(v, name => valueOf(voice, byPath.get(of + name))) : v;
+			if (!list.open || !(list.file || list.names().includes(v))) return [];
+			const key = list.file ? list.file : list.key ? list.key(v, name => valueOf(voice, byPath.get(of + name))) : v;
 			if (key === '') return [];
 			const place = (name, x) => byPath.get(of + name).row.choices.indexOf(x);
-			return [{ at: p.at, key: `${p.row.list}\n${key}`, open: list.open(key, place), step: list.step, close: list.close, error: list.error, keep: list.keep }];
+			return [{ at: p.at, key: `${p.row.list}\n${key}`, open: list.open(key, place), step: list.step, close: list.close, error: list.error, keep: list.keep, file: list.file }];
 		});
 	}
 

@@ -29,7 +29,7 @@ export function cardNotes({ core, state, preparing, t }) {
 		box.setAttribute('role', 'status');
 		const show = () => {
 			const now = preparing.get(`${t}`), making = now?.state === 'making';
-			box.textContent = making ? `making it… ${Math.round(100 * now.done)}%` : now?.state === 'failed' ? `not made: ${now.why}` : '';
+			box.textContent = making ? `${now.loads ? 'loading' : 'making'} it… ${Math.round(100 * now.done)}%` : now?.state === 'failed' ? `not ${now.loads ? 'loaded' : 'made'}: ${now.why}` : '';
 			box.classList.toggle('making', making);
 			box.classList.toggle('bad', now?.state === 'failed');
 		};

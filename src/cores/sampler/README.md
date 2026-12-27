@@ -59,5 +59,6 @@ A note takes one voice of 64 for each layer of the preset that it is in: a stere
 | [`tonegenerator.cpp`](tonegenerator.cpp) | which regions a note plays, and what moves them. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
 | [`coreapi.cpp`](coreapi.cpp) | the natives that [`fonts.lua`](lua/fonts.lua) uses |
 | [`builtin.py`](builtin.py) | makes the font that is in the kernel |
+| [`editor/`](editor/) | the patch editor's: the panel's order ([`layout.json`](editor/layout.json)), what [`fonts.lua`](lua/fonts.lua) says ([`code.js`](editor/code.js)), and the built-in font as a file the page fetches ([`files.txt`](editor/files.txt)), with [`builtin.cpp`](editor/builtin.cpp) in the engine for it |
 
 Tests: [`tests/host/sampler`](../../../tests/host/sampler/), `SYNTH_CORE=sampler tests/run-core.sh` ([`tests/core-sampler.sh`](../../../tests/core-sampler.sh)).
