@@ -1385,15 +1385,15 @@ local items_to_choose           -- (below)
 -- The library, text entry, note limits, unison, another performance's TGs: modules of their own (lua/menu/)
 do
   local E = {
-    s = s, screen = screen, item_name = item_name, tg = this_tg, shortcut = shortcut,
-    is_open = is_open, step_value = step_value, parent_name = parent_name,
+    s = s, tg = this_tg, is_open = is_open, step_value = step_value,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
     changing = changing, changed = changed, refused = refused, applying = applying,
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
     show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
-    next_valid = next_valid, redraw = redraw, is_redraw = function(event) return Redraw[event] end, voice_state = voice_state, set_voice_state = set_voice_state,
+    next_valid = next_valid, redraw = redraw,
+    voice_state = voice_state, set_voice_state = set_voice_state,
     menu = M,
   }
   for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take" } do
