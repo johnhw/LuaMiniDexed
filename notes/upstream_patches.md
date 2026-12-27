@@ -75,6 +75,7 @@ applies and still does what it says.
 | [`hostap-wpa-ssid.diff`](../src/patches/hostap-wpa-ssid.diff) | hostap | the SSID of the network connected to | the status shows the Wi-Fi network |
 | [`hostap-wpa-status.diff`](../src/patches/hostap-wpa-status.diff) | hostap | what the supplicant is doing, how often a network refused it, its country, and the networks heard (name, level, security) | pinsafe says why Wi-Fi does not come up; the supplicant's own messages are for someone who knows it |
 | [`circle-tcpip-why.diff`](../src/patches/circle-tcpip-why.diff) | Circle | the DHCP client counts what it sent, the offers and the refusals, and gives the server's address | the same: a router that gives no address looked like one out of reach |
+| [`circle-tcpip-withstand.diff`](../src/patches/circle-tcpip-withstand.diff) | Circle | a SYN that comes twice, a datagram no one listened for, a reader that stopped, and a move to another network while the lease is renewed (below) | a connection reset, a MIDI message not sent, 64 KB kept for good, no address for hours |
 | [`synth-dexed-fixes.diff`](../src/patches/synth-dexed-fixes.diff) | Synth_Dexed | small fixes: mono mode set at the start; mono with more keys down than voices; a key transposed below 0 silent; operator frequencies whose shift was out of range; the LFO's state set at the start | mono at random; a new key that took no voice; a thump or a high note where a low note was asked; a sound that differed from boot to boot |
 | [`synth-dexed-keys.diff`](../src/patches/synth-dexed-keys.diff) | Synth_Dexed | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
 | [`synth-dexed-perf.diff`](../src/patches/synth-dexed-perf.diff) | Synth_Dexed | the feedback operator done ahead; the notes summed as integers | speed, with the output the same bit for bit |
@@ -299,6 +300,23 @@ is never called (`network.dns_server` is read, and used by nothing), and Circle 
 **Checked by:** [`tests/host/tcpip`](../tests/host/tcpip/) (`local-only`, `dhcp`, `dhcp-relay`).
 On the Pi 4, over Wi-Fi: a datagram to 1.1.1.1 left before and fails now; FTP, telnet, OSC, RTP-MIDI, mDNS and
 ping from the local network work, and `netstorm.py` ran for 40 s.
+
+### `circle-tcpip-withstand.diff`: what the first round left
+
+Bug hunt of 26 December 2026.
+
+- **A packet goes to the connections first, then to those that listen.** A SYN repeated by the network went to a
+  listener with a lower place in the list than the connection it had made; the listener then answered for the client,
+  with a reset.
+- **`CUDPConnection::Send` and `SendTo`** send, whatever became of the datagram before: "port unreachable" was given back
+  by the next send, which then sent nothing (a note off, say). `Receive` still tells it.
+- **A connection closed by its owner** does not wait without end for a shut window: a telnet client that was stopped (Ctrl-Z)
+  kept one for good.
+- **DHCP** sees the link come back also while it renews: it slept for half of the time left, hours, and a Pi taken to
+  another network had no address there.
+
+**Checked by:** [`tests/host/tcpip`](../tests/host/tcpip/) (`repeated-syn`, `unreachable`, `unreading`, `dhcp-moved`: each fails
+without the patch), and 12 rounds of its random clients.
 
 ### `circle-wlan-robust.diff`: the Wi-Fi driver's waits and errors
 

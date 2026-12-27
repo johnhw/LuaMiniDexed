@@ -732,6 +732,112 @@ static void DHCPRelay ()
 	Check (nAsked >= 4 && nLost == 0, "the lease renewed, the address never lost", nAsked * 10000 + nLost);
 }
 
+// Its lease half over and the server silent, the unit is taken to another network
+static void DHCPMoved ()
+{
+	Start (true);
+	auto Address = [] { return Raw (s_pNet->GetConfig ()->GetIPAddress ()->Get (), 4); };
+	for (unsigned i = 0; i < 100; i++) { Run (100); DHCPServer (7, true); }
+	Check (Address () == "\xC0\xA8\x07\x64", "an address");
+	g_nStep = 200000;
+	for (unsigned i = 0; i < 43400; i++) { Run (1000); s_pDev->Tx.clear (); }
+	s_pDev->bUp = false;
+	Run (10000);
+	s_pDev->bUp = true;
+	g_nStep = 20000;
+	unsigned nSeconds = 0;
+	for (; nSeconds < 3600 && Address () != "\xC0\xA8\x08\x64"; nSeconds++)
+	{
+		Run (1000);
+		// (this server knows nothing of the old address)
+		for (Bytes &f : s_pDev->Tx) if (f.size () > 300 && W16 (f, 36) == 67 && W32 (f, 42 + 12) != 0) f.resize (100);
+		DHCPServer (8, true);
+	}
+	Check (nSeconds < 300, "the other network's address within 5 minutes", nSeconds);
+}
+
+// A SYN that comes twice: the second goes to the connection it made, not to a
+// listener in a lower place, which would answer for the client
+static void RepeatedSYN ()
+{
+	Start ();
+	Serve (21, [] (CSocket *p) {
+		new CFunctionTask ([p] {
+			u8 b[FRAME_BUFFER_SIZE];
+			for (int n; (n = p->Receive (b, sizeof b, 0)) > 0; ) p->Send (b, n, 0);
+			delete p;
+		});
+	});
+	for (unsigned i = 0; i < 6; i++)
+	{
+		CClient a (Host (51), 21), b (Host (50), 21);
+		s_pDev->Rx.push_back (ARP (a.h, 1, OwnIP));
+		a.Send (SYN);
+		Run ({&a}, 50);
+		a.Send (FIN | ACK);
+		Run ({&a}, 70000);			// (its place is free again)
+		b.Send (SYN);
+		Run ({&b}, 50);
+		b.Drop = [] (int nFlags, unsigned) { return (nFlags & SYN) != 0; };	// (it is connected)
+		s_pDev->Rx.push_back (Segment (b.h, b.nFrom, 21, b.nSeq - 1, 0, SYN, 60000, ""));
+		Run ({&b}, 300);
+		b.Got.clear ();
+		b.Send (PSH | ACK, "hello");
+		Run ({&b}, 300);
+		Check (b.Got == "hello" && !b.bRST, "a connection goes on after its SYN comes again", i);
+		b.Send (RST | ACK);
+		Run (100);
+	}
+}
+
+// Closed by us, with more to send, to one that is there and reads no more
+static void Unreading ()
+{
+	Start ();
+	Serve (23, [] (CSocket *p) {
+		p->SetOptionSendTimeout (1000000);
+		Bytes s (1400, 'x');
+		for (unsigned i = 0; i < 100 && p->Send (s.data (), s.size (), MSG_DONTWAIT) > 0; i++) Sleep (20);
+		delete p;
+	});
+	unsigned nListening = Connections ();
+	CClient c (Host (50), 23);
+	s_pDev->Rx.push_back (ARP (c.h, 1, OwnIP));
+	c.Send (SYN);
+	Run ({&c}, 100);
+	c.nWindow = 0;
+	g_nStep = 5000;
+	Run ({&c}, 900000);
+	Check (Connections () == nListening, "given up", Connections ());
+}
+
+// No one listens yet: the next datagram is sent all the same
+static void Unreachable ()
+{
+	Start ();
+	THost h = Host (50);
+	s_pDev->Rx.push_back (ARP (h, 1, OwnIP));
+	Run (20);
+	CSocket Connected (s_pNet, IPPROTO_UDP), Bound (s_pNet, IPPROTO_UDP);
+	Connected.Connect (CIPAddress (h.IP), 1999);
+	Bound.Bind (5005);
+	for (CSocket *p : {&Connected, &Bound})
+	{
+		auto Send = [&] { return p == &Bound ? p->SendTo ("abc", 3, MSG_DONTWAIT, CIPAddress (h.IP), 1999) : p->Send ("abc", 3, MSG_DONTWAIT); };
+		s_pDev->Tx.clear ();
+		Send ();
+		Run (20);
+		Bytes s = Bytes ("\3\3\0\0\0\0\0\0", 8) + s_pDev->Tx.back ().substr (14, 28);	// (port unreachable)
+		s.replace (2, 2, B16 (Sum (s)));
+		s_pDev->Rx.push_back (IP (h, OwnIP, 1, s));
+		Run (1000);
+		s_pDev->Tx.clear ();
+		int nResult = Send ();
+		Run (20);
+		Check (nResult == 3 && s_pDev->Tx.size () == 1, "sent after an answer that no one listens", nResult);
+	}
+}
+
 // ---- Our services
 
 static void StartFTP ()
@@ -1140,7 +1246,9 @@ static const struct { const char *pName; void (*pCase) (); } Cases[] =
 	{"packets", Packets}, {"damaged", Damaged}, {"closed-listener", ClosedListener}, {"vanish", Vanish},
 	{"lost-synack", LostSYNACK}, {"stale-handle", StaleHandle}, {"reset-in-send", ResetInSend}, {"lost-fin", LostFIN},
 	{"losses", Losses}, {"shut-window", ShutWindow}, {"connect", Connect}, {"arp", AddressResolution},
-	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"ftp-files", FTPFiles}, {"telnet", Telnet}, {"rtp", RTP}, {"rtp-sync", RTPSync},
+	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"dhcp-moved", DHCPMoved},
+	{"repeated-syn", RepeatedSYN}, {"unreading", Unreading}, {"unreachable", Unreachable},
+	{"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"ftp-files", FTPFiles}, {"telnet", Telnet}, {"rtp", RTP}, {"rtp-sync", RTPSync},
 	{"rtp-losses", RTPLosses},
 };
 
