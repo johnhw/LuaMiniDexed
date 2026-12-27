@@ -376,7 +376,10 @@ let copied = null;
 // (without the voices it had on other synths)
 const alone = t => plain({ ...state.get(`tg.${t}`), sounds: undefined });
 const status = document.getElementById('status');	// (the last change, or what was just done)
-const say = text => { status.textContent = text; };
+const say = (text, step = false) => {		// step: the last one's name, cut short if there is no room
+	status.textContent = status.title = text;
+	status.classList.toggle('step', step);
+};
 function copyTG(t) {
 	copied = alone(t);
 	say(`TG ${t + 1} copied (${copied.voice_data?.name ?? 'its voice'})`);
@@ -797,7 +800,7 @@ const refresh = () => {
 	phone.undo.disabled = undo.disabled = !state.canUndo();
 	phone.redo.disabled = redo.disabled = !state.canRedo();
 	const last = state.history().at(-1);
-	status.textContent = last ? (last.changes.length === 1 ? last.changes[0].path : last.label) : '';
+	say(last ? (last.changes.length === 1 ? last.changes[0].path : last.label) : '', true);
 };
 state.watch('#history', refresh);
 // (a run of steps still open, ended first: it is what undo takes back)

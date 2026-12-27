@@ -68,7 +68,8 @@
 	body { margin: 0; padding: 14px 24px 24px; }
 	header { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 10px; }
 	h1 { font-size: 14px; font-weight: 700; margin: 0; flex-basis: 100%; }
-	#status { color: var(--ink-dim); flex: 1 1 60px; line-height: 1; }	/* (it wraps in its own room: the header stays as it is) */
+	#status { color: var(--ink-dim); }
+	#status.step { flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }	/* (a step's name: the header stays as it is) */
 	#unsaved { color: var(--bad); font-weight: 700; }
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
 	#livepage { color: inherit; padding: 0 4px; }
