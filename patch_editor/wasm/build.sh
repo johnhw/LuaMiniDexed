@@ -6,7 +6,7 @@
 # applied here as the Pi build applies them), src/cores/dexed, src/core/synthengine.cpp,
 # src/core/effects.cpp and src/audio; only engine.cpp and core_dexed.cpp (the C API) and shim/
 # are the browser's. Needs Emscripten (emcc on PATH, or EMSDK, default
-# ~/build/emsdk) and git.
+# ~/build/emsdk) and git. built-from, beside this, says what the engine was built from.
 #
 # Usage: patch_editor/wasm/build.sh
 #   SYNTH_DEXED  a Synth_Dexed checkout to use (default: the repository's
@@ -69,7 +69,7 @@ OBJS=
 for f in $SOURCES; do
 	o=$OUT/obj/$(basename "${f%.*}").o
 	# shellcheck disable=SC2086
-	emcc $FLAGS -std=gnu++17 -fno-exceptions -fno-rtti -c "$f" -o "$o"
+	emcc $FLAGS -std=gnu++17 -fno-exceptions -fno-rtti -MMD -c "$f" -o "$o"
 	OBJS="$OBJS $o"
 done
 # shellcheck disable=SC2086
@@ -78,6 +78,15 @@ em++ -O3 -o "$SITE/engine.mjs" $OBJS \
 	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString \
 	-sEXPORTED_FUNCTIONS=_malloc,_free
 ls -la "$SITE"/engine.*
+
+# What it was built from, for tests/engine-built-from.sh: the SHA-256 of each file of ours that was
+# compiled or included (the compiler's own list), and of the patches
+(cd "$REPO" && {
+	sed 's/^[^:]*://; s/\\$//' "$OUT"/obj/*.d | tr -s ' ' '\n' | grep . | xargs realpath --relative-base="$REPO" |
+		grep -v '^/\|^Synth_Dexed/\|/out/'
+	realpath --relative-base="$REPO" "${PATCHES[@]}" "$HERE/build.sh"
+} | LC_ALL=C sort -u | xargs sha256sum > "$HERE/built-from")
+echo "built from $(wc -l < "$HERE/built-from") files"
 
 # the Help tab: docs/patch_editor.md as HTML
 python3 "$REPO/tools/md2html.py"

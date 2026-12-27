@@ -107,7 +107,7 @@ function M.run(log)
   menu.go("/TG2/Voice")
   menu.event("up")
   v = save().tg[2].voice_data
-  check(v.glow == nil and v.ops == nil or v.ops[3].fold == nil, "another voice has nothing of it")
+  check(v.glow == nil and (v.ops == nil or v.ops[3].fold == nil), "another voice has nothing of it")
   menu.undo()
   v = save().tg[2].voice_data
   check(v.glow == 2 and v.ops[1].wave == "my_wave", "undone: all of it is back", v.glow)

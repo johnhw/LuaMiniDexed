@@ -6,13 +6,15 @@
 //   await unzip(bytes)        a zip's files: [{ name (with its folders), bytes }]; throws if it is not one
 //   voicesIn(bytes)           the voices in a .syx: [{ name, packed (128 bytes) or data (155) }]
 //   const L = createVoiceLibrary({ unpack })
-//     await L.add(name, bytes)   a .syx or a .zip: how many voices came
-//     L.remove(name)          a file added goes, with its voices; L.files: [{ name, voices }]
+//     await L.add(name, bytes, damaged)   a .syx or a .zip, in place of one of that name: how many voices
+//                             came. damaged: a list, which gets the names of a zip's files that could not be read
+//     L.nameFor(name, bytes)  the name to add a file by: its own, or "bank (2).syx" if another file has that
+//     L.remove(name)          a file added goes, with its voices; L.files: [{ name, voices, hash }]
 //     L.count                 the voices, each place of a bank; L.sounds: those that differ
 //     L.find(text, most)      { found: [id], total }: every word of text, in any case and order: those whose
 //                             name alone has them all first; each sound once, blank places left out
 //     L.name(id), L.where(id) its name; its file, and which voice of it
-//     L.bytes(id)             its 155 or 156 bytes
+//     L.bytes(id)             its 156 bytes
 //   const S = createStore()   the files kept (IndexedDB): await S.all(), S.put(name, bytes), S.remove(name)
 
 export const Bank = 4096, Packed = 128, Single = 155, NameSize = 10;
@@ -79,12 +81,11 @@ function soundOf(d, n) {
 
 export function createVoiceLibrary({ unpack }) {
 	let voices = [];			// { name, low (its name in small letters), file, k, blank, sound, bytes }
-	const files = [];			// { name, voices }
-	const bytesOf = v => (v.packed ? unpack(v.packed) : v.data);
+	const files = [];			// { name, voices, hash (of its bytes) }
 	const add1 = (added, path, d) => {
 		const file = { path, low: path.toLowerCase(), added };
 		for (const [k, v] of voicesIn(d).entries()) {
-			const whole = bytesOf(v);	// (so a single dump and a bank's voice are the same sound)
+			const whole = unpack(v.packed ?? v.data);	// (so a single dump and a bank's voice are the same sound)
 			voices.push({ name: v.name, low: v.name.toLowerCase(), file, k: k + 1, sound: soundOf(whole, 145), bytes: whole,
 				blank: v.name === '' || v.name === Init });
 		}
@@ -93,15 +94,27 @@ export function createVoiceLibrary({ unpack }) {
 		files,
 		get count() { return voices.length; },
 		get sounds() { return new Set(voices.map(v => v.sound)).size; },
-		async add(name, bytes) {
+		nameFor(name, bytes) {
+			const hash = soundOf(bytes, bytes.length);
+			for (let n = 1; ; n++) {
+				const as = n === 1 ? name : name.replace(/(\.[^.]*)?$/, ` (${n})$1`);
+				const there = files.find(f => f.name === as);
+				if (!there || there.hash === hash) return as;
+			}
+		},
+		async add(name, bytes, damaged = []) {
 			L.remove(name);
 			const before = voices.length;
 			if (bytes[0] === 0x50 && bytes[1] === 0x4B) {
-				for (const f of await unzip(bytes))
-					if (/\.syx$/i.test(f.name)) add1(name, `${name.replace(/\.zip$/i, '')}/${f.name}`, await unpacked(f));
+				for (const f of await unzip(bytes)) {
+					if (!/\.syx$/i.test(f.name)) continue;
+					let d;
+					try { d = await unpacked(f); } catch { damaged.push(f.name); continue; }
+					add1(name, `${name.replace(/\.zip$/i, '')}/${f.name}`, d);
+				}
 			} else add1(name, name, bytes);
 			const n = voices.length - before;
-			if (n) files.push({ name, voices: n });
+			if (n) files.push({ name, voices: n, hash: soundOf(bytes, bytes.length) });
 			return n;
 		},
 		remove(name) {

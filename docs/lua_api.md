@@ -212,4 +212,4 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `config.has(name)` | Whether this boot's mode leaves a part of MiniDexed on: `"network"`, `"display"`, ... (the names in [`bootmodes.lua`](../src/lua/bootmodes.lua)) |
 | `osc.map[address] = { target, norm }`, `osc.send(ip, port, address, ...)` | OSC in and out |
 | `mdns.publish(net.name(), "_http._tcp", 80, "path=/")`, `mdns.unpublish(name)` | Tells the local network of a service your script has (withdrawn when it is unloaded). Before the network is up, it waits for it |
-| `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time by [`tools/buildinfo.py`](../tools/buildinfo.py), and logged at boot |
+| `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time, and logged at boot |

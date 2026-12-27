@@ -4,7 +4,8 @@
 # runner's output folder: QOUT unless the runner set it). Then:
 #
 #   expect NAME FILE LABEL      0 if FILE is the expected output
-#                               tests/expected/NAME.gz (or FREEZE=1)
+#                               tests/expected/NAME.gz (or FREEZE=1, unless
+#                               the runner's STATUS says that a run failed)
 #   run NAME CMD...             runs CMD; if it fails, adds NAME to FAILED
 #   card [SETTING...]           makes the test card (qemu/make-sd.sh), quietly.
 #                               If that fails the runner ends: the card there
@@ -45,6 +46,11 @@ expect() {
 	local name=$1 file=$2 label=$3
 	local exp=$EXPECTED/$name.gz
 	if [ -n "$FREEZE" ]; then
+		# (what a run that failed left is no output to freeze)
+		if [ "${STATUS:-0}" != 0 ]; then
+			echo "$label: the run failed, so not frozen" >&2
+			return 1
+		fi
 		mkdir -p "$(dirname "$exp")"
 		gzip -9n -c "$file" > "$exp"
 		echo "$label: frozen ($(wc -l < "$file") lines)"

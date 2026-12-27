@@ -224,7 +224,8 @@ end)
 The settings `note_low`, `note_high`, `note_shift`, `note_filter`, `velocity_low` and
 `velocity_high` already split, transpose, layer and thin out notes per TG without a
 script. In the TG menu's Note Limits,
-Select on Low, High or Split and then play a key to set it. Split makes the TG play
+Select on Low, High or Split and then play a key to set it (on the HDMI screen a PC keyboard's Enter on Low or High types
+a number instead: use the knob or a game pad's A). Split makes the TG play
 from that key up, and the other TGs on its channel play up to the key below it.
 `note_fade` and `velocity_fade` make the edges soft ([Soft layers](configuring.md#soft-layers)).
 
@@ -1257,15 +1258,17 @@ local item, editing = menu.current()
 items, the other changes the value of the item shown.
 
 `menu.path()` gives the screen shown as a path (`"/TG1/Cutoff"`), so
-`menu.go(menu.path())` comes back to it later.
+`menu.go(menu.path())` comes back to it later. When a `menu.build` hook is added or goes, the
+menus are built again and stay at the same place (at Home if that is gone).
 
 A view of its own (the HDMI screen's menu is one) reads the values behind the items and
 sets them through the menus, so the display, the encoder and the view stay in step:
 
 | Call | Does |
 |---|---|
-| `menu.value_at(i [, r])` | item `i` of the list shown: its record (below), or nil (a submenu, a command) |
+| `menu.value_at(i [, r])` | item `i` of the list shown: its record (below), or nil (a submenu, a command). While its own screen asks something, the question as text (`"Delete Main? No"`) |
 | `menu.value([r])` | while a value's screen is shown: its record, with `item` added; nil in a list, or on a screen that edits no value (Store, the performances) |
+| `menu.settle()` | the value shown reads as its setting next, not as a route moves it: before a step from it |
 | `menu.set_value(v)` | sets the value shown to `v` (held to its range, whole if its step is) through its own setter, as one step to undo, and redraws: `true`, or nil and why (no value shown, or one not set by number: a voice chosen by name) |
 | `menukeys.nudge(n [, fine])` | the value shown `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8): `true`, or nil and why |
 | `menukeys.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`): `true`, or nil and why |
@@ -1303,7 +1306,8 @@ Undo keeps the last 200 changes made through the menus (`menu.UndoSteps`), whate
 them (the encoder, the keys, `menu.set_value`). Steps on one item less than
 `menu.UndoRun` ms (700) apart are one (a sweep of the encoder). A program, a bank,
 Randomize, or All TGs' value is one step: each TG's voice (or value) is kept and put
-back at once. A performance loaded from the menus is one step too: a checkpoint
+back at once. A step that changed nothing is not kept. Those of a script's own items go when the script is
+unloaded or loaded again. A performance loaded from the menus is one step too: a checkpoint
 ([`lua/checkpoint.lua`](../src/lua/checkpoint.lua)) whose performance the load itself takes, so the key does not wait
 for it. CCs, OSC and scripts are not recorded, and a performance loaded otherwise (by
 MIDI, from the console) clears it all.
@@ -1748,6 +1752,5 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   - **Kernel updates:** modules written for an older release and never edited are
     skipped, and the new kernel's own are used. Modules you edited are still used, with
     a warning in the log.
-- **Examples:** [`examples/scripts/`](../examples/scripts/) has complete scripts: transpose, spread, autochord
-  and arpeggio (each with a hold), MPE, two encoders, a voice morph, mix scenes, a set
-  list, a phrase looper, the DX7's envelopes in Lua, and several LFOs at once.
+- **Examples:** [`examples/scripts/`](../examples/scripts/) has complete scripts;
+  [its list](../examples/scripts/README.md) says what each does.

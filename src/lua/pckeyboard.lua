@@ -248,6 +248,7 @@ function M.new(emit)
   end
 
   local function press(code, mods)
+    if not M.Enabled then return end    -- (here, not where the reports come in: what a key began before still ends)
     stop()                      -- (a key pressed: the one held stops repeating)
     if M.focus then
       use(M.focus, code, mods)

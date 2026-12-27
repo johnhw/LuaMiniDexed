@@ -55,16 +55,17 @@ function M.install(H, E)
     end
     return list
   end
-  local function place(ids, id)
-    if not id then return nil end
-    for i, x in ipairs(ids) do if x == id then return i end end
+  local function place(ids, id)         -- (nil: not there)
+    local i = E.place(ids, id)
+    return i > 0 and i or nil
   end
 
   local function name(id) return (lib().name(id):gsub("%s+$", "")) end
 
   local function hear(tg, id)
-    E.note_whole(E.voices_undo(tg))
+    local step = E.note_whole(E.voices_undo(tg))
     local ok, why = lib().play(tg, id)
+    E.noted(step)
     if not ok then menu.message("Library", "Not read", tostring(why)) end
     return ok
   end
@@ -92,7 +93,7 @@ function M.install(H, E)
     if not lib().ready() then
       return to_choose(("Reading: %d%%"):format(lib().progress() * 100), {})
     end
-    local ids, n = look_for(text)
+    local ids, n = lib().find(text)     -- (Found keeps what Text looked for)
     return to_choose(("Library: %d"):format(n), ids, 0, true)
   end
 
@@ -110,7 +111,7 @@ function M.install(H, E)
       return
     elseif event == "press_down" or event == "press_up" then
       return E.shortcut(event)
-    elseif event ~= "update" and event ~= "update_parameter" then
+    elseif not E.is_redraw(event) then
       return
     end
     local found_here = it.param == "found"
@@ -143,7 +144,7 @@ function M.install(H, E)
   function H.keep(event)
     if event == "select" then return keep(E.tg()) end
     if event == "press_down" or event == "press_up" then return E.shortcut(event) end
-    if event ~= "update" and event ~= "update_parameter" then return end
+    if not E.is_redraw(event) then return end
     E.screen("TG" .. E.tg(), "Select: keep", S.voice_name(E.tg()), false, false)
   end
 
@@ -171,11 +172,23 @@ function M.install(H, E)
         { name = "Found", handler = H.library_voice, param = "found" } } }
       m[2] = { name = "Keep", handler = H.keep }
     end
+    -- (a folder and a file, or a zip, may be of one name; menu.go goes by names, and so does undo)
+    local taken = {}
+    for _, it in ipairs(m) do taken[it.name] = true end
+    local function unique(name)
+      local one, n = name, 1
+      while taken[one] do
+        n = n + 1
+        one = ("%s (%d)"):format(name, n)
+      end
+      taken[one] = true
+      return one
+    end
     for _, k in ipairs(folder.folders) do
-      m[#m + 1] = { name = L.folder(k).name, handler = H.menu, param = 0, menu = open_folder(k) }
+      m[#m + 1] = { name = unique(L.folder(k).name), handler = H.menu, param = 0, menu = open_folder(k) }
     end
     for _, k in ipairs(folder.files) do
-      m[#m + 1] = { name = L.file(k).name, handler = H.library_voice, param = k }
+      m[#m + 1] = { name = unique(L.file(k).name), handler = H.library_voice, param = k }
     end
     if L.count() == 0 then m[#m + 1] = { name = "No voices in it", handler = H.menu, menu = {}, param = 0 } end
   end

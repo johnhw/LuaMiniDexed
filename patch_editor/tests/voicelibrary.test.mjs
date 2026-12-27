@@ -16,6 +16,7 @@ const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
 const core = createCore(schema, M), D = core.voices;
+const S = schema.sections;
 const rom = JSON.parse(readFileSync(new URL('../site/demo/rom.json', import.meta.url), 'utf8')).voices;
 const library = () => createVoiceLibrary({ unpack: D.unpacked });
 const single = v => D.toSysex(D.fromTable(v).bytes, 1);
@@ -81,6 +82,35 @@ test('zips, folders, and what is found', async () => {
 	await assert.rejects(unzip(pack.subarray(0, pack.length - 30)), /zip/);
 });
 
+test('a single dump plays as a bank\'s voice does', async () => {
+	const L = library(), voice = { ...rom[10], ops: rom[10].ops.map((o, i) => ({ ...o, on: true })) };
+	await L.add('one.syx', single(voice));
+	assert.deepEqual(D.toTable(L.bytes(0)), D.toTable(D.fromTable(voice).bytes));	// (its operators are on)
+	const odd = single(voice);
+	odd[6 + 11] = 9; odd[6 + 142] = 7;		// (past their ranges: held to them)
+	await L.add('odd.syx', odd);
+	const t = D.toTable(L.bytes(1));
+	assert.ok(S.op.get('left_curve').choices.includes(t.ops[5].left_curve) && S.voice.get('lfo.wave').choices.includes(t.lfo.wave), JSON.stringify(t));
+});
+
+test('a zip with a damaged file: the others are there, and it can be forgotten', async () => {
+	const L = library(), damaged = [];
+	const pack = zip({ 'a.syx': D.toBank(rom), 'b.syx': single(named(rom[1], 'Two')), 'c.syx': D.toBank(rom), 'd.syx': single(named(rom[2], 'Four')) });
+	const at = pack.findIndex((b, i) => i > 0 && b === 0x50 && pack[i + 1] === 0x4B && pack[i + 2] === 3 && pack.subarray(i + 30, i + 35).every((c, k) => c === 'c.syx'.charCodeAt(k)));
+	pack.fill(0xFF, at + 35, at + 41);
+	assert.equal(await L.add('p.zip', pack, damaged), 34);
+	assert.deepEqual([damaged, L.files.map(f => f.voices), L.find('four').total], [['c.syx'], [34], 1]);
+	L.remove('p.zip');
+	assert.equal(L.count, 0);
+});
+
+test('two files of a name: both are kept, the same one once', async () => {
+	const L = library(), a = D.toBank(rom), b = single(named(rom[3], 'Other'));
+	for (const bytes of [a, b, a, b]) await L.add(L.nameFor('bank.syx', bytes), bytes);
+	assert.deepEqual(L.files.map(f => [f.name, f.voices]).sort(), [['bank (2).syx', 1], ['bank.syx', 32]]);
+	assert.equal(L.nameFor('noend', a), 'noend');
+});
+
 test('the measure: a sine of 1 kHz at full scale is -3 LUFS, on both sides 0', () => {
 	const sine = Float32Array.from({ length: 48000 }, (_, i) => Math.sin(2 * Math.PI * 1000 * i / 48000));
 	assert.ok(Math.abs(loudest(sine, new Float32Array(48000)) + 3.01) < 0.05);
@@ -101,11 +131,11 @@ test('how loud a TG is, and the volumes that match', async () => {
 	assert.ok(Number.isFinite(meter.tg(tg(0, 100, { note_low: 100, note_high: 110, velocity_high: 20 }))));
 	const v = meter.volume(tg(Strings, 50), loud);
 	assert.ok(Math.abs(v.volume - 100) <= 3 && Math.abs(v.lufs - loud) < 0.4, JSON.stringify(v));
-	const tgs = [tg(0, 100), tg(10, 100), tg(5, 30), tg(3, 0), tg(12, 90, { compressor: { enabled: true, threshold: -30 } })];
+	const tgs = [tg(0, 100), tg(10, 100), tg(5, 30), tg(3, 0), tg(12, 90, { compressor: { enabled: true, threshold: -30 } }), tg(0, 60, { synth: 'sid' })];
 	let last = 0;
 	const matched = await meter.match(tgs, (done, of) => { last = done / of; });
 	assert.equal(last, 1);
-	assert.equal(matched[3], null);
+	assert.deepEqual([matched[3], matched[5]], [null, null]);		// (silent; another synth's, not heard here)
 	const now = matched.filter(Boolean).map(m => m.lufs);
 	assert.ok(Math.max(...now) - Math.min(...now) < 2, now.join());
 	assert.ok(matched.every(m => !m || (m.volume >= 1 && m.volume <= 127)));

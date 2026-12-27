@@ -12,7 +12,8 @@
 --                 where the step is larger, as Volume's 8; Ctrl: 10
 --                 steps). Another item: → opens it (a submenu, or a
 --                 screen of its own: Store, Learn CC...), ← goes back; on
---                 that screen they step it, as the encoder turns
+--                 that screen they step it, as the encoder turns. What acts
+--                 at once (Save: menu.Acts) takes an Enter
 --   Enter         a number: type one (below); a switch: flip it; a choice
 --                 (named steps): its list (below); the Back row: back;
 --                 anything else: open it, or Select on its own screen
@@ -52,8 +53,9 @@
 -- sliders do (M.parse). Anything else, or out of range, is refused: the
 -- field turns red and stays open.
 --
---   menukeys.key(code, mods)   true if the key was used (code: a USB HID
---           key code, keycodes.lua; mods: the report's modifier bits)
+--   menukeys.key(code, mods [, pad])   true if the key was used (code: a USB HID
+--           key code, keycodes.lua; mods: the report's modifier bits; pad: true
+--           from a game pad, whose Enter opens no field to type in)
 --   menukeys.repeats(code)   true if the key repeats while it is held, in
 --           what is shown now (pckeyboard.lua asks before it hands the
 --           key over, as the key may change what is shown)
@@ -197,6 +199,7 @@ end
 function M.nudge(n, fine)
   local _, editing = menu.current()
   if not editing then return nil, "menukeys: no value is edited" end
+  if fine then menu.settle() end
   local r = menu.value(shown)
   if fine and r and r.value ~= nil and not r.p.next and (r.p.step or 1) > 1 then
     return menu.set_value(r.value + n)
@@ -227,6 +230,8 @@ local function field_key(code, mods)
   if code == Esc then
     close()
   elseif code == Enter or code == KeypadEnter then
+    menu.settle()                       -- ("+5": from the setting)
+    r = menu.value(shown)
     local v, err = M.parse(ed.text, r.value)
     if v and (v < r.p.min or v > r.p.max) then v, err = nil, "out of range" end
     if v then v, err = menu.set_value(v) end
@@ -428,20 +433,24 @@ local function side(n, mods)
   local _, it, r = highlighted()
   if not it then return event("back") end
   if r or open_now() then return step(n, mods) end
+  if n > 0 and menu.Acts[it.handler] then return said(nil, "Enter or A does it") end
   return event(n > 0 and "select" or "back")
 end
 
 -- Enter: a number: type one; a switch: flip it; a choice: its list; the
 -- Back row: back; else Select (open, or on a screen of its own: load,
 -- store...)
-local function enter()
+-- (pad: a game pad's, which has no figures to type: Select on the number's screen, which on a note
+-- limit waits for a key played)
+local function enter(pad)
   local _, it, r = highlighted()
   if not it then return event("back") end
   if not (r and r.value ~= nil) then return event("select") end
   if not open() then return true end
+  menu.settle()
   r = menu.value(shown)
   local kind = r and r.value ~= nil and r.kind
-  if kind == "number" then
+  if kind == "number" and not pad then
     view.field = { item = r.item, ed = lineedit.new { history = 0, max = M.TypedMax } }
     view.poke()
     return true
@@ -484,7 +493,7 @@ local Verbs = {
   next = function(mods) return move(1, mods) end,
   right = function(mods) return side(1, mods) end,
   left = function(mods) return side(-1, mods) end,
-  enter = function() return enter() end,
+  enter = function(_, pad) return enter(pad) end,
   back = function() return back() end,
   home = function() return ends("least") end,
   most = function() return ends("most") end,
@@ -514,7 +523,7 @@ function M.modal()
   return view.views > 0 and (view.picker ~= nil or view.field ~= nil or menu.text() ~= nil)
 end
 
-function M.key(code, mods)
+function M.key(code, mods, pad)
   if view.views == 0 then
     view.field, view.picker, view.back = nil, nil, nil
     return false
@@ -538,7 +547,7 @@ function M.key(code, mods)
     view.back = nil
     view.poke()
   end
-  return verb(mods)
+  return verb(mods, pad)
 end
 
 pckeyboard.menus = M            -- (the keys come here first, while a view is shown)

@@ -36,7 +36,7 @@ M.Pages = {
   { "Keyboard", {
     "In the menus",
     { "↑ ↓", "move up and down the list" },
-    { "→ Enter", "open the item highlighted (→ on a value: a step up)" },
+    { "→ Enter", "open the item (→: a value's step up; Save: Enter only)" },
     { "← Esc Backspace", "go back (← on a value: a step down)" },
     { "Home", "back to the top of the menus" },
     { "Alt+↑ ↓  Shift+↑ ↓", "the same item of the next or previous TG (or operator)" },

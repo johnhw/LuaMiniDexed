@@ -108,11 +108,15 @@ function M.install(H, E)
     if waiting(tg, param) then screen("TG" .. tg, item_name(), "Play a key", false, false) end
   end
 
+  E.Asks[H.note_key] = function(it, tg)
+    if waiting(tg, it.param) then return "Play a key" end
+  end
+
   function H.split(event)
     local tg = this_tg()
     if event == "select" then
       toggle_learning(tg, "split")
-    elseif event ~= "update" and event ~= "update_parameter" then
+    elseif not E.is_redraw(event) then
       if event ~= "down" and event ~= "up" then E.shortcut(event) end
       return
     end

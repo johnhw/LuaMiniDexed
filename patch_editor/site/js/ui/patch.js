@@ -23,8 +23,6 @@
 import { setTree } from '../library.js';
 import { coalesce, leafCache, leaves, sameLeaves } from '../util.js';
 
-export { setTree };
-
 export function pickVoice(banks, kept, state, root, voice, label) {
 	const now = state.get(root);
 	kept.keep(now, now?.name, banks.voices());

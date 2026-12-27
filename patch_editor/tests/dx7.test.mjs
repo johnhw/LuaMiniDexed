@@ -31,7 +31,7 @@ test('the ROM: to a table, back, and a single voice dump', () => {
 	}
 	assert.equal(hex(D.toBank(V.rom.map(r => r.table), 1)), V.rom_bank);
 	assert.equal(hex(D.toBank(V.rom.map(r => bytes(r.bytes)), 1)), V.rom_bank);
-	assert.deepEqual(D.bank(bytes(V.rom_bank)), V.rom.map(r => r.table));
+	assert.deepEqual(D.read(bytes(V.rom_bank)).bank, V.rom.map(r => r.table));
 });
 
 test('tables that leave fields out, or are not valid', () => {
@@ -63,17 +63,21 @@ test('single voice dumps, and broken ones', () => {
 test('banks: junk in spare bits, bare data, wrong headers; import then export', () => {
 	for (const b of V.banks) {
 		const data = bytes(b.data);
-		if (b.error) { assert.throws(() => D.bank(data), b.name); continue; }
-		const list = D.bank(data);
+		if (b.error) { assert.throws(() => D.read(data).bank, b.name); continue; }
+		const list = D.read(data).bank;
 		assert.deepEqual(list.slice(0, 2), b.tables, b.name);
 		assert.equal(hex(D.toBank(list, 1)), b.rebank, `${b.name} again`);
-		assert.equal(D.read(data).bank.length, 32);
+		assert.equal(list.length, 32);
 	}
 	// the ROM's bank, in and out, byte for byte
-	assert.equal(hex(D.toBank(D.bank(bytes(V.rom_bank)), 1)), V.rom_bank);
+	assert.equal(hex(D.toBank(D.read(bytes(V.rom_bank)).bank, 1)), V.rom_bank);
+	// any number of either, one after another
+	const one = bytes(V.sysex[0].data), both = Uint8Array.from([...one, ...bytes(V.rom_bank), ...one]);
+	assert.deepEqual([D.read(Uint8Array.from([...one, ...one])).bank.length, D.read(both).bank.length], [2, 34]);
+	assert.deepEqual(D.read(both).bank.at(-1), V.rom[10].table);
 	// a script's algorithm: a DX7's in its place, as voices.pack
 	assert.equal(hex(D.toBank([V.script_bank.table], 1)), V.script_bank.bank);
-	assert.equal(D.bank(bytes(V.script_bank.bank))[0].algorithm, 1);
+	assert.equal(D.read(bytes(V.script_bank.bank)).bank[0].algorithm, 1);
 	assert.throws(() => D.read(new Uint8Array(10)), /not a DX7 voice or bank/);
 });
 

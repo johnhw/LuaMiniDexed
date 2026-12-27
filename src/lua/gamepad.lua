@@ -171,7 +171,7 @@ local function menu_key(name)
   menus = require("pckeyboard").menus
   if not code or not menus then return false, false end
   local repeats = menus.repeats(code)
-  if menus.key(code, 0) then return true, repeats end
+  if menus.key(code, 0, true) then return true, repeats end
   return false, false
 end
 
@@ -187,7 +187,7 @@ local function press(n, name, down)
   local used, repeats = menu_key(name)
   local again = nil
   if used then
-    again = repeats and function() return select(1, menu_key(name)) end
+    again = repeats and function() return menus.repeats(M.MenuKeys[name]) and menu_key(name) end
   else
     local what = binding(name, down)
     if what == nil or what == false then return end

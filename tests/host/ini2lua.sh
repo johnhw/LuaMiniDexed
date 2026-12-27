@@ -48,4 +48,19 @@ for part in config performance; do
 done
 "$LUAJIT" "$HOST/ini2lua.lua" "$REPO" performances list || STATUS=1
 "$LUAJIT" "$HOST/ini2lua.lua" "$REPO" boards || STATUS=1
+
+# The wrong folder, and a file that is not there: said, and no success
+refused() {
+	python3 "$REPO/tools/ini2lua.py" "$@" > said 2>&1
+	local status=$?
+	[ $status -ne 0 ] && grep -q "$Said" said && ! grep -q Traceback said ||
+		{ echo "FAILED: ini2lua.py $*: exit $status, $(cat said)"; STATUS=1; }
+}
+mkdir -p empty card
+Said="empty: no minidexed.ini" refused sd empty
+Said="no such file" refused config none.ini
+Said="no such file" refused performance none.ini
+cp "$TESTS/data/minidexed.ini" card/
+python3 "$REPO/tools/ini2lua.py" sd card > said 2>&1 && [ -s card/minidexed.lua ] ||
+	{ echo "FAILED: ini2lua.py sd: $(cat said)"; STATUS=1; }
 exit $STATUS

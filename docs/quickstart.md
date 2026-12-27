@@ -94,7 +94,7 @@ With the menus on an HDMI screen (a layout with `panels.menu`, see
 highlight (every list ends with Back). On a value, ← and → change it (Shift: by 1, Ctrl:
 10 steps), Home and End go to its ends, Delete sets its default, and Enter opens a field
 to type a number (`64`, `+5`, `*2`, `2.5k`), or flips a switch; on anything else → or
-Enter opens it and ← goes back. Esc and Backspace go back. On a value with named steps (Channel, Mono/Poly) Enter opens their list. Ctrl+F searches: the items
+Enter opens it and ← goes back (Save takes an Enter). Esc and Backspace go back. On a value with named steps (Channel, Mono/Poly) Enter opens their list. Ctrl+F searches: the items
 of the list shown, or on a voice the bank's voices, on a bank the banks, on a
 performance the bank's performances. In such a list typing narrows it to the names that
 hold the text, ↑ and ↓ move, Enter takes one, Esc closes it. A name (a voice's, a new

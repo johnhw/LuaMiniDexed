@@ -19,7 +19,8 @@
 //   f.read(text, kind)      { value: the edit (or a TG of it), warnings,
 //                           note }; throws if the text is not a file of
 //                           kind. note: what else to say of it, or '':
-//                           the TGs past the editor's that play
+//                           the TGs past the editor's that play, and
+//                           those of another synth
 //   f.checkTG(tg, where)    { tg: a file's TG, checked, as the Pi exports
 //                           it (perfjson.tg: what is not the default, the
 //                           voice a table), warnings, kept, voiceKept: what
@@ -84,17 +85,16 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 
 	// A TG that plays another synth than the editor's: kept as it is, but for this one's settings,
 	// which the edit gives every TG
-	const others = tg => typeof tg?.synth === 'string' && tg.synth !== core.Name;
 	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !core.OwnKeys.has(k)));
 
 	function checkTG(file, where = '') {
 		const warnings = [], kept = [], voiceKept = [];
 		file = isObject(file) ? file : {};
-		if (others(file)) {
+		if (core.foreign(file)) {
 			const { synth, core: own, ...rest } = without(file);
-			const { tg, warnings: said, kept } = checkTG(rest, where);
+			const { tg, warnings, kept } = checkTG(rest, where);
 			if (own !== undefined) tg.core = structuredClone(own);
-			return { tg: { ...tg, synth }, warnings: [...said, `${where}synth: ${synth} is played by the Pi alone: kept as it is`], kept, voiceKept };
+			return { tg: { ...tg, synth }, warnings, kept, voiceKept };
 		}
 		file = core.readTG(file);
 		const voice = core.voiceOf(file, warnings, where, voiceKept);
@@ -156,6 +156,7 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	// the sections it does not know (mod, scripts), and the TGs past its
 	// own, as the edit's more_tgs.
 	const FileKeys = new Set(['format', 'kind', 'version']);
+	const EditKeys = ['kept', 'more_tgs'];	// (the edit's own names)
 	function editOf(perf) {
 		const edit = { name: String(perf.name ?? 'Untitled'), effects: structuredClone(perf.effects ?? {}), tg: [] };
 		for (const f of S.performance.values()) {
@@ -175,7 +176,7 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	// table replaces, and no empty tables
 	function fileTG(tg) {
 		const out = {};
-		if (others(tg)) return putBack(without(plain(tg)), tg.kept);
+		if (core.foreign(tg)) return putBack(without(plain(tg)), tg.kept);
 		for (const [k, v] of Object.entries(plain(tg ?? {}))) {
 			if (core.VoiceKeys.has(k) && isObject(tg.voice_data)) continue;
 			if (isObject(v) && !Object.keys(v).length) continue;
@@ -185,13 +186,20 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		if (isObject(v)) out.voice_data = putBack(core.fileVoice(v), v.kept, path => at(v, path));
 		// (the voice as it plays, without its own list; none: INIT VOICE)
 		const voice = () => (isObject(v) ? { ...v, kept: undefined } : core.initVoice());
-		return putBack(out, tg?.kept, path => (path === 'voice_data' ? voice() : at(tg, path)));
+		return putBack(out, tg?.kept, path => (path === 'voice_data' ? voice() : played(tg, path, S.tg)));
 	}
-	// drops the empty tables (what the edit makes as it is edited)
-	function tidy(o) {
-		if (!isTable(o)) return o;
-		for (const [k, x] of Object.entries(o)) {
-			tidy(x);
+	// What o plays at path, for putBack: a group with every value at its default is nothing (the edit makes it,
+	// where a file may have had a value that was none)
+	function played(o, path, fields) {
+		const v = at(o, path);
+		return isObject(v) && [...leaves(v, path)].every(([p, x]) => x === fields.get(p)?.default) ? undefined : v;
+	}
+	// drops the empty tables that the edit makes as it is edited: of what it edits, not of a script's data
+	const Edited = new Set(['effects', ...[...S.performance.keys()].map(p => p.split('.')[0])]);
+	function tidy(o, keys = Object.keys(o)) {
+		for (const k of keys) {
+			const x = o[k];
+			if (isTable(x)) tidy(x);
 			if (isObject(x) && !Object.keys(x).length && !Array.isArray(o)) delete o[k];
 		}
 		return o;
@@ -206,16 +214,21 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 			const effects = body.effects ?? {};
 			for (const f of S.effects.values()) put(effects, f.path, at(effects, f.path) ?? f.default);
 			body.effects = effects;
-			putBack(body, kept);
+			const fields = new Map([...S.performance, ...[...S.effects].map(([p, f]) => [`effects.${p}`, f])]);
+			putBack(body, kept, path => played(body, path, fields));
 		}
 		const out = kind === 'tg' ? fileTG(body) : {
-			...tidy({ ...body, tg: undefined, more_tgs: undefined }),
+			...tidy({ ...body, tg: undefined, more_tgs: undefined }, Object.keys(body).filter(k => Edited.has(k))),
 			tg: [...(body.tg ?? []).map(fileTG), ...(body.more_tgs ?? [])] };
 		const name = kind === 'performance' ? { name: out.name } : {};	// (first: what a reader looks for)
 		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...name, ...out }, null, '\t') + '\n';
 	}
 
 	// ---- reading
+
+	// (what to say of the TGs that play another synth: numbered, but for a TG file's)
+	const foreign = tgs => tgs.flatMap((tg, t) => (core.foreign(tg)
+		? [`${tgs.length > 1 ? `TG ${t + 1}` : 'This TG'} plays the synth ${tg.synth}, which only the Pi has: its voice is kept as it is.`] : [])).join(' ');
 
 	function read(textIn, kind) {
 		let data;
@@ -230,23 +243,25 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		const { format, kind: k, version, ...body } = data;
 		if (kind === 'tg') {
 			const c = checkTG(body);
-			return { value: fullTG(tgOf(c)), warnings: c.warnings, note: '' };
+			return { value: fullTG(tgOf(c)), warnings: c.warnings, note: foreign([c.tg]) };
 		}
 		const warnings = [], kept = [];
+		for (const k of EditKeys) if (k in body) { warnings.push(`${k} (not a setting)`); delete body[k]; }
 		const list = Array.isArray(body.tg) ? body.tg : [];
 		const tg = [];
 		for (let t = 0; t < tgs; t++) {
 			const c = checkTG(list[t], `tg[${t + 1}].`);
 			warnings.push(...c.warnings);
 			if (!c.tg.voice_data) {		// (the Pi would play the bank's)
-				if (isObject(list[t]) && !others(c.tg)) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
+				if (isObject(list[t]) && !core.foreign(c.tg)) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
 				c.tg.voice_data = core.initVoice();
 			}
 			tg.push(tgOf(c));
 		}
 		const more = list.slice(tgs), ch = S.tg.get('channel');
 		const heard = more.flatMap((t, i) => ((check(ch, t?.channel)?.[0] ?? ch.default) !== 'off' ? [tgs + 1 + i] : []));
-		const note = heard.length ? `The editor has ${tgs} TGs: TG ${heard.join(', ')} ${heard.length > 1 ? 'are' : 'is'} not shown or played here, but kept as in the file, and exported and sent with the rest.` : '';
+		const past = heard.length ? `The editor has ${tgs} TGs: TG ${heard.join(', ')} ${heard.length > 1 ? 'are' : 'is'} not shown or played here, but kept as in the file, and exported and sent with the rest.` : '';
+		const note = [foreign(tg), past].filter(Boolean).join(' ');
 		const own = {};
 		for (const f of S.performance.values()) {
 			const v = setting(body, f, warnings, '', kept);
@@ -254,6 +269,10 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		}
 		for (const f of S.performance.values()) {
 			const [k] = f.path.split('.');
+			if (k !== f.path && given(body[k]) && !isObject(body[k])) {
+				warnings.push(k);
+				kept.push([[k, body[k], null]]);
+			}
 			for (const [path, v] of isObject(body[k]) ? leaves(body[k], k, { lists: false }) : [])
 				if (!known.has(path)) kept.push([[path, v, null]]);
 			delete body[k];

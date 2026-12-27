@@ -1,13 +1,15 @@
 #!/bin/bash
 #
 # Runs every test from a fresh clone: checks what is needed, builds the
-# QEMU kernel, then runs the host tests (tests/host/run.sh) and the QEMU
-# suite (tests/run-all.sh). See tests/README.md.
+# QEMU kernel, then runs the host tests (tests/host/run.sh), the patch editor's
+# (patch_editor/tests/run.sh: with Node 20 or later) and the QEMU
+# suite (tests/run-all.sh). Not run here: another synth core's (tests/run-core.sh),
+# the fuzz runs and the hardware's. See tests/README.md.
 #
 # Usage: tests/test.sh [options]
 #   --fetch-toolchain  download the Arm GNU toolchain into ~/toolchains if
 #                      it is missing (about 150 MB)
-#   --host             the host tests only (no QEMU, no kernel build: only
+#   --host             the host tests and the patch editor's only (no QEMU, no kernel build: only
 #                      the host LuaJIT is built, if there is none)
 #   --no-host          skip the host tests
 #   --no-build         use the kernel already built
@@ -66,13 +68,8 @@ if [ $QEMU = 1 ]; then
 	# The cross compiler
 	if ! (use_toolchain aarch64-none-elf); then
 		if [ $FETCH = 1 ]; then
-			[ "$(uname -m)" = x86_64 ] || die "the toolchain download is for x86_64 hosts; get one for $(uname -m) from developer.arm.com"
 			echo "*** Downloading the Arm GNU toolchain $TC_VERSION"
-			mkdir -p "$TOOLCHAIN_DIR"
-			f=$(toolchain_name aarch64-none-elf).tar.xz
-			(cd "$TOOLCHAIN_DIR" \
-			 && wget -q --show-progress "https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VERSION/binrel/$f" \
-			 && tar xf "$f" && rm "$f") || die "the toolchain download failed"
+			fetch_toolchain aarch64-none-elf || die "the toolchain download failed"
 		else
 			die "aarch64-none-elf-gcc not found: rerun with --fetch-toolchain, put it in $TOOLCHAIN_DIR, set TOOLCHAIN_DIR, or put it on PATH"
 		fi
@@ -105,6 +102,19 @@ if [ $HOST = 1 ]; then
 	fi
 	echo "*** Host tests"
 	bash tests/host/run.sh || FAILED+=("host")
+	if command -v node >/dev/null 2>&1; then
+		echo "*** The patch editor's tests"
+		mkdir -p qemu/out
+		if EDITOR_ENGINE=warn bash patch_editor/tests/run.sh > qemu/out/editor-tests.log 2>&1; then
+			echo "patch editor: passed"
+			grep "^engine: OLDER" qemu/out/editor-tests.log
+		else
+			grep -A 12 "^✖\|^not ok\|^golden" qemu/out/editor-tests.log | head -60 | sed 's/^/  /'
+			FAILED+=("patch editor")
+		fi
+	else
+		echo "patch editor: NOT TESTED (no node)"
+	fi
 fi
 
 if [ $QEMU = 1 ]; then

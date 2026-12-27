@@ -23,6 +23,9 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
   - Match levels makes the TGs as loud as each other, by measuring them;
   - a file keeps what the editor does not understand: a newer version's settings, a script's waves;
+  - the last change before the page is left or reloaded is kept, and with the editor open in two pages, neither
+    writes over what the other kept: the one that is behind says **Not saved**;
+  - Import takes a `.syx` file of several single voices, or of several banks, as one bank;
   - Compare plays a voice as it was before your edits, at the same loudness ([The patch editor](patch_editor.md#the-library)).
 - **A synth for each TG** (a kernel to build: the releases have the DX7 alone): one performance may have a DX7, a SID, a SoundFont and a pad side by side, each chosen in its TG's menu ([configuring.md](configuring.md#other-synths)).
 - **In those other synths each note has envelopes and LFOs of its own,** and eight routes from them, from velocity, the key, the wheel or that key's own pressure to its pitch, filter and level. The LFOs can keep to the tempo ([configuring.md](configuring.md#what-moves-each-note)).
@@ -46,6 +49,16 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Nine morph waves that open like a filter,** each on one operator: `pdsaw`, `pdsquare`, `pdpulse`, `pddouble` and `pdsawpulse` (phase distortion, as the CZ-101's), `wsodd`, `wseven` and `wstilt` (waveshaping) and `wtscan`. Move `amount` from the sine and the high harmonics come in last ([configuring.md](configuring.md#operator-waves)). `waves.define_morph` takes up to 8 tables, and `waves.pd` and `waves.shape` make them ([Using Lua](using_lua.md)). The patch editor has the new waves too.
 - **Encoders:** steps missed, or made the wrong way, when a contact bounced at the wrong moment. Cheap KY-040s without capacitors gain the most.
 - **ANSI art can scroll on the HDMI screen:** a panel's `scroller` moves a picture of any height through a fixed area, at a speed you choose, round and round, to and fro or once ([configuring.md](configuring.md)).
+- **The menus:**
+  - On the HDMI screen, Performance → Delete asks "Delete NAME? No" where you see it. The question was on the LCD alone, so a performance could go unseen.
+  - Save there takes an Enter: → no longer overwrites a performance.
+  - Undo brings back every TG that Unison took, also after a load or one voice too many, and the voice a TG had on the synth it left. A value that a route moves goes back to its setting. A step that changed nothing is none.
+  - A script that adds a menu item, as it comes or goes with a performance, leaves the menus where they are: they jumped to the top, and the knob no longer loaded performances.
+  - With one TG (Pi 1, Zero), `goto:/Effects` and the other paths outside the TG's menu work.
+  - Randomize gives algorithms from 1 to 32. Three in four were numbers past them, which play as algorithm 1.
+- **Buttons over MIDI** that send their press and release at once are heard. A game pad's A no longer opens a field to type a number in, and on a note limit it waits for the key to play.
+- **The tools are in the release:** the image and files zips have a `tools/` folder with what the documentation tells you to run on a computer: `live.py` for live coding, `lua-sysex.py`, `osc.py`, `syslogserver.py` and the others.
+- **`tools/deploy.py`** knows which build a kernel is from the file itself, reads back what it put on the card, and counts only an answer from the new boot: `try` could say "installed" of a kernel that had never started.
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
 - **Work that could be lost, and no longer is:**
   - a performance loaded and undone, then saved, lost its scripts, what they keep, and the TGs past those this Pi plays;

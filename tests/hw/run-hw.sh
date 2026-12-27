@@ -67,14 +67,18 @@ if [ -n "$UPLOAD" ]; then
 	fi
 fi
 $DEPLOY put "$OUT/test-minidexed.lua" minidexed.lua || exit 1
+TestsPerf=			# (1: the tests' performance.lua is on the card)
 # The last test's quit reboots the Pi: the card is written once it is back
 restore() {
 	local i
 	for i in $(seq 1 20); do
 		if $DEPLOY put "$OUT/card-minidexed.lua" minidexed.lua >/dev/null 2>&1; then
-			if [ -f "$OUT/card-performance.lua" ] &&
-			   ! $DEPLOY put "$OUT/card-performance.lua" performance.lua >/dev/null 2>&1; then
-				echo "run-hw.sh: RESTORE FAILED: put $OUT/card-performance.lua.keep back as SD:/performance.lua" >&2
+			if [ -f "$OUT/card-performance.lua" ]; then
+				$DEPLOY put "$OUT/card-performance.lua" performance.lua >/dev/null 2>&1 ||
+					echo "run-hw.sh: RESTORE FAILED: put $OUT/card-performance.lua.keep back as SD:/performance.lua" >&2
+			elif [ -n "$TestsPerf" ]; then	# (the card had none)
+				$DEPLOY rm performance.lua >/dev/null 2>&1 ||
+					echo "run-hw.sh: RESTORE FAILED: delete SD:/performance.lua (the tests'; the card had none)" >&2
 			fi
 			python3 "$REPO/tools/hwconsole.py" send -t 1 reboot >/dev/null 2>&1 || true
 			echo "run-hw.sh: the card's settings are back; the Pi reboots with them"
@@ -90,6 +94,7 @@ trap restore EXIT
 if [ -n "$UPLOAD" ]; then
 	$DEPLOY put-dir "$TESTS/lua" lua/tests >/dev/null || exit 1
 	$DEPLOY put-dir "$REPO/examples/scripts" examples >/dev/null || exit 1
+	TestsPerf=1
 	$DEPLOY put "$TESTS/data/performance.lua" performance.lua >/dev/null || exit 1
 	echo "run-hw.sh: the tests, the examples and the tests' performance are on the card"
 fi

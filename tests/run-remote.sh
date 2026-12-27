@@ -23,6 +23,7 @@ if [ "$CORE" != dexed ]; then		# (its first voice on TG1, and nothing of the DX7
 	{ cat "$OUT/minidexed.lua"; echo 'midi.cc[71], midi.cc[74] = nil, nil'; } > "$OUT/remote-minidexed.lua"
 	mcopy -o -i "$OUT/sd.img" "$OUT/remote-minidexed.lua" ::/minidexed.lua
 fi
+TO=$((20000 + 2 * ($$ % 20000))) BACK=$((TO + 1))	# (its own: two clones may be tested at once)
 SOCK=$(mktemp -u "${TMPDIR:-/tmp}/remote.XXXXXX")
 RUN= DEV=
 trap 'kill $RUN $DEV 2>/dev/null; rm -f "$SOCK"' EXIT
@@ -32,14 +33,14 @@ wait 500
 lua print("REMOTE", require("synth").get(1, "pan"), require("scripts").is_loaded("remote_done"))
 quit 0
 END
-python3 -u "$TESTS/usbmididev.py" "$SOCK" bridge 21996 > "$OUT/remote.dev" 2>&1 &
+python3 -u "$TESTS/usbmididev.py" "$SOCK" bridge "$TO" > "$OUT/remote.dev" 2>&1 &
 DEV=$!
 for _ in $(seq 50); do [ -S "$SOCK" ] && break; sleep 0.1; done
 RUN_OPTS="-k $SOCK" "$TESTS/run-qemu.sh" -t 170 "$OUT/remote-sysex.cmd" > "$OUT/remote-run.log" 2>&1 &
 RUN=$!
 
 # pi NAME ARG...: a command of the tool's, its output in $OUT/remote-NAME.txt
-PORT=udp:127.0.0.1:21996:21997
+PORT=udp:127.0.0.1:$TO:$BACK
 pi() {
 	local name=$1
 	shift
@@ -78,8 +79,10 @@ check "a value that is none" "$OUT/remote-bad.txt" "^tg1.pan: pan: left is not a
 pi get get -o "$OUT/remote-perf.json"
 check "the performance, with it" "$OUT/remote-perf.json" '"pan": 21'
 if command -v node > /dev/null; then	# (the live page's side: patch_editor/site/js/remote.js)
-	timeout 90 node "$REPO/patch_editor/tests/live-pi.mjs" 21996 21997 > "$OUT/remote-live.txt" 2>&1
+	timeout 90 node "$REPO/patch_editor/tests/live-pi.mjs" "$TO" "$BACK" > "$OUT/remote-live.txt" 2>&1
 	check "the patch editor's live page" "$OUT/remote-live.txt" "^live: PASS"
+else
+	echo "remote: the patch editor's live page: not checked (no node)"
 fi
 sed -i 's/"pan": 21/"pan": 22/' "$OUT/remote-perf.json"
 pi perf perf "$OUT/remote-perf.json"

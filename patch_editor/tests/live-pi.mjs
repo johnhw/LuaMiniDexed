@@ -81,6 +81,12 @@ const reply = Date.now();
 for (let i = 0; i < 20; i++) await synth.set(['tg1.volume', 80 + i]);
 console.log(`live: a set and its answer, ${(Date.now() - reply) / 20} ms`);
 await synth.set(['tg1.volume', 100]);
+// the page made again, the old one just gone (its watch lasts 10 s yet): every value is told again
+await synth.watch(['tg1.', 'reverb.'], () => {});
+const reloaded = await connectSynth(Pi, sender, 'Pi'), told = {};
+await reloaded.watch(['tg1.', 'reverb.'], a => Object.assign(told, a.values));
+await wait(() => mine.every(name => name in told), 'every value, after a reload', 3000);
+await reloaded.close();
 await synth.close();
 udp.close();
 console.log('live: PASS');

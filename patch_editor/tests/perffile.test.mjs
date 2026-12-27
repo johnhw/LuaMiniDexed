@@ -12,12 +12,14 @@ import { createCore } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { setTree } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
+import { put } from '../site/js/util.js';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
 const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
 const core = createCore(schema, M), D = core.voices;
+const S = schema.sections;
 const F = perfFiles(schema, core, { tgs: 8 });
 const demoText = readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8');
 
@@ -48,8 +50,10 @@ test('a file\'s TGs, read as the Pi reads them', () => {
 
 test('a TG that plays another synth is kept as it is', () => {
 	const pad = { synth: 'pad', channel: 3, volume: 80, core: { pad: { bank: 2, voice_data: { name: 'Mine', filter: { cutoff: 50 } } } } };
-	const { value, warnings } = F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1, tg: [{ channel: 1 }, pad] }), 'performance');
-	assert.deepEqual(warnings.filter(w => w.startsWith('tg[2]')), ['tg[2].synth: pad is played by the Pi alone: kept as it is']);
+	const { value, warnings, note } = F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1, tg: [{ channel: 1 }, pad] }), 'performance');
+	assert.deepEqual(warnings.filter(w => w.startsWith('tg[2]')), []);		// (nothing of it is wrong)
+	assert.match(note, /^TG 2 plays the synth pad/);
+	assert.deepEqual([core.foreign(value.tg[1]), core.foreign(value.tg[0]), core.foreign({ synth: 'dexed' })], ['pad', null, null]);
 	assert.equal(value.tg[1].cutoff, 99, 'the edit gives it every setting');
 	const back = JSON.parse(F.text('performance', value)).tg[1];
 	assert.deepEqual([back.synth, back.core, back.volume, back.channel], ['pad', pad.core, 80, 3]);
@@ -86,6 +90,47 @@ test('what is not understood is written again, unless it was changed', () => {
 	const pad = { ...bad, synth: 'pad', voice_data: undefined, core: { pad: { voice: 2 } } };
 	assert.equal(JSON.parse(F.text('tg', F.read(JSON.stringify(pad), 'tg').value)).glow, 1);
 	assert.equal(JSON.stringify(F.read(demoText, 'performance').value).includes('"kept"'), false, 'the demo: all understood');
+});
+
+test('what the editor does not edit goes through it as it is: names with a dot, empty tables', () => {
+	const scripts = { cclearn: { map: { 'tg1.cutoff': 74, n: 1 }, empty: {}, deep: { more: { 'a.b': [1, {}] } } } };
+	const file = { format: 'minidexed', kind: 'performance', version: 1, name: 'X', gamepad: { 'pad1.x': 'a' }, scripts,
+		tg: [{}, { synth: 'pad', core: { pad: { 'a.b': {}, voice: 2 } } }] };
+	const s = createState(F.read(demoText, 'performance').value);
+	setTree(s, '', F.read(JSON.stringify(file), 'performance').value);	// (as a pick does)
+	const out = JSON.parse(F.text('performance', s.root));
+	assert.deepEqual([out.scripts, out.gamepad, out.tg[1].core], [scripts, file.gamepad, file.tg[1].core]);
+	s.begin('pick');
+	setTree(s, '', F.read(demoText, 'performance').value);
+	s.end();
+	assert.equal('scripts' in JSON.parse(F.text('performance', s.root)), false);
+	s.undo();
+	assert.deepEqual(JSON.parse(F.text('performance', s.root)).scripts, scripts);
+});
+
+test('odd files: read, and written again', () => {
+	const odd = more => F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1, name: 'Odd', ...more }), 'performance');
+	const again = value => JSON.parse(F.text('performance', value));
+	// the names the edit has of its own
+	for (const more of [{ more_tgs: 5 }, { kept: 'x' }, { kept: [1] }]) {
+		const { value, warnings } = odd(more);
+		assert.deepEqual([again(value).tg.length, warnings], [8, [`${Object.keys(more)[0]} (not a setting)`]]);
+	}
+	// a list where a group belongs, whose own functions are no settings
+	const { value } = odd({ tg: [{ note_filter: [] }] });
+	structuredClone(value);
+	assert.equal(value.tg[0].note_filter.every, S.tg.get('note_filter.every').default);
+	// a value where a group belongs: kept, unless something of the group was changed
+	const bad = { effects: { compressor: 'on' }, midi_thru: 5, tg: [{ pitch_bend: 200 }] };
+	const got = odd(bad);
+	assert.deepEqual(got.warnings.filter(w => /compressor|midi_thru|pitch_bend/.test(w)).length, 3);
+	const out = again(got.value);
+	assert.deepEqual([out.effects.compressor, out.midi_thru, out.tg[0].pitch_bend], ['on', 5, 200]);
+	put(got.value, 'effects.compressor.enabled', true);
+	put(got.value, 'midi_thru.from', 'umidi1');
+	got.value.tg[0].pitch_bend.range = 7;
+	const later = again(got.value);
+	assert.deepEqual([later.effects.compressor.enabled, later.midi_thru.from, later.tg[0].pitch_bend.range], [true, 'umidi1', 7]);
 });
 
 test('the Pi\'s export of the demo reads as the demo does', () => {
