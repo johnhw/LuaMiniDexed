@@ -260,8 +260,7 @@ function M.run(log)
   check("table: kept", c.midi.cc[74], "cutoff")
   check("table: added", #c.controls.encoders, 2)
 
-  -- A board preset: its settings, each replaced by the file's, unless
-  -- the file's is the default (DOC-D1: the shipped file has them all)
+  -- A board preset: its settings, each replaced by the file's, the default too
   local board_dir = config.BoardDir
   config.BoardDir = Dir
   write(Dir .. "/testboard.lua", [[
@@ -280,9 +279,21 @@ function M.run(log)
 	]])
   check("board: its value", c.sound.device .. " " .. c.display.type, "i2s ssd1306")
   check("board: replaced", c.ssd1306.height, 64)
-  check("board: a default gives way", tostring(c.ssd1306.rotate) .. " " .. c.ssd1306.width, "true 132")
+  check("board: a default the file gives", tostring(c.ssd1306.rotate) .. " " .. c.ssd1306.width, "false 132")
   check("board: list", #c.controls.buttons .. " " .. #c.controls.encoders, "1 0")
   check("board: warnings", w, "SD:/test/configlua/testboard.lua: nonsense: not a setting")
+  c, w, e = load([[
+		board = "testboard"
+		display.type = "none"
+		sound.device = "usb"
+		controls.buttons = {}
+	]])
+  check("board: a default, and a value that cannot be", c.sound.device .. " " .. c.display.type .. " " .. #c.controls.buttons, "i2s none 0")
+  write(Dir .. "/testboard.lua", 'midi_led.pin = 24 hd44780.i2c_address = 0x27 engine.preset = "TG16 48kHz"')
+  c, w, e = load([[ board = "testboard" midi_led.pin = nil ]])
+  check("board: nil is not given", c.midi_led.pin .. " " .. c.hd44780.i2c_address .. " " .. c.engine.preset, "24 39 TG16 48kHz")
+  c, w, e = load([[ board = "testboard" midi_led.pin = false hd44780.i2c_address = false engine.preset = false ]])
+  check("board: false is none", tostring(c.midi_led.pin) .. " " .. tostring(c.hd44780.i2c_address) .. " " .. tostring(c.engine.preset) .. w, "nil nil nil")
   c, w, e = load([[ board = "missing" ]])
   check("board: missing", w, "board: SD:/test/configlua/missing.lua is not there")
   c, w, e = load([[ board = "../testboard" ]])

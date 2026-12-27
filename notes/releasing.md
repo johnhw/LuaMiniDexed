@@ -110,11 +110,11 @@ name then gets the commit's hash, for test builds. It works in this order:
      the script, its files checked by their SHA-256; try any other on the Pi 4 first);
    - `config.txt`, and `cmdline.txt` (`usbspeed=full fast=true socmaxtemp=78`);
    - `performance.lua` (First Light, as bank 1, performance 1), and `minidexed.lua`, also as
-     `minidexed.last-good.lua`: the defaults with the release's settings in their places (the
+     `minidexed.last-good.lua`: every default as a comment, and as code the release's settings (the
      user, 21 and 24 December 2026):
-     - its hardware, from the board preset [`hwconfig/luaminidexed.lua`](../hwconfig/luaminidexed.lua): a DAC on I2S, a 16x2 LCD
+     - its hardware, `board = "luaminidexed"` ([`hwconfig/luaminidexed.lua`](../hwconfig/luaminidexed.lua)): a DAC on I2S, a 16x2 LCD
        on an I2C backpack at 0x27, two encoders as in the README's pinout, and a Pi 4's TG
-       preset, `16x32x2x48`. One image serves every model, so that is the preset's last line,
+       preset, `16x32x2x48`. One image serves every model, so that is the board's last line,
        `if platform.Model == 4 then ... end`;
      - a new user's, from [`stage-card.sh`](../tools/stage-card.sh): the network on (FTP and telnet off), always recording
        the last 15 minutes, the LCD's MIDI activity mark;
@@ -161,8 +161,7 @@ name then gets the commit's hash, for test builds. It works in this order:
 
 1. **Contents:** unzip the zips in a new directory. The image's partition must hold every
    `kernel*.img` (`mdir -i IMG@@1M ::/`). `minidexed.lua` must have what step 3.4 says (the
-   script checks the network, the recorder, the sound device and the preset), with
-   `type = "hd44780"` and `i2c_address = 0x27`. `wpa_supplicant.conf` must be the template. In
+   script checks the network, the recorder and the board). `wpa_supplicant.conf` must be the template. In
    the editor zip, `python3 patch_editor/serve.py` must open the editor and play.
 2. **Boot:** write the image to a card (or copy the files over FTP) and boot a Pi from it.
    It must show the version, play, and take a module copied from `lua-modules/`.

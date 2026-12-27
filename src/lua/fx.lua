@@ -64,7 +64,7 @@ local keep = require "kept"
 local synth = require "synth"
 local config = require "config"
 local fault = require "fault"
-local sched = require "sched"
+local sched = require("sched").own
 local log = util.logger("fx")
 
 local M = {}
@@ -425,7 +425,6 @@ end
 function M.watch()
   if watching then return end
   watching = sched.every(M.WatchMs, function() fault.call("fx", M.check_cleared) end)
-  watching.keep = true
 end
 
 -- The settings this module applies at once when they change (config.set)

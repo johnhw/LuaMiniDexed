@@ -55,7 +55,7 @@ function M.run(log)
   local sense, every = box.sense, box.SayEvery
   local now = { late = 5, refused = 0, lost = 0 }
   box.sense = function() return now end
-  box.start(function() end)             -- (from the start: what was counted before is not new)
+  box.start()             -- (from the start: what was counted before is not new)
   local function said() local d = fault.problem_count - problems problems = fault.problem_count return d end
   said()
   box.look()

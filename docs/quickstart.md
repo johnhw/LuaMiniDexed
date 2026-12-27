@@ -173,34 +173,34 @@ The network is on, and needs only your Wi-Fi's name and password:
 It joins WPA2 networks, at 2.4 or 5 GHz. One on 5 GHz alone takes about ten seconds more. So does one that
 hides its name, which needs a line `scan_ssid=1` as well, below the `ssid` line. If it does not join, the Problems menu says so after
 half a minute: check the name, the password and the country. A Pi with a network cable
-instead: under `network = {` in `minidexed.lua`, change `type = "wlan"` to `"ethernet"`.
+instead: in `minidexed.lua`, add the line `network.type = "ethernet"` at the end.
 
 The Pi is then `MiniDexed.local` on your network. A Mac, an iPad or a PC with rtpMIDI finds
 it as a network MIDI device. To copy files to and from the card without taking it out, set
-`ftp = true` under `network = {` as well, and choose a password of your own (`ftp_password`):
+`network.ftp = true` as well, and choose a password of your own (`network.ftp_password`):
 anyone on your network can use it. See [Network](configuring.md#network) for the rest.
 
 ## Other sound outputs
 
 The card is set up for the README's [pinout](../README.md#pinout): a DAC and a
-16x2 LCD on an I2C backpack at 0x27 (the settings of the board preset
-`boards/luaminidexed.lua`, written into `minidexed.lua`). For the headphone
+16x2 LCD on an I2C backpack at 0x27 (the board preset
+`boards/luaminidexed.lua`, which `minidexed.lua` names). For the headphone
 socket, HDMI alone or another display, change a setting or two on the card:
 
 1. Put the card in your computer. It shows as a drive.
 2. Open `minidexed.lua` in a text editor (Notepad, TextEdit). Lines starting
-   with `--` are notes; everything else is a setting.
-3. Under `-- Sound output`, change `device = "i2s"` to `device = "pwm"` for
-   the headphone socket, or `device = "hdmi"` for HDMI alone. Keep the quotes
-   and the comma.
-4. For another display, under `display = {`, change `type = "hd44780"` to
-   `"ssd1306"` (a small OLED), `"st7789"`, or `"none"`. A 16x2 LCD at another
-   I2C address: under `hd44780 = {`, change `i2c_address = 0x27`; one wired
-   to the pins, not I2C: `i2c_address = nil`.
+   with `--` are notes: every setting there is, with its default. To set one, add a line of your
+   own at the end of the file, or take the two dashes before it away and change it. What the file
+   sets counts over the board's.
+3. The headphone socket: `sound.device = "pwm"`. HDMI alone: `sound.device = "hdmi"`. Keep the
+   quotes.
+4. Another display: `display.type = "ssd1306"` (a small OLED), `"st7789"`, or
+   `"none"`. A 16x2 LCD at another I2C address: `hd44780.i2c_address = 0x3F`, say; one wired
+   to the pins, not I2C: `hd44780.i2c_address = false`.
 5. Save, put the card back in the Pi and power it on.
 
 Some ready-made boards have a preset in `boards/` on the card that sets all
-of this at once: near the top of `minidexed.lua`, change `board = nil` to
+of this at once: near the top of `minidexed.lua`, change `board = "luaminidexed"` to
 `board = "pirate_audio"` (for example).
 
 A mistake in the file doesn't stop MiniDexed: it uses the last settings that
@@ -221,7 +221,7 @@ knob, buttons and displays.
   `cmdline.txt` on the card, delete `usbspeed=full` from it, and save.
 - **USB devices come and go on a Pi 4:** its bootloader may be old. Raspberry Pi
   Imager can write a card that updates it (**Misc utility images**, Bootloader).
-- **No sound:** check `device` in `minidexed.lua` (above). On HDMI, the TV
+- **No sound:** check `sound.device` in `minidexed.lua` (above). On HDMI, the TV
   or monitor must play sound.
 - **Notes stuck, or things gone strange:** send All Notes Off from your
   keyboard (often a "panic" button), or switch off and on again.

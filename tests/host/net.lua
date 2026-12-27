@@ -22,8 +22,8 @@ local native = setmetatable({
 package.preload.native = function() return native end
 local later                             -- what sched.after was given last
 package.preload.sched = function()
-  return { now = function() clock = clock + 1e5 return clock end,
-           after = function(_, fn) later = fn return {} end }
+  return { own = { now = function() clock = clock + 1e5 return clock end,
+                   after = function(_, fn) later = fn return {} end } }
 end
 package.preload.mdns = function()
   return {

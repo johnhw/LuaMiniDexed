@@ -96,9 +96,49 @@ function M.run(log)
   check(count(changes) == 2 and changes["reverb.size"] == 0.25
         and config.get("midi.ignore_all_notes_off") == false, "checkpoint: the settings back")
 
+  local scripts = require "scripts"
+  -- What a file's value would be held to holds for one set too; nothing else moves
+  config.set("lua.late_note", 5)
+  config.set("engine.polyphony", 65)
+  config.set("network.hostname", "a b.local")
+  config.set("engine.oversampling", 5)
+  check(config.get("lua.late_note") == 20 and config.get("engine.polyphony") == config.platform.MaxNotes
+        and config.get("network.hostname") == "a-b" and config.get("engine.oversampling") == 4, "held to what they may be")
+  config.restore(changes)
+
+  -- Whose a value is; what a restore puts back goes under a script's
+  config.restore({})
+  check(config.whose("reverb.size") ~= "set since the start", "whose: the file's, or the default")
+  config.set("reverb.size", 0.4)
+  scripts.load("t_over", 'require("config").set("reverb.size", 0.9)')
+  check(config.whose("reverb.size") == "the script t_over's" and config.changes()["reverb.size"] == 0.4, "whose: a script's")
+  config.restore({ ["reverb.size"] = 0.2 })
+  check(math.abs(config.get("reverb.size") - 0.9) < 1e-6 and config.changes()["reverb.size"] == 0.2, "restored under it")
+  scripts.unload("t_over")
+  check(config.get("reverb.size") == 0.2 and config.whose("reverb.size") == "set since the start", "there once it goes")
+  config.set_for_now("reverb.size", 0.6)
+  check(next(config.changes()) == nil, "set for now: not a change to keep")
+  config.restore({ ["reverb.size"] = 0.1 })
+  check(config.get("reverb.size") == 0.6, "... which a restore leaves")
+  config.restore(changes)
+  config.set("reverb.size", changes["reverb.size"])
+
+  -- false: none, for one that may be (a pin the board has)
+  local pin = config.loaded.usb.gadget_pin
+  config.loaded.usb.gadget_pin = 22
+  config.set("usb.gadget_pin", nil)
+  check(config.get("usb.gadget_pin") == 22 and config.set("usb.gadget_pin", false) and config.get("usb.gadget_pin") == nil
+        and config.changes()["usb.gadget_pin"] == false, "a pin taken away")
+  config.restore({ ["usb.gadget_pin"] = false })
+  check(config.get("usb.gadget_pin") == nil and config.get("reverb.size") == size, "... and restored so")
+  config.restore({})
+  check(config.get("usb.gadget_pin") == 22 and not config.set("midi.baud_rate", false), "... and back; false is no number")
+  config.loaded.usb.gadget_pin = pin
+  config.set("usb.gadget_pin", nil)
+  config.restore(changes)
+
   -- scripts follow settings too: every handler runs, a script's goes
   -- with it, and one that fails is reported and removed
-  local scripts = require "scripts"
   local fault = require "fault"
   _G.test_seen = {}
   check(scripts.load("t_watch", [[

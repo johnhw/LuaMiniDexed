@@ -66,8 +66,9 @@
 --                                file) }, for apply_table
 --   performance.capture([step])  the settings now, as a performance file's table. step(): called
 --                                often, to yield
---   performance.script_settings(name, spec, apply)   a script's settings, saved
---                                with the performance (below)
+--   performance.script_settings(name, rows, apply, changed)   a script's settings, saved
+--                                with the performance (scriptdata.lua); menu.settings makes a menu of them
+--   performance.set_setting(cfg, key, v)   one set as its menu item would: true, or nil and why
 --   performance.setting_range(cfg, key)  a script setting's min, max, default
 --
 -- Files are read and written with perffile.lua. After any load, if no TG has
@@ -85,7 +86,7 @@ local cores = require "cores"
 
 local fault = require "fault"
 local S = require "synth"
-local sched = require "sched"
+local sched = require("sched").own
 local scriptdata = require "scriptdata"
 local scripts = require "scripts"
 local tempo = require "tempo"
@@ -499,6 +500,7 @@ M.Sections = {
 -- What scripts keep with a performance (scriptdata.lua)
 
 M.script_settings = scriptdata.settings
+M.set_setting = scriptdata.put
 M.setting_range = scriptdata.range
 
 -- The scripts the current performance needs (its load_scripts)
@@ -1300,7 +1302,6 @@ function M.start(cfg)
     if path:sub(1, #perf.Dir + 1):lower() ~= perf.Dir:lower() .. "/" then return end
     if listing then listing:cancel() end
     listing = sched.after(M.ListWaitMs, function() listing = nil request("list", true) end)
-    listing.keep = true
   end, { name = "performance", owner = false })
 end
 

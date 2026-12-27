@@ -25,14 +25,15 @@ network.ip_address = "192.168.1.20"
 Rules:
 
 - **Leaving a setting out** gives its default. The shipped file lists every setting with
-  its default and a comment.
+  its default as a comment (`-- sound.master_volume = 27`): to change one, take the two dashes
+  before it away and write your value. [Every setting](settings.md) has the same list to read.
 - **Text** goes in plain quotes (not curly ones), and `true`/`false` are bare words, in small
   letters. `--` starts a comment.
 - **A whole section** can be set as one table:
-  `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, and the
-  shipped file has every section so: a line such as `network.enabled = true` goes **below**
-  its section, at the file's end, say.
-- **A wrong value** is logged and its default used; a number out of its range becomes the
+  `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, so a line
+  such as `sound.master_volume = 100` goes **below** it. The files of releases up to lua-1.6 have
+  every section so: add your lines at the file's end.
+- **A wrong value** is logged, and its default used (or your [board](#board-presets)'s); a number out of its range becomes the
   nearest in it (but `sound.master_volume`, whose default is used: 300 is not
   meant as full volume). In `midi.cc`, `controls.buttons`
   and `controls.encoders`, only the entry that is wrong is left out: the others
@@ -53,23 +54,22 @@ Restart after editing.
 
 `board = "NAME"` applies `SD:/boards/NAME.lua` (from [`hwconfig/`](../hwconfig/) in the source): a
 file of settings like this one, with only what the board fixes (sound device,
-display, buttons and encoders). A setting in `minidexed.lua` replaces the board's,
-so a board's file can be updated without losing your own changes, **unless it is
-the setting's default**: the shipped `minidexed.lua` gives every setting its
-default, and those give way to the board's (else naming a board there did
-nothing). So:
+display, buttons and encoders). A setting in `minidexed.lua` replaces the board's, whatever
+its value, so a board's file can be updated without losing your own changes:
 
 ```lua
 board = "serdaco_mp32l"
-ssd1306.height = 64             -- this one is the taller display: kept
-ssd1306.rotate = false          -- the default: the board's (true) is used
+ssd1306.height = 64             -- this one is the taller display
+ssd1306.rotate = false          -- not turned, though the board's file says so
 ```
 
-The release's card has its own hardware's settings (`boards/luaminidexed.lua`) written in
-its `minidexed.lua`: with another board named, those you left as they were give way too.
+To take a pin or an address of the board's away, write `false`: `hd44780.i2c_address = false`. (`nil`
+is as if you had not written it.)
 
-To undo a board's setting with the default value, copy its file to
-`SD:/boards/mine.lua`, change it there, and set `board = "mine"`.
+**The files of releases up to lua-1.6** list every setting, most of them as they came. If you name a
+board in such a file, a value that is the default, or what the release's card had for its
+own hardware, gives way to the board's, since it cannot be told from one you chose; the log names each. If you
+meant one, keep only the settings you want in the file: then what is there counts.
 
 To add a board, put a file of its settings in `boards/` (and send it to
 [`hwconfig/`](../hwconfig/) upstream).
@@ -102,7 +102,7 @@ engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
 | `"8x16x16x48"` | 8 | 48 kHz, TGs at 16x (768) | 256 (2.7 ms) | 16 |
 
 The last five are [oversampled](#oversampling), and named TGs x notes x oversampling x kHz.
-The release's card has `"16x32x2x48"` for a Pi 4, at the end of its `minidexed.lua`.
+The release's card has `"16x32x2x48"` for a Pi 4, from its board (`boards/luaminidexed.lua`).
 
 Names are matched in any case. `"default"` is what a Pi 4 or 5 does with no preset. A
 higher rate costs as much more CPU (96 kHz twice 48 kHz), so 16 TGs at 192 kHz and 32 at
@@ -115,16 +115,9 @@ presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add 
 
 ### Sound
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
-| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | Hz, 22050 to 192000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000: with `sound.device = "hdmi"` the nearest is used. A DAC on a Pi 5 has the same but for 24000. |
-| `sound.chunk_size` | the [TG preset](#tg-presets)'s, else `256` on a Pi 2 and up (`1024` with `quad_dac_8chan`), `1024` on a Pi 1, `2304` for HDMI | Samples per audio buffer, all channels counted. Smaller means less latency but more CPU (see [Audio latency](#audio-latency)). |
-| `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
-| `sound.channels_swapped` | `false` | Swap left and right |
-| `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
-| `sound.also_hdmi` | not set | The sound goes to HDMI as well as to the device. Not set: on when the screen is on and the device is `"pwm"` or `"i2s"`. Not on a Pi 5, nor on a single-core Pi (1, Zero), nor with `quad_dac_8chan`, nor at a sample rate HDMI has not. |
-| `sound.dac_i2c_address` | not set | The I2C address of a DAC that needs setting up over I2C (a PCM5122, say). Not set: it is looked for. |
+`sound.device` is where the sound goes: `"pwm"` (the headphone jack), `"i2s"` (a DAC) or `"hdmi"`; `sound.master_volume`
+how loud it is as it starts. The rest, with every default and range, is in [Every setting](settings.md#sound); what
+`sound.chunk_size` costs and gains is under [Audio latency](#audio-latency).
 
 With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
 exactly as before. HDMI gets the same mix, resampled very slightly to follow HDMI's own
@@ -151,17 +144,12 @@ at 48 kHz.
 
 ### Synth engine
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `engine.type` | `"msfa"` | `"msfa"`, `"mki"` (Mark I) or `"opl"`. mki and opl play the operator waves W1-W8 only, and the others as a sine (see [Operator waves](#operator-waves)) |
-| `engine.preset` | not set | A [TG preset](#tg-presets): TGs, sample rate, chunk size and maybe notes per TG |
-| `engine.tone_generators` | the [TG preset](#tg-presets)'s, else 32 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 64 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
-| `engine.polyphony` | 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1; fewer for more TGs (below) | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
-| `engine.oversampling` | the [TG preset](#tg-presets)'s, else `1` | 1, 2, 4, 8, 16 or 32: the TGs' sound made at so many times the sample rate ([Oversampling](#oversampling)). Read at boot |
-| `engine.cpu_guard` | `true` | Fewer notes per TG before the sound can break up: as the Pi nears its heat limit, when the audio is near its time, and half while the CPU is slowed (see Heat) |
+`engine.tone_generators` and `engine.polyphony` are how many TGs there are and how many notes each may play, unless a
+[TG preset](#tg-presets) (`engine.preset`) says so; more than 16 TGs are for layers, as MIDI has 16 channels. The rest is in
+[Every setting](settings.md#engine), with the defaults for each Pi.
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
-`config.ModelDefaults` in [`lua/config.lua`](../src/lua/config.lua)). With no `engine.polyphony`, many TGs
+`ModelDefaults` in [`configschema.lua`](../src/lua/configschema.lua)). With no `engine.polyphony`, many TGs
 share a budget of notes: a Pi 4 or 5 gives each of up to 48 TGs 32 notes, and more
 TGs 1536 / TGs (56 TGs: 27, 64 TGs: 24); a Pi 2 or 3 gives up to 8 TGs 16 notes, and
 more TGs 128 / TGs. They are not limits: what the CPU can
@@ -1085,19 +1073,8 @@ down, plug it in again and press them, or send a panic.
 The MIDI menu can also set the thru route, and so can each performance. When a route changes, the device it sent to
 gets pedal up and All Notes Off on every channel, as the note offs of keys still down would go elsewhere.
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `midi.thru_ignore_clock` | `false` | `true`: the thru routes leave out the MIDI clock |
-| `midi.thru_ignore_active_sensing` | `false` | `true`: the thru routes leave out active sensing |
-| `midi.expand_pc_across_banks` | `true` | Program changes 0-127 select from four banks in a row (`false`: 0-31 only, in the bank selected) |
-| `midi.ignore_all_notes_off` | `false` | `true`: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not. (Otherwise Omni TGs take it too, and CCs 120 and 123 are taken whatever their value) |
-| `midi.headerless_sysex_voices` | `false` | `true`: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too. Read at boot |
-| `midi.auto_voice_dump_on_pc` | `false` | `true`: a voice selected (by program change or the menus) is sent out as a voice dump on the TG's channel |
-| `midi.voice_dump_device` | `"ttyS1"` | Where those voice dumps go |
-| `usb.gadget` | `false` | `true`: the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), instead of a host for USB keyboards. Not on a Pi 5 |
-| `usb.gadget_pin` | not set | With `usb.gadget`, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode |
-| `usb.gadget_name`, `usb.gadget_maker` | `"MiniDexed"`, `"probonopd"` | In gadget mode, what the computer calls it (at most 32 letters, without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it (unplugged, asleep) |
-| `usb.gadget_vendor`, `usb.gadget_product` | `0x1209`, `0xF043` | And its USB ID. A computer may remember a name by it: change the product half if a new name does not show |
+The other settings of MIDI (program changes, All Notes Off, voice dumps, what thru leaves out) are in
+[Every setting](settings.md#midi), and so is [`usb.gadget`](settings.md#usb), which makes the Pi a USB MIDI device for a computer.
 
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
 voice or operator parameter, an effect's parameter. The MIDI menu has:
@@ -1190,15 +1167,12 @@ network; `"0.0.0.0"`: nothing sent).
 started and nothing listens, whatever the other settings say. With it on, each service has
 its own switch, so you can run only what you need:
 
-| Setting | Default | What it opens |
+| Setting | As it comes | What it opens |
 |---|---|---|
-| `network.ftp` | off | the FTP server, port 21 (the whole card); transfers use ports 9000-9015; `SITE REBOOT` reboots, `SITE REBOOT NORMAL` into a boot that can write a [read-only card](#read-only-iron-and-lockdown). Off in `boot.mode = "iron"` |
-| `network.telnet` | off | the console, port `network.telnet_port` (23) |
-| `network.rtp_midi` | on | RTP-MIDI (AppleMIDI), UDP 5004-5005 |
-| `network.udp_midi` | off | MIDI over UDP, port `network.udp_midi_port` (1999) |
-| `network.osc` | off | Open Sound Control, UDP port `network.osc_port` (8000) |
-| `network.syslog` | off | sends the log to `network.syslog_server`, UDP port `network.syslog_port` (8514); `python3 tools/syslogserver.py` on that computer shows it |
-| `network.mdns` | on | announces the services as `HOSTNAME.local` |
+| `network.ftp`, `network.telnet`, `network.osc`, `network.udp_midi`, `network.syslog` | off | files, the console, Open Sound Control, MIDI over UDP, the log sent to a computer |
+| `network.rtp_midi`, `network.mdns` | on | MIDI from a Mac, iOS or rtpMIDI; the name `HOSTNAME.local` |
+
+Their ports, addresses and passwords are in [Every setting](settings.md#network).
 
 **The Pi has no access to the Internet, and the Internet none to it.** It speaks only to
 its own network: the addresses that `network.subnet_mask`, or the router's DHCP, says are on it.
@@ -1456,32 +1430,22 @@ that restarts the Pi as it loads would do it for ever. A restart waits while a r
 saved (5 minutes at most); ask again for one at once. The count is kept in
 `data/boot.dat` on the card.
 
-These settings set how the system recovers when something goes wrong:
+What sets how the system recovers is in [Every setting](settings.md): the [`lua`](settings.md#lua) watchdogs, what a script may
+use and what may be sent, the [`reset_button`](settings.md#reset_button), the LEDs, [`controls.guard`](settings.md#controls) and
+[`debug`](settings.md#debug). Of some there is more to say:
 
-| Setting | Meaning |
-|---|---|
-| `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). Held while powering on, the boot is a safe one (level 2 above; the pin as a boot that ran a minute had it, not one that was low then: a wire shorted to ground is no button held) |
-| `reset_button.unlock_hold` | How long to hold it to open a [read-only card](#read-only-iron-and-lockdown) (ms; 10000); 0: never |
-| `boot.mode`, `boot.usb_settle` | [Read-only, iron and lockdown](#read-only-iron-and-lockdown) |
-| `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
-| `midi_led.board`, `fault_led.board` | The [Pi's own LEDs](#the-pis-own-leds) do the same, with nothing wired: `true` unless you say `false` |
-| `midi_led.pin` | Flashes on MIDI input; lit all the while a [recording](#recording) is saved, as notes are not played then |
-| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop), and a script that has not loaded after 10 s. At least 100, or 0 |
-| `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
-| `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; else 5 to 15. Read at boot; off in QEMU |
-| `lua.memory_limit` | The most memory Lua may use (MB); 0: about 190. More is taken from the memory for recordings (and a synth core's samples), which have all but 256 MB, or what is above 1 GB if that is more. Past it a script gets "not enough memory", its garbage is freed and Lua goes on; if it cannot, it is reset; one block (a table's values, a string) may be up to 16 MB |
-| `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped; else 20 at least |
-| `lua.restore_modules` | `true`: at boot, write the built-in modules missing from `SD:/lua/` there, as copies to edit (files already there are kept) |
-| `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |
-| `controls.guard` | Bad wiring kept from doing harm ([Wiring](wiring.md#the-protection-that-is-always-on)); `false`: no pin is looked at, and nothing switched off |
-| `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`), and look for wiring faults (`debug.pinsafe`) |
-| `debug.pinsafe` | `true`: at boot, look for faults in the wiring, the network, HDMI and the power, and say what to do ([Wiring](wiring.md)); `false`: don't, even with the demo; not set: with the demo |
-| `debug.walkthrough` | `true`: for new hardware: that, and then each part tried with you, step by step ([Wiring](wiring.md#let-it-try-each-part-with-you)). It can turn itself off at the end |
-| `lua.scripts` | `false`: don't load user scripts at boot |
-| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, the performance asked for, and [values asked for and set by name](using_lua.md#asking-the-synth-over-midi) ([`tools/lua-sysex.py`](../tools/lua-sysex.py), the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
-| `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |
-| `lua.live_sync` | Beats a script sent over FTP waits for: it loads at the next bar line (4: a 4/4 bar on `tempo`'s beat); 0: at once |
-| `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; [`tools/live.py`](../tools/live.py)) |
+- **The reset button** (`reset_button.pin`), held for 3 s, resets in safe mode (no user scripts). Held while powering on, the
+  boot is a safe one (level 2 above). The pin is taken as a boot that ran a minute had it, and not if it was low then: a wire
+  shorted to ground is no button held. `reset_button.unlock_hold` opens a [read-only card](#read-only-iron-and-lockdown).
+- **The LEDs:** `fault_led.pin` lights after a Lua error and blinks in safe mode; `midi_led.pin` flashes on MIDI input. The
+  [Pi's own LEDs](#the-pis-own-leds) do the same with nothing wired.
+- **`lua.memory_limit`:** more than the default is taken from the memory for recordings (and a synth core's samples), which
+  have all but 256 MB, or what is above 1 GB if that is more. If Lua cannot go on within its limit, it is reset.
+- **`lua.late_note`:** a note that waits longer than this while Lua is busy is dropped rather than played late.
+- **`lua.script_sysex`** covers the [values asked for and set by name](using_lua.md#asking-the-synth-over-midi) as well as scripts and
+  performances. The full reset and reboot messages always work, from USB and serial.
+- **New hardware:** `debug.walkthrough` tries each part with you, `debug.pinsafe` only looks, and `debug.demo` plays a scale
+  ([Wiring](wiring.md)).
 
 #### After a crash
 
@@ -1632,6 +1596,7 @@ These apply at once:
 The others (the sound device, the TG count, the SPI bus, the rest of the network, USB)
 are read only at boot, and `set` does not write the file: `set` takes them (and says "not
 applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
+`set PATH` says what a setting is and where that comes from (the default, the board, the settings file, a script), and
 `set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
 the changed settings.
 

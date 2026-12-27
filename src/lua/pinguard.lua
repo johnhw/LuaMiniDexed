@@ -106,8 +106,7 @@ function M.outputs(cfg)
   for _, led in ipairs { "midi_led", "fault_led" } do
     if cfg[led].pin then out[#out + 1] = { cfg[led].pin, led .. ".pin" } end
   end
-  local display = config.DisplayPins[cfg.display.type]
-  for _, p in ipairs(display and display(cfg) or {}) do
+  for _, p in ipairs(config.display_pins(cfg)) do
     if p[1] ~= "I2C" then       -- (its lines are pulled low only)
       for _, pin in pairs(p[2]) do out[#out + 1] = { pin, p[1] } end
     end
@@ -159,8 +158,8 @@ function M.recall()
 end
 
 function M.start(cfg)
-  local fault, sched = require "fault", require "sched"
-  if (MINIDEXED_START or 1) > 1 then           -- (a reset forgot the problems, and this is still one)
+  local fault, sched = require "fault", require("sched").own
+  if native.restarted then           -- (a reset forgot the problems, and this is still one)
     for pin, why in pairs(config.pins_bad) do
       fault.warn("wiring", ("%s is %s: it is not used until the next start"):format(header.name(pin), why))
     end
@@ -180,7 +179,7 @@ function M.start(cfg)
     elseif window >= M.LineSeconds then
       window, errors_then = 0, errors
     end
-  end).keep = true
+  end)
 end
 
 config.on_change("controls.guard", function(cfg)

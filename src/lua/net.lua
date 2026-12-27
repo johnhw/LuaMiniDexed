@@ -43,7 +43,7 @@ local hooks = require "hooks"
 local log = require("util").logger("net")
 local hardware = require "hardware"
 local mdns = require "mdns"
-local sched = require "sched"
+local sched = require("sched").own
 
 local M = {}
 
@@ -381,7 +381,7 @@ function M.start(settings)
   if started then
     sched.after(M.UpWait * 1000, function()
       if not init then fault.warn("net", not_up()) end
-    end).keep = true
+    end)
   else
     fault.warn("net", (cfg.network.type == "wlan"
       and "Wi-Fi did not start (network.type): is it on this Pi, and its firmware in " .. M.FirmwarePath .. "?"

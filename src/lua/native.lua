@@ -13,7 +13,8 @@
 -- native.constants the numbers Lua must agree with C++
 -- on, by C++'s names (MaxSysEx, ChannelOmni, trace = { synth = 1, ... }, ...).
 -- native.safe is true in safe mode (Lua started again after failing:
--- no user scripts, no startup.lua); read it here, not the kernel's global.
+-- no user scripts, no startup.lua), native.restarted after a full reset (Lua started
+-- again while the hardware went on: not at power on); read them here, not the kernel's globals.
 
 local ffi = require "ffi"
 
@@ -22,7 +23,8 @@ local api = assert(rawget(_G, "_NATIVE"), "no native API (not running on MiniDex
 ffi.cdef(api.cdef)
 
 local M = { test = {}, constants = api.constants or {},
-            safe = rawget(_G, "MINIDEXED_SAFE") == true }
+            safe = rawget(_G, "MINIDEXED_SAFE") == true,
+            restarted = (rawget(_G, "MINIDEXED_START") or 1) > 1 }
 for _, f in ipairs(api) do
   M[f[1]] = ffi.cast(f[3], f[2])
 end

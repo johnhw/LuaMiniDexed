@@ -186,7 +186,7 @@ return function(repo, out, card, options)
 
   package.preload.native = function() return N end
   world.native = N
-  rawset(_G, "MINIDEXED_START", 1)
+  N.restarted = false
 
   local config = require "config"
   local cfg = config.load("/nonexistent", { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true,

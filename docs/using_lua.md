@@ -101,28 +101,29 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 
 ## Hook points
 
+<!-- hook points: made by tools/generate.lua from src/lua/hooks.lua -->
 | Point | Arguments | `true` means |
 |---|---|---|
-| `midi.in` | `device, data, n, cable`: every message, raw | Used up |
-| `midi.note_on`, `midi.note_off` | `channel, note, velocity, msg` | Used up |
-| `midi.cc` | `channel, controller, value, msg` | Used up |
-| `midi.program` | `channel, program, msg` | Used up |
-| `midi.pitch_bend` | `channel, value (-8192..8191), msg` | Used up |
-| `midi.aftertouch`, `midi.poly_aftertouch` | `channel, [note,] value, msg` | Used up |
-| `midi.sysex`, `midi.system` | `msg` | Used up |
-| `midi.after` | `device, data, n, cable`, after the built-in handling | |
+| `midi.in` | `device, data, n, cable`: every message but the panic ones, before anything else. `data` is a `uint8_t` pointer, valid only during the call; its bytes may be changed in place | Used up |
+| `midi.note_on`, `midi.note_off` | `channel, note, velocity, msg`: a note, struck or let go | Used up |
+| `midi.cc` | `channel, controller, value, msg`: a control change | Used up |
+| `midi.program` | `channel, program, msg`: a program change, 0-127 as sent | Used up |
+| `midi.pitch_bend` | `channel, value (-8192..8191), msg`: the pitch bend | Used up |
+| `midi.aftertouch`, `midi.poly_aftertouch` | `channel, [note,] value, msg`: a channel's pressure, or a key's | Used up |
+| `midi.sysex`, `midi.system` | `msg`: a SysEx message, or a system one (clock, start, stop, ...) | Used up |
+| `midi.after` | `device, data, n, cable`: after the built-in handling of a message that was not used up | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
-| `menu.build` | `menus`: add items to the menus | |
+| `menu.build` | `menus`: the menus were built: add or change items. Adding a handler rebuilds them | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
-| `display.draw` | `rows, columns`: the screen about to be shown; change any row | |
-| `keys` | `report, n, device`: a USB PC keyboard's key report | Used up |
-| `gamepad` | `n, name, down, state`: a game controller's button pressed or let go | Used up |
-| `performance.load` | `perf, data`: before a performance is applied | |
-| `performance.applied` | `perf` | |
-| `performance.save` | `perf, extra`: put your own data in `extra` | |
+| `display.draw` | `rows, columns`: a screen is about to be shown: set any of `rows[1]` to `rows[#rows]` to a string (1 and 2 are the menu's two lines). `display.redraw()` draws again | |
+| `keys` | `report, n, device`: a USB PC keyboard's key report, the whole state: `report[0]` the modifier keys' bits, `report[1]` to `report[6]` the USB codes of the keys down (0: none); valid only during the call | Used up |
+| `gamepad` | `n, name, down, state`: a game controller's button pressed (`down` true) or let go: pad `n` (1-4), the button's name (`"a"`, `"start"`), `state` as `gamepad.state(n)` gives it | Used up |
+| `performance.load` | `perf, data`: a performance file was read, before it is applied: `perf` may be changed; `data` is the file's table, with what scripts saved in `data.scripts` | |
+| `performance.applied` | `perf`: a performance was applied | |
+| `performance.save` | `perf, extra`: before a performance is written: put your own data in `extra` (`extra.myscript = { rate = 4 }`: numbers, strings, booleans, tables of them) | |
 | `tick` | `now_us`: every pass of the main loop. Keep it short. | |
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
@@ -132,18 +133,17 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `system.stable` | none: the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `screen.reset` | none: `screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`) | |
-| `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
+| `print` | `text`: a line printed, also when the log is off (the screen's Lua console shows them). Keep it short; what a handler prints runs no handler | |
 | `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
 | `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
 | `storage.changed` | `volume, mounted`: a USB drive plugged in or taken out (`"USB:"`, `"USB2:"`, `"USB3:"`); `mounted` true, false (not mountable) or nil (taken out) | |
 | `record.changed` | `state, status`: recording's state changed (`"off"`, `"idle"`, `"recording"`, `"full"`, `"held"`, `"saving"`, `"saved"`); `status` as `record.status()` gives it | |
 | `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |
 | `target.moved` | `target, tg`: a CC (the CC map, MIDI learn) moved a target, on TG `tg` (nil: not a TG's) | |
+<!-- end -->
 
-This table is the list of hook points: the other docs link here, and
-[`tests/host/hooks.sh`](../tests/host/hooks.sh) checks it against the code (`hooks.Points` in
-[`src/lua/hooks.lua`](../src/lua/hooks.lua), which says of each whether it can be used up, and the points the
-modules declare or run).
+This table is the list of hook points: the other docs link here. It is made from the code's own,
+`hooks.Builtin` in [`src/lua/hooks.lua`](../src/lua/hooks.lua).
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
 scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a
@@ -1532,26 +1532,44 @@ end, "", "show the transposition")
 
 ## Saving a script's settings in the performance
 
-A script can keep its settings in each performance file, so they change with it:
+A script can keep its settings in each performance file, so they change with it, and have a menu made of them:
 
 ```lua
 local performance = require "performance"
+local menu = require "menu"
+local hooks = require "hooks"
 
-local cfg = performance.script_settings("echo", {     -- { default, min, max }
-  repeats = { 0, 0, 8 }, beats = { 0.5, 0.125, 4 }, dotted = { false },
-}, function(cfg)
+local cfg = performance.script_settings("echo", {
+  { "mode", "choice", "Off", choices = { "Off", "Up", "Down" } },      -- name, kind, default
+  { "repeats", "number", 3, min = 0, max = 8 },
+  { "beats", "real", 0.5, min = 0.125, max = 4, step = 0.125 },
+  { "dotted", "bool", false },
+}, function(cfg)                -- a performance is loaded
   print("echo: " .. cfg.repeats .. " repeats")
+end, function(cfg, key)         -- one is changed in the menu
+  print("echo: " .. key .. " is " .. tostring(cfg[key]))
+end)
+
+hooks.on("menu.build", function(menus)
+  table.insert(menus.main, menu.settings("Echo", cfg))
 end)
 ```
 
 Read and set `cfg.repeats` as any table's field. When a performance is applied, each
 setting becomes what the performance has for it, held to its range, or its default if it
-has none; then the function runs. A save writes only the settings that differ from their
-defaults, as `scripts = { echo = { repeats = 3 } }`. If a default and its range are whole
-numbers, so is the value. The settings go when the script is unloaded.
-`performance.setting_range(cfg, "repeats")` gives the range and the default, for a menu item.
+has none; then the first function runs. A save writes only the settings that differ from their
+defaults, as `scripts = { echo = { repeats = 5 } }`. The settings go when the script is unloaded.
 
-For anything else (tables, notes, a pattern), use the hooks. Use the script's own name in
+- **The kinds** are the settings file's: `number` (whole), `real`, `bool`, `choice`, `string`, `channel`; and `data`, any
+  table (a pattern, a scene), which has no menu item.
+- **For the menu** a row may have a `label` (else it is the name: `gate_time` is Gate time), a `step`, and a
+  `format = function(value)` that gives the text shown.
+- `menu.setting_item(cfg, "repeats")` is one item, to put among others of your own.
+- `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), for an action or a CC.
+- The older form, `{ repeats = { 0, 0, 8 }, dotted = { false } }` (default, least, most), works as before.
+  `performance.setting_range(cfg, "repeats")` gives a setting's range and default.
+
+For anything else (something gathered as the file is saved), use the hooks. Use the script's own name in
 `extra`: a performance saved while the script is not loaded then keeps its data, and so does
 one whose handler failed. `performance.load` also runs as the script is loaded, for the
 performance that is playing.
@@ -1671,7 +1689,7 @@ A broken script can't take the instrument down:
   setting (`sound.master_volume`) and the tuning to its settings (`tuning.scale`,
   `tuning.keymap`, `tuning.offset`: a tuning sent over MIDI or set by a script goes),
   cancels the scheduled tasks and curves (not
-  MiniDexed's own tasks, such as the CPU guard's: a task with `task.keep = true` stays),
+  MiniDexed's own tasks, such as the CPU guard's),
   and puts the scripts back as they were at boot: every script is unloaded, those in
   `SD:/lua/scripts/` are loaded again, then those the performance needs
   (`load_scripts`), which get its data again (`performance.load`). A script that sets a

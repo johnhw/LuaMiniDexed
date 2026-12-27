@@ -58,15 +58,14 @@ NAMES=("$@")
 # The card's settings with 8 TGs; nothing else changed. (The copy is marked:
 # lib.sh)
 card_settings
-{ echo "$Mark"; sed -E 's/^(\s*tone_generators\s*=\s*)[^,]*,/\18,/' "$OUT/card-minidexed.lua"; } > "$OUT/test-minidexed.lua"
-grep -Eq '^\s*tone_generators\s*=\s*8,' "$OUT/test-minidexed.lua" ||
-	{ echo "run-hw.sh: no tone_generators line in the card's minidexed.lua" >&2; exit 1; }
+{ echo "$Mark"; cat "$OUT/card-minidexed.lua"; } > "$OUT/test-minidexed.lua"
 # ... and what QEMU's card has for the tests (qemu/make-sd.sh): the debug log
 # lines they read, an LCD, no splash, dashboard or welcome; and nothing that
 # plays or listens on its own (the demo, OSC)
 cat >> "$OUT/test-minidexed.lua" <<'SETTINGS'
 
--- (tests/hw/run-hw.sh: as QEMU's card)
+-- (tests/hw/run-hw.sh: 8 TGs, and as QEMU's card)
+engine = engine or {}; engine.tone_generators = 8
 debug = debug or {}; debug.log = "debug"; debug.demo = false
 display = display or {}; display.type = "hd44780"; display.welcome = ""
 screen = screen or {}; screen.splash = ""; screen.splash_white_ms = 0; screen.dashboard = ""

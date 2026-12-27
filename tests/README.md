@@ -119,7 +119,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `net` | [`lua/net.lua`](../src/lua/net.lua): each service's ports (moved, a script's own), one refused or failed not published, a link that drops while a new mDNS name is chosen |
 | `applemidi` | the RTP-MIDI packet parser: packets late, repeated, lost or from a new count, a SysEx in segments (some lost), mutated packets under the sanitizers |
 | `tgpresets` | each TG preset and alias as [`config.lua`](../src/lua/config.lua) resolves it, the file's own settings replacing a preset's; the sample rates that HDMI and a Pi 5's DAC have |
-| `hooks` | [`docs/using_lua.md`](../docs/using_lua.md)'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
+| `hooks` | every hook point that a module runs is in `hooks.Builtin`, which the table in [`docs/using_lua.md`](../docs/using_lua.md) is made of |
 | `sysex` | the script and performance SysEx's command numbers and statuses in [`tools/lua-sysex.py`](../tools/lua-sysex.py) are [`scripts.lua`](../src/lua/scripts.lua)'s (by the patch editor's schema, which `generated` checks) |
 | `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), these host tests; and that each folder has a `README.md` which names the files it answers for |
 | `doclinks` | each relative link in the Markdown files leads to a file or folder in the repository, and to a heading that is there; so do the paths in the notes' diagrams |

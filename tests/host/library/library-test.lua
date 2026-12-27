@@ -51,7 +51,20 @@ end
 function lfs.replace(tmp, path) return os.rename(here(tmp), here(path)) end
 local task
 package.preload.sched = function()
-  return { every = function(_, fn) task = fn return {} end, now = function() return clock end }
+  -- (work: as sched.lua's, a part each time task is called)
+  return { own = { work = function(fn, done)
+    local from
+    local co = coroutine.create(function()
+      return fn(function() if require("native").md_clock_us() - from >= 2000 then coroutine.yield() end end)
+    end)
+    task = function()
+      from = require("native").md_clock_us()
+      local ok, result = coroutine.resume(co)
+      if coroutine.status(co) ~= "dead" then return end
+      done(ok, result)
+      return false
+    end
+  end } }
 end
 package.preload.trace = function() return { write = function() end, enabled = function() return false end } end
 local quiet = {}

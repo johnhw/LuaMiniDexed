@@ -78,7 +78,7 @@ end
 
 local function apply()
   give_back()
-  if cfg.on == 0 then return end
+  if not cfg.on then return end
   local speed = 1.04 ^ (cfg.speed - 50)
   for n, l in pairs(LFOs) do
     local x = {}
@@ -99,34 +99,23 @@ local function apply()
   end
 end
 
--- Saved with the performance: each its default, lowest and highest
+-- The settings, saved with the performance; the menu is made of them
 cfg = performance.script_settings("lfos", {
-  tg = { 1, 1, synth.tg_count() }, depth = { 50, 0, 99 }, speed = { 50, 0, 99 }, on = { 0, 0, 1 },
-}, apply)
+  { "tg", "number", 1, min = 1, max = synth.tg_count(), label = "TG", format = function(v) return "TG" .. v end },
+  { "depth", "number", 50, min = 0, max = 99 },
+  { "speed", "number", 50, min = 0, max = 99 },
+  { "on", "bool", false },
+}, apply, apply)
 apply()                         -- (loaded while a performance that has it on plays)
 
-local function item(name, key, format)
-  local min, max = performance.setting_range(cfg, key)
-  return menu.value_item {
-    name = name, min = min, max = max, format = format,
-    get = function() return cfg[key] end,
-    set = function(v) cfg[key] = v apply() end,
-  }
-end
-
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("LFOs", {
-    item("TG", "tg", function(v) return "TG" .. v end),
-    item("Depth", "depth"),
-    item("Speed", "speed"),
-    item("On", "on", function(v) return v == 1 and "On" or "Off" end),
-  }))
+  table.insert(menus.main, menu.settings("LFOs", cfg))
 end)
 
 return {
   unload = give_back,
   set = function(tg, on)        -- (from the console)
-    cfg.tg, cfg.on = tg, on and 1 or 0
+    cfg.tg, cfg.on = tg, on and true or false
     apply()
   end,
 }

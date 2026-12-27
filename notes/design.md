@@ -278,9 +278,14 @@ How it goes:
 
 - `SD:/minidexed.lua` holds the settings in sections; anything left out has its default.
   The schema ([`configschema.lua`](../src/lua/configschema.lua): path, kind, default, comment) is the one source: the
-  defaults file [`src/config/minidexed.lua`](../src/config/minidexed.lua), validation, the menus and [`tools/ini2lua.py`](../tools/ini2lua.py)
+  defaults file [`src/config/minidexed.lua`](../src/config/minidexed.lua), the list in [`docs/settings.md`](../docs/settings.md), validation, the menus and [`tools/ini2lua.py`](../tools/ini2lua.py)
   (via JSON) all come from it. C++'s, the fallback when Lua fails, are made from it too
   ([`fromlua.h`](../src/core/fromlua.h), by [`tools/generate.lua`](../tools/generate.lua)).
+- A value comes from a layer: the default, the board's file, `engine.preset`, the settings file, what `boot.mode`
+  holds. The topmost that gives a valid one counts (`value_of` in [`config.lua`](../src/lua/config.lua)); no rule looks at what the value is. What is set over them while it
+  plays is one list a setting (`over`): the menus', a CC's or the console's value, then one for each script, the last on top. But
+  the files of releases up to lua-1.6 list every setting: with a board named, what in such a file is as it came is
+  taken out first (`without_shipped`), since nobody can tell whether it was meant.
 - Performances are Lua tables: `SD:/performance.lua` (the start-up one) and
   `SD:/performance/NNN_Bank/NNNNNN_Name.lua`. A TG or setting left out has its default.
   Scripts save their own data in a performance's `scripts` table

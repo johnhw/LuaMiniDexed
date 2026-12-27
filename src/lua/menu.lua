@@ -27,7 +27,8 @@
 --   menu.dismiss()           it ends now: true if one showed
 --   menu.message_text()      its three lines while it shows, or nil
 --   menu.target_item(name, path), menu.value_item(spec),
---   menu.command_item(spec), menu.submenu_item(name, items)
+--   menu.command_item(spec), menu.submenu_item(name, items),
+--   menu.settings(name, cfg), menu.setting_item(cfg, key)
 --                            items for scripts (below)
 --   menu.undo(), menu.redo()  the last change made through the menus back,
 --                            or again: true, or nil and why
@@ -100,6 +101,7 @@ local S = require "synth"
 local fx = require "fx"
 local midi = require "midi"
 local perffile = require "perffile"
+local scriptdata = require "scriptdata"
 local ui = require "ui"
 local actions = require "actions"
 local display = require "display"
@@ -952,6 +954,43 @@ end
 -- A submenu for scripts: menu.submenu_item("Arpeggio", { item, ... })
 function M.submenu_item(name, items)
   return { name = name, handler = H.menu, menu = items, param = 0 }
+end
+
+-- An item that edits a setting of a script (cfg: performance.script_settings), by its row: a number
+-- in its range, a choice by its names, a switch On or Off; label, step and format are the row's own
+function M.setting_item(cfg, key)
+  local row = assert(scriptdata.row(cfg, key))
+  local kind, choices = row[2], row.choices
+  assert(kind ~= "data" and kind ~= "string", key .. ": not for a menu item")
+  if kind == "bool" then choices = { false, true } elseif kind == "channel" then choices = channels.All end
+  local function shown(v)
+    if row.format then return row.format(v) end
+    if kind == "bool" then return v and "On" or "Off" end
+    return tostring(v)
+  end
+  return M.value_item {
+    name = row.label or (key:gsub("_", " "):gsub("^%l", string.upper)),
+    min = choices and 1 or row.min, max = choices and #choices or row.max, step = row.step,
+    format = function(n) if choices then n = choices[n] end return shown(n) end,
+    get = function()
+      if not choices then return cfg[key] end
+      for i, c in ipairs(choices) do if c == cfg[key] then return i end end
+      return 1
+    end,
+    set = function(n)
+      if choices then n = choices[n] end
+      assert(scriptdata.put(cfg, key, n))
+    end,
+  }
+end
+
+-- A submenu of all of them, in the rows' order (but the data and texts)
+function M.settings(name, cfg)
+  local items = {}
+  for _, row in ipairs(assert(scriptdata.rows(cfg))) do
+    if row[2] ~= "data" and row[2] ~= "string" then items[#items + 1] = M.setting_item(cfg, row[1]) end
+  end
+  return M.submenu_item(name, items)
 end
 
 local function pad3(n) return ("%03d"):format(n) end

@@ -79,6 +79,8 @@ repeated here.
   `pcall` only where the failure is expected and handled on the spot (parsing
   a user's file, Lua typed at the console, a module name from the settings),
   or to restore state and re-raise. Never a `pcall` whose error goes nowhere.
+- A task of MiniDexed's own is made with `local sched = require("sched").own`: it goes on through a System
+  Reset, which cancels the others.
 - Something a script registers that fails is removed, and its script told
   (`hooks.failed`), whatever kind of thing it is.
 

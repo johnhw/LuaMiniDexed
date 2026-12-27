@@ -26,7 +26,7 @@
 local ffi = require "ffi"
 local native = require "native"
 local fault = require "fault"
-local sched = require "sched"
+local sched = require("sched").own
 local hooks = require "hooks"
 local config = require "config"
 local card = require "card"
@@ -184,30 +184,33 @@ function M.save_last(why, done)
   jobs.write_file(M.File, head .. M.text(true), done)
 end
 
--- The boot step. after(fn): runs fn once the start-up performance plays (main.lua)
-function M.start(after)
-  if (MINIDEXED_START or 1) == 1 then
+-- What came before the last boot's end, if that was a bad one, to the card (main.lua: once the
+-- start-up performance plays)
+function M.keep_last()
+  if native.restarted or M.last_end() ~= "badly" then return end
+  if card.locked() then
+    log("what came before the last boot's end: the console's \"blackbox last\"")
+    return
+  end
+  M.save_last(ffi.string(native.md_boot_reason()), function(ok, err)
+    if ok then
+      log("what came before the last boot's end: %s", M.File)
+    else
+      log.warn("%s cannot be written: %s", M.File, tostring(err))
+    end
+  end)
+end
+
+-- The boot step
+function M.start()
+  if not native.restarted then
     native.md_box_add("boot", native.md_boot_level(), 0)
-    if M.last_end() == "badly" then
-      local why = ffi.string(native.md_boot_reason())
-      if why == "" then log.warn("the last boot ended with no word: a hang, or a reset by hand") end
-      if card.locked() then
-        log("what came before it: the console's \"blackbox last\"")
-      else
-        after(function()
-          M.save_last(why, function(ok, err)
-            if ok then
-              log("what came before the last boot's end: %s", M.File)
-            else
-              log.warn("%s cannot be written: %s", M.File, tostring(err))
-            end
-          end)
-        end)
-      end
+    if M.last_end() == "badly" and ffi.string(native.md_boot_reason()) == "" then
+      log.warn("the last boot ended with no word: a hang, or a reset by hand")
     end
   end
   seen = {}
-  sched.every(M.WatchMs, function() fault.call("blackbox", M.look) end).keep = true
+  sched.every(M.WatchMs, function() fault.call("blackbox", M.look) end)
   hooks.on("performance.applied", function()
     local at = performance.where()
     native.md_box_add("load", at.bank or 0, at.id or 0)

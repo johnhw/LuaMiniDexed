@@ -42,7 +42,7 @@ local fault = require "fault"
 local hooks = require "hooks"
 local lfs = require "lfs"
 local native = require "native"
-local sched = require "sched"
+local sched = require("sched").own
 local util = require "util"
 local zipfile = require "zipfile"
 local log = util.logger("library")
@@ -318,21 +318,13 @@ function M.new(source, play)
   function L.open()
     if job or lib and not stale then return end
     stale = false
-    local start
-    local function pause()
-      if native.md_clock_us() - start >= M.StepUs then coroutine.yield() end
-    end
     local this = { done = 0, all = nil }
     job = this
-    local thread = coroutine.create(function() return read_all(this, pause) end)
     local began = native.md_clock_us()
-    local task = sched.every(1, function()
-      start = native.md_clock_us()
-      local ok, result = coroutine.resume(thread)
-      if ok and coroutine.status(thread) ~= "dead" then return end
+    sched.work(function(pause) return read_all(this, pause) end, function(ok, result)
       job = nil
       if not ok then
-        fault.report("library", debug.traceback(thread, result))
+        fault.report("library", result)
         result = { folders = { { name = "Library", folders = {}, files = {} } }, files = {}, order = {}, count = 0,
                    names = "", lower = "" }
       end
@@ -340,9 +332,7 @@ function M.new(source, play)
       L.generation = L.generation + 1
       log("%d voices in %d files, read in %.1f s", lib.count, #lib.order,
           tonumber(native.md_clock_us() - began) / 1e6)
-      return false
-    end)
-    task.keep = true                    -- (a System Reset does not stop it)
+    end, M.StepUs)
   end
 
   -- What came or went over FTP: read again when it is next opened

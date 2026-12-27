@@ -93,27 +93,17 @@ local function loaded()
   for i = 1, count() do was[cfg.ref + i] = false end
 end
 
--- Saved with the performance: each its default, lowest and highest
+-- The settings, saved with the performance; the menu is made of them
 cfg = performance.script_settings("spread", {
-  ref = { 1, 1, synth.tg_count() }, copies = { 0, 0, synth.tg_count() - 1 },
-  detune = { 10, 0, 99 }, width = { 80, 0, 127 },
-}, loaded)
+  { "ref", "number", 1, min = 1, max = synth.tg_count(), label = "Ref TG", format = function(v) return "TG" .. v end },
+  { "copies", "number", 0, min = 0, max = synth.tg_count() - 1 },
+  { "detune", "number", 10, min = 0, max = 99 },
+  { "width", "number", 80, min = 0, max = 127 },
+}, loaded, function(_, key)
+  if key == "ref" or key == "copies" then apply() else place() end
+end)
 loaded()
 
-local function item(name, key, changed, format)
-  local min, max = performance.setting_range(cfg, key)
-  return menu.value_item {
-    name = name, min = min, max = max, format = format,
-    get = function() return cfg[key] end,
-    set = function(v) cfg[key] = v changed() end,
-  }
-end
-
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("Spread", {
-    item("Ref TG", "ref", apply, function(v) return "TG" .. v end),
-    item("Copies", "copies", apply),
-    item("Detune", "detune", place),
-    item("Width", "width", place),
-  }))
+  table.insert(menus.main, menu.settings("Spread", cfg))
 end)

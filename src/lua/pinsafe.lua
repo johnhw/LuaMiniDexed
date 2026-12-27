@@ -528,10 +528,10 @@ end
 
 function M.start(cfg)
   -- (not after a reset: the devices have their pins, and it was all said)
-  if (MINIDEXED_START or 1) > 1 or task then return end
+  if native.restarted or task then return end
   report, wifi, pi = require "pinsafe.report", require "pinsafe.wifi", require "pinsafe.pi"
   watch, net, ui, menu = require "pinsafe.watch", require "net", require "ui", require "menu"
-  sched, hooks, fault, hardware = require "sched", require "hooks", require "fault", require "hardware"
+  sched, hooks, fault, hardware = require("sched").own, require "hooks", require "fault", require "hardware"
   screen, card, performance, display = require "screen", require "card", require "performance", require "display"
   gpio = require "gpio"
   log = require("util").logger("wiring")
@@ -593,9 +593,7 @@ function M.start(cfg)
 
   walk_wanted = cfg.debug.walkthrough and result ~= nil
   task = sched.every(M.LookMs, look)
-  task.keep = true
   sign_task = sched.every(M.BlinkMs, sign)
-  sign_task.keep = true
 end
 
 return M

@@ -36,7 +36,7 @@ local hooks = require "hooks"
 local actions = require "actions"
 local config = require "config"
 local channels = require "channels"
-local sched = require "sched"
+local sched = require("sched").own
 local fault = require "fault"
 local util = require "util"
 local header = require "pinsafe.header"
@@ -395,7 +395,7 @@ local function storm(slot)
   if again then
     sched.after(again, function()
       if encoders[slot] == e then native.md_control_encoder(slot, e.clock, e.data, e.transitions) end
-    end).keep = true
+    end)
   end
 end
 

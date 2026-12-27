@@ -65,7 +65,7 @@
 -- log's.
 
 local screen = require "screen"
-local sched = require "sched"
+local sched = require("sched").own
 local config = require "config"
 local hooks = require "hooks"
 local actions = require "actions"
@@ -117,7 +117,7 @@ function M.input()
   last_input = now
   if screen.blanked() and not waking and now >= grace_until then
     waking = true
-    sched.after(0, wake).keep = true
+    sched.after(0, wake)
   end
 end
 
@@ -139,7 +139,6 @@ function M.configure(cfg)
   if task or screen.size() == 0 then return end
   midi_seen = midi.device_count("")
   task = sched.every(M.CheckMs, check)
-  task.keep = true              -- (through a System Reset)
 end
 
 ---------------------------------------------------------------------------
@@ -186,7 +185,6 @@ local function hold(pane, back)
   follow = nil
   if back > 0 and M.HoldMs > 0 then
     follow = sched.after(M.HoldMs, M.page_log)
-    follow.keep = true
   end
 end
 
