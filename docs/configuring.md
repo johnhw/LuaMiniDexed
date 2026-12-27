@@ -232,10 +232,11 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   and the feedback's harmonics are those of 1x. 2x takes away most of the aliasing, 4x
   nearly all of it; more is for the extreme (much modulation, high ratios, high notes, a
   hard overdrive).
-- **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. On a Pi 4
-  four of the presets (all but `"16x32x2x48"`, half of `"32x32x2x48"`) take 51 to 67% of the time at worst (every effect on, every key struck at
-  once, plain DX7 voices); other waves and the TG filters take more. If you set it without a
-  preset or `engine.polyphony`, each TG gets a share of the default notes.
+- **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. On
+  a Pi 4 four of the presets (all but `"16x32x2x48"`, half of `"32x32x2x48"`) take 51 to
+  67% of the time at worst (every effect on, every key struck at once, plain DX7
+  voices); other waves and the TG filters take more. If you set it without a preset or
+  `engine.polyphony`, each TG gets a share of the default notes.
 - **The top of the band** (at 48 kHz): flat to 23 kHz, and 3 dB down at 24. What folds back
   onto 0-20 kHz is at least 95 dB down; between 20 and 24 kHz, where hardly anyone hears
   it, some still does.

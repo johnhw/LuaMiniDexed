@@ -247,6 +247,15 @@ function M.run(log)
   ok, err = spi.transfer({ 0 })
   log("spi transfer: " .. (ok and "done" or err))
 
+  -- An item taken out of a menu by what it edits (layout.remove): Volume, and nothing else
+  local layout = require "menu.layout"
+  local tg = require("util").copy(layout.Menus.tg)
+  local items = #tg
+  check("layout.remove", layout.remove(tg, "volume"), true)
+  local volume = 0
+  for _, x in ipairs(tg) do if type(x) == "table" and x[2] == "volume" then volume = volume + 1 end end
+  check("layout.remove: that one", (items - #tg) .. " " .. volume, "1 0")
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0
