@@ -253,7 +253,7 @@ static void Random (int nSeed, int nTimes, int)
 	if (!a->Info ().why) CheckPlays (a, d1, "after all of it");
 }
 
-// ---- Descriptors with a few bytes wrong: nothing halts, hangs, or is left; now and then one plays all the same
+// ---- Descriptors with a few bytes wrong, or wrong answers: nothing halts, hangs, or is left; now and then one plays all the same
 
 static void BadDescriptors (int nFirst, int nLast, int)
 {
@@ -266,7 +266,17 @@ static void BadDescriptors (int nFirst, int nLast, int)
 		TBytes &c = d->pDevice->ConfigDesc;
 		Damage (c, 9);
 		if (rand () % 8) { c[2] = c.size (); c[3] = c.size () >> 8; }
-		s_nRate = 48000;
+		if (rand () % 3 == 0)				// (and it answers anything)
+		{
+			auto Own = d->pDevice->Control;
+			d->pDevice->Control = [Own] (const TSetupData &S, u8 *p)
+			{
+				const int n = Own (S, p);
+				if ((S.bmRequestType & 0xE0) != 0xA0 || rand () % 3 == 0) return n;
+				for (int i = 0; i < S.wLength; i++) p[i] = Odd ();
+				return (int) S.wLength;
+			};
+		}
 		Plug (a->m_pHub, 1, d->pDevice);
 		a->Run (300);
 		nPlayed += a->Output ().running;
@@ -573,7 +583,7 @@ int main (int argc, char **argv)
 	{
 		for (int nDevice : { 0, 4, 5, 6 })
 		{
-			if (!bLong && (i + nDevice) % 4) continue;
+			if (!bLong && (i + nDevice) % 8) continue;
 			Runs.push_back ({ "one transfer fails", AtMoment, nDevice, OneError, i });
 			Runs.push_back ({ "one is refused", AtMoment, nDevice, OneStall, i });
 			Runs.push_back ({ "one is missed", AtMoment, nDevice, OneMissed, i });

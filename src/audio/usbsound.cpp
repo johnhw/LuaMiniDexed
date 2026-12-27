@@ -588,8 +588,9 @@ bool CUSBSound::Send (void)
 		}
 	}
 
+	const unsigned nPackets = m_nPackets;
 	unsigned Packet[MaxPackets], nFrames = 0;
-	for (unsigned i = 0; i < m_nPackets; i++)
+	for (unsigned i = 0; i < nPackets; i++)
 	{
 		Packet[i] = NextPacket ();
 		nFrames += Packet[i];
@@ -600,7 +601,7 @@ bool CUSBSound::Send (void)
 
 	const unsigned nFrameSize = m_Format.nChannels * m_Format.nBytes;
 	CUSBRequest *pRequest = new CUSBRequest (m_pData, m_pBuffer[nBuffer], nFrames * nFrameSize);
-	for (unsigned i = 0; i < m_nPackets; i++)
+	for (unsigned i = 0; i < nPackets; i++)
 	{
 		pRequest->AddIsoPacket (Packet[i] * nFrameSize);
 	}
