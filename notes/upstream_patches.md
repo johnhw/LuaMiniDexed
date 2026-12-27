@@ -99,6 +99,7 @@ applies and still does what it says.
 | [`tsf-samples.diff`](../src/patches/tsf-samples.diff) | TinySoundFont | the samples as they are, 16 bits (`TSF_SHORT_SAMPLES`), in memory that the caller gives and fills | half the memory; a file read in steps while the notes go on |
 | [`tsf-voices.diff`](../src/patches/tsf-voices.diff) | TinySoundFont | a voice started for one region (`tsf_voice_start`), and moved as it plays: pitch, cutoff, resonance, gain (`tsf_voice_move`) | the notes, pedals, tunings and curves are ours |
 | [`tsf-render.diff`](../src/patches/tsf-render.diff) | TinySoundFont | gains that go in a line over a block; a cubic through four samples, round the loop too, in place of a line through two | steps every 64 samples were heard in quick envelopes; what is not the sample's is 24 dB lower |
+| [`tsf-filter.diff`](../src/patches/tsf-filter.diff) | TinySoundFont | **a fix:** a voice's filter is a state variable filter, with the same answer | an LFO on the cutoff made the biquad louder than the note, by up to 600,000 times full scale |
 
 ## How they are applied
 
@@ -824,6 +825,16 @@ those past a loop's end are the loop's first. The three ways out (interleaved, o
 
 **Measured:** a sine of 32 samples a cycle, played off its pitch: what is not the sine at -81 dB, against -57.
 **Offer upstream:** yes, if it may cost a little more.
+
+### `tsf-filter.diff`: a cutoff that moves
+
+**What:** the biquad gave way to Andrew Simper's state variable filter, written so that a sample takes six multiplications (the biquad's five).
+
+**Why:** a biquad's memory means something else once its coefficients change, and an envelope or an LFO changes them every 64 samples. A saw LFO on the cutoff
+of a chord made it 36 times as loud, and a fast one at a high resonance went past what a float holds. The new filter's memory is of the signal's size, whatever the cutoff does.
+
+**Measured:** held still, the two differ by no more than a float's rounding (host test `sampler`). 16 filtered notes take 1 to 3% more on a PC; not timed on a Pi.
+**Offer upstream:** yes, a fix for any font whose modulation envelope or LFO moves the filter.
 
 ## Reporting upstream
 

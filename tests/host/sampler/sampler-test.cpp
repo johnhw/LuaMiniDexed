@@ -23,6 +23,7 @@ int UpstreamPresets (void *f);
 void UpstreamNote (void *f, int nPreset, int nKey, float fV);
 void UpstreamOff (void *f);
 void UpstreamRender (void *f, float *p, int n);
+void UpstreamLowpass (double fQInv, float fFc, float *p, int n);
 
 const uint8_t *ff_file = 0;
 uint32_t ff_size = 0, ff_fail_at = ~0u;
@@ -315,6 +316,64 @@ int main (int argc, char **argv)
 		unsigned nDown, nPedals;
 		Check (rTG.GetVoiceCount (nDown, nPedals) == 0 && nDown == 0, "and it ended");
 		Check (RMS (Y.L, Y.L.size () - 2000) == 0, "in silence");
+	}
+
+	// The filter: held, as upstream's; its cutoff moved by an LFO in one go, no louder than the
+	// chord (it was up to 600,000 times full scale)
+	{
+		double fWorst = 0;
+		for (float fHz : { 20.f, 300.f, 4000.f, 20000.f }) for (double fdB : { 0., 14., 40. })
+		{
+			tsf_voice_lowpass F;
+			F.QInv = 1 / pow (10, fdB / 20), F.z1 = F.z2 = 0;
+			tsf_voice_lowpass_setup (&F, fHz / 48000);
+			Sound X (48000), Y;
+			for (float &r : X) r = Random (20001) / 10000.f - 1;
+			Y = X;
+			UpstreamLowpass (F.QInv, fHz / 48000, Y.data (), Y.size ());
+			float fMost = 0, fOff = 0;
+			for (size_t i = 0; i < X.size (); i++)
+			{
+				fMost = fmaxf (fMost, fabsf (Y[i]));
+				fOff = fmaxf (fOff, fabsf (tsf_voice_lowpass_process (&F, X[i]) - Y[i]));
+			}
+			fWorst = fmax (fWorst, fOff / fMost);
+		}
+		Check (fWorst < 1e-6, "the filter held, against upstream's", fWorst);
+
+		static const struct { const char *pWhat; float fProgram, fCutoff, fQ, fShape, fRate, fDepth; } Case[] =
+		{
+			{ "a saw LFO on the cutoff", 81, -30, 0, 2, 4, 72 },
+			{ "a square one, with resonance", 81, -30, 14, 3, 4, 48 },
+			{ "a fast sine at the most resonance", 80, -46, 32, 0, 20.6f, -127 },
+		};
+		auto Named = [] (const char *p) { unsigned n = 0; while (strcmp (Info.GetParamName (n), p)) n++; return n; };
+		for (const auto &r : Case)
+		{
+			float fPeak[2];
+			for (int bMoved = 0; bMoved < 2; bMoved++)
+			{
+				float W[CToneGenerator::VoiceParams] = { 0 };
+				W[ParamWidth] = 100, W[ParamProgram] = r.fProgram;
+				if (bMoved)
+				{
+					W[ParamCutoff] = r.fCutoff, W[ParamResonance] = r.fQ;
+					W[Named ("lfo1.shape")] = r.fShape, W[Named ("lfo1.rate")] = r.fRate;
+					W[Named ("route1.source")] = 3, W[Named ("route1.target")] = ParamCutoff + 1;
+					W[Named ("route1.depth")] = r.fDepth;
+				}
+				rTG.LoadVoiceParams (W);
+				rTG.ClearSound ();
+				for (int nKey : { 48, 55, 60, 64 }) rTG.keydown (nKey, 100, 0);
+				TStereo X;
+				Play (rTG, X, 3 * 48000);
+				fPeak[bMoved] = 0;
+				for (float f : X.L) fPeak[bMoved] = fmaxf (fPeak[bMoved], fabsf (f));
+				for (int nKey : { 48, 55, 60, 64 }) rTG.keyup (nKey, 0);
+			}
+			// (resonance itself makes a harmonic louder, by its dB at the most)
+			Check (fPeak[1] < fPeak[0] * (r.fQ > 20 ? 20 : 1.5f), r.pWhat, fPeak[1] / fPeak[0]);
+		}
 	}
 
 	// Stereo: the strings' sides differ, not at width 0
