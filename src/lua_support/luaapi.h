@@ -653,11 +653,13 @@ extern "C"
 	/* table from 0 (normal). md_reboot_as: a reboot into a mode, that */ \
 	/* boot only, which reboots by itself after nMinutes (0: it does */ \
 	/* not); 0: no such mode, or too long. md_card_locked: 1 if nothing can write to the SD card; */ \
-	/* md_card_writes: the blocks written to it since the boot */ \
+	/* md_card_writes: the blocks written to it since the boot; md_card_busy: 1 while another */ \
+	/* task is in a read or a write of it (a card may pause for seconds in one) */ \
 	X (unsigned, md_boot_mode, (void)) \
 	X (int, md_reboot_as, (unsigned nMode, unsigned nMinutes)) \
 	X (int, md_card_locked, (void)) \
 	X (unsigned, md_card_writes, (void)) \
+	X (int, md_card_busy, (void)) \
 	/* As md_reboot, the next boot only from tryboot.txt (the firmware's */ \
 	/* one-shot flag: a kernel on trial; any later reset boots */ \
 	/* config.txt's again). 0 if the firmware refused the flag (no */ \

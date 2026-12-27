@@ -592,5 +592,30 @@ else
   end
 end
 
+-- The SD card in another task's hands (FTP, in a write that the card pauses): a load keeps off it,
+-- 3 s at most, as the main loop would wait there, and the notes with it
+if part == "" then
+  local N, jobs = world.native, require "jobs"
+  local was = N.md_clock_us
+  local clock = was()
+  perf.bank_select(1)
+  settle()
+  load(9)
+  N.md_clock_us = function() clock = clock + 1 return clock end
+  N.md_card_busy = function() return 1 end
+  perf.select(7)
+  for _ = 1, 20 do jobs.tick() clock = clock + 100000 end
+  check("a load waits for the card", perf.current(), 9)
+  N.md_card_busy = function() return 0 end
+  settle()
+  check("and goes on when it is free", perf.current(), 7)
+  N.md_card_busy = function() return 1 end
+  perf.select(9)
+  for _ = 1, 40 do jobs.tick() clock = clock + 100000 end
+  check("not for ever", jobs.doing ~= nil or perf.current() == 9)
+  N.md_card_busy, N.md_clock_us = function() return 0 end, was
+  settle()
+end
+
 print(("%d checks, %d failed (%s)"):format(count, failed, part == "" and "all" or part))
 exit(failed == 0)

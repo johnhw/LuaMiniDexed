@@ -288,6 +288,11 @@ unsigned md_card_writes (void)
 	return CEMMCDevice::GetWrites ();
 }
 
+int md_card_busy (void)
+{
+	return CEMMCDevice::IsBusy () ? 1 : 0;
+}
+
 // (tools/deploy.py's "try": a kernel that hangs is reset by the watchdog
 // into the old one. In this boot's mode: one tried from a boot that was
 // asked to be normal can then be written to the card)

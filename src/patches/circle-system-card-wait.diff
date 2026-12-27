@@ -1,0 +1,53 @@
+--- a/addon/SDCard/emmc.cpp
++++ b/addon/SDCard/emmc.cpp
+@@ -600,7 +600,10 @@
+ 
+ 	PeripheralEntry ();
+ 
+-	if (DoRead ((u8 *) pBuffer, nCount, nBlock) != (int) nCount)
++	s_nInside = s_nInside + 1;			// MiniDexed
++	int nResult = DoRead ((u8 *) pBuffer, nCount, nBlock);
++	s_nInside = s_nInside - 1;
++	if (nResult != (int) nCount)
+ 	{
+ 		PeripheralExit ();
+ 
+@@ -624,6 +627,7 @@
+ 
+ volatile boolean CEMMCDevice::s_bReadOnly = FALSE;	// MiniDexed
+ volatile unsigned CEMMCDevice::s_nWrites = 0;
++volatile unsigned CEMMCDevice::s_nInside = 0;
+ 
+ int CEMMCDevice::Write (const void *pBuffer, size_t nCount)
+ {
+@@ -646,7 +650,10 @@
+ 
+ 	PeripheralEntry ();
+ 
+-	if (DoWrite ((u8 *) pBuffer, nCount, nBlock) != (int) nCount)
++	s_nInside = s_nInside + 1;			// MiniDexed
++	int nResult = DoWrite ((u8 *) pBuffer, nCount, nBlock);
++	s_nInside = s_nInside - 1;
++	if (nResult != (int) nCount)
+ 	{
+ 		PeripheralExit ();
+ 
+--- a/addon/SDCard/emmc.h
++++ b/addon/SDCard/emmc.h
+@@ -68,6 +68,8 @@
+ 	// calls it (CBootMode). GetWrites: the blocks written since the boot
+ 	static void SetReadOnly (boolean bOn)	{ s_bReadOnly = bOn; }
+ 	static unsigned GetWrites (void)	{ return s_nWrites; }
++	// MiniDexed: a task is in a read or a write now (others run while it waits)
++	static boolean IsBusy (void)		{ return s_nInside != 0; }
+ 
+ 	int Read (void *pBuffer, size_t nCount);
+ 	int Write (const void *pBuffer, size_t nCount);
+@@ -152,6 +154,7 @@
+ 	static boolean s_bHighSpeed;
+ 	static volatile boolean s_bReadOnly;	// MiniDexed
+ 	static volatile unsigned s_nWrites;
++	static volatile unsigned s_nInside;
+ 	u32 m_card_supports_18v;
+ 	u32 m_card_ocr;
+ 	u32 m_card_rca;

@@ -39,11 +39,17 @@ M.WriteChunk = 512              -- bytes written in a pass (one SD card sector)
 
 M.StepUs = 2000                 -- us of work in a pass, where it can be cut anywhere (jobs.pause)
 
+-- The most a step waits (us) while another task (FTP) is in a transfer with the SD card. A step
+-- that wants the card then waits for it, and every note with it: a card may pause for over 2 s in
+-- a write. The most, as an upload with no gap would keep a load waiting for ever.
+M.CardWaitUs = 3000000
+
 M.waiting = {}
 M.doing = nil
 M.step_us = {}
 
 local co = nil                  -- the coroutine of M.doing
+local busy_since = nil          -- when a step first found the card in another task's hands
 local yield = coroutine.yield
 
 -- Tells whoever asked (once, as its owner's)
@@ -83,6 +89,13 @@ function M.loading()
 end
 
 function M.tick()
+  if not M.busy() then return end
+  if native.md_card_busy() ~= 0 then
+    local now = tonumber(native.md_clock_us())
+    busy_since = busy_since or now
+    if now - busy_since < M.CardWaitUs then return end
+  end
+  busy_since = nil
   if not co then
     local job = table.remove(M.waiting, 1)
     if not job then return end
