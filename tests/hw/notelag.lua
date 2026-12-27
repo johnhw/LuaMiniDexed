@@ -18,8 +18,10 @@
 -- A row whose name begins with "FTP" only waits: copy files both ways meanwhile, from a computer.
 -- The core sampler: soundfonts on the card whose names begin with notelag (large ones) are read
 -- as the notes play.
--- It changes voices, plays, and writes files of its own (SD:/notelag*, a performance "notelag",
--- checkpoint "notelag"; what MIDI learn learnt is put back): reset afterwards.
+-- It changes voices and plays: reset afterwards. The files it writes (SD:/notelag*, a performance
+-- "notelag" by the path that it was given, checkpoint "notelag") are removed at the end, and what MIDI
+-- learn had learnt is put back. All of them are in SD:/notelag.left meanwhile: after a run that was cut
+-- short the next one, or lua require("notelag").clean(), does it.
 local ffi, bit, config, json = require "ffi", require "bit", require "config", require "json"
 local hooks = require "hooks"
 local events, jobs = require "events", require "jobs"
@@ -28,6 +30,7 @@ local performance, remote, sched = require "performance", require "remote", requ
 local menu, console, osc = require "menu", require "console", require "osc"
 local checkpoint, learn = require "checkpoint", require "learn"
 local screen, datafile = require "screen", require "datafile"
+local lfs, perffile = require "lfs", require "perffile"
 local scripts = require "scripts"
 local core, synth = require("cores").first, require "synth"
 
@@ -176,8 +179,31 @@ local function event(name, n) for _ = 1, n or 1 do menu.event(name) end end
 
 local function key(name, ...) return console.execute(name:format(...)) end
 
-local list, learnt, garbage
+local list, garbage
 local Dir = "SD:/notelag"
+
+-- What is to be removed, and MIDI learn's file as it was: on the card before any of it is written
+local Left = Dir .. ".left"
+local left = { remove = {} }
+local function leaves(path)
+  left.remove[#left.remove + 1] = path
+  assert(datafile.write(Left, "return " .. datafile.serialize(left) .. "\n"))
+end
+
+function M.clean()
+  local text = datafile.read(Left)
+  local was = text and datafile.run(text, Left, {}) or { remove = {} }
+  local bad = 0
+  for _, path in ipairs(was.remove) do
+    os.remove(path)
+    if lfs.attributes(path) then bad = bad + 1 print("notelag: LEFT ON THE CARD: " .. path)
+    elseif path:find(perffile.Dir, 1, true) == 1 then hooks.run("file.changed", path, "delete") end  -- (listed again)
+  end
+  if was.learnt then datafile.write(learn.File, was.learnt) end
+  if bad == 0 then os.remove(Left) end
+  left = { remove = {} }
+  return bad == 0
+end
 
 -- { what, seconds, how often (ms), fn(count), before, after }
 local count = 0
@@ -201,7 +227,11 @@ M.Tests = {
   end },
   { "the performance written to the card", 6, 1500, function() performance.export(Scratch) end },
   { "the performance saved", 6, 1500, function() performance.save_as(false) end,
-    function() performance.save_new "notelag" end },
+    function()
+      performance.save_new("notelag", function(ok, why)
+        if ok then leaves(performance.where().path) else print("notelag: not saved: " .. tostring(why)) end
+      end)
+    end },
   { "a checkpoint saved", 5, 1200, function() checkpoint.save "notelag" end },
   { "a checkpoint restored", 6, 1500, function() checkpoint.load "notelag" end },
   { "every menu opened", 8, 20, function(n) menu.go(list[n % #list + 1]) end,
@@ -216,7 +246,7 @@ M.Tests = {
     menu.go "/TG1/Volume"
     learn.arm()
     midi.play(0xB0, 20 + n % 40, 10 + n % 100)
-  end, function() learnt = datafile.read(learn.File) end },
+  end },
   { "a control moved, 1 kHz", 5, 5, function(n) for i = 1, 5 do midi.play(0xB0, 1, (n * 5 + i) % 128) end end },
   { "OSC, 32 messages at once", 5, 50, function(n)
     for i = 1, 32 do osc.run(("/tg%d/volume"):format(i % tgs + 1), (n + i) % 128) end
@@ -232,7 +262,7 @@ M.Tests = {
       for i = 1, 400 do text[i] = ("do local function f(a, b) return { a, b, a + b, name = 'f%d' } end f(1, 2) end"):format(i) end
       for i = 1, 2 do datafile.write(Dir .. i .. ".lua", table.concat(text, "\n")) end
     end,
-    function() for i = 1, 2 do scripts.unload("notelag" .. i) os.remove(Dir .. i .. ".lua") end end },
+    function() for i = 1, 2 do scripts.unload("notelag" .. i) end end },
   { "much garbage made", 5, 2, function()
     garbage = {}
     for i = 1, 300 do garbage[i] = { i, "x" .. i } end
@@ -289,11 +319,11 @@ local function compiled()
   say("compiled: %d traces, %d KB of code", n, bytes / 1024)
 end
 
-local function over()
+local over
+function over()
+  if jobs.busy() then sched.after(100, over) return end        -- (what is being written)
   unwatch()
-  os.remove(Scratch)
-  os.remove(checkpoint.Dir .. "/notelag.lua")
-  if learnt then datafile.write(learn.File, learnt) end
+  M.clean()
   say("Lua's memory: %d KB", collectgarbage "count")
   for _, e in ipairs(require("blackbox").events()) do say("%.1f s: %s", e.time, e.text) end
   print "notelag done"
@@ -348,6 +378,9 @@ end
 
 function M.run(only)
   local tests = {}
+  M.clean()                             -- (a run that was cut short)
+  left.learnt = datafile.read(learn.File) or nil
+  for _, path in ipairs { Scratch, checkpoint.Dir .. "/notelag.lua", Dir .. "1.lua", Dir .. "2.lua" } do leaves(path) end
   jit.flush()                           -- (each run from the same: none compiled)
   for _, t in ipairs(Tests) do
     local wanted = not only
