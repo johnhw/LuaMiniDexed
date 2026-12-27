@@ -2,9 +2,11 @@
 --
 --   hooks.on(point, fn [, opts])   add fn to a point; returns fn
 --   hooks.off(point, fn_or_name [, owner])  remove a handler; true if one
---                                  went. By name, only owner's (default
+--                                  went. Only owner's (default
 --                                  hooks.owner_now(): from a script, one
---                                  of its own; false: MiniDexed's own)
+--                                  of its own; false: MiniDexed's own); from
+--                                  MiniDexed's code with no owner given, anyone's.
+--                                  A function that owner has not there: anyone's
 --   hooks.run(point, ...)          call the handlers in order (see below)
 --   hooks.call(entry, where, fn, ...)  runs fn(...) as entry.owner's
 --                                  (hooks.as), timed: true and fn's
@@ -57,7 +59,8 @@
 --
 -- opts (or a string, the name):
 --   name   a name, unique for its owner in this point: adding a handler
---          with the same owner and name replaces the old one
+--          with the same owner and name replaces the old one, as adding the
+--          same function again does
 --   order  a number, default 0: lower runs first; equal orders run in the
 --          order they were added
 --   owner  the script it belongs to; default hooks.owner_now(); false:
@@ -344,7 +347,7 @@ function M.on(point, fn, opts)
   local e = { fn = fn, name = name, owner = owner, order = order, seq = seq, point = point }
 
   local list = filtered(point, function(o)
-    return o.fn == fn or (name ~= nil and o.name == name and o.owner == owner)
+    return o.owner == owner and (o.fn == fn or name ~= nil and o.name == name)
   end) or {}
   list[#list + 1] = e
   table.sort(list, function(a, b)
@@ -360,8 +363,9 @@ function M.off(point, what, owner)
   local any = owner == nil and M.owner_now() == nil     -- (MiniDexed's code: anyone's)
   if owner == nil then owner = M.owner_now() else owner = owner or nil end
   local list, removed = filtered(point, function(o)
-    return o.fn == what or (o.name == what and (any or o.owner == owner))
+    return (any or o.owner == owner) and (o.fn == what or o.name == what)
   end)
+  if not removed then list, removed = filtered(point, function(o) return o.fn == what end) end
   if removed then set(point, list) end
   return removed
 end

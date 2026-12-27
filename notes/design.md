@@ -239,6 +239,10 @@ How it goes:
   commands, routes, curves, settings handlers) has the script as owner and goes when it
   is unloaded; a setting it changed goes back to what it was, unless set since by someone
   else (`config.set`). System Reset puts the scripts back as at boot.
+- A module of the user's own that a script requires is that script's: a copy for each
+  script, released with it (27 December 2026). Loaded as nobody's, its handlers ran on after
+  the script went, and after a System Reset, and one too slow was never removed. The
+  cost: two scripts share its state only if `startup.lua` requires it first.
 - Scripts are loaded from `SD:/lua/scripts/` at boot and over SysEx at runtime (off for the
   network by default). They run with full access to the Lua state, as the card already
   gives (decision 7).

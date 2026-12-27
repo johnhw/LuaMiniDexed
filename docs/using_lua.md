@@ -1199,7 +1199,7 @@ which runs before the menus are built:
 local layout = require "menu.layout"
 local tg = layout.Menus.tg
 
-table.remove(tg, 3)                                     -- no Volume
+layout.remove(tg, "volume")                             -- no Volume: the item that edits it
 table.insert(tg, 1, { "Bend", "pitch_bend.range" })     -- a TG setting (the menu's prefix is "tg{tg}.")
 layout.Menus.main[2][1] = "FX"                          -- Effects, renamed
 table.insert(layout.Menus.main, { "Mine", menu = {      -- a menu of your own
@@ -1592,7 +1592,15 @@ When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modul
 routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
 performance settings and SysEx handlers (`midi.add_sysex`) go with it, the notes it played
 (`midi.note_on`, `midi.play`) and had not ended are let go, and the settings it
-changed (`config.set`) go back to what they were. A module that keeps things for scripts
+changed (`config.set`) go back to what they were.
+
+**A script in several files:** a module of your own (`SD:/lua/myarp.lua`, which the script gets by
+`require "myarp"`) is the script's as well: what it hooks in goes with the script, and it is
+read again when the script is loaded again. Each script that requires it has a copy of its own.
+For one copy that scripts share, `require "myarp"` in `SD:/lua/startup.lua` too: that one
+belongs to no script, and stays until Lua is reset.
+
+A module that keeps things for scripts
 registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
@@ -1626,7 +1634,8 @@ A broken script can't take the instrument down:
 - **A forgotten `local`** harms only the script: what it sets without `local` is its own
   global (`require("scripts").globals.NAME` to others), so `type = "saw"` does not change
   `type` for MiniDexed. It reads the shared ones as usual, and can set one on purpose
-  with `_G.name = value`. Lua's own are put back by a System Reset.
+  with `_G.name = value`. Lua's own are put back by a System Reset, as are the functions
+  in its libraries (`table.remove = ...`).
 - **An error while loading** means the script is skipped, and nothing it hooked in stays.
   If it was replacing a script, the old version is loaded again (see *Live coding*).
 - **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,

@@ -55,6 +55,8 @@
 --                                 sets without local (kept when it is loaded
 --                                 again, not by a reset); it reads the
 --                                 real ones too
+--   A module of the user's own that a script requires is the script's: its own copy,
+--   which goes with it (below, at require)
 --   scripts.restore_globals()     Lua's own globals and MiniDexed's as the boot
 --                                 had them (midi.ResetSteps)
 --   scripts.files()               the names of the scripts in M.Dir, sorted
@@ -116,6 +118,9 @@
 --                                         works with lua.script_sysex off
 --                                         too, but not from the network
 --                                         unless allowed, as the others)
+--   0A REBOOT  mode(1)                    into a mode, for the next boot only
+--                                         (bootmode.h's number; 0 opens a locked
+--                                         card). C++ takes it, in a lockdown too
 --   07 PERF    flags(1) size(3) name...   BEGIN of a performance, not a
 --                                         script (then DATA and END); flags:
 --                                         1 save it on the SD card
@@ -157,6 +162,7 @@ local bit = require "bit"
 local card = require "card"
 local lfs = require "lfs"
 local hooks = require "hooks"
+local sched = require "sched"
 local datafile = require "datafile"
 local fault = require "fault"
 local config = require "config"
@@ -209,11 +215,42 @@ local log = util.logger("scripts")
 -- the script's: what the module registers as it loads (config.on_change,
 -- hooks, ...) stays when the script goes. So require loads a module with
 -- no owner.
+-- A module of the user's own (none of the built-in ones' names) that a script loads is
+-- that script's instead, as what it hooks in is: a copy for each script, gone and read again
+-- with it. One loaded by nobody's code (startup.lua's, the console's) is everybody's, and stays.
 do
   local require_ = require
+  local own = {}                -- [script] = { [module] = what it gave }
+  local builtin                 -- [module] = true
+  local function is_builtin(name)
+    if not builtin then
+      builtin = {}
+      local i = 0
+      while true do
+        local n = native.md_lua_builtin_name(i)
+        if n == nil then break end
+        builtin[ffi.string(n)] = true
+        i = i + 1
+      end
+    end
+    return builtin[name]
+  end
+  hooks.on_release("modules", function(owner) own[owner] = nil end)
+
   _G.require = function(name)
     if package.loaded[name] ~= nil then return require_(name) end
     local current = hooks.current
+    if current and not is_builtin(name) then
+      local mine = own[current] or {}
+      own[current] = mine
+      if mine[name] == nil then
+        local ok, m = pcall(require_, name)
+        package.loaded[name] = nil
+        if not ok then error(m, 0) end
+        mine[name] = m
+      end
+      return mine[name]
+    end
     hooks.current = nil
     local ok, m = pcall(require_, name)
     hooks.current = current
@@ -253,15 +290,19 @@ function M.unload(name)
   local s = loaded[name]
   if not s then return nil, "not loaded: " .. tostring(name) end
   if s.unloading then return nil, name .. ": being unloaded" end        -- (by its own unload())
-  s.unloading = true
   if not s.stopped and s.exports then
     -- (as the script's, so that what it does there is released with it; the
     -- look for it too: the table's __index may fail)
     hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload", function()
+      s.unloading, s.stopped = true, true       -- (run once)
       local unload = s.exports.unload
       if type(unload) == "function" then unload() end
+      s.unloading = nil
     end)
   end
+  -- (what follows may be stopped by the watchdog, or fail: it can be asked for again, and
+  -- is not "being unloaded" for ever)
+  s.unloading = nil
   undo[name] = nil              -- (a failure of this version: not of the next)
   release(name)
   loaded[name] = nil
@@ -301,16 +342,24 @@ local function run(name, chunk, source, from)
   return true
 end
 
--- What the globals were as the scripts first loaded. A script has globals of its
--- own (run), but the console, or a _G.next = 1, can still set these, which
--- every module reads
-local standard = {}
+-- What the globals, and Lua's libraries, were as the scripts first loaded. A script
+-- has globals of its own (run), but the console, a _G.next = 1 or a table.remove = ...
+-- can still set these, which every module reads
+local Libraries = { "table", "string", "math", "bit", "os", "io", "coroutine", "debug", "package", "ffi" }
+local standard = {}             -- [table] = { [name] = value }
 local pairs, rawset, real = pairs, rawset, _G
 local function keep_globals()
-  for k, v in pairs(real) do standard[k] = v end
+  local function keep(t)
+    standard[t] = {}
+    for k, v in pairs(t) do standard[t][k] = v end
+  end
+  keep(real)
+  for _, name in ipairs(Libraries) do keep(real[name] or package.loaded[name] or {}) end
 end
 function M.restore_globals()
-  for k, v in pairs(standard) do rawset(real, k, v) end
+  for t, values in pairs(standard) do
+    for k, v in pairs(values) do rawset(t, k, v) end
+  end
 end
 
 local function failure(name, err)
@@ -470,7 +519,7 @@ function M.files()
     local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
     if name and valid_name(name) then names[#names + 1] = name end
   end)
-  if not ok then require("fault").warn("scripts", err) end      -- (those read before it are loaded)
+  if not ok then fault.warn("scripts", err) end      -- (those read before it are loaded)
   table.sort(names)
   return names
 end
@@ -617,8 +666,9 @@ M.Status = {
 }
 local St = M.Status
 -- The commands (the byte after the header), by name; the patch editor's
--- schema and tools/lua-sysex.py take them from here
-M.Commands = { begin = 1, data = 2, ["end"] = 3, unload = 4, reboot = 6, perf = 7, get = 8,
+-- schema and tools/lua-sysex.py take them from here (reset and reboot_mode: C++ takes
+-- them, mididevice.cpp; 0x10 to 0x13 are the operators' extension's)
+M.Commands = { begin = 1, data = 2, ["end"] = 3, unload = 4, reset = 5, reboot = 6, reboot_mode = 0x0A, perf = 7, get = 8,
   read = 9, ask = 0x0B, send = 0x7E, reply = 0x7F }
 -- What a GET asks for (its what), by name
 M.Texts = { performance = 0, description = 1, bank = 2 }
@@ -839,8 +889,8 @@ local function get(device, cable, data, n)
   making, outgoing = m, nil
   local status = make_on()
   if status then return status end
-  require("hooks").as(false, function()
-    require("sched").every(1, function()
+  hooks.as(false, function()
+    sched.every(1, function()
       if making ~= m then return false end      -- (another was asked for)
       local done = make_on()
       if not done then return end

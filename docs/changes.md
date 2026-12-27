@@ -47,6 +47,11 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Encoders:** steps missed, or made the wrong way, when a contact bounced at the wrong moment. Cheap KY-040s without capacitors gain the most.
 - **ANSI art can scroll on the HDMI screen:** a panel's `scroller` moves a picture of any height through a fixed area, at a speed you choose, round and round, to and fro or once ([configuring.md](configuring.md)).
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
+- **Scripts:**
+  - a module of your own that a script requires goes with the script when it is unloaded, reloaded or put back by a System Reset; its handlers used to run on. Each script has a copy of its own: to share one, require it in `startup.lua` too ([Using Lua](using_lua.md#unloading-cleanly));
+  - a script stopped while it was being unloaded can be loaded again (it was "being unloaded" until Lua was reset);
+  - a System Reset puts back the functions of Lua's libraries that a script replaced (`table.remove = ...`);
+  - `layout.remove(menu, "volume")` takes an item out of a menu.
 - **The example scripts, mended:**
   - `autochord`: chords played legato keep the notes they share, and with `transpose` loaded too the whole chord moves (its root could sound on);
   - `spread`: Copies turned down gives the TGs their own sound back, a copy can be of any synth, and what you changed in a copy is there after a load. Detune and Width no longer copy the voice again: turn Copies for that;
