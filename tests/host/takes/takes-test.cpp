@@ -28,6 +28,7 @@ static uint64_t s_nSparse = 0;
 struct TWritten { LBA_t nSector; uint8_t Was[512], Is[512]; };
 static vector<TWritten> *s_pJournal = 0;
 static long s_nWrites = 0, s_nFail = -1;
+static long s_nReads = 0, s_nReadFails = -1;	// (the read that fails)
 static bool s_bWorn = false, s_bGone = false, s_bProtected = false;
 static bool s_bLocked[FF_VOLUMES + 1];
 static long s_nLockedAt = 0, s_nLongest = 0;	// sectors written under one lock
@@ -67,6 +68,7 @@ void ff_mutex_let (int n)		{ ff_mutex_give (n); ff_mutex_take (n); }
 DRESULT disk_read (BYTE, BYTE *p, LBA_t nSector, UINT nCount)
 {
 	if (s_bGone) return RES_NOTRDY;
+	if (++s_nReads == s_nReadFails) return RES_ERROR;
 	if (s_nSparse != 0)
 	{
 		for (UINT i = 0; i < nCount; i++)
@@ -464,6 +466,50 @@ static void TestEnds (const TFormat &F, bool bLong)
 			Unmount ();
 		}
 	}
+
+	// The power goes, and at the next start a read fails, once: it is mended then, or the start after it. (What cannot be
+	// read is not taken for not there)
+	{
+		s_Disk = Blank;
+		Ring (60000);
+		Play (300);
+		Mount ();
+		Begin (T, Take, s_nFrame - 50000, CTakeWriter::Open);
+		for (int i = 0; i < 200; i++) T.Step (), Play (4);
+		const vector<uint8_t> Cut = s_Disk;
+		T.Abort ();
+		Finish (T);
+		Unmount ();
+		uint64_t nLeft = 0, nMended = 0;	// the file's size, as the power left it and as it is to be
+		long nLast = 1;
+		for (long nAt = 0; nAt <= nLast; nAt++)	// (0: none fails)
+		{
+			const string At = Name + ": the read " + to_string (nAt) + " of a mend fails";
+			s_Disk = Cut;
+			Mount ();
+			FILINFO Info;
+			f_stat (Take.c_str (), &Info);
+			nLeft = Info.fsize;
+			Unmount ();
+			Mount ();
+			static CTakeWriter Mender (&s_Recorder);
+			s_nReads = 0;
+			s_nReadFails = nAt > 0 ? nAt : -1;
+			Mender.BeginMend ("SD:");
+			Finish (Mender);
+			s_nReadFails = -1;
+			if (nAt == 0) nLast = s_nReads;
+			const bool bFailed = Mender.GetState () == CTakeWriter::StateFailed;
+			Unmount ();
+			Mount ();
+			if (nAt > 0) Mender.BeginMend ("SD:"), Finish (Mender);
+			f_stat (Take.c_str (), &Info);
+			if (nAt == 0) nMended = Info.fsize, Check (nMended < nLeft, At + ": nothing to mend");
+			Check (Info.fsize == nMended && !Exists (Note), At + (bFailed ? ", and says so" : "") + ": it is never mended");
+			Unmount ();
+		}
+	}
+
 	s_Disk = Blank;
 	Mount ();
 	s_bProtected = true;

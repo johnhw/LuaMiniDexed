@@ -402,15 +402,30 @@ bool CTakeWriter::Mend (void)
 {
 	FIL File;
 	UINT n = 0;
+	// (what cannot be read now may be at the next start: the note stays)
+	auto Unread = [this] (int r)
+	{
+		m_nError = -r;
+		m_State = StateFailed;
+		return false;
+	};
 	int r = f_open (&File, m_Unfinished, FA_READ);
-	if (r != FR_OK)				// (none: nothing was cut)
+	if (r == FR_NO_FILE)			// (nothing was cut)
 	{
 		m_State = StateNone;
 		return false;
 	}
+	if (r != FR_OK)
+	{
+		return Unread (r);
+	}
 	r = f_read (&File, m_Path, sizeof m_Path - 1, &n);
 	f_close (&File);
-	m_Path[r == FR_OK ? n : 0] = '\0';
+	if (r != FR_OK)
+	{
+		return Unread (r);
+	}
+	m_Path[n] = '\0';
 	m_Path[strcspn (m_Path, "\r\n")] = '\0';
 
 	// (a file of ours only, on this volume: the note may be anybody's)
@@ -418,12 +433,21 @@ bool CTakeWriter::Mend (void)
 	uint64_t nSize = 0;
 	bool bOurs = false;
 	const size_t nVolume = strchr (m_Unfinished, ':') - m_Unfinished + 1;
-	if (strncmp (m_Path, m_Unfinished, nVolume) == 0 && (r = f_open (&File, m_Path, FA_READ)) == FR_OK)
+	r = strncmp (m_Path, m_Unfinished, nVolume) == 0 ? f_open (&File, m_Path, FA_READ) : FR_NO_FILE;
+	if (r == FR_DISK_ERR || r == FR_NOT_READY)
+	{
+		return Unread (r);
+	}
+	if (r == FR_OK)
 	{
 		r = f_read (&File, Header, sizeof Header, &n);
 		nSize = f_size (&File);
 		f_close (&File);
-		bOurs =    r == FR_OK && n == sizeof Header && memcmp (Header, "RIFF", 4) == 0
+		if (r != FR_OK)
+		{
+			return Unread (r);
+		}
+		bOurs =    n == sizeof Header && memcmp (Header, "RIFF", 4) == 0
 			&& memcmp (Header + sizeof Header - 8, "data", 4) == 0 && Get32 (Header + 32) >> 16 <= 32;
 	}
 	const uint32_t nData = bOurs ? Get32 (Header + sizeof Header - 4) : 0;
