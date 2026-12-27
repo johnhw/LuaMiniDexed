@@ -66,6 +66,9 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
 
 ## Not tried on real hardware
 
+- **The recovery as it is counted now** (27 December 2026): safe boots after two crashes, the hardware watchdog under its one owner, the restart at once when the audio stops (seen in QEMU, on a kernel made to stop it),
+  the RAM page's new layout. The first start of a new kernel finds nothing of the last boot there, as after a power cut. And the serial port's sending through the devices' common queue, a note through thru to it timed.
+- **Mono (a Pi 1) and eight channels (a Pi 5)** on the common audio path: the same to the bit on a computer.
 - **An endurance run.** [`tests/hw/endurance.py`](../tests/hw/endurance.py) was tried for minutes only. A night of it (`-f 8`) is to come: what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
