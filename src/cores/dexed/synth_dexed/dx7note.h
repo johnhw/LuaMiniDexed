@@ -47,8 +47,18 @@ enum {
   OP_EXT_TX_FINE,       // 0..15
   OP_EXT_TX_RANGE,      // 0..7
   OP_EXT_EG_SHIFT,      // 0..3: off, 48, 24, 12 dB
+  // (version 2)
+  OP_EXT_KEY_CURVE,     // 0..16: 0 the DX7's level scaling, N key curve N (dx7_key_curve)
+  // the voice's own, in OP1's block (OP2-OP6's: 0, unused)
+  OP_EXT_RANDOM_PITCH,  // 0..7: a random detune at each note on (TX802)
+  OP_EXT_PEG_RANGE,     // 0..3: the pitch EG's span: the DX7's 8 octaves, 2, 1, 1/2
+  OP_EXT_PEG_VELOCITY,  // 0..1: the pitch EG's depth by velocity (DX7II)
   OP_EXT_SIZE
 };
+// MiniDexed: the key curves (fractional level scaling, DX7II): for each,
+// an output level offset (-127..127, as ScaleLevel's) for each MIDI note
+enum { DX7_KEY_CURVES = 16 };
+void dx7_key_curve_set(int n, const int8_t curve[128]);  // n 1..16
 typedef uint8_t OpExt[OP_EXT_SIZE];
 
 // MiniDexed: the TX81Z's frequency for an operator extension (its frequency
@@ -107,7 +117,10 @@ class Dx7Note {
     // was last computed (Q24 log level): for choosing a voice to reuse
     int32_t loudness(uint8_t mask) const;
     // MiniDexed: added to the pitch modulation (logfreq), 0: none
-    void setPitchOffset(int32_t offset) { pitch_offset_ = offset; }
+    void setPitchOffset(int32_t offset) {
+      pitch_offset_ = offset;
+      pitch_sum_ = offset + random_offset_;  // MiniDexed: and the random pitch
+    }
     // MiniDexed: the TG's operator extensions (6, OP1 first) and amount
     // offsets (-99..99, OP1 first), and table slots (FmOpKernel::table;
     // -1: none; OP1 first), kept by Dexed; NULL: none
@@ -149,7 +162,10 @@ class Dx7Note {
 
     int porta_rateindex_;
     int porta_gliss_;
-    int32_t pitch_offset_;  // MiniDexed: setPitchOffset
+    // MiniDexed: setPitchOffset's and the random pitch's sum (one add a
+    // block), and the pitch EG's scale (Q12; 0: as the DX7, not scaled)
+    int32_t pitch_sum_;
+    int32_t peg_mul_;
     // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
     // note's velocity sets it (op 0 is OP6, as params_)
     const OpExt *op_ext_;
@@ -162,6 +178,7 @@ class Dx7Note {
     uint32_t ext_seen_;
     uint8_t note_amount_[6];
     void initAmounts(int velocity);
+    int outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const;
     // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
     // each note of this voice, and each of its operators, a new one
     uint64_t noise_seed_;
@@ -185,6 +202,8 @@ class Dx7Note {
     const int32_t *table_[6];
     int32_t porta_curpitch_[6];
     int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
+    int32_t pitch_offset_;  // MiniDexed: setPitchOffset
+    int32_t random_offset_;  // MiniDexed: this note's random pitch (OP_EXT_RANDOM_PITCH)
 };
 
 #endif

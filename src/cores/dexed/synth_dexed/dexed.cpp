@@ -383,7 +383,8 @@ void Dexed::setControllerCurve(uint8_t source, const uint8_t *curve)
 
 uint8_t Dexed::getOpExtMax(uint8_t field)
 {
-  static const uint8_t Max[OP_EXT_SIZE] = { 127, 99, 99, 7, 2, 63, 15, 7, 3 };
+  static const uint8_t Max[OP_EXT_SIZE] = { 127, 99, 99, 7, 2, 63, 15, 7, 3,
+                                            DX7_KEY_CURVES, 7, 3, 1 };
   return field < OP_EXT_SIZE ? Max[field] : 0;
 }
 
