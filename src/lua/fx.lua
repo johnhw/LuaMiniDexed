@@ -26,7 +26,7 @@
 --   fx.step(param, v, up)              the next value up or down
 --
 -- The settings (config's reverb, reverb.dattorro, delay, chorus, eq,
--- stereo and compressor
+-- stereo, compressor, drive and phaser
 -- sections) are the defaults; a performance overrides what it lists:
 --
 --   effects = { reverb = { size = 0.8, dattorro = { predelay = 20 } },
@@ -48,6 +48,8 @@
 -- Lua at any time (a script may offer it in a menu):
 --
 --   fx.route {
+--       { effect = "drive", from = "main", to = "main" },
+--       { effect = "phaser", from = "main", to = "main" },
 --       { effect = "chorus", from = "main", to = "main" },
 --       { effect = "delay", from = "delay", to = "main" },
 --       { effect = "reverb", from = "reverb", to = "main" },
@@ -75,6 +77,8 @@ local M = {}
 local FlagLog = native.constants.FXFlagLog           -- (audio/effect_param.h)
 
 M.DefaultRoute = {
+  { effect = "drive", from = "main", to = "main" },
+  { effect = "phaser", from = "main", to = "main" },
   { effect = "chorus", from = "main", to = "main" },
   { effect = "delay", from = "delay", to = "main" },
   { effect = "reverb", from = "reverb", to = "main" },
@@ -375,7 +379,7 @@ function M.route(steps)
       effect.id, from, to
   end
   if native.md_fx_route_set(route_buf, #steps) == 0 then
-    return nil, "not a route: each effect once (not dattorro), and the chorus, the eq, the stereo and the compressor from a bus to the same bus"
+    return nil, "not a route: each effect once (not dattorro), and the drive, the phaser, the chorus, the eq, the stereo and the compressor from a bus to the same bus"
   end
   return true
 end
@@ -419,7 +423,7 @@ end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
-on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor" }, function(cfg)
+on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor", "drive", "phaser" }, function(cfg)
   local over = own()            -- the performance's own values stay (not what a save writes:
                                 -- a value that is the setting's is to follow it)
   M.configure(cfg)

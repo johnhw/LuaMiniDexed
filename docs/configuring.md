@@ -341,7 +341,7 @@ A voice with no route is as if there were none of this. The LFOs' rates and the 
 
 ### Effects
 
-There are six effects: the reverb, a feedback delay, a chorus, an EQ, the stereo field and
+There are eight effects: an overdrive, a phaser or flanger, the reverb, a feedback delay, a chorus, an EQ, the stereo field and
 a compressor for the whole mix. These settings are the defaults of every performance. A
 performance can override any of them (see [The format](#the-format)). Values are in real units: ms, Hz, dB, or 0-1.
 
@@ -396,10 +396,10 @@ the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is fu
 `delay.reverb_send` sends the echoes on into the reverb. The levels go above 1: the
 reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
 
-Effects → Reverb, Delay, Chorus, EQ, Stereo and Compressor in the menus edit every parameter.
+Effects → Reverb, Delay, Chorus, EQ, Stereo, Compressor, Drive and Phaser in the menus edit every parameter.
 
 The order of the effects, and which bus feeds each one, is the *route*. The default
-route is: chorus on the TG mix, the delay from the delay sends, the reverb from the
+route is: the drive, the phaser and the chorus on the TG mix, the delay from the delay sends, the reverb from the
 reverb sends, then the EQ, the stereo field and the compressor on the whole mix. `sound.effects_route` sets another, as a list
 of `{ effect, from bus, to bus }`; the buses are `main`, `reverb` and `delay` (see
 [using_lua.md](using_lua.md#effects)). For example, to EQ only what goes into the reverb (the dry mix is left as it is):
@@ -411,9 +411,56 @@ sound.effects_route = {
 }
 ```
 
+If you set a route of your own in an earlier release, it has no drive and no phaser: add
+`{ "drive", "main", "main" }` and `{ "phaser", "main", "main" }` to it, first, to have them.
+
 With `sound.quad_dac_8chan` (8 outputs, one per TG), there are no effects: each TG goes
 out as it is. It is a Pi 5's only, with `sound.device = "i2s"` and
 `engine.tone_generators = 8` (else it is not used, with a warning).
+
+The drive is the overdrive each TG has (`overdrive` in a performance's TG), on the whole
+mix: gain into a warm, tube-like saturation, with the level made up again, so it changes
+the tone more than the loudness. It comes first, so the reverb, the EQ and the compressor
+come after it. At 0 dB (the default) it is out of the signal path.
+
+```lua
+drive.gain = 15                 -- dB: 10 warms the loud notes, 20 is well overdriven, 40 fuzz
+```
+
+On the whole mix, the notes of every TG growl against each other, as through one guitar
+amplifier; each TG's own `overdrive` keeps them apart. The reverb and the delay are fed by
+the TGs' sends, before the drive, so their tails stay clean. To drive them too, take the
+reverb's or the delay's output through it: a route with `{ "reverb", "reverb", "main" }`
+before `{ "drive", "main", "main" }`. A change of gain glides (2 dB a block at most), and
+turning it on or off fades over 5 ms, so a CC can play it.
+
+The phaser sweeps notches up and down the spectrum, after the drive. It is two effects in
+one, by `phaser.type`:
+
+- `"phaser"` (the default): `phaser.stages` allpass stages (2 to 12, an even number;
+  half as many notches), swept up to three octaves either side of `phaser.freq` (Hz).
+  The notches are spread out, as an analogue phaser's are: 4 stages are gentle, 12 deep.
+- `"flanger"`: a short delay, swept from nearly 0 to twice `phaser.delay` (ms): a comb of
+  evenly spaced notches, as a tape flanger's.
+
+```lua
+phaser.mix = 0.5                -- 0 off (the default), 0.5 the deepest notches, 1 the wet alone
+phaser.type = "phaser"          -- or "flanger"
+phaser.rate = 0.3               -- Hz: the sweep
+phaser.depth = 0.7              -- 0-1: how far it sweeps
+phaser.freq = 600               -- Hz: the phaser's sweep's middle
+phaser.stages = 6               -- the phaser's
+phaser.delay = 2.5              -- ms: the flanger's sweep's middle
+phaser.feedback = 0.5           -- -0.9 to 0.9: deeper notches, ringing peaks
+phaser.spread = 90              -- degrees the right channel's sweep is ahead of the left's
+```
+
+`feedback` sends the output back to the input: the notches deepen and the peaks
+between them ring (it is scaled so that they are not much louder). Negative feedback
+turns the comb over, for a flanger's hollow sound. `spread` sweeps the two channels apart,
+so the notches move across the stereo field; 0 sweeps them alike. `mix` at 1 is the
+wet signal alone: no notches, a vibrato from the sweep's pitch. A change of `type`
+fades the sound to dry and back, so it does not click; the other settings glide.
 
 The EQ shapes the whole mix, after the other effects. It has five bands: a low
 shelf, three peaks and a high shelf. Each band has a frequency in Hz and a gain in
@@ -916,7 +963,7 @@ says how to get about them; what each has:
 | In the top menu | |
 |---|---|
 | **Tone** | a menu for each TG, in groups of eight: below |
-| **Effects** | Reverb, Delay, Chorus, EQ, Stereo and Compressor: every parameter ([Effects](#effects)) |
+| **Effects** | Reverb, Delay, Chorus, EQ, Stereo, Compressor, Drive and Phaser: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
 | **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); [Take TGs](#where-they-live) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
@@ -1794,7 +1841,7 @@ A setting can be changed without editing the file: from the serial console with
 (a script's goes back when it is unloaded).
 These apply at once:
 
-- the effects (`reverb`, `delay`, `chorus`, `eq`, `stereo`, `compressor`),
+- the effects (`reverb`, `delay`, `chorus`, `eq`, `stereo`, `compressor`, `drive`, `phaser`),
   `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
 - `midi`, but not `midi.baud_rate` or `midi.headerless_sysex_voices` (read when the banks
   are listed, at boot);

@@ -39,7 +39,7 @@
 -- sound.also_usb = false          -- experimental, tried on no hardware yet: the sound to a USB audio interface as well as to the device, resampled to its clock (a class-compliant one, on a Pi 4 or 5, at sound.sample_rate). For USB alone: sound.device = "null" with it
 -- sound.usb_transfer = 1          -- 1 to 3; with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency
 -- sound.master_volume = 27        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
--- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
+-- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: drive, phaser, chorus, delay, reverb, eq, stereo, then compressor
 
 ---------------------------------------------------------------------------
 -- Synthesizer
@@ -134,6 +134,26 @@
 -- compressor.attack = 5       -- 1 to 1000; ms, the gain's time constant down
 -- compressor.release = 200    -- 10 to 5000; ms, and up
 -- compressor.enabled = false  -- true: on (off by default)
+
+---------------------------------------------------------------------------
+-- Overdrive on the whole mix, first (before the chorus, the reverb, the EQ and the compressor): each TG's overdrive, on the TGs' mix; at 0 dB (the default) it is out of the path
+
+-- drive.gain = 0        -- 0 to 60; dB of gain into a warm saturation, the level made up again (as each TG's overdrive, on the whole mix); 0: off
+-- drive.enabled = true  -- false: out of the route
+
+---------------------------------------------------------------------------
+-- Phaser or flanger on the whole mix, after the drive: notches swept up and down, the right channel's ahead of the left's; mix 0 (the default) is off
+
+-- phaser.type = "phaser"  -- phaser: allpass stages, notches spread out; flanger: a short delay, a comb of evenly spaced notches
+-- phaser.rate = 0.3       -- 0.02 to 10; Hz, the sweep
+-- phaser.depth = 0.7      -- 0 to 1; how far it sweeps: the phaser's notches up to three octaves either side of freq, the flanger's delay from 0 to twice delay
+-- phaser.freq = 600       -- 100 to 4000; Hz, the phaser's sweep's middle
+-- phaser.delay = 2.5      -- 0.5 to 10; ms, the flanger's sweep's middle
+-- phaser.stages = 6       -- 2 to 12; the phaser's allpass stages, an even number (half as many notches): 4 is gentle, 12 deep
+-- phaser.feedback = 0.5   -- -0.9 to 0.9; fed back from the output to the input: deeper notches and ringing peaks; negative turns them over
+-- phaser.spread = 90      -- 0 to 180; degrees the right channel's sweep is ahead of the left's (0: both alike)
+-- phaser.mix = 0          -- 0 to 1; how much of it is heard: 0 off, 0.5 the deepest notches, 1 the wet alone (a vibrato)
+-- phaser.enabled = true   -- false: out of the route
 
 ---------------------------------------------------------------------------
 -- MIDI

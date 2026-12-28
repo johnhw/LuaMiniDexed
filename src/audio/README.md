@@ -19,6 +19,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`halfband`](halfband.h) | from twice the rate down to it, for a core that wants that, and up again |
 | [`effect_mixer`](effect_mixer.hpp) | the TGs summed by gain and pan; also the sends |
 | [`effect_platervbstereo`](effect_platervbstereo.h) and [`effect_plate`](effect_plate.h), which runs it at any rate, [`effect_dattorro`](effect_dattorro.h) | the two reverbs; [`effect_reverb`](effect_reverb.h) is the one that the route has, which plays either |
+| [`effect_drive`](effect_drive.h), [`effect_phaser`](effect_phaser.h) | the overdrive and the phaser or flanger, first on the mix |
 | [`effect_delay`](effect_delay.h), [`effect_chorus`](effect_chorus.h) | the delay and the chorus; the line of samples that these and others read is [`delayline`](delayline.h) |
 | [`effect_eq`](effect_eq.h), [`effect_stereo`](effect_stereo.h), [`effect_compressor`](effect_compressor.h) | on the whole mix |
 | [`effect_param`](effect_param.h) | how an effect describes its parameters: name, range, default, unit |

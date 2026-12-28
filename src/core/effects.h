@@ -15,9 +15,12 @@
 // a bus to the same bus. One that makes a wet signal (the delay, the
 // reverb) adds it to its "to" bus, at its level; the delay also adds it to
 // the reverb bus, at its reverb_send. The default:
+//   drive main>main (out of the path at 0 dB), phaser main>main (and at mix 0),
 //   chorus main>main, delay delay>main, reverb reverb>main, eq main>main,
 //   stereo main>main (out of the path at width 1, position 0),
 //   compressor main>main (off until enabled: the TGs have their own)
+// (The drive and the phaser hear the main bus alone: the reverb and the delay are fed by the
+// TGs' sends, before them, and add their sound after them.)
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
 // Copyright (C) 2022  The MiniDexed Team
@@ -54,6 +57,8 @@
 #include "effect_eq.h"
 #include "effect_stereo.h"
 #include "effect_compressor.h"
+#include "effect_drive.h"
+#include "effect_phaser.h"
 
 class CEffects
 {
@@ -67,6 +72,8 @@ public:
 		EffectEQ,
 		EffectStereo,
 		EffectCompressor,
+		EffectDrive,		// (new ones last: the others keep their numbers)
+		EffectPhaser,
 		EffectUnknown
 	};
 
@@ -84,7 +91,7 @@ public:
 		uint8_t nFrom;		// TBus
 		uint8_t nTo;
 	};
-	static const unsigned MaxSteps = 8;
+	static const unsigned MaxSteps = 8;	// (each effect once: as many as are routed)
 	static const unsigned MaxParameters = 16;
 
 	CEffects (float fSampleRate, unsigned nChunkFrames);

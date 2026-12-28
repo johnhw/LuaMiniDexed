@@ -25,7 +25,7 @@ local Files = {}
 Files[1] = { "src/lua/fxparams.lua", kernel = true, make = function()
   local effects = read("src/core/effects.cpp")
   local where = effects .. read("src/audio/effect_reverb.h")
-  for _, name in ipairs { "delay", "chorus", "eq", "stereo", "compressor", "dattorro" } do
+  for _, name in ipairs { "delay", "chorus", "eq", "stereo", "compressor", "drive", "phaser", "dattorro" } do
     where = where .. read("src/audio/effect_" .. name .. ".h") .. read("src/audio/effect_" .. name .. ".cpp")
   end
   local beats = read("src/audio/beats.h"):match('#define DELAY_BEAT_NAMES ("[^"]*")')

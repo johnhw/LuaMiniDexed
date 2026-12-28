@@ -74,4 +74,20 @@ return {
     { name = "release", min = 10, max = 5000, default = 200, doc = "ms, and up" },
     { name = "enabled", min = 0, max = 1, default = 0, choices = "off,on" },
   } },
+  { name = "drive", section = "drive", params = {
+    { name = "gain", min = 0, max = 60, default = 0, doc = "dB of gain into a warm saturation, the level made up again (as each TG's overdrive, on the whole mix); 0: off" },
+    { name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
+  } },
+  { name = "phaser", section = "phaser", params = {
+    { name = "type", min = 0, max = 1, default = 0, choices = "phaser,flanger", doc = "phaser: allpass stages, notches spread out; flanger: a short delay, a comb of evenly spaced notches" },
+    { name = "rate", min = 0.02, max = 10, default = 0.3, doc = "Hz, the sweep" },
+    { name = "depth", min = 0, max = 1, default = 0.7, doc = "how far it sweeps: the phaser's notches up to three octaves either side of freq, the flanger's delay from 0 to twice delay" },
+    { name = "freq", min = 100, max = 4000, default = 600, doc = "Hz, the phaser's sweep's middle" },
+    { name = "delay", min = 0.5, max = 10, default = 2.5, doc = "ms, the flanger's sweep's middle" },
+    { name = "stages", min = 2, max = 12, default = 6, doc = "the phaser's allpass stages, an even number (half as many notches): 4 is gentle, 12 deep" },
+    { name = "feedback", min = -0.9, max = 0.9, default = 0.5, doc = "fed back from the output to the input: deeper notches and ringing peaks; negative turns them over" },
+    { name = "spread", min = 0, max = 180, default = 90, doc = "degrees the right channel's sweep is ahead of the left's (0: both alike)" },
+    { name = "mix", min = 0, max = 1, default = 0, doc = "how much of it is heard: 0 off, 0.5 the deepest notches, 1 the wet alone (a vibrato)" },
+    { name = "enabled", min = 0, max = 1, default = 1, choices = "off,on" },
+  } },
 }

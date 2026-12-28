@@ -151,7 +151,9 @@ envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64
 
 **Match levels** sets the TGs' volumes so that they are as loud as each other ([Levels](#levels-and-comparing)).
 
-The performance's tempo, and the effects: **Reverb** (plate or
+The performance's tempo, and the effects: **Drive** (the whole mix
+overdriven), **Phaser** (or flanger: the settings of the type chosen
+appear), **Reverb** (plate or
 Dattorro; Dattorro's own settings appear when it is chosen), **Delay**,
 **Chorus**, **EQ**, **Stereo** (the whole mix's width and position) and
 **Compressor** (on the whole mix, last; off until switched on; the same

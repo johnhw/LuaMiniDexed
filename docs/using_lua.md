@@ -801,6 +801,9 @@ fx.set("compressor", "enabled", true)  -- the master compressor (off by default)
 fx.set("compressor", "ratio", 4)
 fx.set("stereo", "width", 0.5)     -- the mix narrower (0 mono, 2 twice as wide)
 fx.set("stereo", "position", 0.4)  -- and to the right (-1 .. 1)
+fx.set("drive", "gain", 20)        -- dB: the whole mix overdriven (0: off)
+fx.set("phaser", "type", "flanger")
+fx.set("phaser", "mix", 0.5)       -- 0 off, 0.5 the deepest notches
 print(fx.get("delay", "level"))
 
 for _, e in ipairs(fx.effects) do  -- every effect and parameter
@@ -830,12 +833,14 @@ settings' values plus the performance's, and `fx.overrides()` lists what differs
 
 The *route* says which effects run, in what order, and what feeds each one. Each step
 takes an effect from one bus to another. The buses are `main` (the TG mix), `reverb`
-(each TG's reverb send) and `delay` (each TG's delay send). The chorus, the EQ, the
+(each TG's reverb send) and `delay` (each TG's delay send). The drive, the phaser, the chorus, the EQ, the
 stereo field and the compressor change their input in place, so their two buses must be the same. The delay and the reverb add
 their output to their "to" bus at their level. The default:
 
 ```lua
 fx.route {
+  { "drive", "main", "main" },
+  { "phaser", "main", "main" },
   { "chorus", "main", "main" },
   { "delay", "delay", "main" },
   { "reverb", "reverb", "main" },

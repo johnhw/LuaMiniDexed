@@ -189,6 +189,27 @@
         ]
       },
       {
+        "title": "Drive", "schema": "effects", "root": "effects", "area": "fx", "stack": "front",
+        "header": "drive.enabled",
+        "items": [
+          { "path": "drive.gain", "label": "Gain" }
+        ]
+      },
+      {
+        "title": "Phaser", "schema": "effects", "root": "effects", "area": "fx", "stack": "front",
+        "header": "phaser.enabled",
+        "items": [
+          { "path": "phaser.type", "label": "Type" },
+          { "row": [ { "path": "phaser.rate", "label": "Rate" }, { "path": "phaser.depth", "label": "Depth" } ] },
+          { "path": "phaser.freq", "label": "Freq", "when": { "path": "phaser.type", "is": "phaser" } },
+          { "path": "phaser.stages", "label": "Stages", "when": { "path": "phaser.type", "is": "phaser" } },
+          { "path": "phaser.delay", "label": "Delay", "when": { "path": "phaser.type", "is": "flanger" } },
+          { "path": "phaser.feedback", "label": "Feedback" },
+          { "path": "phaser.spread", "label": "Spread" },
+          { "path": "phaser.mix", "label": "Mix" }
+        ]
+      },
+      {
         "title": "Delay", "schema": "effects", "root": "effects", "area": "fx",
         "header": "delay.enabled",
         "items": [

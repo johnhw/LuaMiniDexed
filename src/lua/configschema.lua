@@ -99,6 +99,8 @@ M.sections = {
   { "eq", "Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path" },
   { "stereo", "The stereo field of the whole mix, after the EQ: its width and its position; at width 1 and position 0 (the default) it is out of the path" },
   { "compressor", "Compressor on the whole mix, last (before sound.master_volume): the TGs' compressor's settings (each TG has its own, compressor in its performance settings), the channels linked; off until enabled" },
+  { "drive", "Overdrive on the whole mix, first (before the chorus, the reverb, the EQ and the compressor): each TG's overdrive, on the TGs' mix; at 0 dB (the default) it is out of the path" },
+  { "phaser", "Phaser or flanger on the whole mix, after the drive: notches swept up and down, the right channel's ahead of the left's; mix 0 (the default) is off" },
   { "midi", "MIDI" },
   { "tempo", "Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm" },
   { "performance", "Performances" },
@@ -323,7 +325,7 @@ M.schema = {
     end },
   { "sound.usb_transfer",               "number", 1,            "with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency", min = 1, max = 3 },
   { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127, strict = true },
-  { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
+  { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: drive, phaser, chorus, delay, reverb, eq, stereo, then compressor" },
 
   { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl; mki and opl play the operator waves W1-W8 only, the others as a sine", choices = { "msfa", "mki", "opl" } },
   { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },

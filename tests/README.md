@@ -92,7 +92,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 |---|---|
 | `reverb` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost; the plate as long, loud and bright at 88.2 to 192 kHz; Dattorro's size moved with no click |
 | `dsp` | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)): the plain ones against what they should give, at any length and place, and the mixer's pan. Those by hand for a 64-bit Pi: the in-kernel test `dsp` |
-| `delay`, `chorus`, `eq`, `stereo`, `compressor` | the effects' measured responses, stability, cost; the master compressor against a TG's |
+| `delay`, `chorus`, `eq`, `stereo`, `compressor`, `drive`, `phaser` | the effects' measured responses, stability, cost; the master compressor against a TG's; the phaser's notches where its stages put them, the flanger's comb, the sweep with no clicks, any settings bounded |
 | `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the DX7's engine ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md)): the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase (on each engine), the pitch bend's steps and portamento's modes, its glides in mono |
 | `voiceedit` | a voice edited while its notes sound: envelopes of six kinds go on as they were through edits that do not concern them, a level acts at once, a glide goes on |
 | `arena` | the memory for large blocks ([`src/support/arena.h`](../src/support/arena.h)): a million blocks taken and given back against a map of the memory; its list written over: nothing is given then |

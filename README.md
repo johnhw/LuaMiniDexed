@@ -19,7 +19,7 @@ With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plu
 | **DX7 sound** | Plays DX7 voices and `.syx` banks exactly as the DX7 would. |
 | **Many at once** | 32 independent DX7s at once ("tone generators", or TGs) on a Pi 4, to layer, split or play on separate MIDI channels. |
 | **Beyond the DX7** | The TX81Z's waves, CZ-style morphing waves, noise, more algorithms, DX7II features |
-| **Filters and effects** | Filter and saturation on each TG. Two reverbs, delay, chorus, EQ, stereo width, compressors |
+| **Filters and effects** | Filter and saturation on each TG. Overdrive, phaser or flanger, two reverbs, delay, chorus, EQ, stereo width, compressors |
 | **Modulation** | LFOs, envelopes, velocity, pedals and any controller, to nearly any parameter |
 | **Tuning** | Microtuning from Scala files; unison |
 | **Performances** | Save every TG's sound, mix and effects, and recall them from the menus or by MIDI. The Soundplantage performances are included |
@@ -161,7 +161,7 @@ An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, o
 - **Oversampling:** the TGs can run at 2 to 32 times the sample rate and be filtered back down, which takes away the aliasing of bright, high notes ([Configuring](docs/configuring.md#oversampling)).
 - **Filters:** the classic lowpass, a state-variable filter (lowpass, bandpass, highpass or notch) and a ladder (1 to 4 poles). The two new ones have a drive, and self-oscillate at the top of the resonance.
 - **Overdrive:** up to 60 dB of gain into a warm saturation for each TG, before its volume and filter, with the level made up again.
-- **Effects:** a plate and a Dattorro reverb (long tails, freeze), a feedback delay, chorus, a five-band EQ, stereo width and position, and a compressor on the whole mix. Parameters are in ms, Hz and dB. Each performance can have its own, and they can be reordered.
+- **Effects:** an overdrive and a phaser or flanger, a plate and a Dattorro reverb (long tails, freeze), a feedback delay, chorus, a five-band EQ, stereo width and position, and a compressor on the whole mix. Parameters are in ms, Hz and dB. Each performance can have its own, and they can be reordered.
 - **Expression:** velocity layers and splits, hard or [cross-faded](docs/configuring.md#soft-layers), response curves for velocity and each controller, poly aftertouch for each note, a delay for each TG, and [MPE](examples/scripts/mpe.lua) from a script.
 - **Microtuning** from Scala files (`.scl`, `.kbm`), and unison from a TG's menu.
 

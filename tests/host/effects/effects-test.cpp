@@ -94,6 +94,8 @@ int main (void)
 		{ "reverb", "enabled", 1, 0 }, { "reverb", "type", 0, 1 }, { "reverb", "level", 1, 0 },
 		{ "delay", "enabled", 1, 0 }, { "chorus", "enabled", 1, 0 }, { "chorus", "level", 1, 0 },
 		{ "eq", "enabled", 1, 0 }, { "stereo", "enabled", 1, 0 }, { "compressor", "enabled", 0, 1 },
+		{ "drive", "enabled", 1, 0 }, { "drive", "gain", 20, 0 }, { "phaser", "enabled", 1, 0 },
+		{ "phaser", "type", 0, 1 }, { "phaser", "mix", 0.5f, 0 },
 	};
 	for (const auto &r : Switch)
 	{
@@ -102,6 +104,8 @@ int main (void)
 		R.Set ("chorus", "level", strcmp (r.pSection, "chorus") ? 0 : 1);
 		R.Set ("eq", "low_gain", strcmp (r.pSection, "eq") ? 0 : 12);
 		R.Set ("stereo", "width", strcmp (r.pSection, "stereo") ? 1 : 0);
+		R.Set ("drive", "gain", strcmp (r.pSection, "drive") ? 0 : 20);
+		R.Set ("phaser", "mix", strcmp (r.pSection, "phaser") ? 0 : 0.5f);
 		R.rE.KeyDown (45, 100, 0);
 		R.rE.SetTGParam (TGParamPan, 20, 0);
 		R.Run (1.5);

@@ -50,6 +50,8 @@ Effects[CEffects::EffectUnknown] =
 	{ "eq", "eq", true, true, false, CEqualizer::Parameters, CEqualizer::ParameterUnknown },
 	{ "stereo", "stereo", true, true, false, CStereo::Parameters, CStereo::ParameterUnknown },
 	{ "compressor", "compressor", true, true, true, CCompressor::Parameters, CCompressor::ParameterUnknown },
+	{ "drive", "drive", true, true, false, CDrive::Parameters, CDrive::ParameterUnknown },
+	{ "phaser", "phaser", true, true, false, CPhaser::Parameters, CPhaser::ParameterUnknown },
 };
 
 static const char *BusNames[CEffects::BusUnknown] = { "main", "reverb", "delay" };
@@ -77,12 +79,16 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 	m_pEffect[EffectEQ] = new CEqualizer (fSampleRate);
 	m_pEffect[EffectStereo] = new CStereo ();
 	m_pEffect[EffectCompressor] = new CCompressor (fSampleRate);
+	m_pEffect[EffectDrive] = new CDrive (fSampleRate);
+	m_pEffect[EffectPhaser] = new CPhaser (fSampleRate);
 	m_pSend[BusMain] = 0;
 	m_pSend[BusReverb] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
 	m_pSend[BusDelay] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
 
+	unsigned nRouted = 0;
 	for (unsigned e = 0; e < EffectUnknown; e++)
 	{
+		nRouted += Effects[e].bRouted;
 		unsigned n = 0;
 		for (unsigned i = 0; i < Effects[e].nParams; i++)
 		{
@@ -107,6 +113,7 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 		}
 	}
 
+	assert (nRouted <= MaxSteps);	// (a route has each once)
 	SetDefaultRoute ();
 	m_pReverb->Clear ();	// (the others are so from the start)
 	TakeChanges ();		// (now: the audio core does not run yet)
