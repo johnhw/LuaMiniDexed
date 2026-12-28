@@ -164,6 +164,8 @@ static void Wait (void)
 // ------------------------------------------------------------------ the sockets
 static std::map<const CSocket *, u32> s_Foreign;	// (its peer's address, for GetForeignIP)
 static sockaddr_in Address (u32 nIP, u16 nPort) { sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_addr.s_addr = nIP; a.sin_port = htons (nPort); return a; }
+static std::map<const CSocket *, std::pair<unsigned, unsigned>> s_Timeouts;	// (us to receive, to send: only if set; 0 waits for ever)
+static u64 Deadline (unsigned nTimeout) { return nTimeout ? HostNow () + nTimeout : ~0ull; }
 static u32 IP (const CIPAddress &r) { u32 n; r.CopyTo ((u8 *) &n); return n; }
 
 CSocket::CSocket (CNetSubSystem *pNet, int nProtocol)
@@ -176,7 +178,7 @@ CSocket::CSocket (CNetSubSystem *pNet, int nProtocol)
 	if (nProtocol != IPPROTO_TCP) setsockopt (m_hConnection, SOL_SOCKET, SO_REUSEPORT, &nOne, sizeof nOne);	// (mDNS: beside this computer's)
 }
 CSocket::CSocket (CSocket &r, int h) : CNetSocket (r.m_pNetSubSystem), m_nProtocol (r.m_nProtocol), m_nOwnPort (r.m_nOwnPort), m_hConnection (h), m_nBackLog (0), m_bEnableBroadcast (FALSE) {}
-CSocket::~CSocket (void) { if (m_hConnection >= 0) close (m_hConnection); s_Foreign.erase (this); }
+CSocket::~CSocket (void) { if (m_hConnection >= 0) close (m_hConnection); s_Foreign.erase (this); s_Timeouts.erase (this); }
 int CSocket::GetProtocol (void) const { return m_nProtocol; }
 u16 CSocket::GetOwnPort (void) const { return m_nOwnPort; }
 
@@ -237,25 +239,32 @@ CSocket *CSocket::AcceptWithTimeout (CIPAddress *pIP, u16 *pPort, unsigned nTime
 }
 CSocket *CSocket::Accept (CIPAddress *pIP, u16 *pPort) { return AcceptWithTimeout (pIP, pPort, 0); }
 
-// (all of it, as Circle's TCP queues all it is given: its callers do not look at the count)
+// (all of it, as Circle's TCP queues all it is given: its callers do not look at the count. The timeout is of a wait for
+// room, as there: it begins again when some went. Circle's UDP has none to send)
 int CSocket::Send (const void *p, unsigned n, int nFlags)
 {
 	unsigned nSent = 0;
+	auto i = s_Timeouts.find (this);
+	const unsigned nTimeout = i == s_Timeouts.end () || m_nProtocol != IPPROTO_TCP ? 0 : i->second.second;
+	u64 nEnd = Deadline (nTimeout);
 	while (nSent < n)
 	{
 		ssize_t r = m_hConnection < 0 ? -1 : send (m_hConnection, (const u8 *) p + nSent, n - nSent, MSG_NOSIGNAL | MSG_DONTWAIT);
-		if (r > 0) { nSent += r; continue; }
+		if (r > 0) { nSent += r; nEnd = Deadline (nTimeout); continue; }
 		if (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK) return -1;
 		if (nFlags & MSG_DONTWAIT) break;
+		if (HostNow () >= nEnd) return -NET_ERROR_WOULD_BLOCK;
 		Wait ();
 	}
 	return nSent;
 }
 
 // (no data with MSG_DONTWAIT is 0. TCP's end, as Circle's with circle-tcp-fin.diff: the peer's FIN is
-// -NET_ERROR_NOT_CONNECTED, all done; a reset another error, cut short)
+// -NET_ERROR_NOT_CONNECTED, all done; a reset another error, cut short. Nothing in time: Circle's TCP says WOULD_BLOCK, its UDP -1)
 int CSocket::Receive (void *p, unsigned n, int nFlags)
 {
+	auto i = s_Timeouts.find (this);
+	const u64 nEnd = Deadline (i == s_Timeouts.end () ? 0 : i->second.first);
 	for (;;)
 	{
 		ssize_t r = m_hConnection < 0 ? -1 : recv (m_hConnection, p, n, MSG_DONTWAIT);
@@ -263,6 +272,7 @@ int CSocket::Receive (void *p, unsigned n, int nFlags)
 		if (r == 0) return -NET_ERROR_NOT_CONNECTED;
 		if (errno != EAGAIN && errno != EWOULDBLOCK) return -NET_ERROR_CONNECTION_RESET;
 		if (nFlags & MSG_DONTWAIT) return 0;
+		if (HostNow () >= nEnd) return m_nProtocol == IPPROTO_TCP ? -NET_ERROR_WOULD_BLOCK : -1;
 		Wait ();
 	}
 }
@@ -276,6 +286,8 @@ int CSocket::SendTo (const void *p, unsigned n, int, const CIPAddress &rIP, u16 
 
 int CSocket::ReceiveFrom (void *p, unsigned n, int nFlags, CIPAddress *pIP, u16 *pPort)
 {
+	auto i = s_Timeouts.find (this);
+	const u64 nEnd = Deadline (i == s_Timeouts.end () ? 0 : i->second.first);
 	for (;;)
 	{
 		sockaddr_in a; socklen_t k = sizeof a;
@@ -288,12 +300,13 @@ int CSocket::ReceiveFrom (void *p, unsigned n, int nFlags, CIPAddress *pIP, u16 
 		}
 		if (errno != EAGAIN && errno != EWOULDBLOCK) return -1;
 		if (nFlags & MSG_DONTWAIT) return 0;
+		if (HostNow () >= nEnd) return m_nProtocol == IPPROTO_TCP ? -NET_ERROR_WOULD_BLOCK : -1;
 		Wait ();
 	}
 }
 
-int CSocket::SetOptionReceiveTimeout (unsigned) { return 0; }
-int CSocket::SetOptionSendTimeout (unsigned) { return 0; }
+int CSocket::SetOptionReceiveTimeout (unsigned n) { if (m_hConnection < 0) return -NET_ERROR_NOT_CONNECTED; s_Timeouts[this].first = n; return 0; }
+int CSocket::SetOptionSendTimeout (unsigned n) { if (m_hConnection < 0) return -NET_ERROR_NOT_CONNECTED; s_Timeouts[this].second = n; return 0; }
 int CSocket::SetOptionBroadcast (boolean b)
 {
 	int n = b; m_bEnableBroadcast = b;
