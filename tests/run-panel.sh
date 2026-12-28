@@ -19,7 +19,7 @@ hd44780.i2c_address = 0x27
 controls.encoders = { { clock = 5, data = 6, switch = 13, turn = "menu", click = "select", double_click = "home", long_press = "back" }, { clock = 12, data = 16, switch = 26, turn = "volume:4", click = "mute" } }
 SETTINGS
 LOG=$OUT/panel.log
-check "the menu, by the knob" "$LOG" "panel-check menu Effects\|\|Reverb"
+check "the menu, by the knob" "$LOG" "panel-check menu Effects\|\|[A-Z][a-z]"
 check "the LCD, drawn" "$LOG" "^│         Effects│$"
 check "the note, on serial MIDI" "$LOG" "trace: midi ttyS1 0 90 3C 64"
 if python3 -c "

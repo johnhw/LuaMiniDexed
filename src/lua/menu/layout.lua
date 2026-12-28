@@ -315,11 +315,24 @@ local function tone()
   return groups
 end
 
--- The effects: each one's parameters, then those whose settings are in its
--- section (the reverb's: Dattorro's)
+-- The effects, in the order of the default route (where the sound goes through them first), then
+-- the rest: each one's parameters, then those whose settings are in its section (the reverb's:
+-- Dattorro's)
+local function in_route_order()
+  local order, seen = {}, {}
+  for _, step in ipairs(fx.DefaultRoute) do
+    local e = fx.by_name[step.effect]
+    if e and not seen[e] then order[#order + 1], seen[e] = e, true end
+  end
+  for _, e in ipairs(fx.effects) do
+    if not seen[e] then order[#order + 1] = e end
+  end
+  return order
+end
+
 local function effects(section)
   local list = {}
-  for _, effect in ipairs(fx.effects) do
+  for _, effect in ipairs(in_route_order()) do
     if effect.section:match("^(.*)%.[%w_]+$") == section then
       -- ("compressor.ratio" is a TG's: targets.lua)
       local menu = { prefix = (effect.name == "compressor" and "master." or "") .. effect.name .. "." }
