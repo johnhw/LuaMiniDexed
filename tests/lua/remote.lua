@@ -427,6 +427,67 @@ function M.run(log)
   check(longest <= 4104, "within a message", longest)
   remote.reset()
 
+  -- the same request again while what is watched is looked up again (a TG got another synth): answered once, and it goes on
+  -- for its seconds; if what it names has gone, the error; if another watch takes its place meanwhile, that one's answer
+  -- (cores.on_change is what a TG's change of synth runs)
+  do
+    local step_us, stale = sched.StepUs, remote.look_again
+    local everything = { watch = { "tg1.", "tg2." }, seconds = 2 }
+    local function rebuilding()           -- asked for, told, and being looked up again
+      remote.reset()
+      sched.StepUs = 1e6
+      ask(everything)
+      told(1500)
+      sched.StepUs = 1
+      stale()
+      N.md_clock_us()
+      local t0 = N.md_clock_us()
+      while N.md_clock_us() - t0 < 30000 do sched.run() end
+      sent = {}
+    end
+    local function answers()              -- the answers to requests now: { [number] = watching or error }, how many
+      sched.StepUs = 1e6
+      local got, n = {}, 0
+      local t0 = N.md_clock_us()
+      while N.md_clock_us() - t0 < 300000 do sched.run() end
+      for _, m in ipairs(sent) do
+        local a, k = answer_of(m)
+        if a and (a.watching or a.error) then got[k], n = a, n + 1 end
+      end
+      return got, n
+    end
+    local function send(request)
+      number = number + 1
+      message("test", 0, Header, { C.ask, number % 128, math.floor(number / 128) }, json.ascii(json.encode(request)))
+      return number
+    end
+    rebuilding()
+    local first = send(everything)
+    check(#sent == 0, "renewed as it is looked up again: not answered yet", #sent)
+    local got, n = answers()
+    check(n == 1 and got[first] and got[first].watching, "... then once", n)
+    told(1500)
+    synth.set(1, "volume", 61)
+    check(told(200)["tg1.volume"] == 61, "... and it goes on for its seconds")
+    stale()
+    got, n = answers()
+    check(n == 0, "looked up again with nothing asked: no answer", n)
+    rebuilding()
+    local most = remote.MostWatched
+    first = send(everything)
+    remote.MostWatched = 1
+    got, n = answers()
+    remote.MostWatched = most
+    check(n == 1 and got[first] and got[first].error, "renewed, and it fails: the error", n)
+    rebuilding()
+    send(everything)
+    local other = send { watch = { "tg1.volume" }, seconds = 2 }
+    got, n = answers()
+    check(n == 1 and got[other] and got[other].watching == 1, "another in its place: its answer alone", n)
+    sched.StepUs = step_us
+    remote.reset()
+  end
+
   -- a TG given another synth while what is watched is looked up late, once the synths' own names have been: what
   -- is watched is the new one's, all of it, with no other request
   if d.synths and all then
