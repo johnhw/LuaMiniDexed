@@ -22,6 +22,12 @@ mechanisms written again in each module, and the price of the checks. **No featu
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
 a tagged release always has QEMU's whole run, whatever the host kernel said.
 
+## For the user to decide: tests between releases (28 December 2026)
+
+Of what lua-1.7's `full` found, four were days old: the made-up users broken by a rename (184a40ab), two tests never run in QEMU, and the
+kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do not run them, and `full` is for releases only (the rule of
+27 December 2026). Proposed: `full` (or its QEMU rows) also after a day of merges, at night; or the made-up users (1 minute) in medium.
+
 ## Circle 51 on a Pi: what is left to see
 
 The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) has passed the host tests and QEMU, and on 27 December 2026 the Pi 4 (6a31f2cd): it comes up by `tools/deploy.py try`, with Wi-Fi, telnet and FTP (850 files read whole), the medium tranche's 109 tests and its load. Not yet:

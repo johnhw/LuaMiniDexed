@@ -42,13 +42,34 @@ and QEMU builds all of it again each time.
 
 ### Packages
 
+**First, and after any change to the machine: `tools/check-setup.sh [light|medium|full|release]`** says what is there and what is
+missing, with how to get it. `tests/test.sh` runs it too, and refuses `full` without all of it: a QEMU too old fails every test with
+words that point elsewhere ("QEMU printed nothing").
+
 ```
 sudo apt-get install -y make gcc g++ git wget xz-utils python3   # usually there already
 sudo apt-get install -y texinfo                         # makeinfo: newlib build fails without it
 sudo apt-get install -y qemu-system-arm dosfstools mtools  # QEMU + SD image tools
+sudo apt-get install -y valgrind                        # the full tranche's valgrind row
+sudo apt-get install -y nodejs                          # the patch editor's tests (light) and the live page's (full); 20 or newer
+sudo apt-get install -y fdisk zip                       # sfdisk and zip: the release's image and zips
 sudo apt-get install -y gdb-multiarch                   # GDB for AArch64 (see Debugging)
 sudo apt-get install -y gcc-multilib                    # gcc -m32: LuaJIT host tools for 32-bit builds
 ```
+
+- **QEMU 8.2 or newer, with usb-redir** (Ubuntu 24.04's). Ubuntu 22.04's, 6.2, boots the kernel and prints nothing on the serial
+  port; and `usbmidi` and `remote` attach their keyboard by usb-redir. On 22.04 build it: QEMU 8.2's source,
+  `configure --target-list=aarch64-softmmu --enable-slirp --enable-usb-redir --disable-guest-agent --disable-tools --disable-docs`,
+  with glib, pixman, slirp, libusbredirparser and libusb's development packages, and meson and ninja (`pip install --user`).
+- **clang-tidy,** for `tools/lint.sh` (medium): `tools/lint.sh --fetch`, a pinned version into `~/toolchains`. Without it `lint` is NOT TESTED.
+- **Emscripten,** for the patch editor's engine ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh)), needed when the sound code it is built
+  from changes (the editor's tests say so): `git clone https://github.com/emscripten-core/emsdk ~/build/emsdk`, then in it
+  `./emsdk install latest && ./emsdk activate latest`. The script finds it there.
+- **No root?** (sudo asks for a password, and nobody is there): `apt-get download PACKAGE` and `dpkg -x PACKAGE.deb ~/sys/root` work
+  without it; put `~/sys/root/usr/bin` on `PATH` and its libraries on `LD_LIBRARY_PATH`, and fix the `.so` links that point at
+  a runtime library the system has. `gcc -m32` then lacks `/lib/ld-linux.so.2`: link LuaJIT's 32-bit tools statically, by a `gcc`
+  first on `PATH` that adds `-static` and the 32-bit libraries' folders when it is given `-m32`. Done so on 28 December 2026; ask
+  the user to install the packages if that is quicker.
 
 ### Toolchains (Arm GNU 13.3.rel1, same as CI)
 
@@ -77,6 +98,7 @@ git clone <this repository> MiniDexed
 cp -a MiniDexed MiniDexed-qemu                 # second clone, submodules included
 ```
 
+`<this repository>` is the local one (the Windows tree, `/mnt/c/...`) when it has commits that are not pushed: GitHub's lacks them.
 The builds put our diffs on the submodules, which then show as modified: that's expected. To follow a pin that has moved, run
 [`tools/submod.sh`](../tools/submod.sh) again.
 

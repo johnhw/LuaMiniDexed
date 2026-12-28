@@ -11,6 +11,7 @@
 ## Before the first edit
 
 1. Read [`claude.md`](../claude.md), [`coding.md`](coding.md), and the index's row for your change.
+   On a computer new to you, or new: `tools/check-setup.sh` first ([`build.md`](build.md#one-time-setup)); a test that fails for want of a tool says so in other words.
 2. Find where the code runs. **Lua** ([`src/lua/`](../src/lua/)) decides; **C++** makes sound and drives hardware;
    a **synth core** (a folder in [`src/cores/`](../src/cores/)) is reached only through `require "cores"` and
    `CToneGenerator`. If a user might want to change it, it belongs in Lua.
@@ -92,6 +93,8 @@ was there two or three times (Save over an unreadable performance, then the same
 - **`try` tells builds apart by `git describe`,** which it reads from the image: commit before building, or it refuses.
 - **The wrong synth core.** `make` builds `dexed` unless `SYNTH_CORE` says otherwise;
   the first line of `src/cores/cores.h` names those of the last build. The DX7's tests fail on another core.
+- **After the full tranche, no QEMU kernel:** its last row builds the Pi kernels in the same clone, and `src/kernel8.img` goes. A QEMU test run
+  alone then says "QEMU printed nothing": `qemu/build.sh` first.
 - **A build of old objects:** after a header is moved or deleted, `make` stops at a stale `.d` file
   naming it. Delete the `.d` and `.o` files that do, not the tree.
 

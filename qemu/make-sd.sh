@@ -82,6 +82,7 @@ SOUNDPLANTAGE=$("$REPO/tools/soundplantage.sh") || exit 1
 SP=$QDIR/out/soundplantage
 if [ ! -f "$SP/.stamp" ] || [ "$REPO/tools/ini2lua.py" -nt "$SP/.stamp" ] \
    || [ "$REPO/src/lua/perffile.lua" -nt "$SP/.stamp" ]; then
+	mkdir -p "$QDIR/out"	# (not $OUT when QOUT is elsewhere: a fresh clone had none)
 	rm -rf "$SP" && cp -r "$SOUNDPLANTAGE/performance" "$SP"
 	python3 "$REPO/tools/ini2lua.py" performance "$SP" >/dev/null
 	find "$SP" -type f ! -name '*.lua' -delete

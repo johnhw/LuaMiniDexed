@@ -47,6 +47,8 @@ each, with its time (`tests/test.sh --list`). No test is in two.
 - **On the Pi, medium runs every in-kernel test in one boot** (`run-hw.sh --one-boot`: Lua starts again before each, in a second); full restarts the Pi before each (30 s), so that
   C++ and the drivers are new too. One that fails in medium only: look at what ran before it.
 - What needs somebody there is in no tranche: the release's checklist has it.
+- **After a mend, run what failed, alone,** not the tranche: a row's log ends with `FAILED: NAME...`, and `tests/run-all.sh NAME...` runs
+  those (a whole row of QEMU is 32 minutes). The tranche once more at the end. On a new computer, `tools/check-setup.sh` first.
 
 ## Hardware tests (a Pi 4)
 

@@ -12,6 +12,7 @@ Each script's header says how to use it.
 | [`submod.sh`](submod.sh) | the submodules, at the commits MiniDexed is built with |
 | [`build.sh`](build.sh) | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |
 | [`patches.sh`](patches.sh) | our diffs to Circle, hostap and circle-stdlib: put on, taken out as commits to work on, and written back ([`upstream_patches.md`](../notes/upstream_patches.md#how-they-are-applied)) |
+| [`check-setup.sh`](check-setup.sh) | what this computer lacks for a tranche or a release, and how to get it ([`notes/build.md`](../notes/build.md#one-time-setup)); `tests/test.sh` runs it |
 | [`circle-build.sh`](circle-build.sh) | circle-stdlib's options, its build and its stamp; sourced by [`build.sh`](build.sh), [`qemu/build.sh`](../qemu/build.sh) and [`submod.sh`](submod.sh) |
 | [`clone-built.sh`](clone-built.sh) | a built clone copied in seconds, with nothing built again: one for each agent, or for a suite |
 | [`slot.sh`](slot.sh) | runs a command when one of a few places is free: builds and QEMU of several agents on one computer |

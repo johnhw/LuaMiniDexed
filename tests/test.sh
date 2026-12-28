@@ -79,6 +79,14 @@ if [ $WANT != light ] && [ -z "$HOSTONLY" ]; then
 fi
 [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}
   on Debian or Ubuntu: sudo apt-get install ${missing[*]}"
+# (and what is there but will not do: a QEMU too old prints nothing, and fails every test as "QEMU printed nothing")
+if [ $WANT != light ] && [ -z "$HOSTONLY" ]; then
+	short=$(tools/check-setup.sh "$([ $WANT = medium ] && echo medium || echo full)" | grep '^MISSING')
+	if [ -n "$short" ]; then
+		echo "$short" >&2
+		[ $WANT = medium ] || die "the above is needed for $WANT (tools/check-setup.sh)"
+	fi
+fi
 . tools/toolchain.sh
 export TOOLCHAIN_DIR
 if [ -n "$FETCH" ] && ! (use_toolchain aarch64-none-elf); then

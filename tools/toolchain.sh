@@ -33,6 +33,13 @@ fetch_toolchain() {
 	f=$(toolchain_name "$1").tar.xz
 	[ "$(uname -m)" = x86_64 ] || { echo "the toolchain download is for x86_64 hosts; get one for $(uname -m) from developer.arm.com" >&2; return 1; }
 	mkdir -p "$TOOLCHAIN_DIR" &&
-	(cd "$TOOLCHAIN_DIR" && wget -nv "https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VERSION/binrel/$f" &&
+	(cd "$TOOLCHAIN_DIR" || exit 1
+	 # (a download that stalls is begun again where it stopped: one hung for 20 minutes with wget, 28 December 2026)
+	 local i
+	 for i in 1 2 3 4 5 6; do
+		curl -sSfL -C - --retry 3 --speed-limit 20000 --speed-time 30 -o "$f" \
+			"https://developer.arm.com/-/media/Files/downloads/gnu/$TC_VERSION/binrel/$f" && break
+		echo "fetch_toolchain: $1 stalled or failed; again ($i)" >&2
+	 done
 	 tar xf "$f" && rm "$f")
 }

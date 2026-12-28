@@ -8,6 +8,18 @@
 The script runs in WSL or Linux with the toolchains [`notes/build.md`](build.md) sets up. The kernels are built in a clone of their own on the Linux
 file system (default `~/build/MiniDexed`).
 
+## 0. To be quick
+
+lua-1.7's checklist took a day on a slow computer, most of it in five runs of `full` (an hour each), each finding the next problem. So:
+
+1. **`tools/check-setup.sh --fetch release` first.** A missing tool fails tests in words that point elsewhere, and a row that fails
+   early (QEMU's kernel) leaves those after it NOT TESTED: the problems behind it are found an hour later.
+2. **`tests/test.sh full` at once,** and the docs, the summary and the record (1.4 to 1.6, 2) while it runs: they need no processor.
+3. **Mend each failure by running it alone,** not the row: the row's log ends with `FAILED: NAME...`; `tests/run-all.sh NAME...` for
+   those in QEMU (after `qemu/build.sh`: the last row leaves no QEMU kernel), `SYNTH_CORE=NAME tests/run-core.sh` for a core, then one
+   `full` for all the mends together. A test that fails once and then passes alone is not therefore flaky: one such was a real bug
+   (a load that no chunk of audio saw left the output silent).
+
 ## 1. Before tagging
 
 All of these must pass on the commit to be released (the head of the branch being released,
