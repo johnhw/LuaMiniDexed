@@ -10,6 +10,7 @@ a synth as it plays. The user's guide is [`docs/patch_editor.md`](../docs/patch_
 | [`wasm/`](wasm/README.md) | makes the sound engine for the browser, from `src/` |
 | [`tests/`](tests/README.md) | the tests, which need no browser |
 | [`serve.py`](serve.py) | serves `site/` on this computer and opens it |
+| `out/` (not committed) | the editor and the live page in one file each, to open with no server: [`tools/editor-single.py`](../tools/editor-single.py) makes them from `site/` as it is; a release's editor zip has them |
 
 There is no framework and no build step for the pages: edit a file and reload.
 

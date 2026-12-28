@@ -5,7 +5,11 @@ Edits whole MiniDexed performances in a web browser (Chrome, Edge or
 Firefox), playing the Pi's own sound engine, then saves them as files to
 copy to the Pi's SD card.
 
-To open it, run serve.py with Python 3 (on Windows, double-clicking it
+The simplest way in: open minidexed-editor.html, the editor in one file,
+in Chrome or Edge (its Live page is minidexed-live.html). Nothing else is
+needed.
+
+Or run serve.py with Python 3 (on Windows, double-clicking it
 works if Python is installed):
 
     python3 serve.py

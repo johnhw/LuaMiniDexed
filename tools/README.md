@@ -67,6 +67,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
 | [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua), [`editor-core-vectors.lua`](editor-core-vectors.lua) | the patch editor's schema and its synths' descriptions, and its tests' vectors |
 | [`blend-scale.py`](blend-scale.py) | the blend waves' scale table |
+| [`editor-single.py`](editor-single.py) | the patch editor as one HTML file a page, to open from a disk with no server: in a release's editor zip, and `docker/mdx editor`'s |
 | [`md2html.py`](md2html.py) | the patch editor's Help tab, from [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`gpio-pinmap.py`](gpio-pinmap.py) | the README's pin map |
 | [`ansi2lua.py`](ansi2lua.py), [`ans2png.py`](ans2png.py), [`cp437.py`](cp437.py), [`psf2c.py`](psf2c.py), [`pngfile.py`](pngfile.py) | the HDMI screen's pictures and font |

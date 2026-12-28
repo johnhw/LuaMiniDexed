@@ -13,8 +13,11 @@ To change the Pi's sound itself as it plays, open the [live page](#the-live-page
 ## Starting
 
 The editor is in each release's `MiniDexed-VERSION-editor.zip` (and in the
-files zip), as the folder `patch_editor`. A browser can't open it straight
-from the disk, so it comes with a small launcher. With Python 3 installed,
+files zip), as the folder `patch_editor`. The simplest way in is the editor in
+one file, `patch_editor/minidexed-editor.html`: open it in Chrome or Edge, from the
+disk, with nothing else (its Live page is `minidexed-live.html`, beside it). The
+folder `site` is the same editor in its files, which a browser can't open
+straight from the disk, so it comes with a small launcher. With Python 3 installed,
 run:
 
 ```

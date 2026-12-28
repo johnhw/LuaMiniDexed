@@ -25,6 +25,11 @@ A Pi (TARGET: an address, a name such as MiniDexed or MiniDexed.local, or "auto"
   mdx diagnose TARGET                      how it is: the network, its console, faults, and its wiring (pinsafe)
   mdx console TARGET                       its Lua console, to type at (telnet)
 
+The patch editor:
+  mdx editor [--committed]                 its engine built from this source (Emscripten: fetched the first time),
+                                           and the site, in OUT/editor/: site/ to serve, and the editor and its live
+                                           page in one file each, to open from the disk (tools/editor-single.py)
+
 No Pi:
   mdx sim [host|qemu] [--card IMG] [--board B] [--wav F] [--new] [--cores ...]
                                            a Pi to use with no Pi: the host kernel (default) boots a card as the
@@ -251,6 +256,26 @@ def cmd_card(a):
     say(f"the card: {img} ({a.size}, sparse): write it with Raspberry Pi Imager (\"Use custom\") or dd")
     if not a.wifi:
         say("its wpa_supplicant.conf is the template: fill it in on the card, or give --wifi FILE")
+
+
+def cmd_editor(a):
+    if not a.committed:
+        # (Emscripten, the first time: tools/check-setup.sh fetches it into the work volume, $HOME/build/emsdk)
+        if run(["bash", "tools/check-setup.sh", "--fetch", "release"], check=False, quiet=True):
+            die("Emscripten did not come: tools/check-setup.sh release says what is missing")
+        log = os.path.join(out("logs"), "editor.log")
+        open(log, "w").close()
+        run(["bash", "patch_editor/wasm/build.sh"], log=log)
+        say("the engine: built from this source (patch_editor/wasm/built-from says from what)")
+    else:
+        say("the engine: as committed")
+    dest = out("editor")
+    shutil.rmtree(os.path.join(dest, "site"), ignore_errors=True)
+    shutil.copytree(os.path.join(CLONE, "patch_editor/site"), os.path.join(dest, "site"))
+    shutil.copy2(os.path.join(CLONE, "patch_editor/serve.py"), dest)
+    run(["python3", "tools/editor-single.py", "patch_editor/site", dest], quiet=True)
+    say(f"the editor: {dest}/minidexed-editor.html (one file: open it in Chrome or Edge), and {dest}/site "
+        "(serve it: python3 serve.py there)")
 
 
 def cmd_release(a):
@@ -609,6 +634,8 @@ def main():
             s.add_argument("--board", default="luaminidexed", help="hwconfig/BOARD.lua")
             s.add_argument("--wifi", help="a wpa_supplicant.conf for the card")
             s.add_argument("--dev", action="store_true", help="the Pi 4 debug card (tools/make-hw-sd.sh)")
+    s = sub.add_parser("editor")
+    s.add_argument("--committed", action="store_true", help="the engine as committed: no Emscripten")
     s = sub.add_parser("release")
     s.add_argument("--version")
     s.add_argument("--test", action="store_true")

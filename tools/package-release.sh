@@ -9,7 +9,8 @@
 #                                docs/, lua-modules/, examples/, tools/,
 #                                patch_editor/
 #   MiniDexed-VERSION-editor.zip the patch editor alone (patch_editor/:
-#                                site/, serve.py, README.txt)
+#                                site/, serve.py, README.txt, and the pages in
+#                                one file each, tools/editor-single.py)
 #   SHA256SUMS.txt
 #
 # Run from the repository (on a Windows drive, as tr -d '\r' < THIS | bash -s --
@@ -138,6 +139,7 @@ done
 mkdir -p "$STAGE/patch_editor"
 cp -r "$CLONE/patch_editor/site" "$STAGE/patch_editor/"
 cp "$CLONE/patch_editor/serve.py" "$STAGE/patch_editor/"
+python3 "$CLONE/tools/editor-single.py" "$CLONE/patch_editor/site" "$STAGE/patch_editor" >/dev/null	# (the same in one file a page)
 ETITLE="MiniDexed $VERSION patch editor"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@UNDERLINE@/$(printf '%*s' ${#ETITLE} '' | tr ' ' =)/" \
 	"$CLONE/tools/editor-readme.txt" > "$STAGE/patch_editor/README.txt"

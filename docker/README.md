@@ -37,6 +37,7 @@ docker/mdx sim                           # a Pi to type at, with no Pi
 | `card [--pi ...] [--cores ...] [--size 7G] [--wifi FILE] [--board B]` | an SD card image (default every model) with the release's card files ([`tools/stage-card.sh`](../tools/stage-card.sh)); `--wifi` puts your `wpa_supplicant.conf` on it |
 | `card --dev [--wifi FILE]` | the Pi 4 debug card ([`tools/make-hw-sd.sh`](../tools/make-hw-sd.sh)): serial console, FTP and telnet on |
 | `release [--test] [--version V]` | every release artifact ([`tools/package-release.sh`](../tools/package-release.sh)) into `mdx-out/release/`; on a commit with no tag, a test package |
+| `editor [--committed]` | the patch editor: its engine built from the source (Emscripten, fetched into the volume the first time; `--committed`: the engine as committed), into `mdx-out/editor/`: `site/` with `serve.py`, and `minidexed-editor.html` and `minidexed-live.html`, each the page in one file, to open from the disk ([`tools/editor-single.py`](../tools/editor-single.py)) |
 | `test light\|medium\|full\|endurance [--pi TARGET]` | a tranche ([`tests/test.sh`](../tests/test.sh), [`notes/testing.md`](../notes/testing.md)); medium and after use the Pi if given. The report: `mdx-out/reports/TRANCHE-TIME/SUMMARY.txt`, the log and each row's |
 | `test run NAME... [--on host\|qemu\|pi] [--san] [--pi TARGET]` | tests by name, on the host kernel, in QEMU, or on a Pi ([`tests/hw/run-hw.sh`](../tests/hw/run-hw.sh)) |
 | `test list` | the tranches' rows and the tests' names |
