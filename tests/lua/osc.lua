@@ -284,6 +284,9 @@ function M.run(log)
   send("/1/push2", 0)
   send("/1/xy", 0.25, 0.5)
   check("map: an action, a function", table.concat(ran, " "), "3 0.75")
+  osc.map["/1/push3"] = { action = "no_such" }
+  check("map: an action not there: said", select(2, osc.run("/1/push3", 1)), "osc: no action no_such")
+  osc.map["/1/push3"] = nil
   osc.map["/midi/cc"] = { cc = 1 }              -- the map before the built-in ones
   check("map first", sent("/midi/cc", 1, 74, 99), "cc 1 1 1 osc")
   osc.map["/midi/cc"] = nil

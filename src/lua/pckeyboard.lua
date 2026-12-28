@@ -295,7 +295,9 @@ function M.new(emit)
       action = binding(M.Bindings, "", code)
       if not action then note_on(code) end
     end
-    if action then actions.run(action) end
+    if not action then return end
+    local ok, why = actions.run(action)
+    if ok == nil then fault.warn("pckeyboard", why) end   -- (false: nothing to do)
   end
 
   -- A code twice in a report counts once (the later slot is left empty)

@@ -538,6 +538,11 @@ local function one_of(list)
   end
 end
 
+local function run_action(spec)
+  local ok, why = actions.run(spec)
+  if ok == nil then complain("%s", why) end      -- (false: nothing to do)
+end
+
 local Spaces = {
   midi = one_of(Midi),
   tg = setting,
@@ -551,8 +556,7 @@ local Spaces = {
       if not pressed(msg) then return end
       spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
     end
-    local ok, why = actions.run(spec)
-    if ok == nil then complain("%s", why) end    -- (false: nothing to do)
+    run_action(spec)
   end,
   tempo = one_of(Tempo),
   get = function(msg, segs)
@@ -611,7 +615,7 @@ local function control(spec, msg)
       midi_in(0x80 + c, spec.note, 0)
     end
   elseif spec.action then
-    if pressed(msg) then actions.run(spec.action) end
+    if pressed(msg) then run_action(spec.action) end
   else
     return false
   end
