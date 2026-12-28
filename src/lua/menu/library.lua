@@ -166,7 +166,7 @@ function M.install(H, E)
       m[1] = { name = "Find", handler = H.menu, param = 0, menu = {
         { name = "Text", handler = H.text, param = "library_find" },
         { name = "Found", handler = H.library_voice, param = "found" } } }
-      m[2] = { name = "Keep", handler = H.keep }
+      m[2] = { name = "Keep", handler = H.keep, writes = true }
     end
     -- (a folder and a file, or a zip, may be of one name; menu.go goes by names, and so does undo)
     local taken = {}

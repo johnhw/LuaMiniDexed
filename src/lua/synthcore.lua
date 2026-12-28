@@ -766,8 +766,8 @@ function Core.new(name, number_of)
     end
     add(items, spec.voice)
     items[#items + 1] = { "Name", "@text", "voice_name" }
-    if banks.store then items[#items + 1] = { "Store", "@store" } end
-    if banks.keep then items[#items + 1] = { "Keep", "@keep" } end
+    if banks.store then items[#items + 1] = { "Store", "@store", writes = true } end
+    if banks.keep then items[#items + 1] = { "Keep", "@keep", writes = true } end
     items[#items + 1] = { "Init Voice", "@randomize", "init" }
     items[#items + 1] = { "Randomize", "@randomize", "voice" }
     layout.Menus.edit_voice = items

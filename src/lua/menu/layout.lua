@@ -367,6 +367,10 @@ end
 --                               description's uses)
 --   several = true              only if there is more than one synth core (cores.lua)
 --   locked = true               only if the SD card is read-only (boot.mode) or goes to RAM (boot.sdram)
+--   writes = true               it writes to the SD card: refused, and marked, in its list while that is
+--                               read-only; where the card is in RAM and stays so, it says till when it lasts
+--   kept = true                 what is changed there is kept on the card by itself: the same is said
+--                               where it cannot be
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target that does more than step
@@ -375,7 +379,8 @@ end
 -- A menu may have
 --   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu),
 --                               each time it is opened
---   wrap = true                 Down from the first item goes to the last, and back
+--   wrap = false                it stops at its ends: else Down from the first item goes to the
+--                               last, and back
 --   part = "OP%d"               it is one of several alike, its param their number:
 --                               line 1 has this, and press and turn goes from one
 --                               to the next
@@ -385,7 +390,7 @@ M.Menus = {
     { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
     { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
-    { "Venue EQ", menu = "venue_eq" },
+    { "Venue EQ", menu = "venue_eq", kept = true },
     { "Problems", "@problems" },
     { "SD Card", "@card", locked = true },
   },
@@ -441,7 +446,8 @@ M.Menus = {
   macros = { fill = "macros_fill" },    -- (named as the performance has them)
 
   performance = {
-    { "Load", "@performance", "load" }, { "Save", menu = "save" }, { "Delete", "@performance", "delete" },
+    { "Load", "@performance", "load" }, { "Save", menu = "save", writes = true },
+    { "Delete", "@performance", "delete", writes = true },
     { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel" },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
     { "Take TGs", menu = "take", multi = true },
@@ -465,8 +471,8 @@ M.Menus = {
   },
   midi = {                      -- (a second thru route's: "2.from", "2.to")
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
-    { "Learn CC", "@learn", "learn" }, { "Learn Mode", "@learn", "mode" },
-    { "Learnt CCs", "@learn", "list" }, { "Forget CCs", "@learn", "forget" },
+    { "Learn CC", "@learn", "learn", kept = true }, { "Learn Mode", "@learn", "mode", kept = true },
+    { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
   },
 }
 

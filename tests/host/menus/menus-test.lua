@@ -467,6 +467,119 @@ check("a problem", shown "Problems":match(", (.*)"), "controls.encoders[1]: pin 
 menu.event "home"
 
 ---------------------------------------------------------------------------
+-- Every list goes round at its ends; one with wrap = false stops
+
+local function item() return (menu.current() or {}).name end
+go "/TG1"
+menu.event "down"
+check("a TG's menu: down from the first is the last", item(), menu.list().items[#menu.list().items].name)
+menu.event "up"
+check("and up from the last the first", item(), "Voice")
+menu.menus.tg.wrap = false
+menu.event "down"
+check("wrap = false: it stops", item(), "Voice")
+menu.menus.tg.wrap = nil
+go "/TG1/Volume"
+menu.set_value(127)
+menu.event "up"
+check("a value stops at its most", synth.get(1, "volume"), 127)
+
+---------------------------------------------------------------------------
+-- Press and turn in a list: undo and redo, said, and the list stays; on a value, as ever
+
+menu.dismiss()
+menu.undo_clear()
+synth.set(1, "pan", 64)
+world.wait(1000)
+go "/TG1/Pan"
+menu.event "up"
+menu.event "back"
+menu.event "press_down"
+check("press and turn left in a list: undone", synth.get(1, "pan"), 64)
+check("said, by its name", table.concat({ menu.message_text() }, "|", 1, 3), "Undone|TG1|Pan")
+check("the list stays", menu.path() .. " " .. item(), "/TG1 Pan")
+menu.event "press_up"
+check("right: done again", synth.get(1, "pan"), 72)
+check("said", (menu.message_text()), "Redone")
+menu.event "press_up"
+check("no more: said", select(3, menu.message_text()), "Nothing more")
+menu.event "up"
+check("and the next detent moves on", item() ~= "Pan", true)
+menu.undo_clear()
+go "/TG1/Pan"
+menu.event "press_up"
+check("on a value: the next TG's", menu.path(), "/TG2/Pan")
+check("nothing undone there", counts(), "0/0")
+go "/TG1/Pan"
+menu.event "up"
+menu.event "back"
+go "/TG1"
+menu.event "up"
+for _ = 1, 40 do if menu.current().menu then break end menu.event "up" end
+key("Up", keycodes.Shift)
+check("a PC keyboard's Shift and arrow on a submenu undoes nothing", counts(), "1/0")
+menu.undo_clear()
+
+---------------------------------------------------------------------------
+-- A bank chosen in the menus, and then the one before from elsewhere: the next step goes from that
+
+os.execute(("mkdir -p '%s/performance/002_Two' '%s/performance/003_Three'"):format(card, card))
+for _, folder in ipairs { "002_Two", "003_Three" } do
+  world.put(("SD:/performance/%s/000002_B.lua"):format(folder), "return { tg = { { channel = 1 } } }")
+end
+local perffile = require "perffile"
+performance.state.banks = perffile.list_banks()
+performance.choose_bank(1)
+performance.select(2)
+world.settle()
+go "/Performance/Load"
+menu.event "press_up"
+world.settle()
+check("the menus' bank", performance.bank(), 2)
+menu.event "home"
+performance.choose_bank(1)
+world.settle()
+go "/Performance/Load"
+menu.event "press_up"
+world.settle()
+check("another from elsewhere: a step from that one", performance.bank(), 2)
+performance.choose_bank(1)
+performance.select(2)
+world.settle()
+
+---------------------------------------------------------------------------
+-- A card that is read-only: what writes to it is refused in its list, before the walk; what lasts till the
+-- power goes says so
+
+do
+  local lock = require "card"
+  local locked, mode = lock.locked, lock.mode
+  lock.locked, lock.mode = function() return true end, function() return "readonly" end
+  for _, path in ipairs { "/Performance/Save", "/Performance/Delete", "/TG1/Edit Voice/Store", "/TG1/Edit Voice/Keep" } do
+    local list = path:match "^(.*)/"
+    check(path .. ": not to be gone to", (menu.go(path)), nil)
+    check(path .. ": its list stays", menu.path(), list)
+    check(path .. ": said as it is chosen", table.concat({ menu.message_text() }, "|", 1, 3), "|Read-only card|Not possible")
+    menu.dismiss()
+    check(path .. ": marked in its list", table.concat({ menu.shown_text() }, "|"), "|Read-only card|" .. path:match "[^/]*$")
+  end
+  for _, path in ipairs { "/Venue EQ", "/MIDI/Learn CC", "/MIDI/Learnt CCs", "/MIDI/Forget CCs" } do
+    go(path)
+    check(path .. ": said, as it is opened", table.concat({ menu.message_text() }, "|", 1, 3), "|Read-only card|Till power off")
+  end
+  menu.event "select"
+  check("Forget CCs is not Done", select(3, menu.message_text()), "Till power off")
+  -- (iron: the card in RAM, where a save lasts as long)
+  lock.locked, lock.mode = function() return false end, function() return "iron" end
+  go "/Performance/Save"
+  check("iron: Save opens, and says how long", select(3, menu.message_text()), "Till power off")
+  lock.locked, lock.mode = locked, mode
+  go "/Performance/Save"
+  check("a card as ever: nothing said", menu.message_text(), nil)
+  menu.event "home"
+end
+
+---------------------------------------------------------------------------
 -- Randomize: an algorithm of the DX7's
 
 synth.play_synth(1, "dexed")
