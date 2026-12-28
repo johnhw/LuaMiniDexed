@@ -28,7 +28,9 @@ case ${HOSTCHECK:-} in
 san)
 	CMD=("$HERE/out/san/hostkernel")
 	# (no UBSAN_OPTIONS=print_stacktrace: it aborts on the frames of LuaJIT's machine code)
-	export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
+	# (malloc_fill: every byte of an allocation up to 1 MB is garbage until written, not the first 4 KB: a DX7
+	# voice's note, never set up, was read past them unseen; the host fuzz, December 2026)
+	export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0:max_malloc_fill_size=1048576
 	;;
 valgrind)
 	CMD=(valgrind -q --error-exitcode=9 --suppressions="$HERE/valgrind.supp" "${CMD[@]}")

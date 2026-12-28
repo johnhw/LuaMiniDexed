@@ -16,7 +16,12 @@
 --     run:replay(list)         those steps played again, at once
 --     run:report(log)          if a failure came: its last steps made short (shrink), played again
 --                              from the state at the end, and logged as a line to replay. Call it
---                              first in the report, as it adds to the faults (with the watchdog off)
+--                              first in the report, as it adds to the faults (with the watchdog off).
+--                              Returns why the run fails of what the runner watches itself, or nil
+--   The runner also watches, every so often: the sound (each TG's peak: not a number, or over
+--   M.MostPeak times full scale, is a failure, as no setting may give it: an LFO's resonance once gave
+--   600,000) and Lua's memory after a full collection (M.MemoryEvery s; the second half's growth is
+--   said, and over M.MostGrowthKB fails)
 --   fuzzlib.shrink(list, fails)   the steps made short: fails(list) plays them and says whether the
 --                              fault came; parts are left out as long as it does (ddmin). The list, or
 --                              nil if the whole list does not fail
@@ -29,6 +34,8 @@
 -- state the fuzz ended in, and may not fail there (it says so).
 
 local fault = require "fault"
+local native = require "native"
+local sched = require "sched"
 
 local M = {}
 
@@ -114,10 +121,36 @@ end
 
 -- At most so many replays in a shrink (in QEMU a replay of 200 steps takes seconds)
 M.MostReplays = 300
+-- A TG's peak (full scale 1, before the mixer) that no setting may give
+M.MostPeak = 1000
+-- Ticks between looks at the sound; seconds of the fuzz's time between looks at the memory
+M.SoundEvery = 10
+M.MemoryEvery = 60
+-- Lua's memory, KB, that the second half of a run may grow by (a leak)
+M.MostGrowthKB = 4096
 
 function M.runner(name, steps, one, failures)
   local run = { verbose = nil, first = nil }
   local seen = nil
+  local ticks, odd = 0, nil       -- odd: the first sound that no setting may give
+  local memory = {}               -- KB after a full collection, every M.MemoryEvery s
+  local next_memory = nil
+  local function look()
+    for tg = 1, native.md_tg_count() do
+      local p = native.md_tg_peak(tg)
+      if (p ~= p or p > M.MostPeak) and not odd then
+        odd = ("TG %d's peak %s at step %d"):format(tg, tostring(p), steps.count)
+        print(name .. ": the sound: " .. odd)
+        run.first = run.first or { step = steps.count, recent = steps:recent() }
+      end
+    end
+    local now = sched.now()
+    if not next_memory or now >= next_memory then
+      next_memory = now + M.MemoryEvery * 1e6
+      collectgarbage()
+      memory[#memory + 1] = collectgarbage("count")
+    end
+  end
   function run:tick(n)
     if seen == nil then seen = failures() end
     for _ = 1, n do
@@ -134,6 +167,8 @@ function M.runner(name, steps, one, failures)
         :format(name, steps.count - n + 1, steps.count))
     end
     seen = now
+    ticks = ticks + 1
+    if ticks % M.SoundEvery == 0 then look() end
   end
   function run:replay(list)
     for _, s in ipairs(list) do
@@ -142,7 +177,15 @@ function M.runner(name, steps, one, failures)
     end
   end
   function run:report(log)
-    if not run.first then return end
+    local why = nil
+    if odd then why = "the sound: " .. odd end
+    if #memory >= 4 then        -- (the first half fills caches: the second is the leak's)
+      local half = memory[math.floor(#memory / 2)]
+      local grown = memory[#memory] - half
+      log(("%s: Lua's memory: %d KB at the half, %d KB at the end (%d looks)"):format(name, half, memory[#memory], #memory))
+      if grown > M.MostGrowthKB then why = (why and why .. "; " or "") .. ("memory grew by %d KB in the second half"):format(grown) end
+    end
+    if not run.first then return why end
     local replays = 0
     local function fails(list)
       replays = replays + 1
@@ -159,6 +202,7 @@ function M.runner(name, steps, one, failures)
       log(("%s: the last %d steps do not fail again from the state at the end: replay the seed, with verbose from step %d")
         :format(name, #run.first.recent, math.max(1, run.first.step - #run.first.recent)))
     end
+    return why
   end
   return run
 end

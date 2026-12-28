@@ -501,6 +501,10 @@ local function one()
   stats[kind] = stats[kind] + 1
 end
 
+-- What it makes go wrong on purpose, as run-fuzz.sh finds it in the log (plain text): set's error for a
+-- value that is not Lua, as typed ("value:1:"); mod's for an expression of words; the scripts it uploads
+M.Expected = { "value:1:", "mod:1:", "fzs1", "fzs2", "fzs3" }
+
 -- The failures that count: the errors caught, and what was thrown
 local function failures() return fuzzlib.faults() + nthrows end
 
@@ -545,9 +549,13 @@ end
 
 function M.report(log)
   log = log or print
-  run:report(log)
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
+  local why = run:report(log)    -- (first: what it watched, and a failure made short)
+  need(why == nil, why)
+  for _, kind in ipairs(Kinds) do
+    need(stats.ticks < 1000 or stats[kind] > 0, "no " .. kind .. " step played")
+  end
   -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
   local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
   need(finished, "the task " .. state)

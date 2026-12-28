@@ -67,6 +67,11 @@ line such as `fuzzapi.replay({ 373611533 })`: a test of it. When they do not fai
 FROM, the step from which each is logged (`run-fuzz.sh api 600 7 nil 56800`). `notes` makes its episodes short in its own way. The host kernel has no Lua
 watchdog: a command that never ends is ended by the run's time limit.
 
+**What fails a fuzz** besides its own checks: a TG's peak that is not a number, or over 1000 times full scale; Lua's memory grown by over 4 MB in the
+second half of a long run; a kind of step never played; on the host, fewer than nine in ten of its ticks (held up); a Lua error in the log that is not in
+the fuzz's `M.Expected` (what it makes go wrong on purpose). Under `--san` the host kernel's allocations are garbage up to 1 MB (ASan's
+`max_malloc_fill_size`), so a read of what was never written is seen in big buffers too.
+
 ### Host tests
 
 [`tests/host/run.sh`](host/run.sh) runs each of them (NAME: its folder or file), with a

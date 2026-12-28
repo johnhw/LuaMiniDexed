@@ -83,6 +83,7 @@ lua require("tests.$NAME").start($SECONDS_, $SEED, $PER, $FROM)
 wait $((SECONDS_ * 1000 + 2000))
 watchdog off
 lua require("tests.$NAME").report()
+lua for _, e in ipairs(require("tests.$NAME").Expected or {}) do print("expected: " .. e) end
 watchdog on
 wait 1500
 sched
@@ -99,13 +100,22 @@ STATUS=$?
 LOG=$OUT/$NAME.log
 grep -a "lua: $NAME: \|lua: faults:\|watchdog: Lua ran\|fault: " "$LOG" | sed 's/^.*lua: //' | tr -d '\r'
 # Lua's own errors (a command's error is logged as "NAME: MESSAGE"), less
-# those made on purpose: set's for a value that is not Lua, as typed
-# ("value:1:"), and the hostile panel's
+# those the fuzz makes on purpose: its M.Expected, which it says after its report
+grep -a "lua: expected: " "$LOG" | sed 's/^.*lua: expected: //' | tr -d '\r' > "$OUT/$NAME.expected"
+echo "(none)" >> "$OUT/$NAME.expected"	# (grep -v -f of an empty file drops every line)
 ERRS=$(grep -a "attempt to \|bad argument\|stack overflow\|table index is\|got no value\|expected, got" "$LOG" |
-	grep -av "value:1:\|mod:1:\|panels hostile \|fzs[0-9]" |
+	grep -avF -f "$OUT/$NAME.expected" |
 	sed 's/^.*lua: //' | tr -d '\r' | sort | uniq -c | sort -rn)
 [ -n "$ERRS" ] && { echo "Lua errors logged:"; echo "$ERRS" | head -40; STATUS=1; }
 grep -aq "lua: $NAME: verdict PASS" "$LOG" || STATUS=1
+# (on the host, whose clock is its own, a task of 5 ms ticks has all its ticks: fewer, and it was held up)
+if [ -n "$HOST" ] && [ "$NAME" != fuzznotes ]; then
+	TICKS=$(grep -a "lua: $NAME: [0-9]* ticks" "$LOG" | sed 's/^.*lua: [a-z]*: \([0-9]*\) ticks.*$/\1/' | head -1)
+	[ "${TICKS:-0}" -ge $((SECONDS_ * 200 * 9 / 10)) ] || { echo "$NAME: ${TICKS:-no} ticks, of $((SECONDS_ * 200)): held up"; STATUS=1; }
+fi
+if [ -n "$SAN" ] && grep -aq "runtime error: " "$LOG"; then
+	echo "(UBSan's stack: UBSAN_OPTIONS=print_stacktrace=1 tests/run-fuzz.sh --host --san ..., which may abort in LuaJIT's machine code)"
+fi
 if [ -n "$SAN" ]; then			# (what the sanitizers say, each place once)
 	MEM=$(grep -aE -A6 "runtime error: |ERROR: AddressSanitizer" "$LOG" | sed -E 's/^==[0-9]+== ?//; s/0x[0-9A-F]+: //')
 	[ -n "$MEM" ] && { echo "The sanitizers:"; echo "$MEM" | head -40; STATUS=1; }

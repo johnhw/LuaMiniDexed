@@ -228,6 +228,9 @@ local function one()
   else churn() end
 end
 
+-- What it makes go wrong on purpose, as run-fuzz.sh finds it in the log (plain text): the hostile panel's sources and widgets
+M.Expected = { "panels hostile " }
+
 -- The failures that count: the errors caught but the hostile panel's, and what was thrown
 local function failures()
   local n = stats.thrown or 0
@@ -285,9 +288,11 @@ end
 function M.report(log)
   if slow_ms then panels.SlowMs, slow_ms = slow_ms, nil end
   log = log or print
-  run:report(log)
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
+  local why = run:report(log)    -- (first: what it watched, and a failure made short)
+  need(why == nil, why)
+  need(stats.ticks < 1000 or stats.reports > 0 and stats.notes > 0 and stats.layouts > 0, "a kind of step never played")
   -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
   local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
   need(finished, "the task " .. state)

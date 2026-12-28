@@ -79,6 +79,9 @@ local function one()
   end
 end
 
+-- What it makes go wrong on purpose, as run-fuzz.sh finds it in the log (plain text): none
+M.Expected = {}
+
 -- The failures that count: the errors caught
 local function failures() return fuzzlib.faults() end
 
@@ -117,9 +120,11 @@ end
 
 function M.report(log)
   log = log or print
-  run:report(log)
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
+  local why = run:report(log)    -- (first: what it watched, and a failure made short)
+  need(why == nil, why)
+  need(stats.ticks < 1000 or stats.keys > 0 and stats.midi > 0 and stats.actions > 0, "a kind of step never played")
   -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
   local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
   need(finished, "the task " .. state)
