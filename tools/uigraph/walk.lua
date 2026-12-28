@@ -13,6 +13,9 @@
 --                     nil: none
 --     ui.time         the states that end by themselves, { [n] = true }
 --     ui.how[n]       the actions that led there first, by the fewest: { a, ... }
+--     ui.told[n]      what a message in passing said on that way (one that the next press does not end, and so is no
+--                     state: a read-only card, how long a change lasts), or nil
+--     ui.said[n]      { [a] = text }: what such a message says as an action is done there that leads nowhere
 --     ui.restarts     the actions that ask for a restart of the Pi, { { state = , action = }, ... }
 --     ui.strange      what the model did not foresee, each a line: if there is any, the rest is not to be believed (and ui.changes is empty)
 --
@@ -33,6 +36,7 @@
 -- ui.changes: for the first state of each place, each action that changed anything:
 --   { state = n, action = a, back = b }           action b at once after it puts all back as it was
 --   { state = n, action = a, undo = true }        no action of the knob does, but the menus' undo does
+--     knob = true    and the knob can ask for that: back to the list, then press and turn left
 --     reload = true  from a performance that is saved, loading it again does, by the knob: with all else that is not saved
 --     saved = true   ... or one action of the knob does: what is lost is only what was not saved
 --   { state = n, action = a }                     nor that
@@ -275,7 +279,13 @@ return setmetatable(M, { __call = function(_, repo, out, options)
 
   local function question(line) return line and (line:match "%?$" or line:match "%? %a+$") end
   local Waits = { ["Play a key"] = true, ["Move a control"] = true }
+  local said_passing
   local function shown()
+    said_passing = nil
+    if select(4, menu.message_text()) then
+      said_passing = table.concat({ menu.message_text() }, " ", 1, 3):gsub("^%s+", "")
+      menu.dismiss()
+    end
     local list, item, is_open = menu.list(), menu.current()
     local items = list.items
     local x = { path = menu.path(), item = item and item.name or "", open = is_open, items = #list.shown, at = 1,
@@ -351,7 +361,7 @@ return setmetatable(M, { __call = function(_, repo, out, options)
   -------------------------------------------------------------------------
   -- Every action in every state
 
-  ui.how = how
+  ui.how, ui.told, ui.said = how, {}, {}
   reset()
   local first, x = shown()
   how[g:state(first)], ui.states[1] = {}, x
@@ -365,8 +375,13 @@ return setmetatable(M, { __call = function(_, repo, out, options)
       if not how[m] then
         how[m] = { unpack(how[n]) }
         how[m][#how[m] + 1], ui.states[m] = a, there
+        ui.told[m] = said_passing or ui.told[n]
       end
       g:arc(n, a, m)
+      if m == n and said_passing then
+        ui.said[n] = ui.said[n] or {}
+        ui.said[n][a] = said_passing
+      end
       if m == n and there.text ~= ui.states[n].text then 
         ui.turned[n] = ui.turned[n] or {}
         ui.turned[n][a] = true
@@ -443,6 +458,13 @@ return setmetatable(M, { __call = function(_, repo, out, options)
             to(n)
             act(a)
             change.undo = menu.undo() and all() == was or nil
+            to(n)
+            act(a)
+            menu.dismiss()
+            if select(2, menu.current()) then menu.event "back" end
+            menu.event "press_down"
+            settle()
+            change.knob = change.undo and all() == was or nil
             to(n)
             local function now() return (menu.value() or {}).value end
             local value = now()

@@ -84,11 +84,12 @@ With a display and a knob:
 
 | Do | To |
 |---|---|
-| Turn | Move through the items, or change a value |
+| Turn | Move through the items, or change a value. Every list goes round: one step back from its first item is its last |
 | Click | Choose (go in) |
 | Long press | Back |
 | Double click | Back to the top |
 | Turn while pressed | In a TG's menus, go to the same item of the next TG (an operator's: of the next operator). In Performance → Load, change bank |
+| Turn while pressed, in a list | To the left: undo the last change made in the menus, wherever it was; to the right: make it again. The display says which it was |
 
 The top menu starts with Tone, which has a menu per TG (its voice, volume,
 pan, MIDI channel, note range, voice editing...), in groups of eight (TG1-8,
@@ -117,7 +118,7 @@ all of them.**
 
 | Key | Does |
 |---|---|
-| ↑ and ↓ | move the highlight, always (every list ends with Back) |
+| ↑ and ↓ | move the highlight, always (every list ends with Back, and goes round) |
 | → and ← | on a value, change it (Shift: by 1, Ctrl: 10 steps); on anything else, open it and go back (Save takes an Enter) |
 | Enter | on a value, open a field to type a number (`64`, `+5`, `*2`, `2.5k`), flip a switch, or open the list of a value with named steps (Channel, Poly/Mono); on anything else, open it |
 | Home and End, Delete | on a value, its two ends, its default |

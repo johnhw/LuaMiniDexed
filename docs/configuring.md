@@ -1004,6 +1004,11 @@ themselves. PCCH, Clock and Master Volume last until the Pi restarts: to keep th
 **To enter a name with a knob** (Edit Voice → Name, Performance → Save → New): turn for the letter, press and turn to move along
 the name, and click to save a new performance. Long press goes back. A PC keyboard types it.
 
+**To take a change back with a knob,** go back to a list (long press), then press and turn left: the last change made in the menus is
+undone, whichever menu it was in, and the display says which. Again: the one before. To the right: made again. (`menu_press` does it, as
+the menu knob comes; a `press_turn` of your own does what you gave it. A button can have `undo` and `redo`.) What is written to the SD card
+(a save, a voice stored, a CC forgotten) is not undone.
+
 **Save as default** writes `performance.lua`, the performance that the Pi starts with.
 
 ### Controls
@@ -1753,7 +1758,9 @@ your own can have other modes.
 
 What you will notice:
 
-- **In `readonly` a save says "Not saved", and that the card is read-only.** An upload over FTP is refused with the same
+- **In `readonly` the menus say at once what the card refuses:** Save, Delete, Store and Keep are marked "Read-only card" in their lists (on the HDMI screen, as they are chosen), and
+  do not open. Venue EQ and the learnt CCs can be changed, and say "Till power off". The same is said of a save in `iron` and `lockdown`, whose files are in RAM.
+- **Any other save in `readonly`** (a button's, a script's) says "Not saved", and that the card is read-only. An upload over FTP is refused with the same
   reason. With the files in RAM (`boot.sdram`; always in `iron` and the lockdowns), a save works, and lasts until the power goes. What MiniDexed writes by itself (the log after a boot with problems, the last good
   settings) is left out without a word.
 - **Recordings go to a USB drive.** Without one, you are told when a recording starts that there is no drive

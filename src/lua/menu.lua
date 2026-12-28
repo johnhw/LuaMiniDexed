@@ -28,7 +28,7 @@
 --   menu.message(l1, l2, l3 [, ms [, passive]])   a short message over the menus, which go
 --                            on underneath (display.over)
 --   menu.dismiss()           it ends now: true if one showed
---   menu.message_text()      its three lines while it shows, or nil
+--   menu.message_text()      its three lines while it shows, and whether it is passive; or nil
 --   menu.target_item(name, path), menu.value_item(spec),
 --   menu.command_item(spec), menu.submenu_item(name, items),
 --   menu.settings(name, cfg [, items]), menu.setting_item(cfg, key)
@@ -37,7 +37,8 @@
 --                            hook: menus.main, menus.tg, ...) after the item named after,
 --                            else at the end: item
 --   menu.undo(), menu.redo()  the last change made through the menus back,
---                            or again: true, or nil and why
+--                            or again: true, or nil and why. In a list, press and turn does it too
+--                            (left: undo, right: redo), and says what, with the list left as it is
 --   menu.undo_count(), menu.undo_clear()
 --   menu.put(path, v)        a target set from outside the menus as if in them, one step
 --                            to undo (v: as its set takes it): true, or nil and why
@@ -187,7 +188,7 @@ local s = {
   input_text = "1234567890ABCD", input_position = 0,
   delete_mode = false, confirm_delete = false,
   selected_perf = 1, selected_perf_bank = 1,
-  seen_perf_bank = nil, -- the bank listed when last looked at (perf_bank)
+  seen_perf_bank = nil, -- the bank chosen when last looked at (perf_bank)
   store_bank = nil,     -- Store: the bank and voice chosen (nil: the TG's)
   store_voice = 1,
   unison = {},          -- [tg] = { voices, detune, spread }
@@ -408,6 +409,7 @@ end
 local function push(step)
   pushed = pushed + 1
   step.number = pushed
+  step.name = not s.current and step.path == M.path() and item_name() or step.path:match("[^/.]*$")
   undo[#undo + 1] = step
   if #undo > M.UndoSteps then table.remove(undo, 1) end
 end
@@ -504,7 +506,7 @@ local function load_step(ask)
   end)
 end
 
-local function move(from, to, what)
+local function move(from, to, what, stay)
   if loads > 0 then return nil, "menu: a performance is loading" end
   local step = table.remove(from)
   if not step then return nil, "menu: nothing to " .. what end
@@ -513,8 +515,20 @@ local function move(from, to, what)
   if now ~= nil then step.before = now end      -- (nil: its TG plays a synth without it, by now)
   step.t = 0                    -- (no step joins it)
   to[#to + 1] = step
-  if step.path:sub(1, 1) == "/" then M.go(step.path) end        -- (to see what changed)
+  if not stay and step.path:sub(1, 1) == "/" then M.go(step.path) end   -- (to see what changed)
   return true
+end
+
+-- Press and turn in a list: undo, or redo (again), said on the display; the list stays
+local function turned_back(again)
+  local from, to, what = undo, redo, "Undo"
+  if again then from, to, what = redo, undo, "Redo" end
+  local step = from[#from]
+  if move(from, to, what, true) then
+    M.message(again and "Redone" or "Undone", step.path:upper():match("TG%d+") or "", step.name, nil, true)
+  else
+    M.message(what, "", step and "Still loading" or "Nothing more", nil, true)
+  end
 end
 
 -- Undoes the last change made through the menus (and shows its item)
@@ -788,6 +802,18 @@ local function unused(menu, i)
                         or it.first ~= nil and it.first > s.tgs)
 end
 
+-- Whether a list goes round at its ends
+local function goes_round(menu)
+  return menu.wrap ~= false and at(menu, 2) ~= nil and not unused(menu, 2)
+end
+
+-- What item it needs of the SD card (layout.lua's writes, kept) and has not: "refused", or "lasting": what it
+-- does is gone when the power goes (a read-only card, or one in RAM that is not to be written). Nil: nothing
+local function card_lacks(it)
+  if not (it.writes or it.kept) or card.mode() == "normal" then return nil end
+  return it.writes and card.locked() and "refused" or "lasting"
+end
+
 -- A list: an item with a menu
 function H.menu(event)
   if event == Update then
@@ -797,6 +823,11 @@ function H.menu(event)
     if chosen and chosen.menu and chosen.menu.fill then chosen.menu.fill(chosen.menu) end
     if chosen and chosen.handler == H.menu and not at(chosen.menu or {}, 1) then
       return                    -- (a script's submenu with no items)
+    end
+    local lacks = chosen and card_lacks(chosen)
+    if lacks then
+      M.message("", "Read-only card", lacks == "refused" and "Not possible" or "Till power off", nil, true)
+      if lacks == "refused" then return end
     end
     if chosen and M.acts(chosen) then return described(chosen).act(chosen, this_tg()) end
     local d = s.depth
@@ -812,7 +843,7 @@ function H.menu(event)
   elseif event == StepDown then
     local menu = s.current
     if s.selection == 1 then
-      if menu.wrap then s.selection = #menu end -- wrap around
+      if goes_round(menu) then s.selection = #menu end
     else
       s.selection = s.selection - 1
     end
@@ -824,14 +855,16 @@ function H.menu(event)
     local was = s.selection
     s.selection = s.selection + 1
     if not at(menu, s.selection) then
-      s.selection = menu.wrap and 1 or s.selection - 1
+      s.selection = goes_round(menu) and 1 or s.selection - 1
     end
     while at(menu, s.selection + 1) and unused(menu, s.selection) do
       s.selection = s.selection + 1
     end
     if unused(menu, s.selection) then   -- (none in use after it: as it was, or round)
-      s.selection = menu.wrap and 1 or was
+      s.selection = goes_round(menu) and 1 or was
     end
+  elseif is_shortcut(event) then
+    turned_back(event == PressAndStepUp)
   else
     return
   end
@@ -839,10 +872,11 @@ function H.menu(event)
   if s.current then
     learn.hidden()                      -- a list: nothing to learn
     learn.disarm()
-    local wrap = s.current.wrap
+    local wrap = goes_round(s.current)
     local it = at(s.current, s.selection)
-    -- an item may show more on line 1 while it is chosen (detail())
-    screen(item_name(), it.detail and it.detail() or "", it.name,
+    -- an item may show more on line 1 while it is chosen (detail()), or that the card refuses it (alone: no room)
+    local no = card_lacks(it) == "refused"
+    screen(no and "" or item_name(), no and "Read-only card" or it.detail and it.detail() or "", it.name,
       s.selection > 1 or wrap,
       at(s.current, s.selection + 1) ~= nil or wrap)
   else
@@ -1213,14 +1247,14 @@ local function next_valid(value, start, last, up, valid)
   return start
 end
 
--- The performance bank the menus show follows the bank listed
--- (perfs.bank(): the one chosen, by the menus or by MIDI) when that
+-- The performance bank the menus show follows the bank chosen
+-- (perfs.chosen_bank(), by the menus or by MIDI) when that
 -- changes; else it is the one last stepped to
 local function perf_bank()
-  local listed = perfs.bank()
-  if listed ~= s.seen_perf_bank then
-    s.seen_perf_bank = listed
-    s.selected_perf_bank = listed
+  local chosen = perfs.chosen_bank()
+  if chosen ~= s.seen_perf_bank then
+    s.seen_perf_bank = chosen
+    s.selected_perf_bank = chosen
   end
   return s.selected_perf_bank
 end
@@ -1231,6 +1265,7 @@ local function change_perf_bank(bank, list_only)
   s.selected_perf_bank = bank
   s.selected_perf = 1           -- (what the bank change loads; not the old bank's place)
   perfs.choose_bank(bank)
+  s.seen_perf_bank = perfs.chosen_bank()        -- (another from elsewhere is then seen, also the one before)
   flush()
   if not list_only then load_step(perfs.first) end
 end
@@ -1362,7 +1397,7 @@ function M.dismiss()
 end
 
 function M.message_text()
-  if message then return message[1], message[2], message[3] end
+  if message then return message[1], message[2], message[3], message.passive end
 end
 
 -- A value an edit from outside moved (a CC, SysEx), shown as M.message
@@ -1758,7 +1793,7 @@ H.learn = { by = {
       local e = learn.list()[learn_index]
       if not e then return end
       learn.forget(e.channel, e.cc)
-      M.message("CC" .. e.cc, "Forgotten", e.name)
+      M.message("CC" .. e.cc, "Forgotten", card.mode() ~= "normal" and "Till power off" or e.name)
     end,
   },
   -- Select forgets every CC learnt
@@ -1771,7 +1806,7 @@ H.learn = { by = {
       local menu = parent_name()
       learn.forget()
       handle(Back)
-      M.message(menu, it.name, "Done")
+      M.message(menu, it.name, card.mode() ~= "normal" and "Till power off" or "Done")
     end,
   },
 } }
@@ -2081,6 +2116,7 @@ function M.go(path)
     rest = rest:sub(length + 2)
     if not highlight(target) then return nil, menu[target].name .. ": not reached" end
     M.event(Select)
+    if card_lacks(menu[target]) == "refused" then return nil, menu[target].name .. ": the SD card is read-only" end
   end
   return true
 end
@@ -2223,8 +2259,8 @@ end
 -- The list a view shows: the one shown, or while a value's screen is
 -- shown, the list it was opened from (with that item highlighted).
 --   { items = the menu, shown = { i, ... } (the items not passed over:
---     unused TGs), highlight = i, editing = true while an item's own screen
---     is shown, path = { name, ... } (the items opened to get to the list) }
+--     unused TGs), round = true if it goes round at its ends,
+--     highlight = i, editing = true while an item's own screen is shown, path = { name, ... } (the items opened to get to the list) }
 function M.list()
   local editing = s.current == nil
   local items = s.current or s.parent or {}
@@ -2232,7 +2268,7 @@ function M.list()
   for i = 1, #items do
     if not unused(items, i) then shown[#shown + 1] = i end
   end
-  return { items = items, shown = shown, highlight = editing and s.item or s.selection,
+  return { items = items, shown = shown, highlight = editing and s.item or s.selection, round = goes_round(items),
            editing = editing, path = stack_names(s.depth - (editing and 2 or 1)) }
 end
 

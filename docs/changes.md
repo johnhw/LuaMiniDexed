@@ -26,6 +26,13 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Random is random:** the arpeggiator's Random, Randomize and scripts' `math.random` are new at each start; they were the same every time. `lua.random_seed` has them again.
 - **Mute and the volume say what they did** on the display, and the volume turned up is heard again.
 - **The looper** has four tracks, each as long as you like in beats, saved with the performance, and only its own channels' All Notes Off stops it; a new example, `chance`. **Performance > Scripts** turns the card's scripts on for a performance; **Record > Mode**.
+- **Every list of the menus goes round at its ends,** as the top menu did: one step back from the first item is the last, so nothing is more than half a list
+  away. Values still stop at their ends.
+- **Undo on the menu knob:** press and turn it in a list, left to undo the last change made in the menus, right to make it again; the display says which it was
+  ([quick start](quickstart.md#3-find-your-way-round)). Pressed and turned on a value it goes to the next TG's, as before.
+- **A read-only card says so before the walk, not at its end:** Save, Delete, Store and Keep are marked in their lists and do not open; Venue EQ and the
+  learnt CCs say that a change lasts till the power goes, where they said nothing, or "Done".
+- **A performance bank chosen over MIDI** is where the menus' next step goes from, also when it is the one they were on before: that step did nothing.
 - **Recording in the background** (`record.save = "background"`, or Saving in the Record menu): a recording is written to the card or a USB drive while you play, with no mute and as long as there is room, and a loop is saved while it goes on. If the power goes, all but the last ten seconds are there. The way it was, `"stop"`, stays the default. Not on a Pi 1 or Zero; on a Pi 3 or Zero 2 nobody has tried it yet ([configuring.md](configuring.md#recording-in-the-background)).
 - **On a Pi 3 and Zero 2** the notes no longer wait for the SD card while a file is copied over FTP: its driver gives way now, as the other Pis' does.
 - **Sound to a USB audio interface, as an experiment** (`sound.also_usb = true`, on a Pi 4 or 5): a class-compliant one plays beside the DAC or the headphone jack, or alone. It has been tried on no real interface yet: if you have one, please try it and tell us ([configuring.md](configuring.md#a-usb-audio-interface)). Off by default, and then nothing is different.

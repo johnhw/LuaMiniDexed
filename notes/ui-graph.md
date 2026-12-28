@@ -2,10 +2,10 @@
 
 > **Read it** before you change the menus' structure or what a control does in them, and when [`tools/uigraph`](../tools/uigraph/README.md) says something you
 > do not follow. Who the menus are for is another matter: [`design/`](design/README.md).
-> **State:** built, 28 December 2026. The recommendations wait for the user.
-> **In short:** the tool walks the real menus and measures the graph of their screens, after Thimbleby. One can get everywhere and back. But not
-> back by turning and clicking alone; a long list's last item is some 30 detents away; nothing on the knob is an undo; five commands write over or
-> forget what was saved, unasked; and a read-only card is told only where a walk ends, or not at all. Try a change with `-c` before making it, and compare the reports.
+> **State:** built, 28 December 2026. Three recommendations are done, the others for later.
+> **In short:** the tool walks the real menus and measures the graph of their screens, after Thimbleby. One can get everywhere and back, but not
+> back by turning and clicking alone; an item is 12 actions away, now that every list goes round; five commands write over or forget what was
+> saved, unasked. Try a change with `-c` before making it, and compare the reports.
 
 **Parts:** [The model](#the-model), [The measures](#the-measures), [What it found](#what-it-found), [Recommendations](#recommendations),
 [What it leaves out](#what-it-leaves-out), [Sources](#sources).
@@ -50,77 +50,73 @@ state that could have been detected earlier. The book was not read here, so that
 
 ## What it found
 
-With 8 TGs, the DX7 alone and the knob as shipped, on 28 December 2026 (`tools/uigraph/uigraph.sh`):
+With 8 TGs, the DX7 alone and the knob as shipped (`tools/uigraph/uigraph.sh`), on 28 December 2026: as it was first walked, and since three of the
+[recommendations](#recommendations) were done (lists that go round, undo on the knob, a read-only card that says so first):
 
-| | |
-|---|---|
-| States | 5,201; 578 if the TGs and operators count once |
-| Connected | all, both ways: no trap, and no hinge on the way back (long press and double click are two ways) |
-| Known: turning and clicking alone | 100% can be reached, and almost none can get back |
-| From the start to an item's screen | 21.7 actions on average, 56 at the most (TG1, Edit Voice, OP1, Enable) |
-| Between any two states | 23.6 on average, 69 at the most |
-| Undo cost | 11.2: 1 for a detent or a click, 7.2 for a long press, 38.3 for a double click |
-| Actions that change something | 388 pairs of place and action. Taken back by one action: 322; nearly: 4; by undo alone: 52; by nothing: 10 |
-| Reset dependency | none in the menus. 35 of those pairs come back by the knob only as the performance is loaded again; 11 more lose only what was not saved |
-| Railroad | none. But 58% of the way to an item is one action again and again, 31 detents at the most |
-| Depth | 5 lists at the most (6 with 32 TGs), where 4 would do. No level is worth taking out but perhaps Tone (1.9% nearer) |
+| | Before | Now |
+|---|---|---|
+| States (if the TGs and operators count once) | 5,201 (578) | 5,217 (580) |
+| Connected | all, both ways: no trap, no hinge on the way back | the same |
+| Known: turning and clicking alone | all can be reached, almost none can get back | the same |
+| From the start to an item's screen | 21.7 actions on average, 56 at the most (TG1, Edit Voice, OP1, Enable) | 12.0, and 27 (OP1, EG Rate 2) |
+| Between any two states | 23.6 on average, 69 at the most | 16.6, and 37 |
+| Undo cost of a move | 11.2; of a double click 38.3, of a long press 7.2 | 5.9; 19.3, 4.2 |
+| Pairs of place and action that change something | 388. Taken back by one action: 322; nearly: 4; by undo alone: 52; by nothing: 10 | the same, but the knob has undo: back to the list, press and turn left |
+| Reset dependency | none in the menus. 35 of those pairs came back by the knob only as the performance was loaded again, 11 lost what was not saved | none |
+| Railroad | none. 58% of the way to an item is one action again and again, 31 detents at the most | 48%, 16 at the most |
+| Walks to a refusal, the card read-only | 5 places, up to 55 actions; 3 more did as asked and did not say that it was not kept | none |
+| Depth | 5 lists at the most (6 with 32 TGs), where 4 would do | the same. Tone's list, with the TGs' menus in its place, would be 2% nearer: not worth it |
 
-With 32 TGs, a Pi 4's: the same places, 22.2 actions away. With one, a Pi 1's: Home is TG1's menu, and a long press there is the only way to the main menu:
+With 32 TGs, a Pi 4's: the same places, 12.5 actions away (22.2 before). With one, a Pi 1's: Home is TG1's menu, and a long press there is the only way to the main menu:
 14% of the states (Performance, MIDI, Venue EQ, Problems) are lost to whoever does not know it.
 
-**The dodgy places, worst first:**
+**The dodgy places, worst first, as they are now:**
 
-1. **Work written over unasked.** One click, and nothing brings it back: Performance, Save, *Overwrite*; *Save as default*; TG, Edit Voice, *Store* (a voice of a
+1. **Work written over unasked.** One click, and nothing brings it back, undo neither: Performance, Save, *Overwrite*; *Save as default*; TG, Edit Voice, *Store* (a voice of a
    bank); MIDI, *Learnt CCs* (forgets the one shown) and *Forget CCs* (all). Delete asks; these do not. Overwrite is the first item of Save, and
    Store, Learnt CCs and Forget CCs act on the same click that opened them: click, wait, click again, and it is done.
-2. **Undo is not on the knob.** 52 changes come back only by the menus' undo, which a PC keyboard has (Ctrl+Z), or a button that is given it. The knob's user cannot
-   take back: a step of Performance, *Load* or *Bank* (it loads at once, and unsaved edits are gone), of a TG's *Voice* or *Bank* (its edited voice is gone), of the library, anything in
-   *All TGs* (each TG's own value is gone), *Unison*, *Randomize* and *Take TGs*. For All TGs, Unison, Randomize, the library and an operator's Freq System there is one other way, loading the performance
-   again: **reset dependency**, as all else that is not saved goes with it.
-3. **A read-only card is told at the end of the walk, or not at all: rude.** Save (each of its four items, after 7 to 10 actions, and for *New* a name typed as well), Delete (10, after its question is
-   answered), Library's Keep (8), and Edit Voice's Store and Keep (54, 55) say so only once all is done. The one sign before is an item more in the main menu, SD Card, though it was known at power on. Forget CCs, Learnt CCs and the 14 values of Venue EQ
-   are worse: they do as asked, "Done", and it is all as before at the next start (of the CCs, Problems has a line). And the one way to a card that can be written, SD Card, *Unlock*, is a restart: what one wanted to save is lost by it.
-4. **Screens with nothing in them: rude, too.** Note Limits, *Filter Pos* (29 actions) can only be 0 until Filter, the item before it, is set, and does not say so. Library, Find, *Found* is "None" until one has looked. With no MIDI device plugged in,
-   a TG's *Device* (22), *Thru In* and *Thru Out* turn and do nothing; *Learn CC* says "Edit one first", after 7. Load, Delete and Bank go to an empty bank and then say that there is no performance 1 in it. With one TG nothing is rude: what needs more is not in the menus,
-   which is the way to do it.
-5. **Long lists that stop.** Edit Voice and an operator have 32 items, a TG's menu 26, All TGs 16, the EQs 14. Only the main menu goes round. Name, Store, Keep
-   and Randomize are the last of Edit Voice.
-6. **A double click by mistake** costs 38 actions on average. The menus do not remember where one was.
-7. **A click does something else in a few places.** On 99% of the values it does nothing; on Learn Mode it flips the switch, on Low, High and Split it waits for a key. In lists it
+2. **Screens with nothing in them: rude.** Note Limits, *Filter Pos* (13 actions) can only be 0 until Filter, the item before it, is set, and does not say so. Library, Find, *Found* is "None" until one has looked. With no MIDI device plugged in,
+   a TG's *Device*, *Thru In* and *Thru Out* turn and do nothing; *Learn CC* says "Edit one first", after 7. Load, Delete and Bank go to an empty bank and then say that there is no performance 1 in it; Delete asks about the first performance, and then
+   refuses. With one TG nothing is rude: what needs more is not in the menus, which is the way to do it.
+3. **Unlocking a read-only card is a restart** (SD Card, *Unlock*): what one wanted to save is lost by it, and it does not say so. Reset dependency.
+4. **No way back is found by turning and clicking.** It is a long press or a double click, or nothing.
+5. **A double click by mistake** costs 19 actions on average. The menus do not remember where one was.
+6. **A click does something else in a few places.** On 99% of the values it does nothing; on Learn Mode it flips the switch, on Low, High and Split it waits for a key. In lists it
    opens; in Save and Take TGs four items act at once. On Load, it does nothing unless `performance.select_to_load` is set.
-8. **Press and turn** does nothing in every list, the next TG's or operator's same item on half the values, and on Load and Delete another bank, whose first performance loads at once, even
-   while one only looks for what to delete: the same gesture is a look elsewhere in one place and a loss in another.
-9. **Small:** EQ Mid2 freq and Dattorro's In diffusion 2 start between two steps, so a detent there and back does not end where it began. Low, High and Split go on waiting for a key after
+7. **Press and turn** is undo and redo in a list, the next TG's or operator's same item on half the values, and on Load and Delete another bank, whose first performance loads at once, even
+   while one only looks for what to delete.
+8. **Small:** EQ Mid2 freq and Dattorro's In diffusion 2 start between two steps, so a detent there and back does not end where it began. Low, High and Split go on waiting for a key after
    their screen is left, which shows when one comes back.
 
 **Not dodgy: the depth.** The menus are a level or two deeper than 12 to a list would need, but it is the lists' length that costs: each level is one click, and lifting it into the one above makes
-that one longer for all that comes after. Only Tone, and with more than 8 TGs its groups, would pay: 2%, against 40% for lists that go round.
+that one longer for all that comes after.
 
 ## Recommendations
 
-Not done: for the user to decide. Four were tried with `-c`:
+**Done,** on 28 December 2026, as the user decided:
 
-| Change | Items' mean distance | Farthest | Undo cost | Only undo takes back | Can get back by turning and clicking |
-|---|---|---|---|---|---|
-| as it is | 21.7 | 56 | 11.2 | 52 | 0% |
-| every list goes round (the EQ in Effects and the like left as they are) | 13.0 | 27 | 6.3 | 52 | 0% |
-| an undo on a button (`{ pin = 5, click = "undo" }`) | 21.7 | 56 | 7.7 | 0 | 0% |
-| a Back row in each list, and a click on a value goes back | 21.7 | 56 | 10.3 | 52 | 95% |
-| the pitch EG and the LFO as menus of their own in Edit Voice | 21.1 | 56 | 11.0 | 52 | 0% |
+- **Every list goes round.** `wrap = false` in a list of [`layout.lua`](../src/lua/menu/layout.lua)'s, or a script's, stops it at its ends. Values with a range stop as ever. Of what is chosen from: performances, their banks and a TG's voices went
+  round already; a library file's voices stop, as each is loaded as it is come to and the end says that one has heard them all; Store's places stop, as the next click writes there; the CCs learnt and Problems stop, as lists to be read. The price: whoever does not look can no longer turn
+  to a list's end and know where they are.
+- **Undo on the knob:** press and turn in a list, which did nothing. It is what the menus do with that event, not another default of `press_turn`: one who bound that to something else keeps it. The list stays, and the display says what was undone, so that several detents undo several
+  steps (`menu.undo` goes to the item, where the next detent would be the next TG's). A PC keyboard's Alt or Shift with an arrow does not: it has Ctrl+Z.
+- **A read-only card says so first:** an item with `writes = true` is marked in its list and does not open; one with `kept = true` opens, and says "Till power off". In `iron`, whose card is in RAM, a save opens and says the same.
 
-1. **Lists that go round** (`wrap = true` in [`layout.lua`](../src/lua/menu/layout.lua)): most for least. The price: whoever does not look can no
-   longer turn to a list's end and know where they are.
-2. **Ask before writing over:** Overwrite, Save as default, Store, Forget CCs, as Delete does (No first). Or make Overwrite not the first item of Save.
-3. **Undo within reach of the knob.** Press and turn is free in every list: left could be undo, right redo. Or an item Undo in the main menu. At the least, the examples of a second button in
-   [`configuring.md`](../docs/configuring.md) could be an undo.
-4. **A way back that is seen.** The HDMI screen's lists end with a Back row, the LCD's do not; a click on a value could go back, as it does nothing now. [`personas.md`](design/personas.md) asks
+**To do later:** what each would change, as tried with `-c` before those three:
+
+| Change | Items' mean distance | Undo cost | Can get back by turning and clicking |
+|---|---|---|---|
+| as it was | 21.7 | 11.2 | 0% |
+| a Back row in each list, and a click on a value goes back | 21.7 | 10.3 | 95% |
+| the pitch EG and the LFO as menus of their own in Edit Voice | 21.1 | 11.0 | 0% |
+
+1. **Ask before writing over:** Overwrite, Save as default, Store, Forget CCs, as Delete does (No first). Or make Overwrite not the first item of Save.
+2. **A way back that is seen.** The HDMI screen's lists end with a Back row, the LCD's do not; a click on a value could go back, as it does nothing now. [`personas.md`](design/personas.md) asks
    it for P18, who cannot time a long press.
-5. **Edit Voice in groups** saves little by itself. It is worth it for reading, or if lists are not to go round.
-6. **What cannot be, said before the walk.** With a read-only card: Save, Delete, Store and Keep not in the menus, or marked "read-only" in their list
-   ([`layout.lua`](../src/lua/menu/layout.lua) has `locked = true` for an item that is there only then: its opposite would do); and Venue EQ, Learnt CCs and Forget CCs saying "until the power goes". Filter Pos and Found only when there is something in them, as an effect's items have
-   `when`. Banks with no performance passed over. Delete not asking about the first performance, which it then refuses.
-7. **A save before the restart that unlocks the card:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
-8. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
+3. **What cannot be, not in the menus:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
+4. **A save before the restart that unlocks the card:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
+5. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
+6. **Edit Voice in groups** saves little by itself. It is worth it for reading.
 
 **For the introspection** (nothing was added to the menus for it):
 
@@ -138,6 +134,7 @@ Not done: for the user to decide. Four were tried with `-c`:
 - **Other ways in:** the PC keyboard and the HDMI screen (its Back row, its search), MIDI buttons, a game pad, scripts' own items, `goto:`, the hold that restarts the Pi.
 - **Other contents:** the effects' menus with their types as they come, two banks, one CC learnt, three library files, no problem to show. A
   menu that depends on a value is walked as the value was.
+- **Messages in passing** (undo's, a read-only card's), which the next press does not end: they are no states, but what they say on a way counts as told.
 - **Refusals that it cannot come to.** No USB drive: recording is not in the menus, but on buttons, so no walk of the knob ends there. No free place: a full performance bank gives way to the next, and all full is
   128 banks of 128; a voice is stored over another. A card that is full or fails, a font or a script that has no memory, a synth that does not fit a TG, `iron`'s card in RAM and its Sync: not walked. The log that Problems saves is refused on a
   read-only card, and the tool does not count it, as it leaves the log out of what changes.

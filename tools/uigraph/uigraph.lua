@@ -284,7 +284,7 @@ local function does(n, a)
   local x, y = states[n], states[m]
   local change = changes[n] and changes[n][a]
   if y.kind == "message" then return "does something, with a message" end
-  if m == n then return change and "changes it" or "nothing" end
+  if m == n then return change and "changes it" or ui.said[n] and ui.said[n][a] and "says so in passing (undo, a refusal)" or "nothing" end
   if m == 1 and g.actions[a] == "double click" then return "goes to the start" end
   if (y.asks or x.asks) and y.path == x.path then return y.asks and "asks, or waits" or "answers" end
   if y.depth > x.depth then return "opens it" end
@@ -341,7 +341,7 @@ end
 -- The dodgy places, worst first
 local dodgy = {}
 local function add(rank, weight, where, why) dodgy[#dodgy + 1] = { rank = rank, weight = weight, where = where, why = why } end
-local tally = { changes = #ui.changes, back = 0, undo = 0, near = 0, lost = 0, reset = 0, unsaved = 0 }
+local tally = { changes = #ui.changes, back = 0, undo = 0, near = 0, lost = 0, reset = 0, unsaved = 0, knob = 0 }
 
 local reset = {}                        -- (the actions that lead to the start from most states)
 for a in ipairs(g.actions) do
@@ -368,8 +368,9 @@ for _, c in ipairs(ui.changes) do
   elseif c.undo then tally.undo = tally.undo + 1
   else tally.lost = tally.lost + 1 end
   local kind = c.saved and "unsaved" or c.reload and "reset" or c.undo and "undo" or c.new and "new" or "lost"
-  if not c.back and not c.near and (c.saved or c.reload) then tally[kind] = tally[kind] + 1 end
-  if not c.back and not asked then
+  if not c.back and not c.near and c.knob then kind, tally.knob = "knob", tally.knob + 1
+  elseif not c.back and not c.near and (c.saved or c.reload) then tally[kind] = tally[kind] + 1 end
+  if not c.back and not asked and not (c.knob and not c.near) then
     local what = c.near and "near" or kind
     local from = action == "click" and overrun(c.state, c.action)
     action = action:gsub(" right$", ""):gsub(" left$", "")
@@ -449,6 +450,7 @@ end)
 heading "What is changed, and what takes it back"
 say("%d (place, action) pairs change something. Taken back at once by one action: %d; nearly: %d; only by undo: %d; by nothing: %d.",
     tally.changes, tally.back, tally.near, tally.undo, tally.lost)
+say("Of those by undo, the knob has it for %d: back to the list, then press and turn left.", tally.knob)
 
 heading "Reset dependency: a way back, but only one that throws away more"
 local named = {}
@@ -457,7 +459,7 @@ say("In the menus: %d arcs whose only way back is through a reset (%s).%s", #one
     one_way[1] and (" The first: %s, %s"):format(name(one_way[1][1]), g.actions[one_way[1][2]]) or "")
 say("What an action changed: %d of the pairs above come back only as the performance is loaded again, with all else that is not saved;",
     tally.reset)
-say("for %d more what is lost is what was not saved. (The menus' undo has neither fault, and is not on the knob.)", tally.unsaved)
+say("for %d more what is lost is what was not saved. (The menus' undo has neither fault.)", tally.unsaved)
 for _, c in ipairs(conditions) do
   for where, action in pairs(c.t.restarts) do
     say("When %s: %s, %s, restarts the Pi: what is not saved is lost, and it is the only way there to a card that can be written.",

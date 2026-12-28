@@ -46,8 +46,8 @@ under Rude "not kept" "/TGn/Keeper"
 under Rude "nothing" "/TGn/Rail1"
 dodgy "/TGn/Send (" "read-only (boot.mode): a walk to a refusal"
 dodgy "/TGn/Keeper (" "not kept, which the display does not say"
-under Railroads "6 at the most" "/TG1 > Rail1"
-dodgy "/TG1 > Rail1" "a railroad"
+under Railroads "5 at the most" "/TG1/Rail1 > Rail2"
+dodgy "/TG1/Rail1 > Rail2" "a railroad"
 dodgy "/TGn/Rail1/Rail2" "a level for one item"
 
 if wait $fickle; then failed "a control that does not do the same each time was believed"; fi

@@ -4,7 +4,7 @@
 -- no step of the walk changed it, and at the walk's end
 --   refused   an action that does something in the usual walk does nothing
 --   nothing   the item's screen has nothing to do: no action changes what it shows, or leads on from it
---   not kept  it is done, and is not written to the card, where the usual walk's is
+--   not kept  it is done, and is not written to the card, where the usual walk's is, and nothing on the way said so
 --
 --   rude.gather(ui) -> t          what the walk ui (walk.lua's) has of this, of which rude.text(t) is a Lua file
 --   rude.compare(usual, t) -> { { at = , from = , ends = { { item = , steps = , what = , says = }, ... } }, ... }
@@ -21,12 +21,14 @@ local function key(x) return x.place .. "|" .. x.kind .. (x.asks or "") end
 
 function M.gather(ui)
   local g, states, far = ui.g, ui.states, graph.distances(ui.g, 1)
-  local t = { screens = {}, items = {}, acts = {}, nothing = {} }
-  -- screens[key] = steps to it, items[place] = steps to it in its list, acts["key|action"] = { what it does }
+  local t = { screens = {}, told = {}, items = {}, acts = {}, nothing = {} }
+  -- screens[key] = steps to it, told[key] = what was said on the way, items[place] = steps to it in its list, acts["key|action"] = { what it does }
   local first = {}
   for n, x in ipairs(states) do
     if x.kind == "list" then t.items[x.place] = t.items[x.place] or far[n] end
-    if not first[key(x)] then first[key(x)], t.screens[key(x)] = n, far[n] end
+    if not first[key(x)] then
+      first[key(x)], t.screens[key(x)], t.told[key(x)] = n, far[n], ui.told[n]
+    end
   end
   local changed = {}
   for _, c in ipairs(ui.changes) do
@@ -87,7 +89,7 @@ function M.compare(usual, t)
     if act.change and t.screens[act.screen] then
       all[act.place] = true
       local done = there.change or act.card and there.turned
-      local what = not done and "refused" or act.card and not there.card and "not kept" or nil
+      local what = not done and "refused" or act.card and not there.card and not t.told[act.screen] and "not kept" or nil
       local e = { what = what, says = there.says, steps = t.screens[act.screen] + 1, name = name }
       local was = ends[act.place]
       if what and not t.nothing[act.place]
