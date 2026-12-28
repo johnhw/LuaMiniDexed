@@ -23,7 +23,7 @@ $(shell sh cores/cores.sh cores $(CORES) > cores/cores.h.new; \
 # protocols) and support/ (helpers)
 OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effects.o core/config.o \
        core/secondoutput.o core/userinterface.o core/encoder.o core/screenconsole.o core/consolefont.o \
-       audio/curves.o audio/nullsoundbasedevice.o audio/usbsound.o audio/usbaudioformat.o \
+       audio/curves.o audio/overdrive.o audio/nullsoundbasedevice.o audio/usbsound.o audio/usbaudioformat.o \
        $(patsubst %.cpp,%.o,$(wildcard audio/effect_*.cpp)) audio/venue_eq.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o lua_support/synthapi.o \
        lua_support/sysapi.o lua_support/netapi.o lua_support/screenapi.o lua_support/recordapi.o \

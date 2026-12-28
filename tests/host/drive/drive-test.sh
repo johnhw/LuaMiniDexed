@@ -12,5 +12,5 @@ mkdir -p "$OUT"
 trap 'rm -rf "$OUT"' EXIT
 
 g++ -O2 -Wall -I"$SRC/audio" -I"$SRC/support" -o "$OUT/drive-test" \
-	"$HERE/drive-test.cpp" "$SRC/audio/effect_drive.cpp"
+	"$HERE/drive-test.cpp" "$SRC"/audio/{effect_drive,overdrive}.cpp
 "$OUT/drive-test"

@@ -13,5 +13,5 @@
 . "$(dirname "$0")/../lib.sh"
 
 g++ "${HostFlags[@]}" -fsanitize=address,bounds -fno-sanitize-recover=bounds -o "$OUT/oversample-test" \
-	"$HERE/oversample-test.cpp" "$DEXED"/*.cpp
+	"$HERE/oversample-test.cpp" "${Dexed[@]}"
 "$OUT/oversample-test"

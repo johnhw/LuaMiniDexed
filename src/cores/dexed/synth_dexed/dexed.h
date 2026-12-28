@@ -43,6 +43,7 @@
 #include "dx7note.h"
 #include "lfo.h"
 #include "PluginFx.h"
+#include "overdrive.h"		// MiniDexed: (src/audio/) the TG's overdrive, as the drive on the mix
 #include "compressor.h"
 #include "EngineMsfa.h"
 #include "EngineMkI.h"
@@ -512,7 +513,7 @@ class Dexed
 #endif
     PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
     FmTableSeq op_seq[6];  // MiniDexed: setOpTables (after the rest, likewise)
-    PluginFxDrive fx_drive;     // MiniDexed: the overdrive (likewise)
+    COverdrive fx_drive;        // MiniDexed: the overdrive (likewise), on the notes' sum, before fx
     // MiniDexed: oversampled (over > 1): a block's notes are prepared as at
     // 1x and played in over runs of _N_ samples
     void refreshNotes(void);

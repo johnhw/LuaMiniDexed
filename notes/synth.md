@@ -112,7 +112,7 @@ the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
 
 ## The TG overdrive
 
-`overdrive`, 0-60 dB: `PluginFxDrive` ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`overdrive`); its code is [`overdrive.h`](../src/audio/overdrive.h), in the host's, which the drive on the whole mix has too), on the TG's notes
+`overdrive`, 0-60 dB: `COverdrive` ([`overdrive.h`](../src/audio/overdrive.h), in the host's, which the drive on the whole mix has too; [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`overdrive`)), on the TG's notes
 together, before the volume and the filter. Tests: [`tests/host/overdrive`](../tests/host/overdrive/), `test overdrive`.
 The user chose the sound by ear from three (24 December 2026; the prototype and the samples
 are in `~/build/overdrive`): the warm one, voiced; and then, playing it, 60 dB for 40.

@@ -219,7 +219,7 @@ unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso,
 	if (nMode > 3 || Engine () == 0) return 0;
 	PluginFx *pFx = new PluginFx;
 	PluginFxNL *pNL = new PluginFxNL;
-	PluginFxDrive *pDrive = new PluginFxDrive;
+	COverdrive *pDrive = new COverdrive;
 	if (pFx == 0 || pNL == 0 || pDrive == 0) { delete pFx; delete pNL; delete pDrive; return 0; }
 	pDrive->init (Engine ()->GetSampleRate ());
 	pDrive->Want = nDrive;

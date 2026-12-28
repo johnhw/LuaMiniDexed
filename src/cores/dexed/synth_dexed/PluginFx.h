@@ -22,7 +22,6 @@
 
 #include "stdint.h"
 #include "synth.h"
-#include "overdrive.h"		// (src/audio/)
 
 class PluginFx {
     float s1, s2, s3, s4;
@@ -138,7 +137,3 @@ class PluginFxDown {
     void process(float *work, float *out, int n, int lg_over);
 };
 
-// MiniDexed: the TG's overdrive, on its notes' sum, before PluginFx::process
-// (its gain, the volume, and the filters): src/audio/overdrive.h, which the
-// drive on the whole mix has too
-typedef COverdrive PluginFxDrive;

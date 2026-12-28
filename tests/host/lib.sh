@@ -24,6 +24,8 @@ CIRCLE=$REPO/circle-stdlib/libs/circle
 PATCHES=$REPO/tools/patches.sh
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
+# The DX7's engine (Synth_Dexed), and the host's file it uses: the overdrive
+Dexed=("$DEXED"/*.cpp "$SRC/audio/overdrive.cpp")
 HostFlags=(-O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$SRC/audio/dsp/compat" -I"$DEXED" -I"$SRC/audio")
 
 skip() { echo "skipped: $1"; exit 77; }
