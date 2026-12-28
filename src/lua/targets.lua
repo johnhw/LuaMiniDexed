@@ -62,7 +62,10 @@
 --                         own range (two synths may have one of the same name); t itself, if it is
 --                         the same on all. nil and why, if that synth has none. find gives
 --                         that of the TG its path names, else that of the first synth that has it: ask at
---                         before t.min, t.max, t.whole, t.curve, t.row or t.from_cc are used for a TG
+--                         before t.min, t.max, t.whole, t.curve, t.row or t.from_cc are used for a TG, or
+--                         of a target that was kept: a script's setting has there what the script says now
+--   targets.script_row(path)   the row of a script's setting ("script.NAME.KEY") now; nil if no script has it, or
+--                         it is no such name
 --   targets.missing(path)   for a script's setting ("script.NAME.KEY"), why no script has it now (a
 --                         sentence), else nil: a name spelt wrong in the settings (actions.check)
 --   targets.of_cores(names)   a target that is another on each synth: names[core] = its path there
@@ -336,6 +339,12 @@ local function script_setting(script, key)
 end
 local function script_path(path) return path:match("^script%.(.+)%.([%w_]+)$") end
 
+function M.script_row(path)
+  local script, key = script_path(path)
+  if not script then return nil end
+  return (script_setting(script, key))
+end
+
 function M.missing(path)
   local script, key = script_path(path)
   if not script then return nil end
@@ -344,11 +353,25 @@ function M.missing(path)
   return why
 end
 
+-- What a target's row says of its values
+local function by_row(t, row)
+  local kind = row and row[2]
+  t.whole = row and kind ~= "real"
+  t.choice = row and (kind == "bool" or kind == "choice" or row.names ~= nil) or nil
+end
+
 function Kinds.script(name)
   local script, key = script_path(name)
   if not script then return nil end
   local function row_now() return script_setting(script, key) end
-  return { kind = "script", script = script, row = row_now(), fixed = true,
+  local function renew(t)               -- (the script may have come, gone, or been loaded again: M.at)
+    local row = row_now()
+    if row == t.row then return end
+    local number = row and (row[2] == "number" or row[2] == "real")
+    t.row, t.min, t.max = row, number and row.min or nil, number and row.max or nil
+    by_row(t, row)
+  end
+  return { kind = "script", script = script, renew = renew, fixed = true,
      get = function()
       local row, cfg = row_now()
       if row then return cfg[key] end
@@ -393,11 +416,10 @@ function M.find(path)
     end
     if here then
       here.path, here.name = path, name
+      if here.renew then here.renew(here) end
       local t, row = here, here.row
       if row then
-        local kind = row[2]
-        t.whole = kind ~= "real"
-        t.choice = kind == "bool" or kind == "choice" or row.names ~= nil or nil
+        by_row(t, row)
         if not t.from_cc and kinds.ranged(row) then t.from_cc = function(v) return M.from_unit(t, v, 127) end end
       end
       if here.per_tg then here.tg = tg end
@@ -422,6 +444,7 @@ function M.find(path)
 end
 
 function M.at(t, tg)
+  if t.renew then t.renew(t) end
   if not t.variants or not tg then return t end
   local own = t.variants[cores.of(tg)]
   if own then return own end

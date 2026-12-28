@@ -7,6 +7,7 @@
 -- Its scripts are unloaded after, and the CC map put back.
 
 local actions = require "actions"
+local datafile = require "datafile"
 local config = require "config"
 local fault = require "fault"
 local util = require "util"
@@ -15,17 +16,21 @@ local menu = require "menu"
 local midi = require "midi"
 local modmatrix = require "modmatrix"
 local scripts = require "scripts"
+local nrpn = require "nrpn"
+local learn = require "learn"
 local targets = require "targets"
 
 local M = {}
 
+local menu_gate = { name = "Gate", path = "script.t_api.gate" }
 local Script = [[
   local actions, hooks, menu, midi, performance =
     require "actions", require "hooks", require "menu", require "midi", require "performance"
   _G.test_api = { changed = "" }
   local cfg = performance.script_settings("t_api", {
     { "bars", "choice", 2, choices = { 1, 2, 4, 8 } },
-    { "gate", "number", 50, min = 0, max = 100 },
+    { "gate", "number", 50, min = 0, max = GATE_MAX },
+    { "depth", "real", 0.5, min = 0, max = 1 },
     { "on", "bool", false },
   }, nil, function(_, key) _G.test_api.changed = _G.test_api.changed .. key .. " " end)
   _G.test_api.cfg = cfg
@@ -50,15 +55,75 @@ function M.run(log)
   -- a CC map that names a script's setting before the script is loaded
   midi.set_cc({ [20] = "script.t_api.gate" })
   check("before: the CC map took it", type(midi.cc_any[20]), "function")
+  local nrpns = config.get("midi.nrpn")
+  config.set("midi.nrpn", { ["9:1"] = "script.t_api.gate", ["9:2"] = "script.t_api.depth", ["9:3"] = "script.t_api.on",
+    ["9:4"] = "script.t_api.bars" })
   local early = targets.find("script.t_api.gate")
+  check("before: no position", targets.position(early), nil)
+  local learn_was = { File = learn.File, pickup = learn.pickup }
+  learn.File = "SD:/test/apilearn.txt"
+  datafile.write(learn.File, [[return { { channel = 3, cc = 21, path = "script.t_api.gate" },
+    { channel = 3, cc = 22, path = "script.t_api.gate", mode = "relative" } }]])
+  learn.start()
+  local menu_item = menu.target_item("Gate", "script.t_api.gate").handler
+  check("before: a menu's item has none", menu_item.get({}, menu_gate), nil)
   check("before: found", early and early.kind, "script")
   check("before: set says why", select(2, early.set(nil, 10)),
     "t_api: no script's settings of that name (is the script loaded?)")
   midi.cc_any[20](127)                  -- (nothing to move: nothing done)
 
-  check("the script", scripts.load("t_api", Script), true)
+  check("the script", scripts.load("t_api", (Script:gsub("GATE_MAX", "100"))), true)
   local api = _G.test_api
   local cfg = api.cfg
+
+  -- bound before it was there: its range is the one that it has now
+  local function step(low, up)
+    local from = nrpn.from("t_api_nrpn")
+    nrpn.cc(1, 99, 9, from)
+    nrpn.cc(1, 98, low, from)
+    local e, v = nrpn.cc(1, up and 96 or 97, 0, from)
+    e.set(v)
+  end
+  local function early_ones(max, what)
+    early.set(nil, 10)
+    check(what .. ": the early target's position", targets.position(early), math.floor(10 * 127 / max + 0.5))
+    step(1, true)
+    check(what .. ": an NRPN's step up", api.cfg.gate, 11)
+    step(1, false)
+    step(1, false)
+    check(what .. ": and down", api.cfg.gate, 9)
+    -- what was learnt before: a knob far from the value waits for it, an endless one goes on from it
+    early.set(nil, 10)
+    learn.pickup = true
+    learn.cc(3, 21, 120)
+    check(what .. ": learnt, the knob waits", api.cfg.gate, 10)
+    learn.pickup = false
+    learn.cc(3, 22, 127 / max < 1.5 and 1 or 7)
+    check(what .. ": learnt, an endless knob goes on", api.cfg.gate, 11)
+    early.set(nil, 10)
+    local r = menu_item.get({}, menu_gate)
+    check(what .. ": a menu's item", r and r.value .. " " .. r.p.min .. "-" .. r.p.max, "10 0-" .. max)
+    early.set(nil, max)
+    step(1, true)
+    check(what .. ": no further than its top", api.cfg.gate, max)
+    early.set(nil, 0)
+    step(1, false)
+    check(what .. ": nor its bottom", api.cfg.gate, 0)
+    api.cfg.depth = 0.5
+    step(2, true)
+    check(what .. ": a real one's step, a controller's", math.abs(api.cfg.depth - 0.5 - 1 / 127) < 1e-6, true)
+    step(3, true)
+    check(what .. ": a switch on", api.cfg.on, true)
+    step(3, false)
+    check(what .. ": and off", api.cfg.on, false)
+    step(4, true)
+    check(what .. ": a choice to its last", api.cfg.bars, 8)
+    step(4, false)
+    check(what .. ": and its first", api.cfg.bars, 1)
+  end
+  early_ones(100, "early")
+  cfg.gate, cfg.bars, cfg.depth = 50, 2, 0.5
+  api.changed = ""
 
   -- the target
   midi.cc_any[20](127)
@@ -114,7 +179,7 @@ function M.run(log)
   -- the menu: the script's items first, in their order, then the settings not named
   local names = {}
   for i, it in ipairs(api.menu.menu) do names[i] = it.name end
-  check("menu: in order", table.concat(names, " "), "Go On Bars Gate")
+  check("menu: in order", table.concat(names, " "), "Go On Bars Gate Depth")
   local item = api.menu.menu[3].handler            -- Bars
   local r = item.get({})
   check("menu: a choice shown", r.value .. " " .. r.text, "1 1")
@@ -163,6 +228,21 @@ function M.run(log)
   midi.cc_any[20](0)
   check("unloaded: the CC moves nothing", cfg.gate, 30)
 
+  -- loaded again with another range: what was bound has that one
+  check("again: loaded", scripts.load("t_api", (Script:gsub("GATE_MAX", "20"))), true)
+  api = _G.test_api
+  early_ones(20, "again")
+  scripts.unload("t_api")
+  check("again unloaded: no position", targets.position(early), nil)
+  step(1, true)
+  check("again unloaded: a step does nothing", api.cfg.gate, 0)
+
+  check("again unloaded: a menu's item has none", menu_item.get({}, menu_gate), nil)
+
+  os.remove(learn.File)
+  learn.File, learn.pickup = learn_was.File, learn_was.pickup
+  learn.start()
+  config.set("midi.nrpn", nrpns)
   midi.set_cc(cc_map)
   _G.test_api = nil
   return check.done()

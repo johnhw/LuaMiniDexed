@@ -258,6 +258,7 @@ end
 M.ranges = {}                   -- [a name of Looks] = its p (or false)
 function M.range_of(t)
   local name, L = t.key or t.name, t.core and M.of(t.core) or M
+  if t.kind == "script" then return make_range(L, t, name) or nil end   -- (another once it is loaded again)
   if L.ranges[name] == nil then L.ranges[name] = make_range(L, t, name) end
   return L.ranges[name] or nil
 end

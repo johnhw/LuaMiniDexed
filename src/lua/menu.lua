@@ -713,7 +713,9 @@ end
 
 local bound = {}                -- [path] = the target bound, or false
 local function bind(path)
-  if bound[path] ~= nil then return bound[path] end
+  local was, row = bound[path], targets.script_row(path)
+  -- (a script's setting: bound again if the script has come, gone, or been loaded again)
+  if was ~= nil and (was and was.row or nil) == row then return was end
   bound[path] = false
   local t, why = targets.find(path)
   local p = t and D.range_of(t)
@@ -722,7 +724,7 @@ local function bind(path)
     return false
   end
   local all = t.tg == "all"
-  local e = { t = t, path = path, tg = all and 1 or t.tg, p = p }
+  local e = { t = t, path = path, tg = all and 1 or t.tg, p = p, row = row }
   if t.part then e.get = D.part_getter(e.tg, t.part.prefix) end
   local part = t.kind == "voice" and t.core.functions.voice_part((t.name:gsub("^voice%.", "")))
   if t.name == "synth" then             -- (its voice there too: what another step plays on that synth takes its place)
