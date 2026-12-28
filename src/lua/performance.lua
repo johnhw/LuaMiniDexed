@@ -272,7 +272,7 @@ local ensure_playable
 -- every TG was still off)
 local function failed()
   startup = false
-  native.md_fade_set(1, M.fade_ms)
+  S.set_fade(1, M.fade_ms)
   ensure_playable()
 end
 
@@ -425,7 +425,7 @@ end
 local function quiet()
   local ms = booted and M.fade_ms or 0          -- (at the boot nothing sounds yet)
   if ms > 0 then
-    native.md_fade_set(0, ms)
+    S.set_fade(0, ms)
     -- if the audio is not running, the fade does not move: not for ever
     local now = sched.now
     local limit = now() + (2 * ms + 50) * 1000
@@ -688,7 +688,7 @@ local function apply(p)
   end
   -- back in if faded at all (performance.fade_ms set to 0 while it
   -- loaded left it silent)
-  if native.md_fade_get() < 1 then native.md_fade_set(1, M.fade_ms) end
+  if S.faded() then S.set_fade(1, M.fade_ms) end
   S.display_changed()
   if not booted then
     booted = true

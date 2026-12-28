@@ -158,6 +158,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - on a Pi 1 or Zero a save dropped all TGs but the first;
   - Delete could name one performance and delete another, after a turn to a bank whose first one is broken.
 - **A performance that does not load** says so on the display, and the knob goes on past it.
+- **A performance loaded while the sound was held up** (no audio for the length of its fade) no longer leaves the output silent until the next load; nor does a System Reset then.
 - **A TG file** (`perf import FILE TG` on the console) changes that TG alone: the others play on.
 - **More that a save keeps:** a script's wave when its script is loaded, or goes, after the performance; a section of the file that is not a table; a performance with `ops_on` or script data that cannot be written could not be saved at all. Undoing Take TGs takes back the scripts it brought.
 - **From the Pi to the editor and back** keeps the effects as `minidexed.lua` sets them: they were left out, and the editor put its own defaults.

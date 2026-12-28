@@ -522,6 +522,17 @@ end
 function M.mute(on) native.md_mute_set(on and 1 or 0) end
 function M.muted() return native.md_mute_get() == 1 end
 
+-- The output's fade (a performance load's): set_fade moves it to target (0 to 1) over ms; faded() is true
+-- while it is below 1 or on its way down. (md_fade_get is the gain that the last chunk ended at: with no
+-- chunk since a fade out was asked for, it is still 1, and a load that went by it alone left the output
+-- silent)
+local fade_target = 1
+function M.set_fade(target, ms)
+  fade_target = target
+  native.md_fade_set(target, ms)
+end
+function M.faded() return fade_target < 1 or native.md_fade_get() < 1 end
+
 -- Chunks the sound device filled with silence since the start (each a gap
 -- heard: the audio took longer than its time)
 function M.underruns() return native.md_audio_underruns() end
