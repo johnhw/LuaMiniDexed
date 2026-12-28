@@ -24,18 +24,6 @@ local Names = { off = "Off", eg1 = "EG 1", eg2 = "EG 2", lfo1 = "LFO 1", lfo2 = 
   random = "Random", mod_wheel = "Mod Wheel", foot_control = "Foot", breath_control = "Breath", aftertouch = "Pressure" }
 function M.source_label(name) return Names[name] or name end
 
--- The engine told where the beat is (tempo.lua), if a synth here has such LFOs: from its tick. While a song is stopped the
--- beat runs on, so that the LFOs do not stand still
-M.BeatMs = 10
-local next_at = 0
-function M.tick()
-  local now = require("sched").now()
-  if now < next_at then return end
-  next_at = now + M.BeatMs * 1000
-  local tempo = require "tempo"
-  require("native").md_beat(tempo.bpm(), tempo.beat(), tempo.moving() and 1 or 0)
-end
-
 -- The rows, for a core that lets these be moved: { path, its row } each, in its order
 function M.rows(moved)
   local targets, most = { "off" }, 0

@@ -361,11 +361,9 @@ function Core.new(name, number_of)
       end
       waiting[tg], dropped[tg] = nil, nil
     end
-    local beat = number["lfo1.sync"] and by_path["lfo1.sync"] ~= nil
-    if next(prepared) or beat then
+    if next(prepared) then
       function M.tick()
         for _, p in pairs(prepared) do p.tick() end
-        if beat then notemod.tick() end
       end
     end
     return store

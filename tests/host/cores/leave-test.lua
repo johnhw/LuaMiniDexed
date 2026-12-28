@@ -37,7 +37,6 @@ package.loaded.trace = { write = function() end }
 package.loaded.config = {}
 package.loaded.menu = { message = function() end }
 package.loaded.filelist = { read = function() return {} end, title = function(s) return s end }
-package.loaded.notemod = setmetatable({ tick = function() end }, { __index = dofile("lua/notemod.lua") })
 
 local cores = require "cores"
 local states = { {}, {} }
