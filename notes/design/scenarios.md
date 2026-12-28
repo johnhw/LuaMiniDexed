@@ -1,14 +1,15 @@
 # The people it is for: the walks
 
-> **Read it** to test a change of the UI on people, by hand, on paper or in the simulator; [`personas.md`](personas.md) says
-> who each person is and why their walks matter.
-> **State:** a draft for the user to review, with 57 walks for 23 personas. Not yet walked: what they say is
-> expected, not seen.
-> **In short:** each walk has an id (P1.S1), a situation, numbered steps with what the person must see or hear, where it can
-> go wrong, and what "done" is. "Done" is judged at the next start, not by what the screen said. A walk names what is
-> needed, not how it is built: where a step needs something that may not be there, that is what the walk is for.
+> **Read it** to test the UI on people, by hand, on paper or in the simulator, and before you analyse it for them;
+> [`personas.md`](personas.md) says who each is.
+> **State:** a draft for the user to review: 57 walks for 23 personas, and how they are analysed. Not yet walked.
+> **In short:** each walk has an id (P1.S1), a situation, steps with what the person must see or hear, what can go wrong, and
+> "done", judged at the next start. Analysis asks five questions (ease, access and discovery, controls, dangers,
+> interruptions) two ways apart: the source read as the persona, and a sock-puppet agent that knows only what the persona
+> knows, never the source or notes, in the host simulator. A table says which walks it cannot yet run.
 
-**Parts:** [How a walk is written](#how-a-walk-is-written) · P1 to P23, a heading each.
+**Parts:** [How a walk is written](#how-a-walk-is-written) · P1 to P23, a heading each · [How the walks are analysed](#how-the-walks-are-analysed)
+([the five questions](#the-five-questions), [the two methods](#method-a-reading-the-source-as-them), [a finding](#a-finding), [which walks the simulator can run](#which-walks-the-simulator-can-run))
 
 ## How a walk is written
 
@@ -648,3 +649,170 @@ Ids are never reused. A walk that no longer fits is marked *retired*, and stays.
   2. Reads the pasted report. → It names the wire, the GPIO and the pin, and what to do.
 - **Could go wrong:** the report assumes the board the user did not use.
 - **Done:** the knob works after one change.
+
+## How the walks are analysed
+
+A draft method, not yet used: five questions, answered two ways that do not see each other's work.
+
+### The five questions
+
+Asked of each persona, and of each step of their walks. A finding names its question by number.
+
+1. **Ease.** Do the tasks this person wants come easily? How many steps, how much to remember, how long?
+2. **Access and discovery.** Can this person reach it with their hands, eyes and ears (P17 blind, P18 with arthritis and poor sight,
+   P3 colour blind, a dark stage)? Can they find it without being told: does the screen, the menu or the doc they would read lead there?
+3. **Controls.** What controls does this person have or want (the ways in of [the table](personas.md#who-uses-which-way-in): a knob, a MIDI
+   controller, a game pad, an ADC, a PC keyboard, a browser), and how will they set them up and use them? Is that set-up kept, and
+   recalled with the performance where it should be?
+4. **Dangers.** What could hurt this person: a lost sound or recording, a stage silence, a stuck note, a box left odd, a sound that
+   changed by surprise, a card damaged by a power cut? How is each made less likely, or less harmful?
+5. **Interruptions.** What gets in the way of their work: a mute while saving, a restart, a trip to the computer, a wait, a question
+   at the wrong moment, a message they must clear?
+
+### Method (a): reading the source as them
+
+**Who:** a person or an agent with the source, the notes and the docs.
+
+**How:** take one persona and one walk. For each step, find in the source what happens: which menu item, which text is shown (its exact
+words), which setting and its default, what is saved and when, what a mistake does. Then answer the five questions *as the persona*,
+with only their knowledge and ways in: "Andy has no screen at the gig: what tells him the panic worked?" Cite the file and line.
+
+**It covers every walk,** those the simulator cannot run among them (below), and paths that no walk takes but a persona would.
+
+**Its trap is the one [`simulated-users.md`](../simulated-users.md#traps) names: a reader who knows too much.** Whoever has read the code
+knows what a word means, and a poor word passes. Quote the text the person would see, and judge that text alone.
+
+### Method (b): the sock puppet
+
+**Who:** an agent that plays the persona. It is given:
+
+- **The persona:** its own entry in [`personas.md`](personas.md), nothing about the others.
+- **The walk's situation and its goal** (the "Done" line), but not the steps: it finds its own way, and the steps above are what its
+  way is compared with.
+- **What the persona would read, at most:** nothing for P1; the README and [`quickstart.md`](../../docs/quickstart.md) for P5; the
+  user's docs that the persona would open for the others (P9 [`live_coding.md`](../../docs/live_coding.md), P21
+  [`using_lua.md`](../../docs/using_lua.md)). For the devtools walks, the guides written for that reader: [`build.md`](../build.md) for P7,
+  [`src/cores/README.md`](../../src/cores/README.md) and its guides for P20.
+- **Never** the source, the notes (but for those guides), the tests, or this section.
+
+**What it drives:** the host simulator, in accelerated time, by the ways in its persona has and no others. It sees only what a person
+would see: the small display's lines, the HDMI screen's text, the console's answers, the files on the card that it opens as a person would.
+It acts only as a person can: turn, press, type, play MIDI, copy a file, pull the power. Where a walk needs the patch editor, it uses the
+editor's page as a person would, by its text and its controls. Where it needs the devtools, it runs the commands in a fresh clone, as the
+persona would on their own computer.
+
+**What it reports:** what it tried, in order, with the simulated time; what it saw and heard (sound as the simulator reports it: whether
+there is any, on which TG, how loud; never how it sounds); where it stopped, hesitated or went wrong, and what it believed then; whether it
+thinks it is done. The harness then checks the goal itself, **at the next start**: a puppet that says "done" is no proof.
+
+**Played more than once:** each walk with several seeds and several kinds of hands (careful, mild, confused, chaotic, leaves, cut off;
+[`simulated-users.md`](../simulated-users.md#the-people)). The persona says what they want and know; the kind, how steady their hands are.
+
+**The simulator, as it is:** [`tests/simusers/`](../../tests/simusers/) plays made-up users at a made-up Pi: the real Lua, with only the
+natives and the drawing replaced, a clock of its own, and a seed for each trial. Today it plays one thing, the walkthrough of new hardware.
+The medium tranche also runs the host kernel as a simulated Pi on the network. The walks need more than the walkthrough: the menus, MIDI in,
+the card's files, the console. That grows inside the test framework that is there, as more users and worlds of the same kind, not as a
+separate tool.
+
+### What each finds
+
+| | (a) the source, read as them | (b) the sock puppet |
+|---|---|---|
+| finds | the cause, with its line; dangers on paths rarely walked (a save not whole after a power cut, a default that hurts); every walk, even those the simulator cannot run | what a person does with the words alone: the wrong turn, the item not found, the step not thought of, the time it takes; faults that only a sequence of acts shows |
+| misses | discovery: the reader knows where things are; what people really do | the cause; what the simulator cannot show (the ear, real hardware, a screen reader); paths the puppet never tried |
+| is fooled by | a word that is clear only to whoever knows the code | the simulator's own faults (half of the rig's first failures were); a puppet too good or too lucky |
+
+### Comparing the two
+
+1. **Run them apart.** Neither sees the other's report until both are written.
+2. **Line them up** by walk, step and question.
+3. **Found by both:** confirmed, at the higher of the two severities.
+4. **Found by (a) only:** play that step again with a puppet aimed at it, or ask a person. If no one gets there, it stays as a danger,
+   not as a fault seen.
+5. **Found by (b) only:** first play the seed again with its log, to rule out the simulator's own fault. Then find the cause in the
+   source. Most often it is discovery (question 2), which reading misses.
+6. **They disagree on whether it worked:** the harness's check at the next start decides.
+
+### A finding
+
+| Field | What |
+|---|---|
+| persona, walk, step | P5, P5.S1, step 3 |
+| question | 1 to 5, above |
+| method | (a), (b) or both |
+| evidence | (a): the file and line, and the text shown, quoted. (b): the seed and kind, what it tried and saw, the simulated time |
+| severity | **1** the walk fails, or work, a sound or a stage is lost; **2** done only with help, a file or a workaround; **3** done, but slow, unclear or with a needless stop; **4** polish |
+| mitigation | what would prevent it or lessen it, and which other personas it changes things for |
+
+Findings that need work go to [`open.md`](../open.md), each naming its walk. A fix's commit names the walk, and what a run finds becomes a
+plain test in the usual place.
+
+### Which walks the simulator can run
+
+**Uses:** I the instrument, E the patch editor, D the devtools. **Simulator:** *today*, the rig plays it now (the walkthrough);
+*yes*, once the simulator drives the menus, MIDI in, the files and the console; *part*, some steps only; *no*, method (a) alone, or a
+person with the real thing. The last column is why. A *part* walk is played as far as it goes, and its other steps are done by
+method (a) and named in the report as not played. Whether a step sounds right, can be read or felt, or works on real hardware always
+takes a person: the simulator finds where to ask one.
+
+| Walk | Uses | Simulator | What it cannot do |
+|---|---|---|---|
+| P1.S1 | I | part | a USB keyboard found at power-on; "the same sound", by ear |
+| P1.S2 | I | yes | |
+| P1.S3 | I | yes | |
+| P2.S1 | I E | part | the editor and the Pi heard to be the same; an instant switch |
+| P2.S2 | I | part | zipper noise; a knob's feel |
+| P2.S3 | E | part | a real DX7 loading the bank |
+| P3.S1 | I | yes | |
+| P3.S2 | I | yes | |
+| P3.S3 | I | part | drift heard against the clock; a dark stage |
+| P4.S1 | I | today | a bouncing button |
+| P4.S2 | I | yes | |
+| P4.S3 | I | part | a real sensor; smoothness, by ear |
+| P5.S1 | I | part | how loud is loud enough |
+| P5.S2 | I | yes | |
+| P5.S3 | I | part | finding the docs on the web |
+| P6.S1 | I E | part | what films well; what impresses |
+| P6.S2 | I | part | noise on the output |
+| P6.S3 | I D | yes | |
+| P7.S1 | D | no | a real build in a clone; the Pi |
+| P7.S2 | D | no | reading is the task; timing on a Pi |
+| P8.S1 | I | part | a real DAW; latency |
+| P8.S2 | I | part | drift on USB, heard over ten minutes |
+| P9.S1 | I | yes | |
+| P9.S2 | I | yes | |
+| P9.S3 | I | yes | |
+| P10.S1 | I | part | a real ADC; control at audio rate |
+| P10.S2 | I | yes | |
+| P11.S1 | I | yes | |
+| P11.S2 | E | part | sound in a browser; whether she likes it |
+| P12.S1 | I | yes | |
+| P12.S2 | I | part | the Pi's real load; crackles |
+| P12.S3 | I D | part | the kernel's build; a font's memory on a Pi |
+| P13.S1 | I | no | a power bank's sag; a moving train; a drum pad's velocity |
+| P13.S2 | I | yes | |
+| P13.S3 | E | part | a phone's hotspot and screen |
+| P14.S1 | I | yes | |
+| P14.S2 | I | yes | |
+| P14.S3 | I | yes | |
+| P15.S1 | I D | yes | |
+| P15.S2 | I | yes | (the puppet needs upstream's menus, as P15 knows them) |
+| P16.S1 | I | yes | |
+| P16.S2 | I | part | brightness heard as the level rises |
+| P16.S3 | I | yes | |
+| P17.S1 | I | part | a screen reader on the console's output |
+| P17.S2 | I | no | a sign by ear or touch alone |
+| P18.S1 | I | part | legibility; hands that cannot press and turn |
+| P18.S2 | I | yes | |
+| P19.S1 | I | today | a batch of real boxes |
+| P19.S2 | I | yes | |
+| P20.S1 | D E | part | a real build of a core; the editor made from its description |
+| P20.S2 | D | no | time on a real Pi |
+| P21.S1 | I | yes | |
+| P21.S2 | I | yes | |
+| P22.S1 | I | part | a click as the performance changes; a bright stage |
+| P22.S2 | I | yes | |
+| P23.S1 | I | yes | |
+| P23.S2 | I | today | |
+
+Of the 57: 3 *today*, 27 *yes*, 22 *part*, 5 *no*.

@@ -113,7 +113,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`patch_editor/README.md`](../patch_editor/README.md) | the patch editor's files |
 | [`docs/`](../docs/) | the user's side: [`configuring.md`](../docs/configuring.md) (settings), [`using_lua.md`](../docs/using_lua.md) and [`lua_api.md`](../docs/lua_api.md) (scripts), [`live_coding.md`](../docs/live_coding.md), [`patch_editor.md`](../docs/patch_editor.md), [`editor_format.md`](../docs/editor_format.md), [`quickstart.md`](../docs/quickstart.md), [`changes.md`](../docs/changes.md) (what each release brought) |
 | [`hdmi-layout/`](hdmi-layout/) | the user's sketch of the dashboard |
-| [`design/`](design/README.md) | the people it is for: [`personas.md`](design/personas.md), 23 of them, and [`scenarios.md`](design/scenarios.md), their walks step by step, to design and test the UI by (a draft) |
+| [`design/`](design/README.md) | the people it is for: [`personas.md`](design/personas.md), 23 of them, and [`scenarios.md`](design/scenarios.md), their walks step by step and how they are analysed, to design and test the UI by (a draft) |
 
 ## Keeping them neat
 

@@ -17,6 +17,8 @@
 - **The walks are in [`scenarios.md`](scenarios.md),** each with its situation, its steps, what the person must see or hear,
   where it can go wrong, and what "done" is. "Done" is judged at the next start, as [`simulated-users.md`](../simulated-users.md)
   says: not by what the screen said.
+- **How they are analysed:** five questions, by reading the source as the persona and by a sock-puppet agent in the simulator,
+  in [How the walks are analysed](scenarios.md#how-the-walks-are-analysed).
 - **A walk can be run three ways:** by a person with the real box; on paper, a step at a time, asking "what does the screen say
   now, and would this person understand it?"; or played by the simulator in [`tests/simusers/`](../../tests/simusers/), with
   one of its kinds of user (careful, mild, confused, chaotic...) as the persona's hands. The persona says *what* they try;
