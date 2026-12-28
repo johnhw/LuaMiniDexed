@@ -231,12 +231,12 @@ end
 -- The built-in actions
 
 -- (a message a key does not only end: the volume is turned as the menus are used)
-local function tell(line1, line2, line3) require("menu").message(line1, line2, line3, nil, true) end
+local function tell(menu, param, value) require("menu").message(menu, param, value, nil, true) end
 local function volume(delta)
   synth.set_master_volume(synth.master_volume() + delta)
   if delta > 0 and synth.muted() then synth.mute(false) end     -- (turned up to be heard)
   synth.parameter_changed()     -- (the Master Volume screen's value)
-  tell("Master Volume", synth.muted() and "Muted" or "", tostring(synth.master_volume()))
+  tell("Volume", synth.muted() and "Muted" or "", tostring(synth.master_volume()))
 end
 local function mute(on)
   synth.mute(on)
@@ -429,7 +429,7 @@ builtin = {
   end,
   sync = function()
     local ok, why = sdram.sync()
-    if not ok then require("menu").message("SD Card", "Not written", why, card.ShowTime) end
+    if not ok then require("menu").message("SD", "Not written", why, card.ShowTime) end
   end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
     logging.save(nil, function(ok, why)

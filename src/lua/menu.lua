@@ -1711,7 +1711,7 @@ H.store = { own = true,
     local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
     if not ok then log.warn("store: %s", tostring(err)) end
     handle(Back)
-    M.message("TG" .. tg, ok and "Stored" or "Error", not ok and card.locked() and "Read-only SD card" or
+    M.message("TG" .. tg, ok and "Stored" or "Error", not ok and card.locked() and "Read-only card" or
               pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. S.voice_name(tg))
   end,
 }
@@ -1856,7 +1856,7 @@ H.card = { own = true,
     if not unlock then return end
     unlock = false
     if card.mode() == "normal" then actions.run("sync") return end
-    M.message("SD Card", "Restarting", "to unlock it")
+    M.message("SD", "Restarting", "to unlock it")
     card.reboot("normal")
   end,
 }

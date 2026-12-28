@@ -18,6 +18,7 @@
 --   arguments more than a function has, which are lost; or not as many as a native has
 --   results   local a, b = x and f(): only one comes through; or f() never gives as many
 --   always    x and false or y: always y. And a native's number or pointer as a condition: 0 and NULL are true in Lua
+--   message   words that a display of 16 columns cuts: MENU and PARAM share its first line, VALUE has 15 (display.lua)
 --   unused    a local never read (one that is only in the way of a later one: call it _NAME, or have a later one read)
 --   unlooked  what may have failed (Unlooked), and nobody looks: a reason to say, or local _ = ... (not in the tests)
 --
@@ -266,6 +267,17 @@ local function lint(path, say)
     if name then say(n.line, ("always: %s gives a number or a pointer, and 0 and NULL are true"):format(name)) end
   end
 
+  -- The most letters that a text of the program's own has here (what else it is made of: not counted)
+  local function longest(n)
+    if n[1] == "string" then return #n[2]
+    elseif n[1] == "()" then return longest(n[2])
+    elseif n[1] ~= "binary" then return 0
+    elseif n[2] == ".." then return longest(n[3]) + longest(n[4])
+    elseif n[2] == "and" then return longest(n[4])
+    elseif n[2] == "or" then return math.max(longest(n[3]), longest(n[4])) end
+    return 0
+  end
+
   local Checks = {}
 
   function Checks.call(n)
@@ -278,6 +290,17 @@ local function lint(path, say)
       end
     elseif fn and fn ~= "native" and not fn.vararg and given > #fn[2] then
       say(n.line, ("arguments: the function has %d, %d given"):format(#fn[2], given))
+    end
+    -- A message on the display: a function's with these names
+    if type(fn) == "table" and fn[2][1] and (fn[2][1].name == "menu" or fn[2][1].name == "param") then
+      local has = { menu = 0, param = 0, value = 0 }
+      for i, a in ipairs(args) do
+        local var = fn[2][i]
+        if var and has[var.name] then has[var.name] = longest(a) end
+      end
+      if has.menu + 1 + has.param > 16 or has.value > 15 then
+        say(n.line, ("message: cut on 16 columns (%d and %d, %d)"):format(has.menu, has.param, has.value))
+      end
     end
     -- log("..."), log.warn("..."), log being util.logger's or a test's
     local log = n[2][1] == "index" and (n[2][3][2] == "warn" or n[2][3][2] == "error") and n[2][2] or n[2]

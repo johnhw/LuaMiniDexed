@@ -139,8 +139,8 @@ local function save_error(code)
 end
 
 -- A message on the display: the save's progress, its end
-local function say(line1, line2, line3, ms)
-  fault.call("record", display.message, line1, line2, line3 or "", ms)
+local function say(menu, param, value, ms)
+  fault.call("record", display.message, menu, param, value or "", ms)
 end
 
 local function status_now()
@@ -717,7 +717,7 @@ function poll()
       if not all then
         fault.warn("record", ("%s: saved, but not its MIDI file or patch"):format(saving_file))
       end
-      say("Record", all and "Saved" or "Only WAV saved", saving_file:match("[^/]*$"), 3000)
+      say("Record", all and "Saved" or "WAV only", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
           i.save_runs == 0 and " (fragmented: written slowly)" or "")
       if i.save_clips > 0 then
@@ -729,7 +729,7 @@ function poll()
         fault.warn("record", ("%s: aborted, but not removed: %s"):format(saving_file, save_error(i.save_error)))
       end
       log("save %s aborted: what was recorded is kept", saving_file)
-      say("Record", "Save aborted", "Kept: save again", 3000)
+      say("Record", "Aborted", "Save it again", 3000)      -- (it is kept)
     else
       next_cache[saving_file:match("^(.*)/")] = nil
       fault.warn("record", ("save %s failed: %s"):format(saving_file, save_error(i.save_error)))

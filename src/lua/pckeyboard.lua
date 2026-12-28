@@ -217,7 +217,7 @@ local function octave(by)
   M.octave = util.clamp(octave_now() + by, M.OctaveMin, M.OctaveMax)
   local low, top = 12 * (M.octave + 2), 0
   for _, k in pairs(M.Keys) do top = math.max(top, k) end
-  display.message("PC keyboard", "Octave " .. M.octave,
+  display.message("Keys", "Octave " .. M.octave,
                   util.note_name(math.max(low, 0)) .. "-" .. util.note_name(math.min(low + top, 127)), M.OctaveMs)
   return true
 end

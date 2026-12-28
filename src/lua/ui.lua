@@ -91,7 +91,7 @@ local guard = false             -- controls.guard, on a Pi (or a pin forced: a t
 local menus = nil                       -- menu.lua (M.set_menus)
 local locked = false
 
-local function say(line2, line3) if menus then menus.message("Panel", line2, line3) end end
+local function say(param, value) if menus then menus.message("Panel", param, value) end end
 function M.locked() return locked end
 function M.unlock()
   if locked then log("unlocked") say("Unlocked", "") end
@@ -103,13 +103,13 @@ function M.lock()
   if not pin then return nil, "no button to unlock it" end
   locked = true
   log("locked: held for %g s, a knob or a button unlocks it", M.UnlockMs / 1000)
-  say("Locked", "Hold a knob: open")
+  say("Locked", "Hold to unlock")
   return true
 end
 -- Whether an action is let through; one that is not is told why
 local function let_through(action)
   if not locked or action == "panic" or action == "unlock" then return true end
-  say("Locked", "Hold a knob: open")
+  say("Locked", "Hold to unlock")
   return false
 end
 

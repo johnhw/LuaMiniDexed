@@ -71,7 +71,7 @@ end
 
 local function choose(n)
   if #songs == 0 then
-    menu.message("Set List", "No songs", Path)
+    menu.message("Set List", "Empty", Path)
     return
   end
   n = math.max(1, math.min(n, #songs))
@@ -83,7 +83,7 @@ local function choose(n)
       return
     end
   elseif not performance.valid(s.perf) then
-    menu.message("Set List", "No performance", tostring(s.perf))
+    menu.message("Set List", "Missing", tostring(s.perf))
     return
   end
   performance.select(s.perf, nil, nil, s.bank)

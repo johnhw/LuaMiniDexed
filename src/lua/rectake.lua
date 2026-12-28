@@ -198,7 +198,7 @@ local function written(t, i)
   if i.save == Aborted then
     if code ~= 0 then fault.warn("record", ("%s: aborted, but not removed: %s"):format(t.path, error_text(code)))
     else log("save %s aborted", t.path) end
-    M.say("Record", "Save aborted", code ~= 0 and "File not removed" or "")
+    M.say("Record", "Aborted", code ~= 0 and "The file stays" or "")
   elseif i.save == Done and code == 0 then
     log("saved %s: %s, %.1f MB", t.path, time_text(good, rate), i.save_done / 1048576)
     M.say("Record", "Saved", name)
@@ -218,7 +218,7 @@ local function written(t, i)
       text = text .. ". Another file goes on from now"
     end
     fault.warn("record", text)
-    M.say("Record", last and "Ended early" or "A gap", error_text(code))
+    M.say("Record", last and "Cut short" or "A gap", error_text(code))
   end
   if i.save_clips > 0 then log.warn("%s: %d samples clipped (16-bit)", t.path, i.save_clips) end
   if good > 0 and i.save ~= Aborted then

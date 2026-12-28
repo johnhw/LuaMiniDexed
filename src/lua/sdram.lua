@@ -164,7 +164,7 @@ end
 function M.sync(done)
   if card.mode() ~= "normal" then return nil, ("read-only SD card (boot.mode %s)"):format(card.mode()) end
   local kb = native.md_sdram_kb(2)
-  display.message("SD Card", kb > 0 and "Writing" or "Nothing to write", kb > 0 and size_text(kb) or "", card.ShowTime)
+  display.message("SD", kb > 0 and "Writing" or "All written", kb > 0 and size_text(kb) or "", card.ShowTime)
   return jobs.add { kind = "sync", where = "sdram", fn = function()
     for _ = 1, 3 do coroutine.yield("sync") end          -- (the display says so first)
     kb = native.md_sdram_kb(2)
@@ -175,9 +175,9 @@ function M.sync(done)
     return true
   end, done = function(ok, why)
     if not ok then
-      display.message("SD Card", "Not written", (tostring(why):gsub("^not synced: ", "")), card.ShowTime)
+      display.message("SD", "Not written", (tostring(why):gsub("^not synced: ", "")), card.ShowTime)
     elseif kb > 0 then
-      display.message("SD Card", "Written", size_text(kb), card.ShowTime)
+      display.message("SD", "Written", size_text(kb), card.ShowTime)
     end
     if done then done(ok, why) end
   end }

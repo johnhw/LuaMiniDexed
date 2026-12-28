@@ -3,6 +3,7 @@ local native = require "native"
 local util = require "util"
 local ffi = require "ffi"
 local lfs = require "lfs"
+local display = require "display"
 local hash = require "tests.hash"   -- (a local of its name elsewhere is another)
 local log = util.logger("mistakes")
 
@@ -36,6 +37,7 @@ end
 local info = ffi.new("md_fileinfo[1]")
 function M.no_field() return info[0].sise end                   --! field: sise
 function M.unlooked(fn) lfs.each("SD:/", fn) end                --! unlooked: lfs.each's nil and why
+function M.told(ok) display.message("SD Card", ok and "Written" or "Not written", "", 1) end --! message: cut on 16 columns (7 and 11, 0)
 
 -- And what is right
 function M.nothing() end
