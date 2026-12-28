@@ -147,7 +147,9 @@ mcopy -o -i "$OUT/sd.img" "${FILES[@]}" "$TESTS/fuzzlib.lua" ::/lua/tests/ || ex
 # (the time limit: QEMU takes up to six times the fuzz's; the host kernel a fifth or less, and has no
 # Lua watchdog to stop a command that never ends: this is what does)
 LIMIT=$((SECONDS_ * 6 + 120))
-[ -n "$HOST" ] && LIMIT=$((SECONDS_ / 2 + 300))
+# (the host's own clock runs faster than this computer's, four times or more alone; twelve sanitized at once, beside
+# other work, ran slower than half: so its limit is the fuzz's seconds, which only a hang outlasts)
+[ -n "$HOST" ] && LIMIT=$((SECONDS_ + 300))
 LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $LIMIT "$OUT/$NAME.cmd" >/dev/null
 STATUS=$?
 LOG=$OUT/$NAME.log
