@@ -85,7 +85,8 @@ was there two or three times (Save over an unreadable performance, then the same
 
 - **The Lua is inside the kernel.** After an edit in [`src/lua/`](../src/lua/) run [`qemu/build.sh`](../qemu/build.sh);
   [`qemu/make-sd.sh`](../qemu/make-sd.sh) alone tests the old code. This is the commonest mistake of all. ([`tests/lua/`](../tests/lua/) is
-  on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.)
+  on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.) `run-all.sh` refuses a
+  QEMU kernel older than the Lua or C++ it holds, and names what is newer (`STALE_OK=1`: it only says so); `--host` builds its own.
 - **A generated file nobody made again.** After a change to the effects' or the settings' tables, or a merge: [`tools/generate.lua`](../tools/generate.lua), and
   [`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh) after one to the engine. Read the diff: a generator that no longer understood its source once left two settings out without a word.
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
