@@ -10,6 +10,10 @@
 # (a virtual function). Those are listed below: the functions that make one (Indirect), and what they may
 # call (Roots). A new one is reported, so that somebody looks where it leads.
 #
+# And no function anywhere may take more than MostFrame bytes of stack at once: a core has 128 KB, a task 32. (The
+# kernel object, 245 KB, was once a local of main's: the stack ran out below the kernel's memory, and the Pi halted
+# as a USB keyboard was plugged in.)
+#
 # Usage: tools/audiopath.py [-v] [KERNEL.elf]     (default: the newest src/kernel*.elf; a 64-bit Pi's or QEMU's)
 #   -v  also what is reached, and how
 #
@@ -34,10 +38,13 @@ Roots = [
 	r"(Engine\w+|FmCore)::(render|fb_job)\w*\(",	# the DX7's engines
 	r"(void |int |short )?(mki|opl)?_?(wave_kernel|\w*Wave)\w*<",	# and their operators' waves
 	r"C(?!Effects|SynthEngine)\w+::SetParameter\(.*float\)$",	# an effect's (CEffects::TakeChanges)
-	r"(CChorus|CDattorroReverb|CEqualizer|CFeedbackDelay|CCompressor|CStereo)::(Clear|Process)\(",	# and its buffers' (CEffects::ClearEffect, ProcessSteps)
+	r"C\w+::Process\((float const\*, float const\*, )?float\*, float\*, unsigned int\)$",	# and its sound (CEffects::ProcessSteps: by
+						# what it takes, so a new effect is one too); its Clear is added below
 	r"C(\w*SoundBaseDevice|HDMIOutput)::(Write|GetChunk\w*|IsActive|SilenceBuffers)\(",
 	r"C(HDMI|USB)Output::(GetFrames|Queue)\(",	# a second output's (CSecondOutput::Write)
 ]
+
+MostFrame = 40 * 1024				# (the most now: the DX7's compressor and the pad, 33 KB, on the audio cores)
 
 # Never on the audio's path
 Forbidden = re.compile(
@@ -81,7 +88,7 @@ def main():
 	objdump = (sorted(glob.glob(os.path.join(tools, "*", "bin", objdump))) or [objdump])[-1]
 	text = subprocess.run([objdump, "-d", "-C", "--no-show-raw-insn", elf], capture_output=True, text=True, check=True).stdout
 
-	names, calls, pointers = {}, {}, {}
+	names, calls, pointers, frames = {}, {}, {}, {}
 	at, table = None, 0
 	for line in text.split("\n"):
 		m = re.match(r"^([0-9a-f]+) <(.*)>:$", line)
@@ -89,12 +96,20 @@ def main():
 			at = int(m.group(1), 16)
 			names[at] = m.group(2)
 			calls[at] = []
-			pointers[at] = 0
+			pointers[at] = frames[at] = 0
+			values = {}
 			continue
 		m = re.match(r"^\s*[0-9a-f]+:\t(\S+)\s*(.*)$", line)
 		if not m or at is None:
 			continue
 		op, rest = m.groups()
+		m = re.match(r"(sp|x\d+)(?:, sp)*, (?:#0x([0-9a-f]+)(?:, lsl #(\d+))?|(x\d+))(?:\s|$)", rest)
+		if m and op in ("mov", "movk", "sub"):	# (a large frame's size may come by a register)
+			n = values.get(m.group(4), 0) if m.group(4) else int(m.group(2), 16) << int(m.group(3) or 0)
+			if op == "sub" and rest.startswith("sp, sp"):
+				frames[at] += n
+			elif op != "sub":
+				values[m.group(1)] = n + (values.get(m.group(1), 0) if op == "movk" else 0)
 		if op == "adr":
 			table = 6		# (a switch: its table's address, then a jump there)
 		table = max(table - 1, 0)
@@ -111,8 +126,10 @@ def main():
 	if not any("ProcessSound" in names[a] for a in start):
 		print("audiopath: %s: no CMiniDexed::ProcessSound" % elf)
 		return 1
+	effects = {names[a].split("::")[0] for a in start if re.match(r"C\w+::Process\(", names[a])}
+	start += [a for a, n in names.items() if n in {e + "::Clear()" for e in effects}]	# (CEffects::ClearEffect)
 	way = {a: None for a in start}
-	queue, bad, seen = list(start), 0, set()
+	queue, bad = list(start), 0
 
 	def path(a):
 		p = []
@@ -135,6 +152,10 @@ def main():
 				bad += 1
 				continue
 			queue.append(t)
+	for a, n in frames.items():
+		if n > MostFrame:
+			print("audiopath: %d bytes of stack in one function (%d at most): %s" % (n, MostFrame, names[a]))
+			bad += 1
 	if verbose:
 		for a in way:
 			print("  " + path(a))
