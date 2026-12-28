@@ -705,7 +705,7 @@ const char *CRAMCard::LetGo (void)
 	s_nSyncSector = 0;
 	if (!DiskProtected (Drive))			// (through FatFs, to the card and here)
 	{
-		f_mkdir (Folder);
+		(void) f_mkdir (Folder);		// (there already, or the open below says)
 		UINT nWritten = 0;
 		if (f_open (&s_SyncFile, SyncFile, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
 		{
@@ -715,9 +715,12 @@ const char *CRAMCard::LetGo (void)
 		if (f_size (&s_SyncFile) != SectorSize)
 		{
 			memset (&s_Journal, 0, sizeof s_Journal);
-			f_truncate (&s_SyncFile);
-			f_write (&s_SyncFile, &s_Journal, sizeof s_Journal, &nWritten);
-			nWritten = f_sync (&s_SyncFile) == FR_OK ? nWritten : 0;
+			if (   f_truncate (&s_SyncFile) != FR_OK
+			    || f_write (&s_SyncFile, &s_Journal, sizeof s_Journal, &nWritten) != FR_OK
+			    || f_sync (&s_SyncFile) != FR_OK)
+			{
+				nWritten = 0;
+			}
 		}
 		else
 		{

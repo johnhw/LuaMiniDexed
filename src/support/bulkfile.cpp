@@ -103,7 +103,7 @@ int CBulkFile::Reserve (void)
 		// large FAT, which it might read to its end in this one step
 		if (m_File.obj.fs->fs_type == FS_EXFAT || m_File.obj.fs->fsize <= MaxFindSectors)
 		{
-			f_expand (&m_File, (FSIZE_t) m_nTarget, 0);
+			(void) f_expand (&m_File, (FSIZE_t) m_nTarget, 0);
 		}
 		m_Phase = PhaseChain;
 
