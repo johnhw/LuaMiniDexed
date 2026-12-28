@@ -182,7 +182,7 @@ function M.save_last(why, word, done)
   local head = ("What came before MiniDexed stopped and started again.\nWhy: %s\nThis build: %s\n"
                 .. "(times: hours, minutes and seconds since that start)\n\n")
                :format(why ~= "" and why or word == "unsaid" and "not known: a hang, or a reset by hand" or word, found and build.describe or "?")
-  if lfs.attributes(M.File) then lfs.replace(M.File, M.OldFile) end
+  local _ = lfs.attributes(M.File) and lfs.replace(M.File, M.OldFile)    -- (if it cannot be: written over)
   jobs.write_file(M.File, head .. M.text(true), done)
 end
 

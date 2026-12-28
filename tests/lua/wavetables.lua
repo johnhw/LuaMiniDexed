@@ -57,11 +57,11 @@ end
 function M.run(log)
   local h = hash.new()
   local failed = 0
-  local function check(cond, what)
+  local function check(cond, what, got)
     h:add(what .. (cond and " ok" or " FAILED"))
     if not cond then
       failed = failed + 1
-      log("FAILED " .. what)
+      log("FAILED " .. what .. (got ~= nil and ": " .. tostring(got) or ""))
     end
   end
   local function near(a, b, tol) return math.abs(a - b) <= (tol or 1e-6) end

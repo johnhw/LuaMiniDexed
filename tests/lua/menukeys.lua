@@ -16,8 +16,6 @@
 -- its cursor (lineedit.lua) and held to menukeys.TypedMax.
 -- The hash covers each check's name and result.
 
-local N = require "native"
-local T = N.test
 local ffi = require "ffi"
 local screen = require "screen"
 local panels = require "panels"
@@ -25,7 +23,6 @@ local menu = require "menu"
 local view = require "menuview"
 local keys = require "menukeys"
 local pckeyboard = require "pckeyboard"
-local config = require "config"
 local S = require "synth"
 local keycodes = require "keycodes"
 local help = require "help"

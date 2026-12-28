@@ -69,7 +69,7 @@ function M.install(H, E)
     return ok
   end
 
-  local function keep(tg) actions.run("voice_keep:" .. tg) end
+  local function keep(tg) local _ = actions.run("voice_keep:" .. tg) end        -- (it says itself what came of it)
 
   -- A list to choose from (menu.choices): ids, by name (and where: the file); moved to, each is heard
   local function to_choose(title, ids, current, where)

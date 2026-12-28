@@ -27,7 +27,7 @@
 local repo, dir, first, count, only, verbose = arg[1], arg[2], tonumber(arg[3]), tonumber(arg[4]), arg[5], arg[6]
 if only == "any" then only = nil end
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
-local ffi, bit = require "ffi", require "bit"
+local ffi = require "ffi"
 ffi.cdef [[ enum { MD_EV_UI = 3, MD_UI_CONTROL = 2, MD_UI_STORM = 3 };
 typedef struct { int32_t wifi; uint32_t networks, refused, heard; char country[4]; int32_t link, dhcp; uint32_t asked, offers, refusals, server, mask, gateway; } md_net_status;
 typedef struct { char ssid[33]; uint8_t wanted, security; int32_t level, freq; } md_wifi_network; ]]
@@ -53,7 +53,6 @@ local function trial(seed)
 
   ---- the hardware
   local two = chance(0.7)
-  local wire = {}                -- knob: contact -> pin
   local Set = { { clock = 5, data = 6, switch = 13, turn = "menu", press_turn = "menu_press", click = "select", hold = "reboot", hold_time = 120000 },
                 { clock = 12, data = 16, switch = 26, turn = "volume:4", click = "mute" } }
   local spare = { 4, 7, 8, 9, 10, 11, 17, 22, 23, 24, 25, 27 }
@@ -246,7 +245,6 @@ local function trial(seed)
   os.remove(config.LastGood)
   local text_before = datafile.read(config.File)    -- (what an earlier start wrote, with its yes)
   config.load(config.File, platform)
-  local original = util.copy(config.asked("controls.encoders"))
 
   ---- the start
   local pinguard = require "pinguard"
@@ -254,7 +252,7 @@ local function trial(seed)
   if pinguard.boot(config.current) then config.load(config.File, platform) end
   require("pinsafe.early").survey(config.current)
   local pinsafe = require "pinsafe"
-  local sched, ui, hooks, fault = require "sched", require "ui", require "hooks", require "fault"
+  local sched, ui, hooks = require "sched", require "ui", require "hooks"
   local walk, pckeyboard = require "pinsafe.walk", require "pckeyboard"
   ui.start(config.current)
   local w
@@ -264,7 +262,7 @@ local function trial(seed)
   local guide = require "pinsafe.guide"
 
   ---- the user
-  local q, off_said, yes_said, esc = {}, {}, {}, false        -- q: { at (us), fn }: what the hands do next
+  local q, off_said, yes_said = {}, {}, {}        -- q: { at (us), fn }: what the hands do next
   local lefts = {}
   local function later(ms, fn) q[#q + 1] = { W.us + ms * 1000, fn } end
   local function busy() return #q > 0 end
@@ -399,7 +397,7 @@ local function trial(seed)
       if what == "yes" and v.asks and truth(v) ~= "yes" then lied[v.title] = true end
       say(what)
     elseif r == 7 and world.keyboard then for _ = 1, R(2, 12) do local c = R(4, 57) if (c == Char.yes or c == keycodes.Enter) and w then yes_said[w:view(W.us / 1000).title] = true lied[w:view(W.us / 1000).title] = true end if c == Char.off then off_said[w:view(W.us / 1000).title] = true end key(c) end
-    elseif r == 8 and world.keyboard and chance(0.15) then esc = true key(keycodes.Escape)
+    elseif r == 8 and world.keyboard and chance(0.15) then key(keycodes.Escape)
     elseif r == 9 then plug(k, v)
     elseif r == 10 then local p = pick { k.clock or 5, k.data or 6, k.switch or 13 } note_wires() W.shorts[p] = true later(pick { 1000, 20000 }, function() W.shorts[p] = nil end)
     elseif r == 11 then world.usb_midi = not world.usb_midi later(pick { 3000, 20000 }, function() world.usb_midi = true end)
@@ -514,7 +512,7 @@ local function trial(seed)
   ---- was it all right?
   for _, e in ipairs(W.errors) do fail("an error: %s", e:match("^[^\n]*\n?[^\n]*")) end
   if W.cut then                  -- the power went: what is on the card is whole, and says how far it got
-    local c = config.load(config.File, platform)
+    config.load(config.File, platform)
     if #config.warnings > 0 then fail("after a power cut, the settings file: %s", config.warnings[1]) end
     if w and #w.results > 0 and not world.locked and W.us - (W.first_result or W.us) > 8e6 and not (W.report or ""):find("TRIED WITH YOU", 1, true) then
       fail("after a power cut, the report does not say what was tried") end
@@ -531,12 +529,11 @@ local function trial(seed)
     if hooks.run("ui.input", "control") then fail("the controls were not given back") end
     if W.acted then fail("a control worked the menus meanwhile") end
     -- the settings on the card
-    local warned = #fault.problems
     package.loaded.fault = nil
     local text = datafile.read(config.File)
     local changed = text:find("Found by the walkthrough", 1, true)
     if changed and text ~= text_before and not yes_said.Finished and kind ~= "hostile" then fail("the file was changed without a yes") end
-    local mode = config.load(dir .. "/s" .. first .. ".lua", platform)
+    config.load(dir .. "/s" .. first .. ".lua", platform)
     if #config.warnings > 0 then fail("the settings file: %s", config.warnings[1]) end
     local kept = config.asked("controls.encoders")
     for i, k in ipairs(knobs) do
@@ -610,7 +607,6 @@ local function trial(seed)
   local file = config.asked
   local report = W.report or ""
   local missed, unsaid, own = {}, {}, false
-  local e1, e2 = file("controls.encoders")[1], file("controls.encoders")[2]
   local function part(title, able, right)
     if able and right then return end
     local state

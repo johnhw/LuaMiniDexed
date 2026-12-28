@@ -141,7 +141,6 @@ local ffi = require "ffi"
 local fault = require "fault"
 local rng = require "rng"
 local sched = require "sched"
-local synth = require "synth"
 local tempo = require "tempo"
 
 local M = {}

@@ -10,7 +10,6 @@ local S = require "synth"
 local fx = require "fx"
 local config = require "config"
 local curves = require "curves"
-local menu = require "menu"
 local learn = require "learn"
 
 local M = {}

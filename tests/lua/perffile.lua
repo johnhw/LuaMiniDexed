@@ -17,7 +17,6 @@ local hash = require "tests.hash"
 local M = {}
 
 
-local function u32(n) return n % 4294967296 end
 
 -- Every setting, one line each ("volume1=100")
 local datafile = require "datafile"

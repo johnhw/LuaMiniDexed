@@ -114,11 +114,9 @@ end
 
 -- Holds a reload until just before the next bar line
 local function wait(name, path)
-  local source, err = datafile.read(path)
+  local source = datafile.read(path)
   if source then
-    local chunk
-    chunk, err = scripts.compile(name, source)
-    if chunk then
+    if scripts.compile(name, source) then
       cancel(name)
       local beat = tempo.beat()
       local bar = math.ceil((beat + M.Lead) / M.sync_beats + 1e-9) * M.sync_beats

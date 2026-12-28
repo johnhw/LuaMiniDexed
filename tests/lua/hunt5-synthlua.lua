@@ -163,9 +163,8 @@ function M.run(log)
 
   section("wave", function()
     local hooks, waves = require "hooks", require "waves"
-    local id
     local function define(h)
-      hooks.as("hunt5", function() id = assert(waves.define("hunt5", function() return h end)) end)
+      hooks.as("hunt5", function() assert(waves.define("hunt5", function() return h end)) end)
       S.set_wave(1, 2, "hunt5")
       return waves.table_keys()[N.md_tg_op_table_get(1, 2)]
     end

@@ -6,7 +6,6 @@
 --   menus, copied and put back, random, through a performance file and the JSON; its
 --   parameters at audio rate and its curve targets; no problem reported.
 
-local ffi = require "ffi"
 local N = require "native"
 local S = require "synth"
 local core = require("cores").first

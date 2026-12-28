@@ -14,7 +14,6 @@ local function check(what, got, want)
   print(("FAILED: %s: %s, want %s"):format(what, tostring(got), tostring(want)))
 end
 
-local config = require "config"
 local clicks = 0
 world.cfg.midi.cc[20] = { click = "test_click" }
 world.cfg.controls.midi_channel = 1

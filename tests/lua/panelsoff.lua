@@ -54,7 +54,7 @@ function M.run(log)
     local function blank_inside(name)
       local p = panels.get(name)
       for r = 0, p.ih - 1 do
-        local chars, attrs = screen.background:read(p.ix, p.iy + r, p.iw)
+        local chars = screen.background:read(p.ix, p.iy + r, p.iw)
         if chars ~= (" "):rep(p.iw) then return false end
       end
       return true

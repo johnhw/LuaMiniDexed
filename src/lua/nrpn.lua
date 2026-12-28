@@ -33,7 +33,6 @@ local config = require "config"
 local cores = require "cores"
 local fault = require "fault"
 local native = require "native"
-local synth = require "synth"
 local targets = require "targets"
 local util = require "util"
 

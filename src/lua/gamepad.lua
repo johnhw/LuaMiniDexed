@@ -131,7 +131,7 @@ M.MenuKeys = { up = K.Up, down = K.Down, right = K.Right, left = K.Left,
                a = K.Enter, b = K.Escape, back = K.Home }
 M.Repeats = { up = true, down = true, left = true, right = true }
 
-local band, bor = bit.band, bit.bor
+local band = bit.band
 local state_c = ffi.new("md_pad_state")
 local pads = {}                 -- [n] = the state as last read (gamepad.state)
 local held = {}                 -- [n] = { [name] = what it started (a note or CC

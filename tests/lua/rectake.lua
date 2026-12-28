@@ -88,7 +88,6 @@ end
 function M.run(log)
   local check = require("tests.check").new(log)
   local midi = require "midi"
-  local problems = #fault.problems
   local buffer = record.BackgroundMB
   total()
   local frame = info.channels * 4

@@ -414,7 +414,6 @@ local function capture(device, data, n)
 end
 
 local function upload(command, flags, name, source)
-  local steps = { "begin", "data", "end" }
   local spoil = r(1, 3) == 1 and pick({ "seq", "drop", "dup", "hash", "size", "cut", "noend",
     "twice", "nobegin" }) or nil
   local size = #source + (spoil == "size" and r(-3, 3) or 0)

@@ -11,7 +11,6 @@
 -- menus) are the engine's. Leaves TG 0's voice as it was, silent.
 
 local ffi = require "ffi"
-local bit = require "bit"
 local N = require "native"
 local synth = require "synth"
 local voices = require "voices"
