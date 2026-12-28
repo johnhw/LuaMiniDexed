@@ -215,7 +215,8 @@ check_run() {
 			FAILED+=("test $name")
 			return
 		fi
-		if [ -n "$HOST_CARD" ] && [ -n "$(inkernel_arm "$name")" ]; then
+		# (NOT_ARM: tests/hw/run-hw.sh --sim, the host kernel by a Pi's runner)
+		if [ -n "$HOST_CARD$NOT_ARM" ] && [ -n "$(inkernel_arm "$name")" ]; then
 			echo "test $name: passed (its hash is of an Arm's samples or code)"
 			return
 		fi

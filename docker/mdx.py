@@ -31,10 +31,11 @@ The patch editor:
                                            page in one file each, to open from the disk (tools/editor-single.py)
 
 No Pi:
-  mdx sim [host|qemu] [--card IMG] [--board B] [--wav F] [--new] [--cores ...]
+  mdx sim [host|qemu] [--card IMG] [--board B] [--wav F] [--new] [--lan] [--cores ...]
                                            a Pi to use with no Pi: the host kernel (default) boots a card as the
                                            release's, on its knobs and LCD, drawn here (Ctrl-T: the knobs' keys);
-                                           or QEMU (slow, the console only). No network; sound only to --wav.
+                                           on the network: telnet 10023, FTP 10021, here only (--lan: as a Pi);
+                                           or QEMU (slow, the console only). Sound only to --wav.
                                            "help" lists the commands; "quit" ends it
 
 Environment: MDX_SRC (/src, read-only) is the source; with none, MDX_REPO at MDX_REF is cloned. MDX_WORK (/work)
@@ -580,7 +581,8 @@ def cmd_sim(a):
     env = dict(os.environ, SIM_DIR=os.path.join(WORK, "sim"), **cores_env(a.cores))
     opts = (["-a", "trace=4"] if a.lcd_trace else [])
     if a.kind == "host":
-        cmd = ["bash", "tests/hostkernel/sim.sh"] + (["-n"] if a.new else []) + (["-b", a.board] if a.board else [])
+        cmd = (["bash", "tests/hostkernel/sim.sh"] + (["-n"] if a.new else []) + (["-b", a.board] if a.board else [])
+               + (["-l"] if a.lan else []))
         if a.card:
             card = a.card if os.path.isfile(a.card) else os.path.join(out(), os.path.basename(a.card))
             if not os.path.isfile(card):
@@ -663,6 +665,7 @@ def main():
     s.add_argument("--board", help="hwconfig/BOARD.lua (default luaminidexed)")
     s.add_argument("--card", help="boot a copy of this card image (one in the output folder: its name)")
     s.add_argument("--wav", help="the sound to this WAV file, in the output folder")
+    s.add_argument("--lan", action="store_true", help="on the network, as a Pi (else on this computer only)")
     a = p.parse_args(sys.argv[1:] or ["help"])
     if a.cmd in (None, "help"):
         print(__doc__)

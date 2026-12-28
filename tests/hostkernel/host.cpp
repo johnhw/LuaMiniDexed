@@ -13,7 +13,7 @@
 #include "execmem.h"
 #include "arena.h"
 #include "trace.h"
-#include "panel.h"
+#include "host.h"
 #include "nullsoundbasedevice.h"
 #include <circle/bcmframebuffer.h>
 #include <circle/dmachannel.h>
@@ -47,6 +47,9 @@ static unsigned s_nPeriodic = 0;
 struct TKTimer { u64 nAt; TKernelTimerHandler *pHandler; void *pParam, *pContext; bool bOn; };
 static TKTimer s_Timers[64];
 static bool s_bInAdvance = false;
+static void Advance (unsigned nUs);
+u64 HostNow (void) { return s_nNow; }
+void HostAdvance (unsigned nUs) { Advance (nUs); }
 
 static void Advance (unsigned nUs)
 {
@@ -201,14 +204,24 @@ private:
 };
 
 // (interactive: the clock waits for the wall's)
+static u64 s_nPaceStart, s_nWallStart;
+static u64 WallNow (void) { struct timeval tv; gettimeofday (&tv, 0); return (u64) tv.tv_sec * 1000000 + tv.tv_usec; }
 static void KeepPace (void)
 {
-	static u64 nStart, nWallStart;
-	struct timeval tv; gettimeofday (&tv, 0);
-	u64 nWall = (u64) tv.tv_sec * 1000000 + tv.tv_usec;
-	if (!nWallStart) { nWallStart = nWall; nStart = s_nNow; return; }
-	u64 nAhead = s_nNow - nStart, nPast = nWall - nWallStart;
+	u64 nWall = WallNow ();
+	if (!s_nWallStart) { s_nWallStart = nWall; s_nPaceStart = s_nNow; return; }
+	u64 nAhead = s_nNow - s_nPaceStart, nPast = nWall - s_nWallStart;
 	if (nAhead > nPast) usleep (nAhead - nPast > 20000 ? 20000 : nAhead - nPast);
+}
+
+// (interactive, and the card read: the clock catches the wall's up. On a Pi time goes on while Lua runs, and the
+// timers, the sound and the tasks with it: the telnet console, which sleeps between its sends, wakes at a read
+// and sends what a long run of Lua logs, where its 16 KB ran over. The tests' runs are not interactive: as before)
+static void CatchUp (void)
+{
+	if (!s_bInteractive || !s_nWallStart || s_bInAdvance) return;
+	u64 nAhead = s_nNow - s_nPaceStart, nPast = WallNow () - s_nWallStart;
+	if (nPast > nAhead) Advance (nPast - nAhead > 100000 ? 100000 : nPast - nAhead);
 }
 
 void HostExit (int nCode) { PanelEnd (); fflush (0); RestoreTty (); _exit (nCode); }
@@ -228,8 +241,10 @@ static bool CardFails (unsigned &nCount, unsigned nEvery)
 static class CCard : public CDevice
 {
 public:
-	int Read (void *p, size_t n) override { return CardFails (m_nReads, s_nFailRead) ? -1 : Done (pread (m_f, p, n, m_nOffset), n); }
-	int Write (const void *p, size_t n) override { return CardFails (m_nWrites, s_nFailWrite) ? -1 : Done (pwrite (m_f, p, n, m_nOffset), n); }
+	// (each waits for the card as the Pi's does, built with NO_BUSY_WAIT: the other tasks run meanwhile, as the
+	// network's. A long run of reads lets the telnet console send the log. With no network there are none)
+	int Read (void *p, size_t n) override { CatchUp (); CScheduler::Get ()->Yield (); return CardFails (m_nReads, s_nFailRead) ? -1 : Done (pread (m_f, p, n, m_nOffset), n); }
+	int Write (const void *p, size_t n) override { CatchUp (); CScheduler::Get ()->Yield (); return CardFails (m_nWrites, s_nFailWrite) ? -1 : Done (pwrite (m_f, p, n, m_nOffset), n); }
 	u64 Seek (u64 n) override { return m_nOffset = n; }
 	u64 GetSize (void) const override { return lseek (m_f, 0, SEEK_END); }
 	int Done (ssize_t r, size_t n) { return r == (ssize_t) n ? (int) n : -1; }
@@ -299,7 +314,17 @@ extern uintptr_t lj_cstack_floor;
 int char2int (char c) { return c; }
 void assertion_failed (const char *p, const char *f, unsigned l) { printf ("assert %s %s:%u\n", p, f, l); HostExit (3); }
 // (a reboot ends the run, as it ends QEMU's test: the stub that nothing stood for returned, from a function that may not)
-void reboot (void) { printf ("reboot\n"); PanelEnd (); fflush (0); _exit (5); }
+// (HOST_REBOOT, the simulated Pi's: it comes back, as a Pi does, on the same card and console. The kept RAM does
+// not: a power cycle's)
+static char **s_argv;
+void reboot (void)
+{
+	printf ("reboot\n");
+	PanelEnd ();
+	fflush (0);
+	if (getenv ("HOST_REBOOT")) { RestoreTty (); execv ("/proc/self/exe", s_argv); }
+	_exit (5);
+}
 }
 
 // ------------------------------------------------------------------- the screen
@@ -351,6 +376,7 @@ static CConfig *s_pConfig;
 static CScreenConsole *s_pScreen;
 int main (int argc, char **argv)
 {
+	s_argv = argv;
 	setvbuf (stdout, 0, _IOLBF, 0);
 	if (argc < 3 || (s_Card.m_f = open (argv[1], O_RDWR)) < 0) return 2;
 	new CDeviceNameService;
@@ -358,6 +384,7 @@ int main (int argc, char **argv)
 	static FATFS Volume;
 	if (f_mount (&Volume, "SD:", 1) != FR_OK) { printf ("no card\n"); return 2; }
 	bool bPanel = PanelStart ();		// (before the console: its keys)
+	bool bNet = NetStart ();
 	CConsoleFile Console (argv[2]);
 	new CTimer (0);
 	CMemorySystem::s_pThis = (CMemorySystem *) calloc (1, sizeof (CMemorySystem));
@@ -368,13 +395,14 @@ int main (int argc, char **argv)
 	Logger.Initialize (&Console);
 	Logger.Write ("logger", LogNotice, "Circle (host) started");
 	if (bPanel) Logger.Write ("host", LogNotice, "the panel: knobs, a display on I2C (Ctrl-T: its keys)");
+	if (bNet) Logger.Write ("host", LogNotice, "the network: this computer's (%s)", getenv ("HOST_NET"));
 	if (unsigned nTrace = CKernelOptions::Get ()->GetAppOptionDecimal ("trace", 0)) md_trace_set_mask (nTrace);	// (as kernel.cpp: run.sh -a trace=4, the display)
 	s_pScreen = new CScreenConsole;
 	s_pScreen->AttachLogger (&Logger);
 	s_pConfig = new CConfig ("minidexed.lua");
+	char Here; lj_cstack_floor = (uintptr_t) &Here - 96 * 1024;	// (the Pi's stack is 128 KB. Not the engine's: a reset kept it)
 	s_pLua = new CLuaEngine;
 	if (!s_pLua->Initialize ()) return 2;
-	char Here; lj_cstack_floor = (uintptr_t) &Here - 96 * 1024;	// (the Pi's stack is 128 KB)
 	CLuaAPI::SetEngine (s_pLua);
 	CLuaAPI::SetConsole (&Console);
 	static md_loop_info Loop;
@@ -417,7 +445,6 @@ int main (int argc, char **argv)
 	}
 }
 CMemorySystem *CMemorySystem::Get (void) { return s_pThis; }
-CScheduler *CScheduler::Get (void) { return (CScheduler *) s_Machine; }	// (no tasks here)
 CMachineInfo *CMachineInfo::Get (void) { return (CMachineInfo *) s_Machine; }
 TMachineModel CMachineInfo::GetMachineModel (void) const { return MachineModel3B; }
 const char *CMachineInfo::GetMachineName (void) const { return "Raspberry Pi 3 Model B"; }

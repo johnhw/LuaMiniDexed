@@ -24,8 +24,10 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | [`host.cpp`](host.cpp) | what stands for Circle's drivers and for `kernel.cpp`: the clock, the card (an image, through FatFs), a framebuffer, a small main loop |
 | [`stubs.lua`](stubs.lua) | writes a function that returns 0 for each driver's that is still missing. `STUBS=1` in the environment says which are called |
 | [`run.sh`](run.sh) | `qemu/run.sh`'s options, for `tests/run-qemu.sh` |
-| [`panel.cpp`](panel.cpp), [`panel.h`](panel.h) | the pins (and their interrupts), the I2C bus with an LCD and an OLED, a UART, the panel's keys, the WAV file |
-| [`sim.sh`](sim.sh) | a Pi to use with no Pi: the release's card, with the panel |
+| [`panel.cpp`](panel.cpp) | the pins (and their interrupts), the I2C bus with an LCD and an OLED, a UART, the panel's keys, the WAV file |
+| [`hostnet.cpp`](hostnet.cpp) | the network: Circle's sockets on this computer's, its tasks on ucontexts |
+| [`host.h`](host.h) | what `host.cpp`, `panel.cpp` and `hostnet.cpp` share |
+| [`sim.sh`](sim.sh) | a Pi to use with no Pi: the release's card, with the panel and the network |
 | [`valgrind.supp`](valgrind.supp) | what valgrind says that is harmless |
 | [`util.h`](inc/circle/util.h), [`synchronize.h`](inc/circle/synchronize.h) (in `inc/circle/`) | in place of Circle's: C's string functions, and no barriers |
 
@@ -47,3 +49,12 @@ to a WAV file (`-w`; every `sound.device` is the null one here). Ctrl-T goes bet
 knob, Enter clicks, Backspace is a long press, ↑ ↓ the second knob, `awsedftgyhujk` play notes, `.` waits half a second: keys from a
 file arrive all at once). [`docker/mdx sim`](../../docker/README.md#a-pi-with-no-pi) runs it in the Docker image. The suite
 [`run-panel.sh`](../run-panel.sh) tests the panel, with the other suites.
+
+It is on the **network** too ([`hostnet.cpp`](hostnet.cpp), `HOST_NET`): Circle's sockets are this computer's, and its tasks
+run on ucontexts, so the kernel's own telnet console, FTP server, mDNS, UDP and RTP MIDI and OSC answer as a Pi's do: telnet
+on port 10023 and FTP on 10021 (a port below 1024 plus `HOST_PORTS`, 10000), on 127.0.0.1 only (`-l`: on the network, as a Pi;
+its console has no password). The card has Ethernet, FTP and the console on. A reboot comes back (`HOST_REBOOT`). The tasks run while the card is read or
+written, as on a Pi built with `NO_BUSY_WAIT`, and there the clock catches the wall's up, as time goes on while Lua runs on a Pi (the console sleeps between its sends): a long run of Lua lets the console send its log meanwhile, where its 16 KB ran over. Circle's own
+TCP/IP stack is not in it: [`tests/host/tcpip`](../host/tcpip/tcpip-test.sh) tests that. So the Pi's tools work on it with no Pi:
+`tools/deploy.py --ip 127.0.0.1 --port 10021`, `tools/hwconsole.py -p tcp:127.0.0.1:10023`, and
+[`tests/hw/run-hw.sh --sim`](../hw/run-hw.sh), the Pi lane's tests, run by its own runner on a simulated Pi it starts.

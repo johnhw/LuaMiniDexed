@@ -1,8 +1,15 @@
-// panel.h: the simulated Pi's hardware in the host kernel (panel.cpp): what host.cpp calls
-#ifndef _panel_h
-#define _panel_h
+// host.h: what host.cpp and its parts share: the clock (host.cpp), the panel (panel.cpp), the network (net.cpp)
+#ifndef _host_h
+#define _host_h
 
 #include <circle/types.h>
+
+// The clock, read without moving it (as a read by the code does: 1 us), and moved
+u64 HostNow (void);
+void HostAdvance (unsigned nUs);
+
+// From HOST_NET (net.cpp's top). False: no network, as in the tests
+bool NetStart (void);
 
 // From HOST_PANEL and the rest (panel.cpp's top). False: no panel, as in the tests
 bool PanelStart (void);

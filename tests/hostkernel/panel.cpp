@@ -14,7 +14,7 @@
 //   HOST_WAV       a file for the sound (16 bits, stereo, the rate set): sound.device is the null one here
 //
 // Licence: GPL 3, as MiniDexed. Ours.
-#include "panel.h"
+#include "host.h"
 #include <circle/gpiopin.h>
 #include <circle/i2cmaster.h>
 #include <circle/serial.h>

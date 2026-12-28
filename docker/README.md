@@ -45,7 +45,7 @@ docker/mdx sim                           # a Pi to type at, with no Pi
 | `update TARGET [--pi N] [--cores ...] [--kernel FILE] [--no-try]` | builds that Pi's kernel and puts it on over FTP ([`tools/deploy.py`](../tools/deploy.py)): on a Pi 4 or 5 on trial first (`try`), so a kernel that hangs is not kept |
 | `diagnose TARGET` | ping, FTP and telnet; over the console its boot, state, faults, black box, synths, a note played, and pinsafe's look at the wiring; the card's `WIRING-REPORT.txt` and settings. A report in `mdx-out/reports/diagnose-TIME/` |
 | `console TARGET` | its Lua console, to type at ([`tools/hwconsole.py`](../tools/hwconsole.py)) |
-| `sim [host\|qemu] [--card IMG] [--board B] [--wav F] [--new] [--cores ...]` | a simulated Pi: the release's card, knobs and LCD (below) |
+| `sim [host\|qemu] [--card IMG] [--board B] [--wav F] [--new] [--lan] [--cores ...]` | a simulated Pi: the release's card, knobs, LCD and network (below) |
 | `check [light\|medium\|full\|release]`, `setup`, `shell` | what the image lacks; the build clone brought up to date; a shell in it |
 
 **TARGET** is an address, a name (`MiniDexed`, `MiniDexed-fox.local`: asked by mDNS, else DNS), or `auto` (the one MiniDexed that answers).
@@ -61,15 +61,14 @@ C++ and Lua as a program, booting a card as the release's, on the release's knob
 time it changes, from the bytes its driver sends; Ctrl-T gives the keys to the knobs (arrows turn them, Enter clicks) and a row of
 notes, and back to the console. The terminal is the serial console: `help`, `synths`, `stats`, `midi 90 3c 64`, `lua print(1+1)`,
 `quit`. `--wav F` writes the sound to `F` in the output folder; `--card IMG` boots a copy of a card that `mdx card` made; `--new` makes its
-own card again. It has no network or USB, and its speed says nothing of a Pi's. Its input may be a pipe, for an agent:
+own card again. It is on the network as a Pi is, from Circle's sockets down: telnet on port 10023 and FTP on 10021 (admin, admin), on this computer only (`--lan`: on the network). So `diagnose`, `console` and `update` work on it (`MDX_TELNET_PORT=10023 MDX_FTP_PORT=10021 docker/mdx diagnose 127.0.0.1`, from another terminal). It has no USB, and its speed says nothing of a Pi's. Its input may be a pipe, for an agent:
 
 ```
 (sleep 60; printf '\x14\e[C\n\x14'; sleep 2; echo quit) | docker/mdx sim     # the first time takes a minute
 ```
 
 `docker/mdx sim qemu` runs a Pi 3 in QEMU instead: Circle's own drivers, slowly (some minutes to build the first time). Ctrl-A X ends it.
-Neither has a network yet (in QEMU, TCP to the kernel closes at once: [`notes/open.md`](../notes/open.md)), so `diagnose` and
-`update` need a real Pi.
+QEMU has no network to reach it by (TCP to the kernel closes at once: [`notes/open.md`](../notes/open.md)).
 
 ## What has been tried
 
