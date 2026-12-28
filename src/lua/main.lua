@@ -454,6 +454,17 @@ function M.reset_loop()
   loop.ticks, loop.max_gap, loop.max_tick, loop.long_gaps = 0, 0, 0, 0
 end
 
+console.add("latency", function(args)
+  if args[1] == "reset" then
+    midi.reset_latency()
+    M.reset_loop()
+    return
+  end
+  log("latency: %s", midi.latency_report())
+  log("main loop: %d ticks, longest gap %d us (%d over %g ms), longest tick %d us",
+      loop.ticks, loop.max_gap, loop.long_gaps, M.LongGap, loop.max_tick)
+end, "[reset]", "note latency of the notes Lua played")
+
 local call = fault.call
 
 -- What each main-loop pass runs, in order: { name, fn [, wait = true] }.

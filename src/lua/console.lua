@@ -59,8 +59,7 @@ local sched = require "sched"
 local hooks = require "hooks"
 local usbsound = require "usbsound"
 local util = require "util"
--- Main is required where used, as it requires this module; demo, smfplay and
--- inspect too, as the boot does not load them.
+-- Demo, smfplay and inspect are required where used: the boot does not load them.
 
 local M = {}
 
@@ -533,19 +532,6 @@ commands.pin = { function(args)
   local ok, why = ui.force(pin, tonumber(level))
   if not ok then return nil, why end
 end, "PIN 0|1|off", "a GPIO input's level as the buttons see it (0: pressed; off: the pin's own)" }
-
-commands.latency = { function(args)
-  local main = require "main"
-  if args[1] == "reset" then
-    midi.reset_latency()
-    main.reset_loop()
-    return
-  end
-  log("latency: %s", midi.latency_report())
-  local l = main.loop
-  log("main loop: %d ticks, longest gap %d us (%d over %g ms), longest tick %d us",
-      l.ticks, l.max_gap, l.long_gaps, main.LongGap, l.max_tick)
-end, "[reset]", "note latency of the notes Lua played" }
 
 commands.gen = { function(args)
   local device, ms, count = args[1], tonumber(args[2]), tonumber(args[3])
