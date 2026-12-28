@@ -157,6 +157,11 @@ touch "$OUT/passed"
 sed -i "/^$TREE /!d" "$OUT/passed"
 [ -n "$AGAIN" ] && : > "$OUT/passed"
 
+# Does the Pi's console answer, trying for up to $1 s?
+pi_up() {
+	python3 tools/hwconsole.py -p "${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}" -w "$1" send -t 5 -u "lua: up" "echo up" >/dev/null 2>&1
+}
+
 # One lane's rows, one after another. A row "NAME!" is one that the rest of its lane needs
 lane() {
 	local tranche=$1 lane=$2 row t l minutes name command status begun off=""
@@ -166,11 +171,11 @@ lane() {
 		local id=${name%!}
 		grep -q "^$TREE $id$" "$OUT/passed" && { echo "$id: passed before, with the same files"; continue; }
 		[ -n "$off" ] && { echo "$id: NOT TESTED ($off)"; echo "$id" >> "$OUT/untested"; continue; }
-		# (the row before may have restarted the Pi, to put its settings back)
-		[ "$lane" = pi ] && for t in $(seq 40); do
-			python3 tools/hwconsole.py -p "${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}" send -t 3 -u "lua: up" "echo up" >/dev/null 2>&1 && break
-			sleep 2
-		done
+		# (the row before may have restarted the Pi, to put its settings back: two minutes for it to answer, then on)
+		if [ "$lane" = pi ] && ! pi_up 120; then
+			off="the Pi did not answer at ${MINIDEXED_SERIAL:-$MINIDEXED_IP} after $id's row before"
+			echo "$id: NOT TESTED ($off)"; echo "$id" >> "$OUT/untested"; continue
+		fi
 		begun=$SECONDS
 		# (three times what the table says it takes, and never under 5 minutes: then it hangs, and is ended. TERM first:
 		# the Pi's scripts put its card back)
@@ -214,7 +219,10 @@ for tranche in light medium full endurance; do
 	# (the Pi's at the same time as this computer's: they do not disturb each other. QEMU's have this computer to themselves)
 	PI=
 	if [ -z "$HOSTONLY" ]; then
-		if [ -n "${MINIDEXED_IP:-}" ]; then
+		if [ -n "${MINIDEXED_IP:-}" ] && grep -Eq "^$tranche +pi " tests/tranches.txt && ! pi_up 30; then
+			echo "the Pi's: NOT TESTED (no answer at ${MINIDEXED_SERIAL:-$MINIDEXED_IP} in 30 s: is it on, and on the network?)"
+			echo "the Pi's" >> "$OUT/untested"
+		elif [ -n "${MINIDEXED_IP:-}" ]; then
 			lane $tranche pi & PI=$!
 		elif grep -Eq "^$tranche +pi " tests/tranches.txt; then
 			echo "the Pi's: NOT TESTED (MINIDEXED_IP is not set)"; echo "the Pi's" >> "$OUT/untested"

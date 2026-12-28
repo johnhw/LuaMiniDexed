@@ -5,7 +5,9 @@
 # (tools/make-hw-sd.sh writes it): the log comes out of GPIO14 and the Lua
 # console (src/lua/console.lua) reads commands from GPIO15, at 115200 baud.
 #
-# Usage: tools/hwconsole.py [-p PORT] COMMAND ...
+# Usage: tools/hwconsole.py [-p PORT] [-w SECS] COMMAND ...
+#   -w SECS                         over telnet, how long to try to connect (default 60: the Pi may be
+#                                   restarting); -t below counts from then
 #   log  [-t SECS] [-u REGEX]       print the log, until a line matches REGEX
 #                                   or SECS have passed
 #   send [-t SECS] [-u REGEX] LINE...
@@ -57,7 +59,11 @@ class SerialPort:
 		try:
 			import serial
 		except ImportError:
-			sys.exit("needs pyserial: pip install pyserial (or apt install python3-serial)")
+			given = "" if "MINIDEXED_SERIAL" in os.environ else (
+				" (no port was given, so the default; over the network: -p tcp:THE_PI's_ADDRESS,"
+				" or MINIDEXED_SERIAL=tcp:...)")
+			sys.exit(f"hwconsole: {port} is a serial port, which needs pyserial: pip install pyserial"
+				 f" (or apt install python3-serial){given}")
 		self.error = serial.SerialException
 		try:
 			self.s = serial.Serial(port, Baud, timeout=0.1)
@@ -84,7 +90,7 @@ class SerialPort:
 Telnet = re.compile(rb"\xff[\xfb-\xfe].|\xff\xff", re.S)
 
 
-TelnetConnectWait = 60		# s to wait for the console when first connecting
+TelnetConnectWait = 60		# s to wait for the console when first connecting (-w)
 
 
 class TelnetPort:
@@ -175,10 +181,10 @@ class LineReader:
 
 
 class Console:
-	def __init__(self, port):
+	def __init__(self, port, wait=TelnetConnectWait):
 		self.telnet = port.startswith("tcp:")
 		# (the Pi may still be rebooting: a run ends with quit, which reboots it)
-		self.s = TelnetPort(port, TelnetConnectWait) if self.telnet else SerialPort(port)
+		self.s = TelnetPort(port, wait) if self.telnet else SerialPort(port)
 		self.reader = LineReader(self.s)
 
 	def lines(self, until=None, timeout=None, echo=True, check=None):
@@ -289,6 +295,8 @@ def main():
 	p = argparse.ArgumentParser(description="MiniDexed's serial debug console")
 	p.add_argument("-p", default=os.environ.get("MINIDEXED_SERIAL", "/dev/ttyUSB0"),
 		       help="serial port (default $MINIDEXED_SERIAL or /dev/ttyUSB0)")
+	p.add_argument("-w", type=float, default=TelnetConnectWait,
+		       help=f"over telnet, seconds to try to connect (default {TelnetConnectWait})")
 	sub = p.add_subparsers(dest="cmd", required=True)
 	s = sub.add_parser("log")
 	s.add_argument("-t", type=float, default=None)
@@ -304,7 +312,7 @@ def main():
 	sub.add_parser("term")
 	a = p.parse_args()
 
-	con = Console(a.p)
+	con = Console(a.p, a.w)
 	ok = {"log": cmd_log, "send": cmd_send, "run": cmd_run, "term": cmd_term}[a.cmd](con, a)
 	sys.exit(0 if ok else 1)
 
