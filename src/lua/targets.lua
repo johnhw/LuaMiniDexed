@@ -96,9 +96,8 @@
 --                         breath_control, foot_control, aftertouch, refresh
 --   targets.Pedals        the controls that hold notes: { "sustain",
 --                         "sostenuto", "hold" } (released when a TG's
---                         notes must end, or a CC that was one is learnt)
+--                         notes must end, or a CC that was one is learnt); both are synth.lua's
 
-local ffi = require "ffi"
 local native = require "native"
 local channels = require "channels"
 local config = require "config"
@@ -110,28 +109,18 @@ local perffile = require "perffile"
 local util = require "util"
 local cores = require "cores"
 local scriptdata = require "scriptdata"
--- Fx, synth, venue and modmatrix are required where used, as they require this module.
+local synth = require "synth"
+local fx = require "fx"
+local response = require "response"
+local venue = require "venue"
+-- Modmatrix is required where used, as it requires this module.
 
 local floor = math.floor
 local M = {}
 
--- The control ids, from C++ (CTG::TControl)
-M.Control = {}
-do
-  local i = 0
-  while true do
-    local name = native.md_tg_control_name(i)
-    if name == nil then break end
-    M.Control[ffi.string(name)] = i
-    i = i + 1
-  end
-end
+M.Control, M.Pedals = synth.Control, synth.Pedals
 local C = M.Control
 local md_tg_control = native.md_tg_control
-
-M.Pedals = { "sustain", "sostenuto", "hold" }
-
-local function S() return require "synth" end   -- (synth.lua requires midi.lua, which requires this)
 
 -- x from in_lo..in_hi spread over lo..hi, to the nearest whole number
 -- (a CC's 0-127 to a parameter's range: the ends meet the ends)
@@ -143,10 +132,10 @@ M.spread = spread
 -- The handlers get more arguments than the C functions take (an error for
 -- the FFI): these take just (tg, value)
 local function tgv(name)
-  return function(tg, v) S()[name](tg, v) end
+  return function(tg, v) synth[name](tg, v) end
 end
 local function param(name)              -- an engine parameter (synth.param)
-  return function(tg, v) S().param(tg, name, v) end
+  return function(tg, v) synth.param(tg, name, v) end
 end
 local function control(kind)
   return function(tg, v) md_tg_control(tg, kind, v) end
@@ -176,7 +165,7 @@ M.Controls = {
   ["portamento.switch"] = switch(param "portamento.switch"),
   detune = function(tg, v)      -- 0 is none; 1..127 is -99..99 cents
     local detune = perffile.by_path.detune   -- (its range)
-    S().param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
+    synth.param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
   end,
 }
 
@@ -199,12 +188,11 @@ end
 -- core/tgparam.h) has one, in its own units; param is its id. (A voice parameter's is
 -- the synth core's: core.voice_target.)
 local function curve_of(name, scale)
-  local p = S().params[name]
+  local p = synth.params[name]
   if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end
   local id = curves.Targets[name]
   return id and { id = id, scale = scale or 1 }
 end
-
 -- The kinds of target, each from the name (after any tgN. or all.):
 -- a target's fields, or nil
 local Kinds = {}
@@ -220,10 +208,10 @@ function Kinds.setting(name, core)      -- a TG setting of the performance file
      -- (polyphony: the engine takes none from a curve, as each change ends notes)
      curve = numeric and name ~= "polyphony" and (own or name == "delay_ms" and curve_of("delay", 0.01) or curve_of(name)) or nil,
      fixed = fixed or nil,
-     get = function(tg) return S().get(tg, name) end,
-     set = function(tg, v) return S().set(tg, name, v) end,
-     move = numeric and function(tg, v) S().move(tg, name, v) end or nil,
-     applied = function(tg) return S().applied(tg, name) end }
+     get = function(tg) return synth.get(tg, name) end,
+     set = function(tg, v) return synth.set(tg, name, v) end,
+     move = numeric and function(tg, v) synth.move(tg, name, v) end or nil,
+     applied = function(tg) return synth.applied(tg, name) end }
 end
 
 -- The targets that are the engine's only (no setting): pitch_bend (the
@@ -246,7 +234,7 @@ function Kinds.engine(name, core)
        set = function(tg, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
         v = clamp(v, -1, 1)
-        S().param(tg, "pitch_bend", floor(v * (v < 0 and 8192 or 8191) + 0.5))
+        synth.param(tg, "pitch_bend", floor(v * (v < 0 and 8192 or 8191) + 0.5))
         return true
        end }
   end
@@ -254,10 +242,10 @@ function Kinds.engine(name, core)
     local row = config.row("sound.master_volume")
     return { kind = "engine", row = row, min = row.min, max = row.max,
        curve = curve_of(name, row.max),
-       get = function() return S().master_volume() end,
+       get = function() return synth.master_volume() end,
        set = function(_, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
-        S().set_master_volume(v)
+        synth.set_master_volume(v)
         return true
        end }
   end
@@ -288,9 +276,8 @@ end
 function Kinds.effect(name)             -- an effect's parameter
   -- ("compressor.threshold" is the TGs': the master's by a name of its own)
   local e, p = name:gsub("^master%.compressor%.", "compressor."):match("^([%w_]+)%.(.+)$")
-  local effect, param = require("fx").find(e, p)
+  local effect, param = fx.find(e, p)
   if not param then return nil end
-  local fx = require "fx"
   e, p = effect.name, param.name
   return { kind = "effect", effect = e, param = p, row = param, min = param.min, max = param.max, numbers = true,
      curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
@@ -304,8 +291,7 @@ end
 
 function Kinds.venue(name)              -- the venue EQ's (venue.lua): the unit's, so no performance's route moves it
   local p = name:match("^venue_eq%.([%w_]+)$")
-  local venue = p and require "venue"
-  local param = venue and venue.by[p]
+  local param = p and venue.by[p]
   if not param then return nil end
   return { kind = "venue", param = p, row = param, min = param.min, max = param.max, numbers = true, fixed = true,
      get = function() return venue.get(p) end,
@@ -459,7 +445,7 @@ function M.from_file(t, v)
   local row, x = t.row, v
   if t.from_file then x = t.from_file(v)        -- (remote.lua's own: a voice's name, a route)
   elseif row and (t.kind ~= "config" or kinds.check[row[2]])
-     and (row[2] ~= "response" or v == "linear" or require("response").Named[v]) then
+     and (row[2] ~= "response" or v == "linear" or response.Named[v]) then
     if type(v) == "number" and v == v and t.whole and not t.choice then x = util.round(v) end
     x = perffile.check(row, x)
     if t.numbers and x ~= nil then x = kinds.to_number(row, x) end
@@ -488,8 +474,8 @@ end
 -- the engine, scaled from 0-127 to its range; nil: another, as synth.set takes it
 local function setting_cc(t)
   local row = t.row
-  if not S().params[row[1]] then return nil end
-  local set = S().setter(row[1])
+  if not synth.params[row[1]] then return nil end
+  local set = synth.setter(row[1])
   if row.min == 0 and row.max == 127 then return function(tg, v) set(tg, v) end end
   return function(tg, v) set(tg, kinds.to_number(row, kinds.from_unit(row, v, 127))) end
 end

@@ -74,13 +74,26 @@ local util = require "util"
 local channels = require "channels"
 local perf = require "perffile"
 local config = require "config"
-local targets = require "targets"
 -- Fx, and midi through midi(), are required where used, as they require
 -- this module.
 local log = util.logger("synth")
 local function midi() return require "midi" end   -- (midi requires this module)
 
 local M = {}
+
+-- The engine's performance controls (CTG::TControl): [name] = its id for md_tg_control
+M.Control = {}
+do
+  local i = 0
+  while true do
+    local name = native.md_tg_control_name(i)
+    if name == nil then break end
+    M.Control[ffi.string(name)] = i
+    i = i + 1
+  end
+end
+-- Those that hold notes
+M.Pedals = { "sustain", "sostenuto", "hold" }
 
 function M.settle() end         -- (does nothing: lua-1.6's scripts may call it. What a route moves is not in the settings)
 
@@ -244,14 +257,13 @@ local function holding(tg)              -- (and held_pedals)
   return false
 end
 function M.release_pedals(tg)
-  local C = targets.Control
-  for _, name in ipairs(targets.Pedals) do native.md_tg_control(tg, C[name], 0) end
+  for _, name in ipairs(M.Pedals) do native.md_tg_control(tg, M.Control[name], 0) end
 end
 function M.release_notes(tg)
   if not state(tg) then return end
   local held = holding(tg)              -- (a release tail is not: it is not cut)
   if held or held_pedals[0] ~= 0 then M.release_pedals(tg) end
-  if held then native.md_tg_control(tg, targets.Control.notes_off, 0) end
+  if held then native.md_tg_control(tg, M.Control.notes_off, 0) end
   midi().tg_moved()
 end
 
@@ -424,7 +436,7 @@ end
 
 function M.silence(tg)
   if not state(tg) then return no_tg(tg) end
-  native.md_tg_control(tg, targets.Control.panic, 0)
+  native.md_tg_control(tg, M.Control.panic, 0)
   return true
 end
 
