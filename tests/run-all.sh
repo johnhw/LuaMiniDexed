@@ -20,7 +20,7 @@
 #
 . "$(dirname "$0")/lib.sh"
 
-HostSuites="midi parse ui menu run-welcome scripts fault debug"
+HostSuites="midi parse ui menu run-welcome scripts fault debug panel"
 if [ "$1" = --host ]; then
 	shift
 	JOBS=$(nproc) MODE=

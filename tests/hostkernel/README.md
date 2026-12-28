@@ -13,7 +13,7 @@ tests/run-all.sh --host --valgrind         # memory read before it is written: s
 
 **To type at it,** as at a Pi's serial console: `tests/hostkernel/run.sh -I` (after a `tests/run-all.sh --host`, which makes it and the
 card), with `-a trace=4` to see what the display is sent. The terminal, or a pipe, is the console; the clock keeps the wall's; `quit` ends
-it. [`docker/mdx sim`](../../docker/README.md#a-pi-with-no-pi) does the same in the Docker image.
+it.
 
 It is made when it is not up to date; the first time takes half a minute. It needs `g++`, `dosfstools`, `mtools` and the submodules, no Arm
 toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/`, with its log.
@@ -21,9 +21,11 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | File | What |
 |---|---|
 | [`Makefile`](Makefile) | what is compiled: the folders of `src/`, and what each core's `core.mk` says. Circle and LuaJIT are copied and patched in `out/`; the submodules are not touched |
-| [`host.cpp`](host.cpp) | what stands for Circle's drivers and for `kernel.cpp`: the clock, the card (an image, through FatFs), a framebuffer, pins with nothing wired, a small main loop |
+| [`host.cpp`](host.cpp) | what stands for Circle's drivers and for `kernel.cpp`: the clock, the card (an image, through FatFs), a framebuffer, a small main loop |
 | [`stubs.lua`](stubs.lua) | writes a function that returns 0 for each driver's that is still missing. `STUBS=1` in the environment says which are called |
 | [`run.sh`](run.sh) | `qemu/run.sh`'s options, for `tests/run-qemu.sh` |
+| [`panel.cpp`](panel.cpp), [`panel.h`](panel.h) | the pins (and their interrupts), the I2C bus with an LCD and an OLED, a UART, the panel's keys, the WAV file |
+| [`sim.sh`](sim.sh) | a Pi to use with no Pi: the release's card, with the panel |
 | [`valgrind.supp`](valgrind.supp) | what valgrind says that is harmless |
 | [`util.h`](inc/circle/util.h), [`synchronize.h`](inc/circle/synchronize.h) (in `inc/circle/`) | in place of Circle's: C's string functions, and no barriers |
 
@@ -34,3 +36,14 @@ time limit ends it.
 **What it cannot show,** and QEMU or a Pi must: two processor cores and interrupts (the watchdog, races), Circle's own drivers (USB, network, the
 card), its heap, halts and restarts, Arm's code and floats (three tests need only pass here: `inkernel_arm` in [`lib.sh`](../lib.sh)), and speed. A tagged release always has the
 whole QEMU run. A test that passes here and fails there is a fault of `host.cpp`: mend it here.
+
+## A Pi with no Pi
+
+[`sim.sh`](sim.sh) boots a card as the release's (`tools/stage-card.sh`, kept in `out/sim/`; `-c IMG`: a copy of one that
+`docker/mdx card` made) with the **panel** ([`panel.cpp`](panel.cpp), `HOST_PANEL=1`): the release's two knobs on their pins, whose
+interrupts and pulls the kernel's own encoder and button code reads; an I2C bus with an HD44780 LCD on its backpack and an SSD1306 OLED,
+each decoded from the bytes Circle's driver sends and drawn on the terminal as it changes; a UART for serial MIDI; and the sound, written
+to a WAV file (`-w`; every `sound.device` is the null one here). Ctrl-T goes between the console and the panel's keys (← → turn the menu
+knob, Enter clicks, Backspace is a long press, ↑ ↓ the second knob, `awsedftgyhujk` play notes, `.` waits half a second: keys from a
+file arrive all at once). [`docker/mdx sim`](../../docker/README.md#a-pi-with-no-pi) runs it in the Docker image. The suite
+[`run-panel.sh`](../run-panel.sh) tests the panel, with the other suites.

@@ -13,6 +13,8 @@
 #include "execmem.h"
 #include "arena.h"
 #include "trace.h"
+#include "panel.h"
+#include "nullsoundbasedevice.h"
 #include <circle/bcmframebuffer.h>
 #include <circle/dmachannel.h>
 #include <circle/koptions.h>
@@ -56,6 +58,7 @@ static void Advance (unsigned nUs)
 		u64 nNext = (s_nNow / 1000 + 1) * 1000;		// (a step of 1 ms)
 		if (nNext > nEnd) { s_nNow = nEnd; break; }
 		s_nNow = nNext;
+		PanelTick (s_nNow);
 		if (nNext % 10000 == 0)
 		{
 			for (unsigned i = 0; i < s_nPeriodic; i++) (*s_Periodic[i]) ();
@@ -65,6 +68,9 @@ static void Advance (unsigned nUs)
 				(*T.pHandler) ((TKernelTimerHandle) (&T - s_Timers + 1), T.pParam, T.pContext);
 			}
 		}
+		// (the sound device takes what is due each millisecond, as a DAC's DMA would: at the timer's 10 ms, a
+		// queue shorter than that, as the release's settings make it, ran dry each time)
+		if (CNullSoundBaseDevice::s_pThis != 0) CNullSoundBaseDevice::s_pThis->Update ();
 		if (s_pSynth != 0 && s_pSynth->m_pSoundDevice != 0) s_pSynth->ProcessSound ();	// (this core makes it all)
 	}
 	s_bInAdvance = false;
@@ -170,7 +176,7 @@ public:
 	{
 		if (m_f < 0) return 0;
 		int r = read (m_f, p, n);
-		return r < 0 && errno == EAGAIN ? 0 : r;
+		return r < 0 && errno == EAGAIN ? 0 : PanelFilter ((char *) p, r);	// (the panel's keys taken out)
 	}
 	int Write (const void *p, size_t n) override { return fwrite (p, 1, n, stdout); }
 	int m_f;
@@ -205,7 +211,7 @@ static void KeepPace (void)
 	if (nAhead > nPast) usleep (nAhead - nPast > 20000 ? 20000 : nAhead - nPast);
 }
 
-void HostExit (int nCode) { fflush (0); RestoreTty (); _exit (nCode); }
+void HostExit (int nCode) { PanelEnd (); fflush (0); RestoreTty (); _exit (nCode); }
 
 // ---------------------------------------------------- the card: the image, under support/diskio.cpp
 // HOST_CARD_FAIL="R W" in the environment: one read in R, one write in W fails (0: none), from
@@ -293,7 +299,7 @@ extern uintptr_t lj_cstack_floor;
 int char2int (char c) { return c; }
 void assertion_failed (const char *p, const char *f, unsigned l) { printf ("assert %s %s:%u\n", p, f, l); HostExit (3); }
 // (a reboot ends the run, as it ends QEMU's test: the stub that nothing stood for returned, from a function that may not)
-void reboot (void) { printf ("reboot\n"); fflush (0); _exit (5); }
+void reboot (void) { printf ("reboot\n"); PanelEnd (); fflush (0); _exit (5); }
 }
 
 // ------------------------------------------------------------------- the screen
@@ -336,24 +342,7 @@ CHeapAllocator::~CHeapAllocator (void) {}
 void *CHeapAllocator::Allocate (size_t n) { s_nUsed += n; return aligned_alloc (64, (n + 63) & ~63ul); }
 void CHeapAllocator::Free (void *p) { free (p); }
 size_t CHeapAllocator::GetFreeSpace (void) const { return (this == &CMemorySystem::s_pThis->m_HeapLow ? 800ul << 20 : 0) - s_nUsed; }
-// Pins with nothing wired: each reads what it is driven to, or its pull
-static struct { bool bOut, bHigh, bPull; } s_Pin[64];
-static unsigned Level (unsigned n) { return n < 64 && (s_Pin[n].bOut ? s_Pin[n].bHigh : s_Pin[n].bPull); }
-CGPIOPin::CGPIOPin (unsigned n, TGPIOMode m, CGPIOManager *) : m_nPin (n), m_Mode (m), m_nValue (0) { SetMode (m); }
-CGPIOPin::CGPIOPin (void) : m_nPin (63) {}
-CGPIOPin::~CGPIOPin (void) {}
-void CGPIOPin::SetMode (TGPIOMode m, boolean)
-{
-	m_Mode = m;
-	auto &P = s_Pin[m_nPin & 63];
-	P.bOut = m == GPIOModeOutput;
-	if (m == GPIOModeInputPullUp) P.bPull = true;
-	if (m == GPIOModeInputPullDown || m == GPIOModeInput) P.bPull = false;
-}
-void CGPIOPin::SetPullMode (TGPIOPullMode m) { s_Pin[m_nPin & 63].bPull = m == GPIOPullModeUp; }
-void CGPIOPin::Write (unsigned v) { s_Pin[m_nPin & 63].bHigh = v != 0; }
-unsigned CGPIOPin::Read (void) const { return Level (m_nPin); }
-u32 CGPIOPin::ReadAll (void) { u32 n = 0; for (unsigned i = 0; i < 28; i++) n |= Level (i) << i; return n; }
+// (the pins, the I2C bus and its display: panel.cpp)
 
 // ------------------------------------------------------------------ the little kernel
 static char s_Machine[4096];
@@ -368,6 +357,7 @@ int main (int argc, char **argv)
 	CDeviceNameService::Get ()->AddDevice ("emmc1", &s_Card, TRUE);
 	static FATFS Volume;
 	if (f_mount (&Volume, "SD:", 1) != FR_OK) { printf ("no card\n"); return 2; }
+	bool bPanel = PanelStart ();		// (before the console: its keys)
 	CConsoleFile Console (argv[2]);
 	new CTimer (0);
 	CMemorySystem::s_pThis = (CMemorySystem *) calloc (1, sizeof (CMemorySystem));
@@ -377,6 +367,7 @@ int main (int argc, char **argv)
 	static CLogger Logger (getenv ("LOGLEVEL") ? atoi (getenv ("LOGLEVEL")) : 3, CTimer::Get ());
 	Logger.Initialize (&Console);
 	Logger.Write ("logger", LogNotice, "Circle (host) started");
+	if (bPanel) Logger.Write ("host", LogNotice, "the panel: knobs, a display on I2C (Ctrl-T: its keys)");
 	if (unsigned nTrace = CKernelOptions::Get ()->GetAppOptionDecimal ("trace", 0)) md_trace_set_mask (nTrace);	// (as kernel.cpp: run.sh -a trace=4, the display)
 	s_pScreen = new CScreenConsole;
 	s_pScreen->AttachLogger (&Logger);

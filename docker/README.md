@@ -44,7 +44,7 @@ docker/mdx sim                           # a Pi to type at, with no Pi
 | `update TARGET [--pi N] [--cores ...] [--kernel FILE] [--no-try]` | builds that Pi's kernel and puts it on over FTP ([`tools/deploy.py`](../tools/deploy.py)): on a Pi 4 or 5 on trial first (`try`), so a kernel that hangs is not kept |
 | `diagnose TARGET` | ping, FTP and telnet; over the console its boot, state, faults, black box, synths, a note played, and pinsafe's look at the wiring; the card's `WIRING-REPORT.txt` and settings. A report in `mdx-out/reports/diagnose-TIME/` |
 | `console TARGET` | its Lua console, to type at ([`tools/hwconsole.py`](../tools/hwconsole.py)) |
-| `sim [host\|qemu] [--lcd] [--cores ...]` | a simulated Pi to type console commands at (below) |
+| `sim [host\|qemu] [--card IMG] [--board B] [--wav F] [--new] [--cores ...]` | a simulated Pi: the release's card, knobs and LCD (below) |
 | `check [light\|medium\|full\|release]`, `setup`, `shell` | what the image lacks; the build clone brought up to date; a shell in it |
 
 **TARGET** is an address, a name (`MiniDexed`, `MiniDexed-fox.local`: asked by mDNS, else DNS), or `auto` (the one MiniDexed that answers).
@@ -55,17 +55,19 @@ in `docker/mdx shell`).
 
 ## A Pi with no Pi
 
-`docker/mdx sim` runs the **host kernel** ([`tests/hostkernel/`](../tests/hostkernel/README.md)): MiniDexed's own C++ and Lua as a program,
-with the test card, and this terminal as its serial console. Its clock keeps the wall's. Type what you would type on the Pi's console:
-`help`, `menu select`, `menu down`, `midi 90 3c 64` (a note), `synths`, `stats`, `lua print(1+1)`, `quit`. `--lcd` shows what the display is
-sent. It plays no sound, has no network or USB, and its speed says nothing of a Pi's. Its input may be a pipe, for an agent:
+`docker/mdx sim` runs [`tests/hostkernel/sim.sh`](../tests/hostkernel/README.md#a-pi-with-no-pi): the **host kernel**, MiniDexed's own
+C++ and Lua as a program, booting a card as the release's, on the release's knobs and 16x2 LCD. The LCD is drawn in the terminal each
+time it changes, from the bytes its driver sends; Ctrl-T gives the keys to the knobs (arrows turn them, Enter clicks) and a row of
+notes, and back to the console. The terminal is the serial console: `help`, `synths`, `stats`, `midi 90 3c 64`, `lua print(1+1)`,
+`quit`. `--wav F` writes the sound to `F` in the output folder; `--card IMG` boots a copy of a card that `mdx card` made; `--new` makes its
+own card again. It has no network or USB, and its speed says nothing of a Pi's. Its input may be a pipe, for an agent:
 
 ```
-(sleep 3; echo synths; sleep 1; echo quit) | docker/mdx sim
+(sleep 60; printf '\x14\e[C\n\x14'; sleep 2; echo quit) | docker/mdx sim     # the first time takes a minute
 ```
 
 `docker/mdx sim qemu` runs a Pi 3 in QEMU instead: Circle's own drivers, slowly (some minutes to build the first time). Ctrl-A X ends it.
-Neither has a network to reach it by (in QEMU, TCP to the kernel closes at once: [`notes/open.md`](../notes/open.md)), so `diagnose` and
+Neither has a network yet (in QEMU, TCP to the kernel closes at once: [`notes/open.md`](../notes/open.md)), so `diagnose` and
 `update` need a real Pi.
 
 ## What has been tried

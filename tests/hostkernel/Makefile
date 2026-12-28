@@ -55,7 +55,7 @@ Circle := $(addprefix lib/,string ptrlist ptrarray ptrlistfiq device devicenames
 	writebuffer sound/soundbasedevice net/ipaddress display classallocator chargenerator font8x16 font6x7 font8x8 font8x10 \
 	font8x12 font8x14 font12x22) $(addprefix addon/display/,hd44780device chardevice ssd1306device st7789device st7789display)
 Objects := $(Own:%.cpp=$(O)/%.o) $(CoreCpp:%=$(O)/%) $(Circle:%=$(O)/circle/%.o) \
-	$(O)/circle/ff.o $(O)/circle/ffunicode.o $(O)/support/inflate.o $(O)/host.o $(O)/luamodules.o
+	$(O)/circle/ff.o $(O)/circle/ffunicode.o $(O)/support/inflate.o $(O)/host.o $(O)/panel.o $(O)/luamodules.o
 
 # The heap's block sizes are the build's (tools/circle-build.sh)
 HeapSizes := $(shell sed -n 's/.*\(HEAP_BLOCK_BUCKET_SIZES=[0-9A-Fa-fx,]*\).*/\1/p' ../tools/circle-build.sh | head -1)
@@ -76,6 +76,7 @@ $(O)/cores/cores.h: FORCE
 Compile = @mkdir -p $(@D); echo "  CPP   $(@:$(O)/%=%)"; $(CXX) -c -o $@ $<
 $(O)/circle/%.o: $(CIRCLE)/%.cpp ; $(Compile)
 $(O)/host.o: $(HERE)/host.cpp ; $(Compile)
+$(O)/panel.o: $(HERE)/panel.cpp ; $(Compile)
 $(O)/%.o: %.cpp ; $(Compile)
 $(O)/%.o: %.cc ; $(Compile)
 $(O)/support/inflate.o: support/inflate.c

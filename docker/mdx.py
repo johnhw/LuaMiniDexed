@@ -26,8 +26,11 @@ A Pi (TARGET: an address, a name such as MiniDexed or MiniDexed.local, or "auto"
   mdx console TARGET                       its Lua console, to type at (telnet)
 
 No Pi:
-  mdx sim [host|qemu] [--lcd] [--cores ...]   a Pi to type at: the host kernel (default; quick) or QEMU (slow).
-                                           No sound, no network. "help" lists the commands; "quit" ends it
+  mdx sim [host|qemu] [--card IMG] [--board B] [--wav F] [--new] [--cores ...]
+                                           a Pi to use with no Pi: the host kernel (default) boots a card as the
+                                           release's, on its knobs and LCD, drawn here (Ctrl-T: the knobs' keys);
+                                           or QEMU (slow, the console only). No network; sound only to --wav.
+                                           "help" lists the commands; "quit" ends it
 
 Environment: MDX_SRC (/src, read-only) is the source; with none, MDX_REPO at MDX_REF is cloned. MDX_WORK (/work)
 keeps the build clone and the downloads; MDX_OUT (/out) gets what is made. MINIDEXED_IP: the default TARGET;
@@ -549,27 +552,36 @@ def cmd_test(a):
 # ----------------------------------------------------------------- a Pi with no Pi
 
 def cmd_sim(a):
-    card = os.path.join(WORK, "sim")
-    os.makedirs(card, exist_ok=True)
-    env = dict(os.environ, QOUT=card, **cores_env(a.cores))
-    opts = ["-L", "3"] + (["-a", "trace=4"] if a.lcd else [])
+    env = dict(os.environ, SIM_DIR=os.path.join(WORK, "sim"), **cores_env(a.cores))
+    opts = (["-a", "trace=4"] if a.lcd_trace else [])
     if a.kind == "host":
-        say("the host kernel (the first time: half a minute)")
-        run(f"make -s -C src -f ../tests/hostkernel/Makefile -j{os.cpu_count()} > {card}/build.log 2>&1 || "
-            f"{{ tail -20 {card}/build.log; exit 1; }}", env=env)
-        run("qemu/make-sd.sh > " + shlex.quote(card + "/card.log") + " 2>&1", env=env)
-        say("a simulated Pi: type console commands (help; menu select; midi 90 3c 64; synths). quit ends it."
-            + (" The display's writes are the 'lcd' lines." if a.lcd else " --lcd shows the display's writes."))
-        cmd = ["bash", "tests/hostkernel/run.sh", "-I"] + opts
+        cmd = ["bash", "tests/hostkernel/sim.sh"] + (["-n"] if a.new else []) + (["-b", a.board] if a.board else [])
+        if a.card:
+            card = a.card if os.path.isfile(a.card) else os.path.join(out(), os.path.basename(a.card))
+            if not os.path.isfile(card):
+                die(f"--card {a.card}: not in the output folder (mdx card puts its images there)")
+            cmd += ["-c", card]
+        if a.wav:
+            cmd += ["-w", os.path.join(out(), os.path.basename(a.wav))]
+            say("the sound goes to", os.path.join(out(), os.path.basename(a.wav)))
+        cmd += opts
     else:
+        card = env["SIM_DIR"] + "-qemu"
+        os.makedirs(card, exist_ok=True)
+        env["QOUT"] = card
         say("QEMU: the kernel and the card (the first time: some minutes)")
         run(["bash", "qemu/build.sh"], env=env, log=os.path.join(card, "build.log"), quiet=True)
         # (no network to it: TCP to the kernel in QEMU closes at once, notes/open.md)
         run("qemu/make-sd.sh > " + shlex.quote(card + "/card.log") + " 2>&1", env=env)
         say("a Pi 3 in QEMU, slowly: type console commands; Ctrl-A X ends it")
-        cmd = ["bash", "qemu/run.sh"] + opts
+        cmd = ["bash", "qemu/run.sh", "-L", "3"] + opts
     os.chdir(CLONE)
-    os.execvpe(cmd[0], cmd, env)
+    try:
+        st = subprocess.call(cmd, env=env)
+    except KeyboardInterrupt:          # (Ctrl-C ends the kernel too: it is in the same group)
+        st = 130
+    give_back()                        # (the WAV: the user's, not root's)
+    return st
 
 
 def cmd_check(a):
@@ -618,8 +630,12 @@ def main():
         sub.add_parser(n).add_argument("target", nargs="?")
     s = sub.add_parser("sim")
     s.add_argument("kind", nargs="?", default="host", choices=["host", "qemu"])
-    s.add_argument("--lcd", action="store_true")
+    s.add_argument("--lcd-trace", action="store_true", help="the display's writes as text lines too")
     s.add_argument("--cores")
+    s.add_argument("--new", action="store_true", help="a new card (else the last, with what was saved)")
+    s.add_argument("--board", help="hwconfig/BOARD.lua (default luaminidexed)")
+    s.add_argument("--card", help="boot a copy of this card image (one in the output folder: its name)")
+    s.add_argument("--wav", help="the sound to this WAV file, in the output folder")
     a = p.parse_args(sys.argv[1:] or ["help"])
     if a.cmd in (None, "help"):
         print(__doc__)
