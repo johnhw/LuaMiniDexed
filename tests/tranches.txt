@@ -23,6 +23,7 @@ medium host  1    lint        flock qemu/out/build.lock tools/lint.sh
 medium host  1    fuzz-host   tests/run-fuzz.sh --host --san all 120 7
 medium host  1    fuzz-cardfail tests/run-fuzz.sh --host --san --cardfail "50 10" all 120 11
 medium host  1    fuzz-together tests/run-fuzz.sh --host --san fuzz+api+ui 60 7
+medium host  6    pi-sim      QOUT=$PWD/qemu/out/sim OUT=$PWD/qemu/out/sim/hw HOSTCHECK=san tests/hw/run-hw.sh --sim --one-boot
 medium pi    4    pi-kernel!  flock qemu/out/build.lock tools/build-hw-all.sh "$PWD" 4 && python3 tools/deploy.py try --no-lua
 medium pi    0.1  pi-synth    tests/hw/synthbench.sh
 medium pi    2    pi-load     tests/hw/load.sh
