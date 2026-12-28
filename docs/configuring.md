@@ -261,9 +261,9 @@ every synth that has it; for one synth alone put it in a table by the synth's na
 
 ### Oversampling
 
-FM makes harmonics without end. Those above half the sample rate fold back down as tones
+FM makes harmonics without end, and so does a bright wave of any synth, or a sample played high. Those above half the sample rate fold back down as tones
 that are not in the chord: a dirt under high, bright notes. `engine.oversampling = N` makes
-each TG's sound (its notes, overdrive and filter) at N times `sound.sample_rate`, filters it
+each TG's sound (its notes, overdrive and filter), whichever synth it plays, at N times `sound.sample_rate`, filters it
 and brings it back down, one TG at a time, before the compressors, the mix and the effects,
 which stay at the sample rate.
 
@@ -275,6 +275,8 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   and the feedback's harmonics are those of 1x. 2x takes away most of the aliasing, 4x
   nearly all of it; more is for the extreme (much modulation, high ratios, high notes, a
   hard overdrive).
+- **The other synths:** the pad and the SID are always made at 2x at least, and the SID goes no higher than 4x (at 48 kHz; at
+  96 no higher than 2x). The sampler and the square go as high as you say.
 - **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. On
   a Pi 4 four of the presets (all but `"16x32x2x48"`, half of `"32x32x2x48"`) take 51 to
   67% of the time at worst (every effect on, every key struck at once, plain DX7

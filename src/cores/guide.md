@@ -103,7 +103,7 @@ your own beside them.
 ```cpp
 void CToneGenerator::StartNote (unsigned i, bool bIdle)		// a note starts
 void CToneGenerator::ReleaseNote (unsigned i)			// its key and pedals have let it go
-void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)	// add 64 frames of all of them
+void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)	// add 64 frames (or more: oversampled) of all of them
 float CToneGenerator::GetLevel (unsigned i) const		// how loud it is now
 ```
 
@@ -136,7 +136,7 @@ something (an `expf`, a filter's coefficients) there, and use the result in the 
 
 **Stereo:** `static const unsigned Channels = 2;`, and write the right side at `pOut + nStride`. The TG's pan is then its balance.
 
-**Aliasing:** make the sound at twice the rate and come down with [`halfband.h`](../audio/halfband.h) if the waves need it. A Pi 4 has the time for it.
+**Aliasing:** the user's `engine.oversampling` is there without a line of yours, if you take the rate from `m_fSampleRate` ([`api.md`](api.md#oversampling)). A sound that needs twice the rate always asks for it in its constructor, as the pad does. A Pi 4 has the time for it.
 
 ## What a TG can be told
 
@@ -190,6 +190,8 @@ A Pi 4 has three cores for the sound. A chunk of 128 frames plays for 2667 µs, 
 | the sampler, one region | 2 µs | 0.15% |
 | the pad, stereo, at twice the rate | 4.8 µs | 0.36% |
 | the SID, a chip for each note | 7 to 9 µs | 0.6% |
+
+That is without oversampling: at 2x the DX7 and the sampler take nearly twice as long, and the pad and the SID as long as here, being at 2x already.
 
 So 16 TGs of 32 notes of the DX7 are half of one core, and as many of the SID more than the three that there are ([more numbers](../../notes/engines.md)).
 

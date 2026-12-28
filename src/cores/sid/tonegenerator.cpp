@@ -44,12 +44,20 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 	"chip",
 };
 
+// Each sample is a whole number of the chip's cycles: from 5 on, its clock is within 10% of the C64's, and with
+// fewer it would run at another speed. So 4 times 48 kHz is the most
+static unsigned Times (unsigned nWanted, unsigned nSampleRate)
+{
+	unsigned n = 2;
+	while (2 * n <= nWanted && ClockHz / (2 * n * nSampleRate) >= 4.5f) n *= 2;
+	return n;
+}
+
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate)
+:	CTGNotes (nMaxNotes, nSampleRate, Times (nOversampling, nSampleRate))
 {
-	// (a whole number of cycles a sample: the clock is within 7% of the C64's)
-	m_nCycles = (unsigned) (ClockHz / (2 * nSampleRate) + 0.5f);
+	m_nCycles = (unsigned) (ClockHz / m_fSampleRate + 0.5f);
 	if (m_nCycles < 1) m_nCycles = 1;
 	for (TChip &rChip : m_Chip)
 	{
@@ -104,12 +112,6 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	}
 }
 
-void CToneGenerator::OnClear (void)
-{
-	for (TChip &rChip : m_Chip) Reset (rChip);
-	m_Down.Clear ();
-}
-
 float CToneGenerator::GetLevel (unsigned i)
 {
 	unsigned nMost = 0;
@@ -122,16 +124,15 @@ float CToneGenerator::GetLevel (unsigned i)
 	return nMost / 255.0f * (fGain > 0 ? fGain : 0) / NoteLevel;
 }
 
-// Adds note i to pWork, nFrames of twice the rate. fShared: the semitones that all the notes have
+// Adds note i to pWork. fShared: the semitones that all the notes have
 void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared)
 {
 	TChip &rChip = m_Chip[i];
 	TNote &rNote = m_Note[i];
-	const float fRate = 2 * m_fSampleRate;
-	const float fUnits = 16777216.0f / (m_nCycles * fRate);		// the frequency's, a Hz
+	const float fUnits = 16777216.0f / (m_nCycles * m_fSampleRate);		// the frequency's, a Hz
 	const float fMost = 0.45f * 16777216.0f / m_nCycles;
 
-	const float fKey = NotePitch (i, fShared, nFrames / 2);
+	const float fKey = NotePitch (i, fShared, nFrames);
 	const float *p = NoteParams (i);		// (what moves this note alone is in these)
 	const float fWheel = Sourced (SourcePitch);
 	const float fPitch =   fKey + p[ParamCoarse] + p[ParamFine] * 0.01f
@@ -163,8 +164,8 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 	if (rChip.bSettle) rChip.Chip.settle ();
 	rChip.bSettle = false;
 
-	float Sound[2 * BlockFrames];
-	rChip.Chip.render (Sound, nFrames, m_nCycles, fRate);
+	float Sound[MaxFrames];
+	rChip.Chip.render (Sound, nFrames, m_nCycles, m_fSampleRate);
 
 	const float fVelocity = rNote.uchVelocity * (1.0f / 127.0f);
 	const float fDepth = Whole (p[ParamVelocity], 99) * (1.0f / 99.0f);
@@ -186,12 +187,8 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned, unsigned n)
 {
-	if (IsQuiet (16)) return;		// (what the filter down still had is out)
-
 	const float fShared = SharedPitch ();
-	float Work[2 * BlockFrames] = { 0 };
-	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, Work, 2 * n, fShared);
-	m_Down.Process (Work, pOut, n);
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, pOut, n, fShared);
 }
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)

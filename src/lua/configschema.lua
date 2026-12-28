@@ -354,7 +354,7 @@ M.schema = {
       if v <= most then return v end
       return most, ("%s is more than %d: %d"):format(tostring(v), most, most)
     end },
-  { "engine.oversampling",              "number", nil,          "the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32,
+  { "engine.oversampling",              "number", nil,          "the TGs' sound, whichever synth they play, made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32 (the pad and the SID: 2 at least; the SID 4 at most at 48 kHz); less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32,
     init = function() return 1 end,
     fix = function(v)
       local power = 1

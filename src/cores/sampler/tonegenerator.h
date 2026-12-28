@@ -53,7 +53,7 @@ public:
 	static const unsigned Channels = 2;
 	static const unsigned SampleVoices = 64;	// a TG's, for all its notes
 
-	// (oversampling and the engine's type do nothing here)
+	// (only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 	~CToneGenerator (void);
@@ -72,6 +72,7 @@ public:
 	void ReleaseNote (unsigned i);
 	void StopNote (unsigned i);
 	void OnClear (void);
+	bool IsSounding (void)		{ return m_bSounds; }	// (a voice whose note is gone fades)
 	float GetLevel (unsigned i);
 
 private:

@@ -25,7 +25,6 @@
 #define _tonegenerator_h
 
 #include "tgnotes.h"
-#include "halfband.h"
 #include "upstream/src/sid.h"
 
 namespace sid
@@ -51,7 +50,7 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, true>
 public:
 	static const char *const VoiceParamName[ParamCount];
 
-	// (always made at twice the rate; and only one engine type)
+	// (made at twice the rate at least, and at no more than the chip's clock has cycles for; only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
@@ -62,7 +61,7 @@ public:
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void StopNote (unsigned i)	{ m_Chip[i].bReset = true; }
-	void OnClear (void);
+	void OnClear (void)		{ for (TChip &rChip : m_Chip) Reset (rChip); }
 	float GetLevel (unsigned i);
 
 private:
@@ -86,7 +85,6 @@ private:
 	TChip m_Chip[MaxVoices];
 	unsigned m_nModel = 0;
 	unsigned m_nCycles;			// the chip's a sample
-	CHalfBand m_Down;
 };
 
 }

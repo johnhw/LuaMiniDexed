@@ -130,17 +130,27 @@ of `Render`, and all that the host asks about notes. The core has these, public,
 | Member | What it does |
 |---|---|
 | `OnVoiceParam (n, value)` | below |
-| `RenderBlock (out, stride, frames)` | adds a block, `BlockFrames` long at the most, to `out`, which is silent; the right side of a stereo core at `out + stride`. It goes through the notes, i from 0 to `MaxVoices`, with `IsOn (i)`, and says `End (i)` once one is silent |
+| `RenderBlock (out, stride, frames)` | adds a block, `BlockFrames` long at the most (times the [oversampling](#oversampling)), to `out`, which is silent; the right side of a stereo core at `out + stride`. It goes through the notes, i from 0 to `MaxVoices`, with `IsOn (i)`, and says `End (i)` once one is silent |
 | `StartNote (i, idle)` | note i starts; `idle` false: it still sounds, and goes on from there |
 | `GetLevel (i)` | how loud it is now, 1 the most |
 | `ReleaseNote (i)`, `StopNote (i)` | if it is to know that a note is let go, or given up |
 | `OnClear ()` | if it has more to forget than its notes, which have all ended: a filter after them |
+| `IsSounding ()` | if it may sound with no note there (the sampler's voices that fade): that it does |
 
 As it renders it reads what a note is, `m_Note[i]`: `uchKey`, `uchVelocity`, `State` (`NoteReleased`: let go), and `fGain`, **to which it ramps the note over
 the block**: then nothing clicks, as a note given up (a panic, fewer voices) has a gain of 0 for one block more, and is ended. `NotePitch (i, SharedPitch (),
 frames)` is its pitch in semitones with all that moves it, `Hz ()` that in Hz, `Sourced (SourcePitch)` what the wheel, foot, breath and pressure ask of `controllers`, 0 to 1,
 `IsQuiet (blocks)` true once nothing has sounded for so long. `ForEach (fn)` goes through every TG there is, for a native: which has this file?
-One that makes its sound at twice the rate has [`audio/halfband.h`](../audio/halfband.h) to come down.
+
+### Oversampling
+
+`engine.oversampling` is `CTGNotes`' work, and is every core's by itself: the constructor hands on the sample rate and the oversampling that it is given, and
+`m_fSampleRate` is then the rate that `RenderBlock` makes its sound at, 1 to 32 times the audio's. So:
+
+- **Use `m_fSampleRate` for whatever goes by the sample,** and never the constructor's number. `frames` is at that rate too, and `NotePitch` takes it.
+- **What moves once a block** (an envelope, a filter's coefficients) goes on doing so, as often as with none: `GetBlockRate ()` is how many blocks there are a second.
+- **A work buffer has room for `MaxFrames`** (2048), not `BlockFrames`. They are on the stack, 128 KB in all: a few, and clear only the `frames` that are used.
+- **A core that is no good at the audio rate** gives `CTGNotes` a higher number than it was given (the pad: 2 at least); one that cannot go so far, a lower one (the SID).
 
 ### What moves each note
 
