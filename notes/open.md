@@ -28,11 +28,17 @@ Of what lua-1.7's `full` found, four were days old: the made-up users broken by 
 kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do not run them, and `full` is for releases only (the rule of
 27 December 2026). Proposed: `full` (or its QEMU rows) also after a day of merges, at night; or the made-up users (1 minute) in medium.
 
-## For the user to decide: the menus, from their graph (28 December 2026)
+## The menus, from their graph: more to do later (28 December 2026)
 
-[`ui-graph.md`](ui-graph.md#recommendations) has the figures and the reasons. To say yes or no to: every list goes round; a question before Overwrite, Save as default, Store and
-Forget CCs; undo within reach of the knob; a Back row on the LCD's lists, and a click on a value that goes back; what a read-only card refuses said before the walk to it, and what it does
-not keep said at all; a save before the restart that unlocks the card; Filter Pos, Found and empty banks only when there is something there; Home that remembers; Edit Voice in groups.
+Done, as the user decided: every list goes round, undo on the menu knob, a read-only card that says so before the walk. **More of [`ui-graph.md`](ui-graph.md#recommendations)'s recommendations remain,** for later, with their
+figures and reasons there:
+
+- a question before Overwrite, Save as default, Store and Forget CCs (or Overwrite not the first item of Save);
+- a way back that is seen: a Back row on the LCD's lists, a click on a value that goes back;
+- Filter Pos and Found only when there is something in them, empty banks passed over, Delete not asking about the first performance;
+- the performance kept over the restart that unlocks a read-only card, or a word that it is lost;
+- Home that remembers where one was; Edit Voice in groups;
+- for the tools: an item's record that says that it asks or waits, `menu.state()`.
 
 ## Found by walking as P24 Harry (28 December 2026)
 
