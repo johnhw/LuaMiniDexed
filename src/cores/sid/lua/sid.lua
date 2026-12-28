@@ -8,7 +8,7 @@ local Waves = { "off", "triangle", "saw", "tri_saw", "pulse", "tri_pulse", "saw_
 return {
   name = "sid", label = "SID", name_size = 16,
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
-    "note_gain", "note_pitch" },
+    "note_gain", "note_pitch", "overdrive" },
   controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },
   tg = {
     { "chip", "choice", "6581", choices = { "6581", "8580" }, label = "Chip",

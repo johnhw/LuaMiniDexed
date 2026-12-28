@@ -85,10 +85,10 @@ playing keeps it awake.
   TX81Z's frequencies, EG shift, and the key curve (the editor plays every
   curve flat: the Pi's scripts define them). The **On** switch in an operator's
   title turns it off and on.
-- **Output:** volume, pan (0 is left, 127 right), detune, the reverb and
+- **Output:** volume, pan (0 is left, 127 right), detune, the TG's overdrive
+  (0 to 60 dB, before the volume and the filter; 0 is off), the reverb and
   delay sends, and a delay of the whole TG.
-- **Filter:** the TG's overdrive (0 to 60 dB, before the volume and the
-  filter; 0 is off), and its filter: its mode (classic, svf or ladder;
+- **Filter:** the TG's filter: its mode (classic, svf or ladder;
   classic at cutoff 99 is no filter at all),
   cutoff and resonance, and what the mode has: the drive (svf and ladder), the
   output (svf: lowpass, bandpass, highpass or notch) and the poles

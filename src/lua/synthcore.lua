@@ -34,7 +34,7 @@ local notemod = require "notemod"
 
 local Core = {}
 
-Core.DX7Settings = { bank = true, voice = true, voice_data = true, ops = true, ops_on = true, overdrive = true,
+Core.DX7Settings = { bank = true, voice = true, voice_data = true, ops = true, ops_on = true,
   cutoff = true, resonance = true, filter = true, compressor = true, phase = true }
 local DX7 = "."                 -- (the place of those among the cores' tables, until they are written)
 

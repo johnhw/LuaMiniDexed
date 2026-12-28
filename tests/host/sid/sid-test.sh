@@ -17,7 +17,7 @@ INC="-I$HERE/../tgqueue/inc -Icores/sid -I$REPO/tools/render/hostinc -Iaudio -Ic
 RESID=$(ls cores/sid/upstream/src/*.cc | grep -v version)
 # shellcheck disable=SC2086
 g++ -O2 -std=c++14 -Wall -Wno-parentheses -fsanitize=undefined,address -fno-sanitize-recover=all $INC \
-	-o "$OUT/sid-test" "$HERE/sid-test.cpp" cores/sid/tonegenerator.cpp $RESID || exit 1
+	-o "$OUT/sid-test" "$HERE/sid-test.cpp" cores/sid/tonegenerator.cpp audio/overdrive.cpp $RESID || exit 1
 if [ -n "$RENDER" ]; then
 	"$LUAJIT" - "$("$OUT/sid-test" names)" <<'LUA' | "$OUT/sid-test" render | {
 	package.path = "lua/?.lua;cores/sid/lua/?.lua;" .. package.path

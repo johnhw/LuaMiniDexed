@@ -23,6 +23,7 @@
 #include "tgbase.h"
 #include "tgparam.h"
 #include "halfband.h"
+#include "overdrive.h"
 #include <stdio.h>
 
 // What a synth core whose TG plays a number of notes, each by itself, may derive its
@@ -54,8 +55,10 @@
 // as with none (GetBlockRate). A core that needs at least twice the rate, or can do no more than some, gives the
 // constructor another number than it was given.
 //
-// It says uses = { "pitch_bend", "portamento", "mono", "detune",
-// "tuning", "sustain", "sostenuto", "hold", "note_gain", "note_pitch" } in its description.
+// **The TG's overdrive is done here too,** on all of its notes together, before the volume.
+//
+// It says uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto",
+// "hold", "note_gain", "note_pitch", "overdrive" } in its description.
 //
 // With bNoteMod the voice has envelopes, LFOs and routes for each note too (notemod.h), and
 // RenderBlock reads a note's parameters from NoteParams (i).
@@ -90,6 +93,10 @@ public:
 				for (unsigned i = 0; i < nMaxNotes; i++) if (m_Note[i].State == NoteEnding) End (i);
 			}
 		});
+		for (unsigned c = 0; c < TCore::Channels; c++)
+		{
+			if (m_Drive[c].active ()) m_Drive[c].process (pBuffer + c * nFrames, nFrames);
+		}
 		this->m_SpinLock.Release ();
 		ApplyGain (pBuffer, nFrames);
 		return false;
@@ -117,6 +124,7 @@ public:
 		case TGParamPortaGliss:		m_bGlissando = f >= 0.5f;	break;
 		case TGParamPortaTime:		m_fGlideTime = f;		break;
 		case TGParamPortaSwitch:	m_bGlideOn = f >= 0.5f;		break;
+		case TGParamOverdrive:		m_Drive[0].Want = m_Drive[1].Want = f;	break;
 		case TGParamMono:
 			if (m_bMono != (f >= 0.5f)) this->Locked ([&]
 			{
@@ -211,6 +219,7 @@ public:
 		{
 			for (unsigned i = 0; i < nMaxNotes; i++) End (i);
 			for (CDownsample &rDown : m_Down) rDown.Clear ();
+			for (COverdrive &rDrive : m_Drive) rDrive.stop ();
 			Synth ()->OnClear ();
 		});
 	}
@@ -231,6 +240,7 @@ protected:
 		m_nVoices (nNotes < 1 ? 1 : nNotes < nMaxNotes ? nNotes : nMaxNotes),
 		m_Mod (nVoiceParams, nBlockFrames, nSampleRate)
 	{
+		for (COverdrive &rDrive : m_Drive) rDrive.init (nSampleRate);
 	}
 	void OnNoteMod (unsigned n, float fValue)	{ m_Mod.Set (n, fValue); }
 	friend CBase;
@@ -598,6 +608,7 @@ private:
 	float m_fSource[Sources][4] = { { 0 } };
 
 	CDownsample m_Down[2];			// left, right
+	COverdrive m_Drive[2];
 
 	CNoteMod m_Mod;
 	CNoteMod::TNote m_NoteMod[bNoteMod ? nMaxNotes : 1];

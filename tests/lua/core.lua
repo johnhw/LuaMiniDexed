@@ -256,7 +256,7 @@ function M.run(log)
   -- a control that it does not obey has no menu
   bad = nil
   for name, control in pairs { Detune = "detune", ["Pitch Bend"] = "pitch_bend", Portamento = "portamento",
-                               ["Poly/Mono"] = "mono", Modulation = "controllers" } do
+                               ["Poly/Mono"] = "mono", Modulation = "controllers", Overdrive = "overdrive" } do
     if (menu.go("/TG1/" .. name) == true) ~= core.uses(control) then bad = name end
   end
   check(not bad, "the menus of the controls that it obeys, and no others", bad)

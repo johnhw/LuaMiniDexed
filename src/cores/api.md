@@ -37,7 +37,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `detune_cents` | the cents that a step of the TG setting `detune` is, if not 1 (the DX7: 2). RPN 0:1 (fine tuning) allows for it |
 | `per_bank`, `max_bank` | with banks from `code`: a bank's voices (128) and the highest bank (1024), if not these |
 | `cc` | what a CC does on a TG that plays this synth, unless the user maps it in `midi.cc`: `{ [74] = "voice.cutoff" }` |
-| `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`). The menus of the others are not shown |
+| `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`, `overdrive`). The menus of the others are not shown |
 | `controllers` | what the mod wheel, foot, breath and pressure may move: `{ pitch = "Vibrato", eg_bias = "Cutoff" }`, any of `pitch`, `amplitude` and `eg_bias` (the switches lua-1.6's files have) and what it is in this core. Left out: they move nothing by themselves (the modulation matrix has them for every core), and their menus are not shown |
 | `tg` | settings of a TG that stay whatever its voice: rows as a voice's, `move` too, with a plain name (`chip`), no group and no `init`; no strings yet. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
 | `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
@@ -124,7 +124,7 @@ which tells the host of the class ([`audio/tg.h`](../audio/tg.h): `TCoreInfo`). 
 
 **Derive from `CTGNotes<CToneGenerator, BlockFrames, VoiceParams, MaxVoices>`** ([`audio/tgnotes.h`](../audio/tgnotes.h)), as all here but the
 DX7's do, also if the notes share one sound (an organ's wheels: they are then what `RenderBlock` adds up). It has which
-note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the controllers, the frame
+note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the controllers, the TG's overdrive, the frame
 of `Render`, and all that the host asks about notes. The core has these, public, called under the lock:
 
 | Member | What it does |

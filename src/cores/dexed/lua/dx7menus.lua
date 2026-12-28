@@ -1,5 +1,5 @@
 -- dx7menus.lua (the core dexed): how the DX7's values show, and the menus of the TG's
--- filter, overdrive and compressor, in menu/layout.lua. (The voice editor's menus are made
+-- filter and compressor, in menu/layout.lua. (The voice editor's menus are made
 -- from dexed.lua, by synthcore.lua.)
 
 local voices = require "voices"
@@ -73,7 +73,6 @@ return function(M)
   end
 
   local Looks = M.Looks
-  Looks.overdrive = { format = F.db }
   Looks["compressor.pre_gain"] = { format = F.db }
   Looks["compressor.threshold"] = { format = F.db }
   Looks["compressor.ratio"] = { format = F.ratio }
@@ -96,8 +95,8 @@ return function(M)
   }
 
   local Menus = M.Menus
-  M.insert(Menus.tg, "detune", { "Overdrive", "overdrive" }, { "Cutoff", "cutoff" },
-           { "Resonance", "resonance" }, { "Filter", menu = "filter" })
+  M.insert(Menus.tg, "overdrive", { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
+           { "Filter", menu = "filter" })
   M.insert(Menus.tg, "polyphony", { "Phase", "phase" })
   M.insert(Menus.tg, "delay_ms", { "Compressor", menu = "compressor" })
   M.insert(Menus.all_tgs, "detune", "cutoff", "resonance")

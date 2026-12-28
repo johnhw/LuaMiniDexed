@@ -105,7 +105,7 @@ grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patc
 
 need_cores square
 g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport -I"$OUT" -I. \
-	-o "$OUT/cores-test" "$HERE/cores-test.cpp" cores/square/tonegenerator.cpp
+	-o "$OUT/cores-test" "$HERE/cores-test.cpp" cores/square/tonegenerator.cpp audio/overdrive.cpp
 "$OUT/cores-test" || STATUS=1
 # shellcheck disable=SC2046
 "$LUAJIT" "$REPO/tools/corecheck.lua" . square $("$OUT/cores-test" names) || bad "square: its names"

@@ -116,6 +116,7 @@ the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
 together, before the volume and the filter. Tests: [`tests/host/overdrive`](../tests/host/overdrive/), `test overdrive`.
 The user chose the sound by ear from three (24 December 2026; the prototype and the samples
 are in `~/build/overdrive`): the warm one, voiced; and then, playing it, 60 dB for 40.
+**Every other synth core has it** from [`tgnotes.h`](../src/audio/tgnotes.h), on what is brought down to the audio rate, one for each side of a stereo one; off, it is one test a chunk.
 
 In order: a DC filter (FM makes offsets, which the gain would lean on); the lows below
 120 Hz eased; the gain; the curve; the highs eased (a lowpass from 16 kHz down to 6); the

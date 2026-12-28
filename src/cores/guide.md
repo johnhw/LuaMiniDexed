@@ -141,7 +141,7 @@ something (an `expf`, a filter's coefficients) there, and use the result in the 
 ## What a TG can be told
 
 The host has a set of controls that every keyboard synth may obey. List in `uses` those that work: a control you leave out has no menu, in place of a menu that does nothing. With `CTGNotes` and `NotePitch` all of
-these work without any code, so copy the line from `square`: `pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`.
+these work without any code, so copy the line from `square`: `pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`, `overdrive`.
 
 The mod wheel, foot, breath and pressure each have a range and three switches. `controllers` says what the switches mean in your synth, and `Sourced ()` gives their sum, 0 to 1:
 

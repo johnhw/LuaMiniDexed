@@ -15,7 +15,7 @@ local spec_of = require "corespec"
 local M = {}
 
 -- What a core must obey (its description's uses) for a TG's setting to do something
-local Needs = { detune = "detune", pitch_bend = "pitch_bend", portamento = "portamento", mono = "mono" }
+local Needs = { detune = "detune", pitch_bend = "pitch_bend", portamento = "portamento", mono = "mono", overdrive = "overdrive" }
 local Controllers = {}
 for _, name in ipairs(perf.Controllers) do Controllers[name], Controllers["response." .. name] = true, true end
 

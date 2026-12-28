@@ -1,6 +1,6 @@
 //
-// overdrive.h: the overdrive, one channel of it: each TG's in the DX7's engine (the dexed
-// core), and the drive on the whole mix (effect_drive.h). The code is overdrive.cpp.
+// overdrive.h: the overdrive, one channel of it: each TG's (the DX7's engine
+// has it in its render, the other cores from tgnotes.h), and the drive on the whole mix (effect_drive.h). The code is overdrive.cpp.
 //
 // MiniDexed's, first written for Synth_Dexed's PluginFx (in its style, which it keeps).
 // GNU General Public License, version 3 or later, as Synth_Dexed:

@@ -63,7 +63,7 @@ local Moves = { note = 1, audio = 1, step = 1, no = 1 }
 -- table of its own in a file (bare). A closed list: files have them
 local Bare = { dexed = true }
 M.Uses = { pitch_bend = 1, portamento = 1, mono = 1, detune = 1, tuning = 1, sustain = 1, sostenuto = 1,
-  hold = 1, note_gain = 1, note_pitch = 1 }
+  hold = 1, note_gain = 1, note_pitch = 1, overdrive = 1 }
 -- What a controller (the mod wheel, foot, breath, pressure) may move: each has a switch for
 -- it, by the name lua-1.6 has. A core says which it obeys, and what it is there
 M.Moved = { "pitch", "amplitude", "eg_bias" }

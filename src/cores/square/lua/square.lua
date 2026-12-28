@@ -3,7 +3,7 @@
 return {
   name = "square", label = "Pulse wave", draft = true, name_size = 10,
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
-    "note_gain", "note_pitch" },
+    "note_gain", "note_pitch", "overdrive" },
   controllers = { pitch = "Vibrato" },
   voice = {
     { "attack", "number", 5, min = 0, max = 99, label = "Attack" },

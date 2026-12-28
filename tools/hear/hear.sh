@@ -29,7 +29,7 @@ for f in cores/"$NAME"/engine/*.c cores/"$NAME"/engine/*.cpp; do
 done
 # shellcheck disable=SC2086
 g++ -O2 -std=c++14 -Wall -DCORE="$NAME" -I"$REPO/tests/host/tgqueue/inc" -Icores/"$NAME" -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport \
-	-I"$OUT" -I. -o "$OUT/hear" "$HERE/hear.cpp" $SOURCES
+	-I"$OUT" -I. -o "$OUT/hear" "$HERE/hear.cpp" audio/overdrive.cpp $SOURCES
 # shellcheck disable=SC2046
 "$LUAJIT" "$REPO/tools/corecheck.lua" . "$NAME" $("$OUT/hear" names)
 "$LUAJIT" - "$NAME" "$("$OUT/hear" names)" <<'LUA' | "$OUT/hear" "$WAV"

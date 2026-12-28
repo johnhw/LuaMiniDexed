@@ -21,8 +21,9 @@
 | **A core** | how a TG sounds: its voices, its parameters and their ranges, its own filter and compressor, a voice's form, its banks, its SysEx, its voice menus |
 
 - **What every keyboard synth is told is the host's:** notes, pedals, wheels, pressure, pitch bend, portamento, mono, detune, polyphony, tuning, each
-  note's own gain and pitch. A core may leave out what it cannot do.
-- **A TG's own filter, overdrive and compressor go with the core:** a SID has a filter of its own, and Synth_Dexed's run inside its render.
+  note's own gain and pitch, the overdrive. A core may leave out what it cannot do.
+- **A TG's own filter and compressor go with the core:** a SID has a filter of its own, and Synth_Dexed's run inside its render. **The overdrive is every synth's** since 28 December 2026: the setting is the host's, the DX7's engine does it in its
+  render (oversampled, before its filter), and [`tgnotes.h`](../src/audio/tgnotes.h) does it for the others.
 - **A voice is the core's own business.** The host can name it, copy it, put it back, step through banks, and read and set its parameters by path and
   range. It never looks inside.
 - **The names users know do not move:** `synth.voice_get`, `synth.set_wave`, `require "voices"`, a performance file's settings.
