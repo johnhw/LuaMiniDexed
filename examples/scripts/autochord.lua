@@ -54,6 +54,7 @@ cfg = performance.script_settings("autochord", {
 
 -- (after the scripts that move a note, which leave it in msg)
 hooks.on("midi.note_on", function(ch, note, vel, msg)
+  if cfg.chord == "Off" then return end -- (the key is not taken: a script after this one may)
   local key, root = ch * 128 + note, msg.data[1]
   if cfg.hold and next(down) == nil then release_kept() end -- the next chord
   let_go(key)                           -- (the key played again)
@@ -61,21 +62,26 @@ hooks.on("midi.note_on", function(ch, note, vel, msg)
   local notes = { root }
   for _, step in ipairs(Chords[cfg.chord]) do
     local n = root + step
-    if n <= 127 then
-      midi.note_on(ch, n, vel)
-      notes[#notes + 1] = n
-    end
+    if n <= 127 then notes[#notes + 1] = n end
   end
-  for _, n in ipairs(notes) do count[ch * 128 + n] = (count[ch * 128 + n] or 0) + 1 end
+  for _, n in ipairs(notes) do
+    midi.note_on(ch, n, vel)
+    count[ch * 128 + n] = (count[ch * 128 + n] or 0) + 1
+  end
   plays[key] = notes
+  -- (its root too: a key whose note off it takes, it takes the note on of, so that a script after
+  -- this one sees neither. It saw the note on and not the note off, and its notes hung)
+  return true
 end, { order = 10 })
 
-hooks.on("midi.note_off", function(ch, note)
+hooks.on("midi.note_off", function(ch, note, _, msg)
   local key = ch * 128 + note
   if not down[key] then return end      -- (not a key played since this loaded)
   down[key] = nil
   if cfg.hold and cfg.chord ~= "Off" then kept[key] = true else let_go(key) end
-  return true                           -- (its own note is among them)
+  -- (the note off goes on to the synth too, unless a key of this script sounds its note: a key
+  -- struck before this loaded and again since, with one note off, left the first note on)
+  return count[ch * 128 + msg.data[1]] ~= nil
 end, { order = 10 })
 
 hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch nil)

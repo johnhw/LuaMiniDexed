@@ -182,6 +182,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - `morph`: A and B of a performance saved with lua-1.5 are read again, and a key curve switches half-way instead of passing through the curves between;
   - `looper`: a DAW's Start while it records begins the recording again from its first beat (it had no end), and `loop_stop` ends a recording;
   - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded.
+  - `arpeggio`: a key let go on one channel no longer takes the same note held on another, which then hung; and a key struck before it was on and again since is let go;
+  - `autochord`: with another chord script loaded after it (`chords`), the other's notes no longer hang (it takes a key's note on as it takes its note off), and with Chord Off it leaves the keys to it; a key struck before it was on and again since is let go.
 - **The system underneath is newer** (Circle 51.1.1). Wi-Fi joins some routers that it refused before, and a transfer over a bad
   Wi-Fi goes on where packets are lost.
 

@@ -279,6 +279,39 @@ function M.run(log)
     inject(0x80, 64, 0)
   end)
 
+  -- What the notes fuzz found with the examples loaded (December 2026)
+  each("arpeggio", function()
+    inject(0x90, 60, 100)               -- a key down before it is on, on channel 1
+    go("/Arpeggio/Mode") menu.event("up")       -- Up
+    inject(0x91, 60, 100)               -- the same note on channel 2: the arpeggio's
+    inject(0x80, 60, 0)                 -- channel 1's let go: it was taken for channel 2's
+    pump(100)
+    check("arpeggio: a note off on another channel", down(), "")
+    inject(0x81, 60, 0)
+    go("/Arpeggio/Mode") menu.event("down")
+  end)
+  each("chords", function()
+    inject(0x90, 60, 100)               -- a key down before it is on, struck again since
+    go("/Chords/Mode") menu.event("up")         -- Fixed, 1st inversion: E G C, not the key's C
+    go("/Chords/Inversion") menu.event("up")
+    inject(0x90, 60, 100)
+    inject(0x80, 60, 0)                 -- one note off: the first strike's note was left on
+    check("chords: a key struck before it was on, and again", down(), "")
+    go("/Chords/Mode") menu.event("down")
+  end)
+  each("autochord", function()          -- two chord scripts: the first takes the key whole
+    go("/Chord") menu.event("up")               -- Major
+    load("chords")
+    go("/Chords/Mode") menu.event("up")         -- Fixed, 1st inversion
+    go("/Chords/Inversion") menu.event("up")
+    inject(0x90, 60, 100)
+    check("autochord, then chords: autochord's", down(), "60 64 67")
+    inject(0x80, 60, 0)
+    check("autochord, then chords: let go", down(), "")
+    scripts.unload("chords")
+    go("/Chord") menu.event("down")
+  end)
+
   each("arpeggio", function()
     check("arpeggio: menu", go("/Arpeggio/Mode"), true)
     menu.event("up")                    -- Up

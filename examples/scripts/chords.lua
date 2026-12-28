@@ -275,12 +275,14 @@ hooks.on("midi.note_on", function(ch, note, vel, msg)
   return true                           -- (the key's own note is not played)
 end, { order = 10 })
 
-hooks.on("midi.note_off", function(ch, note)
+hooks.on("midi.note_off", function(ch, note, _, msg)
   local key = ch * 128 + note
   if not down[key] then return end      -- (not a key played since this was on)
   down[key] = nil
   if cfg.hold and cfg.mode ~= "Off" then kept[key] = true else let_go(key) end
-  return true
+  -- (the note off goes on to the synth too, unless a key of this script sounds its note: a key
+  -- struck before this loaded and again since, with one note off, left the first note on)
+  return count[ch * 128 + msg.data[1]] ~= nil
 end, { order = 10 })
 
 hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch nil)

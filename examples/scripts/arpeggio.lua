@@ -121,8 +121,8 @@ hooks.on("midi.note_on", function(ch, note, vel)
   if not on() then return end
   if cfg.hold and not any_down() then held = {} end        -- a new chord
   for _, k in ipairs(held) do
-    if k.note == note then              -- (kept by Hold, played again)
-      k.down, k.vel, k.ch, channel = true, vel, ch, ch
+    if k.note == note and k.ch == ch then       -- (kept by Hold, played again)
+      k.down, k.vel, channel = true, vel, ch
       return true
     end
   end
@@ -138,9 +138,11 @@ end)
 
 hooks.on("midi.note_off", function(ch, note)
   for i, k in ipairs(held) do
-    if k.note == note and k.down then
-      if cfg.hold then k.down = false else table.remove(held, i) end
-      return true
+    if k.note == note and k.ch == ch and k.down then    -- (the channel too: a key on another let
+      if cfg.hold then k.down = false else table.remove(held, i) end    -- go took this one's)
+      -- (the note off goes on to the synth too, unless the arpeggio sounds that note there: a key
+      -- struck before it was on and again since, with one note off, left the first note on)
+      return sounding ~= nil and sounding[1] == ch and sounding[2] == note
     end
   end
   -- not one of ours (held before the arpeggio was on): plays as usual
