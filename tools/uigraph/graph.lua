@@ -8,12 +8,23 @@
 --
 --   graph.distances(g, from [, back [, without]]) -> { [n] = least actions from there, or nil }
 --                                     back: to it, not from it; without: { [a] = true }, actions nobody does
---   graph.components(g) -> the strongly connected components, { { n, ... }, ... }, largest first
+--   graph.components(g [, without]) -> the strongly connected components, { { n, ... }, ... }, largest first
 --   graph.ways(g) -> { [n] = { n = how many states, from = , action = } }    the bridges in: state n
 --                                     has one arc in that counts, and without it those states cannot be reached
 --                                     from the start (nor n itself: it is one of them)
 --   graph.hinges(g [, back]) -> { [n] = how many other states cannot be reached from the start but through n }
 --                                     (back: cannot get back to the start)
+--   graph.one_way(g, without) -> { { from, action, to }, ... }     the arcs that have a way back, but only by an
+--                                     action of without: { [a] = true } (reset-dependent, if those are the resets)
+--   graph.corridors(g [, choices [, alike]]) -> { { n, ... }, ... }     the runs of states, longest first, in each of which there is
+--                                     one thing to do that leads on (farther from the start) and no other choice
+--                                     (choices[n]: how many more it has than its arcs show, a value to change, say; alike[n]: a
+--                                     name: an arc between two of one name does not lead on)
+--   graph.lifts(list) -> cost, { { list = , of = , saves = , items = }, ... }    a hierarchy, not a graph: list = { items,
+--                                     each { leaves = n } or { list = another }; round = its end leads to its start }. cost:
+--                                     the actions to all leaves, added up (a detent an item, a click a level). Then each list
+--                                     that would be better in its parent's place: put there, item for item, it saves
+--                                     so many of them, and the parent, of, then has so many items. The best first
 --   graph.costs(g) -> { mean = , most = , worst = { from, to }, pairs = ,  between any two states;
 --                       undo = { [a] = { arcs = , nothing = , mean = , most = , worst = from } },  to take one action back;
 --                       overrun = { [a] = { arcs = , mean = , most = } } }        ... done once too often
@@ -76,8 +87,8 @@ end
 function M.distances(g, from, back, without) return (spread(neighbours(g, back, without), from)) end
 
 -- (Each is what a state reaches and is reached by; there are few, so no cleverer way is needed)
-function M.components(g)
-  local forward, backward, seen, list = neighbours(g), neighbours(g, true), {}, {}
+function M.components(g, without)
+  local forward, backward, seen, list = neighbours(g, false, without), neighbours(g, true, without), {}, {}
   for n = 1, #g.names do
     if not seen[n] then
       local one, there = {}, spread(forward, n)
@@ -92,6 +103,85 @@ function M.components(g)
   end
   table.sort(list, function(a, b) return #a > #b or #a == #b and a[1] < b[1] end)
   return list
+end
+
+function M.one_way(g, without)
+  local function place(components)
+    local of = {}
+    for i, one in ipairs(components) do for _, n in ipairs(one) do of[n] = i end end
+    return of
+  end
+  local of, whole, list = place(M.components(g, without)), place(M.components(g)), {}
+  for n = 1, #g.names do
+    for a = 1, #g.actions do
+      local to = g.to[n][a]
+      if to and not without[a] and of[to] ~= of[n] and whole[to] == whole[n] then list[#list + 1] = { n, a, to } end
+    end
+  end
+  return list
+end
+
+function M.corridors(g, choices, alike)
+  local far, on, led = M.distances(g, 1), {}, {}
+  for n = 1, #g.names do
+    local to, several = nil, (choices and choices[n] or 0) > 0
+    for a = 1, #g.actions do
+      local m = g.to[n][a]
+      if m and far[n] and far[m] > far[n] and m ~= to and not (alike and alike[m] == alike[n]) then
+        to, several = m, several or to ~= nil
+      end
+    end
+    if to and not several then on[n] = to end
+  end
+  for _, m in pairs(on) do led[m] = true end
+  local list = {}
+  for n = 1, #g.names do
+    if on[n] and not led[n] then
+      local run = {}
+      while on[n] do
+        run[#run + 1] = n
+        n = on[n]
+      end
+      list[#list + 1] = run
+    end
+  end
+  table.sort(list, function(a, b) return #a > #b or #a == #b and a[1] < b[1] end)
+  return list
+end
+
+-- The leaves of a list, and the actions to them all, with list lifted, if it is given, put in its parent's place
+local function reckon(list, lifted)
+  local items = {}
+  for _, it in ipairs(list) do
+    if it.list and it.list == lifted then
+      for _, x in ipairs(lifted) do items[#items + 1] = x end
+    else items[#items + 1] = it end
+  end
+  local leaves, cost = 0, 0
+  for i, it in ipairs(items) do
+    local n, inside = it.leaves, 0
+    if it.list then n, inside = reckon(it.list, lifted) end
+    local turns = list.round and math.min(i - 1, #items - i + 1) or i - 1
+    leaves, cost = leaves + n, cost + inside + n * (turns + 1)
+  end
+  return leaves, cost, #items
+end
+
+function M.lifts(top)
+  local _, cost = reckon(top)
+  local list = {}
+  local function look(of)
+    for _, it in ipairs(of) do
+      if it.list then
+        local _, new = reckon(top, it.list)
+        if new < cost then list[#list + 1] = { list = it.list, of = of, saves = cost - new, items = #of + #it.list - 1 } end
+        look(it.list)
+      end
+    end
+  end
+  look(top)
+  table.sort(list, function(a, b) return a.saves > b.saves end)
+  return cost, list
 end
 
 -- [n] = the last state that every way from the start to n goes through (its dominator: Cooper, Harvey

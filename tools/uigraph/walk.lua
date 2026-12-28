@@ -3,11 +3,17 @@
 -- (tests/host/menus/world.lua); what the knob does is what the settings say (controls.encoders).
 --
 --   local ui = walk(repo, out [, options])      options: tgs (8), cores ({ "dexed" }), change = a Lua file run before
---                                     the menus are built, as SD:/lua/startup.lua is
+--                                     the menus are built, as SD:/lua/startup.lua is; condition = a name of
+--                                     walk.Conditions, what is not as usual: then of ui.changes only what changes,
+--                                     not what takes it back
 --     ui.g            the graph; its state 1 is what shows after the start
---     ui.states[n]    { path, item, open, depth, kind, asks, says, tg, place, items, at }: below
+--     ui.states[n]    { path, item, open, depth, kind, asks, says, text, tg, place, items, at }: below
 --     ui.changes      what the actions change, below
+--     ui.turned[n]    { [a] = true } of the actions that stay in state n but show something else there (a value steps);
+--                     nil: none
 --     ui.time         the states that end by themselves, { [n] = true }
+--     ui.how[n]       the actions that led there first, by the fewest: { a, ... }
+--     ui.restarts     the actions that ask for a restart of the Pi, { { state = , action = }, ... }
 --     ui.strange      what the model did not foresee, each a line: if there is any, the rest is not to be believed (and ui.changes is empty)
 --
 -- A state is what the menus are doing, whatever the values are: an item highlighted in a list, or an item's own
@@ -21,12 +27,14 @@
 --   kind     "list", "value" (a number, names, a switch), "screen" (any other: Store, a voice, a question), "message"
 --   asks     the text shown, when it asks or waits
 --   place    path and item, with TGn and OPn for any TG and operator
---   says     the text of a message
+--   says     the text of a message; text: what the display shows (shows), and the value's number
 --   items    how many items the list has (at: which this one is), or that it is in
 --
 -- ui.changes: for the first state of each place, each action that changed anything:
 --   { state = n, action = a, back = b }           action b at once after it puts all back as it was
 --   { state = n, action = a, undo = true }        no action of the knob does, but the menus' undo does
+--     reload = true  from a performance that is saved, loading it again does, by the knob: with all else that is not saved
+--     saved = true   ... or one action of the knob does: what is lost is only what was not saved
 --   { state = n, action = a }                     nor that
 --     card = "file"  it wrote or deleted that file of the card; new = true: one that was not there
 --     near = true    turned back, the value is not quite what it was, which was between its steps
@@ -39,6 +47,13 @@ local M = {}
 M.Triggers = { { "click", "click" }, { "double_click", "double click" }, { "long_press", "long press" } }
 M.Turns = { { "turn", "turn" }, { "press_turn", "press and turn" } }
 M.Wait = 10000                  -- ms: what goes by itself has gone by then
+
+-- What may be not as usual, and could be known from the start: { name, what it is }
+M.Conditions = {
+  { "readonly", "the card is read-only (boot.mode)" },
+  { "empty", "nothing on the card but the first performance and an empty bank, no MIDI device, nothing edited yet" },
+  { "one", "one TG" },
+}
 
 -- The effects' steps, which the stand-in has not: from C++'s rows (src/audio/effect_*.h)
 local function real_steps(repo, native)
@@ -60,6 +75,19 @@ local function real_steps(repo, native)
     if row then info.step, info.flags = row[1], row[2] end
     return there
   end
+end
+
+-- The master volume, which the stand-in forgets, and the MIDI devices plugged in, which it counts from 1, as C++ does not
+local function real_values(native, devices)
+  local volume, target_of, ffi = 0, native.md_curve_target, require "ffi"
+  function native.md_master_volume(v) volume = v end
+  function native.md_curve_target(target, tg, arg, applied)
+    if target == 2 and applied ~= 1 then return volume end
+    return target_of(target, tg, arg, applied)
+  end
+  local names = {}
+  for i = 1, #devices + 1 do names[i] = ffi.new("char[16]", devices[i] or "") end
+  function native.md_ev_device_name(i) return ffi.cast("const char *", names[i + 1] or names[#names]) end
 end
 
 -- The files' sizes, which the stand-in gives as 0 (a voice bank is known by its size)
@@ -101,7 +129,7 @@ local function actions_of(controls)
   return list
 end
 
--- What the card has: a few performances in two banks, a voice bank, a library of a folder and two files, and a CC learnt, so that no
+-- What the card has: a few performances in two banks, two voice banks, a library of a folder and three files, and a CC learnt, so that no
 -- list is empty
 local function furnish(world)
   local function bank(name)             -- (32 voices, their values within their ranges)
@@ -110,7 +138,9 @@ local function furnish(world)
     return "\240\67\0\9\32\0" .. table.concat(all) .. "\0\247"
   end
   world.put("SD:/sysex/voice/000001_mine.syx", bank "MINE")
+  world.put("SD:/sysex/voice/000003_more.syx", bank "MORE")
   world.put("SD:/sysex/library/Basses/deep.syx", bank "DEEP")
+  world.put("SD:/sysex/library/Basses/round.syx", bank "ROUND")
   world.put("SD:/sysex/library/bells.syx", bank "BELL")
   for bank, folder in ipairs { "001_One", "002_Two" } do
     for id = bank == 1 and 2 or 1, 4 do
@@ -118,26 +148,32 @@ local function furnish(world)
                 ("return { tg = { { channel = 1, volume = %d } } }"):format(id * 10 + bank))
     end
   end
-  world.put("SD:/performance.lua", "return { tg = { { channel = 1 } } }")
   world.put("SD:/midi-learn.lua", 'return { { channel = 1, cc = 21, path = "tg1.pan", name = "TG1 Pan" } }')
 end
 
 return setmetatable(M, { __call = function(_, repo, out, options)
   options = options or {}
-  local tgs, card = options.tgs or 8, out .. "/card"
+  local condition = options.condition
+  local tgs, card = condition == "one" and 1 or options.tgs or 8, out .. "/card"
   local print = print
   _G.print = function() end             -- (what the modules say as they start)
   local world = dofile(repo .. "/tests/host/menus/world.lua")(repo, out, card, { cores = options.cores or { "dexed" }, tgs = tgs })
   world.native.md_tg_max = function() return tgs end
   real_steps(repo, world.native)
   real_sizes()
+  real_values(world.native, condition == "empty" and {} or { "umidi1", "ttyS1" })
   os.execute(("mkdir -p '%s/performance/002_Two' '%s/sysex/voice' '%s/sysex/library/Basses' '%s/export'")
     :format(card, card, card, card))
-  furnish(world)
+  world.put("SD:/performance.lua", "return { tg = { { channel = 1 } } }")
+  if condition ~= "empty" then furnish(world) end
+  local locked = false                  -- (once the card has what the walk starts from)
+  if condition == "readonly" then world.native.md_boot_mode = function() return 1 end end
+  world.native.md_card_locked = function() return locked and 1 or 0 end
   if options.change then dofile(options.change) end
   world.start()
 
   local actions = require "actions"
+  local lock = require "card"
   local hooks = require "hooks"
   local learn = require "learn"
   local menu = require "menu"
@@ -150,19 +186,45 @@ return setmetatable(M, { __call = function(_, repo, out, options)
   local written = {}
   local open, remove, rename = io.open, os.remove, os.rename
   io.open = function(path, mode)
-    if mode and mode:find "[wa+]" then written[path] = true end
+    if mode and mode:find "[wa+]" then
+      local why = lock.refusal(path, true)      -- (as lfs.lua, which is not here, has it)
+      if why then return nil, why, 13 end
+      written[path] = true
+    end
     return open(path, mode)
   end
-  os.remove = function(path) written[path] = true return remove(path) end
-  os.rename = function(a, b) written[b] = true return rename(a, b) end
+  os.remove = function(path)
+    if locked then return nil, lock.refusal(path), 13 end
+    written[path] = true
+    return remove(path)
+  end
+  os.rename = function(a, b)
+    if locked then return nil, lock.refusal(b), 13 end
+    written[b] = true
+    return rename(a, b)
+  end
+  local restarted = false
+  world.native.md_reboot = function() restarted = true end
+  world.native.md_reboot_as = function() restarted = true return 1 end
 
-  -- Work not yet saved, and no TG like another: so that what is lost shows
+  -- A performance in which no TG is like another, saved; and on it work that is not: so that what is lost shows
+  local unsaved = true
   local function begin()
     performance.choose_bank(2)          -- (so that the lists are read again)
     world.settle()
     performance.choose_bank(1)
-    performance.select(2)
+    performance.select(condition == "empty" and 1 or 2)
     world.settle()
+    if unsaved then
+      for tg = 1, tgs do synth.set_voice_name(tg, "EDITED " .. tg) end
+      synth.set_master_volume(50)
+      synth.set(1, "note_shift", 3)
+    end
+    learn.start()
+    world.settle()
+    menu.undo_clear()
+  end
+  local function saved()
     for tg = 1, tgs do
       for _, it in ipairs(menu.menus.all_tgs) do
         local t = it.path and targets.find((it.path:gsub("^all", "tg" .. tg)))
@@ -170,11 +232,9 @@ return setmetatable(M, { __call = function(_, repo, out, options)
           t.set(tg, math.floor((t.min + t.max) / 2) - tgs + tg)
         end
       end
-      synth.set_voice_name(tg, "EDITED " .. tg)
     end
-    learn.start()
+    performance.save_as(false)
     world.settle()
-    menu.undo_clear()
   end
   -- (the library is read as its menu is first opened, and the venue EQ's file written as it first changes)
   menu.go "/TG1/Library"
@@ -183,14 +243,19 @@ return setmetatable(M, { __call = function(_, repo, out, options)
   menu.event "select"
   menu.event "up"
   world.wait(M.Wait)
+  performance.choose_bank(1)
+  performance.select(condition == "empty" and 1 or 2)
+  world.settle()
+  saved()
   begin()
   os.execute(("rm -rf '%s.was' && cp -a '%s' '%s.was'"):format(card, card, card))
   for path in pairs(written) do written[path] = nil end
+  locked = condition == "readonly"
 
   local controls = actions_of(world.cfg.controls)
   local names = {}
   for a, c in ipairs(controls) do names[a] = c[1] end
-  local ui = { g = graph.new(names), states = {}, changes = {}, time = {}, strange = {} }
+  local ui = { g = graph.new(names), states = {}, changes = {}, turned = {}, time = {}, restarts = {}, strange = {} }
   local g = ui.g
   local said = {}
   local function strange(text)
@@ -216,6 +281,9 @@ return setmetatable(M, { __call = function(_, repo, out, options)
     local x = { path = menu.path(), item = item and item.name or "", open = is_open, items = #list.shown, at = 1,
                 depth = #list.path + (is_open and 1 or 0) }
     for i, k in ipairs(list.shown) do if k == list.highlight then x.at = i end end
+    x.text = table.concat({ menu.shown_text() }, " "):gsub("%c[^ ]*", ""):gsub("%s+", " ")
+    x.shows = x.text
+    if is_open and x.kind ~= "message" then x.text = x.text .. " " .. tostring((menu.value() or {}).value or "") end
     for name in x.path:gmatch "[^/]+" do x.tg = tonumber(name:match "^TG(%d+)$") or x.tg end
     if menu.message_text() then
       x.kind, x.says = "message", table.concat({ menu.message_text() }, " "):gsub("%s+", " ")
@@ -260,8 +328,17 @@ return setmetatable(M, { __call = function(_, repo, out, options)
     hooks.run("midi.note_on", 1, 60, 100)       -- (a limit that waits for a key waits on after its screen is left)
     menu.dismiss()
     put_back_card()
+    if performance.bank() ~= 1 then     -- (an empty one is listed, though nothing of it loads: no step to undo)
+      menu.go "/Performance/Bank"       -- (the menus look at the bank listed only there)
+      performance.choose_bank(1)
+      world.settle()
+      menu.go "/Performance/Bank"
+    end
     menu.undo_clear()
     menu.event "home"
+    if locked then learn.start() end    -- (what was forgotten is not on the card, which would say so)
+    if condition == "empty" then learn.target(nil) end
+    restarted = false
     math.randomseed(1)                  -- (Randomize makes the same again)
   end
   local function to(n)
@@ -274,6 +351,7 @@ return setmetatable(M, { __call = function(_, repo, out, options)
   -------------------------------------------------------------------------
   -- Every action in every state
 
+  ui.how = how
   reset()
   local first, x = shown()
   how[g:state(first)], ui.states[1] = {}, x
@@ -289,6 +367,11 @@ return setmetatable(M, { __call = function(_, repo, out, options)
         how[m][#how[m] + 1], ui.states[m] = a, there
       end
       g:arc(n, a, m)
+      if m == n and there.text ~= ui.states[n].text then 
+        ui.turned[n] = ui.turned[n] or {}
+        ui.turned[n][a] = true
+      end
+      if restarted then ui.restarts[#ui.restarts + 1] = { state = n, action = a } end
     end
     to(n)
     world.wait(M.Wait)
@@ -326,7 +409,7 @@ return setmetatable(M, { __call = function(_, repo, out, options)
   local function all()
     world.wait(M.Wait)                  -- (some are saved a while after)
     world.settle()
-    local t = { performance.text(), performance.name(), tostring(learn.mode()), learn.count() }
+    local t = { performance.text(), performance.name(), synth.master_volume(), tostring(performance.select_channel()), tostring(learn.mode()), learn.count() }
     for r, x in pairs(midi.thru) do
       if type(x) == "table" then t[#t + 1] = ("%s %s>%s"):format(r, tostring(x[1]), tostring(x[2])) end
     end
@@ -338,6 +421,7 @@ return setmetatable(M, { __call = function(_, repo, out, options)
     for _, a in ipairs { ... } do act(a) end
     return all()
   end
+  begin()                               -- (the walk's own changes, if undo did not take all of them back)
   reset()
   local before, done = all(), {}
   for n, x in ipairs(ui.states) do
@@ -352,10 +436,10 @@ return setmetatable(M, { __call = function(_, repo, out, options)
             local new = text_of(path, card .. ".was") == nil or nil
             if not change.card or change.new and not new then change.card, change.new = path, new end
           end
-          for b = 1, #controls do
+          for b = 1, condition and 0 or #controls do
             if not change.back and after(n, a, b) == was then change.back = b end
           end
-          if not change.back then
+          if not change.back and not condition then
             to(n)
             act(a)
             change.undo = menu.undo() and all() == was or nil
@@ -367,14 +451,45 @@ return setmetatable(M, { __call = function(_, repo, out, options)
                 act(a)
                 local other = now()
                 act(b)
-                change.near = value ~= now() and math.abs(value - now()) <= math.abs(value - other) + 1e-9 or nil
+                change.near = other and now() and value ~= now() and math.abs(value - now()) <= math.abs(value - other) + 1e-9 or nil
               end
             end
           end
           ui.changes[#ui.changes + 1] = change
+          if after(n) ~= was then begin() end   -- (undo did not take it back)
         end
       end
     end
+  end
+  -- (again, from the performance as it is saved: what its reload would bring back, by the knob)
+  local load = g.by_name["/Performance/Load"]
+  if not condition and load then
+    local right, left
+    for a, name in ipairs(names) do
+      if name == "turn right" then right = a elseif name == "turn left" then left = a end
+    end
+    unsaved = false
+    begin()
+    for _, c in ipairs(ui.changes) do
+      if not c.back and not c.card and right and left then
+        local was = after(c.state)
+        for b = 1, #controls do
+          if not c.saved and after(c.state, c.action, b) == was then c.saved = true end
+        end
+        to(c.state)
+        act(c.action)
+        menu.dismiss()
+        menu.event "home"
+        for _, a in ipairs(how[load]) do act(a) end
+        act(right)
+        act(left)
+        c.reload = all() == was or nil
+        begin()
+      end
+    end
+    unsaved = true
+    reset()
+    begin()
   end
   reset()
   if all() ~= before then strange "the performance is not as it was before the walk" end

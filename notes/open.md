@@ -31,7 +31,8 @@ kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do no
 ## For the user to decide: the menus, from their graph (28 December 2026)
 
 [`ui-graph.md`](ui-graph.md#recommendations) has the figures and the reasons. To say yes or no to: every list goes round; a question before Overwrite, Save as default, Store and
-Forget CCs; undo within reach of the knob; a Back row on the LCD's lists, and a click on a value that goes back; Home that remembers; Edit Voice in groups.
+Forget CCs; undo within reach of the knob; a Back row on the LCD's lists, and a click on a value that goes back; what a read-only card refuses said before the walk to it, and what it does
+not keep said at all; a save before the restart that unlocks the card; Filter Pos, Found and empty banks only when there is something there; Home that remembers; Edit Voice in groups.
 
 ## Circle 51 on a Pi: what is left to see
 

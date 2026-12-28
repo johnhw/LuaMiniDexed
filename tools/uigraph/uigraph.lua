@@ -1,9 +1,11 @@
--- uigraph.lua REPO OUT [-t TGS] [-c FILE] [-a]: the report of tools/uigraph/uigraph.sh, whose header says what these are.
+-- uigraph.lua REPO OUT [-t TGS] [-c FILE] [-a] [-u]: the report of tools/uigraph/uigraph.sh, whose header says what these are.
+-- With -w CONDITION it only walks the menus as they are then (walk.Conditions), and prints what rude.lua gathers of it.
 -- walk.lua makes the graph, graph.lua measures it, and this says it in words; notes/ui-graph.md, what each measure means.
 
 local repo, out = arg[1], arg[2]
 package.path = repo .. "/tools/uigraph/?.lua;" .. package.path
 local graph = require "graph"
+local rude = require "rude"
 local walk = require "walk"
 
 local options, every = {}, false
@@ -11,13 +13,17 @@ do
   local i = 3
   while arg[i] do
     if arg[i] == "-a" then every = true
+    elseif arg[i] == "-u" then options.usual = true
+    elseif arg[i] == "-w" then i = i + 1 options.condition = arg[i]
     elseif arg[i] == "-t" then i = i + 1 options.tgs = assert(tonumber(arg[i]), "-t: a number of TGs")
     elseif arg[i] == "-c" then i = i + 1 options.change = assert(arg[i], "-c: a file")
     else error("uigraph: " .. arg[i] .. "?", 0) end
     i = i + 1
   end
 end
-local Few, Dodgy = 6, 24                -- lines of a long list, and of the dodgy places, without -a
+local Few, Dodgy = 6, 30                -- lines of a long list, and of the dodgy places, without -a
+local Long = 12                         -- items in a list, from which it is a long one
+local Worth = 0.005                     -- of all the actions to all the items: a level that costs less is no matter
 local Rare = 0.2                        -- what a control does in no more of the states than this is an exception
 
 local ui = walk(repo, out, options)
@@ -32,6 +38,15 @@ if #ui.strange > 0 then
   say "The walk met what its model has not, so the graph is not to be believed: mend walk.lua, or the menus."
   for i = 1, math.min(every and #ui.strange or Few, #ui.strange) do say("  %s", ui.strange[i]) end
   os.exit(1)
+end
+if options.condition then
+  local t = rude.gather(ui)
+  t.restarts = {}
+  for _, x in ipairs(ui.restarts) do
+    if states[x.state].kind ~= "message" then t.restarts[g.names[x.state]] = g.actions[x.action] end
+  end
+  io.write(rude.text(t))
+  os.exit(0)
 end
 
 -- The first state of each place (one TG, one operator, for all), and what changes there: [n][a] = the change
@@ -126,6 +141,110 @@ for i = 1, math.min(every and #lists or Few, #lists) do
 end
 
 ---------------------------------------------------------------------------
+heading "Railroads: long ways with nothing to choose"
+local choices, alike = {}, {}
+for n, x in ipairs(states) do           -- (to change what is there is a choice)
+  local m = first[key(x)]
+  choices[n] = (changes[m] or ui.turned[m]) and 1 or 0
+  alike[n] = key(x)                     -- (the same item of the next TG is no way on)
+end
+local corridors = graph.corridors(g, choices, alike)
+local longest = corridors[1] or {}
+say("States in a row in which one thing alone leads on, and nothing else can be done: %d at the most%s", #longest,
+    longest[1] and (", from %s"):format(name(longest[1])) or "")
+local runs, all_runs, all_steps = {}, 0, 0
+for _, n in ipairs(far) do
+  local most, run, of, last = 0, 0, nil, nil
+  for _, a in ipairs(ui.how[n]) do
+    run = a == last and run + 1 or 1
+    if run > most then most, of = run, a end
+    last = a
+  end
+  runs[#runs + 1] = { n = n, run = most, of = of }
+  all_runs, all_steps = all_runs + most, all_steps + #ui.how[n]
+end
+table.sort(runs, function(a, b) return a.run > b.run or a.run == b.run and a.n < b.n end)
+say("Of the way to an item's screen, %s is one action again and again, each time past an item that is not wanted; the most:",
+    percent(all_runs, all_steps))
+say("  %d of the %d actions to %s are \"%s\"", runs[1].run, #ui.how[runs[1].n], name(runs[1].n), g.actions[runs[1].of])
+
+---------------------------------------------------------------------------
+heading "Depth: is the hierarchy deeper than its items need?"
+-- The lists as a tree, by what a click leads to
+local function tree()
+  local by_path, top = {}, nil
+  local function list_of(x)
+    by_path[x.path] = by_path[x.path] or { path = x.path, place = x.place:match "^(.*)/" }
+    return by_path[x.path]
+  end
+  local click = 1
+  for a, action in ipairs(g.actions) do if action:find "click$" and not action:find "double" then click = a break end end
+  for n, x in ipairs(states) do
+    if x.kind == "list" then
+      local list, m = list_of(x), g.to[n][click]
+      local y = states[m]
+      if x.at == x.items and x.items > 1 then
+        local z = states[g.to[n][1]]
+        list.round = z.path == x.path and z.at == 1
+      end
+      list[x.at] = y.kind == "list" and y.depth > x.depth and { list = list_of(y) } or { leaves = 1 }
+      if x.depth == 0 then top = list end
+    end
+  end
+  return top
+end
+local top = tree()
+local deep, leaves, deepest = {}, 0, 0
+local function count_depth(list, d)
+  for _, it in ipairs(list) do
+    if it.list then count_depth(it.list, d + 1) else
+      deep[d], leaves, deepest = (deep[d] or 0) + 1, leaves + 1, math.max(deepest, d)
+    end
+  end
+end
+count_depth(top, 1)
+local parts, need = {}, 1
+for d = 1, deepest do parts[#parts + 1] = ("%d at %d"):format(deep[d] or 0, d) end
+while Long ^ need < leaves do need = need + 1 end
+say("%d items (every TG's) by how many lists deep they are: %s.", leaves, table.concat(parts, ", "))
+say("Lists of %d items would hold as many in %d levels; there are %d.", Long, need, deepest)
+local whole, lifts = graph.lifts(top)
+local flat = {}                         -- (the same list of each TG and operator: one)
+for _, l in ipairs(lifts) do
+  local f = flat[l.list.place]
+  if not f then
+    f = { place = l.list.place, has = #l.list, items = l.items, of = l.of.place, saves = 0, places = 0 }
+    flat[l.list.place], flat[#flat + 1] = f, f
+  end
+  f.saves, f.places = f.saves + l.saves / whole, f.places + 1
+end
+table.sort(flat, function(a, b) return a.saves > b.saves or a.saves == b.saves and a.place < b.place end)
+say "Lists whose items would be nearer, on average, in their parent's place (the longer list counted):"
+for i = 1, math.min(every and #flat or Few, #flat) do
+  local f = flat[i]
+  if f.saves < Worth / 10 and not every then break end
+  say("  %-28s its %2d items in %-16s which then has %2d: %4.1f%% less to all items", f.place, f.has,
+      f.of == "" and "/," or f.of .. ",", f.items, 100 * f.saves)
+end
+if #flat == 0 then say "  none" end
+local tiny = {}
+local seen_tiny = {}
+local function look_tiny(list)
+  for _, it in ipairs(list) do
+    if it.list then
+      if #it.list <= 2 and not seen_tiny[it.list.place] then
+        seen_tiny[it.list.place] = true
+        tiny[#tiny + 1] = it.list
+      end
+      look_tiny(it.list)
+    end
+  end
+end
+look_tiny(top)
+for i, l in ipairs(tiny) do tiny[i] = ("%s (%d)"):format(l.place, #l) end
+say("Levels of one or two items: %s", #tiny > 0 and table.concat(tiny, ", ") or "none")
+
+---------------------------------------------------------------------------
 heading "Mistakes: what it costs to take an action back"
 say "(moving about: arcs that lead to another state. Most: the worst case, and where)"
 say("  %-22s %6s %6s %5s %7s  %s", "", "moves", "mean", "most", "overrun", "worst where")
@@ -203,11 +322,34 @@ for a, action in ipairs(g.actions) do
 end
 
 ---------------------------------------------------------------------------
+-- What the walks under the other conditions gave (uigraph.sh), and where they, and this one, are rude
+local conditions = {}
+do
+  local usual = rude.gather(ui)
+  local function add_condition(what, t)
+    conditions[#conditions + 1] = { what = what, t = t, groups = rude.compare(usual, t) }
+  end
+  usual.restarts = {}
+  add_condition("all is as usual, and nothing done yet", usual)
+  for _, c in ipairs(walk.Conditions) do
+    local f = loadfile(("%s/%s/rude.lua"):format(out, c[1]))
+    if f then add_condition(c[2], f()) end
+  end
+end
+
+---------------------------------------------------------------------------
 -- The dodgy places, worst first
 local dodgy = {}
 local function add(rank, weight, where, why) dodgy[#dodgy + 1] = { rank = rank, weight = weight, where = where, why = why } end
-local tally = { changes = #ui.changes, back = 0, undo = 0, near = 0, lost = 0 }
+local tally = { changes = #ui.changes, back = 0, undo = 0, near = 0, lost = 0, reset = 0, unsaved = 0 }
 
+local reset = {}                        -- (the actions that lead to the start from most states)
+for a in ipairs(g.actions) do
+  local n = 0
+  for u in ipairs(states) do if g.to[u][a] == 1 then n = n + 1 end end
+  if n > #states / 2 then reset[a] = true end
+end
+local one_way = graph.one_way(g, reset)
 for i = 2, #components do
   add(1, #components[i], name(components[i][1]), "no way back from it to the start, or no way to it")
 end
@@ -225,8 +367,10 @@ for _, c in ipairs(ui.changes) do
   elseif c.near then tally.near = tally.near + 1
   elseif c.undo then tally.undo = tally.undo + 1
   else tally.lost = tally.lost + 1 end
+  local kind = c.saved and "unsaved" or c.reload and "reset" or c.undo and "undo" or c.new and "new" or "lost"
+  if not c.back and not c.near and (c.saved or c.reload) then tally[kind] = tally[kind] + 1 end
   if not c.back and not asked then
-    local what = c.near and "near" or c.undo and "undo" or c.new and "new" or "lost"
+    local what = c.near and "near" or kind
     local from = action == "click" and overrun(c.state, c.action)
     action = action:gsub(" right$", ""):gsub(" left$", "")
     local list = table.concat({ x.place:match "^(.*)/", what, from and "again" or "", action }, "|")
@@ -245,9 +389,11 @@ for _, c in ipairs(ui.changes) do
 end
 local Why = {
   lost = { 2, "%s: done at once, without a question, and nothing takes it back" },
-  undo = { 3, "%s: the knob cannot bring back what was there (the menus' undo can, and it is not on the knob)" },
-  new = { 6, "%s: a file that was not there, without a question: nothing is lost by it" },
-  near = { 7, "%s: turned back it is not quite what it was (its value was between its steps)" },
+  reset = { 3, "%s: the knob brings it back only by loading the performance again, which throws away all else that is not saved" },
+  unsaved = { 3, "%s: what was changed there and not saved is gone: turning back finds it as it was saved" },
+  undo = { 3, "%s: no one action of the knob brings back what was there (the menus' undo does)" },
+  new = { 9, "%s: a file that was not there, without a question: nothing is lost by it" },
+  near = { 10, "%s: turned back it is not quite what it was (its value was between its steps)" },
 }
 for _, l in ipairs(by_list) do
   local why = Why[l.what]
@@ -256,15 +402,42 @@ for _, l in ipairs(by_list) do
   add(why[1], #l.items + (l.from and 100 or 0), (l.path == "" and "/" or l.path) .. ": " .. table.concat(l.items, ", "), text)
 end
 for _, l in ipairs(lists) do
-  if l.items > 12 and not l.round then
-    add(4, l.items, l.path, ("a list of %d items that stops at its ends: its last is %d detents away, and would be 1 if it went round")
+  if l.items > Long and not l.round then
+    add(6, l.items, l.path, ("a list of %d items that stops at its ends: its last is %d detents away, and would be 1 if it went round")
       :format(l.items, l.items - 1))
+  end
+end
+for _, x in ipairs(one_way) do
+  add(3, 1, name(x[1]), ("%s: the only way back is through a reset, to the start"):format(g.actions[x[2]]))
+end
+local Ends = {
+  ["not kept"] = { 4, "done, but not kept, which the display does not say" },
+  refused = { 5, "a walk to a refusal, which was so from the start" },
+  nothing = { 5, "a walk to a screen where nothing can be done, which was so from the start" },
+}
+for _, c in ipairs(conditions) do
+  local of = {}                         -- [what] = its places, the longest walk first
+  for _, x in ipairs(c.groups) do
+    of[x.what] = of[x.what] or { most = x.most }
+    table.insert(of[x.what], ("%s (%d)"):format(x.at, x.most))
+  end
+  for what, list in pairs(of) do
+    add(Ends[what][1], list.most, table.concat(list, ", "), ("when %s: %s (the actions to its end)"):format(c.what, Ends[what][2]))
+  end
+end
+if #longest > 3 then
+  add(7, #longest, name(longest[1]), ("%d states in a row in which one thing alone leads on: a railroad"):format(#longest))
+end
+for _, f in ipairs(flat) do
+  if f.has == 1 then add(7, f.saves, f.place, "a level for one item, which could be in the list above it")
+  elseif f.saves >= Worth and f.items <= Long then
+    add(7, f.saves, f.place, ("a level for %d items, which would be nearer in the list above it (then of %d)"):format(f.has, f.items))
   end
 end
 for _, e in ipairs(exceptions) do
   local where = {}
   for _, n in ipairs(e.where) do where[#where + 1] = states[n].place end
-  add(5, 100 - #where, table.concat(where, ", ", 1, math.min(#where, every and #where or 4)) .. (not every and #where > 4 and ", ..." or ""),
+  add(8, 100 - #where, table.concat(where, ", ", 1, math.min(#where, every and #where or 4)) .. (not every and #where > 4 and ", ..." or ""),
       ("%s %s %s, and %s nearly everywhere else"):format(e.action, e.kind, e.does, e.usual == "nothing" and "does nothing" or e.usual))
 end
 table.sort(dodgy, function(a, b)
@@ -276,6 +449,35 @@ end)
 heading "What is changed, and what takes it back"
 say("%d (place, action) pairs change something. Taken back at once by one action: %d; nearly: %d; only by undo: %d; by nothing: %d.",
     tally.changes, tally.back, tally.near, tally.undo, tally.lost)
+
+heading "Reset dependency: a way back, but only one that throws away more"
+local named = {}
+for a in pairs(reset) do named[#named + 1] = g.actions[a] end
+say("In the menus: %d arcs whose only way back is through a reset (%s).%s", #one_way, table.concat(named, ", "),
+    one_way[1] and (" The first: %s, %s"):format(name(one_way[1][1]), g.actions[one_way[1][2]]) or "")
+say("What an action changed: %d of the pairs above come back only as the performance is loaded again, with all else that is not saved;",
+    tally.reset)
+say("for %d more what is lost is what was not saved. (The menus' undo has neither fault, and is not on the knob.)", tally.unsaved)
+for _, c in ipairs(conditions) do
+  for where, action in pairs(c.t.restarts) do
+    say("When %s: %s, %s, restarts the Pi: what is not saved is lost, and it is the only way there to a card that can be written.",
+        c.what, where, action)
+  end
+end
+
+heading "Rude: a walk that ends where nothing can be done, which was so before it began"
+for _, c in ipairs(conditions) do
+  say("When %s:%s", c.what, #c.groups == 0 and " none" or "")
+  for i = 1, math.min(every and #c.groups or Few, #c.groups) do
+    local x = c.groups[i]
+    local list = {}
+    for _, e in ipairs(x.ends) do list[#list + 1] = e.item and ("%s %d"):format(e.item, e.steps) or nil end
+    if not every and #list > 6 then list[7] = "..." for k = 8, #list do list[k] = nil end end
+    say("  %3d  %-9s %s%s", x.most, x.what, x.at, #list > 0 and (" (from %d on): %s"):format(x.from, table.concat(list, ", ")) or "")
+    if every and x.ends[#x.ends].says then say("       \"%s\"", x.ends[#x.ends].says) end
+  end
+  if not every and #c.groups > Few then say("  (%d more: -a)", #c.groups - Few) end
+end
 
 heading "The dodgy places, worst first"
 for i = 1, math.min(every and #dodgy or Dodgy, #dodgy) do

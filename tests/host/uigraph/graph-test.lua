@@ -35,6 +35,33 @@ do
   check("overrun back: from 3, then 2, to 1", costs.overrun[2].mean, 1)
 end
 
+-- 1 -> 2 -> 3 by "on", and "back" but from 3; "home" to 1: 3 has no way back but home. 4, after 3, has none at all
+do
+  local g = graph.new { "on", "back", "home" }
+  for i = 1, 4 do g:state("s" .. i) end
+  local to = { { 2, 1, 1 }, { 3, 1, 1 }, { 4, 3, 1 }, { 4, 4, 4 } }
+  for n, x in ipairs(to) do for a, m in ipairs(x) do g:arc(n, a, m) end end
+  local ways = graph.one_way(g, { [3] = true })
+  check("one way: how many", #ways, 1)
+  check("one way: which", ways[1] and ways[1][1] * 10 + ways[1][3], 23)
+  g:arc(3, 2, 2)
+  check("one way: none, once back does it", #graph.one_way(g, { [3] = true }), 0)
+end
+
+-- A railroad: 1 leads to 2 and to 6; 2 to 3 to 4 to 5, with nothing else to do but back
+do
+  local g = graph.new { "on", "other" }
+  for i = 1, 6 do g:state("s" .. i) end
+  local to = { { 2, 6 }, { 3, 1 }, { 4, 2 }, { 5, 3 }, { 5, 4 }, { 6, 1 } }
+  for n, x in ipairs(to) do for a, m in ipairs(x) do g:arc(n, a, m) end end
+  local runs = graph.corridors(g)
+  check("a railroad: one", #runs, 1)
+  check("a railroad: as long", #runs[1], 3)
+  check("a railroad: from", runs[1][1], 2)
+  check("a railroad: cut by a choice", #graph.corridors(g, { [3] = 1 })[1], 1)
+  check("a railroad: not by what is alike", #graph.corridors(g, nil, { 1, 2, 3, 4, 4, 6 })[1], 2)
+end
+
 math.randomseed(1)
 local function reached(g, gone_state, gone_from, gone_action)
   local seen, queue, n = { true }, { 1 }, 0
@@ -99,4 +126,63 @@ for round = 1, 300 do
     check(what .. ": overrun", costs.overrun[a].sum, over)
   end
 end
+
+-- Hierarchies at random: the actions to their leaves, in a graph made of each; and with each list put in its parent's place
+local function actions_to_leaves(top)
+  local g, leaves = graph.new { "turn", "turn back", "click" }, {}
+  local count = 0
+  local function add(list)              -- its first state
+    local at = {}
+    for i = 1, #list do
+      count = count + 1
+      at[i] = g:state(tostring(count))
+    end
+    for i, it in ipairs(list) do
+      g:arc(at[i], 1, at[i + 1] or list.round and at[1] or at[i])
+      g:arc(at[i], 2, at[i - 1] or list.round and at[#list] or at[i])
+      if it.list then g:arc(at[i], 3, add(it.list)) else
+        count = count + 1
+        local leaf = g:state(tostring(count))
+        for a = 1, 3 do g:arc(leaf, a, leaf) end
+        g:arc(at[i], 3, leaf)
+        leaves[#leaves + 1] = leaf
+      end
+    end
+    return at[1]
+  end
+  add(top)
+  local far, sum = graph.distances(g, 1), 0
+  for _, n in ipairs(leaves) do sum = sum + far[n] end
+  return sum
+end
+local function random_list(depth)
+  local list = { round = math.random(2) == 1 }
+  for i = 1, math.random(5) do
+    list[i] = depth < 4 and math.random(3) == 1 and { list = random_list(depth + 1) } or { leaves = 1 }
+  end
+  return list
+end
+local lifted = 0
+for round = 1, 200 do
+  local top = random_list(1)
+  local cost, lifts = graph.lifts(top)
+  check("hierarchy " .. round, cost, actions_to_leaves(top))
+  local better = 0
+  local function look(of)
+    for i, it in ipairs(of) do
+      if it.list then
+        table.remove(of, i)
+        for k, x in ipairs(it.list) do table.insert(of, i + k - 1, x) end
+        if actions_to_leaves(top) < cost then better = better + 1 end
+        for _ = 1, #it.list do table.remove(of, i) end
+        table.insert(of, i, it)
+        look(it.list)
+      end
+    end
+  end
+  look(top)
+  check(("hierarchy %d: lists too many"):format(round), #lifts, better)
+  lifted = lifted + better
+end
+check("some lists are one too many", lifted > 20, true)
 os.exit(failed == 0 and 0 or 1)
