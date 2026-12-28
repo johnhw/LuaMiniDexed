@@ -692,7 +692,8 @@ knows what a word means, and a poor word passes. Quote the text the person would
 - **What the persona would read, at most:** nothing for P1; the README and [`quickstart.md`](../../docs/quickstart.md) for P5; the
   user's docs that the persona would open for the others (P9 [`live_coding.md`](../../docs/live_coding.md), P21
   [`using_lua.md`](../../docs/using_lua.md)). For the devtools walks, the guides written for that reader: [`build.md`](../build.md) for P7,
-  [`src/cores/README.md`](../../src/cores/README.md) and its guides for P20.
+  [`src/cores/README.md`](../../src/cores/README.md) and its guides for P20 (the user's decision, 28 December 2026: they are
+  what such a person reads first).
 - **Never** the source, the notes (but for those guides), the tests, or this section.
 
 **What it drives:** the host simulator, in accelerated time, by the ways in its persona has and no others. It sees only what a person
