@@ -196,8 +196,9 @@ local function written(t, i)
   end
   local last = true
   if i.save == Aborted then
-    log("save %s aborted", t.path)
-    M.say("Record", "Save aborted", "")
+    if code ~= 0 then fault.warn("record", ("%s: aborted, but not removed: %s"):format(t.path, error_text(code)))
+    else log("save %s aborted", t.path) end
+    M.say("Record", "Save aborted", code ~= 0 and "File not removed" or "")
   elseif i.save == Done and code == 0 then
     log("saved %s: %s, %.1f MB", t.path, time_text(good, rate), i.save_done / 1048576)
     M.say("Record", "Saved", name)

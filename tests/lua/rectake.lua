@@ -224,6 +224,19 @@ function M.run(log)
   pump(20000, settled)
   check("loop: aborted, no file", size(path), -1)
   check("loop: aborted, held still", record.status().seconds >= math.min(held, 0.3), true)
+  -- (its file not removed: said)
+  record.save()
+  record.abort()
+  local problems = fault.problem_count
+  local status = native.md_record_status
+  native.md_record_status = function(i)
+    status(i)
+    if i.save == 4 then i.save_error = -1 end
+  end
+  pump(20000, settled)
+  native.md_record_status = status
+  check("loop: aborted, its file kept: said", fault.problem_count == problems + 1
+    and fault.problems[#fault.problems].text:match("aborted, but not removed") ~= nil, true)
   -- (stopped, then saved)
   check("loop: stopped and saved", record.stop(true), true)
   check("loop: then it goes on", pump(20000, function() return settled() and record.status().state == "recording" end), true)

@@ -778,7 +778,8 @@ extern "C"
 	/* recorder, a loop, goes on and nothing is muted; frames as */ \
 	/* md_record_info's total counts them. 0, or an error as for */ \
 	/* md_record_save; how it goes: md_record_info. Done with a save_error: */ \
-	/* it ended early, -7 no room, -105 too slow, -106 4 GB. */ \
+	/* it ended early, -7 no room, -105 too slow, -106 4 GB. Aborted with */ \
+	/* one (md_record_save's too): its file could not be removed. */ \
 	/* md_record_mark: total, where a take begins; its peak and clips from 0 */ \
 	X (int, md_record_take, (const char *pPath, int b16, const char *pDescription, const char *pReference, \
 				 double fFrom, double fTo)) \

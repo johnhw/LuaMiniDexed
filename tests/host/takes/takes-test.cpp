@@ -12,7 +12,9 @@
 //               header's three sizes and the file's agree, in every format, and all else in it is as it was
 //   the note    is there, whole, before the file is; never over another's: then the take is refused
 //   a card      that fails once, or for good, that is read-only or pulled out: it is told, and what the header said is there
-//   an abort    leaves nothing
+//   an abort    leaves nothing, and no note of another take's is touched if it had not begun yet
+//   a file      that cannot be removed (an abort, a take with nothing in it) keeps its note, it is told, and the next mend
+//               has it
 //
 #include "takewriter.h"
 #include <fatfs/diskio.h>
@@ -118,6 +120,14 @@ DRESULT disk_ioctl (BYTE, BYTE nCommand, void *p)
 	if (nCommand == GET_BLOCK_SIZE) *(DWORD *) p = 1;
 	return RES_OK;
 }
+}
+
+// The removal of a recording that the card refuses (its note's is not)
+static bool s_bKept = false;
+extern "C" FRESULT __real_f_unlink (const TCHAR *pPath);
+extern "C" FRESULT __wrap_f_unlink (const TCHAR *pPath)
+{
+	return s_bKept && strstr (pPath, ".wav") != 0 ? FR_DISK_ERR : __real_f_unlink (pPath);
 }
 
 static FATFS s_FS;
@@ -696,6 +706,89 @@ static void TestMend (const TFormat &F)
 	printf ("%-10s mends of each format, and %ld whose card failed\n", F.pName, nFailures);
 }
 
+// A take that is to leave no file, whose file the card does not remove: its note stays, for the mend
+static void TestKept (const TFormat &F)
+{
+	static CTakeWriter T (&s_Recorder), Mender (&s_Recorder);
+	const string Name = F.pName;
+	Format (F);
+	const vector<uint8_t> Blank = s_Disk;
+	Ring (20000);
+	Play (60);
+
+	// (an abort as soon as there is a file, and after some of the sound; no sound; the loop come round at once;
+	// a write that fails before there is any)
+	long nFailures = 0;
+	for (long nHow = -4; nHow < 60; nHow++)
+	{
+		const string At = Name + ": its file kept, " + (nHow == -4 ? "aborted as it began" : nHow == -3 ? "aborted"
+			: nHow == -2 ? "no sound" : nHow == -1 ? "too slow at once" : "write " + to_string (nHow + 1) + " fails");
+		s_Disk = Blank;
+		Mount ();
+		s_bKept = true;
+		s_nWrites = 0;
+		s_nFail = nHow >= 0 ? nHow + 1 : -1;
+		const uint64_t nFrom = nHow == -2 ? s_nFrame : s_nFrame - 10000;
+		Begin (T, Take, nFrom, CTakeWriter::Open);
+		if (nHow == -2) T.EndAt (nFrom);
+		if (nHow == -1) Play (200);
+		// (a first header is written after a second: 4000 frames)
+		for (int i = 0; i < (nHow == -3 ? 30 : nHow == -4 ? 2 : 0); i++) T.Step ();
+		if (nHow == -3) Check (T.GetGoodFrames () > 0, At + ": there is something in it");
+		if (nHow < -2) T.Abort ();
+		else if (nHow >= 0) for (int i = 0; i < 100 && T.IsRunning () && s_nWrites <= nHow; i++) T.Step ();
+		if (nHow >= 0) T.EndAt (s_nFrame);
+		Finish (T);
+		s_nFail = -1;
+		if (nHow < 0)
+		{
+			Check (T.GetState () == (nHow < -2 ? CTakeWriter::StateAborted : CTakeWriter::StateFailed)
+			       && T.GetError () == -(int) FR_DISK_ERR, At + ": told, " + to_string (T.GetError ()));
+			Check (Exists (Take) && Get (Note).compare (0, Take.size (), Take) == 0, At + ": its note stays");
+		}
+		else if (T.GetState () == CTakeWriter::StateFailed && T.GetFrames () == 0 && Get (Take).size () >= 1024 && Get (Take) != "none")
+		{
+			nFailures++;
+			Check (Exists (Note), At + ": its note stays");
+		}
+		if (nHow >= 0)			// (both failed: its clusters may be past what a mend can do)
+		{
+			s_bKept = false;
+			Unmount ();
+			continue;
+		}
+		Mender.BeginMend ("SD:");
+		Finish (Mender);
+		if (nHow == -2 || nHow == -1) Check (Mender.GetState () == CTakeWriter::StateFailed && Exists (Note), At + ": nor by a mend: the note stays");
+		s_bKept = false;
+		Unmount ();			// (the next start)
+		Mount ();
+		Mender.BeginMend ("SD:");
+		Finish (Mender);
+		Check (Mender.GetState () != CTakeWriter::StateFailed && !Exists (Note), At + ": then mended, " + to_string (Mender.GetError ()));
+		if (nHow == -2 || nHow == -1) Check (!Exists (Take), At + ": then removed");
+		if (nHow == -3) Agrees (Take, T.GetGoodFrames (), At + ", mended");
+		Begin (T, "SD:r/0002.wav", s_nFrame - 4000, s_nFrame);
+		Finish (T);
+		Check (T.GetState () == CTakeWriter::StateDone && !Exists (Note), At + ": then a take");
+		Unmount ();
+	}
+	Check (nFailures > 0, Name + ": no write failed before there was sound");
+
+	// Aborted before its first step: an earlier take's note is not its own
+	Mount ();
+	Put (Note, Take + "\r\n(...)\r\n");
+	const string Was = Get (Note);
+	Begin (T, "SD:r/0003.wav", s_nFrame - 4000, s_nFrame);
+	T.Abort ();
+	Finish (T);
+	Check (T.GetState () == CTakeWriter::StateAborted && T.GetError () == 0, Name + ": aborted before it began");
+	Check (Get (Note) == Was, Name + ": aborted before it began: another's note stays");
+	f_unlink (Note.c_str ());
+	Unmount ();
+	printf ("%-10s files that the card kept, %ld after a write that failed\n", F.pName, nFailures);
+}
+
 // WAV's 4 GB: the file ends, whole pieces, and the next frame is another's
 static void TestLength (void)
 {
@@ -734,6 +827,8 @@ int main (int argc, char **argv)
 	TestEnds (Formats[2], bLong);
 	TestMend (Formats[1]);
 	TestMend (Formats[2]);
+	TestKept (Formats[1]);
+	TestKept (Formats[2]);
 	TestLength ();
 	printf ("%s\n", s_nFailed ? "FAILED" : "passed");
 	return s_nFailed != 0;

@@ -166,8 +166,7 @@ bool CTakeWriter::Work (void)
 {
 	if (m_bAbort)
 	{
-		m_File.Remove ();
-		RemoveNote ();
+		m_nError = Discard ();
 		m_State = StateAborted;
 		return false;
 	}
@@ -330,9 +329,8 @@ bool CTakeWriter::Finish (int nError)
 {
 	if (m_nPos == m_nFrom)			// (nothing in it: no file)
 	{
-		m_File.Remove ();
-		RemoveNote ();
-		m_nError = nError != 0 ? nError : ErrorNothing;
+		const int r = Discard ();
+		m_nError = r != 0 ? r : nError != 0 ? nError : ErrorNothing;
 		m_State = StateFailed;
 		return false;
 	}
@@ -364,8 +362,7 @@ bool CTakeWriter::Fail (int nError)
 		}
 		else if (m_nPos == m_nFrom)
 		{
-			m_File.Remove ();	// (nothing is in it)
-			RemoveNote ();
+			Discard ();		// (nothing is in it)
 		}
 		m_File.Leave ();
 	}
@@ -373,6 +370,25 @@ bool CTakeWriter::Fail (int nError)
 	m_State = StateFailed;
 
 	return false;
+}
+
+// The note only once the file has gone: it is what a mend finds the file by. No file yet (an abort before the first step):
+// no note either, and one that is there is another take's
+int CTakeWriter::Discard (void)
+{
+	if (!m_File.IsOpen ())
+	{
+		return 0;
+	}
+	const FRESULT r = m_File.Remove ();
+	if (r != FR_OK)
+	{
+		LOGWARN ("Cannot remove %s (%d)", m_Path, (int) r);
+		return -(int) r;
+	}
+	RemoveNote ();
+
+	return 0;
 }
 
 // Never over one that is there: it may be all that says which file an earlier cut left

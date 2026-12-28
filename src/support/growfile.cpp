@@ -228,13 +228,16 @@ void CGrowFile::Leave (void)
 	}
 }
 
-void CGrowFile::Remove (void)
+FRESULT CGrowFile::Remove (void)
 {
-	if (m_bOpen)
+	if (!m_bOpen)
 	{
-		Leave ();
-		f_unlink (m_Path);
+		return FR_OK;
 	}
+	Leave ();				// (if that fails, what counts is whether its name goes)
+	const FRESULT r = f_unlink (m_Path);
+
+	return r == FR_NO_FILE ? FR_OK : r;
 }
 
 FRESULT CGrowFile::Cut (const char *pPath, uint64_t nSize)

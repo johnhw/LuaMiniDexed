@@ -76,7 +76,7 @@ public:
 	bool IsRunning (void) const		{ return m_State == StateRunning; }
 	bool IsMend (void) const		{ return m_bMend; }
 	bool IsOnCard (void) const		{ return m_Unfinished[0] == 'S' && m_Unfinished[1] == 'D'; }
-	int GetError (void) const		{ return m_nError; }
+	int GetError (void) const		{ return m_nError; }	// (StateAborted: its file could not be removed)
 	const char *GetPath (void) const	{ return m_Path; }
 	unsigned GetRate (void) const		{ return m_nRate; }
 	uint64_t GetFrom (void) const		{ return m_nFrom; }
@@ -95,6 +95,7 @@ private:
 	bool WritePiece (size_t nFrames);
 	bool Mend (void);
 	bool EndMend (int r, TState State);
+	int Discard (void);			// its file, then its note; -FRESULT: the file is there still, and the note
 	int MakeNote (void);			// 0, or an error: then there is none of this take's
 	int RemoveNote (void);			// FR_OK, also if there was none
 

@@ -725,6 +725,9 @@ function poll()
       end
     elseif i.save == 4 then
       next_cache[saving_file:match("^(.*)/")] = nil    -- (its number free again)
+      if i.save_error ~= 0 then
+        fault.warn("record", ("%s: aborted, but not removed: %s"):format(saving_file, save_error(i.save_error)))
+      end
       log("save %s aborted: what was recorded is kept", saving_file)
       say("Record", "Save aborted", "Kept: save again", 3000)
     else

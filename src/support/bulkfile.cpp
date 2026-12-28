@@ -190,15 +190,17 @@ FRESULT CBulkFile::Close (void)
 	return f_close (&m_File);		// (it syncs the volume: the space reserved changed the file)
 }
 
-void CBulkFile::Abort (void)
+FRESULT CBulkFile::Abort (void)
 {
 	if (!m_bOpen)
 	{
-		return;
+		return FR_OK;
 	}
 	m_bOpen = false;
 	f_close (&m_File);
-	f_unlink (m_Path);
+	const FRESULT r = f_unlink (m_Path);
+
+	return r == FR_NO_FILE ? FR_OK : r;
 }
 
 bool CBulkFile::NextRun (uint64_t *pSector, uint64_t *pSectors)

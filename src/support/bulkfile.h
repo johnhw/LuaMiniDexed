@@ -55,8 +55,8 @@ public:
 
 	// The directory entry written, the file closed
 	FRESULT Close (void);
-	// The file closed and removed (a save given up)
-	void Abort (void);
+	// The file closed and removed (a save given up). An error: it may be there still
+	FRESULT Abort (void);
 
 	// The file's path, open or not ("" before the first)
 	const char *GetPath (void) const	{ return m_Path; }

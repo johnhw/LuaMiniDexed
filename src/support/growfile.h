@@ -74,7 +74,8 @@ public:
 	FRESULT End (uint64_t nSize);
 	// Closed as it is (the device has gone, or takes no more)
 	void Leave (void);
-	void Remove (void);
+	// Closed and removed, if it is open. An error: it may be there still
+	FRESULT Remove (void);
 
 	// A file that a power cut left as it was laid out, cut to nSize
 	static FRESULT Cut (const char *pPath, uint64_t nSize);

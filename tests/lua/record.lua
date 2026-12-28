@@ -14,6 +14,7 @@ local bit = require "bit"
 local native = require "native"
 local record = require "record"
 local config = require "config"
+local fault = require "fault"
 local util = require "util"
 local smfile = require "tests.smf"
 local lfs = require "lfs"
@@ -214,6 +215,20 @@ function M.run(log)
   check("abort: no file", exists(path), false)
   check("abort: the recording kept", math.floor(record.status().seconds * rate + 0.5) == frames, true)
   check("abort: nothing to abort now", select(2, record.abort()), "no save is running")
+
+  -- An abort whose file is not removed: said
+  record.save()
+  record.abort()
+  local problems, status = fault.problem_count, native.md_record_status
+  native.md_record_status = function(i)
+    status(i)
+    if i.save == 4 then i.save_error = -1 end
+  end
+  finish_save()
+  record.poll()
+  native.md_record_status = status
+  check("abort: its file kept: said", fault.problem_count == problems + 1
+    and fault.problems[#fault.problems].text:match("aborted, but not removed") ~= nil, true)
 
   -- A panic aborts a save
   ok, path = record.save()
