@@ -20,6 +20,7 @@ Then, as it applies:
 - **Before you touch the Pi:** [its rules](testing.md#rules-so-that-the-pi-stays-reachable).
 - **Sending a pull request?** [`CONTRIBUTING.md`](../CONTRIBUTING.md): the AI policy, and the form. **Reviewing one?** [`pr-review.md`](pr-review.md).
 - **Looking for something to do?** [`open.md`](open.md).
+- **The Docker image** ([`docker/README.md`](../docker/README.md)): for other developers and users, not ours to work in. Checked once a release.
 
 ## By what you are changing
 

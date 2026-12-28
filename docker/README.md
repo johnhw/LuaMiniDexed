@@ -1,0 +1,69 @@
+# MiniDexed in Docker
+
+An image with everything needed to build MiniDexed, make its SD cards, run its tests, look after a Pi, and try it with no Pi: for
+other developers and for users. **It is second-class:** we do not develop in it, and it is checked once a release
+([`notes/releasing.md`](../notes/releasing.md), 4. Check the package): it builds a card that boots, and passes the light tests.
+Nothing outside this folder depends on it.
+
+```
+docker/mdx help                          # the commands (the image is built the first time: some minutes, about 2 GB)
+docker/mdx card --pi 4                   # an SD card image for a Pi 4, in ./mdx-out/
+docker/mdx test light                    # the light tests, with a report in ./mdx-out/reports/
+docker/mdx sim                           # a Pi to type at, with no Pi
+```
+
+## How it works
+
+- **The source** is this repository, mounted read-only at `/src`. Every command first brings the build clone (`/work/MiniDexed`) up to date
+  with it, uncommitted changes too ([`tools/sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh)): edit here with your own tools, build
+  and test there. `--no-src` takes no source: the image clones `MDX_REPO` at `MDX_REF` (default: `main` of the project on GitHub).
+- **`/work`** is a named volume (`minidexed-work`): the build clone, the submodules, the downloads (Circle's firmware, the voice banks,
+  the performances). It lasts between runs, so only the first build is slow. `docker volume rm minidexed-work` starts afresh.
+- **`/out`** is `./mdx-out` (or `MDX_OUT_DIR`): kernels, card images, the release, reports and logs, owned by you.
+- **The network** is the host's (`--network host`): a Pi is found by mDNS, and reached by FTP and telnet as from this computer. On
+  Docker Desktop and under WSL2's NAT, multicast may not reach your network: give the Pi's address instead of a name or `auto`.
+- **The tools** are those the scripts expect, at their versions: the Arm toolchains and clang-tidy that
+  [`tools/toolchain.sh`](../tools/toolchain.sh) and [`tools/lint.sh`](../tools/lint.sh) name, QEMU 8.2, Node 22. `docker/mdx check`
+  runs [`tools/check-setup.sh`](../tools/check-setup.sh). Emscripten is not there: the patch editor's engine is committed, and is
+  rebuilt only when the synth's code changes (a developer's job).
+
+## The commands
+
+`docker/mdx COMMAND` on the host runs `mdx COMMAND` in the container. In it, `mdx help` says the same.
+
+| Command | What it does |
+|---|---|
+| `kernel [--pi 1..5\|all] [--cores "dexed pad"]` | kernels ([`tools/build-hw-all.sh`](../tools/build-hw-all.sh)) into `mdx-out/kernels/`; default the Pi 4, the DX7 |
+| `card [--pi ...] [--cores ...] [--size 2G] [--wifi FILE] [--board B]` | an SD card image (default every model) with the release's card files ([`tools/stage-card.sh`](../tools/stage-card.sh)); `--wifi` puts your `wpa_supplicant.conf` on it |
+| `card --dev [--wifi FILE]` | the Pi 4 debug card ([`tools/make-hw-sd.sh`](../tools/make-hw-sd.sh)): serial console, FTP and telnet on |
+| `release [--test] [--version V]` | every release artifact ([`tools/package-release.sh`](../tools/package-release.sh)) into `mdx-out/release/`; on a commit with no tag, a test package |
+| `test light\|medium\|full\|endurance [--pi TARGET]` | a tranche ([`tests/test.sh`](../tests/test.sh), [`notes/testing.md`](../notes/testing.md)); medium and after use the Pi if given. The report: `mdx-out/reports/TRANCHE-TIME/SUMMARY.txt`, the log and each row's |
+| `test run NAME... [--on host\|qemu\|pi] [--san] [--pi TARGET]` | tests by name, on the host kernel, in QEMU, or on a Pi ([`tests/hw/run-hw.sh`](../tests/hw/run-hw.sh)) |
+| `test list` | the tranches' rows and the tests' names |
+| `find` | the MiniDexeds on this network (mDNS: they publish telnet and FTP with `app=MiniDexed`) |
+| `update TARGET [--pi N] [--cores ...] [--kernel FILE] [--no-try]` | builds that Pi's kernel and puts it on over FTP ([`tools/deploy.py`](../tools/deploy.py)): on a Pi 4 or 5 on trial first (`try`), so a kernel that hangs is not kept |
+| `diagnose TARGET` | ping, FTP and telnet; over the console its boot, state, faults, black box, synths, a note played, and pinsafe's look at the wiring; the card's `WIRING-REPORT.txt` and settings. A report in `mdx-out/reports/diagnose-TIME/` |
+| `console TARGET` | its Lua console, to type at ([`tools/hwconsole.py`](../tools/hwconsole.py)) |
+| `sim [host\|qemu] [--lcd] [--cores ...]` | a simulated Pi to type console commands at (below) |
+| `check [light\|medium\|full\|release]`, `setup`, `shell` | what the image lacks; the build clone brought up to date; a shell in it |
+
+**TARGET** is an address, a name (`MiniDexed`, `MiniDexed-fox.local`: asked by mDNS, else DNS), or `auto` (the one MiniDexed that answers).
+`MINIDEXED_IP` is the default. A Pi needs `network.ftp` and `network.telnet` on (the debug card has both).
+
+## A Pi with no Pi
+
+`docker/mdx sim` runs the **host kernel** ([`tests/hostkernel/`](../tests/hostkernel/README.md)): MiniDexed's own C++ and Lua as a program,
+with the test card, and this terminal as its serial console. Its clock keeps the wall's. Type what you would type on the Pi's console:
+`help`, `menu select`, `menu down`, `midi 90 3c 64` (a note), `synths`, `stats`, `lua print(1+1)`, `quit`. `--lcd` shows what the display is
+sent. It plays no sound, has no network or USB, and its speed says nothing of a Pi's. Its input may be a pipe, for an agent:
+
+```
+(sleep 3; echo synths; sleep 1; echo quit) | docker/mdx sim
+```
+
+`docker/mdx sim qemu` runs a Pi 3 in QEMU instead: Circle's own drivers, slowly (some minutes to build the first time). Ctrl-A X ends it.
+
+## Updating the image
+
+The image holds only the tools: the source is a volume, so a change to the source rebuilds nothing. `docker/mdx --build` rebuilds the
+image when [`Dockerfile`](Dockerfile) or the toolchains' versions change; [`mdx.py`](mdx.py) is the CLI in the image; [`mdx`](mdx) runs it from the host.

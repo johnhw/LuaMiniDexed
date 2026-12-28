@@ -2,7 +2,9 @@
 #
 # Runs the host kernel as qemu/run.sh runs QEMU, for tests/run-qemu.sh (RUNNER=tests/hostkernel/run.sh) or by hand.
 #
-# Usage: tests/hostkernel/run.sh [-t SECS] [-L LEVEL] [-i FILE] [-a OPTION=VALUE] [-l FILE]
+# Usage: tests/hostkernel/run.sh [-t SECS] [-L LEVEL] [-i FILE] [-a OPTION=VALUE] [-l FILE] [-I]
+#   -I         interactive: this terminal (or a pipe) is the serial console, the clock keeps the wall's, and there is no
+#              time limit ("quit", or Ctrl-C, ends it). A Pi to type at with no Pi: no sound, no network, no USB
 #   The options are qemu/run.sh's; those for a USB device, the network or the monitor are refused.
 #   QOUT       (environment) the folder with the card, sd.img (default qemu/out)
 #   HOSTCHECK  (environment) san: the build with the sanitizers (make SAN=1); valgrind: the plain one
@@ -12,12 +14,14 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 TIMEOUT=60 LOG= INPUT=/dev/null
 export LOGLEVEL=4
-while getopts "t:l:gdm:L:i:a:n:u:k:" o; do
+INTERACTIVE=
+while getopts "t:l:gdm:L:i:a:n:u:k:I" o; do
 	case $o in
 	t) TIMEOUT=$OPTARG ;;
 	l) LOG=$OPTARG ;;
 	L) LOGLEVEL=$OPTARG ;;
 	i) INPUT=$OPTARG ;;
+	I) INTERACTIVE=1 INPUT=- ;;
 	a) for kv in $OPTARG; do export "OPT_${kv%%=*}=${kv#*=}"; done ;;
 	*) echo "hostkernel: -$o: QEMU only" >&2; exit 1 ;;
 	esac
@@ -37,4 +41,6 @@ valgrind)
 	TIMEOUT=$((TIMEOUT * 10))
 	;;
 esac
+# (interactive: no timeout, which would take the kernel out of the terminal's foreground, and so from its keys)
+[ -n "$INTERACTIVE" ] && exec "${CMD[@]}" "${QOUT:-$HERE/../../qemu/out}/sd.img" -
 timeout -k 5 "$TIMEOUT" "${CMD[@]}" "${QOUT:-$HERE/../../qemu/out}/sd.img" "$INPUT"

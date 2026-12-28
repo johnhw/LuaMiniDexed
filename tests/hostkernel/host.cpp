@@ -30,6 +30,9 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include <sys/time.h>
+#include <termios.h>
+#include <signal.h>
 #include <string>
 #include <lua.h>
 #include <luajit.h>
@@ -150,16 +153,59 @@ CKernelOptions *CKernelOptions::Get (void) { return s_pThis; }
 const char *CKernelOptions::GetAppOptionString (const char *p, const char *d) const { return !strcmp (p, "exit") ? "semihost" : Opt (p, d); }
 unsigned CKernelOptions::GetAppOptionDecimal (const char *p, unsigned d) const { const char *e = Opt (p, 0); return e ? atoi (e) : d; }
 
+// The command file "-" (run.sh -I): this terminal or pipe is the console, read as the Pi's serial one is, a key
+// at a time and never waited for; and the clock goes no faster than the wall's. For a person or an agent to use
+// it with no Pi: it plays no sound, and it is no test of speed
+static bool s_bInteractive = false;
+static struct termios s_Tty;
+static bool s_bTtySet = false;
+static void RestoreTty (void) { if (s_bTtySet) tcsetattr (0, TCSANOW, &s_Tty); }
+static void OnSignal (int nSig) { RestoreTty (); signal (nSig, SIG_DFL); raise (nSig); }
+
 class CConsoleFile : public CDevice		// the command file, as if typed
 {
 public:
-	CConsoleFile (const char *p) : m_f (p ? open (p, O_RDONLY) : -1) {}
-	int Read (void *p, size_t n) override { return m_f < 0 ? 0 : read (m_f, p, n); }
+	CConsoleFile (const char *p) : m_f (p ? Open (p) : -1) {}
+	int Read (void *p, size_t n) override
+	{
+		if (m_f < 0) return 0;
+		int r = read (m_f, p, n);
+		return r < 0 && errno == EAGAIN ? 0 : r;
+	}
 	int Write (const void *p, size_t n) override { return fwrite (p, 1, n, stdout); }
 	int m_f;
+private:
+	static int Open (const char *p)
+	{
+		if (strcmp (p, "-")) return open (p, O_RDONLY);
+		s_bInteractive = true;
+		setvbuf (stdout, 0, _IONBF, 0);
+		fcntl (0, F_SETFL, fcntl (0, F_GETFL) | O_NONBLOCK);
+		if (tcgetattr (0, &s_Tty) == 0)		// (a key at a time, and no echo: lineedit.lua does both, as on the Pi)
+		{
+			struct termios Raw = s_Tty;
+			Raw.c_lflag &= ~(ICANON | ECHO);
+			Raw.c_cc[VMIN] = 0; Raw.c_cc[VTIME] = 0;
+			s_bTtySet = tcsetattr (0, TCSANOW, &Raw) == 0;
+			atexit (RestoreTty);
+			signal (SIGINT, OnSignal); signal (SIGTERM, OnSignal); signal (SIGHUP, OnSignal);
+		}
+		return 0;
+	}
 };
 
-void HostExit (int nCode) { fflush (0); _exit (nCode); }
+// (interactive: the clock waits for the wall's)
+static void KeepPace (void)
+{
+	static u64 nStart, nWallStart;
+	struct timeval tv; gettimeofday (&tv, 0);
+	u64 nWall = (u64) tv.tv_sec * 1000000 + tv.tv_usec;
+	if (!nWallStart) { nWallStart = nWall; nStart = s_nNow; return; }
+	u64 nAhead = s_nNow - nStart, nPast = nWall - nWallStart;
+	if (nAhead > nPast) usleep (nAhead - nPast > 20000 ? 20000 : nAhead - nPast);
+}
+
+void HostExit (int nCode) { fflush (0); RestoreTty (); _exit (nCode); }
 
 // ---------------------------------------------------- the card: the image, under support/diskio.cpp
 // HOST_CARD_FAIL="R W" in the environment: one read in R, one write in W fails (0: none), from
@@ -331,6 +377,7 @@ int main (int argc, char **argv)
 	static CLogger Logger (getenv ("LOGLEVEL") ? atoi (getenv ("LOGLEVEL")) : 3, CTimer::Get ());
 	Logger.Initialize (&Console);
 	Logger.Write ("logger", LogNotice, "Circle (host) started");
+	if (unsigned nTrace = CKernelOptions::Get ()->GetAppOptionDecimal ("trace", 0)) md_trace_set_mask (nTrace);	// (as kernel.cpp: run.sh -a trace=4, the display)
 	s_pScreen = new CScreenConsole;
 	s_pScreen->AttachLogger (&Logger);
 	s_pConfig = new CConfig ("minidexed.lua");
@@ -375,6 +422,7 @@ int main (int argc, char **argv)
 		if (CLuaAPI::USBRequested ()) CLuaAPI::SetUSBStarted (true);
 		s_pScreen->Update ();
 		Advance (nPassUs);
+		if (s_bInteractive) KeepPace ();
 	}
 }
 CMemorySystem *CMemorySystem::Get (void) { return s_pThis; }

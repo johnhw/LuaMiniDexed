@@ -1,0 +1,41 @@
+#!/bin/bash
+#
+# mdx on this computer: runs the MiniDexed image (docker/README.md) with this repository as its read-only source.
+#
+# Usage: docker/mdx [--build] [--no-src] COMMAND ...     (docker/mdx help: the commands)
+#   --build      (re)build the image first (it is built anyway when there is none)
+#   --no-src     no source volume: the image clones MDX_REPO at MDX_REF (default: main of the project's GitHub)
+#   MDX_IMAGE    the image's name (default minidexed:dev)
+#   MDX_OUT_DIR  where what is made goes (default ./mdx-out, here)
+#   MDX_VOLUME   the volume for the build clone and downloads (default minidexed-work). docker volume rm it to start afresh
+#   MINIDEXED_IP, MINIDEXED_SERIAL, MDX_REPO, MDX_REF: passed in
+#
+# The container is on the host's network (finding a Pi by mDNS, FTP and telnet to it). A serial adapter
+# ($MINIDEXED_SERIAL, e.g. /dev/ttyUSB0) is passed in as a device.
+#
+set -e
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/.." && pwd)
+IMAGE=${MDX_IMAGE:-minidexed:dev}
+BUILD= SRC=1
+while :; do
+	case ${1:-} in
+	--build) BUILD=1; shift ;;
+	--no-src) SRC=; shift ;;
+	*) break ;;
+	esac
+done
+command -v docker >/dev/null || { echo "mdx: no docker here (https://docs.docker.com/engine/install/)" >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo "mdx: docker does not answer (is its daemon running? may you use it: the docker group?)" >&2; exit 1; }
+if [ -n "$BUILD" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+	echo "mdx: building the image $IMAGE (the first time: some minutes, about 2 GB)" >&2
+	docker build -f "$HERE/Dockerfile" -t "$IMAGE" "$REPO"
+fi
+OUT=${MDX_OUT_DIR:-$PWD/mdx-out}
+mkdir -p "$OUT"
+ARGS=(--rm -i --network host -v "${MDX_VOLUME:-minidexed-work}:/work" -v "$OUT:/out")
+[ -t 0 ] && [ -t 1 ] && ARGS+=(-t)
+[ -n "$SRC" ] && ARGS+=(-v "$REPO:/src:ro")
+for v in MINIDEXED_IP MINIDEXED_SERIAL MDX_REPO MDX_REF; do [ -n "${!v}" ] && ARGS+=(-e "$v=${!v}"); done
+[ -n "$MINIDEXED_SERIAL" ] && [ -e "$MINIDEXED_SERIAL" ] && ARGS+=(--device "$MINIDEXED_SERIAL")
+exec docker run "${ARGS[@]}" "$IMAGE" "$@"

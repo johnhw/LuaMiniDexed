@@ -179,6 +179,9 @@ name then gets the commit's hash, for test builds. It works in this order:
    the editor zip, `python3 patch_editor/serve.py` must open the editor and play.
 2. **Boot:** write the image to a card (or copy the files over FTP) and boot a Pi from it.
    It must show the version, play, and take a module copied from `lua-modules/`.
+3. **The Docker image** ([`docker/README.md`](../docker/README.md)), from the tag: `docker volume rm minidexed-work`, then
+   `docker/mdx --build card --pi 4` and `docker/mdx test light`. The card must boot a Pi 4 and play, and light must pass. The image is
+   second-class: a failure here is mended in `docker/` alone, and does not hold up the release unless the user says so.
 
 ## 5. Publish (when wanted)
 

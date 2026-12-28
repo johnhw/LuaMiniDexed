@@ -11,6 +11,10 @@ tests/run-all.sh --host --san              # with the address and undefined-beha
 tests/run-all.sh --host --valgrind         # memory read before it is written: slow, for a release
 ```
 
+**To type at it,** as at a Pi's serial console: `tests/hostkernel/run.sh -I` (after a `tests/run-all.sh --host`, which makes it and the
+card), with `-a trace=4` to see what the display is sent. The terminal, or a pipe, is the console; the clock keeps the wall's; `quit` ends
+it. [`docker/mdx sim`](../../docker/README.md#a-pi-with-no-pi) does the same in the Docker image.
+
 It is made when it is not up to date; the first time takes half a minute. It needs `g++`, `dosfstools`, `mtools` and the submodules, no Arm
 toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/`, with its log.
 
