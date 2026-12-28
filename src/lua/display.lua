@@ -65,11 +65,17 @@
 -- Anything else written to the display (M.raw, md_lcd_write, C++) makes
 -- the next write send the whole screen.
 --
--- A message (menu.message) and a welcome (menu.lua's, the display.welcome
--- setting) are layers over the writes, which go on underneath: when they
+-- A message and a welcome (menu.lua's, the display.welcome setting) are
+-- layers over the writes, which go on underneath: when they
 -- end, the last write shows. The welcome is over the message.
---   display.over(menu, param, value)   a message, laid out as a write; no
---                             arguments: it ends
+--   display.message(menu, param, value, ms [, passive])   a message for ms, laid out as a
+--                             write (scripts have menu.message, its ms optional).
+--                             passive: a menu key ends it and acts as well
+--   display.dismiss()         it ends now: true if one showed
+--   display.message_text()    its three lines while it shows, and whether it is passive; or nil
+--   display.shown_text()      the three lines shown: the message's, else the last write's
+--   display.tick()            the message's end, when it is due (menu.tick)
+-- The hook menu.shown runs as a message comes and goes, as after a write of the menus'.
 --   display.welcome(lines)    shows lines (a list of strings), each centred
 --                             on the columns, the block on the rows; nil:
 --                             the welcome ends
@@ -91,8 +97,6 @@ local config = require "config"
 local sched = require("sched").own           -- (its clock)
 local hooks = require "hooks"
 local i2c = require "i2c"
--- Menu is required where used: it requires this module.
-
 local log = require("util").logger("display")
 
 local M = {}
@@ -134,7 +138,7 @@ M.ActivityNote, M.ActivityCC = "*", "~"
 M.ActivityTime = 150            -- ms
 local mark, mark_until = " ", 0
 local last = nil                -- the last write's arguments
-local over = nil                -- the message's, while it shows (M.over)
+local over = nil                -- the message's, while it shows (M.message), its time (its end) and passive
 local welcome = nil             -- the welcome's lines while it shows (M.welcome)
 local fit                       -- (below)
 
@@ -340,9 +344,34 @@ function M.write(menu, param, value, down, up)
   if not over then show(last) end
 end
 
-function M.over(menu, param, value)
-  over = menu and { menu, param, value } or nil
+local Nothing = { "", "", "" }
+function M.shown_text()
+  local w = over or last or Nothing
+  return w[1], w[2], w[3]
+end
+
+local function set_over(w)
+  over = w
   rewrite()
+  hooks.run("menu.shown", M.shown_text())
+end
+
+function M.message(menu, param, value, ms, passive)
+  set_over { menu, param, value, time = sched.now() + ms * 1000, passive = passive }
+end
+
+function M.dismiss()
+  if not over then return false end
+  set_over(nil)
+  return true
+end
+
+function M.message_text()
+  if over then return over[1], over[2], over[3], over.passive end
+end
+
+function M.tick()
+  if over and sched.now() >= over.time then M.dismiss() end
 end
 
 -- Draws the screen again: the last write, the display.draw hook run anew
@@ -534,8 +563,7 @@ local function reopen()
     fault.warn("display", wanted .. ": a pin is not set: no display")
   end
   if not open_or_warn(config.current) then return end
-  require("menu").event("update")               -- (the width may be another)
-  write_again()
+  write_again()                 -- (the menus write anew if it is of another width: menu.tick)
 end
 config.on_change({ "display.type", "display.columns", "display.rows", "hd44780", "ssd1306", "st7789" }, function()
   if reopening then reopening:cancel() end

@@ -26,7 +26,7 @@
 --   menu.tg()                the TG whose menus are open, else 1
 --   menu.path()              where the menus are ("/TG1/Cutoff")
 --   menu.message(l1, l2, l3 [, ms [, passive]])   a short message over the menus, which go
---                            on underneath (display.over)
+--                            on underneath (display.message)
 --   menu.dismiss()           it ends now: true if one showed
 --   menu.message_text()      its three lines while it shows, and whether it is passive; or nil
 --   menu.target_item(name, path), menu.value_item(spec),
@@ -150,8 +150,9 @@ local F = D.Format
 M.Format = D.Format
 
 local write = display.write
-local shown_lines = { "", "", "" }      -- the screen last written
-local message = nil     -- the message over it: { line 1, 2, 3, time (its end), passive }
+local value_line = ""                   -- (its third line, as last written: under a message too)
+-- The lines the display shows (a message's, else the menus' last); and its message (display.lua)
+M.shown_text, M.message_text, M.dismiss = display.shown_text, display.message_text, display.dismiss
 -- What shows changed: another view of the menus (the HDMI screen's,
 -- menuview.lua) redraws from the state (the menu.shown hook)
 local function shown_again() hooks.run("menu.shown", M.shown_text()) end
@@ -160,10 +161,9 @@ local function shown_again() hooks.run("menu.shown", M.shown_text()) end
 -- line 1, where its menu's name goes (learn.lua: moving a control learns it)
 local function screen(menu, param, value, ...)
   if learn.mode() and learn.listening() then menu = "Learn" end
-  local r = write(menu, param, value, ...)
-  shown_lines[1], shown_lines[2], shown_lines[3] = menu, param, value
+  write(menu, param, value, ...)
+  value_line = value
   shown_again()
-  return r
 end
 
 ---------------------------------------------------------------------------
@@ -1383,21 +1383,7 @@ H.perf_bank = {
 -- A short message over the menus for ms (default M.MessageTime): they go on
 -- underneath, and show as they are then
 function M.message(menu, param, value, ms, passive)
-  message = { menu, param, value, time = sched.now() + (ms or M.MessageTime) * 1000, passive = passive }
-  display.over(menu, param, value)
-  shown_again()
-end
-
-function M.dismiss()
-  if not message then return false end
-  message = nil
-  display.over()
-  shown_again()
-  return true
-end
-
-function M.message_text()
-  if message then return message[1], message[2], message[3], message.passive end
+  display.message(menu, param, value, ms or M.MessageTime, passive)
 end
 
 -- A value an edit from outside moved (a CC, SysEx), shown as M.message
@@ -1408,7 +1394,8 @@ end
 local keys_until = 0
 local function edit_message(menu, param, value)
   if sched.now() < keys_until then return end
-  M.message(menu, param, value, nil, not message or message.passive)
+  local shown, _, _, passive = M.message_text()
+  M.message(menu, param, value, nil, not shown or passive)
 end
 
 -- The welcome (M.welcome). The input hook stays until an input comes
@@ -2044,7 +2031,7 @@ local Dismiss = { [Select] = true, [Back] = true, [StepDown] = true, [StepUp] = 
 function M.event(event)
   if not Redraw[event] then
     keys_until = sched.now() + M.EditQuiet * 1000
-    local passive = message and message.passive
+    local _, _, _, passive = M.message_text()
     if M.dismiss() and Dismiss[event] and not passive then return end
   end
   handle(event)
@@ -2285,7 +2272,7 @@ function M.value_at(i, r)
   if V or not open or it.handler == H.menu then return nil end
   r = r or {}                           -- (a script's own: the LCD's line)
   for k in pairs(r) do r[k] = nil end
-  r.text, r.kind, r.own = shown_lines[3], "text", true
+  r.text, r.kind, r.own = value_line, "text", true
   return r
 end
 
@@ -2297,12 +2284,6 @@ function M.value(r)
   if not r or r.own then return nil end
   r.item = it
   return r
-end
-
--- The lines the LCD shows (a message's, else the menus' last): 1, 2, 3
-function M.shown_text()
-  local l = message or shown_lines
-  return l[1], l[2], l[3]
 end
 
 local set_record = {}
@@ -2455,10 +2436,15 @@ end
 
 -- Called from the main loop: a message's end and the redraws asked for
 local live_at = 0               -- (an item whose line changes by itself, last drawn: command_item's live)
+local columns                   -- (the display's, as last drawn for)
 function M.tick()
-  if message and sched.now() >= message.time then M.dismiss() end
+  display.tick()
+  if display.columns() ~= columns then
+    if columns then handle(Update) end
+    columns = display.columns()
+  end
   if cc_edit then show_cc_edit() end
-  if sched.now() - live_at >= 1e6 and not message and not s.current then
+  if sched.now() - live_at >= 1e6 and not M.message_text() and not s.current then
     live_at = sched.now()
     local it = shown_where()
     if it and it.handler and it.handler.live then S.parameter_changed() end

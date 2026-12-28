@@ -38,7 +38,7 @@ package.loaded.sched = {
 package.loaded.sched.own = package.loaded.sched
 package.loaded.fault = { call = function(_, fn, ...) return pcall(fn, ...) end }
 package.loaded.net = { goodbye = note "goodbye" }
-package.loaded.menu = { message = function(a, b, c) did[#did + 1] = table.concat({ a, b, c }, " ") end }
+package.loaded.display = { message = function(a, b, c) did[#did + 1] = table.concat({ a, b, c }, " ") end }
 local saving, busy = false, false
 package.loaded.record = { status = function() return { saving = saving } end }
 package.loaded.performance = { busy = function() return busy end }

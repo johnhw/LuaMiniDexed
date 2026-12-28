@@ -87,13 +87,14 @@ local ffi = require "ffi"
 local native = require "native"
 local card = require "card"
 local config = require "config"
+local display = require "display"
 local hooks = require "hooks"
 local sched = require("sched").own
 local fault = require "fault"
 local lfs = require "lfs"
 local util = require "util"
 local log = util.logger("record")
--- Menu is required where used: it requires actions, which requires this.
+-- Menu is required where used: it requires actions, which requires this module.
 
 local M = {}
 
@@ -136,10 +137,9 @@ local function save_error(code)
   return lfs.error_text(-code)
 end
 
--- A line on the display (the menu's message): the save's progress, its end
+-- A message on the display: the save's progress, its end
 local function say(line1, line2, line3, ms)
-  local menu = package.loaded.menu or require "menu"
-  fault.call("record", menu.message, line1, line2, line3 or "", ms)
+  fault.call("record", display.message, line1, line2, line3 or "", ms)
 end
 
 local function status_now()
