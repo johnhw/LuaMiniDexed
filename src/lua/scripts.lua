@@ -325,6 +325,8 @@ function M.unload(name)
 end
 
 local function compile(name, source)
+  -- (a file that could not be read gives nil: refused, not an error of load's)
+  if type(source) ~= "string" then return nil, ("%s: no source (%s)"):format(name, type(source)) end
   -- (text only: LuaJIT does not check bytecode, and a corrupt file that
   -- looks like it could crash the Pi)
   local chunk, err = load(source, "@" .. name, "t")

@@ -56,10 +56,11 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 
 A fuzz is random and slow, and may change the card: run [`qemu/make-sd.sh`](../qemu/make-sd.sh) after it.
 
-**In the host kernel:** `tests/run-fuzz.sh --host [--san] [NAME|all] [SECONDS [SEED]]` runs the same fuzz in [`hostkernel`](hostkernel/README.md), some
+**In the host kernel:** `tests/run-fuzz.sh --host [--san] [--cardfail "R W"] [NAME|all] [SECONDS [SEED]]` runs the same fuzz in [`hostkernel`](hostkernel/README.md), some
 15 to 40 times as fast (SECONDS are its own clock's), on a card of its own (`tests/hostkernel/out/NAME/`); `--san` with the sanitizers, whose reports fail it;
 `all` the four at once. The medium tranche has `all 120 7` (half a minute: a regression of what the seeds found), full `all 3000 random` (some 10 minutes:
-a seed of its own each time, said first), beside QEMU's 60 s. What the host cannot show (interrupts, two cores, the drivers) only QEMU's and the Pi's can.
+a seed of its own each time, said first), beside QEMU's 60 s. `--cardfail "R W"` (after `--san`) has the card fail one read in R
+and one write in W after the boot, so that what follows a failure is fuzzed: medium has `"50 10" all 120 11`, full `"20 5" all 1200 random`. What the host cannot show (interrupts, two cores, the drivers) only QEMU's and the Pi's can.
 
 **A failure, again:** a seed plays the same steps again ([`fuzzlib.lua`](fuzzlib.lua): each step from a seed of its own, drawn from the fuzz's). At the first
 failure of `fuzz`, `api` or `ui` its last 200 steps are kept, and the report makes them short, played again from where the fuzz ended, and gives a

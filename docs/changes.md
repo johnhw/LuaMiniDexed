@@ -181,9 +181,10 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - `spread`: Copies turned down gives the TGs their own sound back, a copy can be of any synth, and what you changed in a copy is there after a load. Detune and Width no longer copy the voice again: turn Copies for that;
   - `morph`: A and B of a performance saved with lua-1.5 are read again, and a key curve switches half-way instead of passing through the curves between;
   - `looper`: a DAW's Start while it records begins the recording again from its first beat (it had no end), and `loop_stop` ends a recording;
-  - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded.
+  - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded;
   - `arpeggio`: a key let go on one channel no longer takes the same note held on another, which then hung; and a key struck before it was on and again since is let go;
   - `autochord`: with another chord script loaded after it (`chords`), the other's notes no longer hang (it takes a key's note on as it takes its note off), and with Chord Off it leaves the keys to it; a key struck before it was on and again since is let go.
+- **A failing SD card:** a script whose file could not be read is refused with a word, where it failed inside Lua; a `startup.lua` that cannot be read is said to be so, not run as empty; and the network check says `wpa_supplicant.conf` cannot be read, not that it is not on the card.
 - **The system underneath is newer** (Circle 51.1.1). Wi-Fi joins some routers that it refused before, and a transfer over a bad
   Wi-Fi goes on where packets are lost.
 

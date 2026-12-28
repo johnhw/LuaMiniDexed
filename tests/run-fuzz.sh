@@ -16,7 +16,7 @@
 #   notes   tests/fuzznotes.lua: notes with everything changed under them, all let go in the
 #           end without a panic: none may hang (one that does is made short, and printed)
 #
-# Usage: tests/run-fuzz.sh [--host [--san]] [api|ui|notes|all] [SECONDS [SEED [PER_TICK [FROM]]]]   (after
+# Usage: tests/run-fuzz.sh [--host [--san] [--cardfail "R W"]] [api|ui|notes|all] [SECONDS [SEED [PER_TICK [FROM]]]]   (after
 #        qemu/build.sh and qemu/make-sd.sh; default 60 s, seed 1, the
 #        fuzz's own number a tick; notes: the most steps an episode). SEED "random": one
 #        drawn, and said. A seed plays the same steps again (fuzzlib.lua). FROM: a step
@@ -27,6 +27,9 @@
 #        build with the sanitizers, about half as fast, and what they say fails the run.
 #        What the host cannot show (interrupts, two cores, Circle's drivers) QEMU's run must.
 #        all: the four at once, each with the same SECONDS and SEED (the tranches: medium and full)
+#        --cardfail "R W" (after --host [--san]): the card fails one read in R and one write in W, after
+#        the boot (tests/hostkernel/host.cpp): what comes after a failure is fuzzed. Its errors may be
+#        said in the log, and must be no more than that
 #   The log: qemu/out/NAME.log (fuzz, fuzzapi, fuzzui, fuzznotes; --host:
 #   tests/hostkernel/out/NAME/). Exit status 0 if
 #   the fuzz's report says "verdict PASS" (its own checks: the task ended,
@@ -37,6 +40,10 @@
 HOST= SAN=
 [ "$1" = --host ] && { HOST=1; shift; }
 [ -n "$HOST" ] && [ "$1" = --san ] && { SAN=1; shift; }
+if [ -n "$HOST" ] && [ "$1" = --cardfail ]; then
+	export HOST_CARD_FAIL="$2"
+	shift 2
+fi
 H=$(cd "$(dirname "$0")" && pwd)/hostkernel
 if [ -n "$HOST" ] && [ "$1" = all ]; then
 	shift

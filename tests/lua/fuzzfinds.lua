@@ -7,12 +7,17 @@
 --   encoder    "encoder nan cw" failed the same way, and "encoder cw 999999999" turned
 --              the encoder for minutes, the main loop held. Refused now, as menu's
 --              COUNT is
+--   unreadable a file that could not be read (tests/run-fuzz.sh --cardfail) gave nil to
+--              scripts.load, which failed in load ("function expected"). Refused now,
+--              with a word; and wifi.check_file tells "cannot be read" from "not there"
 --
 -- (The third, a DX7 voice let go that was never set up, is seen only by the sanitizers in
 -- what ASan fills: the medium tranche's host fuzz, notes, seed 7, is its test)
 
 local config = require "config"
 local console = require "console"
+local scripts = require "scripts"
+local wifi = require "pinsafe.wifi"
 local fault = require "fault"
 local native = require "native"
 local ui = require "ui"
@@ -36,6 +41,15 @@ function M.run(log)
   end
   check("ui.force: a pin of the header", ui.force(config.MostPin, nil), true)
   check("ui.force: a pin that is not a number", select(2, ui.force("x", 0)) ~= nil, true)
+
+  local ok, chunk, why = pcall(scripts.compile, "unread", nil)
+  check("compile nil: no failure", ok, true)
+  check.ok(chunk == nil and type(why) == "string", "compile nil: refused with a word")
+  ok, chunk, why = pcall(scripts.load, "unread", nil)
+  check("load nil: no failure", ok, true)
+  check.ok(chunk == nil and type(why) == "string", "load nil: refused with a word")
+  local problems = wifi.check_file(false).problems
+  check.ok(#problems == 1 and problems[1][1]:find("cannot be read") ~= nil, "wifi: not read is not 'not there'")
 
   check("encoder nan: no failure", failed("encoder nan cw"), false)
   check("encoder 0: no failure", failed("encoder 0 cw"), false)

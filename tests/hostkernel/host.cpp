@@ -162,16 +162,28 @@ public:
 void HostExit (int nCode) { fflush (0); _exit (nCode); }
 
 // ---------------------------------------------------- the card: the image, under support/diskio.cpp
+// HOST_CARD_FAIL="R W" in the environment: one read in R, one write in W fails (0: none), from
+// HOST_CARD_FAIL_FROM_MS (default 1500: after the boot) on. Counted, not drawn: a run is the same again
+// (tests/run-fuzz.sh --cardfail; what comes after a failure is what is tested: agents.md)
+static unsigned s_nFailRead, s_nFailWrite;
+static u64 s_nFailFrom = (getenv ("HOST_CARD_FAIL_FROM_MS") ? atoi (getenv ("HOST_CARD_FAIL_FROM_MS")) : 1500) * 1000ULL;
+static bool s_bFailSet = getenv ("HOST_CARD_FAIL") && sscanf (getenv ("HOST_CARD_FAIL"), "%u %u", &s_nFailRead, &s_nFailWrite) >= 1;
+static bool CardFails (unsigned &nCount, unsigned nEvery)
+{
+	return s_bFailSet && nEvery != 0 && s_nNow >= s_nFailFrom && ++nCount % nEvery == 0;
+}
+
 static class CCard : public CDevice
 {
 public:
-	int Read (void *p, size_t n) override { return Done (pread (m_f, p, n, m_nOffset), n); }
-	int Write (const void *p, size_t n) override { return Done (pwrite (m_f, p, n, m_nOffset), n); }
+	int Read (void *p, size_t n) override { return CardFails (m_nReads, s_nFailRead) ? -1 : Done (pread (m_f, p, n, m_nOffset), n); }
+	int Write (const void *p, size_t n) override { return CardFails (m_nWrites, s_nFailWrite) ? -1 : Done (pwrite (m_f, p, n, m_nOffset), n); }
 	u64 Seek (u64 n) override { return m_nOffset = n; }
 	u64 GetSize (void) const override { return lseek (m_f, 0, SEEK_END); }
 	int Done (ssize_t r, size_t n) { return r == (ssize_t) n ? (int) n : -1; }
 	int m_f = -1;
 	u64 m_nOffset = 0;
+	unsigned m_nReads = 0, m_nWrites = 0;
 }
 s_Card;
 extern "C" {

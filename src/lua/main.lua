@@ -417,9 +417,11 @@ local function run_startup()
   -- (one look on the card: one that is not there takes ms to look for)
   local f = io.open(M.StartupFile, "rb")
   if not f then return end
-  local text = f:read("*a")
+  local text, why = f:read("*a")
   f:close()
-  text = (text or ""):gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
+  -- (there and not read is not empty: said, as a broken one is)
+  if not text then fault.report("startup.lua", "cannot be read: " .. tostring(why)) return end
+  text = text:gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
   local chunk, err = load(text, "@" .. M.StartupFile, "t")    -- (no bytecode: see scripts.lua)
   if not chunk then fault.report("startup.lua", err) return end   -- it is there, but broken
   log("Running %s", M.StartupFile)
