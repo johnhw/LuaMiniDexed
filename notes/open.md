@@ -178,6 +178,9 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Raspberry Pi firmware:** only the Pi 4's is new on the release's card (1.4 s off the
   boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
   most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
+- **Two live pages at once on one MIDI port** take the link's one watch from each other at each renewal (4 s), and each is told its values
+  from the first again: a synth with many values (the SID's 146) never shows the rest. A reloaded page is not that (the old one asks no more);
+  two tabs open are. A watch for each page (the `watcher` it sends) would end it.
 - **Tests that can fail on a busy host:** `debug`, `boot`'s release case, `watchdog`, `record`,
   `screen`, `screenfault`. Run the suite on an idle one. `net` failed once in six runs
   (24 December 2026: the address never shown), not reproduced, not even with every core busy.
@@ -204,7 +207,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - **An electric piano,** the core `epiano`, cut out of Frodhes ([`synthcores.md`](synthcores.md#the-first-an-electric-piano-after-frodhes)): planned, **not begun, and paused by the user** (27 December 2026). The folders, scripts and tests that it needs are there. It begins with the
   reference renders, then the exact cut, then its cost on a Pi, in a kernel of its own (`SYNTH_CORE=epiano`); report before going on.
 - **After the synth cores' move into their folders** (27 December 2026): the whole QEMU suite, a build for every Pi, and the other cores on a real one. Done so far: the same machine code in QEMU's kernels (the DX7 alone, all five), the tests of what changed, and the DX7's kernel on the Pi 4.
-- **How kernels with several cores are packaged:** not one with every core (the user, 27 December 2026); which, and whether `KERNEL_MAX_SIZE` is raised, later. Until then `releasing.md`'s run with all five has 10 KB to spare.
+- **How kernels with several cores are packaged:** not one with every core (the user, 27 December 2026); which, and whether `KERNEL_MAX_SIZE` is raised, later. That run, with all five, has no room since: 6,420,216 bytes of 6,291,456 on 28 December 2026 (QEMU's kernel, 126 KB over), so the full tranche's `cores` row fails at it until this is decided; each core alone passes.
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
   All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
 
