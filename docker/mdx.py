@@ -125,6 +125,47 @@ def git(*a, cwd=None):
     return subprocess.run(["git", "-C", cwd or CLONE, *a], capture_output=True, text=True).stdout.strip()
 
 
+def synced_files():
+    """what the last sync from a source had (tools/sync-to-build-clone.sh)"""
+    try:
+        with open(os.path.join(CLONE, ".git/synced-files")) as f:
+            return {n for n in f.read().split("\0") if n}
+    except OSError:
+        return set()
+
+
+def to_commit(commit):
+    """the build clone's files as the commit has them, whatever a source synced there before; what git ignores (what was
+    built) stays, but for what was built from a file that has gone"""
+    listed = lambda *a: {n for n in git("ls-files", "-z", *a).split("\0") if n}
+    before = listed() | synced_files()
+    run(["git", "checkout", "-q", "-f", "--detach", commit])
+    for n in (before | listed("-o", "--exclude-standard")) - listed():
+        p = os.path.join(CLONE, n)
+        if os.path.isfile(p) or os.path.islink(p):
+            os.remove(p)
+        before.add(n)
+    # (make's dependency files that name one would stop the build)
+    gone = {os.path.basename(n) for n in before if not os.path.lexists(os.path.join(CLONE, n))}
+    for root, _, names in os.walk(os.path.join(CLONE, "src")) if gone else ():
+        for n in names:
+            d = os.path.join(root, n)
+            if n.endswith(".d") and os.path.isfile(d):
+                with open(d, errors="replace") as f:
+                    if gone.isdisjoint(os.path.basename(w.rstrip(":")) for w in f.read().split()):
+                        continue
+                for p in (d, d[:-2] + ".o"):
+                    if os.path.exists(p):
+                        os.remove(p)
+    for n in ("synced-files", "synced-from"):       # (its version is its own: tools/buildinfo.py)
+        if os.path.exists(os.path.join(CLONE, ".git", n)):
+            os.remove(os.path.join(CLONE, ".git", n))
+    # (the submodules are tools/submod.sh's)
+    st = subprocess.run(["git", "-C", CLONE, "status", "--porcelain", "--ignore-submodules=all"], capture_output=True, text=True)
+    if st.returncode or st.stdout.strip():
+        die(f"the build clone could not be brought to {commit}:\n" + st.stdout + st.stderr)
+
+
 def setup(quiet=False):
     """the build clone, at the source's commit with its uncommitted files (tools/sync-to-build-clone.sh), or at MDX_REF"""
     os.makedirs(os.environ.get("HOME", WORK), exist_ok=True)
@@ -138,11 +179,14 @@ def setup(quiet=False):
         # (each time: MDX_REF moves on, and the clone may have been made from a source before)
         if subprocess.run(["git", "-C", CLONE, "fetch", "-q", REPO_URL, REF]).returncode:
             die(f"{REPO_URL} at {REF} could not be fetched (the network? MDX_REPO, MDX_REF)")
-        if git("rev-parse", "HEAD") != git("rev-parse", "FETCH_HEAD^{commit}"):
+        want = git("rev-parse", "FETCH_HEAD^{commit}")
+        if git("rev-parse", "HEAD") == want:
+            to_commit(want)             # (a source synced since may have left its files)
+        else:
             if subprocess.run(["git", "-C", CLONE, "cat-file", "-e", "FETCH_HEAD:docker/mdx.py"], capture_output=True).returncode:
                 die(f"{REF} is older than this image (no docker/ in it): its tools are not those mdx runs")
             say(f"the build clone to {REPO_URL} at {REF}")
-            run(["git", "checkout", "-q", "-f", "--detach", "FETCH_HEAD"])
+            to_commit(want)
             run(["bash", "tools/submod.sh"], env={"SUBMOD_DEPTH": "1"}, log=SETUP_LOG, quiet=True)
         if not quiet:
             say(f"no source at {SRC}: {REPO_URL} at {REF}, {describe()}")
@@ -331,23 +375,33 @@ def mdns_query(questions, wait=2.0, until=None):
         try:
             if data[2] & 0x80:                          # (answers only: questions are others', or ours looped back)
                 got += [r + (addr[0],) for r in parse_dns(data)]
-        except (IndexError, struct.error, UnicodeError):
-            pass
+        except (IndexError, struct.error, ValueError):
+            pass                                        # (not a whole answer: whoever sent it is not heard)
     s.close()
     return got
 
 
 def parse_dns(d):
-    def name(i):
-        parts, end = [], None
+    """its records: (name, type, value). IndexError, struct.error or ValueError if it is not a whole message"""
+    def name(i, most=None):
+        parts, end, size, start = [], None, 0, i
         while d[i]:
             if d[i] >= 0xC0:
                 end = end or i + 2
                 i = ((d[i] & 0x3F) << 8) | d[i + 1]
+                if i >= start:                          # (only back, each time further: so it ends)
+                    raise ValueError("a name that points on, or to itself")
+                start = i
                 continue
+            size += 1 + d[i]
+            if d[i] > 63 or size > 254 or i + 1 + d[i] > len(d):
+                raise ValueError("a name that is too long")
             parts.append(d[i + 1:i + 1 + d[i]].decode(errors="replace"))
             i += 1 + d[i]
-        return ".".join(parts), end or i + 1
+        end = end or i + 1
+        if end > (most or len(d)):
+            raise ValueError("a name past its record's end")
+        return ".".join(parts), end
     _, _, qd, an, ns, ar = struct.unpack(">HHHHHH", d[:12])
     i = 12
     for _ in range(qd):
@@ -357,9 +411,11 @@ def parse_dns(d):
         n, i = name(i)
         t, _, _, ln = struct.unpack(">HHIH", d[i:i + 10])
         i += 10
+        if i + ln > len(d):
+            raise ValueError("a record past the message's end")
         rd = d[i:i + ln]
-        v = (socket.inet_ntoa(rd) if t == 1 and ln == 4 else name(i)[0] if t == 12 else
-             (struct.unpack(">H", rd[4:6])[0], name(i + 6)[0]) if t == 33 else rd if t == 16 else None)
+        v = (socket.inet_ntoa(rd) if t == 1 and ln == 4 else name(i, i + ln)[0] if t == 12 else
+             (struct.unpack(">H", rd[4:6])[0], name(i + 6, i + ln)[0]) if t == 33 else rd if t == 16 else None)
         recs.append((n, t, v))
         i += ln
     return recs
@@ -575,7 +631,8 @@ def cmd_test(a):
         st = run(["bash", "tests/run-all.sh"] + a.names, check=False, log=log)
         keep_logs(d, os.path.join(CLONE, "qemu/out"), a.names)
     else:
-        env.setdefault("MINIDEXED_IP", resolve(None))
+        if "MINIDEXED_IP" not in env:       # (no --pi)
+            env["MINIDEXED_IP"] = resolve(None)
         extra = f"the Pi: {env['MINIDEXED_IP']}"
         st = run(["bash", "tests/hw/run-hw.sh"] + a.names, check=False, log=log, env=env)
     finish_report(d, f"mdx test run {' '.join(a.names)} on {a.on}", st, log, extra)

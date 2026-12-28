@@ -54,8 +54,8 @@
 -- The CCs of RPNs and NRPNs (nrpn.lua) are not learnt while they are that.
 --
 -- What is learnt is kept in M.File, read at the start: { channel, cc, path,
--- name, mode }. An entry that moves nothing here (a parameter of a newer version, or
--- of a script that is not loaded) stays in the file, until its CC is learnt again or
+-- name, mode }. What an entry has besides stays with it, and one that moves nothing here (a parameter of a newer version, or
+-- of a script that is not loaded) stays in the file: both until its CC is learnt again or
 -- forgotten. A file with a mistake in it is not lost: ownfile.lua.
 --
 -- A MIDI System Reset ends learn mode, and a learning under way; what is learnt stays.
@@ -81,7 +81,7 @@ M.pickup = false                -- midi.learn_pickup
 
 local floor, abs = math.floor, math.abs
 local idle = {}                 -- [ch * 128 + cc] = the file's entry, of a CC that moves nothing here
-local map = {}                  -- [ch * 128 + cc] = { path, name, mode, t, move = fn(v), ... }
+local map = {}                  -- [ch * 128 + cc] = { path, name, mode, t, move = fn(v), file = its entry there, ... }
 local target = nil
 local shown = false             -- the target is on the screen
 local armed = false             -- once
@@ -145,11 +145,10 @@ local function save()
     return
   end
   local list = M.list()
-  for key, x in pairs(idle) do if not map[key] then list[#list + 1] = x end end
-  for _, x in ipairs(list) do           -- (a mode that is not known: as the file has it)
-    local e = map[x.channel * 128 + x.cc]
-    if e and e.file_mode then x.mode = e.file_mode end
+  for i, x in ipairs(list) do           -- (from the file: as it was there, with what this version does not know)
+    list[i] = map[x.channel * 128 + x.cc].file or x
   end
+  for key, x in pairs(idle) do if not map[key] then list[#list + 1] = x end end
   table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
   ownfile.save(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
                .. datafile.serialize(list, "") .. "\n")
@@ -353,8 +352,8 @@ function M.start(cfg)
       local key = x.channel * 128 + x.cc
       local e, why = bind(x.path, tostring(x.name or x.path), mode)
       if e then
+        e.file = x
         map[key], idle[key] = e, nil
-        if mode ~= x.mode then e.file_mode = x.mode end
       else
         fault.warn(M.File:match("[^/]*$"), why)
         if not map[key] then idle[key] = x end

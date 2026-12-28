@@ -42,7 +42,7 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, SQUARE_VO
 public:
 	static const char *const VoiceParamName[ParamCount];
 
-	// (no oversampling: the edges are smoothed; and only one engine type)
+	// (only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 

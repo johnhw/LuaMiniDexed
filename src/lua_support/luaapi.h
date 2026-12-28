@@ -129,7 +129,9 @@ class CScreenConsole;
 					/* it has no end), 2: md_record_mend */ \
 		double take_from;	/* the take's first frame, */	\
 		double take_frames;	/* how many are written, */	\
-		double take_good;	/* and how many its file plays */ \
+		double take_good;	/* and how many its file plays, */ \
+		uint32_t take_rate;	/* at this rate: a mended file's own */ \
+					/* (0: there is none) */	\
 	} md_record_info;						\
 									\
 	/* What a TG was given, kept while recording (md_record_tg_log_read, */ \
@@ -779,7 +781,9 @@ extern "C"
 	X (double, md_record_mark, (void)) \
 	/* The take that was being written on a volume ("SD:") as the power */ \
 	/* went is cut to the sound it has, by the same task: save 2, and */ \
-	/* save_file, take_good and rate say of what. 0 if there was none */ \
+	/* save_file, take_good and take_rate say of what; 0 if there was none, */ \
+	/* 3 if the card failed (a new take there is refused till one is done: */ \
+	/* save_error -107). 0 once it has begun, or an error */ \
 	X (int, md_record_mend, (const char *pVolume)) \
 	/* The file being saved, or mended last ("" if none is) */ \
 	X (const char *, md_record_save_file, (void)) \

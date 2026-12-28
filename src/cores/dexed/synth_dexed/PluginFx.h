@@ -120,20 +120,3 @@ class PluginFxNL {
     void process(const PluginFx &fx, float *work, uint16_t sampleSize);
 };
 
-// MiniDexed: the way down from an oversampled TG (Dexed::over) to the audio
-// rate: halvings, each a half-band elliptic filter as two chains of allpass
-// sections (notes/oversampling.md). 0 to 20 kHz (at 48) is as it was, and
-// what folds back there is 95 dB down or more.
-class PluginFxDown {
-    static const int Stages = 5, Most = 7;      // (up to 32 times; a stage's sections)
-    struct Stage { float z[Most + 2]; };        // each section's last input, and each chain's last output
-    Stage stage[Stages];                        // the last halving first
-    template <int N> static void halve(const float (&c)[N], Stage &s, float *work, int n);
-
-  public:
-    PluginFxDown() { clear(); }
-    void clear(void);
-    // n samples into out from n * 2^lg_over in work, which is used up
-    void process(float *work, float *out, int n, int lg_over);
-};
-

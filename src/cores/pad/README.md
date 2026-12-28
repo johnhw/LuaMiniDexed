@@ -15,7 +15,7 @@ SYNTH_CORE=pad qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
    never sounds like a loop. The same voice is the same wave each time.
 
 This is done ten times, for ten octaves: each table has only the harmonics that fit it (a mipmap). Notes are played at
-twice the audio rate and brought down with a filter, so that nothing folds.
+twice the audio rate (or more: `engine.oversampling`) and brought down with a filter, so that nothing folds.
 
 A note reads its table at two places far apart, one for each side, which is the stereo. What plays then goes through a filter; the
 amplitude has an envelope, and the voice's routes move the pitch, the level and the filter of each note by itself.

@@ -45,6 +45,7 @@ public:
 	static const int ErrorSlow = -105;	// Done: the loop came round first; the file has all up to there
 	static const int ErrorLength = -106;	// Done: WAV's 4 GB; the next frame is another file's
 	static const int ErrorRoom = -(int) FR_DENIED;	// Done: the volume is full
+	static const int ErrorUnmended = -107;	// Failed: the volume has a note of an earlier take that no mend has ended
 
 	static const uint64_t Open = ~0ull;	// (nTo: the end is not known)
 	static const unsigned PieceBytes = 0x10000;	// a write: 5 ms of a card's time. USB sends as much at once
@@ -63,7 +64,8 @@ public:
 	void EndAt (uint64_t nTo);
 	void Abort (void)			{ m_bAbort = true; }	// (its file is removed)
 	// Instead of a take: the file that was being written on this volume ("SD:") when the power went, cut to
-	// what its header says; removed if there is nothing in it. GetPath and GetFrames say which, and how much
+	// what its header says; removed if there is nothing in it. GetPath, GetRate and GetFrames say which, and how much.
+	// StateNone: there is nothing to mend. StateFailed: the card failed, and the note stays for another try
 	int BeginMend (const char *pVolume);
 
 	// The task's: a piece of work. False: nothing to do for a moment. Step in Step (two tasks) does nothing
@@ -92,7 +94,9 @@ private:
 	bool Header (uint64_t nFrames);
 	bool WritePiece (size_t nFrames);
 	bool Mend (void);
-	void Unfinished (bool bThere);
+	bool EndMend (int r, TState State);
+	int MakeNote (void);			// 0, or an error: then there is none of this take's
+	int RemoveNote (void);			// FR_OK, also if there was none
 
 private:
 	CRecorder *m_pRecorder;

@@ -3,7 +3,7 @@
 An image with everything needed to build MiniDexed, make its SD cards, run its tests, look after a Pi, and try it with no Pi: for
 other developers and for users. **It is second-class:** we do not develop in it, and it is checked once a release
 ([`notes/releasing.md`](../notes/releasing.md), 4. Check the package): it builds a card that boots, and passes the light tests.
-Nothing outside this folder depends on it.
+Nothing outside this folder depends on it; the host test `mdx` runs [`test-mdx.py`](test-mdx.py), which needs no Docker.
 
 ```
 docker/mdx help                          # the commands (the image is built the first time: some minutes, about 2.6 GB)
@@ -16,7 +16,7 @@ docker/mdx sim                           # a Pi to type at, with no Pi
 
 - **The source** is this repository, mounted read-only at `/src`. Every command first brings the build clone (`/work/MiniDexed`) up to date
   with it, uncommitted changes too ([`tools/sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh)): edit here with your own tools, build
-  and test there. `--no-src` takes no source: the build clone is brought to `MDX_REPO` at `MDX_REF` each time (default: `main` of the project on
+  and test there. `--no-src` takes no source: the build clone is brought to `MDX_REPO` at `MDX_REF` each time, with nothing left of a source synced before (what was built stays; default: `main` of the project on
   GitHub; a ref older than `docker/` is refused, as its tools are not those `mdx` runs).
 - **A file** given to `--wifi`, `--kernel` or `--card` is one on this computer: `docker/mdx` passes it in, read-only.
 - **`/work`** is a named volume (`minidexed-work`): the build clone, the submodules, the downloads (Circle's firmware, the voice banks,

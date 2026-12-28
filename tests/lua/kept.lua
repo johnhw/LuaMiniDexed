@@ -146,17 +146,30 @@ function M.run(log)
   -- what was learnt
   local written = require "tests.written"
   datafile.write(learn.File, 'return { { channel = 1, cc = 20, path = "tg1.sparkle", name = "Sparkle" }, '
-        .. '{ channel = 1, cc = 21, path = "tg1.cutoff", name = "Cutoff", mode = "pickup" } }')
+        .. '{ channel = 1, cc = 21, path = "tg1.cutoff", name = "Cutoff", mode = "pickup" }, '
+        .. '{ channel = 2, cc = 22, path = "tg1.pan", min = 10, device = "umidi1", curve = { 1, 2 } } }')
   learn.start()
-  check(learn.count() == 1, "a CC for a target that is not there moves nothing", learn.count())
+  check(learn.count() == 2, "a CC for a target that is not there moves nothing", learn.count())
   learn.forget(1, 99)                   -- (which saves)
   written()
   t = datafile.run(datafile.read(learn.File), learn.File, {})
-  check(#t == 2 and t[1].path == "tg1.sparkle" and t[2].mode == "pickup", "it stays in the file", datafile.serialize(t))
+  check(#t == 3 and t[1].path == "tg1.sparkle" and t[2].mode == "pickup", "it stays in the file", datafile.serialize(t))
+  check(t[3].path == "tg1.pan" and t[3].min == 10 and t[3].device == "umidi1" and t[3].curve[2] == 2,
+        "and what a CC that moves something has besides", datafile.serialize(t))
   learn.forget(1, 20)
   written()
   t = datafile.run(datafile.read(learn.File), learn.File, {})
-  check(#t == 1 and t[1].cc == 21, "until it is forgotten")
+  check(#t == 2 and t[1].cc == 21 and t[2].min == 10, "until it is forgotten")
+  local target, shown = learn.current(), learn.shown()
+  learn.target({ path = "tg1.volume", name = "Volume" })
+  learn.arm()
+  learn.cc(2, 22, 64)
+  learn.settle()
+  written()
+  t = datafile.run(datafile.read(learn.File), learn.File, {})
+  check(#t == 2 and t[2].path == "tg1.volume" and t[2].min == nil and t[2].device == nil, "or learnt again", datafile.serialize(t))
+  learn.target(target)
+  if not shown then learn.hidden() end
   if learnt then datafile.write(learn.File, learnt) else os.remove(learn.File) end
   learn.start()
 

@@ -636,15 +636,20 @@ static TReplay Replay (LBA_t nSector, uint8_t *pBuffer)
 	return DiskCard (true, &s_Journal, nSector, 1) ? Replayed : CardFailed;
 }
 
-// s_Journal read from nSector: whether it names one
-static bool ReadJournal (LBA_t nSector, bool *pNamed)
+// s_Journal read from nSector: what it is. MarkerDamaged: it named one, but where that is cannot be trusted (or a later
+// version's): some of it may be written where it belongs, so it is not taken for nothing
+enum TMarker { MarkerNone, MarkerNamed, MarkerDamaged, MarkerUnread };
+static TMarker ReadJournal (LBA_t nSector)
 {
 	if (!DiskCard (false, &s_Journal, nSector, 1))
 	{
-		return false;
+		return MarkerUnread;
 	}
-	*pNamed =    s_Journal.nMagic == Magic && s_Journal.nVersion == 1 && s_Journal.nCheck == CheckOf (s_Journal);
-	return true;
+	if (s_Journal.nMagic != Magic)
+	{
+		return MarkerNone;
+	}
+	return s_Journal.nVersion == 1 && s_Journal.nCheck == CheckOf (s_Journal) ? MarkerNamed : MarkerDamaged;
 }
 
 static LBA_t FileSector (const FIL &rFile)
@@ -669,12 +674,12 @@ CRAMCard::TFinish CRAMCard::Finish (void)
 	}
 	const LBA_t nSector = f_size (&File) == SectorSize ? FileSector (File) : 0;
 	f_close (&File);
-	bool bNamed = false;
-	if (nSector == 0 || (ReadJournal (nSector, &bNamed) && !bNamed))
+	const TMarker Marker = nSector != 0 ? ReadJournal (nSector) : MarkerNone;
+	if (Marker == MarkerNone)
 	{
 		return NoSync;
 	}
-	if (bNamed)
+	if (Marker == MarkerNamed)
 	{
 		uint32_t *pBuffer = new uint32_t[MaxRun * SectorSize / 4];
 		s_bUnfinished = Replay (nSector, (uint8_t *) pBuffer) != Replayed;
@@ -706,7 +711,7 @@ const char *CRAMCard::LetGo (void)
 		{
 			return "SD:/data/sync.dat cannot be made";
 		}
-		bool bNamed = false;
+		TMarker Marker = MarkerNone;
 		if (f_size (&s_SyncFile) != SectorSize)
 		{
 			memset (&s_Journal, 0, sizeof s_Journal);
@@ -717,12 +722,13 @@ const char *CRAMCard::LetGo (void)
 		else
 		{
 			CVolumeLock Lock;
-			nWritten = ReadJournal (FileSector (s_SyncFile), &bNamed) ? SectorSize : 0;
+			Marker = ReadJournal (FileSector (s_SyncFile));
+			nWritten = Marker != MarkerUnread ? SectorSize : 0;
 		}
-		if (nWritten != SectorSize || bNamed)
+		if (nWritten != SectorSize || Marker != MarkerNone)
 		{
 			f_close (&s_SyncFile);
-			return bNamed ? "a sync that was cut could not be finished" : "SD:/data/sync.dat cannot be written";
+			return Marker == MarkerNamed || Marker == MarkerDamaged ? "a sync that was cut could not be finished" : "SD:/data/sync.dat cannot be written";
 		}
 		s_nSyncSector = FileSector (s_SyncFile);
 	}
@@ -977,21 +983,23 @@ static const char *SyncVolume (void)
 	}
 	// A sync that failed as it was written where it belongs: only this card has its journal. (None: the other card, or
 	// it was finished though the card said that it failed. Same tells)
+	static const char Lost[] = "the last sync is half written, and the SD card has damaged the rest: fetch what you saved over FTP";
+	TMarker Marker = MarkerNone;
 	if (s_Cut == CutReplay)
 	{
-		bool bNamed;
-		if (!ReadJournal (s_nSyncSector, &bNamed))
+		Marker = ReadJournal (s_nSyncSector);
+		if (Marker == MarkerUnread)
 		{
 			return Failed;
 		}
-		if (bNamed && s_Journal.nCheck == s_nCutCheck)
+		if (Marker == MarkerNamed && s_Journal.nCheck == s_nCutCheck)
 		{
 			switch (Replay (s_nSyncSector, s_pBuffer))
 			{
 			case CardFailed:
 				return Failed;
 			case Damaged:
-				return "the last sync is half written, and the SD card has damaged the rest: fetch what you saved over FTP";
+				return Lost;
 			case Replayed:
 				break;
 			}
@@ -999,7 +1007,8 @@ static const char *SyncVolume (void)
 	}
 	if (!Same ())
 	{
-		return "not the SD card that was loaded, or it was changed since: nothing is written";
+		// (a damaged name of a sync: this card, most likely, with a part of it written)
+		return Marker == MarkerDamaged ? Lost : "not the SD card that was loaded, or it was changed since: nothing is written";
 	}
 	// ... or as it was named: nothing was written where it belongs, so the card is as it was
 	if (s_Cut == CutTakeBack)

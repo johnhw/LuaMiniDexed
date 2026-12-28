@@ -267,7 +267,9 @@ function M.run(log)
   -- What a power cut leaves: a file longer than its header says, and the note
   local f = io.open(Dir .. "/cut.wav", "wb")
   local g = io.open(first, "rb")
-  f:write(g:read(1024 + w.frames * frame), ("\255"):rep(70000))
+  local s = g:read(1024 + w.frames * frame)
+  -- (from an instrument at another rate)
+  f:write(s:sub(1, 24), "\34\86\0\0", s:sub(29), ("\255"):rep(70000))
   f:close()
   g:close()
   f = io.open(Note, "wb") f:write(Dir .. "/cut.wav\r\n(...)") f:close()
@@ -276,6 +278,24 @@ function M.run(log)
   played(0.2)
   check("cut: as long as its sound", size(Dir .. "/cut.wav"), size(first))
   check("cut: no note left", size(Note), -1)
+  local rate = info.rate
+  pump(50)
+  total()
+  check("cut: the file's rate is the take's, the recorder's its own", info.take == 2 and info.take_rate == 22050 and info.rate == rate, true)
+
+  -- A note that no mend takes away: nothing is recorded over it, and it is said; then it goes
+  lfs.mkdir(Note)
+  local before, refused = #fault.problems, record.status().next_file
+  record.start()
+  pump(20000, function() return settled() and record.status().state ~= "recording" end)
+  said = fault.problems[#fault.problems]
+  check("unmended: refused", #fault.problems > before and tostring(said and said.text or said):find("not put right", 1, true) ~= nil, true)
+  check("unmended: no file", size(refused), -1)
+  lfs.rmdir(Note)
+  record.start()
+  played(0.2)
+  record.stop()
+  check("unmended: then it records", pump(20000, settled) and wav(record.status().file).frames ~= nil, true)
 
   -- The setting where it cannot be
   local function resolved(platform, file)

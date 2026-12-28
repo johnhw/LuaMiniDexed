@@ -14,7 +14,9 @@
 #
 # Usage: tests/test.sh [options] [light | medium | full | endurance]     (default: light)
 #   --list             what would run, and how long it takes
-#   --host             only what needs no Pi, no QEMU and no Arm toolchain
+#   --host             only what needs no Pi and no QEMU (medium's lint needs the Arm toolchain, and a build with it)
+#   --without=NAME     (light, medium) not this row, which another job runs: said, and no failure. GitHub's lint: the job
+#                      that builds the kernels has what it needs
 #   --again            also what has passed with the files as they are
 #   --fetch-toolchain  first download the Arm GNU toolchain into ~/toolchains if it is missing (about 150 MB)
 #
@@ -52,13 +54,14 @@ interrupted() {
 }
 trap interrupted INT TERM
 
-WANT=light LIST= HOSTONLY= AGAIN= FETCH=
+WANT=light LIST= HOSTONLY= AGAIN= FETCH= WITHOUT=" "
 for a in "$@"; do
 	case $a in
 	light|medium|full|endurance) WANT=$a ;;
 	--list) LIST=1 ;;
 	--host) HOSTONLY=1 ;;
 	--again) AGAIN=1 ;;
+	--without=*) WITHOUT+="${a#*=} " ;;
 	--fetch-toolchain) FETCH=1 ;;
 	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; echo; echo "test.sh: what is \"$a\"? (above: what it takes)" >&2; exit 1 ;;
 	esac
@@ -75,6 +78,10 @@ esac
 
 # The table: tranche|lane|minutes|name|command
 mapfile -t ROWS < <(sed -E '/^(#|$)/d; s/^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$/\1|\2|\3|\4|\5/' tests/tranches.txt)
+for a in $WITHOUT; do
+	[ "$WANT" = light ] || [ "$WANT" = medium ] || die "--without: $WANT is for a release, and has every row"
+	printf '%s\n' "${ROWS[@]}" | cut -d'|' -f4 | grep -qxF -- "$a" || die "--without=$a: no such row (tests/test.sh --list)"
+done
 
 # "SCRIPT ... @rest": the names SCRIPT --list gives that no other row of SCRIPT's has. So a test is in one row
 # only, and a new one is in the row with @rest
@@ -155,6 +162,7 @@ lane() {
 		IFS='|' read -r t l minutes name command <<< "$row"
 		[ "$t" = "$tranche" ] && [ "$l" = "$lane" ] || continue
 		local id=${name%!}
+		[[ $WITHOUT == *" $id "* ]] && { echo "$id: LEFT OUT (--without: another job's)"; continue; }
 		grep -q "^$TREE $id$" "$OUT/passed" && { echo "$id: passed before, with the same files"; continue; }
 		[ -n "$off" ] && { echo "$id: NOT TESTED ($off)"; echo "$id" >> "$OUT/untested"; continue; }
 		# (the row before may have restarted the Pi, to put its settings back: two minutes for it to answer, then on)

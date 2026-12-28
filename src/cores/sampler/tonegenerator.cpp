@@ -54,12 +54,12 @@ struct CToneGenerator::TVoice
 
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate),
+:	CTGNotes (nMaxNotes, nSampleRate, nOversampling),
 	m_pVoice (new TVoice[SampleVoices])
 {
 	memset (m_pVoice, 0, SampleVoices * sizeof *m_pVoice);
 	for (unsigned n = 0; n < SampleVoices; n++) m_pVoice[n].V.playingPreset = -1;
-	CFont::SetSampleRate (nSampleRate);
+	CFont::SetSampleRate ((unsigned) m_fSampleRate);
 	m_pFont = CFont::Get (0);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
 	Any[ParamWidth] = 100, Any[ParamVelocity] = 99;
@@ -293,7 +293,8 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 	TMove Move[MaxVoices];
 	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) Move[i] = MoveNote (i, fShared, n);
 
-	float Work[2 * BlockFrames] = { 0 };
+	float Work[2 * MaxFrames];
+	memset (Work, 0, 2 * n * sizeof *Work);
 	m_bSounds = false;
 	for (unsigned k = 0; k < SampleVoices; k++)
 	{

@@ -2,7 +2,7 @@
 
 > **Read it** before you design a menu, a setting, a panel, a message or a default, and before you test the UI on people
 > (real or [simulated](../simulated-users.md)). The walks through, step by step, are in [`scenarios.md`](scenarios.md).
-> **State:** a draft for the user to review. It grew from the user's first pass: its 13 people, and ten more.
+> **State:** a draft for the user to review. It grew from the user's first pass: its 13 people, ten more, and one (P24) the user added since.
 > **In short:** many people want only to plug in and play, the same way every time; a few want to change everything.
 > Both must be served, and the first must never pay for the second. What a first-day user needs is in the menus, never only
 > in a file. A saved sound, and a stage set-up, never change by surprise. Refer to people and walks by their ids (P1, P1.S1).
@@ -12,7 +12,7 @@
 
 ## How to use them
 
-- **Each persona has an id, P1 to P23, and each walk one of its own, P1.S1 and on.** Tests, notes and commits name them by it.
+- **Each persona has an id, P1 to P24, and each walk one of its own, P1.S1 and on.** Tests, notes and commits name them by it.
   The ids never change and are never used again: a persona or walk that goes is marked *retired*, and stays.
 - **The walks are in [`scenarios.md`](scenarios.md),** each with its situation, its steps, what the person must see or hear,
   where it can go wrong, and what "done" is. "Done" is judged at the next start, as [`simulated-users.md`](../simulated-users.md)
@@ -31,7 +31,7 @@
 ## The personas
 
 Each has: who they are; their set-up and ways in; what they want; what they know and do not; what frustrates them; what
-success is. The first thirteen are the user's, in the user's order.
+success is. The first thirteen are the user's, in the user's order, and so is P24.
 
 ### P1 Andy, a jazz pianist
 
@@ -303,6 +303,23 @@ success is. The first thirteen are the user's, in the user's order.
 - **Frustrated by:** "it doesn't work" with no log; a report that lacks the release or the board; fixes that need many round trips.
 - **Success:** most problems solved in one reply.
 
+### P24 Harry, who makes experimental music
+
+- **Who:** in their forties, works in a library, makes music at night: retuned drones, loops that drift apart, pieces made by chance.
+  Puts out long recordings, and hosts an evening once a month where anyone may play.
+- **Set-up:** at home, a Pi 4 box as the release's card has it (a two-line LCD, two knobs, a DAC), a 25-key USB keyboard, a small USB
+  box of eight faders, a laptop, a USB stick. At a gathering the same box and a pair of speakers in a room of six to ten people, with
+  what they bring: a pad controller, a hardware sequencer with its own clock. No screen, no laptop. **Ways in:** MIDI controllers, and
+  files and scripts on the card (main); the small display and knobs; at home the console and FTP.
+- **Wants:** a tuning of their own for each part, and to change it under a held note; a drone that goes on for an hour with no hand on it,
+  always moving a little; loops of unequal length side by side; chance that is new each night, and a number that brings back a night they
+  liked; the whole hour recorded; an instrument that several people can play at once, and nobody can spoil.
+- **Knows:** tuning, deeply (ratios, cents, Scala files); tape loops; what an envelope and a filter do. Has changed other people's scripts,
+  and never written one from nothing. Not FM, not MIDI SysEx.
+- **Frustrated by:** a tuning that is for everything or nothing; a drone cut by a menu, a save or a full set of voices; loops held to the bar; a "random"
+  that is the same each night; a take that ends at fifteen minutes; explaining a box to a stranger while it hums.
+- **Success:** an evening of two hours that nobody led, with the box in the middle, that begins from nothing and ends in silence, and all of it on the stick.
+
 ## Who uses which way in
 
 ● the main way, ○ now and then. *Network* is FTP, OSC, network MIDI and live coding's reload; *console* is serial, telnet
@@ -333,6 +350,7 @@ or the HDMI screen's Lua console.
 | P21 Lena | | ● | | | ○ | ● | ● | ● |
 | P22 Bev | ● | | | ○ | ● | | | |
 | P23 Pat | ○ | | | | | ● | ● | |
+| P24 Harry | ○ | | | | ● | ○ | ● | ○ |
 
 Read down a column to see who a way in must serve. The small display serves the most people, and the least able
 (P5, P16's pupils, P18, P22 on a bright stage); the MIDI controller is the one way nearly everyone uses.

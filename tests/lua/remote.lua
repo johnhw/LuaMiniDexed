@@ -79,13 +79,14 @@ function M.run(log)
   end
   local passes = 0                      -- how many more passes the last answer took (a large watch)
   local early = {}
-  local function ask(request, device, cable)
+  local function ask(request, device, cable, during)       -- (during(passes): called before each of them)
     sent, number, early = {}, number + 1, {}
     local text = type(request) == "string" and request or json.ascii(json.encode(request))
     message(device or "test", cable or 0, Header, { C.ask, number % 128, math.floor(number / 128) }, text)
     passes = 0
-    while not sent[1] and type(request) == "table" and request.watch and passes < 1000 do
+    while not sent[1] and type(request) == "table" and request.watch and passes < 100000 do
       N.md_watchdog_kick()
+      if during then during(passes) end
       sched.run()
       passes = passes + 1
     end
@@ -425,6 +426,46 @@ function M.run(log)
   check(all and all > watching and n == all or a.error, "everything there is", n)
   check(longest <= 4104, "within a message", longest)
   remote.reset()
+
+  -- a TG given another synth while what is watched is looked up late, once the synths' own names have been: what
+  -- is watched is the new one's, all of it, with no other request
+  if d.synths and all then
+    local other
+    for _, s in ipairs(d.synths) do if s.name ~= core.Name then other = s.name end end
+    local mine, theirs, shared = {}, {}, {}
+    for _, g in ipairs(d.groups) do
+      local of = g.synth == core.Name and mine or g.synth == other and theirs or not g.synth and shared
+      if of and g.of == "voice" then
+        for _, r in ipairs(g.rows) do of[g.prefix:gsub("{tg}", 1):gsub("{n}", 1) .. r.path] = true end
+      end
+    end
+    -- (in short parts: the host kernel would have it all in one pass)
+    local step_us = sched.StepUs
+    sched.StepUs = 20
+    ask { watch = { "" }, seconds = 60 }
+    local late, changed = math.floor(passes * 0.9), nil
+    remote.reset()
+    a = ask({ watch = { "" }, seconds = 60 }, nil, nil, function(at)
+      if at == late then changed = synth.play_synth(1, other) end
+    end)
+    sched.StepUs = step_us
+    check(late > 5 and changed and a and a.watching, "a synth changed as a watch is looked up", late)
+    local has, quiet = {}, 0
+    for _ = 1, 400 do
+      local some, count = told(100)
+      quiet = count == 0 and quiet + 1 or 0
+      for k in pairs(some) do has[k] = true end
+      if quiet > 10 then break end
+    end
+    local missing, old
+    for path in pairs(theirs) do if not has[path] then missing = path end end
+    for path in pairs(mine) do if has[path] and not theirs[path] and not shared[path] then old = path end end
+    check(next(theirs) and not missing, "... has all of the new one's", missing)
+    check(next(mine) and not old, "... and none of the old one's", old)
+    synth.play_synth(1, core.Name)
+    settle()
+    remote.reset()
+  end
 
   midi.send = real_send
   checkpoint.restore(cp)

@@ -38,7 +38,7 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate)
+:	CTGNotes (nMaxNotes, nSampleRate, nOversampling)
 {
 	memset (m_Pulse, 0, sizeof m_Pulse);
 	static const float Any[ParamCount] = { 5, 60, 70, 30, 50 };	// (until Lua gives it a voice)

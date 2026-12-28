@@ -8,6 +8,9 @@
 //               back; what is saved afterwards goes over nothing, and no other file changed
 //   the end     as asked; when the volume is full, WAV's 4 GB are, or the card is slower than the sound: the file
 //               ends there, whole, and says why. A next one from that frame on has no gap
+//   the mend    cut after any of its sectors, or its card failing at any command, is done again by the next: the
+//               header's three sizes and the file's agree, in every format, and all else in it is as it was
+//   the note    is there, whole, before the file is; never over another's: then the take is refused
 //   a card      that fails once, or for good, that is read-only or pulled out: it is told, and what the header said is there
 //   an abort    leaves nothing
 //
@@ -27,7 +30,7 @@ static map<LBA_t, vector<uint8_t>> s_Sparse;	// (instead: a disk of s_nSparse se
 static uint64_t s_nSparse = 0;
 struct TWritten { LBA_t nSector; uint8_t Was[512], Is[512]; };
 static vector<TWritten> *s_pJournal = 0;
-static long s_nWrites = 0, s_nFail = -1;
+static long s_nWrites = 0, s_nFail = -1, s_nReads = 0, s_nReadFail = -1;
 static bool s_bWorn = false, s_bGone = false, s_bProtected = false;
 static bool s_bLocked[FF_VOLUMES + 1];
 static long s_nLockedAt = 0, s_nLongest = 0;	// sectors written under one lock
@@ -67,6 +70,7 @@ void ff_mutex_let (int n)		{ ff_mutex_give (n); ff_mutex_take (n); }
 DRESULT disk_read (BYTE, BYTE *p, LBA_t nSector, UINT nCount)
 {
 	if (s_bGone) return RES_NOTRDY;
+	if (++s_nReads == s_nReadFail) return RES_ERROR;
 	if (s_nSparse != 0)
 	{
 		for (UINT i = 0; i < nCount; i++)
@@ -212,6 +216,19 @@ static long Plays (const string &Path, uint64_t nFrom, const string &At, uint64_
 	return nFrames;
 }
 
+// The header's sizes: RIFF's, fact's if it has one, data's; the file's: all of so many frames
+static void Agrees (const string &Path, uint64_t nFrames, const string &At)
+{
+	const string Text = Get (Path);
+	if (Text.size () < 1024) { Check (false, At + ": no file"); return; }
+	const unsigned nFrame = (uint8_t) Text[32] | (uint8_t) Text[33] << 8;
+	const size_t nFact = 20 + Ld32 (Text, 16);
+	Check (Text.size () == 1024 + nFrames * nFrame, At + ": its size is " + to_string (Text.size ()));
+	Check (Ld32 (Text, 4) == Text.size () - 8, At + ": RIFF says " + to_string (Ld32 (Text, 4)));
+	Check (Ld32 (Text, 1020) == Text.size () - 1024, At + ": data says " + to_string (Ld32 (Text, 1020)));
+	Check (Text.compare (nFact, 4, "fact") != 0 || Ld32 (Text, nFact + 8) == nFrames, At + ": fact says " + to_string (Ld32 (Text, nFact + 8)));
+}
+
 static CWavSave::TBroadcast s_Broadcast;
 static int Begin (CTakeWriter &T, const string &Path, uint64_t nFrom, uint64_t nTo)
 {
@@ -234,6 +251,11 @@ static const TFormat Formats[] =
 };
 static const string Take = "SD:r/0001.wav", Note = string ("SD:/") + CTakeWriter::UnfinishedName;
 static const string Small (9000, 'h');
+static void Undo (vector<TWritten> &Was)
+{
+	for (size_t i = Was.size (); i-- > 0; ) memcpy (&s_Disk[(size_t) Was[i].nSector * 512], Was[i].Was, 512);
+	Was.clear ();
+}
 
 // A volume that was in use: old sound (another recording's, with its header) in what is free, and holes
 static void Format (const TFormat &F)
@@ -302,7 +324,7 @@ static void TestCuts (const TFormat &F, bool bLong)
 
 	// Every state that the disk went through (each sector on its own, the next on top)
 	s_Disk = Start;
-	long nCuts = 0, nNone = 0, nMended = 0;
+	long nCuts = 0, nNone = 0, nMended = 0, nAgain = 0, nTorn = 0;
 	DWORD nLost = 0;
 	for (size_t nCut = 0; nCut <= Journal.size (); nCut++)
 	{
@@ -312,8 +334,8 @@ static void TestCuts (const TFormat &F, bool bLong)
 		if (!bLong && !bNear && nCut % 61 != 0) continue;
 		nCuts++;
 		const string At = Name + " cut after " + to_string (nCut);
-		vector<TWritten> Undo;
-		s_pJournal = &Undo;
+		vector<TWritten> Undo1;
+		s_pJournal = &Undo1;
 		Mount ();
 		long nMust = -1;
 		if (nCut >= nThere) nMust = 0;
@@ -321,12 +343,16 @@ static void TestCuts (const TFormat &F, bool bLong)
 		const long nPlays = Plays (Take, nFrom, At);
 		Check (nPlays >= nMust, At + ": plays " + to_string (nPlays) + ", not " + to_string (nMust));
 		if (nPlays < 0) nNone++;
+		const string Was = nPlays > 0 ? Get (Take).substr (0, 1024) : "";
+		const bool bTorn = nPlays > 0 && Ld32 (Was, 4) != Ld32 (Was, 1020) + 1016;	// (one sector of the header is new)
+		nTorn += bTorn;
 
 		// The next start
 		static CTakeWriter Mender (&s_Recorder);
 		const bool bNote = Exists (Note);
 		Check (Mender.BeginMend ("SD:") == 0, At + ": a mend");
 		Finish (Mender);
+		const vector<TWritten> Mend = Undo1;
 		Check (Mender.GetState () != CTakeWriter::StateFailed, At + ": mended, " + to_string (Mender.GetError ()));
 		Check (!Exists (Note), At + ": the note stays");
 		uint64_t nNow = 0;
@@ -335,7 +361,7 @@ static void TestCuts (const TFormat &F, bool bLong)
 		if (bNote && nPlays > 0)
 		{
 			nMended++;
-			Check (nNow == 1024 + (uint64_t) nPlays * FrameBytes, At + ": mended, its size");
+			Agrees (Take, nPlays, At + ", mended");
 			Check ((long) Mender.GetGoodFrames () == nPlays && Mender.GetRate () == Rate, At + ": what is said of it");
 			// (no name may have what was just being laid out, exFAT's bitmap has it at once; or what was
 			// just being freed)
@@ -356,12 +382,33 @@ static void TestCuts (const TFormat &F, bool bLong)
 			Check (bOthers, At + ": another file changed");
 		}
 		Unmount ();
+		// The mend cut too, after each of its sectors; then another
+		for (size_t nMend = 0; bNote && nPlays > 0 && (bTorn || nCuts % (bLong ? 61 : 9) == 0) && nMend < Mend.size (); nMend++)
+		{
+			Undo (Undo1);
+			for (size_t i = 0; i < nMend; i++)
+			{
+				Undo1.push_back (Mend[i]);
+				memcpy (Undo1.back ().Was, &s_Disk[(size_t) Mend[i].nSector * 512], 512);
+				memcpy (&s_Disk[(size_t) Mend[i].nSector * 512], Mend[i].Is, 512);
+			}
+			const string Then = At + ", its mend after " + to_string (nMend);
+			Mount ();
+			Mender.BeginMend ("SD:");
+			Finish (Mender);
+			Check (Mender.GetState () != CTakeWriter::StateFailed && !Exists (Note), Then + ": mended");
+			Agrees (Take, nPlays, Then);
+			Check (Plays (Take, nFrom, Then) == nPlays, Then + ": the sound");
+			Unmount ();
+			nAgain++;
+		}
 		s_pJournal = 0;
-		for (size_t i = Undo.size (); i-- > 0; ) memcpy (&s_Disk[(size_t) Undo[i].nSector * 512], Undo[i].Was, 512);
+		Undo (Undo1);
 	}
+	Check (nTorn > 0, Name + ": no cut between the header's sectors");
 	Check (nLost <= 256, Name + ": " + to_string (nLost) + " clusters lost");
-	printf ("%-10s %zu sectors, %ld cuts: %ld before there is a file, %ld mended, at most %u clusters lost; at most %ld sectors under one lock\n",
-		F.pName, Journal.size (), nCuts, nNone, nMended, (unsigned) nLost, nLocked);
+	printf ("%-10s %zu sectors, %ld cuts: %ld before there is a file, %ld mended (%ld with the mend cut), at most %u clusters lost; at most %ld sectors under one lock\n",
+		F.pName, Journal.size (), nCuts, nNone, nMended, nAgain, (unsigned) nLost, nLocked);
 	fflush (stdout);
 }
 
@@ -488,6 +535,167 @@ static void TestEnds (const TFormat &F, bool bLong)
 	Unmount ();
 }
 
+// A file cut off, of each format, whose header says what a cut could leave, or never would: mended, also when the card
+// fails at each command of the mend
+static void TestMend (const TFormat &F)
+{
+	static CTakeWriter T (&s_Recorder);
+	static const struct { CWavSave::TFormat Format; unsigned nChannels; const char *pName; } Kinds[] =
+	{
+		{ CWavSave::FormatPCM16, 2, "16 bits" }, { CWavSave::FormatFloat32, 2, "float" },
+		{ CWavSave::FormatPCM16, 6, "16 bits, 6 channels" }, { CWavSave::FormatFloat32, 8, "float, 8 channels" },
+		{ CWavSave::FormatPCM16, 1, "16 bits, mono" },
+	};
+	const uint32_t nHas = 5000, nOld = 3000;		// (frames in the file; as the older header had it)
+	CWavSave::TBroadcast B = {};
+	strcpy (B.Description, "a take");
+	B.nTimeReference = 0x123456789Aull;
+	Format (F);
+	const vector<uint8_t> Blank = s_Disk;
+	long nFailures = 0;
+	Ring (20000);
+	Play (20);
+	for (auto &K : Kinds)
+	{
+		const unsigned nFrame = K.nChannels * CWavSave::SampleBytes (K.Format);
+		uint8_t Old[1024], New[1024], Right[1024];
+		string Sound (nHas * nFrame, 0);
+		for (size_t i = 0; i < Sound.size (); i++) Sound[i] = (char) (i * 7 + i / 251);
+		struct { const char *pName; uint32_t nFirst, nSecond, nMore, nWant; } Cuts[] =
+		{
+			{ "between the sectors", nHas, nOld * nFrame, 0, nOld },
+			{ "the second alone", nOld, nHas * nFrame, 0, nHas },
+			{ "as it should be", nHas, nHas * nFrame, 0, nHas },
+			{ "not whole frames", nOld, nOld * nFrame + nFrame - 1, nFrame - 1, nOld },
+			{ "more than there is", nHas, 0xFFFFFFF0u, 0, nHas },
+			{ "nothing yet", nHas, 0, 0, 0 },
+		};
+		for (auto &C : Cuts)
+		{
+			const string At = string (F.pName) + ", " + K.pName + ", " + C.pName;
+			CWavSave::MakeHeader (New, K.nChannels, 48000, K.Format, C.nFirst, &B);
+			CWavSave::MakeHeader (Old, K.nChannels, 48000, K.Format, nOld, &B);
+			CWavSave::MakeHeader (Right, K.nChannels, 48000, K.Format, C.nWant, &B);
+			memcpy (New + 512, Old + 512, 512);
+			for (int i = 0; i < 4; i++) New[1020 + i] = (uint8_t) (C.nSecond >> 8 * i);
+			vector<TWritten> Made, Since;
+			s_pJournal = &Made;
+			Mount ();
+			Put (Take, string ((char *) New, 1024) + Sound);
+			Put (Note, Take + "\r\n(...)\r\n");
+			Unmount ();
+			s_pJournal = &Since;
+			auto Mended = [&] (const string &At)
+			{
+				Check (T.GetState () == CTakeWriter::StateDone && T.GetError () == 0 && !Exists (Note), At + ": mended");
+				Check (T.GetFrames () == C.nWant && T.GetRate () == 48000, At + ": what is said of it");
+				if (C.nWant == 0) { Check (!Exists (Take), At + ": an empty one stays"); return; }
+				Agrees (Take, C.nWant, At);
+				Check (Get (Take) == string ((char *) Right, 1024) + Sound.substr (0, C.nWant * nFrame), At + ": all else as it was");
+			};
+			// (0: nothing fails; then each read, then each write)
+			for (int nHow = 0; nHow < 3; nHow++)
+			{
+				for (long nAt = 1; ; nAt++)
+				{
+					Undo (Since);
+					Mount ();
+					s_nReads = s_nWrites = 0;
+					if (nHow == 1) s_nReadFail = nAt;
+					if (nHow == 2) s_nFail = nAt;
+					T.BeginMend ("SD:");
+					Finish (T);
+					const bool bFailed = nHow > 0 && (nHow == 1 ? s_nReads : s_nWrites) >= nAt;
+					s_nReadFail = s_nFail = -1;
+					if (!bFailed) { Mended (At); Unmount (); break; }
+					nFailures++;
+					const string Then = At + (nHow == 1 ? ", read " : ", write ") + to_string (nAt) + " fails";
+					// (a write of FatFs's second table or of its note may fail with nothing lost)
+					if (T.GetState () != CTakeWriter::StateFailed) { Mended (Then); Unmount (); continue; }
+					Check (T.GetError () != 0, Then + ": told");
+					Unmount ();
+					Mount ();
+					// (the note's own removal may have failed when it was gone)
+					const bool bNote = Exists (Note);
+					if (!bNote && C.nWant > 0) Agrees (Take, C.nWant, Then + ": and the note has gone");
+					// Nothing is recorded there before it is mended
+					if (bNote)
+					{
+						Begin (T, "SD:r/0002.wav", 0, 4000);
+						Finish (T);
+						Check (T.GetState () == CTakeWriter::StateFailed && T.GetError () == CTakeWriter::ErrorUnmended, Then + ": a new take is refused");
+						Check (!Exists ("SD:r/0002.wav") && Get (Note).compare (0, Take.size (), Take) == 0, Then + ": ... and the note stays");
+						T.BeginMend ("SD:");
+						Finish (T);
+						if (C.nWant == 0 && T.GetState () == CTakeWriter::StateNone)	// (its file went the first time)
+							Check (!Exists (Take) && !Exists (Note), Then + ": then nothing is left");
+						else Mended (Then + ", then");
+					}
+					Begin (T, "SD:r/0002.wav", 0, 4000);
+					Finish (T);
+					Check (Plays ("SD:r/0002.wav", 0, Then) == 4000 && !Exists (Note), Then + ": then a new take");
+					Unmount ();
+				}
+			}
+			s_pJournal = 0;
+			Undo (Since);
+			Undo (Made);
+		}
+	}
+
+	// The note: whole before there is a file, or no take
+	for (long nAt = 0; nAt < 20; nAt++)
+	{
+		const string At = string (F.pName) + ": the note, write " + to_string (nAt) + " fails";
+		s_Disk = Blank;
+		Mount ();
+		s_nWrites = 0;
+		s_nFail = nAt == 0 ? -1 : nAt;
+		Begin (T, Take, 0, 4000);
+		T.Step ();
+		const bool bFailed = nAt > 0 && s_nWrites >= nAt;
+		s_nFail = -1;
+		// (or a write that FatFs can do without)
+		if (!T.IsRunning ()) Check (bFailed && !Exists (Take), At + ": no file without it, and said");
+		else Check (Get (Note).compare (0, Take.size () + 2, Take + "\r\n") == 0, At + ": it is there");
+		T.Abort ();
+		Finish (T);
+		Unmount ();
+		Mount ();
+		T.BeginMend ("SD:");			// (what a card that failed left of it)
+		Finish (T);
+		Begin (T, Take, 0, 4000);
+		Finish (T);
+		Check (T.GetState () == CTakeWriter::StateDone, At + ": a take after it");
+		Unmount ();
+		if (!bFailed && nAt > 0) break;
+		Check (nAt < 19, At + ": the note never came");
+	}
+	s_Disk = Blank;
+	Mount ();
+	{
+		FIL File;
+		UINT n;
+		static const char Zeros[4096] = {};
+		f_open (&File, "SD:full", FA_WRITE | FA_CREATE_ALWAYS);
+		while (f_write (&File, Zeros, sizeof Zeros, &n) == FR_OK && n == sizeof Zeros) {}
+		f_close (&File);
+	}
+	Begin (T, Take, 0, 4000);
+	Finish (T);
+	Check (T.GetState () == CTakeWriter::StateFailed && T.GetError () == CTakeWriter::ErrorRoom, string (F.pName) + ": no room for the note, and said");
+	Check (!Exists (Take) && !Exists (Note), string (F.pName) + ": no room for the note: nothing is left");
+	f_unlink ("SD:full");
+	f_mkdir (Note.c_str ());			// (what no mend takes away)
+	T.BeginMend ("SD:");
+	Finish (T);
+	Begin (T, Take, 0, 4000);
+	Finish (T);
+	Check (T.GetError () == CTakeWriter::ErrorUnmended && !Exists (Take), string (F.pName) + ": a folder in the note's place, and said");
+	Unmount ();
+	printf ("%-10s mends of each format, and %ld whose card failed\n", F.pName, nFailures);
+}
+
 // WAV's 4 GB: the file ends, whole pieces, and the next frame is another's
 static void TestLength (void)
 {
@@ -524,6 +732,8 @@ int main (int argc, char **argv)
 	for (const TFormat &F : Formats) TestCuts (F, bLong);
 	TestEnds (Formats[0], bLong);
 	TestEnds (Formats[2], bLong);
+	TestMend (Formats[1]);
+	TestMend (Formats[2]);
 	TestLength ();
 	printf ("%s\n", s_nFailed ? "FAILED" : "passed");
 	return s_nFailed != 0;

@@ -261,9 +261,9 @@ every synth that has it; for one synth alone put it in a table by the synth's na
 
 ### Oversampling
 
-FM makes harmonics without end. Those above half the sample rate fold back down as tones
+FM makes harmonics without end, and so does a bright wave of any synth, or a sample played high. Those above half the sample rate fold back down as tones
 that are not in the chord: a dirt under high, bright notes. `engine.oversampling = N` makes
-each TG's sound (its notes, overdrive and filter) at N times `sound.sample_rate`, filters it
+each TG's sound (its notes, overdrive and filter), whichever synth it plays, at N times `sound.sample_rate`, filters it
 and brings it back down, one TG at a time, before the compressors, the mix and the effects,
 which stay at the sample rate.
 
@@ -275,6 +275,8 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   and the feedback's harmonics are those of 1x. 2x takes away most of the aliasing, 4x
   nearly all of it; more is for the extreme (much modulation, high ratios, high notes, a
   hard overdrive).
+- **The other synths:** the pad and the SID are always made at 2x at least, and the SID goes no higher than 4x (at 48 kHz; at
+  96 no higher than 2x). The sampler and the square go as high as you say.
 - **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. On
   a Pi 4 four of the presets (all but `"16x32x2x48"`, half of `"32x32x2x48"`) take 51 to
   67% of the time at worst (every effect on, every key struck at once, plain DX7
@@ -1282,7 +1284,7 @@ midi.learn_pickup = true   -- a learnt knob moves its parameter only once it rea
 What is learnt is kept in `midi-learn.lua` on the card, one line a CC; it can be edited
 (`mode = "relative"` or `"offset"` for an encoder). A file with a mistake in it, such as a bracket
 left out, is said in Problems and not lost: the next CC learnt puts it aside as
-`midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). The actions `learn` and `learn_mode`
+`midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). What a newer version wrote there and this one does not know is kept. The actions `learn` and `learn_mode`
 do the same as the menu items, from a button.
 
 ### SysEx
@@ -1592,7 +1594,8 @@ new, and off until you ask for it.
   follow.
 - **If the power goes,** the file has all but the last ten seconds at most. MiniDexed puts it right at its next start (or when the
   drive is plugged in again), and Problems says how much there is. Until then it may look longer than it is; what it says of
-  its own length is right.
+  its own length is right. If the card or the drive cannot be read then, MiniDexed tries again before the next recording there,
+  and refuses that one until it is done: `recording-unfinished.txt`, at the card's or drive's root, says which file it is.
 - **If the card is full,** the recording ends there, complete, with a little room left for its MIDI file. A file of
   4 GB (3 hours of stereo) is as long as a WAV file can be: the next one goes on with the next sample.
 - **If the card is too slow,** 16 MB of memory bridge its pauses: 43 seconds in stereo. If that is not enough, the file ends, another
