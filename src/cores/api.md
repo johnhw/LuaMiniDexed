@@ -139,7 +139,7 @@ of `Render`, and all that the host asks about notes. The core has these, public,
 
 As it renders it reads what a note is, `m_Note[i]`: `uchKey`, `uchVelocity`, `State` (`NoteReleased`: let go), and `fGain`, **to which it ramps the note over
 the block**: then nothing clicks, as a note given up (a panic, fewer voices) has a gain of 0 for one block more, and is ended. `NotePitch (i, SharedPitch (),
-frames)` is its pitch in semitones with all that moves it, `Hz ()` that in Hz, `Sourced (SourcePitch)` what the wheel, foot, breath and pressure ask of `controllers`, 0 to 1,
+frames)` is its pitch in semitones with all that moves it, `Hz ()` that in Hz, `Sourced (SourcePitch)` what the wheel, foot, breath and pressure ask of `controllers`, 0 to 1, `Vibrato (i)` the vibrato that comes of it, in semitones, to be added to the pitch,
 `IsQuiet (blocks)` true once nothing has sounded for so long. `ForEach (fn)` goes through every TG there is, for a native: which has this file?
 
 ### Oversampling
@@ -165,7 +165,7 @@ One without the other stops the core's host test, by the names (`corecheck`).
 |---|---|
 | `NoteParams (i)` | a `const float *`: the core's own parameters by number, as note i has them for this block. Once a block for each note that sounds, after `NotePitch`; good until the next call. With no route it is `m_fParam` itself |
 | `m_fParam[n]` | what parameter n sounds at for the whole TG, as `OnVoiceParam` was told: for what is not a note's. (Every core has this) |
-| `NoteLFO (i, n)` | where LFO n (from 0) is in note i, -1 to 1: for the vibrato of `controllers` |
+| `NoteLFO (i, n)` | where LFO n (from 0) is in note i, -1 to 1 |
 | `VoiceParams`, `OwnParams` | all the parameters, the host's 50 among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
 | `TEnvelope`, `TEnvelopeTimes` | the envelope itself ([`audio/notemod.h`](../audio/notemod.h)), for a core's own amplitude |
 

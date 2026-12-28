@@ -246,8 +246,18 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - lists in a voice (steps, drawbars), the planned kind `data`;
 - a parameter's name is written three times: in the description, in `VoiceParamName` and as the C++'s own constant.
 
+**What the DX7 has and the others not** (the whole table: [`core-design.md`](core-design.md#what-the-dx7-has-and-the-others); 28 December 2026), not done, with a judgement:
+
+- **The TG's filter for every synth** (cutoff, resonance, three kinds). It would give the square, and any synth with no filter, one for nothing. But the pad, the SID and the sampler have a better one, for each note, and CCs 71 and 74 go to it: a second
+  Cutoff in their menus is a trap. The code is Synth_Dexed's `PluginFx`, on its headers, and would have to come out of it with the DX7's hashes unchanged. Worth it once there are two synths with no filter.
+- **The TG's compressor:** small, but the setting is on by default, as the DX7's files need, and has to be off for the rest: a default for each synth is something new in what files mean. The compressor on the whole mix does most of it.
+- **Which key plays in mono** (last, highest, lowest) as a setting: the DX7 has the highest, the others the last. Easy for the others, a change in `Dexed` for the DX7. Nobody has asked.
+- **Blending two voices** for every synth ([`morph.lua`](../examples/scripts/morph.lua) knows the DX7's bytes only): `S.voice_random` in [`synthcore.lua`](../src/lua/synthcore.lua) does it already between two voices of a described synth, at random. With a place given in place of chance it is a small function for scripts; the script needs a branch for it.
+- **The overdrive oversampled for the others too,** as the DX7's is: it runs at twice the rate inside in any case. Only if somebody hears it.
+
 **Smaller:**
 
+- **The overdrive of the other synths by ear** (the pad and the sampler: how loud it leaves them, as its make-up was measured on DX7 voices).
 - **Several synths by ear,** and on another Pi than the 4: not tried.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.

@@ -31,8 +31,7 @@ namespace pad
 {
 
 static const float NoteLevel = 0.36f;		// a table's full scale: a note's mean is then about -24 dB
-static const float WheelSemitones = 0.5f;	// the controllers' vibrato, at the most
-static const float WheelCutoff = 48;		// and what they add to the cutoff, semitones
+static const float WheelCutoff = 48;		// what the controllers add to the cutoff at the most, semitones
 static const float FadeSeconds = 0.06f;		// from one wave, or table, to the next
 static const float QuickSeconds = 0.004f;	// from a table that the pitch has left behind
 static const float Silent = 5e-5f;
@@ -278,9 +277,7 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 	const TNote &rNote = m_Note[i];
 	const float fKey = NotePitch (i, fShared, nFrames);
 	const float *p = NoteParams (i);		// (what moves this note alone is in these)
-	const float fWheel = Sourced (SourcePitch);
-	rPad.fPitch = fKey + Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f;
-	if (fWheel > 0) rPad.fPitch += NoteLFO (i, 0) * fWheel * WheelSemitones;
+	rPad.fPitch = fKey + Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f + Vibrato (i);
 	const float fHz = Hz (rPad.fPitch < -40 ? -40 : rPad.fPitch > 150 ? 150 : rPad.fPitch);
 
 	// Another wave, or its table for another pitch: from the one to the other

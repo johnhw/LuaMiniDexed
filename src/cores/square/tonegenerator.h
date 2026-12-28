@@ -69,7 +69,6 @@ private:
 	TPulse m_Pulse[MaxVoices];
 	float m_Voice[ParamCount];
 	float m_fAttack, m_fDecay, m_fSustain, m_fRelease;	// (steps and factors a frame)
-	uint32_t m_nLFO = 0;
 };
 
 }

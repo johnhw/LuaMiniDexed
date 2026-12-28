@@ -112,11 +112,11 @@ A render is nearly always this:
 ```cpp
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)
 {
-	const float fShared = SharedPitch () + /* your vibrato, in semitones */;
+	const float fShared = SharedPitch ();
 	for (unsigned i = 0; i < MaxVoices; i++)
 	{
 		if (!IsOn (i)) continue;
-		const float fHz = Hz (NotePitch (i, fShared, nFrames));	// with glide, bend, detune, tuning
+		const float fHz = Hz (NotePitch (i, fShared, nFrames) + Vibrato (i));	// with glide, bend, detune, tuning; the wheel
 		// ... add the note to pOut, its gain ramped to m_Note[i].fGain ...
 		if (/* it has died away */) End (i);
 	}
@@ -149,7 +149,7 @@ The mod wheel, foot, breath and pressure each have a range and three switches. `
 controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },
 ```
 ```cpp
-const float fVibrato = Sourced (SourcePitch), fBright = Sourced (SourceEGBias);
+const float fPitch = NotePitch (i, fShared, nFrames) + Vibrato (i), fBright = Sourced (SourceEGBias);
 ```
 
 **The modulation matrix, the macros, LFOs and curves are the host's** and move any row with `move`, for the whole TG.

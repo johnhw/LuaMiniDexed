@@ -27,8 +27,7 @@ namespace sid
 
 static const float ClockHz = 985248;		// a PAL C64's, about
 static const float NoteLevel = 0.15f;		// one oscillator's swing (0 dBFS is 1 up and 1 down)
-static const float WheelSemitones = 0.5f;	// the controllers' vibrato, at the most
-static const float WheelCutoff = 1024;		// and what they add to the cutoff
+static const float WheelCutoff = 1024;		// what the controllers add to the cutoff, at the most
 static const float Silent = 5e-4f;
 
 #define OSC(n)										\
@@ -134,9 +133,7 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 
 	const float fKey = NotePitch (i, fShared, nFrames);
 	const float *p = NoteParams (i);		// (what moves this note alone is in these)
-	const float fWheel = Sourced (SourcePitch);
-	const float fPitch =   fKey + p[ParamCoarse] + p[ParamFine] * 0.01f
-			     + (fWheel > 0 ? NoteLFO (i, 0) * fWheel * WheelSemitones : 0);
+	const float fPitch = fKey + p[ParamCoarse] + p[ParamFine] * 0.01f + Vibrato (i);
 	for (unsigned n = 0; n < 3; n++)
 	{
 		const unsigned o = n * OscParams, r = n * 7;

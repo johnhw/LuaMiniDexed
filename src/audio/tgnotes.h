@@ -85,6 +85,7 @@ public:
 			for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += nBlockFrames)
 			{
 				const unsigned n = nEnd - nPos < nBlockFrames ? nEnd - nPos : nBlockFrames;
+				m_nVibrato += (uint32_t) (5.5f / m_fSampleRate * (n * m_nTimes) * 4294967296.0f);
 				if (m_nTimes == 1) Synth ()->RenderBlock (pBuffer + nPos, nFrames, n);
 				else RenderOver (pBuffer + nPos, nFrames, n);
 				if (bNoteMod) m_Mod.Step ();
@@ -333,6 +334,13 @@ protected:
 	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
 	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (this->m_fParam[n], fMin, fMax); }
 
+	// The vibrato that the wheel, foot, breath and pressure ask for (SourcePitch), in semitones, half a one at the
+	// most: once a block for note i, with its pitch. By the voice's LFO 1; without notemod.h, by a sine that all share
+	float Vibrato (unsigned i) const
+	{
+		const float f = Sourced (SourcePitch);
+		return f > 0 ? (bNoteMod ? NoteLFO (i, 0) : sinf (m_nVibrato * (6.2831853f / 4294967296.0f))) * f * 0.5f : 0;
+	}
 	// Where the voice's LFO n (from 0) is in note i, -1 to 1
 	float NoteLFO (unsigned i, unsigned n) const	{ return m_Mod.GetLFO (m_NoteMod[bNoteMod ? i : 0], n); }
 
@@ -586,6 +594,7 @@ private:
 	uint32_t m_nAge = 0;
 	bool m_bEnding = false;			// a note is
 	unsigned m_nQuiet = 0;			// blocks with none
+	uint32_t m_nVibrato = 0;		// Vibrato's sine: its place, 5.5 Hz
 	volatile float m_fGain = 1.0f;
 	float m_fGainNow = 0;			// as last rendered
 	const int32_t *m_pTuning = 0;
