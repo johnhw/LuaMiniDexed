@@ -34,7 +34,7 @@ docker/mdx sim                           # a Pi to type at, with no Pi
 | Command | What it does |
 |---|---|
 | `kernel [--pi 1..5\|all] [--cores "dexed pad"]` | kernels ([`tools/build-hw-all.sh`](../tools/build-hw-all.sh)) into `mdx-out/kernels/`; default the Pi 4, the DX7 |
-| `card [--pi ...] [--cores ...] [--size 2G] [--wifi FILE] [--board B]` | an SD card image (default every model) with the release's card files ([`tools/stage-card.sh`](../tools/stage-card.sh)); `--wifi` puts your `wpa_supplicant.conf` on it |
+| `card [--pi ...] [--cores ...] [--size 7G] [--wifi FILE] [--board B]` | an SD card image (default every model) with the release's card files ([`tools/stage-card.sh`](../tools/stage-card.sh)); `--wifi` puts your `wpa_supplicant.conf` on it |
 | `card --dev [--wifi FILE]` | the Pi 4 debug card ([`tools/make-hw-sd.sh`](../tools/make-hw-sd.sh)): serial console, FTP and telnet on |
 | `release [--test] [--version V]` | every release artifact ([`tools/package-release.sh`](../tools/package-release.sh)) into `mdx-out/release/`; on a commit with no tag, a test package |
 | `test light\|medium\|full\|endurance [--pi TARGET]` | a tranche ([`tests/test.sh`](../tests/test.sh), [`notes/testing.md`](../notes/testing.md)); medium and after use the Pi if given. The report: `mdx-out/reports/TRANCHE-TIME/SUMMARY.txt`, the log and each row's |
@@ -48,7 +48,10 @@ docker/mdx sim                           # a Pi to type at, with no Pi
 | `check [light\|medium\|full\|release]`, `setup`, `shell` | what the image lacks; the build clone brought up to date; a shell in it |
 
 **TARGET** is an address, a name (`MiniDexed`, `MiniDexed-fox.local`: asked by mDNS, else DNS), or `auto` (the one MiniDexed that answers).
-`MINIDEXED_IP` is the default. A Pi needs `network.ftp` and `network.telnet` on (the debug card has both).
+`MINIDEXED_IP` is the default. A Pi needs `network.ftp` and `network.telnet` on (the debug card has both); `MDX_FTP_PORT` and
+`MDX_TELNET_PORT` reach one behind a port forward. A Pi answers mDNS only for its own name, and announces its services every 15 s or less:
+`find` listens that long. [`test-mdns.py`](test-mdns.py) checks `find` and names against the packets `mdns.lua` makes (run it by hand, or
+in `docker/mdx shell`).
 
 ## A Pi with no Pi
 
@@ -62,8 +65,19 @@ sent. It plays no sound, has no network or USB, and its speed says nothing of a 
 ```
 
 `docker/mdx sim qemu` runs a Pi 3 in QEMU instead: Circle's own drivers, slowly (some minutes to build the first time). Ctrl-A X ends it.
+Neither has a network to reach it by (in QEMU, TCP to the kernel closes at once: [`notes/open.md`](../notes/open.md)), so `diagnose` and
+`update` need a real Pi.
+
+## What has been tried
+
+On 28 December 2026, under WSL2 with Docker 28: the image built; `check release` (all but Emscripten); `test light` passed (2 minutes);
+`card --pi 4` (a valid FAT32 image whose kernel says it is the build); `test run` on the host; `sim` through a pipe and a terminal;
+`test-mdns.py` in the container. Not with a Pi (none answered that day): `update`, `diagnose` and `console` against one, `test --pi`, and
+`find` on a real network. Nor `release`, `test medium` and after, `--cores`, or `--no-src` in the image. The first to use one of those:
+mend what fails here, in `docker/`.
 
 ## Updating the image
 
 The image holds only the tools: the source is a volume, so a change to the source rebuilds nothing. `docker/mdx --build` rebuilds the
-image when [`Dockerfile`](Dockerfile) or the toolchains' versions change; [`mdx.py`](mdx.py) is the CLI in the image; [`mdx`](mdx) runs it from the host.
+image when [`Dockerfile`](Dockerfile) or the toolchains' versions change. [`mdx.py`](mdx.py) is the CLI; [`mdx`](mdx) runs it from the
+host, the source's own copy over the image's, so a change to it needs no new image.

@@ -8,7 +8,7 @@
 
 Building:
   mdx kernel [--pi 1..5|all] [--cores "dexed pad"]      kernels, into /out/kernels/
-  mdx card   [--pi 1..5|all] [--cores ...] [--size 2G] [--board B] [--wifi FILE]
+  mdx card   [--pi 1..5|all] [--cores ...] [--size 7G] [--board B] [--wifi FILE]
                                            an SD card image, into /out/ (--dev: tools/make-hw-sd.sh's Pi 4 debug card)
   mdx release [--version V] [--test]       every release artifact (tools/package-release.sh), into /out/release/
 
@@ -30,7 +30,8 @@ No Pi:
                                            No sound, no network. "help" lists the commands; "quit" ends it
 
 Environment: MDX_SRC (/src, read-only) is the source; with none, MDX_REPO at MDX_REF is cloned. MDX_WORK (/work)
-keeps the build clone and the downloads; MDX_OUT (/out) gets what is made. MINIDEXED_IP: the default TARGET.
+keeps the build clone and the downloads; MDX_OUT (/out) gets what is made. MINIDEXED_IP: the default TARGET;
+MDX_FTP_PORT and MDX_TELNET_PORT its ports if not 21 and 23.
 """
 import argparse, datetime, glob, ipaddress, os, re, shlex, shutil, socket, struct, subprocess, sys, time
 
@@ -41,11 +42,21 @@ CLONE = os.path.join(WORK, "MiniDexed")
 REPO_URL = os.environ.get("MDX_REPO", "https://github.com/johnhw/MiniDexed.git")
 REF = os.environ.get("MDX_REF", "main")
 # each model's kernel, as Circle names it (circle/Rules.mk: 64-bit from the Pi 3)
+# A Pi's ports: other than 21 and 23 only for one behind a forward
+FTP_PORT = int(os.environ.get("MDX_FTP_PORT") or 21)
+TELNET_PORT = int(os.environ.get("MDX_TELNET_PORT") or 23)
+SETUP_LOG = os.path.join(WORK, "setup.log")      # (the submodules' fetch: long, and only of use when it fails)
 KERNEL = {1: "kernel.img", 2: "kernel7.img", 3: "kernel8.img", 4: "kernel8-rpi4.img", 5: "kernel_2712.img"}
 
 
+OUT_HOST = os.environ.get("MDX_OUT_HOST")       # (/out as the host names it: docker/mdx says)
+
+
 def say(*a):
-    print("mdx:", *a, flush=True)
+    text = " ".join(str(x) for x in a)
+    if OUT_HOST:
+        text = re.sub(r"(?<![\w/])" + re.escape(OUT) + r"(?=/|\b)", OUT_HOST, text)
+    print("mdx:", text, flush=True)
 
 
 def die(*a, code=1):
@@ -53,10 +64,11 @@ def die(*a, code=1):
     sys.exit(code)
 
 
-def run(cmd, cwd=None, env=None, check=True, log=None):
-    """cmd (a list; a string goes to bash) in the build clone, its output shown (and added to log); its status"""
+def run(cmd, cwd=None, env=None, check=True, log=None, shown=None, quiet=False):
+    """cmd (a list; a string goes to bash) in the build clone, its output shown (and added to log; quiet: only
+    there); its status. shown: what is said it is"""
     e = dict(os.environ, **(env or {}))
-    shown = cmd if isinstance(cmd, str) else " ".join(shlex.quote(c) for c in cmd)
+    shown = shown or (cmd if isinstance(cmd, str) else " ".join(shlex.quote(c) for c in cmd))
     say("$", shown)
     if isinstance(cmd, str):
         cmd = ["bash", "-c", cmd]
@@ -64,7 +76,10 @@ def run(cmd, cwd=None, env=None, check=True, log=None):
         with open(log, "ab") as f:
             p = subprocess.Popen(cmd, cwd=cwd or CLONE, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             for line in p.stdout:
-                sys.stdout.buffer.write(line); sys.stdout.flush(); f.write(line)
+                f.write(line)
+                if not quiet:
+                    sys.stdout.buffer.write(line)
+                    sys.stdout.flush()
             status = p.wait()
     else:
         status = subprocess.call(cmd, cwd=cwd or CLONE, env=e)
@@ -111,7 +126,7 @@ def setup(quiet=False):
         run(["git", "clone", "-q", origin, CLONE], cwd=WORK)
         if not have_src:
             run(["git", "checkout", "-q", REF])
-        run(["bash", "tools/submod.sh"], env={"SUBMOD_DEPTH": "1"})
+        run(["bash", "tools/submod.sh"], env={"SUBMOD_DEPTH": "1"}, log=SETUP_LOG, quiet=True)
     if not have_src:
         if not quiet:
             say(f"no source at {SRC}: {REPO_URL} at {describe()}")
@@ -123,7 +138,7 @@ def setup(quiet=False):
         say(f"the build clone to {want[:10]}, the source's commit")
         run(["git", "fetch", "-q", SRC, "HEAD"])
         run(["git", "checkout", "-q", "-f", "--detach", "FETCH_HEAD"])
-        run(["bash", "tools/submod.sh"], env={"SUBMOD_DEPTH": "1"})
+        run(["bash", "tools/submod.sh"], env={"SUBMOD_DEPTH": "1"}, log=SETUP_LOG, quiet=True)
     # (piped: on a Windows drive the script has CRLF, which bash does not take)
     st = subprocess.run(f"tr -d '\\r' < tools/sync-to-build-clone.sh | bash -s -- {shlex.quote(CLONE)}",
                         shell=True, cwd=SRC, capture_output=True, text=True)
@@ -216,13 +231,20 @@ def cmd_card(a):
         shutil.copy(a.wifi, os.path.join(stage, "wpa_supplicant.conf"))
     tag = "-".join(f"pi{m}" for m in ms) + ("-" + "-".join(cores_env(a.cores)["SYNTH_CORE"].split()) if a.cores else "")
     img = os.path.join(out(), f"MiniDexed-{describe()}-{tag}.img")
-    mk = subprocess.run(["bash", "tools/make-image.sh", "-p", "-c", "32", img, a.size], cwd=CLONE,
+    m = re.fullmatch(r"(\d+)([KMG]?)", a.size.upper())
+    if not m:
+        die(f"--size {a.size}: a size such as 7G or 512M")
+    size = int(m.group(1)) * 1024 ** " KMG".index(m.group(2) or " ")
+    # (32 KB clusters, as the release's, for recordings; but FAT32 needs 65525 clusters, and 2G at 32 KB has fewer:
+    # newer mtools took it, older ones and other readers saw no files. tools/make-image.sh)
+    clusters = ["-c", "32"] if size // (32 * 1024) > 66000 else []
+    mk = subprocess.run(["bash", "tools/make-image.sh", "-p", *clusters, img, a.size], cwd=CLONE,
                         capture_output=True, text=True)
     if mk.returncode:
         die("tools/make-image.sh failed:\n" + mk.stdout + mk.stderr)
     mt = mk.stdout.strip().splitlines()[-1]
     run(["mcopy", "-s", "-i", mt, *[os.path.join(stage, f) for f in sorted(os.listdir(stage))], "::/"],
-        env={"MTOOLS_SKIP_CHECK": "1"})
+        env={"MTOOLS_SKIP_CHECK": "1"}, shown=f"mcopy -s -i {mt} {stage}/* ::/")
     say(f"the card: {img} ({a.size}, sparse): write it with Raspberry Pi Imager (\"Use custom\") or dd")
     if not a.wifi:
         say("its wpa_supplicant.conf is the template: fill it in on the card, or give --wifi FILE")
@@ -242,30 +264,40 @@ def cmd_release(a):
 
 # ----------------------------------------------------------------- finding a Pi
 
-def mdns_query(questions, wait=2.0):
-    """multicast DNS (RFC 6762): asks (name, type) questions; the records that come, as (name, type, value, from)"""
+def mdns_query(questions, wait=2.0, until=None):
+    """multicast DNS (RFC 6762): asks (name, type) questions on the group, and listens to it for wait seconds (or
+    until until(records) is true); the records heard, as (name, type, value, from). A MiniDexed (mdns.lua) answers
+    only a question for its own name, and by multicast; its services it announces, every 15 s at most"""
     def qname(n):
         return b"".join(bytes([len(p)]) + p.encode() for p in n.rstrip(".").split(".")) + b"\0"
-    msg = struct.pack(">HHHHHH", 0, 0, len(questions), 0, 0, 0)
-    for n, t in questions:
-        msg += qname(n) + struct.pack(">HH", t, 0x8001)    # (a unicast answer asked for: QU)
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-    s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
-    s.settimeout(0.3)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if hasattr(socket, "SO_REUSEPORT"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     try:
-        s.sendto(msg, ("224.0.0.251", 5353))
+        s.bind(("", 5353))
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("224.0.0.251") + socket.inet_aton("0.0.0.0"))
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+        if questions:
+            msg = struct.pack(">HHHHHH", 0, 0, len(questions), 0, 0, 0)
+            for n, t in questions:
+                msg += qname(n) + struct.pack(">HH", t, 1)
+            s.sendto(msg, ("224.0.0.251", 5353))
     except OSError as e:
-        die(f"mDNS cannot be sent from here ({e}): is the container on the host's network (docker/mdx puts it there)?")
+        die(f"mDNS cannot be used from here ({e}): is the container on the host's network (docker/mdx puts it there)?")
+    s.settimeout(0.3)
     got, end = [], time.time() + wait
-    while time.time() < end:
+    while time.time() < end and not (until and until(got)):
         try:
             data, addr = s.recvfrom(9000)
         except socket.timeout:
             continue
         try:
-            got += [r + (addr[0],) for r in parse_dns(data)]
+            if data[2] & 0x80:                          # (answers only: questions are others', or ours looped back)
+                got += [r + (addr[0],) for r in parse_dns(data)]
         except (IndexError, struct.error, UnicodeError):
             pass
+    s.close()
     return got
 
 
@@ -297,16 +329,20 @@ def parse_dns(d):
     return recs
 
 
-def find_pis(wait=2.0):
-    """{address: name} of the units that publish MiniDexed's services (net.lua: telnet and FTP, app=MiniDexed)"""
-    recs = mdns_query([("_telnet._tcp.local", 12), ("_ftp._tcp.local", 12)], wait)
+def find_pis(wait=16.0):
+    """{address: name} of the MiniDexeds heard: their services' announcements (net.lua: the TXT app=MiniDexed, the
+    service's SRV naming the host, the host's address), and the answer for the default name, MiniDexed.local"""
+    recs = mdns_query([("MiniDexed.local", 1)], wait)
+    low = lambda n: n.lower().rstrip(".")
+    insts = {low(n): frm for n, t, v, frm in recs if t == 16 and b"app=MiniDexed" in v}
+    hosts = {low(v[1]) for n, t, v, _ in recs if t == 33 and low(n) in insts}
     found = {}
-    for n, t, v, frm in recs:
-        if t == 16 and b"app=MiniDexed" in v:
-            found.setdefault(frm, n.split(".")[0])
-    for n, t, v, frm in recs:          # (the host's own name, if it said it)
-        if t == 1 and v in found:
+    for n, t, v, _ in recs:
+        if t == 1 and (low(n) in hosts or low(n).startswith("minidexed")):
             found[v] = n.rstrip(".")
+    for inst, frm in insts.items():         # (a service whose host's address was not heard: where it came from)
+        if not any(inst.startswith(low(h).split(".")[0] + ".") for h in found.values()):
+            found.setdefault(frm, inst.split(".")[0])
     return found
 
 
@@ -320,6 +356,7 @@ def resolve(target):
     except ValueError:
         pass
     if target == "auto":
+        say("listening for MiniDexeds (up to 16 s)")
         found = find_pis()
         if len(found) == 1:
             ip, n = next(iter(found.items()))
@@ -330,8 +367,10 @@ def resolve(target):
         die("more than one MiniDexed: name one: " + ", ".join(f"{n} ({ip})" for ip, n in found.items()))
     name = target if "." in target else target + ".local"
     if name.endswith(".local"):
-        for n, t, v, _ in mdns_query([(name, 1)], 1.5):
-            if t == 1 and n.lower().rstrip(".") == name.lower():
+        want = name.lower()
+        for n, t, v, _ in mdns_query([(name, 1)], 3.0,
+                                     until=lambda got: any(r[1] == 1 and r[0].lower() == want for r in got)):
+            if t == 1 and n.lower().rstrip(".") == want:
                 return v
     try:
         return socket.gethostbyname(target)
@@ -350,8 +389,20 @@ def cmd_find(a):
 
 # ----------------------------------------------------------------- a Pi
 
+def console_port(ip):
+    return os.environ.get("MINIDEXED_SERIAL") or f"tcp:{ip}:{TELNET_PORT}"
+
+
+def deploy(ip, *args):
+    """tools/deploy.py's command line for this Pi (its console too: deploy.py resets and reboots by it)"""
+    return ["python3", "-B", "tools/deploy.py", "--ip", ip, "--port", str(FTP_PORT), *args]
+
+
+DEPLOY_ENV = lambda ip: {"MINIDEXED_SERIAL": console_port(ip)}
+
+
 def console(ip, lines, secs=3):
-    p = subprocess.run(["python3", "-B", "tools/hwconsole.py", "-p", f"tcp:{ip}", "-w", "10", "send", "-t", str(secs)]
+    p = subprocess.run(["python3", "-B", "tools/hwconsole.py", "-p", console_port(ip), "-w", "10", "send", "-t", str(secs)]
                        + lines, cwd=CLONE, capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
 
@@ -366,7 +417,7 @@ def port_open(ip, port, secs=3):
 
 def cmd_update(a):
     ip = resolve(a.target)
-    if not port_open(ip, 21):
+    if not port_open(ip, FTP_PORT):
         die(f"{ip}: no FTP (network.ftp = true on its card? the network up? mdx diagnose {ip})")
     m = a.pi
     kernel = a.kernel or build_kernels([m], a.cores)[m]
@@ -375,13 +426,13 @@ def cmd_update(a):
         shutil.copy2(kernel, named)
         kernel = named
     how = "try" if m in (4, 5) and not a.no_try else "kernel"    # (tryboot: the Pi 4's and 5's firmware)
-    run(["python3", "-B", "tools/deploy.py", "--ip", ip, how, kernel] + (["--any"] if a.kernel else []))
+    run(deploy(ip, how, kernel, *(["--any"] if a.kernel else [])), env=DEPLOY_ENV(ip))
     say(f"{ip}: done")
 
 
 def cmd_console(a):
     ip = resolve(a.target)
-    return run(["python3", "-B", "tools/hwconsole.py", "-p", f"tcp:{ip}", "term"], check=False)
+    return run(["python3", "-B", "tools/hwconsole.py", "-p", console_port(ip), "term"], check=False)
 
 
 def cmd_diagnose(a):
@@ -398,7 +449,7 @@ def cmd_diagnose(a):
     loss = re.search(r"(\d+)% packet loss", ping.stdout)
     rtt = re.search(r"= [\d.]+/([\d.]+)/", ping.stdout)
     note(ping.returncode == 0, "it answers ping", (loss.group(0) if loss else "") + (f", {rtt.group(1)} ms" if rtt else ""))
-    ftp, telnet = port_open(ip, 21), port_open(ip, 23)
+    ftp, telnet = port_open(ip, FTP_PORT), port_open(ip, TELNET_PORT)
     note(ftp, "FTP (network.ftp)", "open" if ftp else "closed")
     note(telnet, "the console over telnet (network.telnet)", "open" if telnet else "closed")
     if telnet:
@@ -417,10 +468,10 @@ def cmd_diagnose(a):
         note(None, "the console", "not reached: nothing more can be asked (network.telnet = true on the card)")
     if ftp:
         for f in ["WIRING-REPORT.txt", "minidexed.lua"]:
-            st = subprocess.run(["python3", "-B", "tools/deploy.py", "--ip", ip, "get", f, os.path.join(d, f)],
-                                cwd=CLONE, capture_output=True, text=True).returncode
+            st = subprocess.run(deploy(ip, "get", f, os.path.join(d, f)), cwd=CLONE, capture_output=True, text=True,
+                                env=dict(os.environ, **DEPLOY_ENV(ip))).returncode
             note(True if st == 0 else None, f"SD:/{f}", "fetched" if st == 0 else "not on the card" if st == 3 else "not fetched")
-        ls = subprocess.run(["python3", "-B", "tools/deploy.py", "--ip", ip, "ls"], cwd=CLONE, capture_output=True, text=True)
+        ls = subprocess.run(deploy(ip, "ls"), cwd=CLONE, capture_output=True, text=True, env=dict(os.environ, **DEPLOY_ENV(ip)))
         ks = [k for k in KERNEL.values() if re.search(r"\b" + re.escape(k) + r"\b", ls.stdout)]
         note(bool(ks) or None, "kernels on the card", ", ".join(ks))
     with open(os.path.join(d, "SUMMARY.txt"), "w") as f:
@@ -512,7 +563,8 @@ def cmd_sim(a):
         cmd = ["bash", "tests/hostkernel/run.sh", "-I"] + opts
     else:
         say("QEMU: the kernel and the card (the first time: some minutes)")
-        run(["bash", "qemu/build.sh"], env=env, log=os.path.join(card, "build.log"))
+        run(["bash", "qemu/build.sh"], env=env, log=os.path.join(card, "build.log"), quiet=True)
+        # (no network to it: TCP to the kernel in QEMU closes at once, notes/open.md)
         run("qemu/make-sd.sh > " + shlex.quote(card + "/card.log") + " 2>&1", env=env)
         say("a Pi 3 in QEMU, slowly: type console commands; Ctrl-A X ends it")
         cmd = ["bash", "qemu/run.sh"] + opts
@@ -541,7 +593,7 @@ def main():
         s.add_argument("--pi", nargs="+", help="1 to 5, or all")
         s.add_argument("--cores", help='synth cores, e.g. "dexed pad" (src/cores/)')
         if name == "card":
-            s.add_argument("--size", default="2G")
+            s.add_argument("--size", default="7G", help="the image's size (sparse; 7G fits any card sold as 8 GB)")
             s.add_argument("--board", default="luaminidexed", help="hwconfig/BOARD.lua")
             s.add_argument("--wifi", help="a wpa_supplicant.conf for the card")
             s.add_argument("--dev", action="store_true", help="the Pi 4 debug card (tools/make-hw-sd.sh)")
@@ -555,7 +607,7 @@ def main():
     s.add_argument("--san", action="store_true")
     s.add_argument("--pi", metavar="TARGET")
     s = sub.add_parser("find")
-    s.add_argument("--wait", type=float, default=3.0)
+    s.add_argument("--wait", type=float, default=16.0, help="seconds to listen (a MiniDexed announces every 15 s)")
     s = sub.add_parser("update")
     s.add_argument("target", nargs="?")
     s.add_argument("--pi", type=int, default=4, choices=range(1, 6))
