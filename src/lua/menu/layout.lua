@@ -336,7 +336,11 @@ local function effects(section)
     if effect.section:match("^(.*)%.[%w_]+$") == section then
       -- ("compressor.ratio" is a TG's: targets.lua)
       local menu = { prefix = (effect.name == "compressor" and "master." or "") .. effect.name .. "." }
-      for i, param in ipairs(effect.params) do menu[i] = { fx.label(param.name), param.name } end
+      local when = fx.When[effect.name] or {}
+      for i, param in ipairs(effect.params) do
+        menu[i] = { fx.label(param.name), param.name, when = when[param.name] and { effect.name, when[param.name] } }
+        if menu[i].when then menu.fill = "fx_fill" end
+      end
       for _, other in ipairs(effects(effect.section)) do menu[#menu + 1] = other end
       list[#list + 1] = { fx.label(effect.name), menu = menu }
     end
@@ -366,6 +370,8 @@ end
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target that does more than step
+--   when = { effect, { choice = value } }   an effect's parameter, shown only while the
+--                               effect's choice has that value (fx.When; its menu's fill is fx_fill)
 -- A menu may have
 --   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu),
 --                               each time it is opened

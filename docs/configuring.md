@@ -460,7 +460,8 @@ between them ring (it is scaled so that they are not much louder). Negative feed
 turns the comb over, for a flanger's hollow sound. `spread` sweeps the two channels apart,
 so the notches move across the stereo field; 0 sweeps them alike. `mix` at 1 is the
 wet signal alone: no notches, a vibrato from the sweep's pitch. A change of `type`
-fades the sound to dry and back, so it does not click; the other settings glide.
+fades the sound to dry and back, so it does not click; the other settings glide. The Phaser
+menu shows the settings of the type chosen (as it is when you open the menu).
 
 The EQ shapes the whole mix, after the other effects. It has five bands: a low
 shelf, three peaks and a high shelf. Each band has a frequency in Hz and a gain in

@@ -851,6 +851,20 @@ function H.menu(event)
   end
 end
 
+-- An effect's parameters that do something now (fx.When): those of another type are left out,
+-- as the type is when the menu is opened
+function H.fx_fill(m)
+  m.all = m.all or { unpack(m) }
+  for i = #m, 1, -1 do m[i] = nil end
+  for _, it in ipairs(m.all) do
+    local shown = true
+    for choice, value in pairs(it.when and it.when[2] or {}) do
+      shown = shown and fx.value(it.when[1], choice) == value
+    end
+    if shown then m[#m + 1] = it end
+  end
+end
+
 -- The macros by their names now
 function H.macros_fill(m)
   for n, it in ipairs(m) do

@@ -21,6 +21,10 @@
 --                                      { name, min, max, default, step, unit,
 --                                      choices, log, switch }, and a row of
 --                                      kinds.lua's: { name, kind, default as a file has it }
+--   fx.When[effect][param]             { choice = value }: the parameter does something only
+--                                      while the effect's choice has that value (the
+--                                      phaser's freq: while its type is "phaser"); the menus
+--                                      show it only then
 --   fx.label(name)                     a name as the menus show it
 --                                      ("high_damp": "High damp"; M.Labels)
 --   fx.text(param, v)                  a value as the menus show it
@@ -70,6 +74,10 @@ local log = util.logger("fx")
 local M = {}
 
 local FlagLog = native.constants.FXFlagLog           -- (audio/effect_param.h)
+
+M.When = {
+  phaser = { freq = { type = "phaser" }, stages = { type = "phaser" }, delay = { type = "flanger" } },
+}
 
 M.DefaultRoute = {
   { effect = "drive", from = "main", to = "main" },
