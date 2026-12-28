@@ -39,7 +39,7 @@
 -- sound.also_usb = false          -- experimental, tried on no hardware yet: the sound to a USB audio interface as well as to the device, resampled to its clock (a class-compliant one, on a Pi 4 or 5, at sound.sample_rate). For USB alone: sound.device = "null" with it
 -- sound.usb_transfer = 1          -- 1 to 3; with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency
 -- sound.master_volume = 27        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
--- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: drive, phaser, chorus, delay, reverb, eq, stereo, then compressor
+-- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: the default route (docs/configuring.md, Effects)
 
 ---------------------------------------------------------------------------
 -- Synthesizer

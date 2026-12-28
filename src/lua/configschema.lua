@@ -325,7 +325,7 @@ M.schema = {
     end },
   { "sound.usb_transfer",               "number", 1,            "with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency", min = 1, max = 3 },
   { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127, strict = true },
-  { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: drive, phaser, chorus, delay, reverb, eq, stereo, then compressor" },
+  { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: the default route (docs/configuring.md, Effects)" },
 
   { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl; mki and opl play the operator waves W1-W8 only, the others as a sine", choices = { "msfa", "mki", "opl" } },
   { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },

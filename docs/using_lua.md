@@ -833,21 +833,13 @@ settings' values plus the performance's, and `fx.overrides()` lists what differs
 
 The *route* says which effects run, in what order, and what feeds each one. Each step
 takes an effect from one bus to another. The buses are `main` (the TG mix), `reverb`
-(each TG's reverb send) and `delay` (each TG's delay send). The drive, the phaser, the chorus, the EQ, the
-stereo field and the compressor change their input in place, so their two buses must be the same. The delay and the reverb add
-their output to their "to" bus at their level. The default:
+(each TG's reverb send) and `delay` (each TG's delay send). Every effect but the delay and the reverb changes its input in place (its `insert`
+in `fx.effects` is true), so its two buses must be the same. The delay and the reverb add
+their output to their "to" bus at their level. `fx.DefaultRoute` is the default (in order:
+[configuring.md](configuring.md#effects), Effects), in the same form:
 
 ```lua
-fx.route {
-  { "drive", "main", "main" },
-  { "phaser", "main", "main" },
-  { "chorus", "main", "main" },
-  { "delay", "delay", "main" },
-  { "reverb", "reverb", "main" },
-  { "eq", "main", "main" },
-  { "stereo", "main", "main" },
-  { "compressor", "main", "main" },
-}
+for _, s in ipairs(fx.DefaultRoute) do print(s.effect, s.from, s.to) end
 ```
 
 `fx.route()` with no argument returns the route now. An effect left out does not run. A

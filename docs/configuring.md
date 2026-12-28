@@ -341,7 +341,7 @@ A voice with no route is as if there were none of this. The LFOs' rates and the 
 
 ### Effects
 
-There are eight effects: an overdrive, a phaser or flanger, the reverb, a feedback delay, a chorus, an EQ, the stereo field and
+The effects are an overdrive, a phaser or flanger, the reverb, a feedback delay, a chorus, an EQ, the stereo field and
 a compressor for the whole mix. These settings are the defaults of every performance. A
 performance can override any of them (see [The format](#the-format)). Values are in real units: ms, Hz, dB, or 0-1.
 
@@ -396,7 +396,7 @@ the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is fu
 `delay.reverb_send` sends the echoes on into the reverb. The levels go above 1: the
 reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
 
-Effects → Reverb, Delay, Chorus, EQ, Stereo, Compressor, Drive and Phaser in the menus edit every parameter.
+The Effects menu has a menu for each effect, with every parameter.
 
 The order of the effects, and which bus feeds each one, is the *route*. The default
 route is: the drive, the phaser and the chorus on the TG mix, the delay from the delay sends, the reverb from the
@@ -963,7 +963,7 @@ says how to get about them; what each has:
 | In the top menu | |
 |---|---|
 | **Tone** | a menu for each TG, in groups of eight: below |
-| **Effects** | Reverb, Delay, Chorus, EQ, Stereo, Compressor, Drive and Phaser: every parameter ([Effects](#effects)) |
+| **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
 | **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); [Take TGs](#where-they-live) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
@@ -1841,7 +1841,7 @@ A setting can be changed without editing the file: from the serial console with
 (a script's goes back when it is unloaded).
 These apply at once:
 
-- the effects (`reverb`, `delay`, `chorus`, `eq`, `stereo`, `compressor`, `drive`, `phaser`),
+- the effects (each one's section: `reverb`, `delay` and so on),
   `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
 - `midi`, but not `midi.baud_rate` or `midi.headerless_sysex_voices` (read when the banks
   are listed, at boot);

@@ -137,8 +137,9 @@ raise SystemExit(bool(bad))
 PY
 
 # The settings that apply at once: a schema row is live if it says so or a
-# module's config.on_change has it or its section. The docs' list: what each
-# item names, less what it names after "but not"
+# module's config.on_change has it or its section, or it is an effect's (fx.lua: each effect's
+# section). The docs' list: what each item names, less what it names after "but not"; an item
+# that names "the effects" has every effect's section
 cat > "$T/live.lua" <<'LUA'
 	package.path = "src/lua/?.lua;src/cores/dexed/lua/?.lua;" .. package.path
 	local code, doc = {}, {}
@@ -148,12 +149,18 @@ cat > "$T/live.lua" <<'LUA'
 		for path in args:gsub("function.*", ""):gmatch("\"([%w_.]+)\"") do code[path] = true end
 	end
 	code[all:match("local Slot = \"([%w_.]+)\"")] = true	-- (screenui.lua)
+	local effects = {}
+	for _, e in ipairs(require "fxparams") do effects[#effects + 1] = e.section end
+	for _, s in ipairs(effects) do code[s] = true end
 	local text = io.open("docs/configuring.md"):read("*a")
 	text = text:match("These apply at once:\n(.-)\n\nThe others")
 	local but = {}
 	for item in (text .. "\n- "):gmatch("(.-)\n%- ") do
 		local yes, no = item:match("^(.-)but not(.*)$")
 		for path in (yes or item):gmatch("`([%w_.]+)`") do doc[path] = true end
+		if (yes or item):match("the effects") then
+			for _, s in ipairs(effects) do doc[s] = true end
+		end
 		for path in (no or ""):gmatch("`([%w_.]+)`") do but[path] = true end
 	end
 	local function has(set, path)

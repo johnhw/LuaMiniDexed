@@ -116,6 +116,7 @@ return function(repo, out, files, cores)
   local effects = dofile(src .. "lua/fxparams.lua")
   N.md_fx_name = function(e) return effects[e + 1] and text(effects[e + 1].name) or nil end
   N.md_fx_section = function(e) return text(effects[e + 1].section) end
+  N.md_fx_kind = function(e) return (effects[e + 1].routed and 1 or 0) + (effects[e + 1].insert and 2 or 0) end
   N.md_fx_param_info = function(e, p, i)
     local r = effects[e + 1].params[p + 1]
     if not r then return 0 end

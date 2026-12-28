@@ -457,12 +457,15 @@ extern "C"
 	/* The master volume: 0..1 (squared for loudness) */ \
 	X (void, md_master_volume, (float fVolume)) \
 	/* The effects (core/effects.h): each effect's name and settings */ \
-	/* section, its parameters by number (0 if none), set (clamped) in */ \
+	/* section, its kind (md_fx_kind: 1 in the route, 2 an insert, */ \
+	/* which goes from a bus to the same bus), its parameters by number */ \
+	/* (0 if none), set (clamped) in */ \
 	/* their own units; the buses; the route as (effect, from, */ \
 	/* to) triples, returning 0 if it is wrong (then nothing changes); */ \
 	/* md_fx_route_get returns the steps (writing up to nMax) */ \
 	X (const char *, md_fx_name, (unsigned nEffect)) \
 	X (const char *, md_fx_section, (unsigned nEffect)) \
+	X (int, md_fx_kind, (unsigned nEffect)) \
 	X (int, md_fx_param_info, (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)) \
 	X (void, md_fx_set, (unsigned nEffect, unsigned nParam, float fValue)) \
 	/* The tempo the delay's synced times are at (beats a minute) */ \

@@ -29,10 +29,17 @@ function M.run(log)
   local check = require("tests.check").new(log)
 
   -- The effects and their parameters, from C++
-  local names = {}
-  for _, e in ipairs(fx.effects) do names[#names + 1] = e.name .. "(" .. e.section .. ")" end
-  check("effects", table.concat(names, " "),
-        "reverb(reverb) dattorro(reverb.dattorro) delay(delay) chorus(chorus) eq(eq) stereo(stereo) compressor(compressor) drive(drive) phaser(phaser)")
+  -- (as fxparams.lua, made from C++'s source, has them: the kernel is of the same source)
+  local function list(effects)
+    local names = {}
+    for _, e in ipairs(effects) do
+      names[#names + 1] = ("%s(%s%s%s)"):format(e.name, e.section, e.routed and " routed" or "", e.insert and " insert" or "")
+    end
+    return table.concat(names, " ")
+  end
+  check("effects", list(fx.effects), list(require "fxparams"))
+  check("the reverb's kind", list({ fx.by_name.reverb, fx.by_name.dattorro, fx.by_name.chorus }),
+        "reverb(reverb routed) dattorro(reverb.dattorro) chorus(chorus routed insert)")
   check("buses", table.concat({ fx.bus_names[0], fx.bus_names[1], fx.bus_names[2] }, " "),
         "main reverb delay")
   local _, rate = fx.find("chorus", "rate")
@@ -110,9 +117,12 @@ function M.run(log)
   check("route now", route_text(fx.route()), "eq>main>main reverb>delay>main delay>reverb>reverb")
   check("empty route", fx.route {}, true)
   check("empty route now", route_text(fx.route()), "")
-  check("insert to another bus", fx.route { { effect = "chorus", from = "main", to = "reverb" } }, nil)
-  check("twice", fx.route { { effect = "delay", from = "delay", to = "main" }, { effect = "delay", from = "main", to = "main" } }, nil)
-  check("dattorro", fx.route { { effect = "dattorro", from = "reverb", to = "main" } }, nil)
+  check("insert to another bus", select(2, fx.route { { effect = "chorus", from = "main", to = "reverb" } }),
+        "step 1: chorus changes a bus in place: from a bus to the same bus")
+  check("twice", select(2, fx.route { { effect = "delay", from = "delay", to = "main" }, { effect = "delay", from = "main", to = "main" } }),
+        "step 2: delay is in the route already")
+  check("dattorro", select(2, fx.route { { effect = "dattorro", from = "reverb", to = "main" } }),
+        "step 1: dattorro is not in a route (it goes with another)")
   check("bad bus", fx.route { { effect = "delay", from = "aux", to = "main" } }, nil)
   check("too long", fx.route { {}, {}, {}, {}, {}, {}, {}, {}, {} }, nil)
   check("unchanged", route_text(fx.route()), "")

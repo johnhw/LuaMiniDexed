@@ -136,6 +136,16 @@ const char *CEffects::GetSection (unsigned nEffect)
 	return nEffect < EffectUnknown ? Effects[nEffect].pSection : 0;
 }
 
+bool CEffects::IsRouted (unsigned nEffect)
+{
+	return nEffect < EffectUnknown && Effects[nEffect].bRouted;
+}
+
+bool CEffects::IsInsert (unsigned nEffect)
+{
+	return nEffect < EffectUnknown && Effects[nEffect].bInsert;
+}
+
 const char *CEffects::GetBusName (unsigned nBus)
 {
 	return nBus < BusUnknown ? BusNames[nBus] : 0;

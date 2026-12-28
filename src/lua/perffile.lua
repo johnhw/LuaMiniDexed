@@ -13,8 +13,7 @@
 --
 -- A TG setting left out has its default (M.tg_schema), as does a TG left
 -- out; a file is saved with only what differs from the defaults. effects
--- lists what differs from the settings (their reverb, delay, chorus,
--- eq, stereo, compressor, drive and phaser sections, in the same units: fx.lua) or from
+-- lists what differs from the settings (each effect's section, in the same units: fx.lua) or from
 -- their built-in defaults; what it leaves out is as the settings have it. scripts = { ... } holds
 -- what scripts save with a performance (the performance.save hook). Banks
 -- are directories on the SD card:

@@ -3,6 +3,7 @@
 // node --test patch_editor/tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { engine, peaks, ROM } from './engine-api.mjs';
 
 const E = await engine();
@@ -31,7 +32,9 @@ test('the TG parameters are tgparam.h\'s', () => {
 });
 
 test('the effects are effects.cpp\'s', () => {
-	assert.deepEqual(FX.map(e => e.name), ['reverb', 'dattorro', 'delay', 'chorus', 'eq', 'stereo', 'compressor', 'drive', 'phaser']);
+	const table = readFileSync(new URL('../../src/core/effects.cpp', import.meta.url), 'utf8');
+	assert.deepEqual(FX.map(e => e.name), [...table.matchAll(/\n\t\{ "(\w+)", "[\w.]+", (?:true|false),/g)].map(m => m[1]));
+	assert.ok(FX.length >= 9);
 	assert.deepEqual(E.buses(), ['main', 'reverb', 'delay']);
 	const type = fx('reverb').params.find(p => p.name === 'type');
 	assert.equal(type.choices, 'plate,dattorro');

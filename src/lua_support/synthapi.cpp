@@ -236,6 +236,11 @@ const char *md_fx_section (unsigned nEffect)
 	return CEffects::GetSection (nEffect);
 }
 
+int md_fx_kind (unsigned nEffect)
+{
+	return (CEffects::IsRouted (nEffect) ? 1 : 0) | (CEffects::IsInsert (nEffect) ? 2 : 0);
+}
+
 int md_fx_param_info (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)
 {
 	if (s_pSynth == 0 || pInfo == 0) return 0;

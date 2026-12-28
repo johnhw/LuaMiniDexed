@@ -14,13 +14,10 @@
 // An effect that changes its input (the chorus, the EQ) is an insert: from
 // a bus to the same bus. One that makes a wet signal (the delay, the
 // reverb) adds it to its "to" bus, at its level; the delay also adds it to
-// the reverb bus, at its reverb_send. The default:
-//   drive main>main (out of the path at 0 dB), phaser main>main (and at mix 0),
-//   chorus main>main, delay delay>main, reverb reverb>main, eq main>main,
-//   stereo main>main (out of the path at width 1, position 0),
-//   compressor main>main (off until enabled: the TGs have their own)
-// (The drive and the phaser hear the main bus alone: the reverb and the delay are fed by the
-// TGs' sends, before them, and add their sound after them.)
+// the reverb bus, at its reverb_send. The default is lua/fx.lua's DefaultRoute (fromlua.h's
+// DEFAULT_ROUTE is made from it): the inserts that colour the sound first, the delay and the
+// reverb, then those on the whole mix. (An insert on main hears the main bus alone: the reverb and
+// the delay are fed by the TGs' sends, and add their sound when their step comes.)
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
 // Copyright (C) 2022  The MiniDexed Team
@@ -100,6 +97,10 @@ public:
 	// The effects' names, and the settings section each is in ("reverb.dattorro")
 	static const char *GetName (unsigned nEffect);
 	static const char *GetSection (unsigned nEffect);
+	// In the route (not Dattorro's, which goes with the reverb); an insert, which changes a bus in
+	// place: its step is from a bus to the same bus
+	static bool IsRouted (unsigned nEffect);
+	static bool IsInsert (unsigned nEffect);
 	static const char *GetBusName (unsigned nBus);
 
 	// The parameters by number, 0 .. GetParameterCount () - 1

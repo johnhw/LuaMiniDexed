@@ -171,6 +171,7 @@ return function(repo, out, card, options)
   local Effects = dofile(src .. "lua/fxparams.lua")
   function N.md_fx_name(e) return text(Effects[e + 1] and Effects[e + 1].name) end
   function N.md_fx_section(e) return text(Effects[e + 1].section) end
+  function N.md_fx_kind(e) return (Effects[e + 1].routed and 1 or 0) + (Effects[e + 1].insert and 2 or 0) end
   function N.md_fx_param_info(e, p, info)
     local row = Effects[e + 1].params[p + 1]
     if not row then return 0 end

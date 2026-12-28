@@ -15,7 +15,8 @@
 --                                      (logarithmically for a log one):
 --                                      a CC (midi.cc) or MIDI learn
 --   fx.value("reverb", "type")         as a file has it: "plate", true, 0.3
---   fx.effects, fx.find(e, p)          the effects: { name, section, params,
+--   fx.effects, fx.find(e, p)          the effects: { name, section, routed (in the
+--                                      route), insert (from a bus to the same bus), params,
 --                                      by = { [name] = param } }; a param:
 --                                      { name, min, max, default, step, unit,
 --                                      choices, log, switch }, and a row of
@@ -25,9 +26,8 @@
 --   fx.text(param, v)                  a value as the menus show it
 --   fx.step(param, v, up)              the next value up or down
 --
--- The settings (config's reverb, reverb.dattorro, delay, chorus, eq,
--- stereo, compressor, drive and phaser
--- sections) are the defaults; a performance overrides what it lists:
+-- The settings (each effect's section of config's: reverb, reverb.dattorro, delay
+-- and so on) are the defaults; a performance overrides what it lists:
 --
 --   effects = { reverb = { size = 0.8, dattorro = { predelay = 20 } },
 --               delay = { level = 0.3 } }
@@ -47,15 +47,10 @@
 -- (effects.h). The settings set it at the start (sound.effects_route), and
 -- Lua at any time (a script may offer it in a menu):
 --
---   fx.route {
+--   fx.route {                         as fx.DefaultRoute is:
 --       { effect = "drive", from = "main", to = "main" },
---       { effect = "phaser", from = "main", to = "main" },
---       { effect = "chorus", from = "main", to = "main" },
---       { effect = "delay", from = "delay", to = "main" },
 --       { effect = "reverb", from = "reverb", to = "main" },
---       { effect = "eq", from = "main", to = "main" },
---       { effect = "stereo", from = "main", to = "main" },
---       { effect = "compressor", from = "main", to = "main" },
+--       ...
 --   }
 --   fx.route()              the route now, in that form
 --   fx.DefaultRoute         the route without sound.effects_route
@@ -115,7 +110,8 @@ do
     local name = native.md_fx_name(e)
     if name == nil then break end
     local effect = { id = e, name = ffi.string(name),
-         section = ffi.string(native.md_fx_section(e)), params = {}, by = {} }
+         section = ffi.string(native.md_fx_section(e)), params = {}, by = {},
+         routed = bit.band(native.md_fx_kind(e), 1) ~= 0, insert = bit.band(native.md_fx_kind(e), 2) ~= 0 }
     local p = 0
     while native.md_fx_param_info(e, p, info) ~= 0 do
       local param = {
@@ -375,11 +371,18 @@ function M.route(steps)
       for b = 0, #M.bus_names do names[#names + 1] = M.bus_names[b] end
       return nil, ("step %d: { effect = , from = , to = } or { effect, from, to } (buses: %s)"):format(i, table.concat(names, ", "))
     end
+    if not effect.routed then return nil, ("step %d: %s is not in a route (it goes with another)"):format(i, effect.name) end
+    if effect.insert and from ~= to then
+      return nil, ("step %d: %s changes a bus in place: from a bus to the same bus"):format(i, effect.name)
+    end
+    for j = 1, i - 1 do
+      if route_buf[3 * (j - 1)] == effect.id then return nil, ("step %d: %s is in the route already"):format(i, effect.name) end
+    end
     route_buf[3 * (i - 1)], route_buf[3 * (i - 1) + 1], route_buf[3 * (i - 1) + 2] =
       effect.id, from, to
   end
   if native.md_fx_route_set(route_buf, #steps) == 0 then
-    return nil, "not a route: each effect once (not dattorro), and the drive, the phaser, the chorus, the eq, the stereo and the compressor from a bus to the same bus"
+    return nil, "not a route (core/effects.h)"
   end
   return true
 end
@@ -423,7 +426,12 @@ end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
-on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor", "drive", "phaser" }, function(cfg)
+local sections, seen = {}, {}           -- (each effect's top section: reverb.dattorro is reverb's)
+for _, e in ipairs(M.effects) do
+  local top = e.section:match("^[^.]+")
+  if not seen[top] then sections[#sections + 1], seen[top] = top, true end
+end
+on_change(sections, function(cfg)
   local over = own()            -- the performance's own values stay (not what a save writes:
                                 -- a value that is the setting's is to follow it)
   M.configure(cfg)
