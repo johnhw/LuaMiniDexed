@@ -407,7 +407,7 @@ end
 -- What is watched: values looked at in turn, and told if they are not as last told
 
 local watches = {}                      -- [link's key] = a watch
-local prepare, others                   -- (below)
+local prepare                           -- (below)
 local task                              -- sched's, while there is one
 
 -- What a value last told looked like (its text, its range), as one text
@@ -458,12 +458,9 @@ local function step()
     return false                        -- (sched: no more)
   end
   if performance.busy() then return end -- (told as it is, once it is loaded)
-  if others then
-    others = false
-    for key, w in pairs(watches) do
-      if not w.preparing then
-        prepare(w, function(found) if not found and watches[key] == w then watches[key] = nil end end)
-      end
+  for key, w in pairs(watches) do
+    if w.stale and not w.preparing then
+      prepare(w, function(found) if not found and watches[key] == w then watches[key] = nil end end)
     end
   end
   local now = sched.now()
@@ -537,11 +534,13 @@ local function begin(w, step)
   return w.index, why
 end
 
--- begin, in the passes that it takes: then done(its result). A small one is done at once
+-- begin, in the passes that it takes: then done(its result). A small one is done at once. w.stale: a TG got another
+-- synth since it was begun, so what is watched may be another's: begun again
 function prepare(w, done)
-  w.index = nil
+  w.index, w.stale = nil, false
   w.preparing = select(2, hooks.as(false, sched.work, function(step) return begin(w, step) end, function(ok, found, why)
     w.preparing = nil
+    if w.stale then return prepare(w, done) end
     if not ok then fault.report("watch", found) end
     done(ok and found, ok and why or "failed")
   end))
@@ -554,7 +553,7 @@ local function drop(key)
   watches[key] = nil
 end
 -- (a TG plays another synth: what all that begins with "tg2." is, is another)
-cores.on_change(function() others = next(watches) ~= nil end)
+cores.on_change(function() for _, w in pairs(watches) do w.stale = true end end)
 
 local Requests = {}
 
