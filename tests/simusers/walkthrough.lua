@@ -133,7 +133,7 @@ local function trial(seed)
 
   local first_start, starts, config = true, 0, nil
   local cuts                                    -- the power may go in this start
-  local platform = { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0, MaxEncoders = 16, ThruRoutes = 32, MaxRouteSteps = 16, MaxPanes = 16, BlockFrames = 64 }
+  local platform = { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0, MaxEncoders = 16, ThruRoutes = 32, MaxPanes = 16, BlockFrames = 64 }
   local lied, later_moved = {}, {}
   local original_text
   local function session()

@@ -124,7 +124,10 @@ function M.run(log)
   check("dattorro", select(2, fx.route { { effect = "dattorro", from = "reverb", to = "main" } }),
         "step 1: dattorro is not in a route (it goes with another)")
   check("bad bus", fx.route { { effect = "delay", from = "aux", to = "main" } }, nil)
-  check("too long", fx.route { {}, {}, {}, {}, {}, {}, {}, {}, {} }, nil)
+  local long = {}
+  for i = 1, fx.MaxRouteSteps + 1 do long[i] = {} end
+  check("too long", select(2, fx.route(long)), ("up to %d steps"):format(fx.MaxRouteSteps))
+  check("the default route has each routed effect", fx.MaxRouteSteps, #fx.DefaultRoute)
   check("unchanged", route_text(fx.route()), "")
   check("default again", fx.route(fx.DefaultRoute), true)
 

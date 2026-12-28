@@ -80,7 +80,7 @@ local function warn(...) io.stderr:write("render: ", string.format(...), "\n") e
 
 -- The settings: a file's, or the defaults, on a Pi 4
 local Platform = { Model = 4, AllToneGenerators = 32, MaxNotes = 64, MultiCore = true,
-       ThruRoutes = 32, MaxEncoders = 16, MaxRouteSteps = 8 }
+       ThruRoutes = 32, MaxEncoders = 16 }
 local config = require "config"
 for k, v in pairs(Platform) do if config[k] == nil and k:match("^Max") then config[k] = v end end
 local cfg

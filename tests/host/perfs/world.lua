@@ -210,7 +210,7 @@ return function(repo, out, files, cores)
   N.restarted = false
   local config = require "config"
   local platform = { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true, SafeLevel = 0, ThruRoutes = 32,
-                     MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16, BlockFrames = 64 }
+                     MaxEncoders = 16, MaxPanes = 16, BlockFrames = 64 }
   local cfg = config.resolve({}, platform)
   cfg.display.type, cfg.display.welcome, cfg.controls.encoders = "hd44780", "", {}
   config.current, config.loaded, config.platform = cfg, cfg, platform

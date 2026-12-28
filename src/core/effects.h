@@ -88,7 +88,7 @@ public:
 		uint8_t nFrom;		// TBus
 		uint8_t nTo;
 	};
-	static const unsigned MaxSteps = 8;	// (each effect once: as many as are routed)
+	static const unsigned MaxSteps = EffectUnknown;	// (each effect once at most)
 	static const unsigned MaxParameters = 16;
 
 	CEffects (float fSampleRate, unsigned nChunkFrames);

@@ -81,8 +81,6 @@ M.DefaultRoute = {
   { effect = "stereo", from = "main", to = "main" },
   { effect = "compressor", from = "main", to = "main" },
 }
-M.MaxRouteSteps = config.platform.MaxRouteSteps      -- (CEffects::MaxSteps)
-M.Fixed = { MaxRouteSteps = true }      -- (modules may not set it: main.set_constants)
 
 -- floats from C++, as the tables wrote them (0.95f is 0.949999988)
 local function tidy(x)
@@ -342,6 +340,12 @@ function M.setting(e, p)
   return settings[e][p]
 end
 
+-- The longest route: each effect once at most
+M.MaxRouteSteps = 0
+for _, e in ipairs(M.effects) do
+  if e.routed then M.MaxRouteSteps = M.MaxRouteSteps + 1 end
+end
+M.Fixed = { MaxRouteSteps = true }      -- (modules may not set it: main.set_constants)
 local route_buf = ffi.new("uint8_t[?]", 3 * M.MaxRouteSteps)
 
 -- Sets the route (steps: { { effect = , from = , to = }, ... }) and

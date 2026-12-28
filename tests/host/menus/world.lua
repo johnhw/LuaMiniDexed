@@ -194,7 +194,7 @@ return function(repo, out, card, options)
 
   local config = require "config"
   local cfg = config.load("/nonexistent", { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true,
-    ThruRoutes = 32, MaxEncoders = 0, MaxRouteSteps = 8, MaxPanes = 16, BlockFrames = 64 })
+    ThruRoutes = 32, MaxEncoders = 0, MaxPanes = 16, BlockFrames = 64 })
   config.current = cfg
   cfg.display.type, cfg.display.welcome, cfg.performance.fade_ms = "hd44780", "", 0
   world.cfg = cfg
