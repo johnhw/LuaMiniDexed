@@ -2,13 +2,13 @@
 
 > **Read it** to test the UI on people, by hand, on paper or in the simulator, and before you analyse it for them;
 > [`personas.md`](personas.md) says who each is.
-> **State:** a draft for the user to review: 57 walks for 23 personas, and how they are analysed. Not yet walked.
+> **State:** a draft for the user to review: 62 walks for 24 personas, and how they are analysed. Of these only P24's have been walked.
 > **In short:** each walk has an id (P1.S1), a situation, steps with what the person must see or hear, what can go wrong, and
 > "done", judged at the next start. Analysis asks five questions (ease, access and discovery, controls, dangers,
 > interruptions) two ways apart: the source read as the persona, and a sock-puppet agent that knows only what the persona
 > knows, never the source or notes, in the host simulator. A table says which walks it cannot yet run.
 
-**Parts:** [How a walk is written](#how-a-walk-is-written) · P1 to P23, a heading each · [How the walks are analysed](#how-the-walks-are-analysed)
+**Parts:** [How a walk is written](#how-a-walk-is-written) · P1 to P24, a heading each · [How the walks are analysed](#how-the-walks-are-analysed)
 ([the five questions](#the-five-questions), [the two methods](#method-a-reading-the-source-as-them), [a finding](#a-finding), [which walks the simulator can run](#which-walks-the-simulator-can-run))
 
 ## How a walk is written
@@ -650,9 +650,74 @@ Ids are never reused. A walk that no longer fits is marked *retired*, and stays.
 - **Could go wrong:** the report assumes the board the user did not use.
 - **Done:** the knob works after one change.
 
+## P24 Harry
+
+### P24.S1 A tuning for each part, and one that moves
+
+- **Situation:** at home, the laptop on. Two Scala files of their own: a seven-limit scale of twelve notes, and nineteen equal steps to the octave.
+- **Steps:**
+  1. Copies the files to the card and looks for where a tuning is set. → One page says it, and what a key without a mapping plays.
+  2. Holds a drone on TG 1 in the first scale, and plays TG 2 in the second. → Each TG has its own; something says which scale each plays.
+  3. Changes the drone's scale, then its pitch by a few cents, as it sounds. → The drone moves, or the box says that a new note is needed.
+  4. Saves the performance and loads another. → The other plays in its own tuning, not in this one.
+- **Could go wrong:** the tuning is for every TG; it stays on for the next performance; a mistake in the file is silent, and they tune by ear against
+  a wrong scale; a held note keeps the old pitch with no word; a visitor's System Reset takes the tuning away.
+- **Done:** at the next start, loading that performance brings back both parts, each in its own scale.
+
+### P24.S2 An hour's drone, kept
+
+- **Situation:** at home, in the evening. Headphones, the small keyboard, a USB stick in the box.
+- **Steps:**
+  1. Finds a sound that does not die away, and holds a chord of it. → A way to let go of the keys and keep the notes.
+  2. Gives it slow movement, a cycle of a minute or more. → A few menu steps, or an example to copy.
+  3. Starts to record. → The display says that it records, and for how long it can.
+  4. Leaves it for an hour; turns a fader now and then. → Nothing cuts a note: no limit, no full set of voices, no menu.
+  5. Fades it out, stops the recording. → It says where the file went.
+- **Could go wrong:** the voice's envelope ends by itself; the recorder keeps only the last fifteen minutes, and the save mutes the drone; a turn
+  of the voice item swaps the sound under it; the pedal that holds it is unplugged; the power goes.
+- **Done:** one file with the whole hour on the stick, and no gap in it.
+
+### P24.S3 Three loops that drift
+
+- **Situation:** at home; the looper from the examples. They want what two tape machines do.
+- **Steps:**
+  1. Loads the looper, records a phrase. → It plays round.
+  2. Records a second, one beat longer, on another sound. → Both play, each at its own length.
+  3. Adds a third, a little slower than the first. → It creeps ahead or behind over minutes, with no jump.
+  4. Clears one, and goes on with the others. → The others are not touched.
+- **Could go wrong:** one loop only; lengths of whole bars only; a second copy of the script takes the first's button or records it; the loops go at power off;
+  they line up again at each start of the clock.
+- **Done:** three loops of unequal length play by themselves, and play again at the next start.
+
+### P24.S4 Chance, and the same again
+
+- **Situation:** at home, no hands: the box plays by itself, with a script changed from an example.
+- **Steps:**
+  1. Finds what is random: the arpeggiator's mode, Randomize, the LFO's shapes. → The docs say which there are.
+  2. Changes a script so that notes come by chance, some seldom. → It plays; a mistake is said in words.
+  3. Switches off and on. → Another evening, another piece.
+  4. Wants last night's back. → A number, shown and saved, brings it.
+- **Could go wrong:** the same "random" piece at every power on, and nobody says so; another script or a menu draws from the same numbers, and the seed no longer
+  brings the piece back; Randomize changes a voice they wanted to keep.
+- **Done:** two starts, two pieces; and the first one's number brings the first one back, note for note.
+
+### P24.S5 An evening that anyone may join
+
+- **Situation:** a room, eight people, the box in the middle with only its small display. Harry's keyboard, a friend's pads, a visitor's sequencer on DIN with
+  its own clock. All send on channel 1.
+- **Steps:**
+  1. Powers on before the guests; brings the volume up from nothing. → No sound until a hand is on a key; a level for the room.
+  2. Gives each device a sound of its own. → A menu item that names the devices as people would.
+  3. The visitor starts their sequencer. → Harry's loops take its tempo, or not, as Harry chose beforehand.
+  4. A newcomer turns the knobs, presses a panic, pulls out a cable. → What was changed can be put back with one action; the others go on.
+  5. Ends: all fades to silence. Saves, switches off. → It says when it is safe to pull the plug.
+- **Could go wrong:** a new device takes another's name; a panic from one keyboard ends everyone's notes; a visitor's clock moves or stops the loops; a program change from the
+  visitor swaps a sound; the save mutes the room; the tuning goes with a reset; a full set of voices drops the drone for the newcomer's notes.
+- **Done:** everyone was heard, nobody could spoil it for long, and the next day the whole evening is on the stick.
+
 ## How the walks are analysed
 
-A draft method, not yet used: five questions, answered two ways that do not see each other's work.
+A draft method, first used on P24: five questions, answered two ways that do not see each other's work.
 
 ### The five questions
 
