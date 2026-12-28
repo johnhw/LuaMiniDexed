@@ -239,7 +239,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
   All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
 
-- **`test remote` fails in QEMU's kernel with `dexed pad sampler`** (28 December 2026): "a synth changed as a watch is looked up". Not looked into. The DX7's alone passes it.
+- **`test remote` fails in QEMU's kernel with `dexed pad sampler`, and with `dexed pad sid`** (28 December 2026): "a synth changed as a watch is looked up". Not looked into. The DX7's alone passes it.
 
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 
@@ -257,7 +257,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 
 **Smaller:**
 
-- **The overdrive of the other synths by ear** (the pad and the sampler: how loud it leaves them, as its make-up was measured on DX7 voices).
+- **The overdrive of the other synths by ear** (the pad and the sampler: how loud it leaves them, as its make-up was measured on DX7 voices), and its time on a Pi (28 December 2026, none answered): on a PC a chunk of 8 notes takes as long as before with it off, and 3 to 6 µs more with it on.
 - **Several synths by ear,** and on another Pi than the 4: not tried.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.
