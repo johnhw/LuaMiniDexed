@@ -19,14 +19,38 @@
 #   --fetch-toolchain  first download the Arm GNU toolchain into ~/toolchains if it is missing (about 150 MB)
 #
 #   MINIDEXED_IP       the Pi 4 (FTP and telnet on). Without it, its tests are NOT TESTED
+#   TEST_ANYWHERE=1    run in a clone under /mnt/ or Dropbox too (refused: notes/build.md, Where to build)
 #
-# Exit status 0 if nothing failed; for full and endurance, only if nothing was left out either. Each test's output is in
+# Ctrl-C ends the row that runs (and the Pi's) and the run, as INTERRUPTED. One run at a time in a clone (a lock).
+# (light and medium fail on that, the Pi's rows apart; full and endurance on any.) What the tests see is the clone's files alone: qemu/extra/ is left off their cards (SD_EXTRA=0), and the
+# variables that change a run (FREEZE, KEEP, RUN_OPTS, QOUT, SYNTH_CORE) are unset. A row that skips a test (a
+# submodule not checked out) is NOT TESTED, not passed.
+#
+# Exit status 0 if nothing failed and nothing of this computer's was left out; for full and endurance, nothing at all. Each test's output is in
 # qemu/out/tranche/, by its name.
 #
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 cd "$REPO" || exit 1
 die() { echo "test.sh: $*" >&2; exit 1; }
+
+# Ctrl-C (or TERM): the row that runs ends, with all it started, and the Pi's lane; the run ends INTERRUPTED
+ROW=
+PI=
+stop_tree() {
+	local c
+	for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done
+	kill -TERM "$1" 2>/dev/null
+}
+interrupted() {
+	trap - INT TERM
+	[ -n "$ROW" ] && stop_tree "$ROW"
+	[ -n "$PI" ] && stop_tree "$PI"
+	wait 2>/dev/null
+	echo "test.sh: INTERRUPTED (nothing after the row that ran is marked passed)" >&2
+	exit 130
+}
+trap interrupted INT TERM
 
 WANT=light LIST= HOSTONLY= AGAIN= FETCH=
 for a in "$@"; do
@@ -36,12 +60,18 @@ for a in "$@"; do
 	--host) HOSTONLY=1 ;;
 	--again) AGAIN=1 ;;
 	--fetch-toolchain) FETCH=1 ;;
-	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 1 ;;
+	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; echo; echo "test.sh: what is \"$a\"? (above: what it takes)" >&2; exit 1 ;;
 	esac
 done
 
 # A checkout with CRLF line endings (git on Windows) cannot run the scripts
 grep -q $'\r' "$0" && die "this checkout has CRLF line endings: clone it in Linux (or WSL's own filesystem, not /mnt/c), with core.autocrlf off"
+# Nor one on Windows' disks or in Dropbox: slow, and the sync fights the build (notes/build.md, Where to build)
+case $REPO in
+/mnt/[a-z]/*|*/Dropbox/*)
+	[ -n "${TEST_ANYWHERE:-}" ] || [ -n "$LIST" ] ||
+		die "$REPO is on Windows' disks or in Dropbox: clone it under ~/build (git clone $REPO ~/build/NAME), or TEST_ANYWHERE=1" ;;
+esac
 
 # The table: tranche|lane|minutes|name|command
 mapfile -t ROWS < <(sed -E '/^(#|$)/d; s/^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$/\1|\2|\3|\4|\5/' tests/tranches.txt)
@@ -55,11 +85,14 @@ command_of() {
 		c=${row#*|*|*|*|}
 		[ "${c%% *}" = "$script" ] && [ "$c" != "$command" ] && named+=" ${c#* } "
 	done
-	for n in $("$script" --list); do [[ $named == *" $n "* ]] || rest+=" $n"; done
+	local names
+	names=$("$script" --list) && [ -n "$names" ] || die "$script --list failed: no row of it with @rest can be run"
+	for n in $names; do [[ $named == *" $n "* ]] || rest+=" $n"; done
 	echo "${command% @rest}$rest"
 }
 
 if [ -n "$LIST" ]; then
+	# (what --list says the rows run, for @rest: refused if a script cannot say)
 	for row in "${ROWS[@]}"; do
 		IFS='|' read -r tranche lane minutes name command <<< "$row"
 		printf '%-7s %-5s %4s min  %-10s %s\n' "$tranche" "$lane" "$minutes" "$name" "$(command_of "$command")"
@@ -92,16 +125,32 @@ export TOOLCHAIN_DIR
 if [ -n "$FETCH" ] && ! (use_toolchain aarch64-none-elf); then
 	fetch_toolchain aarch64-none-elf || die "the toolchain download failed"
 fi
-if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ]; then
-	echo "*** Fetching the submodules"
-	bash tools/submod.sh >/dev/null 2>&1 || die "tools/submod.sh failed (run it by hand to see why)"
-fi
-if [ ! -x src/luajit-host/src/luajit ] && [ -z "${LUAJIT:-}" ]; then	# (the rest of the target's build may fail without its toolchain)
-	make -s -C src luajit-host/src/luajit >/dev/null 2>&1
-fi
-
 OUT=$REPO/qemu/out/tranche
 mkdir -p "$OUT"
+# One run at a time: two share qemu/out and tests/hostkernel/out, and each fails the other's tests
+exec 9> "$REPO/qemu/out/test.lock"
+flock -n 9 || die "another tests/test.sh runs in this clone (its lock: qemu/out/test.lock): wait for it, or use another clone"
+
+# The submodules: one not there is fetched; one at another commit than the tree's is said (a pull that moved it)
+SETUP_LOG=$OUT/setup.log
+: > "$SETUP_LOG"
+if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || git submodule status | grep -q '^-'; then
+	echo "*** Fetching the submodules (its output: $SETUP_LOG)"
+	bash tools/submod.sh >> "$SETUP_LOG" 2>&1 || { tail -5 "$SETUP_LOG" >&2; die "tools/submod.sh failed: $SETUP_LOG"; }
+fi
+# (circle-stdlib is checked out where tools/submod.sh pins it, not at the tree's commit)
+moved=$(git submodule status | sed -n 's/^+[0-9a-f]* \([^ ]*\).*/\1/p' | grep -v '^circle-stdlib$')
+[ -n "$moved" ] && echo "test.sh: at another commit than this tree has: $(echo $moved) (tools/submod.sh puts them back)" >&2
+if [ ! -x src/luajit-host/src/luajit ] && [ -z "${LUAJIT:-}" ]; then	# (the rest of the target's build may fail without its toolchain)
+	make -s -C src luajit-host/src/luajit >> "$SETUP_LOG" 2>&1 || echo "test.sh: the host LuaJIT does not build: $SETUP_LOG" >&2
+fi
+
+# The clone's files alone: nothing of qemu/extra/ on the tests' cards, none of the variables that change a run
+export SD_EXTRA=0
+[ -d qemu/extra ] && [ -n "$(ls -A qemu/extra)" ] && echo "test.sh: qemu/extra/ is left off the tests' cards"
+[ -n "${SYNTH_CORE:-}" ] && echo "test.sh: SYNTH_CORE=$SYNTH_CORE is unset for the tests"
+unset FREEZE KEEP RUN_OPTS QOUT SYNTH_CORE
+
 # The files as they are: what passed with them need not be run again
 TREE=$({ git rev-parse HEAD; git diff --ignore-submodules=dirty HEAD; git ls-files -o --exclude-standard -z | xargs -0r sha1sum; } | sha1sum | cut -c1-16)
 touch "$OUT/passed"
@@ -125,13 +174,26 @@ lane() {
 		begun=$SECONDS
 		# (three times what the table says it takes, and never under 5 minutes: then it hangs, and is ended. TERM first:
 		# the Pi's scripts put its card back)
-		timeout -k 120 "$(awk -v m="$minutes" 'BEGIN { print int((m * 3 > 5 ? m * 3 : 5) * 60) }')" \
-			bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null
+		# (in the background, waited for: timeout runs in a process group of its own, which Ctrl-C does not reach)
+		local limit
+		limit=$(awk -v m="$minutes" 'BEGIN { print int((m * 3 > 5 ? m * 3 : 5) * 60) }')
+		timeout -k 120 "$limit" bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null &
+		ROW=$!
+		wait $ROW
 		status=$?
-		[ $status = 124 ] && echo "FAILED: ended: it took three times its $minutes minutes (tests/tranches.txt), or hung" >> "$OUT/$id.log"
+		ROW=
+		# (124 from timeout: ended at the limit; a row's own 124 is said as its own)
+		[ $status = 124 ] && [ $((SECONDS - begun)) -ge "$limit" ] &&
+			echo "FAILED: ended: it took three times its $minutes minutes (tests/tranches.txt), or hung" >> "$OUT/$id.log"
+		# (a test skipped, as a submodule is not checked out, is not tested: not passed, nor kept as passed)
+		[ $status = 0 ] && grep -aq "^skipped: \|: skipped (" "$OUT/$id.log" && status=77 &&
+			echo "skipped: $(sed -n 's/^skipped: //p; s/^.*: skipped (\(.*\))$/\1/p' "$OUT/$id.log" | sort -u | head -3 | paste -sd';')" >> "$OUT/$id.log"
 		local took; took=$(printf '%d:%02d' $(((SECONDS - begun) / 60)) $(((SECONDS - begun) % 60)))
 		case $status in
-		0) echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed" ;;
+		0)
+			echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed"
+			# (what a row says to do while it passes: the editor's engine older than its sources, say)
+			grep -a "^engine: OLDER" "$OUT/$id.log" | sed 's/^/  /' ;;
 		77) echo "$id: NOT TESTED ($(tail -1 "$OUT/$id.log"))"; echo "$id" >> "$OUT/untested" ;;
 		*)
 			echo "$id: FAILED ($took): $OUT/$id.log"
@@ -164,6 +226,12 @@ for tranche in light medium full endurance; do
 	took=$((SECONDS - begun))
 	if [ -s "$OUT/failed" ]; then
 		echo "test-$tranche FAILED: $(sort "$OUT/failed" | paste -sd' ')" >&2
+		exit 1
+	fi
+	# (the Pi's may be left out, with no Pi; this computer's not: they lack something, to mend)
+	own=$(grep -v "^the Pi's$" "$OUT/untested" | while read -r id; do grep -Eq "^[a-z]+ +pi +[^ ]+ +$id!? " tests/tranches.txt || echo "$id"; done)
+	if [ -n "$own" ]; then
+		echo "test-$tranche FAILED: not run, as something is missing (above): $(echo $own)" >&2
 		exit 1
 	fi
 	echo "test-$tranche passed, in $((took / 60)):$(printf %02d $((took % 60)))$([ $took -gt $((budget * 60)) ] && echo ", OVER its $budget minutes: move something (tests/tranches.txt)")"

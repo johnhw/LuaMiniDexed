@@ -25,7 +25,8 @@ if (. ../../tests/host/luajit.sh) 2>/dev/null; then
 else
 	echo "golden vectors: not checked (no host LuaJIT)"
 fi
-# (EDITOR_ENGINE=warn: only said. tests/test.sh sets it, as who changes a line of C++ may have no Emscripten)
+# (EDITOR_ENGINE=warn: only said. Light's row sets it, as who changes a line of C++ may have no Emscripten;
+# full's row editor-engine does not: a release has the engine of its sources)
 bash ./engine-built-from.sh || [ "$EDITOR_ENGINE" = warn ] || RESULT=1
 node --test ./*.test.mjs || RESULT=1
 exit $RESULT
