@@ -16,22 +16,62 @@
 #   notes   tests/fuzznotes.lua: notes with everything changed under them, all let go in the
 #           end without a panic: none may hang (one that does is made short, and printed)
 #
-# Usage: tests/run-fuzz.sh [api|ui|notes] [SECONDS [SEED [PER_TICK]]]   (after
+# Usage: tests/run-fuzz.sh [--host [--san]] [api|ui|notes|all] [SECONDS [SEED [PER_TICK]]]   (after
 #        qemu/build.sh and qemu/make-sd.sh; default 60 s, seed 1, the
-#        fuzz's own number a tick; notes: the most steps an episode)
-#   The log: qemu/out/NAME.log (fuzz, fuzzapi, fuzzui, fuzznotes). Exit status 0 if
+#        fuzz's own number a tick; notes: the most steps an episode). SEED "random": one
+#        drawn, and said
+#   --host: in the host kernel (tests/hostkernel), which this makes, with a card of its own made
+#        each time: some 15 to 40 times as fast as QEMU (its clock is its own: SECONDS are
+#        the kernel's, and pass in a few seconds of this computer's a minute). --san: its
+#        build with the sanitizers, about half as fast, and what they say fails the run.
+#        What the host cannot show (interrupts, two cores, Circle's drivers) QEMU's run must.
+#        all: the four at once, each with the same SECONDS and SEED (the tranches: medium and full)
+#   The log: qemu/out/NAME.log (fuzz, fuzzapi, fuzzui, fuzznotes; --host:
+#   tests/hostkernel/out/NAME/). Exit status 0 if
 #   the fuzz's report says "verdict PASS" (its own checks: the task ended,
 #   nothing thrown, no error caught, no note left down, ...), no Lua error
 #   was logged that the fuzz does not make on purpose, and no Lua watchdog
 #   fired.
 #
-. "$(dirname "$0")/lib.sh"
+HOST= SAN=
+[ "$1" = --host ] && { HOST=1; shift; }
+[ -n "$HOST" ] && [ "$1" = --san ] && { SAN=1; shift; }
+H=$(cd "$(dirname "$0")" && pwd)/hostkernel
+if [ -n "$HOST" ] && [ "$1" = all ]; then
+	shift
+	SEED=${2:-1}
+	[ "$SEED" = random ] && SEED=$RANDOM
+	echo "run-fuzz.sh: the four at once in the host kernel${SAN:+ with the sanitizers}, ${1:-60} s each, seed $SEED"
+	mkdir -p "$H/out"
+	declare -A PIDS
+	for f in fuzz api ui notes; do
+		"$0" --host ${SAN:+--san} "$f" "${1:-60}" "$SEED" ${3:+"$3"} > "$H/out/fuzz-$f.txt" 2>&1 &
+		PIDS[$f]=$!
+	done
+	STATUS=0
+	for f in fuzz api ui notes; do
+		if wait "${PIDS[$f]}"; then echo "$f: passed"; else echo "$f: FAILED"; sed 's/^/  /' "$H/out/fuzz-$f.txt"; STATUS=1; fi
+	done
+	[ $STATUS = 0 ] || echo "run-fuzz.sh: again, alone: tests/run-fuzz.sh --host ${SAN:+--san }NAME ${1:-60} $SEED"
+	exit $STATUS
+fi
 case $1 in
 	api|ui|notes) NAME=fuzz$1; shift ;;
+	fuzz) NAME=fuzz; shift ;;
 	*) NAME=fuzz ;;
 esac
+if [ -n "$HOST" ]; then
+	export QOUT=$H/out/$NAME RUNNER=$H/run.sh HOSTCHECK=${SAN:+san}
+	mkdir -p "$QOUT"
+	# (one build at a time: all's four, or a suite's, in this clone)
+	flock "$H/out/build.lock" make -s -C "$H/../../src" -f ../tests/hostkernel/Makefile -j"$(nproc)" ${SAN:+SAN=1} > "$QOUT/build.log" 2>&1 ||
+		{ grep -E "error|undefined" "$QOUT/build.log" | head >&2; echo "run-fuzz.sh: the host kernel does not build: $QOUT/build.log" >&2; exit 1; }
+	"$H/../../qemu/make-sd.sh" >/dev/null || { echo "run-fuzz.sh: qemu/make-sd.sh failed" >&2; exit 1; }
+fi
+. "$(dirname "$0")/lib.sh"
 SECONDS_=${1:-60}
 SEED=${2:-1}
+[ "$SEED" = random ] && SEED=$RANDOM && echo "run-fuzz.sh: seed $SEED"
 PER=${3:-nil}
 
 mcopy -o -i "$OUT/sd.img" "$TESTS/$NAME.lua" ::/lua/tests/$NAME.lua || exit 1
@@ -56,9 +96,14 @@ grep -a "lua: $NAME: \|lua: faults:\|watchdog: Lua ran\|fault: " "$LOG" | sed 's
 # those made on purpose: set's for a value that is not Lua, as typed
 # ("value:1:"), and the hostile panel's
 ERRS=$(grep -a "attempt to \|bad argument\|stack overflow\|table index is\|got no value\|expected, got" "$LOG" |
-	grep -av "value:1:\|panels hostile " |
+	grep -av "value:1:\|mod:1:\|panels hostile \|fzs[0-9]" |
 	sed 's/^.*lua: //' | tr -d '\r' | sort | uniq -c | sort -rn)
 [ -n "$ERRS" ] && { echo "Lua errors logged:"; echo "$ERRS" | head -40; STATUS=1; }
 grep -aq "lua: $NAME: verdict PASS" "$LOG" || STATUS=1
+if [ -n "$SAN" ]; then			# (what the sanitizers say, each place once)
+	MEM=$(grep -aE -A6 "runtime error: |ERROR: AddressSanitizer" "$LOG" | sed -E 's/^==[0-9]+== ?//; s/0x[0-9A-F]+: //')
+	[ -n "$MEM" ] && { echo "The sanitizers:"; echo "$MEM" | head -40; STATUS=1; }
+fi
+grep -aq "^reboot" "$LOG" && { echo "the kernel rebooted"; STATUS=1; }
 grep -aq "watchdog: Lua ran" "$LOG" && STATUS=1		# (Lua stopped: a pass over a second)
 exit $STATUS

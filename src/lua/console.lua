@@ -75,7 +75,7 @@ local pending = {}              -- lines waiting to run
 local depths = {}               -- [line] = how deep in run files it is (nil: typed)
 local depth = 0                 -- the running command's
 M.MaxDepth = 16                 -- run files in run files (one that runs itself stops)
-M.MaxCount = 1000               -- menu EVENT COUNT's largest count
+M.MaxCount = 1000               -- menu EVENT COUNT's and encoder's largest count
 M.MaxLine = 4096                -- the longest line kept
 M.MaxWait = 86400000    -- wait's longest, ms (a day)
 M.MaxPending = 1000             -- lines typed that may wait to run (the rest dropped)
@@ -507,12 +507,19 @@ commands.encoder = { function(args)
   local i = tonumber(args[1]) and 2 or 1
   local levels = Detents[args[i] or ""]
   if not levels then return nil, Usage end
+  if slot ~= slot or slot % 1 ~= 0 or slot < 1 or slot > config.platform.MaxEncoders then
+    return nil, ("SLOT is 1 to %d"):format(config.platform.MaxEncoders)
+  end
+  local count = tonumber(args[i + 1]) or 1
+  if count ~= count or count < 0 or count > M.MaxCount then
+    return nil, ("COUNT is 0 to %d"):format(M.MaxCount)
+  end
   local feed = native.test.md_test_control_encoder
   if not encoder_rest[slot] then
     feed(slot, 1, 1)    -- QEMU's pins read low: start at rest
     encoder_rest[slot] = true
   end
-  for _ = 1, tonumber(args[i + 1]) or 1 do
+  for _ = 1, count do
     for _, l in ipairs(levels) do feed(slot, math.floor(l / 2), l % 2) end
   end
   events.drain()
@@ -523,7 +530,8 @@ commands.pin = { function(args)
   if not pin or not (level == "0" or level == "1" or level == "off") then
     return nil, Usage
   end
-  ui.force(pin, tonumber(level))
+  local ok, why = ui.force(pin, tonumber(level))
+  if not ok then return nil, why end
 end, "PIN 0|1|off", "a GPIO input's level as the buttons see it (0: pressed; off: the pin's own)" }
 
 commands.latency = { function(args)

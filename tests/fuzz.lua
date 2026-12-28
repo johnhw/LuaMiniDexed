@@ -35,6 +35,7 @@ local Actions = { "mute", "mute", "volume_up", "volume_down", "tune_up", "tune_d
 local stats = { keys = 0, midi = 0, actions = 0, slowest = 0, ticks = 0 }
 local slow = {}                 -- [what] = the longest it took, us
 local task, r, memory0, faults0, stop_at
+local finished                  -- the task came to its end
 
 local function pick(list) return list[r(1, #list)] end
 
@@ -85,9 +86,10 @@ function M.start(seconds, seed, per_tick)
   faults0 = 0
   for _, n in pairs(fault.counts) do faults0 = faults0 + n end
   stop_at = sched.now() + (seconds or 60) * 1e6
+  finished = false
   require("config").set("performance.select_to_load", r(0, 1) == 1)
   task = sched.every(5, function()
-    if sched.now() >= stop_at then return false end
+    if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
     for _ = 1, per_tick or 3 do one() end
     stats.slowest = math.max(stats.slowest, fault.clock() - t0)
@@ -105,10 +107,12 @@ function M.report(log)
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
-  need(sched.now() >= stop_at, "the task still running")
+  -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
+  local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
+  need(finished, "the task " .. state)
   log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions; slowest tick %d us; task %s")
     :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.slowest,
-      sched.now() >= stop_at and "done" or "still running"))
+      state))
   local faults = 0
   for where, n in pairs(fault.counts) do
     faults = faults + n

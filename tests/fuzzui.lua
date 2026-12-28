@@ -59,6 +59,7 @@ local Unsafe = { [0x2E] = true, [0x33] = true, [0x2F] = true, [0x30] = true, [0x
 local stats = { reports = 0, notes = 0, layouts = 0, ticks = 0, slowest = 0, emitted = 0 }
 local slow = {}
 local task, stop_at, memory0, faults0, slow_ms
+local finished                  -- the task came to its end
 local report = ffi.new("uint8_t[8]")
 local down = {}                 -- codes held now
 local kbd
@@ -240,8 +241,9 @@ function M.start(seconds, seed, per_tick)
   -- host, QEMU's, would stop the menu now and then)
   slow_ms, panels.SlowMs = panels.SlowMs, 1000
   stop_at = sched.now() + (seconds or 60) * 1e6
+  finished = false
   task = sched.every(5, function()
-    if sched.now() >= stop_at then return false end
+    if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
     for _ = 1, per_tick or 3 do one() end
     stats.slowest = math.max(stats.slowest, fault.clock() - t0)
@@ -267,10 +269,12 @@ function M.report(log)
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
-  need(sched.now() >= stop_at, "the task still running")
+  -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
+  local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
+  need(finished, "the task " .. state)
   log(("fuzzui: %d ticks, %d reports, %d notes, %d layout changes; slowest tick %d us; task %s")
     :format(stats.ticks, stats.reports, stats.notes, stats.layouts, stats.slowest,
-      sched.now() >= stop_at and "done" or "still running"))
+      state))
   local info = ffi.new("md_loop_info")
   N.md_loop_stats(info, 0)
   local screen_info = ffi.new("md_screen_info")

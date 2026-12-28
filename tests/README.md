@@ -56,6 +56,11 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 
 A fuzz is random and slow, and may change the card: run [`qemu/make-sd.sh`](../qemu/make-sd.sh) after it.
 
+**In the host kernel:** `tests/run-fuzz.sh --host [--san] [NAME|all] [SECONDS [SEED]]` runs the same fuzz in [`hostkernel`](hostkernel/README.md), some
+15 to 40 times as fast (SECONDS are its own clock's), on a card of its own (`tests/hostkernel/out/NAME/`); `--san` with the sanitizers, whose reports fail it;
+`all` the four at once. The medium tranche has `all 120 7` (half a minute: a regression of what the seeds found), full `all 3000 random` (some 10 minutes:
+a seed of its own each time, said first), beside QEMU's 60 s. What the host cannot show (interrupts, two cores, the drivers) only QEMU's and the Pi's can.
+
 ### Host tests
 
 [`tests/host/run.sh`](host/run.sh) runs each of them (NAME: its folder or file), with a

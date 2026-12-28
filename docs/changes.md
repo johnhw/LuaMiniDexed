@@ -161,6 +161,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **A performance that does not load** says so on the display, and the knob goes on past it.
 - **A performance loaded while the sound was held up** (no audio for the length of its fade) no longer leaves the output silent until the next load; nor does a System Reset then.
 - **A TG file** (`perf import FILE TG` on the console) changes that TG alone: the others play on.
+- **A DX7 TG's polyphony made smaller while the sostenuto pedal is down,** with the pedal let go at that moment, no longer works on voices that never played (what their memory held was read).
+- **The console's `pin` and `encoder`** refuse a pin or slot that is not one, and an encoder count over 1000 (one held the main loop for minutes).
 - **More that a save keeps:** a script's wave when its script is loaded, or goes, after the performance; a section of the file that is not a table; a performance with `ops_on` or script data that cannot be written could not be saved at all. Undoing Take TGs takes back the scripts it brought.
 - **From the Pi to the editor and back** keeps the effects as `minidexed.lua` sets them: they were left out, and the editor put its own defaults.
 - **In a kernel with several synths,** a TG's synth changed after a load had the DX7's cutoff or a SID's chip of the performance before; and a TG whose synth there was no memory for lost its sound with the next save.

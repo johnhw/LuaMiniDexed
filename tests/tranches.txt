@@ -20,6 +20,7 @@ medium host  4    host-long   tests/host/run.sh controls effects encoder extalg 
 medium host  5    takes-long  tests/host/takes/takes-test.sh long
 medium host  4    usb-hours   tests/host/run.sh usbaudio-long
 medium host  1    lint        flock qemu/out/build.lock tools/lint.sh
+medium host  1    fuzz-host   tests/run-fuzz.sh --host --san all 120 7
 medium pi    4    pi-kernel!  flock qemu/out/build.lock tools/build-hw-all.sh "$PWD" 4 && python3 tools/deploy.py try --no-lua
 medium pi    0.1  pi-synth    tests/hw/synthbench.sh
 medium pi    2    pi-load     tests/hw/load.sh
@@ -28,6 +29,7 @@ medium pi    6    pi-tests    QOUT=$PWD/qemu/out/pi tests/hw/run-hw.sh --one-boo
 # For a release: all the rest
 full   host  10   valgrind    tests/run-all.sh --host --valgrind
 full   host  1    simusers    tests/simusers/run.sh 200
+full   host  12   fuzz-host-long tests/run-fuzz.sh --host --san all 3000 random
 full   qemu  3    qemu-kernel! qemu/build.sh
 full   qemu  40   qemu        tests/run-all.sh
 full   qemu  6    fuzz        qemu/make-sd.sh && for f in "" api ui notes; do tests/run-fuzz.sh $f 60 || exit 1; done
@@ -43,4 +45,5 @@ endurance qemu 200 fuzz-long  { qemu/build.sh && qemu/make-sd.sh; } || exit 1; s
 endurance pi  65  pi-tables   tests/hw/load.sh -T -s 60
 endurance pi  125 pi-soak-long tests/hw/load.sh -s 120
 endurance pi  60  pi-storm-long tests/hw/netstorm.py 3600 2
+endurance pi  62  pi-midifuzz tests/hw/midifuzz.py -t 3600 -s $RANDOM
 endurance pi  725 pi-night    tests/hw/endurance.py -f 12

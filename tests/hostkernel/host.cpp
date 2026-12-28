@@ -234,6 +234,8 @@ int __wrap_rename (const char *a, const char *b) { errno = Errno (f_rename (a, b
 extern uintptr_t lj_cstack_floor;
 int char2int (char c) { return c; }
 void assertion_failed (const char *p, const char *f, unsigned l) { printf ("assert %s %s:%u\n", p, f, l); HostExit (3); }
+// (a reboot ends the run, as it ends QEMU's test: the stub that nothing stood for returned, from a function that may not)
+void reboot (void) { printf ("reboot\n"); fflush (0); _exit (5); }
 }
 
 // ------------------------------------------------------------------- the screen

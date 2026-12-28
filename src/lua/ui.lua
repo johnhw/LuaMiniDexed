@@ -267,9 +267,13 @@ end
 
 -- A GPIO pin's level as the buttons see it, whatever the pin reads (0
 -- pressed, 1 released; nil: the pin again): for tests, as QEMU has no
--- inputs
+-- inputs. Returns true, or nil and why (not a pin of the header)
 function M.force(pin, level)
+  if type(pin) ~= "number" or pin % 1 ~= 0 or pin < 0 or pin > config.MostPin then
+    return nil, ("GPIO %s: not a pin of the header (0..%d)"):format(tostring(pin), config.MostPin)
+  end
   forced[pin] = level
+  return true
 end
 
 -- Steps every button, at most every M.StepInterval ms

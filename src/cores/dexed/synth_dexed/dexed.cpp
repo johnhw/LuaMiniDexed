@@ -1207,6 +1207,11 @@ void Dexed::pedalUp(ProcessorVoice &v)
 {
   if (v.keydown || v.sostenuted)
     return;
+  // MiniDexed: a voice not sounding has nothing to let go. One that SetVoices
+  // fades out is held as by sostenuto, and may never have played: its note
+  // was never set up (the sanitizers saw keyup read it: host fuzz, notes)
+  if (!v.live)
+    return;
   if (sustain)
     v.sustained = true;
   else if (hold)

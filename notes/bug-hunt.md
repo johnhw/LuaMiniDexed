@@ -252,6 +252,10 @@ What worked, with what each found on 24 December 2026.
   - `api`: console commands, settings, OSC, damaged files, SysEx;
   - `ui`: the HDMI screen's UI.
 
+  `--host [--san]` runs them in the host kernel, 15 to 40 times as fast, and with the sanitizers: hours of fuzz in minutes. Its first long runs
+  (December 2026) found what QEMU's 60 s never had: a NaN taken as a GPIO pin or an encoder's slot, an encoder count that held the main loop, a DX7 voice
+  let go that was never set up, and two faults of the fuzz itself (a System Reset from OSC that stopped it unseen after 11 s, a reboot it could send).
+
   `tests/run-all.sh NAME` runs single tests. `qemu/run.sh -t` gives a time limit.
 - **The Pi:** the tools and the rules are [`testing.md`](testing.md#hardware-tests-a-pi-4)'s. For a hunt above all [`midifuzz.py`](../tests/hw/midifuzz.py), [`netstorm.py`](../tests/hw/netstorm.py) (badly behaved network clients),
   [`usbport.py`](../tests/hw/usbport.py) (a USB port off and on), the console's `lua CODE`, and `run-hw.sh NAME`.

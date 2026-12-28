@@ -80,6 +80,7 @@ local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json 
                 screen = 0, screen_refused = 0, ticks = 0 }
 local throws = {}               -- ["where: message"] = count
 local task, memory0, faults0, stop_at, paths, perf_text
+local finished                  -- the task came to its end
 
 local slow = {}                 -- [what] = the longest it took, us
 
@@ -435,7 +436,8 @@ function Do.sysex()
   elseif x == 3 and not getting then    -- GET: answered some passes later (made in steps)
     local hooks = require "hooks"
     sent = {}
-    getting = { hook = hooks.on("midi.out", capture), left = 40 }
+    -- (globals: a System Reset makes a new table, and drops the GET; OSC's /midi/raw sends one)
+    getting = { hook = hooks.on("midi.out", capture), left = 40, globals = require("scripts").globals }
     sx("\x08\x00")
   elseif x == 3 then            -- its answer, then every READ: the text must come back
     local head                  -- (among the answers to what was sent since)
@@ -465,7 +467,8 @@ function Do.sysex()
         seq = seq + 1
       end
       local got = table.concat(pieces)
-      if #got ~= size or fnv(got) ~= hash then error(("GET gave %d bytes, not the %d it said, or others"):format(#got, size)) end
+      local reset = require("scripts").globals ~= getting.globals       -- (the GET dropped: refused)
+      if not reset and (#got ~= size or fnv(got) ~= hash) then error(("GET gave %d bytes, not the %d it said, or others"):format(#got, size)) end
       sent = {}
       sx("\x09", num(seq + r(0, 3), 2)) -- past the end: refused
       if sent[1] and sent[1]:byte(5) == 0x7E then error("READ past the end answered") end
@@ -478,9 +481,10 @@ function Do.sysex()
     sx(string.char(4, r(0, 1)), pick(FuzzNames))
   elseif x == 5 then            -- READ, at random
     sx("\x09", num(r(0, 16383), 2))
-  else                          -- anything after the header
-    require("midi").input("virtual", Head .. random_bytes(r(0, 40), r(1, 2) == 1 and 127 or 255)
-      .. (r(1, 2) == 1 and "\xF7" or ""))
+  else                          -- anything after the header (but a reboot: not sent, above)
+    local body = random_bytes(r(0, 40), r(1, 2) == 1 and 127 or 255) .. (r(1, 2) == 1 and "\xF7" or "")
+    if body == string.char(require("scripts").Commands.reboot, 0xF7) then body = "\xF7" end
+    require("midi").input("virtual", Head .. body)
   end
   return nil, x
 end
@@ -513,8 +517,10 @@ function M.start(seconds, seed, per_tick, verbose)
   faults0 = 0
   for _, n in pairs(fault.counts) do faults0 = faults0 + n end
   stop_at = sched.now() + (seconds or 60) * 1e6
-  task = sched.every(5, function()
-    if sched.now() >= stop_at then return false end
+  finished = false
+  -- (its own task: a System Reset, which OSC's /midi/raw can send, does not stop it, and is fuzzed too)
+  task = sched.own.every(5, function()
+    if sched.now() >= stop_at then finished = true return false end
     for _ = 1, per_tick or 2 do one() end
     stats.ticks = stats.ticks + 1
   end)
@@ -530,10 +536,12 @@ function M.report(log)
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
-  need(sched.now() >= stop_at, "the task still running")
+  -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
+  local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
+  need(finished, "the task " .. state)
   log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d, sysex %d, screen %d (%d refused); task %s")
     :format(stats.ticks, stats.console, stats.config, stats.targets, stats.osc, stats.voices,
-      stats.json, stats.sysex, stats.screen, stats.screen_refused, sched.now() >= stop_at and "done" or "still running"))
+      stats.json, stats.sysex, stats.screen, stats.screen_refused, state))
   for _, name in ipairs(FuzzNames) do   -- the scripts the SysEx fuzz loaded or stored
     require("scripts").unload(name)
     require("scripts").delete(name)
