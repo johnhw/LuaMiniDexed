@@ -51,7 +51,9 @@ sudo apt-get install -y make gcc g++ git wget xz-utils python3   # usually there
 sudo apt-get install -y texinfo                         # makeinfo: newlib build fails without it
 sudo apt-get install -y qemu-system-arm dosfstools mtools  # QEMU + SD image tools
 sudo apt-get install -y valgrind                        # the full tranche's valgrind row
-sudo apt-get install -y nodejs                          # the patch editor's tests (light) and the live page's (full); 20 or newer
+# node 20 or newer: the patch editor's tests (light) and the live page's (full). Ubuntu 22.04's own nodejs is 12, which
+# has no node --test: NodeSource's (https://github.com/nodesource/distributions) or nvm instead; tools/check-setup.sh says
+sudo apt-get install -y nodejs
 sudo apt-get install -y fdisk zip                       # sfdisk and zip: the release's image and zips
 sudo apt-get install -y gdb-multiarch                   # GDB for AArch64 (see Debugging)
 sudo apt-get install -y gcc-multilib                    # gcc -m32: LuaJIT host tools for 32-bit builds

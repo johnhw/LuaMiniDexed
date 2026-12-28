@@ -100,26 +100,12 @@ if [ -n "$LIST" ]; then
 	exit 0
 fi
 
-# The tools
-missing=()
-need() { command -v "$1" >/dev/null 2>&1 || missing+=("$2"); }
-for t in python3 gzip g++ gcc make git; do need $t $t; done
-need mkfs.vfat dosfstools
-need mcopy mtools
-if [ $WANT != light ] && [ -z "$HOSTONLY" ]; then
-	need makeinfo texinfo
-	[ $WANT != medium ] && need qemu-system-aarch64 qemu-system-arm && need valgrind valgrind
-fi
-[ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}
-  on Debian or Ubuntu: sudo apt-get install ${missing[*]}"
-# (and what is there but will not do: a QEMU too old prints nothing, and fails every test as "QEMU printed nothing")
-if [ $WANT != light ] && [ -z "$HOSTONLY" ]; then
-	short=$(tools/check-setup.sh "$([ $WANT = medium ] && echo medium || echo full)" | grep '^MISSING')
-	if [ -n "$short" ]; then
-		echo "$short" >&2
-		[ $WANT = medium ] || die "the above is needed for $WANT (tools/check-setup.sh)"
-	fi
-fi
+# The tools, and what is there but will not do (a node too old for node --test, a QEMU too old that prints nothing
+# and fails every test as "QEMU printed nothing"): tools/check-setup.sh, the one list, at once and not an hour in
+case $WANT in light) level=light ;; medium) level=medium ;; *) level=full ;; esac
+[ -n "$HOSTONLY" ] && level=light
+short=$(tools/check-setup.sh "$level" | grep '^MISSING')
+[ -n "$short" ] && { echo "$short" >&2; die "the above is needed for $WANT (tools/check-setup.sh $level; --fetch gets some)"; }
 . tools/toolchain.sh
 export TOOLCHAIN_DIR
 if [ -n "$FETCH" ] && ! (use_toolchain aarch64-none-elf); then
