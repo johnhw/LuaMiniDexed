@@ -90,7 +90,8 @@ $(CIRCLE)/addon/fatfs/ff.c $(CIRCLE)/addon/fatfs/ffunicode.c: $(CIRCLE)/.done
 # The Lua modules, as LuaJIT.mk makes them for a 64-bit Pi
 $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
 Modules := $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
-$(O)/luamodules.S: $(Modules) $(LUAJIT_HOST) lua/embed.py
+# (cores.h: other cores have other modules, none of them newer)
+$(O)/luamodules.S: $(Modules) $(O)/cores/cores.h $(LUAJIT_HOST) lua/embed.py
 	@mkdir -p $(@D); python3 lua/embed.py $@ $(O)/luaz --bytecode $(LUAJIT_HOST) X $(Modules); touch $@
 $(O)/luamodules.o: $(O)/luamodules.S
 	@gcc -c -o $@ $<
