@@ -1,12 +1,15 @@
 -- Test of what a script adds to the menus and controls with: its settings as
 -- targets ("script.NAME.KEY": targets.lua, scriptdata.find) moved by set, a CC,
 -- set:PATH and a CC map read before the script loaded; menu.settings with items
--- of the script's own, in their order; menu.value_item's choices; menu.add; and
--- midi.release_own (lua/midi.lua). Run with the console command "test scriptapi".
+-- of the script's own, in their order; menu.value_item's choices; menu.add;
+-- midi.release_own (lua/midi.lua); and the settings' script.NAME.KEY spelt
+-- wrong, warned of at the boot's end (actions.check, targets.missing). Run with the console command "test scriptapi".
 -- Its scripts are unloaded after, and the CC map put back.
 
 local actions = require "actions"
 local config = require "config"
+local fault = require "fault"
+local util = require "util"
 local hooks = require "hooks"
 local menu = require "menu"
 local midi = require "midi"
@@ -78,6 +81,32 @@ function M.run(log)
   check("set: by action", actions.run("set:script.t_api.gate=30"), true)
   check("set: by action, the value", cfg.gate, 30)
   check("set: not one of the choices", (bars.set(nil, 5)), nil)
+  check("set: a number that is no choice is not its place", (bars.set(nil, 3)), nil)
+  check("set: by action, not a place", select(2, actions.set("script.t_api.bars", 3)) ~= nil, true)
+  check("set: still", cfg.bars, 1)
+
+  -- names spelt wrong in the settings: a problem each, once the boot has loaded the scripts
+  check("missing: there", targets.missing("script.t_api.gate"), nil)
+  check("missing: not a script's", targets.missing("cutoff"), nil)
+  check("missing: no such script", targets.missing("script.t_apu.gate"),
+    "t_apu: no script's settings of that name (is the script loaded?)")
+  check("missing: no such setting", targets.missing("script.t_api.gait"),
+    "t_api has no setting gait that a knob can move")
+  local c = util.copy(config.current)
+  c.controls.buttons = { { pin = 99, click = "set:script.t_api.gaet+1", long_press = "set:script.t_api.gate=3" } }
+  c.controls.encoders = {}
+  c.gamepad.bindings = {}
+  c.midi.cc = { [20] = "script.t_api.gate", [21] = "script.lopper.bars", [22] = "cutoff" }
+  c.midi.nrpn = { ["1:20"] = "script.t_api.bras" }
+  local n0 = fault.problem_count
+  actions.check(c)
+  local said = {}
+  for i = n0 + 1, fault.problem_count do said[#said + 1] = fault.problems[#fault.problems - fault.problem_count + i].text end
+  table.sort(said)
+  check("missing: warned, each", #said, 3)
+  check("missing: the set action's", (said[1] or ""):match("gaet") ~= nil, true)
+  check("missing: the CC's", (said[2] or ""):match("lopper") ~= nil, true)
+  check("missing: the NRPN's", (said[3] or ""):match("bras") ~= nil, true)
   check("not a setting of it", (targets.find("script.t_api.nothing").set(nil, 1)), nil)
   check("no route moves it", (modmatrix.movable(t)), nil)
   check("not a TG's", (targets.find("tg2.script.t_api.gate")), nil)

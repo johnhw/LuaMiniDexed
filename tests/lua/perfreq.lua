@@ -185,7 +185,7 @@ function M.run(log)
   check("rows: saved by name, the data as it was", kept.mode .. " " .. kept.steps[1], "Down 7")
   performance.apply_table { scripts = { t_rows = { mode = 2, hold = 1, steps = "none" } } }
   settle()
-  check("rows: a choice and a switch as scripts of lua-1.6 saved them", rows(), "Up true 50 0")
+  check("rows: a switch as 0 or 1; a choice's place is not one of it", rows(), "Off true 50 0")
   performance.apply_table { scripts = { t_rows = { mode = "DOWN", steps = { 1, 2 } } } }
   settle()
   check("rows: read again", rows(), "Down false 50 2")

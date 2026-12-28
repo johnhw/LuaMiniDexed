@@ -51,8 +51,9 @@ function M.get() return data end
 -- It goes when the script is unloaded.
 --
 -- { copies = { 0, 0, 63 }, hold = { false } } is read too, as scripts up to lua-1.6 have it: a default,
--- min and max (whole: whole numbers only), or a switch. And in a performance a choice may be its place,
--- a switch 0 or 1, as such scripts saved them.
+-- min and max (whole: whole numbers only), or a switch; and in a performance a switch may be 0 or 1, as
+-- such scripts saved them. A choice is one of its choices (a name in any case), never its place: with
+-- choices { 1, 2, 4, 8 }, 3 is not one, and is not the third.
 local settings = {}             -- { name, rows, cfg, apply, changed, owner } each
 local of = setmetatable({}, { __mode = "k" })   -- [cfg] = its entry in settings
 
@@ -76,11 +77,11 @@ end
 local function valid(row, v)
   local kind = row[2]
   if kind == "data" then return type(v) == "table" and util.copy(v) or nil end
-  if kind == "choice" then              -- (its name, in any case; or its place)
+  if kind == "choice" then              -- (its name, in any case)
     for _, c in ipairs(row.choices) do
       if v == c or type(v) == "string" and tostring(c):lower() == v:lower() then return c end
     end
-    return row.choices[v]
+    return nil
   end
   if type(v) == "number" and v == v and math.abs(v) < math.huge then
     if kind == "number" then v = util.round(v) elseif kind == "bool" then return v ~= 0 end

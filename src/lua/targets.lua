@@ -63,6 +63,8 @@
 --                         the same on all. nil and why, if that synth has none. find gives
 --                         that of the TG its path names, else that of the first synth that has it: ask at
 --                         before t.min, t.max, t.whole, t.curve, t.row or t.from_cc are used for a TG
+--   targets.missing(path)   for a script's setting ("script.NAME.KEY"), why no script has it now (a
+--                         sentence), else nil: a name spelt wrong in the settings (actions.check)
 --   targets.of_cores(names)   a target that is another on each synth: names[core] = its path there
 --   targets.value(t, tg [, v])   t's value as a file has it ("lowpass", true),
 --                         where get gives a voice's and an effect's as a
@@ -333,16 +335,31 @@ function Kinds.config(name)             -- a setting (configschema.lua)
      set = function(_, v) return config.set(name, v) end }
 end
 
--- A script's setting: what is found is looked up again at each use, by the script's name
-function Kinds.script(name)
-  local script, key = name:match("^script%.(.+)%.([%w_]+)$")
-  if not script then return nil end
-  local function row_now()
-    local cfg = scriptdata.find(script)
-    local row = cfg and scriptdata.row(cfg, key)
-    if row and kinds.ranged(row) then return row, cfg end
-    return nil
+-- A script's setting: what is found is looked up again at each use, by the script's name.
+-- Its row and settings now, or nil and why
+local function script_setting(script, key)
+  local cfg, why = scriptdata.find(script)
+  if not cfg then return nil, why end
+  local row = scriptdata.row(cfg, key)
+  if not (row and kinds.ranged(row)) then
+    return nil, ("%s has no setting %s that a knob can move"):format(script, key)
   end
+  return row, cfg
+end
+local function script_path(path) return path:match("^script%.(.+)%.([%w_]+)$") end
+
+function M.missing(path)
+  local script, key = script_path(path)
+  if not script then return nil end
+  local row, why = script_setting(script, key)
+  if row then return nil end
+  return why
+end
+
+function Kinds.script(name)
+  local script, key = script_path(name)
+  if not script then return nil end
+  local function row_now() return script_setting(script, key) end
   return { kind = "script", script = script, row = row_now(), fixed = true,
      get = function()
       local row, cfg = row_now()

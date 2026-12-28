@@ -159,15 +159,22 @@ function M.list()
   return names
 end
 
--- What the settings cfg bind to an action that is not there, each a problem: once the
+-- What the settings cfg bind to an action that is not there, or to a script's setting
+-- ("script.NAME.KEY", by a CC, an NRPN or set:PATH) that no script has, each a problem: once the
 -- start-up performance plays, whose scripts add some (without scripts, not looked at)
 function M.check(cfg)
   if native.safe or not config.has("scripts") then return end
+  local function setting(where, path)
+    local why = targets.missing(path)
+    if why then warn(("%s: \"%s\" moves nothing: %s"):format(where, path, why)) end
+  end
   local function look(where, spec)
     for _, one in ipairs(type(spec) == "table" and spec or { spec }) do
-      local name = M.parse(one)
+      local name, _, arg = M.parse(one)
       if not (name and list[name]) then
         warn(("%s: no action \"%s\" (yet: a script may add it)"):format(where, tostring(one)))
+      elseif name == "set" and arg then
+        setting(where, arg:match("^([%w_.]+)[=+%-]") or arg)
       end
     end
   end
@@ -182,7 +189,11 @@ function M.check(cfg)
   for cc, t in pairs(cfg.midi.cc or {}) do
     local where = ("midi.cc[%d]"):format(cc)
     if type(t) == "table" then control(where, t)
-    elseif t:match("^action:") then look(where, t:match("^action:%s*(.*)$")) end
+    elseif t:match("^action:") then look(where, t:match("^action:%s*(.*)$"))
+    else setting(where, t) end
+  end
+  for key, t in pairs(cfg.midi.nrpn or {}) do
+    if type(t) == "string" then setting(("midi.nrpn[%s]"):format(tostring(key)), t) end
   end
   for name, t in pairs(cfg.gamepad.bindings or {}) do
     for _, one in ipairs(type(t) == "table" and t or { t or nil }) do

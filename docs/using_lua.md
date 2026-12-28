@@ -1622,7 +1622,9 @@ defaults, as `scripts = { echo = { repeats = 5 } }`. The settings go when the sc
 - **A knob on a setting:** each is a target, `script.NAME.KEY` (the name given to `script_settings`), as a TG's
   setting is: `midi.cc[20] = "script.echo.repeats"`, MIDI learn, OSC and the action `set:script.echo.repeats=4` move it,
   over its range, as its menu item does, and the second function runs. A CC map read before the script loads works
-  once it is loaded. No modulation route moves one.
+  once it is loaded. Once the start-up is over (the performance's scripts loaded too), a name in `midi.cc`, `midi.nrpn`
+  or a `set:` action that no script has, spelt wrong say, is a problem in the menu's Problems. No modulation route moves one.
+- **A choice is one of its choices,** never its place in the list: with `choices = { 1, 2, 4, 8 }`, 3 is not a value.
 - `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), from the script's own code.
 - The older form, `{ repeats = { 0, 0, 8 }, dotted = { false } }` (default, least, most), works as before.
   `performance.setting_range(cfg, "repeats")` gives a setting's range and default.
