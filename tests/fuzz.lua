@@ -10,6 +10,8 @@
 --                                         last "fuzz: verdict PASS" or
 --                                         "fuzz: verdict FAIL (why)"
 --
+-- The keys also go anywhere in the menus now and then (menu.go), and the MIDI
+-- has NRPNs and RPNs (tests/run-fuzz.sh --coverage showed them unreached).
 -- System Reset is sent now and then (its task is sched.own's: it goes on). Not
 -- sent: the reset, reboot and checkpoint actions (Lua or the kernel starts
 -- again), and SysEx that writes to the card (bank dumps). The menus may save and delete performances: the card
@@ -47,9 +49,29 @@ local function timed(what, fn, ...)
   if us > (slow[what] or 0) then slow[what] = us end
 end
 
+-- A place anywhere in the menus, drawn by walking the tree (menu.menus): random keys seldom get deep
+-- (tests/run-fuzz.sh --coverage found Library, Notes, Take, Text and Unison never opened)
+local function anywhere()
+  local menu = require "menu"
+  local m, names = menu.menus and menu.menus.main, {}
+  for _ = 1, r(1, 6) do
+    if type(m) ~= "table" or #m == 0 then break end
+    local it = m[r(1, #m)]
+    if type(it) ~= "table" or type(it.name) ~= "string" then break end
+    names[#names + 1] = it.name
+    m = it.menu
+  end
+  return "/" .. table.concat(names, "/")
+end
+
 local function one()
   local x = r(1, 100)
-  if x <= 45 then
+  if x <= 6 then
+    local path = anywhere()
+    timed("go", function() require("menu").go(path) end)
+    for _ = 1, r(0, 4) do require("ui").menu_event(pick(Keys)) end    -- (and about there)
+    stats.keys = stats.keys + 1
+  elseif x <= 45 then
     local key = pick(Keys)
     timed("key " .. key, require("ui").menu_event, key)
     stats.keys = stats.keys + 1
@@ -61,6 +83,15 @@ local function one()
     local y = r(1, 10)
     if y <= 4 then midi.input(nil, 0x90 + ch, r(0, 127), r(0, 127))
     elseif y <= 6 then midi.input(nil, 0x80 + ch, r(0, 127), r(0, 127))
+    elseif y == 7 and r(1, 4) == 1 then        -- an NRPN or RPN: random CCs seldom make one
+      local nrpn = r(1, 2) == 1
+      -- (mostly those it knows: the RPNs MIDI defines, the NRPNs of midi.nrpn as start set it)
+      local num = r(1, 4) == 1 and { r(0, 127), r(0, 127) }
+                  or nrpn and pick({ { 1, 20 }, { 1, 21 }, { 2, 0 } }) or pick({ { 0, 0 }, { 0, 1 }, { 0, 2 }, { 127, 127 } })
+      midi.input(nil, 0xB0 + ch, nrpn and 99 or 101, num[1])
+      midi.input(nil, 0xB0 + ch, nrpn and 98 or 100, num[2])
+      midi.input(nil, 0xB0 + ch, pick({ 6, 38, 96, 97 }), r(0, 127))
+      if r(1, 2) == 1 then midi.input(nil, 0xB0 + ch, 38, r(0, 127)) end
     elseif y == 7 then
       local cc = r(0, 127)
       midi.input(nil, 0xB0 + ch, cc, r(0, 127))
@@ -107,6 +138,7 @@ function M.start(seconds, seed, per_tick, verbose)
   stop_at = sched.now() + (seconds or 60) * 1e6
   finished = false
   require("config").set("performance.select_to_load", r(0, 1) == 1)
+  require("config").set("midi.nrpn", { ["1:20"] = "cutoff", ["1:21"] = "reverb.level", ["2:0"] = "volume" })
   task = sched.own.every(5, function()       -- (own: a System Reset does not cancel it)
     if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
@@ -127,6 +159,7 @@ function M.report(log)
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
   local why = run:report(log)    -- (first: what it watched, and a failure made short)
+  require("config").set("midi.nrpn", nil)       -- (as start set it)
   need(why == nil, why)
   need(stats.ticks < 1000 or stats.keys > 0 and stats.midi > 0 and stats.actions > 0, "a kind of step never played")
   -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)

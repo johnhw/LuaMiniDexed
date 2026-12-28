@@ -16,7 +16,7 @@
 #   notes   tests/fuzznotes.lua: notes with everything changed under them, all let go in the
 #           end without a panic: none may hang (one that does is made short, and printed)
 #
-# Usage: tests/run-fuzz.sh [--host [--san] [--cardfail "R W"]] [api|ui|notes|all|A+B] [SECONDS [SEED [PER_TICK [FROM]]]]   (after
+# Usage: tests/run-fuzz.sh [--host [--san|--coverage] [--cardfail "R W"] [--seeds K]] [api|ui|notes|all|A+B] [SECONDS [SEED [PER_TICK [FROM]]]]   (after
 #        qemu/build.sh and qemu/make-sd.sh; default 60 s, seed 1, the
 #        fuzz's own number a tick; notes: the most steps an episode). SEED "random": one
 #        drawn, and said. A seed plays the same steps again (fuzzlib.lua). FROM: a step
@@ -27,6 +27,11 @@
 #        build with the sanitizers, about half as fast, and what they say fails the run.
 #        What the host cannot show (interrupts, two cores, Circle's drivers) QEMU's run must.
 #        all: the four at once, each with the same SECONDS and SEED (the tranches: medium and full)
+#   --coverage (after --host, not with --san): a measuring run, the JIT off and each Lua function
+#        called noted (fuzzlib.coverage_start): tests/fuzz-coverage.py says what no fuzz reached, in
+#        tests/hostkernel/out/fuzz-coverage.txt (all) or NAME/NAME.coverage.txt. Slower: not a test
+#   --seeds K (after --host [--san] [--cardfail ...]): K seeds at once, SEED to SEED+K-1, each on a
+#        card of its own (tests/hostkernel/out/NAME-sSEED/); with all, K of each of the four
 #   A+B (fuzz, api, ui; not notes, whose model of the notes held others' notes upset): those at
 #        once in one kernel, each with SECONDS and SEED, what each makes on purpose left out of the
 #        others' faults (fuzzlib.meant): how they meet is fuzzed. Its log: NAME-NAME.log
@@ -43,27 +48,53 @@
 HOST= SAN=
 [ "$1" = --host ] && { HOST=1; shift; }
 [ -n "$HOST" ] && [ "$1" = --san ] && { SAN=1; shift; }
+COVERAGE=
+[ -n "$HOST" ] && [ -z "$SAN" ] && [ "$1" = --coverage ] && { COVERAGE=1; shift; }
 if [ -n "$HOST" ] && [ "$1" = --cardfail ]; then
 	export HOST_CARD_FAIL="$2"
 	shift 2
 fi
+SEEDS=1
+[ -n "$HOST" ] && [ "$1" = --seeds ] && { SEEDS=$2; shift 2; }
+
 H=$(cd "$(dirname "$0")" && pwd)/hostkernel
-if [ -n "$HOST" ] && [ "$1" = all ]; then
+if [ -n "$HOST" ] && { [ "$1" = all ] || [ "$SEEDS" -gt 1 ]; }; then
+	WHAT=$1
+	[ "$WHAT" = all ] && WHAT="fuzz api ui notes"
 	shift
 	SEED=${2:-1}
 	[ "$SEED" = random ] && SEED=$RANDOM
-	echo "run-fuzz.sh: the four at once in the host kernel${SAN:+ with the sanitizers}, ${1:-60} s each, seed $SEED"
+	echo "run-fuzz.sh: $WHAT at once in the host kernel${SAN:+ with the sanitizers}, ${1:-60} s each, seed $SEED${HOST_CARD_FAIL:+, the card failing ($HOST_CARD_FAIL)}$([ "$SEEDS" -gt 1 ] && echo " to $((SEED + SEEDS - 1))")"
 	mkdir -p "$H/out"
-	declare -A PIDS
-	for f in fuzz api ui notes; do
-		"$0" --host ${SAN:+--san} "$f" "${1:-60}" "$SEED" ${3:+"$3"} ${4:+"$4"} > "$H/out/fuzz-$f.txt" 2>&1 &
-		PIDS[$f]=$!
+	declare -A PIDS OUTS
+	for f in $WHAT; do
+		for ((k = 0; k < SEEDS; k++)); do
+			s=$((SEED + k)) run="$f $s"
+			OUTS[$run]=$H/out/fuzz-$f.txt
+			[ "$SEEDS" -gt 1 ] && OUTS[$run]=$H/out/fuzz-$f-s$s.txt
+			# (FUZZ_TAG: a card and a log of its own, beside the other seeds')
+			FUZZ_TAG=$([ "$SEEDS" -gt 1 ] && echo "s$s") "$0" --host ${SAN:+--san} ${COVERAGE:+--coverage} "$f" "${1:-60}" "$s" ${3:+"$3"} ${4:+"$4"} > "${OUTS[$run]}" 2>&1 &
+			PIDS[$run]=$!
+		done
 	done
 	STATUS=0
-	for f in fuzz api ui notes; do
-		if wait "${PIDS[$f]}"; then echo "$f: passed"; else echo "$f: FAILED"; sed 's/^/  /' "$H/out/fuzz-$f.txt"; STATUS=1; fi
+	for f in $WHAT; do
+		for ((k = 0; k < SEEDS; k++)); do
+			s=$((SEED + k)) run="$f $s"
+			NAMED=$f
+			[ "$SEEDS" -gt 1 ] && NAMED="$f, seed $s"
+			if wait "${PIDS[$run]}"; then echo "$NAMED: passed"
+			else
+				echo "$NAMED: FAILED"; sed 's/^/  /' "${OUTS[$run]}"; STATUS=1
+				echo "run-fuzz.sh: again, alone: tests/run-fuzz.sh --host ${SAN:+--san }${HOST_CARD_FAIL:+--cardfail \"$HOST_CARD_FAIL\" }$f ${1:-60} $s"
+			fi
+		done
 	done
-	[ $STATUS = 0 ] || echo "run-fuzz.sh: again, alone: tests/run-fuzz.sh --host ${SAN:+--san }NAME ${1:-60} $SEED"
+	if [ -n "$COVERAGE" ]; then		# (what all of them reached)
+		"$(dirname "$0")/fuzz-coverage.py" "${OUTS[@]}" > "$H/out/fuzz-coverage.txt"
+		head -1 "$H/out/fuzz-coverage.txt"
+		echo "run-fuzz.sh: each file's share, and what no fuzz reached: $H/out/fuzz-coverage.txt"
+	fi
 	exit $STATUS
 fi
 NAMES=()
@@ -83,7 +114,7 @@ case $1 in
 esac
 NAME=$(IFS=-; echo "${NAMES[*]}")
 if [ -n "$HOST" ]; then
-	export QOUT=$H/out/$NAME RUNNER=$H/run.sh HOSTCHECK=${SAN:+san}
+	export QOUT=$H/out/$NAME${FUZZ_TAG:+-$FUZZ_TAG} RUNNER=$H/run.sh HOSTCHECK=${SAN:+san}
 	mkdir -p "$QOUT"
 	# (one build at a time: all's four, or a suite's, in this clone)
 	flock "$H/out/build.lock" make -s -C "$H/../../src" -f ../tests/hostkernel/Makefile -j"$(nproc)" ${SAN:+SAN=1} > "$QOUT/build.log" 2>&1 ||
@@ -102,9 +133,11 @@ for N in "${NAMES[@]}"; do FILES+=("$TESTS/$N.lua"); done
 mcopy -o -i "$OUT/sd.img" "${FILES[@]}" "$TESTS/fuzzlib.lua" ::/lua/tests/ || exit 1
 # (the report takes seconds in one go, as a test does: the watchdog off)
 {
+	[ -n "$COVERAGE" ] && echo 'lua require("tests.fuzzlib").coverage_start()'
 	for N in "${NAMES[@]}"; do echo "lua require(\"tests.$N\").start($SECONDS_, $SEED, $PER, $FROM)"; done
 	echo "wait $((SECONDS_ * 1000 + 2000))"
 	echo "watchdog off"
+	[ -n "$COVERAGE" ] && echo 'lua require("tests.fuzzlib").coverage_report()'	# (before the reports: not theirs)
 	for N in "${NAMES[@]}"; do
 		echo "lua require(\"tests.$N\").report()"
 		echo "lua for _, e in ipairs(require(\"tests.$N\").Expected or {}) do print(\"expected: \" .. e) end"
@@ -143,5 +176,9 @@ if [ -n "$SAN" ]; then			# (what the sanitizers say, each place once)
 	[ -n "$MEM" ] && { echo "The sanitizers:"; echo "$MEM" | head -40; STATUS=1; }
 fi
 grep -aq "^reboot" "$LOG" && { echo "the kernel rebooted"; STATUS=1; }
+if [ -n "$COVERAGE" ]; then
+	grep -a "lua: coverage: " "$LOG" | sed 's/^.*lua: //' | tr -d '\r'
+	"$(dirname "$0")/fuzz-coverage.py" "$LOG" > "$OUT/$NAME.coverage.txt"
+fi
 grep -aq "watchdog: Lua ran" "$LOG" && STATUS=1		# (Lua stopped: a pass over a second)
 exit $STATUS

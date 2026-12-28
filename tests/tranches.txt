@@ -31,7 +31,7 @@ medium pi    6    pi-tests    QOUT=$PWD/qemu/out/pi tests/hw/run-hw.sh --one-boo
 # For a release: all the rest
 full   host  10   valgrind    tests/run-all.sh --host --valgrind
 full   host  1    simusers    tests/simusers/run.sh 200
-full   host  12   fuzz-host-long tests/run-fuzz.sh --host --san all 3000 random
+full   host  15   fuzz-host-long tests/run-fuzz.sh --host --san --seeds 3 all 3000 random
 full   host  5    fuzz-cardfail-long tests/run-fuzz.sh --host --san --cardfail "20 5" all 1200 random
 full   host  12   fuzz-together-long tests/run-fuzz.sh --host --san fuzz+api+ui 1200 random
 full   qemu  3    qemu-kernel! qemu/build.sh

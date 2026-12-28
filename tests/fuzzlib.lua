@@ -106,6 +106,41 @@ function M.meant(texts)
 end
 function M.meant_count() return meant end
 
+-- Coverage, for a measuring run (tests/run-fuzz.sh --coverage): each function called, by its
+-- file and first line. A call hook (global in LuaJIT) with the JIT off: some times as slow. The
+-- watchdog takes hooks away at the end of each pass (luaengine.cpp's EndWatch), and datafile's
+-- limit after a read: set again by a task first in each pass (main.tasks)
+local reached = nil
+local function called()
+  local info = debug.getinfo(2, "S")
+  if info and info.what == "Lua" then
+    local key = info.source .. ":" .. info.linedefined
+    reached[key] = (reached[key] or 0) + 1
+  end
+end
+local Rehook = { "coverage", function() debug.sethook(called, "c") end }
+function M.coverage_start()
+  reached = {}
+  jit.off()
+  jit.flush()
+  table.insert(require("main").tasks, 1, Rehook)
+  debug.sethook(called, "c")
+end
+function M.coverage_report(log)
+  log = log or print
+  local tasks = require("main").tasks
+  for i = #tasks, 1, -1 do
+    if tasks[i] == Rehook then table.remove(tasks, i) end
+  end
+  debug.sethook()
+  jit.on()
+  local keys = {}
+  for key in pairs(reached or {}) do keys[#keys + 1] = key end
+  table.sort(keys)
+  for _, key in ipairs(keys) do log(("coverage: %s %d"):format(key, reached[key])) end
+  log(("coverage: %d functions reached"):format(#keys))
+end
+
 -- The faults that count: all caught, less those made on purpose
 function M.faults()
   local n = 0
