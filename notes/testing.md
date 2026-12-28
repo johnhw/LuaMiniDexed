@@ -22,8 +22,7 @@
 - **Look before you run.** The static checks cost the kernel nothing and find what no test happens to run: [`tools/lint.sh`](../tools/lint.sh)
   for the C++ (all of it in under a minute, a file in seconds; `--fetch` first), the host tests `luasyntax` and `lualint` for the Lua. Both start from
   nothing found, so whatever they say is new. A false alarm goes into [`tools/lint-known.txt`](../tools/lint-known.txt) with its reason, not into a habit of
-  reading past it. Tried and left out: cppcheck (201 findings, no fault), and clang's `nonblocking` attribute, which would have to be put on some 50 functions,
-  Circle's among them, to say what [`audiopath.py`](../tools/audiopath.py) reads from the kernel.
+  reading past it. What each looks for, and what was tried: [below](#the-static-checks).
 - **QEMU runs must end,** and the suite wants an idle computer and a clone to itself: [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead; [Shells](agents.md#shells-and-background-work)).
 
 ## The tranches
@@ -52,6 +51,33 @@ each, with its time (`tests/test.sh --list`). No test is in two.
 - What needs somebody there is in no tranche: the release's checklist has it.
 - **After a mend, run what failed, alone,** not the tranche: a row's log ends with `FAILED: NAME...`, and `tests/run-all.sh NAME...` runs
   those (a whole row of QEMU is 32 minutes). The tranche once more at the end. On a new computer, `tools/check-setup.sh` first.
+
+## The static checks
+
+| Check | What it finds |
+|---|---|
+| [`lualint`](../tests/host/lualint/lualint.lua) (light, 1.5 s) | the Lua, each file as a tree with its scopes: its header has the list |
+| [`tools/lint.sh`](../tools/lint.sh) (medium, 20 s) | clang-tidy over the C++ ([`src/.clang-tidy`](../src/.clang-tidy)): among the rest, an answer of the card's (FatFs) that is not looked at. A `(void)` says that it need not be |
+| [`audiopath.py`](../tools/audiopath.py) (with lint, 2 s) | in the built kernel: what the audio's path calls, a new effect's too; a function that takes over 40 KB of stack at once |
+
+**A new check has to earn its place** (28 December 2026): it finds a fault that is there, or one that was. For Lua that can be asked: each was run on
+the 912 commits that had changed Lua. A check goes in the tool that is there, starts from nothing found, and is seen to find the fault put back.
+
+Tried then, and left out. Do not try them again without a new reason:
+
+| Tried | Why not |
+|---|---|
+| shellcheck (174 scripts), ruff (its pyflakes, bugbear and pylint rules) | 127 and 72 findings, no fault |
+| luacheck 1.2 | what it adds is locals never read, which `lualint` has now; its "value never used" is 111 findings of the tests' `ok, why = ...` |
+| lua-language-server 3.19 | blind to the FFI and to functions that are replaced: 396 findings, no fault |
+| clang-tidy's other groups (cert, cppcoreguidelines, misc, performance, readability) | constructors that leave their arrays to a Clear, `snprintf`'s result, style: no fault |
+| gcc's `-fanalyzer`, `-Wnull-dereference`, `-Wformat-truncation`, `-Wduplicated-*`, `-Wlogical-op` | it does not know that our `new` never gives NULL, nor our checks: 92 and 27 findings, no fault |
+| cppcheck; clang's `nonblocking` | 201 findings, no fault; an attribute on some 50 functions, Circle's among them, to say what `audiopath.py` reads from the kernel |
+| a native's pointer not compared with NULL, by its text | 29 of 112, all looked at one call further down |
+| Lua: settings' names in `config.get` and `cfg.a.b`, a field that nobody defines, a key twice in a table, too few arguments, `gsub`'s second result handed on | nothing in any commit but false alarms: such a slip shows at its first run |
+| Lua: hook points' names | `hooks.on` says so itself as it runs |
+| Lua: what a note reaches that makes garbage | nearly all is on the rare way (a failure, SysEx, a panic); measure it instead |
+| Lua: a value of 64 bits as a key or in a format | no native gives one any more: a `double` instead |
 
 ## Hardware tests (a Pi 4)
 
