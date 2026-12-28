@@ -26,6 +26,7 @@
 --                              of, x is one of the steps 0 to of: a CC's, with 127. Each choice has as much
 --                              of it as any other. nil: it has no range (M.ranged(row) says so)
 --   kinds.to_unit(row, v [, of])     the other way: of a choice the middle of its part
+--   kinds.label(name)          a row's or a choice's name as a menu shows it ("high_damp": "High damp"; kinds.Labels)
 --
 -- config.lua and perffile.lua add their own kinds to these.
 
@@ -177,6 +178,24 @@ function M.to_unit(s, v, of)
   if type(v) ~= "number" or not min or not max or max <= min then return nil end
   if s.log and min > 0 then return math.log(v / min) / math.log(max / min) * (of or 1) end
   return (v - min) * (of or 1) / (max - min)
+end
+
+-- Labels that would not fit a menu line (14 characters on a 16-column
+-- display): [name] = label; others are the name in words
+M.Labels = {
+  input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
+  modulation_rate = "Mod rate", modulation = "Mod depth",
+  tank_modulation = "Tank mod",
+}
+for _, n in ipairs { "1/16", "1/8", "1/4", "1/2" } do   -- (the notes that a delay or an LFO keeps to)
+  M.Labels[n .. "t"], M.Labels[n .. "d"] = n .. " triplet", n .. " dotted"
+end
+
+-- "eq" and "q" in capitals
+function M.label(name)
+  if M.Labels[name] then return M.Labels[name] end
+  name = name:gsub("_", " "):gsub("^eq$", "EQ"):gsub(" q$", " Q")
+  return (name:gsub("%a", string.upper, 1))
 end
 
 return M

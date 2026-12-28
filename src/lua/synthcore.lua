@@ -29,7 +29,7 @@ local datafile = require "datafile"
 local kinds = require "kinds"
 local spec_of = require "corespec"
 local notemod = require "notemod"
--- Fault, native, config and synth are required where used: the host's tools load this
+-- Fault, native, trace, prepare and library are required where used: the host's tools load this
 -- module, and so does the settings' schema, before there are settings.
 
 local Core = {}
@@ -257,7 +257,7 @@ function Core.new(name, number_of)
     end
     if row.choices == notemod.Sources then return notemod.source_label(v) end
     if row[2] == "bool" then return v and "On" or "Off" end
-    if row[2] == "choice" and type(v) == "string" then return require("fx").label(v) end   -- ("tri_saw": "Tri saw")
+    if row[2] == "choice" and type(v) == "string" then return kinds.label(v) end   -- ("tri_saw": "Tri saw")
     if row[2] == "string" then return v == "" and "-" or tostring(v) end
     if type(v) == "number" then v = util.number_text(math.floor(v * 1000 + 0.5) / 1000) end
     return row.unit and v .. " " .. row.unit or tostring(v)
@@ -280,8 +280,8 @@ function Core.new(name, number_of)
   local number = {}                       -- [path] = the engine's number for it
 
   -- settings: the TGs' (synth.heard), with the core's own (own_rows);
-  -- ready(tg): what the TG's voice names is ready now, and it may be sent
-  local function plain_store(settings, ready)
+  -- ready(tg): what the TG's voice names is ready now, and it may be sent; say: how far it is (prepare.lua)
+  local function plain_store(settings, ready, say)
     local ffi, native = require "ffi", require "native"
     local count = 0
     while true do
@@ -302,7 +302,7 @@ function Core.new(name, number_of)
       return key and key(v, function(name) return voice.values[group .. name] end) or v
     end
     for name, kind in pairs(code.lists or {}) do
-      if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, ready) end
+      if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, ready, say) end
     end
 
     local store = {}
@@ -407,9 +407,12 @@ function Core.new(name, number_of)
   -- The voices, put in synth.lua's table
 
   local banks                             -- (M.menus asks whether they are stored to)
+  local all                               -- (synth.lua's table, with each core's functions as the TG has them)
 
-  function M.voice(S, host)
+  -- user: what the setting synth.params has for this core (cores.params)
+  function M.voice(S, host, user)
     local native, fault, trace = require "native", require "fault", require "trace"
+    all = host.synth
     local state, no_tg = host.state, host.no_tg
     local voices = {}                     -- [tg] = its voice, as it is set
     -- What the matrix has moved of it for now (S.voice_move): [tg] = { values = { [path] = a number },
@@ -417,13 +420,12 @@ function Core.new(name, number_of)
     local moved = {}
     local heard                           -- (below)
     -- (now, not at the start: the menus are made before it)
-    local cfg = require("config").current
-    local not_theirs = cfg and spec_of.configure(spec, require("cores").params(M, cfg.synth.params)) or {}
+    local not_theirs = spec_of.configure(spec, user)
 
     local store
     if code.store then store = code.store(by_path)
     else
-      store = plain_store(S.heard, function(tg) if state(tg) and voices[tg] then store.send(tg, heard(tg)) end end)
+      store = plain_store(S.heard, function(tg) if state(tg) and voices[tg] then store.send(tg, heard(tg)) end end, host.say)
     end
     -- Another performance: what the TG plays belongs to the one before, and is not heard once it has a voice
     -- of this one
@@ -773,13 +775,12 @@ function Core.new(name, number_of)
   end
 
   -- targets.lua: "voice.PATH" (a bare core's "op3.level" too). One that moves at audio rate has
-  -- a curve, in its own units
-  function M.voice_target(name)
+  -- a curve, in its own units: curve_of(the engine's number for it)
+  function M.voice_target(name, curve_of)
     local p = by_path[name:match("^voice%.(.+)$")]
     if not p and spec.bare and by_path[name] and by_path[name].n then p = by_path[name] end
     if not p then return nil end
-    local S, curves = require "synth", require "curves"
-    local path, row = p.path, p.row
+    local S, path, row = all, p.path, p.row
     local lo, hi = spec_of.own(row, "min") or 0, spec_of.own(row, "max") or (row.choices and #row.choices - 1 or 1)
     if row[2] == "string" then hi = last_place(row) end
     local group = p.group and p.group.group
@@ -789,8 +790,7 @@ function Core.new(name, number_of)
        key = p.n and ("%s%s.%s"):format(spec.bare and "" or "voice.", group, row[1]) or nil,
        part = group and { n = p.n, label = group_label(p.group, p.n), prefix = group .. (p.n or "") .. "." } or nil,
        fixed = row.move == "no" or not row.min and row.move ~= "step",
-       curve = (row.move == "audio" or row.move == "note") and number[path]
-         and { id = curves.TargetVoiceParam, param = number[path], scale = 1 } or nil,
+       curve = (row.move == "audio" or row.move == "note") and curve_of(number[path]) or nil,
        get = function(tg) return S.voice_number(tg, path) end,
        set = function(tg, v) return S.voice_put(tg, path, v) end,
        move = function(tg, v) S.voice_move(tg, path, v) end,
@@ -799,11 +799,10 @@ function Core.new(name, number_of)
 
   -- targets.lua: how a core's own TG setting may be moved: its curve (nil: none, it is in steps), and true
   -- if it may not be. The engine has it beside the voice's parameters
-  function M.setting_moves(name)
+  function M.setting_moves(name, curve_of)
     local row = own_of[name:match("^" .. M.Name .. "%.(.+)$")]
     if not row then return nil end
-    return row.move == "audio" and number[row.name]
-      and { id = require("curves").TargetVoiceParam, param = number[row.name], scale = 1 } or nil, row.move == "no"
+    return row.move == "audio" and curve_of(number[row.name]) or nil, row.move == "no"
   end
 
   -- targets.lua: what is only moved, never saved (live), the C++'s curve targets of these names;

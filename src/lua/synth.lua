@@ -65,6 +65,7 @@ local native = require "native"
 local trace = require "trace"
 local cores = require "cores"
 local curves = require "curves"
+local display = require "display"
 local fault = require "fault"
 local held = require "held"
 local hooks = require "hooks"
@@ -298,7 +299,8 @@ end
 ---------------------------------------------------------------------------
 -- The voices: the cores' functions, put in M (cores.lua)
 
-core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole })
+core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole, say = display.message, synth = M,
+  params = config.current and config.current.synth.params })
 
 function M.synths()
   local list = {}

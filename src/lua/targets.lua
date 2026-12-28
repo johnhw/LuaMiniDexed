@@ -185,14 +185,16 @@ end
 -- The audio-rate form of an engine target (curves.lua, src/audio/curves.h):
 -- { id = , param = , scale = } (the target's own units are the curve's
 -- times scale), or nil. Every engine parameter of a TG (synth.params,
--- core/tgparam.h) has one, in its own units; param is its id. (A voice parameter's is
--- the synth core's: core.voice_target.)
+-- core/tgparam.h) has one, in its own units; param is its id
 local function curve_of(name, scale)
   local p = synth.params[name]
   if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end
   local id = curves.Targets[name]
   return id and { id = id, scale = scale or 1 }
 end
+-- A voice parameter's, by the engine's number for it (nil: it has none)
+local function voice_curve(n) return n and { id = curves.TargetVoiceParam, param = n, scale = 1 } end
+
 -- The kinds of target, each from the name (after any tgN. or all.):
 -- a target's fields, or nil
 local Kinds = {}
@@ -202,7 +204,7 @@ function Kinds.setting(name, core)      -- a TG setting of the performance file
   local row = schema.by_path[name]
   if not row then return nil end
   local numeric = row[2] == "number" or row[2] == "real"
-  local own, fixed = core.setting_moves(name)
+  local own, fixed = core.setting_moves(name, voice_curve)
   return { kind = "setting", row = row, core = schema.mine[name] and core or nil, per_tg = true,
      min = numeric and row.min or nil, max = numeric and row.max or nil,
      -- (polyphony: the engine takes none from a curve, as each change ends notes)
@@ -268,7 +270,7 @@ end
 
 -- A parameter of the TG's voice: a path the core knows (core.voice_target)
 function Kinds.voice(name, core)
-  local t = core.voice_target(name)
+  local t = core.voice_target(name, voice_curve)
   if t then t.core = core end
   return t
 end

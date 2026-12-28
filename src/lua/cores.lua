@@ -15,7 +15,9 @@
 --
 --   cores.voice(S, host), cores.sysex(midi, S)   each core's functions, put in synth.lua's and midi.lua's
 --                      tables. One that several have is that of the TG it is called for (its first argument, or
---                      At's); a core's own is as it is, and refuses a TG that plays another
+--                      At's); a core's own is as it is, and refuses a TG that plays another. host: synth.lua's
+--                      state(tg), no_tg(tg), changed(), whole(v), say (display.message), synth (its table), and
+--                      params, the setting synth.params
 
 local spec_of = require "corespec"
 local synthcore = require "synthcore"
@@ -133,7 +135,7 @@ function M.voice(S, host)
         end,
       }, { __index = host })
     end
-    parts[c], tables[c], c.functions = c.voice(into, own), into, into
+    parts[c], tables[c], c.functions = c.voice(into, own, M.params(c, host.params or {})), into, into
   end
   if M.several then join(S, tables) end
   for _, c in ipairs(M.list) do c.settings = parts[c].settings end

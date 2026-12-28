@@ -282,7 +282,6 @@ local clock, said_of, closed, ready = 0, {}, {}, {}
 package.loaded.fault = { clock = function() return clock * 1000 end,
   warn = function(_, text) said_of[#said_of + 1] = text end,
   call = function(_, fn, ...) return pcall(fn, ...) end }
-package.loaded.menu = { message = function() end }
 package.loaded.prepare = nil
 local prepare = require "prepare"
 local room, busy = 2, {}
@@ -308,7 +307,7 @@ local p = prepare.new("File", {
     room, closed[#closed + 1] = room + 1, steps[n].name
     return true
   end,
-}, function(tg) ready[#ready + 1] = tg end)
+}, function(tg) ready[#ready + 1] = tg end, function() end)
 local function run(ms)
   ready = {}
   for _ = 1, ms / 10 do clock = clock + 10 p.tick() end
@@ -346,7 +345,7 @@ check(room == 2, "a load nobody wants any more is stopped", room)
 said_of = {}
 p.want("a", 1, "gone")
 local made = prepare.new("Wave", { keep = 100, open = function(name) return name:match("^x") and 1 or nil, "not there" end,
-  step = function() return 1 end, close = function() closed[#closed + 1] = "made" return true end }, function() end)
+  step = function() return 1 end, close = function() closed[#closed + 1] = "made" return true end }, function() end, function() end)
 made.want("a", 1, "gone\n1 2 3") for _ = 1, 40 do clock = clock + 10 made.tick() end
 check(said_of[#said_of] == "gone: not there", "what follows a line's end is not shown", said_of)
 made.want("a", 1, "x\n1") for _ = 1, 40 do clock = clock + 10 made.tick() end

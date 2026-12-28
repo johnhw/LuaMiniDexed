@@ -455,23 +455,7 @@ on_change("sound.effects_route", function(cfg) apply_route(cfg) end)
 ---------------------------------------------------------------------------
 -- How the menus show and step the parameters
 
--- Labels that would not fit a menu line (14 characters on a 16-column
--- display): [name] = label; others are the name in words
-M.Labels = {
-  input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
-  modulation_rate = "Mod rate", modulation = "Mod depth",
-  tank_modulation = "Tank mod",
-}
-for _, n in ipairs { "1/16", "1/8", "1/4", "1/2" } do   -- (the delay's notes)
-  M.Labels[n .. "t"], M.Labels[n .. "d"] = n .. " triplet", n .. " dotted"
-end
-
--- "high_damp" as a menu shows it: "High damp"; "eq" and "q" in capitals
-function M.label(name)
-  if M.Labels[name] then return M.Labels[name] end
-  name = name:gsub("_", " "):gsub("^eq$", "EQ"):gsub(" q$", " Q")
-  return (name:gsub("%a", string.upper, 1))
-end
+M.Labels, M.label = kinds.Labels, kinds.label
 
 -- A value as the display shows it: a choice's name, else the number (as
 -- many places as the step has; log steps: 3 figures) and the unit
