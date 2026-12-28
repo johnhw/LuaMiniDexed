@@ -61,7 +61,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | Note | What |
 |---|---|
 | [`philosophy.md`](philosophy.md) | what the project values, and why: for deciding what no rule covers |
-| [`architecture.md`](architecture.md) | diagrams: the parts and what goes between them, and the way of a note |
+| [`architecture.md`](architecture.md) | diagrams: the parts and what goes between them, and the way of a note; which Lua modules need each other, and why |
 | [`design.md`](design.md) | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | [`core-design.md`](core-design.md) | the synth cores: what is theirs and what the host's, how each TG has one of its own, why a core is described by one file of data; what each core showed, what is left out |
 | [`synthcores.md`](synthcores.md) | where the cores live, all of a synth in one folder; the two ways to bring in another project's synth (submodule and diff, scavenge and wrap); what keeps it tidy; the first by the second way, an electric piano: a plan, not built; the sources to come (DaisySP not; Mutable Instruments' modules and `stmlib`) |

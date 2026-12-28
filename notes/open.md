@@ -239,6 +239,8 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
   All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
 
+- **`test remote` fails in QEMU's kernel with `dexed pad sampler`** (28 December 2026): "a synth changed as a watch is looked up". Not looked into. The DX7's alone passes it.
+
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 
 - lists in a voice (steps, drawbars), the planned kind `data`;

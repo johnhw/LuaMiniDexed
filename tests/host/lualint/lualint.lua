@@ -5,7 +5,7 @@
 --
 -- A file that means a global says so in a comment: "lualint: globals NAME...".
 --
--- Four checks, each of a kind that no test finds unless it runs that very line, and none of which guesses:
+-- Four checks of a file, each of a kind that no test finds unless it runs that very line, and none of which guesses:
 --
 --   global    a name that no local, and no global of Lua's or ours, has: a misspelling, or a local function
 --             used above its definition. From the bytecode, so scopes are right. And any global set.
@@ -14,6 +14,9 @@
 --             never has that word
 --   format    ("..."):format(...) and log(...), log.warn(...), log.error(...) with a string of its own: as many
 --             values as it wants (a call or ... last may give any number)
+--
+-- And one of the whole (reach): what all the rest stands on, the settings, the synth cores and the display, requires
+-- nothing of the instrument itself, however indirectly (notes/architecture.md, How the Lua modules hang together)
 
 local bc = require "jit.bc"
 
@@ -304,6 +307,22 @@ for _, path in ipairs(arg) do
     print(("%s:%d: %s"):format(path, line, what))
     bad = bad + 1
   end)
+end
+local from, queue = { display = "display" }, { "display" }     -- (display requires config, and that cores)
+while queue[1] do
+  local module = table.remove(queue)
+  local list = tokens(read("src/lua/" .. module:gsub("%.", "/") .. ".lua") or "")
+  for i, t in ipairs(list) do
+    local what = t.text == "require" and (list[i + 1].kind == "(" and list[i + 2] or list[i + 1])
+    if what and what.kind == "string" and not from[what.text] then
+      from[what.text] = from[module] .. " > " .. what.text
+      queue[#queue + 1] = what.text
+    end
+  end
+end
+if from.synth then
+  print("reach: " .. from.synth .. ": a lower module needs one above it")
+  bad = bad + 1
 end
 print(("lualint: %d files, %d mistakes"):format(#arg, bad))
 os.exit(bad == 0 and 0 or 1)

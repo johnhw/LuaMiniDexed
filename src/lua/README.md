@@ -3,7 +3,8 @@
 Everything MiniDexed does that is not audio or a driver is here, built into
 the kernel ([`embed.py`](embed.py)). A file's path is its module's name:
 [`menu/layout.lua`](menu/layout.lua) is `require "menu.layout"`. Each file begins with a summary
-of what it offers. This list is the map.
+of what it offers. This list is the map; which of them need each other, and why, is in
+[`notes/architecture.md`](../../notes/architecture.md#how-the-lua-modules-hang-together).
 
 **Where to make changes** (most need none of these files):
 
