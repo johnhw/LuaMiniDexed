@@ -563,19 +563,12 @@ function Do.scripts()
   end
 end
 
--- The faults that count: not the generated scripts' own, whose place or text names them (fault.report
--- is wrapped while the fuzz runs: a message a hook broke is reported at the MIDI point)
-local made = 0
-local real_report = nil
-local function counting(where, err)
-  if (tostring(where) .. " " .. tostring(err)):find("fzg%d") then made = made + 1 end
-  return real_report(where, err)
-end
-local function our_faults() return fuzzlib.faults() - made end
+-- The faults that count: not the made scripts' own, whose place or text names them (fuzzlib.meant:
+-- a message a hook broke is reported at the MIDI point, the hook named in the text)
+local function our_faults() return fuzzlib.faults() end
 
 local function unload_generated()
   for _, name in ipairs(GenNames) do require("scripts").unload(name) end
-  if real_report then fault.report, real_report = real_report, nil end
 end
 
 local Kinds = { "console", "config", "config", "targets", "targets", "osc", "osc", "voices",
@@ -617,7 +610,7 @@ function M.start(seconds, seed, per_tick, verbose)
   memory0 = collectgarbage("count")
   faults0 = 0
   for _, n in pairs(fault.counts) do faults0 = faults0 + n end
-  real_report, fault.report, made = fault.report, counting, 0
+  fuzzlib.meant(M.Expected)
   stop_at = sched.now() + (seconds or 60) * 1e6
   finished = false
   -- (its own task: a System Reset, which OSC's /midi/raw can send, does not stop it, and is fuzzed too)
@@ -667,7 +660,7 @@ function M.report(log)
   unload_generated()
   local faults = our_faults()
   for where, count in pairs(fault.counts) do log(("fuzzapi: errors at %s: %d"):format(where, count)) end
-  log(("fuzzapi: of them the made scripts': %d (as meant)"):format(made))
+  log(("fuzzapi: of them made on purpose: %d"):format(fuzzlib.meant_count()))
   log(("fuzzapi: errors caught: %d (before: %d)"):format(faults, faults0))
   need(faults == 0, "errors caught")
   for _, s in ipairs(config.schema) do config.set(s[1], nil) end

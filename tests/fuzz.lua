@@ -98,6 +98,7 @@ function M.start(seconds, seed, per_tick, verbose)
   steps = fuzzlib.steps(seed or 1)
   r = steps.r
   run = fuzzlib.runner("fuzz", steps, one, failures)
+  fuzzlib.meant(M.Expected)
   run.verbose = verbose == true and 1 or verbose
   collectgarbage()
   memory0 = collectgarbage("count")
@@ -134,12 +135,10 @@ function M.report(log)
   log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions, %d System Resets; slowest tick %d us; task %s")
     :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.resets, stats.slowest,
       state))
-  local faults = 0
-  for where, n in pairs(fault.counts) do
-    faults = faults + n
-    log(("fuzz: errors at %s: %d"):format(where, n))
-  end
-  log(("fuzz: errors caught: %d (before: %d)"):format(faults, faults0))
+  for where, n in pairs(fault.counts) do log(("fuzz: errors at %s: %d"):format(where, n)) end
+  local faults = fuzzlib.faults()
+  log(("fuzz: errors caught: %d (before: %d; made on purpose, by a fuzz beside it: %d)")
+    :format(faults, faults0, fuzzlib.meant_count()))
   need(faults == 0, "errors caught")
   local kinds = {}
   for what in pairs(slow) do kinds[#kinds + 1] = what end

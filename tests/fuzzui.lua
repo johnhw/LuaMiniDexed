@@ -232,13 +232,7 @@ end
 M.Expected = { "panels hostile " }
 
 -- The failures that count: the errors caught but the hostile panel's, and what was thrown
-local function failures()
-  local n = stats.thrown or 0
-  for where, count in pairs(fault.counts) do
-    if not tostring(where):find("^panels hostile ") then n = n + count end
-  end
-  return n
-end
+local function failures() return (stats.thrown or 0) + fuzzlib.faults() end
 
 local steps, run                -- fuzzlib's: each step from a seed of its own
 
@@ -250,6 +244,7 @@ function M.start(seconds, seed, per_tick, verbose)
   steps = fuzzlib.steps(seed or 1)
   r = steps.r
   run = fuzzlib.runner("fuzzui", steps, one, failures)
+  fuzzlib.meant(M.Expected)
   run.verbose = verbose == true and 1 or verbose
   kbd = pckeyboard.new(function() stats.emitted = stats.emitted + 1 end)
   collectgarbage()
@@ -263,7 +258,7 @@ function M.start(seconds, seed, per_tick, verbose)
   slow_ms, panels.SlowMs = panels.SlowMs, 1000
   stop_at = sched.now() + (seconds or 60) * 1e6
   finished = false
-  task = sched.every(5, function()
+  task = sched.own.every(5, function()       -- (own: a System Reset, from a fuzz beside it, does not cancel it)
     if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
     run:tick(per_tick or 3)
@@ -306,14 +301,10 @@ function M.report(log)
   log(("fuzzui: main loop: %d passes, longest %d us (synth %d, Lua %d, screen %d)")
     :format(info.passes, info.pass_worst, info.synth_worst, info.lua_worst, screen_info.worst_us))
   -- (the hostile panel's sources and widgets fail on purpose: counted apart)
-  local faults, on_purpose = 0, 0
-  for where, n in pairs(fault.counts) do
-    if tostring(where):find("^panels hostile ") then on_purpose = on_purpose + n
-    else faults = faults + n end
-    log(("fuzzui: errors at %s: %d"):format(where, n))
-  end
-  log(("fuzzui: errors caught: %d (before: %d; the hostile panel's: %d)")
-    :format(faults, faults0, on_purpose))
+  for where, n in pairs(fault.counts) do log(("fuzzui: errors at %s: %d"):format(where, n)) end
+  local faults = fuzzlib.faults()
+  log(("fuzzui: errors caught: %d (before: %d; made on purpose: %d)")
+    :format(faults, faults0, fuzzlib.meant_count()))
   need(faults == 0, "errors caught")
   for what, n in pairs(stats.throws or {}) do log(("fuzzui: thrown %dx: %s"):format(n, what)) end
   log(("fuzzui: thrown: %d"):format(stats.thrown or 0))

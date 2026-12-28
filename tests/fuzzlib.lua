@@ -88,10 +88,29 @@ function M.steps(seed, size)
   return t
 end
 
+-- The faults made on purpose: those whose place or text has one of a fuzz's M.Expected (plain
+-- text), as M.meant(Expected) gave them. fault.report is wrapped, once (each fuzz's are left
+-- out of all: two may run at once)
+local meant_texts, meant = {}, 0
+local real_report = nil
+local function counting(where, err)
+  local text = tostring(where) .. " " .. tostring(err)
+  for t in pairs(meant_texts) do
+    if text:find(t, 1, true) then meant = meant + 1 break end
+  end
+  return real_report(where, err)
+end
+function M.meant(texts)
+  for _, t in ipairs(texts or {}) do meant_texts[t] = true end
+  if not real_report then real_report, fault.report = fault.report, counting end
+end
+function M.meant_count() return meant end
+
+-- The faults that count: all caught, less those made on purpose
 function M.faults()
   local n = 0
   for _, count in pairs(fault.counts) do n = n + count end
-  return n
+  return n - meant
 end
 
 -- Delta debugging (Zeller's ddmin), simplified: chunks of the list left out, halving their size

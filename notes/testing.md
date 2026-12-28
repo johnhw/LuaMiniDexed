@@ -34,8 +34,8 @@ each, with its time (`tests/test.sh --list`). No test is in two.
 | | When | At most | What |
 |---|---|---|---|
 | `light` | after every commit | 5 minutes | the quick host tests, the kernel's own tests in the host kernel with the memory checked, the patch editor's |
-| `medium` | when asked for; when a run of commits that belong together is done; after a merge | 15 minutes | the longer host tests, the static checks, the four fuzzes for half a minute in the host kernel with the sanitizers (seed 7), and again with the card failing (seed 11); on the Pi 4 the new kernel, its speed and load, and the in-kernel tests |
-| `full` | for a tagged release, in its [checklist](releasing.md) | 2 hours | all the rest: the whole QEMU suite, every synth core, the fuzz (QEMU's, and the host kernel's for 3000 s each from a new seed, and 1200 s with the card failing), valgrind, every Pi's kernel, every in-kernel test on the Pi, each after a restart of its own |
+| `medium` | when asked for; when a run of commits that belong together is done; after a merge | 15 minutes | the longer host tests, the static checks, the four fuzzes for half a minute in the host kernel with the sanitizers (seed 7), again with the card failing (seed 11), and three in one kernel for a minute; on the Pi 4 the new kernel, its speed and load, and the in-kernel tests |
+| `full` | for a tagged release, in its [checklist](releasing.md) | 2 hours | all the rest: the whole QEMU suite, every synth core, the fuzz (QEMU's, and the host kernel's for 3000 s each from a new seed, 1200 s with the card failing, and 1200 s three in one kernel), valgrind, every Pi's kernel, every in-kernel test on the Pi, each after a restart of its own |
 | `endurance` | for a tagged release, after full | 24 hours | the Pi 4 played for a night and loaded for hours, with files and hostile clients on the network; long fuzz runs here: QEMU's, and on the Pi an hour of MIDI fuzz (`midifuzz.py`) and the notes fuzz's episodes in the night |
 
 - **In this order, always,** and each only when the one before has nothing left to mend: `test.sh full` begins with light and stops at the first tranche with a failure.

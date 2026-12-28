@@ -16,7 +16,7 @@
 #   notes   tests/fuzznotes.lua: notes with everything changed under them, all let go in the
 #           end without a panic: none may hang (one that does is made short, and printed)
 #
-# Usage: tests/run-fuzz.sh [--host [--san] [--cardfail "R W"]] [api|ui|notes|all] [SECONDS [SEED [PER_TICK [FROM]]]]   (after
+# Usage: tests/run-fuzz.sh [--host [--san] [--cardfail "R W"]] [api|ui|notes|all|A+B] [SECONDS [SEED [PER_TICK [FROM]]]]   (after
 #        qemu/build.sh and qemu/make-sd.sh; default 60 s, seed 1, the
 #        fuzz's own number a tick; notes: the most steps an episode). SEED "random": one
 #        drawn, and said. A seed plays the same steps again (fuzzlib.lua). FROM: a step
@@ -27,6 +27,9 @@
 #        build with the sanitizers, about half as fast, and what they say fails the run.
 #        What the host cannot show (interrupts, two cores, Circle's drivers) QEMU's run must.
 #        all: the four at once, each with the same SECONDS and SEED (the tranches: medium and full)
+#   A+B (fuzz, api, ui; not notes, whose model of the notes held others' notes upset): those at
+#        once in one kernel, each with SECONDS and SEED, what each makes on purpose left out of the
+#        others' faults (fuzzlib.meant): how they meet is fuzzed. Its log: NAME-NAME.log
 #        --cardfail "R W" (after --host [--san]): the card fails one read in R and one write in W, after
 #        the boot (tests/hostkernel/host.cpp): what comes after a failure is fuzzed. Its errors may be
 #        said in the log, and must be no more than that
@@ -63,11 +66,22 @@ if [ -n "$HOST" ] && [ "$1" = all ]; then
 	[ $STATUS = 0 ] || echo "run-fuzz.sh: again, alone: tests/run-fuzz.sh --host ${SAN:+--san }NAME ${1:-60} $SEED"
 	exit $STATUS
 fi
+NAMES=()
 case $1 in
-	api|ui|notes) NAME=fuzz$1; shift ;;
-	fuzz) NAME=fuzz; shift ;;
-	*) NAME=fuzz ;;
+	*+*)
+		for f in ${1//+/ }; do
+			case $f in
+				api|ui) NAMES+=("fuzz$f") ;;
+				fuzz) NAMES+=(fuzz) ;;
+				*) echo "run-fuzz.sh: $f cannot run beside another (fuzz, api, ui can)" >&2; exit 2 ;;
+			esac
+		done
+		shift ;;
+	api|ui|notes) NAMES=("fuzz$1"); shift ;;
+	fuzz) NAMES=(fuzz); shift ;;
+	*) NAMES=(fuzz) ;;
 esac
+NAME=$(IFS=-; echo "${NAMES[*]}")
 if [ -n "$HOST" ]; then
 	export QOUT=$H/out/$NAME RUNNER=$H/run.sh HOSTCHECK=${SAN:+san}
 	mkdir -p "$QOUT"
@@ -83,21 +97,20 @@ SEED=${2:-1}
 PER=${3:-nil}
 FROM=${4:-nil}
 
-mcopy -o -i "$OUT/sd.img" "$TESTS/$NAME.lua" "$TESTS/fuzzlib.lua" ::/lua/tests/ || exit 1
+FILES=()
+for N in "${NAMES[@]}"; do FILES+=("$TESTS/$N.lua"); done
+mcopy -o -i "$OUT/sd.img" "${FILES[@]}" "$TESTS/fuzzlib.lua" ::/lua/tests/ || exit 1
 # (the report takes seconds in one go, as a test does: the watchdog off)
-cat > "$OUT/$NAME.cmd" <<EOF
-lua require("tests.$NAME").start($SECONDS_, $SEED, $PER, $FROM)
-wait $((SECONDS_ * 1000 + 2000))
-watchdog off
-lua require("tests.$NAME").report()
-lua for _, e in ipairs(require("tests.$NAME").Expected or {}) do print("expected: " .. e) end
-watchdog on
-wait 1500
-sched
-stats
-faults
-quit 0
-EOF
+{
+	for N in "${NAMES[@]}"; do echo "lua require(\"tests.$N\").start($SECONDS_, $SEED, $PER, $FROM)"; done
+	echo "wait $((SECONDS_ * 1000 + 2000))"
+	echo "watchdog off"
+	for N in "${NAMES[@]}"; do
+		echo "lua require(\"tests.$N\").report()"
+		echo "lua for _, e in ipairs(require(\"tests.$N\").Expected or {}) do print(\"expected: \" .. e) end"
+	done
+	printf 'watchdog on\nwait 1500\nsched\nstats\nfaults\nquit 0\n'
+} > "$OUT/$NAME.cmd"
 # (the time limit: QEMU takes up to six times the fuzz's; the host kernel a fifth or less, and has no
 # Lua watchdog to stop a command that never ends: this is what does)
 LIMIT=$((SECONDS_ * 6 + 120))
@@ -105,7 +118,7 @@ LIMIT=$((SECONDS_ * 6 + 120))
 LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $LIMIT "$OUT/$NAME.cmd" >/dev/null
 STATUS=$?
 LOG=$OUT/$NAME.log
-grep -a "lua: $NAME: \|lua: faults:\|watchdog: Lua ran\|fault: " "$LOG" | sed 's/^.*lua: //' | tr -d '\r'
+grep -a "lua: \(${NAME//-/\\|}\): \|lua: faults:\|watchdog: Lua ran\|fault: " "$LOG" | sed 's/^.*lua: //' | tr -d '\r'
 # Lua's own errors (a command's error is logged as "NAME: MESSAGE"), less
 # those the fuzz makes on purpose: its M.Expected, which it says after its report
 grep -a "lua: expected: " "$LOG" | sed 's/^.*lua: expected: //' | tr -d '\r' > "$OUT/$NAME.expected"
@@ -114,12 +127,14 @@ ERRS=$(grep -a "attempt to \|bad argument\|stack overflow\|table index is\|got n
 	grep -avF -f "$OUT/$NAME.expected" |
 	sed 's/^.*lua: //' | tr -d '\r' | sort | uniq -c | sort -rn)
 [ -n "$ERRS" ] && { echo "Lua errors logged:"; echo "$ERRS" | head -40; STATUS=1; }
-grep -aq "lua: $NAME: verdict PASS" "$LOG" || STATUS=1
-# (on the host, whose clock is its own, a task of 5 ms ticks has all its ticks: fewer, and it was held up)
-if [ -n "$HOST" ] && [ "$NAME" != fuzznotes ]; then
-	TICKS=$(grep -a "lua: $NAME: [0-9]* ticks" "$LOG" | sed 's/^.*lua: [a-z]*: \([0-9]*\) ticks.*$/\1/' | head -1)
-	[ "${TICKS:-0}" -ge $((SECONDS_ * 200 * 9 / 10)) ] || { echo "$NAME: ${TICKS:-no} ticks, of $((SECONDS_ * 200)): held up"; STATUS=1; }
-fi
+for N in "${NAMES[@]}"; do
+	grep -aq "lua: $N: verdict PASS" "$LOG" || STATUS=1
+	# (on the host, whose clock is its own, a task of 5 ms ticks has all its ticks: fewer, and it was held up)
+	if [ -n "$HOST" ] && [ "$N" != fuzznotes ]; then
+		TICKS=$(grep -a "lua: $N: [0-9]* ticks" "$LOG" | sed 's/^.*lua: [a-z]*: \([0-9]*\) ticks.*$/\1/' | head -1)
+		[ "${TICKS:-0}" -ge $((SECONDS_ * 200 * 9 / 10)) ] || { echo "$N: ${TICKS:-no} ticks, of $((SECONDS_ * 200)): held up"; STATUS=1; }
+	fi
+done
 if [ -n "$SAN" ] && grep -aq "runtime error: " "$LOG"; then
 	echo "(UBSan's stack: UBSAN_OPTIONS=print_stacktrace=1 tests/run-fuzz.sh --host --san ..., which may abort in LuaJIT's machine code)"
 fi
