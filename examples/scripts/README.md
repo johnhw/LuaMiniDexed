@@ -67,6 +67,7 @@ The other examples:
 | [`transpose.lua`](transpose.lua) | Transposes every note (menu: Transpose) |
 | [`spread.lua`](spread.lua) | Copies a reference TG to the TGs after it, detuned and panned either side (menu: Spread) |
 | [`autochord.lua`](autochord.lua) | Each key plays a chord: major, minor, 7th...; Chord Hold keeps it after the key is let go (menu: Chord, Chord Hold) |
+| [`chords.lua`](chords.lua) | A chord player: thirty chords, or each key's chord in a key and scale (Diatonic); inversions, or Smooth (the inversion nearest the chord before); close, drop 2, drop 3 or open voicing; a bass note; strum up, down or alternating; Hold (menu: Chords) |
 | [`arpeggio.lua`](arpeggio.lua) | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate, hold (menu: Arpeggio) |
 | [`morph.lua`](morph.lua) | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
 | [`scenes.lua`](scenes.lua) | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |

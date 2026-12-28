@@ -204,6 +204,81 @@ function M.run(log)
     scripts.unload("transpose")
   end)
 
+  each("chords", function()
+    local function set(item, steps)     -- a menu item moved by steps
+      check("chords: menu " .. item, go("/Chords/" .. item), true)
+      for _ = 1, math.abs(steps) do menu.event(steps > 0 and "up" or "down") end
+    end
+    local function chord(note)          -- a key struck: the notes; let go
+      inject(0x90, note, 100)
+      local notes = down()
+      inject(0x80, note, 0)
+      return notes
+    end
+    check("chords: off", chord(60), "60")
+    set("Mode", 1)                      -- Fixed, Major
+    check("chords: major", chord(60), "60 64 67")
+    check("chords: released", down(), "")
+    set("Inversion", 1)
+    check("chords: 1st inversion", chord(60), "64 67 72")
+    set("Inversion", 1)
+    check("chords: 2nd inversion", chord(60), "67 72 76")
+    set("Inversion", -2)
+    set("Chord", 9)                     -- Maj7
+    check("chords: maj7", chord(60), "60 64 67 71")
+    set("Voicing", 1)                   -- Drop 2: the G an octave down
+    check("chords: drop 2", chord(60), "55 60 64 71")
+    set("Voicing", -1)
+    set("Chord", -9)
+    set("Bass", 1)
+    check("chords: bass", chord(60), "48 60 64 67")
+    set("Bass", -1)
+    set("Mode", 1)                      -- Diatonic, C major
+    check("chords: diatonic ii", chord(62), "62 65 69")
+    check("chords: diatonic vii", chord(71), "71 74 77")
+    check("chords: not in the scale: the Chord", chord(70), "70 74 77")
+    set("Size", 1)
+    check("chords: diatonic V7", chord(67), "67 71 74 77")
+    set("Size", -1)
+    set("Key", 2)                       -- D major: the F# is in it
+    check("chords: diatonic in D", chord(66), "66 69 73")
+    set("Key", -2)
+    set("Inversion", 4)                 -- Smooth: after D F# A, C as E G C; F as F A C
+    check("chords: smooth, C", chord(60), "64 67 72")
+    check("chords: smooth, F", chord(65), "65 69 72")
+    check("chords: smooth, C again", chord(60), "64 67 72")
+    inject(0x90, 60, 100)               -- legato: the C both have goes on
+    inject(0x90, 65, 100)
+    inject(0x80, 60, 0)
+    check("chords: smooth legato", down(), "65 69 72")
+    inject(0x80, 65, 0)
+    set("Inversion", -4)
+    set("Strum", 6)                     -- 30 ms, up
+    inject(0x90, 60, 100)
+    check("chords: strum, the first", down(), "60")
+    pump(200)
+    check("chords: strum, all", down(), "60 64 67")
+    inject(0x80, 60, 0)
+    inject(0x90, 60, 100)               -- let go in the strum: none left behind
+    inject(0x80, 60, 0)
+    pump(200)
+    check("chords: strum cut short", down(), "")
+    set("Strum", -6)
+    set("Hold", 1)
+    inject(0x90, 60, 100)
+    inject(0x80, 60, 0)
+    check("chords: hold, kept", down(), "60 64 67")
+    inject(0x90, 62, 100)
+    inject(0x80, 62, 0)
+    check("chords: hold, the next chord", down(), "62 65 69")
+    inject(0x90, 60, 100)               -- a panic on its channel: all gone
+    inject(0xB0, 123, 0)
+    inject(0x80, 60, 0)
+    check("chords: panic", down(), "")
+    inject(0x90, 64, 100)               -- unloaded with a chord kept
+    inject(0x80, 64, 0)
+  end)
+
   each("arpeggio", function()
     check("arpeggio: menu", go("/Arpeggio/Mode"), true)
     menu.event("up")                    -- Up
