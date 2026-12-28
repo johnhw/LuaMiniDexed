@@ -133,12 +133,19 @@ def setup(quiet=False):
         origin = SRC if have_src else REPO_URL
         say(f"the build clone, from {origin} (once: the submodules take some minutes)")
         run(["git", "clone", "-q", origin, CLONE], cwd=WORK)
-        if not have_src:
-            run(["git", "checkout", "-q", REF])
         run(["bash", "tools/submod.sh"], env={"SUBMOD_DEPTH": "1"}, log=SETUP_LOG, quiet=True)
     if not have_src:
+        # (each time: MDX_REF moves on, and the clone may have been made from a source before)
+        if subprocess.run(["git", "-C", CLONE, "fetch", "-q", REPO_URL, REF]).returncode:
+            die(f"{REPO_URL} at {REF} could not be fetched (the network? MDX_REPO, MDX_REF)")
+        if git("rev-parse", "HEAD") != git("rev-parse", "FETCH_HEAD^{commit}"):
+            if subprocess.run(["git", "-C", CLONE, "cat-file", "-e", "FETCH_HEAD:docker/mdx.py"], capture_output=True).returncode:
+                die(f"{REF} is older than this image (no docker/ in it): its tools are not those mdx runs")
+            say(f"the build clone to {REPO_URL} at {REF}")
+            run(["git", "checkout", "-q", "-f", "--detach", "FETCH_HEAD"])
+            run(["bash", "tools/submod.sh"], env={"SUBMOD_DEPTH": "1"}, log=SETUP_LOG, quiet=True)
         if not quiet:
-            say(f"no source at {SRC}: {REPO_URL} at {describe()}")
+            say(f"no source at {SRC}: {REPO_URL} at {REF}, {describe()}")
         return
     want = git("rev-parse", "HEAD", cwd=SRC)
     if not want:

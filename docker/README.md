@@ -16,16 +16,20 @@ docker/mdx sim                           # a Pi to type at, with no Pi
 
 - **The source** is this repository, mounted read-only at `/src`. Every command first brings the build clone (`/work/MiniDexed`) up to date
   with it, uncommitted changes too ([`tools/sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh)): edit here with your own tools, build
-  and test there. `--no-src` takes no source: the image clones `MDX_REPO` at `MDX_REF` (default: `main` of the project on GitHub).
+  and test there. `--no-src` takes no source: the build clone is brought to `MDX_REPO` at `MDX_REF` each time (default: `main` of the project on
+  GitHub; a ref older than `docker/` is refused, as its tools are not those `mdx` runs).
+- **A file** given to `--wifi`, `--kernel` or `--card` is one on this computer: `docker/mdx` passes it in, read-only.
 - **`/work`** is a named volume (`minidexed-work`): the build clone, the submodules, the downloads (Circle's firmware, the voice banks,
   the performances). It lasts between runs, so only the first build is slow. `docker volume rm minidexed-work` starts afresh.
 - **`/out`** is `./mdx-out` (or `MDX_OUT_DIR`): kernels, card images, the release, reports and logs, owned by you.
 - **The network** is the host's (`--network host`): a Pi is found by mDNS, and reached by FTP and telnet as from this computer. On
   Docker Desktop and under WSL2's NAT, multicast may not reach your network: give the Pi's address instead of a name or `auto`.
+  On Docker Desktop the host's network is its own VM's, not this computer's: a `sim` is reached from another `docker/mdx`, not
+  from this computer's own tools, unless Docker Desktop's host networking is turned on.
 - **The tools** are those the scripts expect, at their versions: the Arm toolchains and clang-tidy that
   [`tools/toolchain.sh`](../tools/toolchain.sh) and [`tools/lint.sh`](../tools/lint.sh) name, QEMU 8.2, Node 22. `docker/mdx check`
-  runs [`tools/check-setup.sh`](../tools/check-setup.sh). Emscripten is not there: the patch editor's engine is committed, and is
-  rebuilt only when the synth's code changes (a developer's job).
+  runs [`tools/check-setup.sh`](../tools/check-setup.sh). Emscripten is not in the image: `editor` fetches it into the volume the
+  first time it is needed (the engine is committed too: `editor --committed` needs none).
 
 ## The commands
 
@@ -75,9 +79,11 @@ QEMU has no network to reach it by (TCP to the kernel closes at once: [`notes/op
 On 28 December 2026, under WSL2 with Docker 28: the image built; `check release` (all but Emscripten); `test light` passed (2 minutes);
 `card --pi 4` (a valid FAT32 image whose kernel says it is the build); `release --test` (the three zips, their sums, five kernels on the
 image); `kernel --cores "square pad"`; `test run` on the host and in QEMU; `sim` through a pipe and a terminal; `test-mdns.py` in the
-container. Not with a Pi (none answered that day): `update`, `diagnose` and `console` against one, `test --pi`, and `find` on a real
-network. Nor `test medium` and after, `card --dev`, `sim qemu` by hand, or `--no-src`. The first to use one of those: mend what fails
-here, in `docker/`.
+container; `editor` (the engine built from the source: the same bytes as the committed one); `diagnose` of a `sim` from a second
+`docker/mdx` (on Docker Desktop); `--no-src` (at `main`, at a tag older than `docker/`: refused); `card --wifi` with a file of this
+computer's. Not with a Pi (none answered that day): `update`, `diagnose` and `console` against one, `test --pi`, and `find` on a real
+network. Nor `test medium` and after, `card --dev`, or `sim qemu` by hand. The first to use one of those: mend what fails here, in
+`docker/`.
 
 ## Updating the image
 

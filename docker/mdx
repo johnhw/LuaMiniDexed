@@ -36,7 +36,18 @@ mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd)
 ARGS=(--rm -i --network host -v "${MDX_VOLUME:-minidexed-work}:/work" -v "$OUT:/out" -e "MDX_OUT_HOST=$OUT")
 [ -t 0 ] && [ -t 1 ] && ARGS+=(-t)
 # (the source's own CLI, not the image's copy: a change to it needs no new image)
-[ -n "$SRC" ] && ARGS+=(-v "$REPO:/src:ro" -v "$HERE/mdx.py:/usr/local/bin/mdx:ro")
+ARGS+=(-v "$HERE/mdx.py:/usr/local/bin/mdx:ro")
+[ -n "$SRC" ] && ARGS+=(-v "$REPO:/src:ro")
 for v in MINIDEXED_IP MINIDEXED_SERIAL MDX_REPO MDX_REF MDX_FTP_PORT MDX_TELNET_PORT; do [ -n "${!v}" ] && ARGS+=(-e "$v=${!v}"); done
 [ -n "$MINIDEXED_SERIAL" ] && [ -e "$MINIDEXED_SERIAL" ] && ARGS+=(--device "$MINIDEXED_SERIAL")
-exec docker run "${ARGS[@]}" "$IMAGE" "$@"
+# A file given to --wifi, --kernel or --card is this computer's: passed in, read-only, as /in/N-NAME
+CMD=() N=0
+while [ $# -gt 0 ]; do
+	if [[ $1 == --wifi || $1 == --kernel || $1 == --card ]] && [ $# -gt 1 ] && [ -f "$2" ]; then
+		N=$((N + 1)) IN=/in/$N-$(basename "$2")
+		ARGS+=(-v "$(cd "$(dirname "$2")" && pwd)/$(basename "$2"):$IN:ro")
+		CMD+=("$1" "$IN"); shift 2; continue
+	fi
+	CMD+=("$1"); shift
+done
+exec docker run "${ARGS[@]}" "$IMAGE" "${CMD[@]}"
