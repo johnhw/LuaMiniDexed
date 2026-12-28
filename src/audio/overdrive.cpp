@@ -200,7 +200,7 @@ void COverdrive::block(float *work, float to, bool on) {
     float e = level;
     Four k = all4(knee) + all4(dKnee) * Ramp, before = all4(u1), rootBefore = all4(s1);
     for (int i = 0; i < Block; i += 4) {
-      Four b;
+      Four b = all4(0);         // (each lane set below: for the lint)
       for (int j = 0; j < 4; j++) {
         e = larger(rise[i + j] + keepUp * e, fall[i + j] + keepDown * e);
         b[j] = e;
