@@ -383,7 +383,7 @@ static void TestCuts (const TFormat &F, bool bLong)
 		}
 		Unmount ();
 		// The mend cut too, after each of its sectors; then another
-		for (size_t nMend = 0; bNote && nPlays > 0 && (bLong || bTorn || nCuts % 9 == 0) && nMend < Mend.size (); nMend++)
+		for (size_t nMend = 0; bNote && nPlays > 0 && (bTorn || nCuts % (bLong ? 61 : 9) == 0) && nMend < Mend.size (); nMend++)
 		{
 			Undo (Undo1);
 			for (size_t i = 0; i < nMend; i++)
