@@ -16,6 +16,7 @@
 
 local native = require "native"
 local card = require "card"
+local config = require "config"
 local display = require "display"
 local fault = require "fault"
 local jobs = require "jobs"
@@ -38,7 +39,7 @@ local progress = {}             -- { total = , done = }, in KB, while it loads
 
 function M.left(path)
   local name = path:gsub("^%w+:/*", ""):lower()
-  local own = require("config").get("record.path")      -- (record.naming "custom")
+  local own = config.get("record.path")      -- (record.naming "custom")
   if type(own) == "string" and own:match("%S") then
     own = own:gsub("^[/\\]+", ""):gsub("[/\\]+$", ""):lower()
     if name:sub(1, #own + 1) == own .. "/" then return true end

@@ -115,6 +115,7 @@ local learn = require "learn"
 local performance = require "performance"
 local targets = require "targets"
 local record = require "record"
+local sdram = require "sdram"
 -- Checkpoint and smfplay are required where used, as the boot does not load
 -- them; menu, midi and ui too, as they require this module.
 
@@ -427,7 +428,7 @@ builtin = {
     menu.message("Play", ok and "Playing" or "Not played", ok and mid:match("[^/]*$") or why)
   end,
   sync = function()
-    local ok, why = require("sdram").sync()
+    local ok, why = sdram.sync()
     if not ok then require("menu").message("SD Card", "Not written", why, card.ShowTime) end
   end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)

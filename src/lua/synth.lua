@@ -75,6 +75,7 @@ local util = require "util"
 local channels = require "channels"
 local perf = require "perffile"
 local config = require "config"
+local tuning = require "tuning"
 -- Fx, and midi through midi(), are required where used, as they require
 -- this module.
 local log = util.logger("synth")
@@ -675,7 +676,7 @@ end
 -- The TG's own tuning (tuning.lua): one whose file cannot be read stays as it is in the file, and is said
 local function set_tuning(tg, text)
   tgs[tg].tuning = text
-  local ok, why = require("tuning").set_own(tg, text)
+  local ok, why = tuning.set_own(tg, text)
   if not ok then fault.warn("performance", ("TG%d: %s: the setting tuning.scale is used"):format(tg, why)) end
 end
 

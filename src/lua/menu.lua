@@ -120,6 +120,9 @@ local fault = require "fault"
 local modmatrix = require "modmatrix"
 local events = require "events"
 local response = require "response"
+local scripts = require "scripts"
+local sdram = require "sdram"
+local tuning = require "tuning"
 -- The menus' data (menu/layout.lua: a card's SD:/lua/menu/layout.lua replaces it)
 local D = require "menu.layout"
 local log = util.logger("menu")
@@ -1029,7 +1032,7 @@ function H.scripts_fill(m)
     if not seen[name] then m[#m + 1] = { name = name, handler = H.script, param = name } end
     seen[name] = true
   end
-  for _, name in ipairs(require("scripts").library()) do add(name) end
+  for _, name in ipairs(scripts.library()) do add(name) end
   for name in perfs.load_scripts:gmatch("%S+") do add(name) end
   if #m == 0 then m[1] = M.command_item { name = "None", run = function() end, format = function() return "in SD:/lua/library" end } end
 end
@@ -1600,7 +1603,7 @@ H.device = names_item(function() return device_names(false) end,
 local scales = { at = -math.huge }
 local function scale_names()
   if sched.now() - scales.at > 60e6 then
-    scales = require("tuning").files()
+    scales = tuning.files()
     table.insert(scales, 1, "")
     table.insert(scales, 2, "equal")
     scales.at = sched.now()
@@ -1834,7 +1837,7 @@ local unlock = false
 H.card = { own = true,
   begin = function(_, _, fresh) if fresh then unlock = false end end,
   get = function(r)
-    local mode, ram = card.mode(), require("sdram").status()
+    local mode, ram = card.mode(), sdram.status()
     if mode == "normal" then
       r.at = ram.state == "on" and ("Unsaved: %d KB"):format(ram.unwritten) or ram.state == "loading" and "Loading" or "In use"
     else

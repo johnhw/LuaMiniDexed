@@ -92,6 +92,7 @@ local hooks = require "hooks"
 local sched = require("sched").own
 local fault = require "fault"
 local lfs = require "lfs"
+local performance = require "performance"
 local util = require "util"
 local log = util.logger("record")
 -- Menu is required where used: it requires actions, which requires this module.
@@ -226,7 +227,6 @@ end
 local patch_turn = 0
 local function take_patch(turn, of)     -- (of: a take in the background, whose patch field gets it)
   if not of and turn ~= patch_turn then return end      -- (another has started)
-  local performance = require "performance"
   if performance.loading() then
     sched.after(20, take_patch, turn, of)
     return

@@ -139,6 +139,7 @@ local curves = require "curves"
 local native = require "native"
 local ffi = require "ffi"
 local fault = require "fault"
+local rng = require "rng"
 local sched = require "sched"
 local synth = require "synth"
 local tempo = require "tempo"
@@ -227,7 +228,7 @@ end
 -- (their own: a script's math.randomseed has its numbers to itself)
 local draw
 local function random()
-  draw = draw or require("rng").new(require("rng").fresh())
+  draw = draw or rng.new(rng.fresh())
   return draw()
 end
 
