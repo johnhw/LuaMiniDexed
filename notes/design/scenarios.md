@@ -718,6 +718,7 @@ Ids are never reused. A walk that no longer fits is marked *retired*, and stays.
 ## How the walks are analysed
 
 A draft method, first used on P24: five questions, answered two ways that do not see each other's work.
+[`tests/personas/run.py`](../../tests/personas/README.md) does it for all of them, or for those named (`tests/test.sh ui`), when asked for.
 
 ### The five questions
 

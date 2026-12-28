@@ -2,7 +2,7 @@
 
 > **Read it** to know which tests to run when, and before you touch the real Pi: its [rules](#rules-so-that-the-pi-stays-reachable) are binding. How to run and add tests, and what each checks: [`tests/README.md`](../tests/README.md).
 > **State:** the user's rule for the tranches, of 27 December 2026; what the Pi 4 has shown so far is at the end.
-> **In short:** while you work, test what you touch, on this computer first. `tests/test.sh light` after every commit, `medium` after a run of commits or a merge, `full` and `endurance` for a tagged release only, always in that order.
+> **In short:** while you work, test what you touch, on this computer first. `tests/test.sh light` after every commit, `medium` after a run of commits or a merge, `full` and `endurance` for a tagged release only, always in that order; `ui` when asked for.
 > A frozen output changes only on purpose. A kernel goes on the Pi by `tools/deploy.py try` alone.
 
 ## The approach
@@ -37,9 +37,12 @@ each, with its time (`tests/test.sh --list`). No test is in two.
 | `medium` | when asked for; when a run of commits that belong together is done; after a merge | 15 minutes | the longer host tests, the static checks, the four fuzzes for half a minute in the host kernel with the sanitizers (seed 7), again with the card failing (seed 11), and three in one kernel for a minute; the Pi's in-kernel tests on a simulated Pi, the host kernel on the network with the sanitizers (`run-hw.sh --sim`: no Pi needed); on the Pi 4 the new kernel, its speed and load, and the in-kernel tests |
 | `full` | for a tagged release, in its [checklist](releasing.md) | 2 hours | all the rest: the whole QEMU suite, every synth core, the fuzz (QEMU's, and the host kernel's for 3000 s each from three new seeds at once, 1200 s with the card failing, and 1200 s three in one kernel), valgrind, every Pi's kernel, every in-kernel test on the Pi, each after a restart of its own |
 | `endurance` | for a tagged release, after full | 24 hours | the Pi 4 played for a night and loaded for hours, with files and hostile clients on the network; long fuzz runs here: QEMU's, and on the Pi an hour of MIDI fuzz (`midifuzz.py`) and the notes fuzz's episodes in the night |
+| `ui` | only when the user asks for it | 2 hours and a half | how it is to use: the menus as a graph ([`ui-graph.md`](ui-graph.md)) and the persona review ([`tests/personas`](../tests/personas/README.md)), by agents, at the cost of many tokens |
 
-- **In this order, always,** and each only when the one before has nothing left to mend: `test.sh full` begins with light and stops at the first tranche with a failure.
+- **Light, medium, full, endurance: in this order, always,** and each only when the one before has nothing left to mend: `test.sh full` begins with light and stops at the first tranche with a failure.
   So a slow test never finds what a quick one would have.
+- **`ui` is by itself:** it runs none of the others, and none runs it. Normally `full` has passed first, so that the fuzz has found the UI's plain faults; if not, it says so and goes on.
+  Its rows leave reports to weigh, not a verdict. A later test of the UI of that kind gets a row there; one that passes or fails goes into light or medium.
 - **What has passed is not run again** while no file has changed (`--again` does). After a mend, all of light runs again.
 - **A new test** goes into light by itself, or, on the Pi, into full. One that takes over some 10 seconds of a processor goes into medium: name it there in `tranches.txt`.
   A tranche that takes longer than its budget says so: move something.

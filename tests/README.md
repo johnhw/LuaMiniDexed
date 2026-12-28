@@ -19,7 +19,7 @@ tools/check-setup.sh light    # what is missing, and how to get it (--fetch: the
 tests/test.sh
 ```
 
-[`tests/test.sh`](test.sh) checks what it needs (the same check), fetches the submodules and runs the first of four tranches:
+[`tests/test.sh`](test.sh) checks what it needs (the same check), fetches the submodules and runs the first of its tranches:
 
 | | When | What |
 |---|---|---|
@@ -27,8 +27,9 @@ tests/test.sh
 | `tests/test.sh medium` | after a run of commits, or a merge | then the longer host tests, and those on a Pi 4 (`MINIDEXED_IP=...`) |
 | `tests/test.sh full` | for a release | then all the rest, the QEMU suite among it: 2 hours |
 | `tests/test.sh endurance` | for a release | then the long runs, most of them on the Pi: a day at most |
+| `tests/test.sh ui` | when asked for, normally after full | by itself: the menus' graph and the persona review ([`personas/`](personas/README.md)): 2 hours and a half, by agents |
 
-Each begins with the ones before it, and stops at the first tranche with a failure; what has passed is not run again until a file changes. [`tranches.txt`](tranches.txt)
+Each but `ui` begins with the ones before it, and stops at the first tranche with a failure; what has passed is not run again until a file changes. [`tranches.txt`](tranches.txt)
 says what is in which (`tests/test.sh --list`), and [`notes/testing.md`](../notes/testing.md#the-tranches) why. `--host` leaves out what needs a Pi, QEMU or the Arm toolchain;
 `--fetch-toolchain` downloads that (into `~/toolchains`).
 
@@ -120,6 +121,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `endurance` | the verdict of [`tests/hw/endurance.py`](hw/endurance.py), with no Pi: only a whole run with everything counted passes; what was not seen makes it "incomplete" |
 | `encoder` | the rotary encoders ([`src/core/encoder.cpp`](../src/core/encoder.cpp)) with Circle's own GPIO interrupt code, on pins whose contacts bounce: each detent of 3000, either way, slow and fast, is one step the right way, at each resolution; it fails with the interrupts acknowledged as Circle does it, after the pins are read; a signal without a pause on a pin as the knob is set up |
 | `xhci` | [`circle-usb-errors.diff`](../src/patches/circle-usb-errors.diff)'s part for a Pi 4 and 5, whose USB controller QEMU does not have: Circle's endpoint, ring and command code against a controller made up from the xHCI specification (rings, an endpoint's states, data toggles), under the sanitizers: after an error, a transfer or a command that hangs, the next ones work, nothing is lost by the toggle, no request is left behind. And Circle's whole USB stack (`plug-test.cpp`) with devices that can be pulled out, knocked, fail or hang at each transfer in turn: a MIDI keyboard, a PC keyboard, a pad, a drive that another task uses, hubs, a network adapter: found again, nothing left behind, no halt; thousands of plug cycles at random; 1600 devices with a few bytes of their descriptors wrong; the longest the main loop waits |
+| `personas` | the notes on the personas and their walks have the form that the persona review reads ([`tests/personas`](personas/README.md)), and it finds them all |
 | `uigraph` | the menus as a graph ([`tools/uigraph`](../tools/uigraph/README.md)): its measures on small graphs, against the plainest way to work each out; the menus walked with two TGs, with every way in and out there; and faults planted in them, which it must name (a screen with no way out, or only by Home, a command that writes over a file unasked, a refusal at the end of a walk, a railroad, a control that does not do the same each time) |
 | `usbaudio` | sound to a USB audio interface ([`src/audio/usbsound.cpp`](../src/audio/usbsound.cpp)): our driver through Circle's whole USB stack on `xhci`'s made-up controller, to made-up interfaces with real ones' [descriptors](host/usbaudio/devices/): the setting, rate and volume chosen, every frame once and in order, its MIDI; each transfer failing or the plug pulled in turn, bytes changed, feedback that lies ([`notes/usb-audio.md`](../notes/usb-audio.md#what-was-tested-and-how)) |
 | `usbaudio-long` | the same for longer: an hour of sound counted at four rates, for adaptive, synchronous and asynchronous interfaces on slow and fast USB; 10,000 damaged descriptors |
@@ -177,7 +179,7 @@ the watchdog stopping Lua.
 
 The folders: [`host/`](host/README.md), [`lua/`](lua/README.md) (the in-kernel tests), [`hw/`](hw/README.md) (a real Pi),
 [`simusers/`](simusers/) (made-up users for the walkthrough, 200 of them in the full tranche: [`notes/simulated-users.md`](../notes/simulated-users.md)),
-[`expected/`](expected/README.md), [`cmd/`](cmd/) (the console commands that the suites send) and [`data/`](data/) (the tests' start-up
+[`personas/`](personas/README.md) (the personas' review, by agents), [`expected/`](expected/README.md), [`cmd/`](cmd/) (the console commands that the suites send) and [`data/`](data/) (the tests' start-up
 performance, and the last ini files of the C++ version). The `gen-*-tests.py` make test cases for the card.
 
 ## Results

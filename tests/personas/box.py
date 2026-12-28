@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""The box, as a sock puppet has it (run.py makes a folder with a card and a "box" command that calls this): the
+simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what a person can do to it and no more.
+
+  ./box on                 the power on; then what the display shows
+  ./box off                the power cut, as a plug pulled
+  ./box do KEY...          the panel, in order: right[:N] left[:N] (the menu knob, N clicks), press, double, hold (its
+                           switch), up[:N] down[:N] (the second knob), press2 (its switch), wait:SECONDS,
+                           note:NOTE[:SECONDS] (C4, F#3 or a number), and what a keyboard sends: cc:NUMBER:VALUE,
+                           program:NUMBER, pedal:down, pedal:up, bend:-100..100
+  ./box look               the display as it is now
+  ./box hear [SECONDS]     how loud it has been in the last SECONDS (2): never how it sounds
+  ./box say "COMMAND"      the console, and its answer                    (if the persona uses the console)
+  ./box files [PATH]       a folder of the card                           (if the persona opens the card's files)
+  ./box get PATH / put FILE PATH    a file off the card, or onto it, with the power off
+
+What it cannot do: the HDMI screen, a game pad, USB, a browser, ears. The folder's box.json: repo, port, ways ("console",
+"files"). All that is asked and answered goes to log.txt, which the puppet's own word is held against.
+"""
+import array, json, math, os, re, signal, subprocess, sys, time
+
+HERE = os.getcwd()
+NOTES = {n: i for i, n in enumerate("C C# D D# E F F# G G# A A# B".split())}
+KEYS = {"right": "\x1b[C", "left": "\x1b[D", "up": "\x1b[A", "down": "\x1b[B", "press": "\n", "hold": "\x7f",
+        "double": "\t", "press2": " "}
+Frame = re.compile(r"┌─+┐[^\n]*\n(?:│[^\n]*\n)+└─+┘")
+
+
+def path(name):
+    return os.path.join(HERE, name)
+
+
+def stop(why):
+    sys.exit("box: " + why)
+
+
+def pid():
+    """The simulator's process group, or None if the power is off."""
+    try:
+        n = int(open(path("pid")).read())
+        os.killpg(n, 0)
+        # (a zombie of a killed one is off)
+        return None if open("/proc/%d/stat" % n).read().split(")")[1].split()[0] == "Z" else n
+    except (OSError, ValueError):
+        return None
+
+
+def output():
+    try:
+        return open(path("out.txt"), encoding="utf-8", errors="replace").read()
+    except FileNotFoundError:
+        return ""
+
+
+def send(text):
+    """TEXT to the simulator's terminal."""
+    fd = os.open(path("in"), os.O_WRONLY | os.O_NONBLOCK)
+    os.write(fd, text.encode())
+    os.close(fd)
+
+
+def need_power():
+    if not pid():
+        stop("the power is off (./box on)")
+
+
+def look():
+    need_power()
+    frames = Frame.findall(output())
+    return frames[-1] if frames else "(the display is dark)"
+
+
+def on(config):
+    if pid():
+        stop("it is on")
+    for f in ("in", "sound.wav"):
+        if os.path.exists(path(f)):
+            os.remove(path(f))
+    os.mkfifo(path("in"))
+    stdin = os.open(path("in"), os.O_RDWR)  # (both ends: it never ends)
+    env = dict(os.environ, SIM_DIR=path("sim"), HOST_PORTS=str(config["port"]))
+    with open(path("out.txt"), "wb") as out:
+        p = subprocess.Popen([config["repo"] + "/tests/hostkernel/sim.sh", "-w", path("sound.wav")], stdin=stdin,
+                             stdout=out, stderr=out, start_new_session=True, env=env)
+    open(path("pid"), "w").write(str(p.pid))
+    end = time.time() + 120
+    while "Lua main started" not in output():
+        if p.poll() is not None or time.time() > end:
+            stop("it does not start:\n" + output()[-1000:])
+        time.sleep(0.2)
+    time.sleep(3)
+    return look()
+
+
+def off():
+    n = pid()
+    if n:
+        os.killpg(n, signal.SIGKILL)
+        while pid():
+            time.sleep(0.05)
+    return "The power is off."
+
+
+def number(text, low, high):
+    if not re.fullmatch(r"-?\d+", text) or not low <= int(text) <= high:
+        stop('"%s": a number from %d to %d' % (text, low, high))
+    return int(text)
+
+
+def note(name):
+    m = re.fullmatch(r"([A-G]#?)(-?\d)", name.upper())
+    return number(str(NOTES[m[1]] + 12 * (int(m[2]) + 1)) if m else name, 0, 127)
+
+
+def midi(*message):
+    send("midi %02x %02x %02x\n" % message)
+
+
+def do(steps):
+    """The panel's keys, and MIDI (as the console's midi command: the panel's own keys play one octave)."""
+    need_power()
+    before = len(Frame.findall(output()))
+    for step in steps:
+        what, *rest = step.split(":")
+        if what in KEYS and len(rest) < 2:
+            for _ in range(number(rest[0], 1, 200) if rest else 1):
+                send("\x14" + KEYS[what] + "\x14")
+                time.sleep(1.1 if what == "hold" else 0.4 if what in ("press", "double", "press2") else 0.06)
+        elif what == "wait" and len(rest) == 1:
+            time.sleep(number(rest[0], 0, 300))
+        elif what == "note" and rest:
+            n = note(rest[0])
+            midi(0x90, n, 100)
+            time.sleep(number(rest[1], 0, 300) if len(rest) > 1 else 0.5)
+            midi(0x80, n, 64)
+        elif what == "cc" and len(rest) == 2:
+            midi(0xB0, number(rest[0], 0, 127), number(rest[1], 0, 127))
+        elif what == "program" and len(rest) == 1:
+            send("midi c0 %02x\n" % number(rest[0], 0, 127))
+        elif what == "pedal" and rest in (["down"], ["up"]):
+            midi(0xB0, 64, 127 if rest[0] == "down" else 0)
+        elif what == "bend" and len(rest) == 1:
+            v = min(16383, 8192 + number(rest[0], -100, 100) * 8192 // 100)
+            midi(0xE0, v & 127, v >> 7)
+        else:
+            stop('what is "%s"? (./box says what there is)' % step)
+        time.sleep(0.1)
+    time.sleep(0.3)
+    # (each picture that the display went through, in order: the last few, as an eye would have them)
+    frames = Frame.findall(output())[before:]
+    seen = [f for i, f in enumerate(frames) if i == 0 or f != frames[i - 1]]
+    more = "(%d pictures before these went by)\n" % (len(seen) - 6) if len(seen) > 6 else ""
+    return more + "\n".join(seen[-6:]) if seen else "(the display did not change)\n" + look()
+
+
+def hear(seconds):
+    need_power()
+    time.sleep(1.1)  # (the file is written a second at a time)
+    size = max(0, os.path.getsize(path("sound.wav")) - 44)
+    want = min(size, int(seconds) * 48000 * 4) // 4 * 4
+    with open(path("sound.wav"), "rb") as f:
+        f.seek(44 + size // 4 * 4 - want)
+        data = f.read(want)
+    samples = array.array("h", data[: len(data) // 4 * 4])
+    peak = max(map(abs, samples), default=0)
+    if peak < 4:
+        return "Silence."
+    return "Sound: at its loudest %.0f dB below full scale." % (-20 * math.log10(min(1, peak / 32768)))
+
+
+def say(command):
+    need_power()
+    start = len(output())
+    send(command.replace("\n", " ").replace("\x14", "") + "\n")
+    time.sleep(1.5)
+    return Frame.sub("", output()[start:]).strip() or "(no answer)"
+
+
+def card(*command):
+    if pid():
+        stop("the card is in the box: ./box off first")
+    offset = int.from_bytes(open(path("sim/sd.img"), "rb").read(512)[454:458], "little") * 512
+    r = subprocess.run([command[0], "-i", "%s@@%d" % (path("sim/sd.img"), offset), *command[1:]], capture_output=True,
+                       text=True, env=dict(os.environ, MTOOLS_SKIP_CHECK="1"))
+    return (r.stdout + r.stderr).strip() or "done"
+
+
+def mine(name):
+    """A file of the puppet's folder, and of no other."""
+    p = os.path.realpath(path(name))
+    if os.path.dirname(p) != os.path.realpath(HERE):
+        stop("a file in this folder, with no path")
+    return p
+
+
+def main(a):
+    config = json.load(open(path("box.json")))
+    ways = config["ways"]
+    verb, args = (a[0], a[1:]) if a else ("", [])
+    if verb == "on" and not args:
+        return on(config)
+    if verb == "off" and not args:
+        return off()
+    if verb == "do" and args:
+        return do(args)
+    if verb == "look" and not args:
+        return look()
+    if verb == "hear" and len(args) < 2:
+        return hear(number(args[0], 1, 600) if args else 2)
+    if verb == "say" and args and "console" in ways:
+        return say(" ".join(args))
+    if "files" in ways:
+        if verb == "files" and len(args) < 2:
+            return card("mdir", "-b", "::/" + (args[0].strip("/") if args else ""))
+        if verb == "get" and len(args) == 1:
+            return card("mcopy", "-n", "-o", "::/" + args[0].strip("/"), mine(os.path.basename(args[0])))
+        if verb == "put" and len(args) == 2:
+            return card("mcopy", "-o", mine(args[0]), "::/" + args[1].strip("/"))
+    lines = __doc__.split("\n\n")[1]
+    return "\n".join(l for l in lines.splitlines() if not ("(if the persona uses the console" in l and "console" not in ways))
+
+
+if __name__ == "__main__":
+    answer = None
+    try:
+        answer = main(sys.argv[1:])
+        print(answer)
+    except SystemExit as e:
+        answer = str(e)
+        raise
+    finally:
+        with open(path("log.txt"), "a") as log:
+            log.write("%s $ box %s\n%s\n\n" % (time.strftime("%H:%M:%S"), " ".join(sys.argv[1:]), answer))

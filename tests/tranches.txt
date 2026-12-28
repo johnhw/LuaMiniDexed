@@ -3,6 +3,7 @@
 # budget light 5
 # budget medium 15
 # budget full 120
+# budget ui 150
 #
 # A row: tranche, lane, minutes, name, command. Lanes: "host" is this computer; "pi" the Pi 4, at the same time as the
 # host's; "qemu" after the host's, alone, as QEMU under load trips the watchdogs. In a lane one after another; the rest of
@@ -53,3 +54,8 @@ endurance pi  125 pi-soak-long tests/hw/load.sh -s 120
 endurance pi  60  pi-storm-long tests/hw/netstorm.py 3600 2
 endurance pi  62  pi-midifuzz tests/hw/midifuzz.py -t 3600 -s $RANDOM
 endurance pi  725 pi-night    tests/hw/endurance.py -f 12
+
+# When asked for, by itself: how it is to use. Each row leaves a report to read ("report: FILE"). A new test of the UI
+# that takes agents, or a person to weigh what it says, goes here; one that passes or fails goes into light or medium
+ui     host  3    uigraph-all tools/uigraph/uigraph.sh -a > qemu/out/uigraph.txt && echo "report: $PWD/qemu/out/uigraph.txt"
+ui     host  140  personas    tests/personas/run.py

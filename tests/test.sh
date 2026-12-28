@@ -1,18 +1,21 @@
 #!/bin/bash
 #
-# Runs the tests, in four tranches that share none. What is in each, and its time: tests/tranches.txt.
+# Runs the tests, in five tranches that share none. What is in each, and its time: tests/tranches.txt.
 #
 #   light    after every commit (5 minutes): what runs quickly on this computer
 #   medium   when asked for, after a run of commits that belong together, or a merge (15 minutes): the longer
 #            host tests, and on the Pi 4 what only a Pi can show
 #   full     for a tagged release (2 hours): all the rest, the whole QEMU suite among it
 #   endurance  for a tagged release too, after full (24 hours): the Pi 4 played and loaded for hours, long fuzz runs
+#   ui       only when asked for (2 hours and a half): the menus as a graph, and the people it is for played and read by
+#            agents (Claude Code's: many tokens). By itself: none of the others runs first. Full, whose fuzz finds the UI's plain
+#            faults, is normally run before it: it says so if that has not passed. It makes reports to read (a line "report:")
 #
-# Each is begun only when the ones before it have passed: "full" is light, then medium, then full, and it stops at the
+# But for ui, each is begun only when the ones before it have passed: "full" is light, then medium, then full, and it stops at the
 # first with a failure. Mend that, and run it again. What has passed is not run again while no file
 # has changed (--again: it is), so a run cut short, or one failure of the network's, costs little.
 #
-# Usage: tests/test.sh [options] [light | medium | full | endurance]     (default: light)
+# Usage: tests/test.sh [options] [light | medium | full | endurance | ui]     (default: light)
 #   --list             what would run, and how long it takes
 #   --host             only what needs no Pi and no QEMU (medium's lint needs the Arm toolchain, and a build with it)
 #   --without=NAME     (light, medium) not this row, which another job runs: said, and no failure. GitHub's lint: the job
@@ -57,7 +60,7 @@ trap interrupted INT TERM
 WANT=light LIST= HOSTONLY= AGAIN= FETCH= WITHOUT=" "
 for a in "$@"; do
 	case $a in
-	light|medium|full|endurance) WANT=$a ;;
+	light|medium|full|endurance|ui) WANT=$a ;;
 	--list) LIST=1 ;;
 	--host) HOSTONLY=1 ;;
 	--again) AGAIN=1 ;;
@@ -79,7 +82,7 @@ esac
 # The table: tranche|lane|minutes|name|command
 mapfile -t ROWS < <(sed -E '/^(#|$)/d; s/^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$/\1|\2|\3|\4|\5/' tests/tranches.txt)
 for a in $WITHOUT; do
-	[ "$WANT" = light ] || [ "$WANT" = medium ] || die "--without: $WANT is for a release, and has every row"
+	[ "$WANT" = light ] || [ "$WANT" = medium ] || die "--without: for light and medium only"
 	printf '%s\n' "${ROWS[@]}" | cut -d'|' -f4 | grep -qxF -- "$a" || die "--without=$a: no such row (tests/test.sh --list)"
 done
 
@@ -109,7 +112,7 @@ fi
 
 # The tools, and what is there but will not do (a node too old for node --test, a QEMU too old that prints nothing
 # and fails every test as "QEMU printed nothing"): tools/check-setup.sh, the one list, at once and not an hour in
-case $WANT in light) level=light ;; medium) level=medium ;; *) level=full ;; esac
+case $WANT in light|ui) level=light ;; medium) level=medium ;; *) level=full ;; esac
 [ -n "$HOSTONLY" ] && level=light
 short=$(tools/check-setup.sh "$level" | grep '^MISSING')
 [ -n "$short" ] && { echo "$short" >&2; die "the above is needed for $WANT (tools/check-setup.sh $level; --fetch gets some)"; }
@@ -192,7 +195,7 @@ lane() {
 		0)
 			echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed"
 			# (what a row says to do while it passes: the editor's engine older than its sources, say)
-			grep -a "^engine: OLDER" "$OUT/$id.log" | sed 's/^/  /' ;;
+			grep -a "^engine: OLDER\|^report: " "$OUT/$id.log" | sed 's/^/  /' ;;
 		77) echo "$id: NOT TESTED ($(tail -1 "$OUT/$id.log"))"; echo "$id" >> "$OUT/untested" ;;
 		*)
 			echo "$id: FAILED ($took): $OUT/$id.log"
@@ -205,7 +208,14 @@ lane() {
 }
 
 : > "$OUT/untested"
-for tranche in light medium full endurance; do
+TRANCHES="light medium full endurance"
+if [ "$WANT" = ui ]; then
+	TRANCHES=ui
+	for name in $(sed -nE 's/^full +[a-z]+ +[^ ]+ +([^ !]+).*/\1/p' tests/tranches.txt); do
+		grep -q "^$TREE $name$" "$OUT/passed" || { echo "test.sh: full has not passed here with these files ($name): normally it is run before ui"; break; }
+	done
+fi
+for tranche in $TRANCHES; do
 	: > "$OUT/failed"
 	budget=$(sed -n "s/^# budget $tranche //p" tests/tranches.txt)
 	echo "*** test-$tranche (at most $budget minutes)"
