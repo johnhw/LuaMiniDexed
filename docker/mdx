@@ -28,7 +28,7 @@ done
 command -v docker >/dev/null || { echo "mdx: no docker here (https://docs.docker.com/engine/install/)" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "mdx: docker does not answer (is its daemon running? may you use it: the docker group?)" >&2; exit 1; }
 if [ -n "$BUILD" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-	echo "mdx: building the image $IMAGE (the first time: some minutes, about 2 GB)" >&2
+	echo "mdx: building the image $IMAGE (the first time: some minutes, about 2.6 GB)" >&2
 	docker build -f "$HERE/Dockerfile" -t "$IMAGE" "$REPO"
 fi
 OUT=${MDX_OUT_DIR:-$PWD/mdx-out}

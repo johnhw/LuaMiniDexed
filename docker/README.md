@@ -6,7 +6,7 @@ other developers and for users. **It is second-class:** we do not develop in it,
 Nothing outside this folder depends on it.
 
 ```
-docker/mdx help                          # the commands (the image is built the first time: some minutes, about 2 GB)
+docker/mdx help                          # the commands (the image is built the first time: some minutes, about 2.6 GB)
 docker/mdx card --pi 4                   # an SD card image for a Pi 4, in ./mdx-out/
 docker/mdx test light                    # the light tests, with a report in ./mdx-out/reports/
 docker/mdx sim                           # a Pi to type at, with no Pi
@@ -71,10 +71,11 @@ Neither has a network to reach it by (in QEMU, TCP to the kernel closes at once:
 ## What has been tried
 
 On 28 December 2026, under WSL2 with Docker 28: the image built; `check release` (all but Emscripten); `test light` passed (2 minutes);
-`card --pi 4` (a valid FAT32 image whose kernel says it is the build); `test run` on the host; `sim` through a pipe and a terminal;
-`test-mdns.py` in the container. Not with a Pi (none answered that day): `update`, `diagnose` and `console` against one, `test --pi`, and
-`find` on a real network. Nor `release`, `test medium` and after, `--cores`, or `--no-src` in the image. The first to use one of those:
-mend what fails here, in `docker/`.
+`card --pi 4` (a valid FAT32 image whose kernel says it is the build); `release --test` (the three zips, their sums, five kernels on the
+image); `kernel --cores "square pad"`; `test run` on the host and in QEMU; `sim` through a pipe and a terminal; `test-mdns.py` in the
+container. Not with a Pi (none answered that day): `update`, `diagnose` and `console` against one, `test --pi`, and `find` on a real
+network. Nor `test medium` and after, `card --dev`, `sim qemu` by hand, or `--no-src`. The first to use one of those: mend what fails
+here, in `docker/`.
 
 ## Updating the image
 
