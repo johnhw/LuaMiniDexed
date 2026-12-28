@@ -64,7 +64,7 @@
 # Reading these may go with lua-1.9: notes/open.md.)
 # lua-sync brings the copies on the card up to date with the clone the
 # kernel came from (--clone, default: the folder above the kernel's
-# sdcard/, or ~/build/MiniDexed), so that they are the kernel's own: it
+# sdcard/, or the clone this deploy.py is in), so that they are the kernel's own: it
 # checks their build stamp is the kernel's, then for each module on the
 # card:
 #   - a copy as a release has it (its last line says so; or its hash is in the card's MANIFEST, or the
@@ -375,9 +375,15 @@ def right_build(a):
 	if not os.path.exists(a.file):
 		sys.exit(f"deploy: {a.file}: no such kernel. Build one: tools/build-hw-all.sh {DefaultClone} 4")
 	built = image_build(a.file)
-	commit = re.search(r"\bg?([0-9a-f]{7,40})(-dirty)?$", built or "")
+	if a.any or not built:		# (one that says no build: try refuses it, "does not say which build")
+		return
+	commit = re.search(r"\bg?([0-9a-f]{7,40})(-dirty)?$", built)
 	head = subprocess.run(["git", "-C", DefaultClone, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-	if commit and head and not a.any and not head.startswith(commit.group(1)):
+	if not commit:	# (built at a tag: "lua-1.9", no hash: its commit. It went through unchecked)
+		tag = subprocess.run(["git", "-C", DefaultClone, "rev-parse", "-q", "--verify", built + "^{commit}"],
+				     capture_output=True, text=True).stdout.strip()
+		commit = re.match(r"([0-9a-f]{40})", tag)
+	if commit and head and not head.startswith(commit.group(1)):
 		sys.exit(f"deploy: {a.file} is {built}, but {DefaultClone} is at {head[:8]}: not this tree's kernel. "
 			 "Build it again, run the deploy.py of the kernel's own tree, or --any")
 

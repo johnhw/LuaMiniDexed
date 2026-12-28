@@ -29,7 +29,7 @@ for a release's kernels (same steps as CI).
 If you must edit in a Windows checkout, copy it into a Linux clone and build there:
 
 ```
-tools/sync-to-build-clone.sh ~/build/w-NAME        # (with nothing said: ~/build/MiniDexed-qemu)
+tools/sync-to-build-clone.sh ~/build/w-NAME        # (named: it overwrites and deletes there)
 ```
 
 It copies tracked files and untracked ones that aren't ignored, uncommitted changes included, turns CRLF into LF, writes only what differs, deletes what this tree has

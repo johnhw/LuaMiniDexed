@@ -5,13 +5,13 @@
 # <clone>/sdcard/, after syncing this working tree into it. Takes ~20 minutes (circle-stdlib is rebuilt per model).
 #
 # Usage: tools/build-hw-all.sh [CLONE] [MODELS]
-#   CLONE   default ~/build/MiniDexed
+#   CLONE   default: this clone (another only when named: agents.md, no other clone is a default)
 #   MODELS  default "5 4 3 2 1"; e.g. "4" to build only the Pi 4 kernel
 # With SYNTH_CORE="dexed pad", these synth cores (src/cores/). Without the DX7's the
 # kernels are <clone>/sdcard/kernel*-NAME.img, by the first: they are not to take the usual ones' place.
 #
 set -ex
-CLONE=${1:-$HOME/build/MiniDexed}
+CLONE=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 MODELS=${2:-5 4 3 2 1}
 . "$(dirname "$0")/toolchain.sh"
 # The clone must have this working tree's code (sync-to-build-clone.sh

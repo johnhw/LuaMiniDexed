@@ -60,7 +60,9 @@ NAMES=("$@")
 if [ -z "$ANY_BUILD" ]; then
 	runs=$(python3 "$REPO/tools/hwconsole.py" -p "$MINIDEXED_SERIAL" send -t 5 -u "lua: BUILD=" 'lua print("BUILD=" .. require("buildinfo").sha)' 2>/dev/null | sed -n 's/.*lua: BUILD=\([0-9a-f]*\).*/\1/p')
 	head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null)
-	if [ -n "$runs" ] && [ "$runs" != "$head" ]; then
+	# (no answer: nothing after would run either; said now, not as each test's failure)
+	[ -n "$runs" ] || { echo "run-hw.sh: the Pi did not say which kernel it runs (no answer at $MINIDEXED_SERIAL in 5 s): is it on? (ANY_BUILD=1: do not ask)" >&2; exit 1; }
+	if [ "$runs" != "$head" ]; then
 		echo "run-hw.sh: the Pi runs a kernel of ${runs:0:8}, and these tests are of ${head:0:8}: put this tree's on (tools/deploy.py try), or ANY_BUILD=1" >&2
 		exit 1
 	fi

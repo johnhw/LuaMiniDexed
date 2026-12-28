@@ -149,10 +149,13 @@ def run(*args):
 	return subprocess.run(Deploy + list(args), capture_output=True, text=True, timeout=30)
 
 
-def script(name, *args, out):
-	"""A script of tests/hw against the fake; its exit status and text"""
+def script(name, *args, out, any_build=True):
+	"""A script of tests/hw against the fake; its exit status and text. (any_build: ANY_BUILD=1, the
+	kernel's build not asked of the console, which is not there)"""
 	os.makedirs(out, exist_ok=True)
 	env = dict(os.environ, DEPLOY=" ".join(Deploy), OUT=out, MINIDEXED_IP="127.0.0.1", MINIDEXED_SERIAL="/nonexistent")
+	if any_build:
+		env["ANY_BUILD"] = "1"
 	r = subprocess.run(["bash", os.path.join(REPO, "tests", "hw", name)] + list(args),
 			   capture_output=True, text=True, timeout=60, env=env)
 	return r.returncode, r.stdout + r.stderr
@@ -225,6 +228,10 @@ for card in (dict(Own), {k: v for k, v in Own.items() if k != "performance.lua"}
 	status, text = script("run-hw.sh", "eq", out=os.path.join(Work, "hw"))
 	left = {k: v for k, v in S.card.items() if not k.startswith(("lua/tests/", "examples/", "test/library/"))}
 	check(f"run-hw.sh: the card's own back ({had})", status == 1 and "FAILED: eq" in text and left == card)
+# ... and asked which kernel runs, with no answer: it stops before it touches the card
+S.card = dict(Own)
+status, text = script("run-hw.sh", "eq", out=os.path.join(Work, "hw"), any_build=False)
+check("run-hw.sh: no answer to which kernel runs: stops", status == 1 and "did not say which kernel" in text and S.card == Own)
 
 # The next boot's mode (boot.mode, for that boot only)
 run("reboot")

@@ -12,12 +12,14 @@ On Linux or WSL2 (x86_64, Debian or Ubuntu), in a clone on a Linux filesystem:
 ```
 sudo apt-get install -y make gcc g++ git wget xz-utils python3 texinfo \
 	qemu-system-arm dosfstools mtools
-git clone <this repository> MiniDexed
-cd MiniDexed
+# and node 20 or newer (Ubuntu 22.04's own nodejs is 12: NodeSource's, or nvm; notes/build.md)
+git clone <this repository> ~/build/MiniDexed
+cd ~/build/MiniDexed
+tools/check-setup.sh light    # what is missing, and how to get it (--fetch: the toolchains)
 tests/test.sh
 ```
 
-[`tests/test.sh`](test.sh) checks what it needs, fetches the submodules and runs the first of four tranches:
+[`tests/test.sh`](test.sh) checks what it needs (the same check), fetches the submodules and runs the first of four tranches:
 
 | | When | What |
 |---|---|---|
