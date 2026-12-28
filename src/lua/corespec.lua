@@ -22,6 +22,7 @@
 --   corespec.configure(spec, user)   the user's own ways with the parameters (the setting
 --                                synth.params), put in the rows; what was refused, a list
 --   corespec.configurable(spec)  the rows by the names they have there
+--   corespec.obeys(spec, name)   whether it obeys a control of the host's (Uses)
 --   corespec.own(row, field)     a field of a row: the user's, else the description's
 --
 -- A voice here is { name, values = { [path] = v }, rest = what was not understood }: it
@@ -70,6 +71,12 @@ local Moves = { note = 1, audio = 1, step = 1, no = 1 }
 local Bare = { dexed = true }
 M.Uses = { pitch_bend = 1, portamento = 1, mono = 1, detune = 1, tuning = 1, sustain = 1, sostenuto = 1,
   hold = 1, note_gain = 1, note_pitch = 1, overdrive = 1 }
+-- (a core on audio/tgnotes.h obeys them all, and says nothing)
+function M.obeys(spec, name)
+  if not spec.uses then return M.Uses[name] ~= nil end
+  for _, use in ipairs(spec.uses) do if use == name then return true end end
+  return false
+end
 -- What a controller (the mod wheel, foot, breath, pressure) may move: each has a switch for
 -- it, by the name lua-1.6 has. A core says which it obeys, and what it is there
 M.Moved = { "pitch", "amplitude", "eg_bias" }

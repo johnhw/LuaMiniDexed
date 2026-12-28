@@ -94,9 +94,10 @@ function Core.new(name, number_of)
 
   -- Whether it obeys a control of the host's (corespec.Uses), or the four controllers (the
   -- mod wheel, foot, breath and pressure) at all: the menus leave out the others
-  local used = { controllers = spec.controllers ~= nil }
-  for _, name in ipairs(spec.uses or {}) do used[name] = true end
-  function M.uses(name) return used[name] == true end
+  function M.uses(name)
+    if name == "controllers" then return spec.controllers ~= nil end
+    return spec_of.obeys(spec, name)
+  end
 
   -- A parameter's name outside the core: "voice.osc2.width"; the DX7's operators' are bare
   local function outside(p) return (spec.bare and p.n and "" or "voice.") .. p.path end

@@ -57,9 +57,6 @@
 //
 // **The TG's overdrive is done here too,** on all of its notes together, before the volume.
 //
-// It says uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto",
-// "hold", "note_gain", "note_pitch", "overdrive" } in its description.
-//
 // With bNoteMod the voice has envelopes, LFOs and routes for each note too (notemod.h), and
 // RenderBlock reads a note's parameters from NoteParams (i).
 template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes, bool bNoteMod = false>

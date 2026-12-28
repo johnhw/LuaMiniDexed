@@ -28,8 +28,7 @@ function M.obeyed(spec, name)
   end
   local need = Needs[name] or Needs[group]
   if not need then return true end
-  for _, use in ipairs(spec.uses or {}) do if use == need then return true end end
-  return false
+  return spec_of.obeys(spec, need)
 end
 
 local source_names = {}

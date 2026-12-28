@@ -33,10 +33,7 @@ function M.run(log)
   local checks = require("tests.check").new(log)
   local check = checks.ok
   -- whether the core says that it obeys a control (core.lua's uses)
-  local function uses(control)
-    for _, x in ipairs(core.spec.uses or {}) do if x == control then return true end end
-    return false
-  end
+  local function uses(control) return require("corespec").obeys(core.spec, control) end
   local function sounding() return (S.voice_count(1)) end
   -- the voice's parameters, as the voice editor's menus name them: "tg1.voice.osc2.width"
   local paths = {}

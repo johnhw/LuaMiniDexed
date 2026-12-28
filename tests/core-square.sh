@@ -69,7 +69,7 @@ check "square: and said" "$OUT/own.log" "SAID	.*200.*not a voice"
 
 # Fewer controls
 fresh <<< 'return { tg = { { channel = 1 }, { channel = 2 } } }'
-sed -e 's/"detune", //; s/"pitch_bend", //' "$Own" > "$D/core.lua"
+sed -e 's/^return {/&\n  uses = { "portamento", "mono", "sustain" },/' "$Own" > "$D/core.lua"
 mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/square.lua
 play fewer <<'EOF2'
 lua M = require "menu" print("FEWER", M.go("/TG1/Detune"), M.go("/TG1/Pitch Bend"), M.go("/TG1/Portamento"), (M.go("/All TGs/Detune")))

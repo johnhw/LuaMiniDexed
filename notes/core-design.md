@@ -117,7 +117,7 @@ record of what was released; the answers over MIDI, and so an editor for a new c
   each voice.
 - **A curve or route sends the value a parameter sounds at,** in its own units, not an offset (CLAP's way). The host's matrix does so for the TG's settings and
   the effects; an offset would have given `voice.width` two ranges, or two names.
-- **`uses` lists what works,** so a control the host gains later is not in an old core's list: its menu is not shown, in place of a menu that does nothing.
+- **`uses` lists what works, and is left out if all does,** as with every core on `tgnotes.h`: what the host gains there is every such core's at once. A core that does the notes itself (the DX7's) lists them, so that one that comes later has no menu, in place of a menu that does nothing.
 - **`controllers` has three fixed names** (`pitch`, `amplitude`, `eg_bias`), and a core says what each is in it. A list of the core's own names would have changed the files.
 - **`move` is a field of each row.** Before, the host had the exceptions by name (`mono`, `polyphony`, `op1.wave`).
 - **A user's `max` is how far the knobs go, not what a voice may hold:** one past it plays and is saved as it is. `synth.params` cannot change a default or a kind, so nothing there can harm
