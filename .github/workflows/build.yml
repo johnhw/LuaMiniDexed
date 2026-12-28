@@ -28,8 +28,9 @@ jobs:
       - name: Install what makes the test card
         run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
 
+      # (lint needs a clone built with the Arm toolchain: it is a step of the 64-bit build, below, which fails for it)
       - name: Run the light and medium tranches, what of them needs no Pi (tests/tranches.txt)
-        run: tests/test.sh --host medium
+        run: tests/test.sh --host --without=lint medium
 
   build64:
     name: Build 64-bit kernels
@@ -58,6 +59,7 @@ jobs:
       - name: Build for the Raspberry Pi 5, 4 and 3 (64-bit)
         run: tools/build-hw-all.sh "$PWD" "5 4 3"
 
+      # (the row "lint" of the medium tranche, which the host's job leaves to this one. Not run, 77, is a failure too)
       - name: Static checks of the C++
         run: tools/lint.sh --fetch && tools/lint.sh
 
