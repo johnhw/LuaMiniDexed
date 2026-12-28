@@ -1282,7 +1282,7 @@ midi.learn_pickup = true   -- a learnt knob moves its parameter only once it rea
 What is learnt is kept in `midi-learn.lua` on the card, one line a CC; it can be edited
 (`mode = "relative"` or `"offset"` for an encoder). A file with a mistake in it, such as a bracket
 left out, is said in Problems and not lost: the next CC learnt puts it aside as
-`midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). The actions `learn` and `learn_mode`
+`midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). What a newer version wrote there and this one does not know is kept. The actions `learn` and `learn_mode`
 do the same as the menu items, from a button.
 
 ### SysEx
