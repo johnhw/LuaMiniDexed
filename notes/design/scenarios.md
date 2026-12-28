@@ -908,6 +908,24 @@ The puppet's scripts for S4 and S5 are, by its own word, at the edge of what Har
 **Where the two disagreed.** S3: the puppet went round the looper and typed its phrases, which the reader had not thought of: Harry's quickest way is [`live_coding.md`](../../docs/live_coding.md)'s pattern. S4: the puppet thought that the
 simulator might be to blame for the same numbers; the source says that it is not (F1). S5: the puppet's evening passed because it had locked the box first; the reader's, unlocked, did not. Only the puppet met F9, F10 and F11; only the reader F6 and F7.
 
+**What was done about them, the same day** ([`playing_together.md`](../../docs/playing_together.md) is the page that Harry lacked):
+
+| | Now |
+|---|---|
+| F1, F7 | `math.random` is new at each start, and the log says from what number; `lua.random_seed` has it again. A script's own numbers: `rng.new`. The modulation's LFOs draw from theirs. The example `chance.lua` |
+| F2, F13 | Scale in each TG's menu, `tuning` in the performance; a script's tuning goes with the script |
+| F3 | mute and the volume say what they did; turned up, it is heard |
+| F4 | `midi.notes_off_by_device`, off by default (a panic has to work, as [`using_lua.md`](../../docs/using_lua.md#two-keyboards) promises); the looper heeds the channel |
+| F5, F6 | the looper has four tracks, a length in beats, Free (its places kept as a clock starts again), and is saved with the performance |
+| F8 | the panel's lock: Lock, `lock`, `controls.locked`; two seconds' hold opens it |
+| F9 | a start asked for before the recorder is ready begins as it is: the recorder is set up after the start-up performance has played, and said nothing |
+| F10 | not seen again: the evening was played twice more (a minute, and 40 s with every message a pad may send); the only silence was All Sound Off's. The cause of the first is not known |
+| F11 | the lines of Rec/Stop and the looper are drawn each second while open, and say what Select does |
+| F12 | the notes that sound move with Scale and with MIDI's real-time tuning message; `tuning.retune` for a script |
+| F14 | Record > Mode |
+| F15, F17 | said in the page |
+| F16 | the page; Performance > Scripts |
+
 Findings, the worst first. *Run*: tried on the host kernel; *read*: from the source or docs. "Also" names the walks of others that it touches: none of those has been walked, so none had met it.
 
 | | Walk, question | Severity, method | What, and the evidence | What would help; also |

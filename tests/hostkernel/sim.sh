@@ -70,5 +70,5 @@ echo "sim: type console commands (help; synths; menu). Ctrl-T: the panel's keys.
 P=${HOST_PORTS:-10000}
 echo "sim: telnet 127.0.0.1 $((P + 23)); FTP on $((P + 21)) (admin, admin)$([ $NET = lan ] && echo ", from this computer's address")" >&2
 [ "$BOARD" = none ] || export HOST_PANEL=1
-export HOST_WAV=$WAV QOUT=$DIR HOST_NET=$NET HOST_REBOOT=1
+export HOST_WAV=$WAV QOUT=$DIR HOST_NET=$NET HOST_REBOOT=1 HOST_RANDOM=1
 exec "$HERE/run.sh" -I "$@"

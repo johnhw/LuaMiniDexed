@@ -370,6 +370,7 @@ local function take_ended(t, frames, last)
   if last then saved = true end
 end
 
+local ready, start_wanted = false, false       -- the recorder is set up (M.boot); a start came before
 local function start_take()
   if status_now().state ~= 1 and (rectake.busy() or not begin_ring()) then
     return nil, rectake.busy() and "a save is running" or "no memory for recording"
@@ -419,6 +420,11 @@ end
 
 
 function M.start()
+  if not ready then             -- (a script's, as the start-up performance plays: as soon as it can)
+    if config.get("record.mode") == "off" then return nil, "recording is off (record.mode)" end
+    start_wanted = true
+    return true
+  end
   if settings.mode == "off" then return nil, "recording is off (record.mode)" end
   if background then
     if waiting and not rectake.busy() then apply_waiting() end
@@ -779,10 +785,19 @@ hooks.on("menu.build", function(menus)
     menu.command_item { name = "Rec/Stop", run = function()
       local ok, why = M.toggle()
       if not ok then say("Record", "Not done", why, 3000) end
-    end, format = function()
+    end, live = true, format = function()
       local st = M.status()
+      if st.state == "idle" then return "Select: record" end
       return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
     end },
+    -- record.mode: from a start to a stop, or always the last record.seconds
+    menu.value_item { name = "Mode", min = 1, max = 2,
+      get = function() return config.current.record.mode == "loop" and 2 or 1 end,
+      set = function(n)
+        local ok, why = config.set("record.mode", n == 2 and "loop" or "once")
+        if not ok then say("Record", "Not done", tostring(why), 4000) end
+      end,
+      format = function(n) return n == 2 and "Always, last " .. time_text(config.current.record.seconds) or "Start to stop" end },
     -- where the next save goes (read only): its file's name
     menu.command_item { name = "File", run = function() end, format = function()
       local st = M.status()
@@ -823,6 +838,12 @@ function M.boot(cfg)
   memory_key, memory_save, waiting, background = nil, nil, nil, false
   saved = true                  -- (nothing held, though a save may still run)
   M.configure(cfg)
+  ready = true
+  if start_wanted then
+    start_wanted = false
+    local ok, why = M.start()
+    if not ok then fault.warn("record", "the start asked for at the start-up: " .. tostring(why)) end
+  end
   sched.every(M.PollMs, function() fault.call("record", poll) end)
   sched.after(M.MendMs, function() rectake.mend("SD:") end)
 end

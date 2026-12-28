@@ -386,7 +386,7 @@ M.Menus = {
     { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
     { "Venue EQ", menu = "venue_eq" },
-    { "Problems", "@problems" },
+    { "Problems", "@problems" }, { "Lock", "@lock" },
     { "SD Card", "@card", locked = true },
   },
   tone = tone,
@@ -397,6 +397,7 @@ M.Menus = {
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Synth", "synth", several = true }, { "Volume", "volume" },
     { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
     { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune", uses = "detune" },
+    { "Scale", "@tuning", uses = "tuning" },
     { "Pitch Bend", menu = "pitch_bend", uses = "pitch_bend" },
     { "Portamento", menu = "portamento", uses = "portamento" },
     { "Poly/Mono", "mono", uses = "mono" }, { "Polyphony", "polyphony" },
@@ -439,12 +440,13 @@ M.Menus = {
 
   venue_eq = { prefix = "venue_eq." },  -- (the output's, for the room: venue.lua)
   macros = { fill = "macros_fill" },    -- (named as the performance has them)
+  scripts = { fill = "scripts_fill" },  -- (the card's, for this performance)
 
   performance = {
     { "Load", "@performance", "load" }, { "Save", menu = "save" }, { "Delete", "@performance", "delete" },
     { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel" },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
-    { "Take TGs", menu = "take", multi = true },
+    { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
   },
   take = {                      -- (some of another performance's TGs: menu/take.lua)
     { "From", "@take", "from" }, { "TG", "@take", "tg" }, { "To", "@take", "to" }, { "Take", "@take", "take" },

@@ -164,6 +164,7 @@
 -- midi.thru_ignore_active_sensing = false  -- true: the thru routes leave out active sensing
 -- midi.program_change = true               -- false: ignore program changes
 -- midi.expand_pc_across_banks = true       -- program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)
+-- midi.notes_off_by_device = false         -- true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard; false: of every TG on its channel
 -- midi.ignore_all_notes_off = false        -- true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not
 -- midi.auto_voice_dump_on_pc = false       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
 -- midi.voice_dump_device = "ttyS1"         -- the device auto_voice_dump_on_pc sends it out of
@@ -310,6 +311,7 @@
 ---------------------------------------------------------------------------
 -- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
 
+-- controls.locked = false         -- true: the panel starts locked, for a box among strangers: its knobs, buttons and menus do nothing until one is held for 2 s (the action lock, and Lock in the main menu, lock it again)
 -- controls.double_click = 400     -- 10 to 5000; ms from the first press in which a second one makes it a double click
 -- controls.long_press = 400       -- 10 to 5000; ms a button is held for a long press
 -- controls.midi_channel = "omni"  -- the channel of midi.cc's actions and buttons
@@ -373,6 +375,7 @@
 
 -- lua.scripts = true                -- load SD:/lua/scripts/*.lua at boot; false: no user scripts
 -- lua.script_sysex = true           -- accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system
+-- lua.random_seed = 0               -- 0 to 999999; what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each
 -- lua.live_reload = true            -- load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)
 -- lua.live_sync = 0                 -- 0 to 64; beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once
 -- lua.script_sysex_network = false  -- also from network MIDI (RTP-MIDI, UDP) and OSC's /midi/raw: anyone on the network could then run code and store it on the card

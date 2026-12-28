@@ -36,8 +36,8 @@ not keep said at all; a save before the restart that unlocks the card; Filter Po
 
 ## Found by walking as P24 Harry (28 December 2026)
 
-The whole list, with evidence and what would help: [`design/scenarios.md`](design/scenarios.md#what-the-walks-found). Nothing is changed yet; the user decides. First: the volume knob's click mutes with no word (F3, P24.S5); `math.random` is the same at every start
-(F1, P24.S4); a performance does not keep its TGs' tunings, and leaves them to the next (F2, P24.S1); All Notes Off on any channel stops the looper (F4, P24.S5). To be played again: 0.17 s of silence in a recording (F10).
+All that the walks found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen in two more evenings played on the simulated Pi. What was done:
+[`design/scenarios.md`](design/scenarios.md#what-the-walks-found). Not yet: the walks played again as Harry, nor any of it on a Pi. To try there: the lock with real knobs, and a drone retuned as it sounds, by ear.
 
 ## Circle 51 on a Pi: what is left to see
 

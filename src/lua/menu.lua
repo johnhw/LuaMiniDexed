@@ -941,8 +941,8 @@ function M.value_item(spec)
 end
 
 -- An item for scripts that does something on Select:
---   menu.command_item { name = "Store", run = fn(), format = fn() }
--- The line shows format() (again after run). run runs as the script that
+--   menu.command_item { name = "Store", run = fn(), format = fn(), live = true }
+-- The line shows format() (again after run; live: and each second, while it is open). run runs as the script that
 -- made the item, as value_item's set does.
 function M.command_item(spec)
   local format = spec.format or function() return "" end
@@ -953,7 +953,51 @@ function M.command_item(spec)
       return r
     end,
     select = function() as_owner(owner, spec.run) end,
+    live = spec.live,
   } }
+end
+
+-- The panel locked (ui.lua)
+H.lock = { own = true,
+  get = function(r)
+    r.title, r.text = parent_name(), "Select: lock"
+    return r
+  end,
+  select = function() actions.run("lock") end,
+}
+
+-- Performance > Scripts: those of SD:/lua/library, and what this performance has: On loads one now, and with
+-- the performance once that is saved (its load_scripts)
+local ScriptP = { min = 0, max = 1, step = 1 }
+H.script = {
+  get = function(r, it)
+    local names = " " .. perfs.load_scripts .. " "
+    r.p, r.value = ScriptP, names:find(" " .. it.param .. " ", 1, true) and 1 or 0
+    r.text = r.value == 1 and "On" or "Off"
+    return r
+  end,
+  set = function(it)
+    return function(v)
+      local names = {}
+      for name in perfs.load_scripts:gmatch("%S+") do if name ~= it.param then names[#names + 1] = name end end
+      if v == 1 then names[#names + 1] = it.param end
+      for _, why in ipairs(perfs.set_load_scripts(table.concat(names, " "))) do
+        M.message("Script", it.param, why)
+        fault.warn("performance", "load_scripts: " .. why)
+      end
+    end
+  end,
+}
+function H.scripts_fill(m)
+  for i = #m, 1, -1 do m[i] = nil end
+  local seen = {}
+  local function add(name)
+    if not seen[name] then m[#m + 1] = { name = name, handler = H.script, param = name } end
+    seen[name] = true
+  end
+  for _, name in ipairs(require("scripts").library()) do add(name) end
+  for name in perfs.load_scripts:gmatch("%S+") do add(name) end
+  if #m == 0 then m[1] = M.command_item { name = "None", run = function() end, format = function() return "in SD:/lua/library" end } end
 end
 
 -- A submenu for scripts: menu.submenu_item("Arpeggio", { item, ... })
@@ -1528,6 +1572,22 @@ H.device = names_item(function() return device_names(false) end,
   function(tg) return midi.tg_device_text(tg) end,
   function(tg, _, name) midi.tg_device(tg, name) end,
   function(_, text) return text == "" and "Any" or text end)
+
+-- The TG's own tuning: the setting tuning.scale's, equal temperament, or a scale in SD:/tuning (looked for
+-- as the item is opened, and once a minute at the most)
+local scales = { at = -math.huge }
+local function scale_names()
+  if sched.now() - scales.at > 60e6 then
+    scales = require("tuning").files()
+    table.insert(scales, 1, "")
+    table.insert(scales, 2, "equal")
+    scales.at = sched.now()
+  end
+  return scales
+end
+H.tuning = names_item(scale_names, function(tg) return S.get(tg, "tuning") end,
+  function(tg, _, name) S.set(tg, "tuning", name) end,
+  function(_, text) return text == "" and "As the settings" or text == "equal" and "Equal" or (text:gsub("%.scl$", "")) end)
 
 -- A MIDI thru route's input ("1.from") or output ("1.to"): Off, or a
 -- device (device_names). A route is set once both ends are: the half
@@ -2358,9 +2418,15 @@ local function rebuild()
 end
 
 -- Called from the main loop: a message's end and the redraws asked for
+local live_at = 0               -- (an item whose line changes by itself, last drawn: command_item's live)
 function M.tick()
   if message and sched.now() >= message.time then M.dismiss() end
   if cc_edit then show_cc_edit() end
+  if sched.now() - live_at >= 1e6 and not message and not s.current then
+    live_at = sched.now()
+    local it = shown_where()
+    if it and it.handler and it.handler.live then S.parameter_changed() end
+  end
 
   flush()
 end

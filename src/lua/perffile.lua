@@ -81,6 +81,7 @@ local HostRows = {
   { "volume", "number", 100, min = 0, max = 127 },
   { "pan", "number", 64, min = 0, max = 127, doc = "0 left, 64 centre, 127 right" },
   { "detune", "number", 0, min = -99, max = 99, doc = "cents" },
+  { "tuning", "string", "", doc = "a Scala scale in SD:/tuning, \"harry7.scl\", and a keyboard mapping after a comma, \"harry7.scl, keys.kbm\"; \"equal\": equal temperament; empty: the setting tuning.scale" },
   { "note_low", "number", 0, min = 0, max = 127, doc = "the lowest note played (0: C-2)" },
   { "note_high", "number", 127, min = 0, max = 127, doc = "the highest (127: G8)" },
   { "note_shift", "number", 0, min = -24, max = 24, doc = "semitones" },

@@ -280,6 +280,7 @@ local function set_devices(tg, text)
     names[name] = true
   end
   M.devices[tg] = text ~= "" and (names or {}) or nil
+  midi().devices_changed()
 end
 
 ---------------------------------------------------------------------------
@@ -657,12 +658,20 @@ for _, row in ipairs(perf.tg_schema) do
   end
 end
 
+-- The TG's own tuning (tuning.lua): one whose file cannot be read stays as it is in the file, and is said
+local function set_tuning(tg, text)
+  tgs[tg].tuning = text
+  local ok, why = require("tuning").set_own(tg, text)
+  if not ok then fault.warn("performance", ("TG%d: %s: the setting tuning.scale is used"):format(tg, why)) end
+end
+
 local Set = {                   -- (M's are looked up when called: a script may wrap them)
   synth = function(tg, v) return M.play_synth(tg, v) end,
   bank = function(tg, v) return M.bank_select(tg, v) end,
   voice = function(tg, v) M.voice_select(tg, v) end,
   channel = set_channel,
   device = set_devices,
+  tuning = set_tuning,
   delay_ms = function(tg, v) setters.delay(tg, v * 100) end,
 }
 assert(Row.delay_ms.max * 100 == M.params.delay.max, "perffile.lua: delay_ms: its max is not the engine's (core/tgparam.h)")

@@ -183,6 +183,8 @@ local function configure_rest(cfg)
   settings.rx_program_change = cfg.midi.program_change
   settings.program_out = cfg.midi.program_out
   settings.ignore_all_notes_off = cfg.midi.ignore_all_notes_off
+  settings.notes_off_by_device = cfg.midi.notes_off_by_device
+  M.devices_changed()
   native.md_midi_ignore_all_notes_off(settings.ignore_all_notes_off and 1 or 0)
   settings.dump = cfg.debug.midi_dump
   M.set_cc(cfg.midi.cc)
@@ -612,8 +614,26 @@ function M.tg_device_text(tg) return S.get(tg, "device") or "" end
 
 -- A panic message to the TGs (CMiniDexed::Panic, which has the same rule of which TG hears it), and the
 -- effects' tails with it, but for All Notes Off
-local function silence(data, n)
+--
+-- midi.notes_off_by_device: an All Notes Off is not for a TG that hears other inputs only. C++ then leaves
+-- to this what is for those with inputs of their own (own_notes_off)
+local function own_notes_off()
+  for tg = 1, md_tg_count() do
+    native.md_tg_notes_off_apart(tg, settings.notes_off_by_device and tg_devices[tg] and 1 or 0)
+  end
+end
+M.devices_changed = own_notes_off       -- (synth.lua's)
+local function silence(data, n, device)
   native.md_midi_panic(data, n)
+  if n == 3 and data[1] == 123 and settings.notes_off_by_device and not settings.ignore_all_notes_off then
+    for tg = 1, md_tg_count() do
+      local only, own = tg_devices[tg], tg_channel(tg)
+      if only and (own == band(data[0], 15) + 1 or own == Omni or own == Disabled)
+         and (device == nil or device == "script" or only[device]) then
+        native.md_tg_control(tg, targets.Control.notes_off, 0)
+      end
+    end
+  end
   local ch = band(data[0], 15) + 1
   if n == 1 then held.forget() end
   if n > 1 and data[1] ~= 120 then return end
@@ -630,7 +650,7 @@ local function base(device, data, n, cable)
 
   local kind, ch = rshift(status, 4), band(status, 15) + 1
   if kind == ControlChange and n >= 3 and PanicCC[data[1]] then -- (played: midi.play)
-    return silence(data, 3)
+    return silence(data, 3, device)
   end
 
   if status == SysEx then
@@ -813,7 +833,7 @@ local function panic(device, data, n)
   -- (a device's was applied as it arrived, before the messages ahead of
   -- it that Lua had not yet played: again here, in order, or a note on
   -- just before an All Notes Off, a DAW's stop, played after it and hung)
-  silence(data, n)
+  silence(data, n, device)
   if status == SystemReset or data[1] ~= 121 then stop_demo() end   -- (not Reset All Controllers)
   -- (the modulation's own copies of the controllers C++ put to rest)
   if status == SystemReset or data[1] == 121 then
@@ -1213,7 +1233,7 @@ end
 local on_change = config.on_change
 on_change("midi.thru", configure_thru)
 on_change({ "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing" }, configure_thru_ignore)
-on_change({ "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led",
+on_change({ "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "midi.notes_off_by_device", "debug.midi_dump", "midi_led",
       "midi.cc" }, configure_rest)      -- (midi.cc: the TGs' CCs; ui.lua: the MIDI buttons)
 
 return M

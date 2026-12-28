@@ -224,6 +224,13 @@ local function now_us()
   return sched.now()
 end
 
+-- (their own: a script's math.randomseed has its numbers to itself)
+local draw
+local function random()
+  draw = draw or require("rng").new(require("rng").fresh())
+  return draw()
+end
+
 local function lfo_value(l, now)
   local x
   if l.beats then
@@ -245,10 +252,10 @@ local function lfo_value(l, now)
     -- random points, one a cycle; a Catmull-Rom curve through them
     local p = l.points
     if l.cycle == cycle - 1 then                -- the next cycle: one more point
-      p[1], p[2], p[3], p[4] = p[2], p[3], p[4], math.random() * 2 - 1
+      p[1], p[2], p[3], p[4] = p[2], p[3], p[4], random() * 2 - 1
     elseif l.cycle ~= cycle then                -- the start, or a jump
       p = {}
-      for i = 1, 4 do p[i] = math.random() * 2 - 1 end
+      for i = 1, 4 do p[i] = random() * 2 - 1 end
       l.points = p
     end
     l.cycle = cycle
@@ -259,7 +266,7 @@ local function lfo_value(l, now)
     return v
   end
   if l.cycle ~= cycle then                      -- random: a value per cycle
-    l.cycle, l.value = cycle, math.random() * 2 - 1
+    l.cycle, l.value = cycle, random() * 2 - 1
   end
   return l.value
 end

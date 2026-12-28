@@ -968,13 +968,14 @@ says how to get about them; what each has:
 | **Tone** | a menu for each TG, in groups of eight: below |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
-| **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); [Take TGs](#where-they-live) |
+| **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
 | **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
+| **Lock** | the knobs, buttons and menus do nothing, but a button for `panic`, until one of them is held for two seconds: for a box [among strangers](playing_together.md#several-people-at-one-box) |
 | **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
-| **Record** | only if `record.mode` was not `"off"` at the start: Rec/Stop, File, Save, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
+| **Record** | only if `record.mode` was not `"off"` at the start: Rec/Stop, Mode (from a start to a stop, or always the last `record.seconds`), File, Save, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
 
 | In a TG's menu | |
 |---|---|
@@ -982,6 +983,7 @@ says how to get about them; what each has:
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
 | **Volume**, **Pan**, **Reverb-Send**, **Delay-Send**, **Detune** | the mix |
+| **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
 | **Overdrive**, **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
 | **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
@@ -1059,7 +1061,8 @@ The actions:
 |---|---|
 | Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
-| Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
+| Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` (mute and the volume say what they did; turned up, a muted sound is heard) |
+| The panel | `lock` `unlock`: its knobs, buttons and menus do nothing but `panic`; one held for two seconds unlocks it too |
 | Voices | `voice_keep`: the voice of the TG whose menus are open (else TG 1) into the [favourites](#the-library); `voice_keep:N`: TG N's |
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
@@ -1456,6 +1459,11 @@ tuning.scale = "SD:/tuning/werckmeister3.scl"   -- a Scala file
 tuning.keymap = "SD:/tuning/mykeys.kbm"         -- optional
 tuning.offset = 0                                -- cents, every TG (a MIDI System Reset goes back to these)
 ```
+
+These are for every TG. **A TG can have a scale of its own,** saved with the performance: Scale in its menu, from the `.scl` files in the card's folder `tuning`, or
+`tuning = "harry7.scl"` in the performance's file (`"harry7.scl, keys.kbm"` with a mapping, `"equal"` for equal temperament; empty, as the settings). A file that is not there is said in
+Problems, and the settings' scale plays. The notes that sound go to the new pitch as you turn Scale. After a change of `tuning.scale`, `tuning.offset` or a script's tuning the
+DX7's notes that sound keep theirs, and new ones have it ([more](playing_together.md)).
 
 ### Recording
 

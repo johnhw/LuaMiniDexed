@@ -541,7 +541,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 				// it, but the default performance is all Omni: a DAW's
 				// panic did nothing). midi.ignore_all_notes_off for a
 				// device that sends it when it should not
-			if (!m_bIgnoreAllNotesOff)
+			if (!m_bIgnoreAllNotesOff && !m_bNotesOffApart[nTG])
 			{
 				m_Engine.SetTGControl (nTG, CTG::ControlNotesOff, 0);
 			}

@@ -72,7 +72,8 @@ The other examples:
 | [`morph.lua`](morph.lua) | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
 | [`scenes.lua`](scenes.lua) | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
 | [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev` (menu: Set List) |
-| [`looper.lua`](looper.lua) | A phrase looper in time with the tempo: record, play, overdub, stop, clear, from one button (menu: Looper) |
+| [`looper.lua`](looper.lua) | A phrase looper in time with the tempo, with four tracks: record, play, overdub, stop, clear, from one button; each track with a length of its own in beats, to drift apart; saved with the performance (menu: Looper) |
+| [`chance.lua`](chance.lua) | Notes of a range at random, in time with the tempo; each piece has a number, and the number has it again (menu: Chance) |
 | [`feedback.lua`](feedback.lua) | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
 | [`twoknobs.lua`](twoknobs.lua) | Two encoders: one moves through the menu items, the other changes the value shown |
 | [`dx7eg.lua`](dx7eg.lua) | The DX7's envelopes worked out in Lua: each operator's EG opened up, and its gain (`opN.gain`) moved along the curve the voice's EG would give, with the engine's own arithmetic; each note on a TG of its own, for polyphony (menu: DX7 EG) |
@@ -81,4 +82,4 @@ The other examples:
 | [`hdmistatus.lua`](hdmistatus.lua) | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes; laid out again when the margins change (on a screen too small for it, it says why and stops) |
 | [`hdmilayout.lua`](hdmilayout.lua) | The default dashboard (`screen.dashboard`): the HDMI screen as panels ([`panels.lua`](../../src/lua/panels.lua)): audio (MIDI channels, inputs, meters, volume, outputs, effects), the OSC and MIDI messages, the synth (the performance, the tempo, the TGs in use of all, a table of the TGs paged with Ctrl+Page Up/Down), the menu, stats (with a heart that beats with the tempo), network, configuration, the Lua console (F12), the 88 keys (every TG's notes) and the log, coloured by each panel's role in a theme ([`lua/themes.lua`](../../src/lua/themes.lua)); sized by weights, so it fits any screen; copy and rearrange it to make your own |
 
-Most save their settings with the performance (the looper's loop and the set list's place are not saved).
+Most save their settings with the performance (the set list's place is not saved).

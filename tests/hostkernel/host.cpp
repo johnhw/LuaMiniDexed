@@ -16,6 +16,7 @@
 #include "host.h"
 #include "nullsoundbasedevice.h"
 #include <circle/bcmframebuffer.h>
+#include <circle/bcmrandom.h>
 #include <circle/dmachannel.h>
 #include <circle/koptions.h>
 #include <circle/logger.h>
@@ -328,6 +329,14 @@ void reboot (void)
 }
 
 // ------------------------------------------------------------------- the screen
+// (0, so that a run is the same each time; sim.sh's are new)
+u32 CBcmRandomNumberGenerator::GetNumber (void)
+{
+	u32 n = 0;
+	if (getenv ("HOST_RANDOM")) getentropy (&n, sizeof n);
+	return n;
+}
+
 CBcmFrameBuffer::CBcmFrameBuffer (unsigned w, unsigned h, unsigned d, unsigned, unsigned, unsigned, boolean) : CDisplay (RGB565), m_DMAChannel (0)
 {
 	m_InitTags.SetDepth.nValue = d;

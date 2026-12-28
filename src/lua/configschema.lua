@@ -373,6 +373,7 @@ M.schema = {
   { "midi.thru_ignore_active_sensing",  "bool",   false,        "true: the thru routes leave out active sensing" },
   { "midi.program_change",              "bool",   true,         "false: ignore program changes" },
   { "midi.expand_pc_across_banks",      "bool",   true,         "program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)" },
+  { "midi.notes_off_by_device",                 "bool",   false,        "true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard; false: of every TG on its channel" },
   { "midi.ignore_all_notes_off",                "bool",   false,        "true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not" },
   { "midi.auto_voice_dump_on_pc",               "bool",   false,        "a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel" },
   { "midi.voice_dump_device",           "string", "ttyS1",      "the device auto_voice_dump_on_pc sends it out of" },
@@ -468,6 +469,7 @@ M.schema = {
   { "st7789.rotation",                  "choice", 0,            "degrees: 0, 90, 180 or 270", choices = { 0, 90, 180, 270 } },
   { "st7789.small_font",                        "bool",   false,        "twice as many letters a line" },
 
+  { "controls.locked",                  "bool",   false,        "true: the panel starts locked, for a box among strangers: its knobs, buttons and menus do nothing until one is held for 2 s (the action lock, and Lock in the main menu, lock it again)" },
   { "controls.double_click",            "number", 400,          "ms from the first press in which a second one makes it a double click", min = 10, max = 5000 },
   { "controls.long_press",              "number", 400,          "ms a button is held for a long press", min = 10, max = 5000 },
   { "controls.midi_channel",            "channel", "omni",      "the channel of midi.cc's actions and buttons" },
@@ -526,6 +528,7 @@ M.schema = {
 
   { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot; false: no user scripts" },
   { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system" },
+  { "lua.random_seed",                  "number", 0,            "what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each", min = 0, max = 999999 },
   { "lua.live_reload",                  "bool",   true,         "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)" },
   { "lua.live_sync",                    "number", 0,            "beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
   { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP) and OSC's /midi/raw: anyone on the network could then run code and store it on the card" },

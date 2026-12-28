@@ -399,6 +399,9 @@ extern "C"
 	/* The panics (CMiniDexed::Panic): FF, or CC 120, 121 or 123 */	\
 	X (void, md_midi_panic, (const uint8_t *pMessage, unsigned nLength)) \
 	X (void, md_midi_ignore_all_notes_off, (int bIgnore))		\
+	/* md_midi_panic leaves All Notes Off alone for a TG that */ \
+	/* hears some inputs only (midi.notes_off_by_device): Lua's */ \
+	X (void, md_tg_notes_off_apart, (unsigned nTG, int bApart))	\
 	/* The notes and pedals this input holds let go, and what it moved */ \
 	/* at rest, as when it is unplugged (its link is down): 0: no such */ \
 	/* device */							\
@@ -455,6 +458,8 @@ extern "C"
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents) */ \
 	X (void, md_tg_tuning, (unsigned nTG, const double *pHz)) \
+	/* The notes that play take the TG's tuning and the offset as they are now (the DX7's have theirs from the key down) */ \
+	X (void, md_tg_retune, (unsigned nTG)) \
 	X (void, md_tune_offset, (float fCents)) \
 	/* The master volume: 0..1 (squared for loudness) */ \
 	X (void, md_master_volume, (float fVolume)) \

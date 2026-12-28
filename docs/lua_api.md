@@ -116,7 +116,9 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `expression.poly_pressure(db)` | Poly aftertouch swells each note (`nil`: off) |
 | `response.set(tg, source, curve)`, `response.get(tg, source)` | Velocity and controller curves: `"soft"`, a point table, `{ power = 2 }` |
 | `response.define(name, points, interp)` | A named curve of your own |
-| `tuning.load(scl [, kbm])`, `tuning.set(tg, hz)` | A Scala scale; play it on a TG (`"all"`) |
+| `tuning.load(scl [, kbm])`, `tuning.set(tg, hz)`, `tuning.clear(tg)` | A Scala file's scale, `tuning.load("SD:/tuning/harry7.scl")`; play it on a TG (`"all"`), until the script goes; back to the performance's |
+| `tuning.retune(tg)` | The notes that sound take it too |
+| `rng.new(seed)` | Random numbers of the script's own, the same from the same seed: `r()`, `r(n)`, `r(m, n)`. `math.random` is new at each start (`lua.random_seed`) |
 | `tuning.set_offset(cents)` | Master tune |
 
 ## Voices: `patch`, `waves` and `algorithms`

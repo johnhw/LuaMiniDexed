@@ -293,7 +293,7 @@ midi.tg_device(3, "")                -- TG3: any input (the default)
 
 `events.devices()` lists the input names. Notes played by scripts (`midi.play`) and
 the panic messages (CC 120, 121 and 123, System Reset) reach every TG whatever its
-inputs. A panic CC on any channel also reaches the TGs whose channel is off, which only
+inputs (but with the setting `midi.notes_off_by_device`, CC 123 only those that hear the input it came from). A panic CC on any channel also reaches the TGs whose channel is off, which only
 scripts play. The performance keeps this as `device`, and the TG menu has a Device item.
 
 MIDI waits in a queue of 512 messages until the main loop takes it. If it comes in faster

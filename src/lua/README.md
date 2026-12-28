@@ -56,6 +56,7 @@ edit).
 | [`lfs`](lfs.lua) | LuaFileSystem's API on the SD card |
 | [`zipfile`](zipfile.lua) | A zip archive's files, listed and read where they are |
 | `buildinfo` **G** | The build: its tag, commit and date ([`tools/buildinfo.py`](../../tools/buildinfo.py)) |
+| [`rng`](rng.lua) | Random numbers: new at each start, or again from a seed; a script's own |
 | [`util`](util.lua) | Small shared helpers: deep copy and equality, ... |
 
 ## The synthesizer

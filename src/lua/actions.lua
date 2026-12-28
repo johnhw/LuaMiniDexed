@@ -32,11 +32,13 @@
 -- Built in (amount: its default):
 --   mute, mute_on, mute_off      the output (a full reset or System Reset
 --                                unmutes)
---   volume_up, volume_down (synth.VolumeStep)   master volume, of 127
+--   volume_up, volume_down (synth.VolumeStep)   master volume, of 127; up unmutes
 --   volume (1)                   encoder: steps x amount
 --   tune_up, tune_down (1)       tune offset (every TG), cents
 --   tune (1)                     encoder: steps x amount cents
 --   tune_reset                   back to the tuning.offset setting
+--   lock, unlock                 the panel's knobs, buttons and menus do nothing (but panic), until one is
+--                                held for 2 s (ui.lua)
 --   panic                        every TG silent (as System Reset), the demo stopped
 --   voice_keep                   the voice of the TG whose menus are open (else TG 1;
 --                                voice_keep:N: TG N) kept in the favourites, in their first
@@ -227,9 +229,17 @@ end
 ---------------------------------------------------------------------------
 -- The built-in actions
 
+-- (a message a key does not only end: the volume is turned as the menus are used)
+local function tell(line1, line2, line3) require("menu").message(line1, line2, line3, nil, true) end
 local function volume(delta)
   synth.set_master_volume(synth.master_volume() + delta)
+  if delta > 0 and synth.muted() then synth.mute(false) end     -- (turned up to be heard)
   synth.parameter_changed()     -- (the Master Volume screen's value)
+  tell("Master Volume", synth.muted() and "Muted" or "", tostring(synth.master_volume()))
+end
+local function mute(on)
+  synth.mute(on)
+  tell("Sound", on and "Muted" or "On", on and "" or "Volume " .. synth.master_volume())
 end
 
 local function tune(cents)
@@ -339,9 +349,14 @@ local function record_action(what)
 end
 
 builtin = {
-  mute = function() synth.mute(not synth.muted()) end,
-  mute_on = function() synth.mute(true) end,
-  mute_off = function() synth.mute(false) end,
+  mute = function() mute(not synth.muted()) end,
+  mute_on = function() mute(true) end,
+  mute_off = function() mute(false) end,
+  lock = function()
+    local ok, why = require("ui").lock()
+    if not ok then tell("Lock", "Not done", why) end
+  end,
+  unlock = function() require("ui").unlock() end,
   volume_up = function(a) volume(a or synth.VolumeStep) end,
   volume_down = function(a) volume(-(a or synth.VolumeStep)) end,
   volume = function(a, steps) volume((steps or 1) * (a or 1)) end,

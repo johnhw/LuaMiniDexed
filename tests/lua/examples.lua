@@ -100,7 +100,7 @@ local function left(name)
   end
   for _, a in ipairs(actions.list()) do
     if a:match("^knob_") or a:match("^morph") or a == "vary" or a:match("^scene")
-       or a:match("^song") or a:match("^loop") then n = n + 1 end
+       or a:match("^song") or a:match("^loop") or a == "chance" then n = n + 1 end
   end
   return n
 end
@@ -645,14 +645,84 @@ function M.run(log)
     pump(1000)
     check("looper: plays again", #heard > 0, true)
     pump(2000, nil, function() return down() ~= "" end)
-    inject(0xB1, 123, 0)                        -- another channel's: its notes let go
-    check("looper: others' panic, silent", down(), "")
-    actions.run("loop_stop")
+    inject(0xB1, 123, 0)                        -- another channel's: not for it
+    heard = {}
+    pump(1000)
+    check("looper: another channel's All Notes Off, it goes on", #heard > 0, true)
     inject(0xB0, 123, 0)                        -- All Notes Off: it stops
     heard = {}
     pump(1000)
     check("looper: a panic stops it", #heard .. " " .. down(), "0 ")
     actions.run("loop_clear")
+    -- two, of 3 and 2 beats: each goes round by itself, and both are kept with the performance
+    local set = function(what) return actions.run("set:script.looper." .. what) end
+    local function record(track, beats, note)
+      set("track=" .. track) set("beats=" .. beats)
+      actions.run("loop")
+      local from = math.ceil(tempo.beat() / 4) * 4
+      pump(3000, nil, function() return tempo.beat() >= from + 0.1 end)
+      inject(0x90, note, 100)
+      pump(50)
+      inject(0x80, note, 0)
+      pump(3000, nil, function() return tempo.beat() >= from + beats + 0.05 end)
+    end
+    record(1, 3, 60)
+    record(2, 2, 64)
+    heard = {}
+    local from = tempo.beat()
+    pump(5000, nil, function() return tempo.beat() >= from + 12 end)
+    local n = {}
+    for _, note in ipairs(heard) do n[note] = (n[note] or 0) + 1 end
+    check("looper: 3 beats and 2, in 12", ("%s %s"):format(n[60], n[64]), "4 6")
+    local kept = performance.capture().scripts.looper.loops
+    check("looper: kept", kept and #kept[1] .. " " .. kept[2][1], "3 2")
+    -- stopped, and all played from their beginnings
+    actions.run("loop_all")
+    check("looper: all stopped", down(), "")
+    heard = {}
+    pump(600)
+    check("looper: all stopped, nothing plays", #heard, 0)
+    actions.run("loop_all")
+    pump(400)
+    table.sort(heard)
+    check("looper: all play, together", table.concat(heard, " "), "60 64")
+    -- Free: the clock starts again from somewhere else, and each goes on as it was
+    local beat, off = tempo.beat, 0
+    tempo.beat = function() return beat() + off end
+    local function offbeats(free)       -- how far 60 comes from where its 3 beats have it, after a jump of 7.3
+      set("free=" .. tostring(free))
+      local at = {}
+      local function wait()
+        heard = {}
+        pump(5000, nil, function() for _, x in ipairs(heard) do if x == 60 then return true end end end)
+        at[#at + 1] = beat()
+        pump(100)
+      end
+      wait()
+      off = off - 7.3
+      wait()
+      local d = (at[2] - at[1]) % 3
+      return math.min(d, 3 - d)
+    end
+    check("looper: Free keeps its place through a jump", offbeats(true) < 0.15, true)
+    check("looper: not free, it goes by the beat", offbeats(false) > 0.5, true)
+    tempo.beat = beat
+    -- what the performance has is there, stopped, when it comes back
+    local scriptdata = require "scriptdata"
+    local data = scriptdata.get()
+    scriptdata.set({ looper = { loops = kept } })
+    scriptdata.apply()
+    heard = {}
+    pump(600)
+    check("looper: put back, stopped", #heard, 0)
+    actions.run("loop_all")
+    pump(400)
+    table.sort(heard)
+    check("looper: and played", table.concat(heard, " "), "60 64")
+    scriptdata.set(data)
+    for track = 1, 2 do set("track=" .. track) actions.run("loop_clear") end
+    set("free=false") set("track=1") set("beats=0")
+    check("looper: nothing kept", (performance.capture().scripts.looper or {}).loops, nil)
     -- stopped as it records: the phrase is there, silent
     local said
     local message = menu.message
@@ -766,6 +836,30 @@ function M.run(log)
     menu.event("down")
     check("dx7eg: and back, off", util.same(own().ops, as_it_was.ops), true)
     for tg = 1, 2 do synth.voice_load(tg, synth.voice_bytes(tg)) end
+  end)
+
+  -- chance: a piece's number has its notes again, whoever else draws; Density leaves notes out and changes none
+  each("chance", function()
+    local midi = require "midi"
+    local function play(density)
+      local notes = {}
+      local own = midi.note_on
+      midi.note_on = function(ch, note, vel) notes[#notes + 1] = note return own(ch, note, vel) end
+      for _, what in ipairs { "piece=668", "step=1/4", "density=" .. density } do actions.run("set:script.chance." .. what) end
+      actions.run("chance")
+      pump(9000, nil, function() math.random() return #notes >= 12 end)
+      actions.run("chance")
+      midi.note_on = own
+      return notes
+    end
+    local a, b = play(100), play(100)
+    local some = play(50)
+    check("chance: it plays", #a >= 12 and #b >= 12, true)
+    check("chance: the same piece", table.concat(a, " ", 1, 12), table.concat(b, " ", 1, 12))
+    check("chance: stopped, silent", down(), "")
+    local i = 1
+    for _, note in ipairs(a) do if some[i] == note then i = i + 1 end end
+    check("chance: fewer notes, none another", i > 3, true)
   end)
 
   each("lfos", function()

@@ -108,6 +108,7 @@
     {"default": 0, "doc": "svf and ladder: how hard the resonance (svf) or the input (ladder) saturates; 0: linear, but for the top steps of resonance", "max": 99, "min": 0, "own": true, "path": "filter.drive", "type": "number"},
     {"choices": ["lowpass", "bandpass", "highpass", "notch"], "default": "lowpass", "doc": "svf: its output", "own": true, "path": "filter.output", "type": "choice"},
     {"default": 4, "doc": "ladder: its slope, 6 dB an octave a pole", "max": 4, "min": 1, "own": true, "path": "filter.poles", "type": "number"},
+    {"default": "", "doc": "a Scala scale in SD:/tuning, \"harry7.scl\", and a keyboard mapping after a comma, \"harry7.scl, keys.kbm\"; \"equal\": equal temperament; empty: the setting tuning.scale", "path": "tuning", "type": "string"},
     {"default": 0, "doc": "the lowest note played (0: C-2)", "max": 127, "min": 0, "path": "note_low", "type": "number"},
     {"default": 127, "doc": "the highest (127: G8)", "max": 127, "min": 0, "path": "note_high", "type": "number"},
     {"default": 0, "doc": "semitones", "max": 24, "min": -24, "path": "note_shift", "type": "number"},

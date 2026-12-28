@@ -433,6 +433,7 @@ function M.start()
   local cfg = config.current or config.resolve({})
   local mark = native.md_boot_mark
   mark("lua main")
+  fault.call("rng", require("rng").start, cfg)  -- (before startup.lua, which may draw)
   run_startup()
   for _, step in ipairs(M.boot) do
     if step.latest then once_playing(step, cfg) else fault.call("boot " .. step[1], step[2], cfg) end
