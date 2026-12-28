@@ -1,0 +1,172 @@
+-- fuzzlib.lua: what the fuzzes (fuzz, fuzzapi, fuzzui) share; not a test. tests/run-fuzz.sh puts it on the
+-- card beside them, as SD:/lua/tests/fuzzlib.lua.
+--
+--   local steps = fuzzlib.steps(seed, size)   the steps of a fuzz, from its seed:
+--     steps.r(m, n)            a draw, as math.random's: r() in [0, 1), r(n) 1..n, r(m, n) m..n
+--     steps:next()             the next step's seed (from the seed of the fuzz), and r set to it
+--     steps:set(s)             r set to the step of seed s (to play it again)
+--     steps.count              the steps begun
+--     steps:recent()           the seeds of the last size steps, oldest first (a new table)
+--   fuzzlib.faults()           the errors fault.lua has caught, in all
+--   local run = fuzzlib.runner(name, steps, one, failures)   a fuzz's steps, played and watched:
+--     run:tick(n)              n steps (one() each, after steps:next()); then, if failures() (a number:
+--                              the fuzz's faults and throws) has grown for the first time, the last
+--                              steps are kept, and the step said
+--     run.verbose              a step number: each step from it on is logged before it is played
+--     run:replay(list)         those steps played again, at once
+--     run:report(log)          if a failure came: its last steps made short (shrink), played again
+--                              from the state at the end, and logged as a line to replay. Call it
+--                              first in the report, as it adds to the faults (with the watchdog off)
+--   fuzzlib.shrink(list, fails)   the steps made short: fails(list) plays them and says whether the
+--                              fault came; parts are left out as long as it does (ddmin). The list, or
+--                              nil if the whole list does not fail
+--   fuzzlib.text(list)         the list as Lua: "{ 1234, 5678 }"
+--
+-- Why each step has a seed of its own: the draws are the fuzz's own (math.random is also drawn from by
+-- MiniDexed, by an LFO's random wave, so a seed did not replay), and a step is then one number. A
+-- failure's last steps are kept (a ring of numbers: nothing made per step), played again, and made short.
+-- A step's effect still depends on what the steps before it left: the shorter list is tried from the
+-- state the fuzz ended in, and may not fail there (it says so).
+
+local fault = require "fault"
+
+local M = {}
+
+local Modulus = 2147483647          -- Park and Miller's: every product is exact in a double
+local Multiplier = 48271
+
+-- A generator: draw() the next number of 1..Modulus-1, seed(s) to start again from s
+local function generator(s)
+  local state
+  local function seed(v)
+    state = math.floor(tonumber(v) or 1) % Modulus
+    if state == 0 then state = 1 end
+  end
+  local function draw()
+    state = state * Multiplier % Modulus
+    return state
+  end
+  seed(s)
+  return draw, seed
+end
+
+function M.steps(seed, size)
+  size = size or 200
+  local master = generator(seed)
+  local draw, set = generator(1)
+  local ring, at = {}, 0
+  for i = 1, size do ring[i] = 0 end
+  local t = { count = 0 }
+  function t.r(m, n)
+    local u = (draw() - 1) / (Modulus - 1)
+    if not m then return u end
+    if not n then m, n = 1, m end
+    return m + math.floor(u * (n - m + 1))
+  end
+  function t:next()
+    local s = master()
+    at = at % size + 1
+    ring[at] = s
+    t.count = t.count + 1
+    set(s)
+    return s
+  end
+  function t:set(s) set(s) end
+  function t:recent()
+    local out = {}
+    local n = math.min(t.count, size)
+    for k = n - 1, 0, -1 do out[#out + 1] = ring[(at - 1 - k) % size + 1] end
+    return out
+  end
+  return t
+end
+
+function M.faults()
+  local n = 0
+  for _, count in pairs(fault.counts) do n = n + count end
+  return n
+end
+
+-- Delta debugging (Zeller's ddmin), simplified: chunks of the list left out, halving their size
+function M.shrink(list, fails)
+  if not fails(list) then return nil end
+  local n = 2
+  while #list >= 2 do
+    local size = math.ceil(#list / n)
+    local shorter = nil
+    for start = 1, #list, size do
+      local rest = {}
+      for i, s in ipairs(list) do
+        if i < start or i >= start + size then rest[#rest + 1] = s end
+      end
+      if #rest > 0 and fails(rest) then shorter = rest break end
+    end
+    if shorter then
+      list, n = shorter, math.max(n - 1, 2)
+    elseif size == 1 then
+      break
+    else
+      n = math.min(n * 2, #list)
+    end
+  end
+  return list
+end
+
+-- At most so many replays in a shrink (in QEMU a replay of 200 steps takes seconds)
+M.MostReplays = 300
+
+function M.runner(name, steps, one, failures)
+  local run = { verbose = nil, first = nil }
+  local seen = nil
+  function run:tick(n)
+    if seen == nil then seen = failures() end
+    for _ = 1, n do
+      local s = steps:next()
+      if run.verbose and steps.count >= run.verbose then
+        print(("%s: step %d, seed %d"):format(name, steps.count, s))
+      end
+      one()
+    end
+    local now = failures()
+    if now > seen and not run.first then
+      run.first = { step = steps.count, recent = steps:recent() }
+      print(("%s: the first failure, in steps %d to %d (seeds kept: the report makes them short)")
+        :format(name, steps.count - n + 1, steps.count))
+    end
+    seen = now
+  end
+  function run:replay(list)
+    for _, s in ipairs(list) do
+      steps:set(s)
+      one()
+    end
+  end
+  function run:report(log)
+    if not run.first then return end
+    local replays = 0
+    local function fails(list)
+      replays = replays + 1
+      if replays > M.MostReplays then return false end
+      local before = failures()
+      run:replay(list)
+      return failures() > before
+    end
+    local short = M.shrink(run.first.recent, fails)
+    if short then
+      log(("%s: made short (%d of the last %d steps, %d replays): %s.replay(%s)")
+        :format(name, #short, #run.first.recent, replays, name, M.text(short)))
+    else
+      log(("%s: the last %d steps do not fail again from the state at the end: replay the seed, with verbose from step %d")
+        :format(name, #run.first.recent, math.max(1, run.first.step - #run.first.recent)))
+    end
+  end
+  return run
+end
+
+function M.text(list)
+  local t = {}
+  for i, s in ipairs(list) do t[i] = tostring(s) end
+  return "{ " .. table.concat(t, ", ") .. " }"
+end
+
+return M

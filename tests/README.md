@@ -61,6 +61,12 @@ A fuzz is random and slow, and may change the card: run [`qemu/make-sd.sh`](../q
 `all` the four at once. The medium tranche has `all 120 7` (half a minute: a regression of what the seeds found), full `all 3000 random` (some 10 minutes:
 a seed of its own each time, said first), beside QEMU's 60 s. What the host cannot show (interrupts, two cores, the drivers) only QEMU's and the Pi's can.
 
+**A failure, again:** a seed plays the same steps again ([`fuzzlib.lua`](fuzzlib.lua): each step from a seed of its own, drawn from the fuzz's). At the first
+failure of `fuzz`, `api` or `ui` its last 200 steps are kept, and the report makes them short, played again from where the fuzz ended, and gives a
+line such as `fuzzapi.replay({ 373611533 })`: a test of it. When they do not fail again alone (a state from before them is needed), run the seed again with
+FROM, the step from which each is logged (`run-fuzz.sh api 600 7 nil 56800`). `notes` makes its episodes short in its own way. The host kernel has no Lua
+watchdog: a command that never ends is ended by the run's time limit.
+
 ### Host tests
 
 [`tests/host/run.sh`](host/run.sh) runs each of them (NAME: its folder or file), with a

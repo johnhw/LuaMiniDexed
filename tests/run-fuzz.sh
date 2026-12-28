@@ -16,10 +16,11 @@
 #   notes   tests/fuzznotes.lua: notes with everything changed under them, all let go in the
 #           end without a panic: none may hang (one that does is made short, and printed)
 #
-# Usage: tests/run-fuzz.sh [--host [--san]] [api|ui|notes|all] [SECONDS [SEED [PER_TICK]]]   (after
+# Usage: tests/run-fuzz.sh [--host [--san]] [api|ui|notes|all] [SECONDS [SEED [PER_TICK [FROM]]]]   (after
 #        qemu/build.sh and qemu/make-sd.sh; default 60 s, seed 1, the
 #        fuzz's own number a tick; notes: the most steps an episode). SEED "random": one
-#        drawn, and said
+#        drawn, and said. A seed plays the same steps again (fuzzlib.lua). FROM: a step
+#        from which each is logged before it is played (to find what a crash followed; not notes)
 #   --host: in the host kernel (tests/hostkernel), which this makes, with a card of its own made
 #        each time: some 15 to 40 times as fast as QEMU (its clock is its own: SECONDS are
 #        the kernel's, and pass in a few seconds of this computer's a minute). --san: its
@@ -45,7 +46,7 @@ if [ -n "$HOST" ] && [ "$1" = all ]; then
 	mkdir -p "$H/out"
 	declare -A PIDS
 	for f in fuzz api ui notes; do
-		"$0" --host ${SAN:+--san} "$f" "${1:-60}" "$SEED" ${3:+"$3"} > "$H/out/fuzz-$f.txt" 2>&1 &
+		"$0" --host ${SAN:+--san} "$f" "${1:-60}" "$SEED" ${3:+"$3"} ${4:+"$4"} > "$H/out/fuzz-$f.txt" 2>&1 &
 		PIDS[$f]=$!
 	done
 	STATUS=0
@@ -73,11 +74,12 @@ SECONDS_=${1:-60}
 SEED=${2:-1}
 [ "$SEED" = random ] && SEED=$RANDOM && echo "run-fuzz.sh: seed $SEED"
 PER=${3:-nil}
+FROM=${4:-nil}
 
-mcopy -o -i "$OUT/sd.img" "$TESTS/$NAME.lua" ::/lua/tests/$NAME.lua || exit 1
+mcopy -o -i "$OUT/sd.img" "$TESTS/$NAME.lua" "$TESTS/fuzzlib.lua" ::/lua/tests/ || exit 1
 # (the report takes seconds in one go, as a test does: the watchdog off)
 cat > "$OUT/$NAME.cmd" <<EOF
-lua require("tests.$NAME").start($SECONDS_, $SEED, $PER)
+lua require("tests.$NAME").start($SECONDS_, $SEED, $PER, $FROM)
 wait $((SECONDS_ * 1000 + 2000))
 watchdog off
 lua require("tests.$NAME").report()
@@ -88,7 +90,11 @@ stats
 faults
 quit 0
 EOF
-LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $((SECONDS_ * 6 + 120)) "$OUT/$NAME.cmd" >/dev/null
+# (the time limit: QEMU takes up to six times the fuzz's; the host kernel a fifth or less, and has no
+# Lua watchdog to stop a command that never ends: this is what does)
+LIMIT=$((SECONDS_ * 6 + 120))
+[ -n "$HOST" ] && LIMIT=$((SECONDS_ / 2 + 300))
+LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $LIMIT "$OUT/$NAME.cmd" >/dev/null
 STATUS=$?
 LOG=$OUT/$NAME.log
 grep -a "lua: $NAME: \|lua: faults:\|watchdog: Lua ran\|fault: " "$LOG" | sed 's/^.*lua: //' | tr -d '\r'

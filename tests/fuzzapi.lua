@@ -34,6 +34,7 @@ local ffi = require "ffi"
 local S = require "synth"
 local fault = require "fault"
 local sched = require "sched"
+local fuzzlib = require "tests.fuzzlib"
 local config = require "config"
 local screentest = require "tests.screentest"
 
@@ -79,6 +80,7 @@ local Addresses = { "/midi/note", "/midi/note_off", "/midi/cc", "/midi/program",
 local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json = 0, sysex = 0,
                 screen = 0, screen_refused = 0, ticks = 0 }
 local throws = {}               -- ["where: message"] = count
+local nthrows = 0               -- all of them
 local task, memory0, faults0, stop_at, paths, perf_text
 local finished                  -- the task came to its end
 
@@ -93,6 +95,7 @@ local function try(where, fn, ...)
   if not ok then
     local key = where .. ": " .. tostring(err):gsub("\n.*", "")
     throws[key] = (throws[key] or 0) + 1
+    nthrows = nthrows + 1
   end
 end
 
@@ -121,9 +124,9 @@ local function random_bytes(n, max)
 end
 
 local Do = {}
-M.verbose = false               -- each call logged before it is made (to find a hang)
-local function say(...)
-  if M.verbose then print("fuzzapi: do " .. table.concat({ ... }, " ")) end
+local steps, run                -- fuzzlib's: each step from a seed of its own
+local function say(...)         -- (each call logged before it is made, from run.verbose's step: to find a hang)
+  if run.verbose and steps.count >= run.verbose then print("fuzzapi: do " .. table.concat({ ... }, " ")) end
 end
 
 function Do.console()
@@ -498,10 +501,18 @@ local function one()
   stats[kind] = stats[kind] + 1
 end
 
+-- The failures that count: the errors caught, and what was thrown
+local function failures() return fuzzlib.faults() + nthrows end
+
+-- Steps played again, as the report gives them (a test of a failure)
+function M.replay(list) run:replay(list) end
+
+-- verbose: a step number, from which each is logged (true: from the first)
 function M.start(seconds, seed, per_tick, verbose)
-  M.verbose = verbose
-  r = math.random
-  math.randomseed(seed or 1)
+  steps = fuzzlib.steps(seed or 1)
+  r = steps.r
+  run = fuzzlib.runner("fuzzapi", steps, one, failures)
+  run.verbose = verbose == true and 1 or verbose
   paths = {}
   for _, s in ipairs(config.schema) do
     -- not the Lua watchdog's, the network's or the log's (the run needs
@@ -521,7 +532,7 @@ function M.start(seconds, seed, per_tick, verbose)
   -- (its own task: a System Reset, which OSC's /midi/raw can send, does not stop it, and is fuzzed too)
   task = sched.own.every(5, function()
     if sched.now() >= stop_at then finished = true return false end
-    for _ = 1, per_tick or 2 do one() end
+    run:tick(per_tick or 2)
     stats.ticks = stats.ticks + 1
   end)
 end
@@ -534,6 +545,7 @@ end
 
 function M.report(log)
   log = log or print
+  run:report(log)
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
   -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)

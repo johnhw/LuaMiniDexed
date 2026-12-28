@@ -26,6 +26,7 @@ local S = require "synth"
 local midi = require "midi"
 local fault = require "fault"
 local sched = require "sched"
+local fuzzlib = require "tests.fuzzlib"
 local config = require "config"
 local screen = require "screen"
 local panels = require "panels"
@@ -227,9 +228,26 @@ local function one()
   else churn() end
 end
 
-function M.start(seconds, seed, per_tick)
-  r = math.random
-  math.randomseed(seed or 1)
+-- The failures that count: the errors caught but the hostile panel's, and what was thrown
+local function failures()
+  local n = stats.thrown or 0
+  for where, count in pairs(fault.counts) do
+    if not tostring(where):find("^panels hostile ") then n = n + count end
+  end
+  return n
+end
+
+local steps, run                -- fuzzlib's: each step from a seed of its own
+
+-- Steps played again, as the report gives them (a test of a failure)
+function M.replay(list) run:replay(list) end
+
+-- verbose: a step number, from which each is logged (true: from the first)
+function M.start(seconds, seed, per_tick, verbose)
+  steps = fuzzlib.steps(seed or 1)
+  r = steps.r
+  run = fuzzlib.runner("fuzzui", steps, one, failures)
+  run.verbose = verbose == true and 1 or verbose
   kbd = pckeyboard.new(function() stats.emitted = stats.emitted + 1 end)
   collectgarbage()
   memory0 = collectgarbage("count")
@@ -245,7 +263,7 @@ function M.start(seconds, seed, per_tick)
   task = sched.every(5, function()
     if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
-    for _ = 1, per_tick or 3 do one() end
+    run:tick(per_tick or 3)
     stats.slowest = math.max(stats.slowest, fault.clock() - t0)
     stats.ticks = stats.ticks + 1
   end)
@@ -267,6 +285,7 @@ end
 function M.report(log)
   if slow_ms then panels.SlowMs, slow_ms = slow_ms, nil end
   log = log or print
+  run:report(log)
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
   -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
