@@ -527,9 +527,9 @@ local Numbers = { 0, 1, 16, 60, 127, 128, -1, 255, 1e9 }
 
 local function generated(name)
   local lines = { "local n = 0", ("local NAME = %q"):format(name) }
-  local function body()
+  local function body()        -- (in a block of its own: a return before other parts compiled not at all)
     local b = pick(Bodies):gsub("%%d", function() return tostring(pick(Numbers)) end)
-    return b
+    return "do " .. b .. " end"
   end
   for _ = 1, r(1, 4) do
     local point = pick(Points)

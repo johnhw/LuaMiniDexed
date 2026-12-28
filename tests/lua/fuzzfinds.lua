@@ -10,6 +10,9 @@
 --   unreadable a file that could not be read (tests/run-fuzz.sh --cardfail) gave nil to
 --              scripts.load, which failed in load ("function expected"). Refused now,
 --              with a word; and wifi.check_file tells "cannot be read" from "not there"
+--   nan        an OSC float or double that is a NaN with a payload: LuaJIT took the bits for a
+--              pointer, and tonumber or print of it crashed the kernel (fuzzapi seed 27299,
+--              ASan: lj_ffh_tonumber). Read as Lua's own NaN now
 --   blame      a note a script's hook broke (velocity 200), the script unloaded by
 --              that hook: the report named the hooks left (others'), not it
 --
@@ -52,6 +55,22 @@ function M.run(log)
   check.ok(chunk == nil and type(why) == "string", "load nil: refused with a word")
   local problems = wifi.check_file(false).problems
   check.ok(#problems == 1 and problems[1][1]:find("cannot be read") ~= nil, "wifi: not read is not 'not there'")
+
+  local osc = require "osc"
+  -- (big-endian words: "/x", ",fd" then a float and a double, each a NaN with a payload)
+  for _, case in ipairs {
+    { "f", "\xFF\xFF\xFF\xFF" }, { "f", "\x7F\xA0\x00\x01" },
+    { "d", "\xFF\xF9\xFF\x28\x00\x00\x00\x0A" }, { "d", "\x7F\xF0\x00\x00\x00\x00\x00\x01" },
+  } do
+    local msgs = osc.parse("/x\0\0," .. case[1] .. "\0\0" .. case[2])
+    local v = msgs and msgs[1] and msgs[1].args[1]
+    check.ok(type(v) == "number" and v ~= v and tonumber(v) ~= nil and tostring(v):find("nan") ~= nil,
+      "nan: an OSC " .. case[1] .. " NaN with a payload is Lua's NaN")
+  end
+  local msgs = osc.parse("/x\0\0,fd\0\x3F\x80\x00\x00\x40\x00\x00\x00\x00\x00\x00\x00")
+  check("nan: 1.0 and 2.0 as they were", msgs and msgs[1].args[1] == 1 and msgs[1].args[2] == 2, true)
+  local inf = osc.parse("/x\0\0,d\0\0\x7F\xF0\x00\x00\x00\x00\x00\x00")
+  check("nan: infinity as it was", inf and inf[1].args[1] == math.huge, true)
 
   scripts.load("fzblame", "local scripts = require 'scripts'\n"
     .. "require('hooks').on('midi.note_on', function(_, _, _, msg) msg.data[2] = 200 scripts.unload('fzblame') end)\n")

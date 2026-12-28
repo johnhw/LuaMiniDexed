@@ -165,10 +165,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 ## Known problems
 
-- **A crash in LuaJIT under the API fuzz, once** (28 December 2026). `tests/run-fuzz.sh --host --san all 3000 336`: after 35 minutes of fuzzapi's time, ASan's
-  SEGV reading 0x37efc000000a in `lj_ffh_tonumber` (from `CLuaEngine::Tick`), as if a number were read as a pointer: something wrote over a Lua value. The same seed
-  alone passed (594,212 ticks): the seeds do not yet replay exactly (the fuzzes share `math.random`). Look again when they do; suspects: the natives that the fuzz
-  calls with any numbers (`md_pane_*`, `md_screen_layout`), whose buffers ASan sees (LuaJIT on the system's malloc), and our patches to LuaJIT.
 - **The made-up users past the full tranche's 200** (`tests/simusers/run.sh 1000`, 27 December 2026, after the harness's two mends of that day): 9 faults of ours, not yet looked at, nor
   whether they are the harness's: "the file was changed without a yes" (seeds 401, 408, 630, 749, 793, 824, 870: chaos users but one, lcdslip), "Volume knob was switched off unasked" (839),
   "not working, and not said: Volume knob" (270). `run.sh -v SEED` gives each one's log.
