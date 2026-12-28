@@ -184,6 +184,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded;
   - `arpeggio`: a key let go on one channel no longer takes the same note held on another, which then hung; and a key struck before it was on and again since is let go;
   - `autochord`: with another chord script loaded after it (`chords`), the other's notes no longer hang (it takes a key's note on as it takes its note off), and with Chord Off it leaves the keys to it; a key struck before it was on and again since is let go.
+- **A script's hook that breaks a MIDI message** (a velocity of 200) is named in the problem it makes, also when it unloaded its script meanwhile: the report named the other scripts' hooks.
 - **A failing SD card:** a script whose file could not be read is refused with a word, where it failed inside Lua; a `startup.lua` that cannot be read is said to be so, not run as empty; and the network check says `wpa_supplicant.conf` cannot be read, not that it is not on the card.
 - **The system underneath is newer** (Circle 51.1.1). Wi-Fi joins some routers that it refused before, and a transfer over a bad
   Wi-Fi goes on where packets are lost.

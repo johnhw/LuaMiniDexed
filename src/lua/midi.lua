@@ -870,7 +870,9 @@ M.length = length
 -- the message first; its note off will not be changed. The message plays as
 -- it came if no other handler is left to change that; else a note on is
 -- not played (true: it would hang if the one that failed changed it).
-local function repair(point, data, n, o0, o1, o2, failed)
+-- list: the point's handlers as the message came (hooks makes a new list for a
+-- change), named in the report: one that unloaded its script is gone after.
+local function repair(point, data, n, o0, o1, o2, failed, list)
   if data[0] == o0 and (n < 2 or data[1] == o1) and (n < 3 or data[2] == o2) then
     return
   end
@@ -889,7 +891,7 @@ local function repair(point, data, n, o0, o1, o2, failed)
     return
   end
   local owners = {}
-  for _, e in ipairs(hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
+  for _, e in ipairs(list or hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
   fault.report(point, ("a hook (%s) left %02X %02X %02X, not a message: played as it came")
          :format(table.concat(owners, ", "), data[0], n > 1 and data[1] or 0,
            n > 2 and data[2] or 0))
@@ -910,13 +912,15 @@ local function message(device, data, n, cable)
   if n >= 1 and n <= 3 then             -- (SysEx: as the hooks leave it)
     local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0
     local errors = hooks.errors
-    if hook_lists["midi.in"] then
+    local in_list = hook_lists["midi.in"]
+    if in_list then
       if run("midi.in", device, data, n, cable) then return end
-      if repair("midi.in", data, n, o0, o1, o2, hooks.errors ~= errors) then return end
+      if repair("midi.in", data, n, o0, o1, o2, hooks.errors ~= errors, in_list) then return end
     end
+    local list = hook_lists[TypePoints[rshift(data[0], 4)]]     -- (as midi.in left it: typed's)
     local point = typed(device, data, n, cable)
     if point == true then return end
-    if point and repair(point, data, n, o0, o1, o2, hooks.errors ~= errors) then return end
+    if point and repair(point, data, n, o0, o1, o2, hooks.errors ~= errors, list) then return end
   else
     if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
     if n >= 1 and typed(device, data, n, cable) == true then return end

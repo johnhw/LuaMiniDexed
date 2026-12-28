@@ -10,6 +10,8 @@
 --   unreadable a file that could not be read (tests/run-fuzz.sh --cardfail) gave nil to
 --              scripts.load, which failed in load ("function expected"). Refused now,
 --              with a word; and wifi.check_file tells "cannot be read" from "not there"
+--   blame      a note a script's hook broke (velocity 200), the script unloaded by
+--              that hook: the report named the hooks left (others'), not it
 --
 -- (The third, a DX7 voice let go that was never set up, is seen only by the sanitizers in
 -- what ASan fills: the medium tranche's host fuzz, notes, seed 7, is its test)
@@ -50,6 +52,14 @@ function M.run(log)
   check.ok(chunk == nil and type(why) == "string", "load nil: refused with a word")
   local problems = wifi.check_file(false).problems
   check.ok(#problems == 1 and problems[1][1]:find("cannot be read") ~= nil, "wifi: not read is not 'not there'")
+
+  scripts.load("fzblame", "local scripts = require 'scripts'\n"
+    .. "require('hooks').on('midi.note_on', function(_, _, _, msg) msg.data[2] = 200 scripts.unload('fzblame') end)\n")
+  require("midi").input("virtual", "\x90\x3C\x40")
+  require("midi").input("virtual", "\x80\x3C\x00")
+  check("blame: the script unloaded itself", scripts.is_loaded("fzblame"), false)
+  check.ok(fault.last and tostring(fault.last.error):find("fzblame") ~= nil,
+    "blame: the report names it: " .. tostring(fault.last and fault.last.error))
 
   check("encoder nan: no failure", failed("encoder nan cw"), false)
   check("encoder 0: no failure", failed("encoder 0 cw"), false)
