@@ -45,6 +45,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)) | its header; [`performance.md`](performance.md#the-loops-over-samples-25-december-2026) (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
 | the HDMI screen, panels, themes | [`hdmi.md`](hdmi.md) | `screen`, `panels`, `layouts`, `dashboard`, `themes`, `screenfault`, `hunt5-screenui`; a picture: [`qemu/screenshot.sh`](../qemu/screenshot.sh) |
 | the menus, displays, encoders, buttons | [`hdmi.md`](hdmi.md#the-menus-on-the-screen) (The menus) for the screen's; [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua) | `menu`, `ui`, `gpio`, `menuwalk`, `display`, `hunt5-screenui` |
+| the menus' structure, or what a control does in them | [`ui-graph.md`](ui-graph.md); [`design/`](design/README.md) for whom | [`tools/uigraph/uigraph.sh`](../tools/uigraph/uigraph.sh), with the change (`-c`) and without; host `uigraph`, `menus` |
 | the wiring's protection and its faults found ([`pinguard`](../src/lua/pinguard.lua), [`pinsafe`](../src/lua/pinsafe.lua)) | [`design.md`](design.md#bad-wiring) (Bad wiring); [`docs/wiring.md`](../docs/wiring.md) | `pinguard`, `run-pinsafe`; host `pinsafe`, `encoder` |
 | recording, USB drives | [`recording.md`](recording.md); [`memory.md`](memory.md) | `record`, `usbdrive`; host `recorder`, `bulkfile`; [`tests/hw/record.sh`](../tests/hw/record.sh) |
 | memory, large blocks | [`memory.md`](memory.md) | `memory`; host `arena` |
@@ -92,6 +93,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`code-review.md`](code-review.md) | what a review looks for and how one is run |
 | [`pr-review.md`](pr-review.md) | how a pull request is reviewed: the form, spam, whether it belongs, every note, robustness, the tests |
 | [`simulated-users.md`](simulated-users.md) | thousands of made-up users, careful to hostile, played on the host ([`tests/simusers`](../tests/simusers/) for the walkthrough): how, what to count, the traps |
+| [`ui-graph.md`](ui-graph.md) | the menus as a graph of states and actions, walked by [`tools/uigraph`](../tools/uigraph/README.md): the model, the measures (after Thimbleby), what they found, what to change, what they leave out |
 | [`bug-hunt.md`](bug-hunt.md) | how a bug hunt is run, what finds bugs and what misleads |
 | [`releasing.md`](releasing.md) | the release checklist |
 

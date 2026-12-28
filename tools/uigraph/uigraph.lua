@@ -1,0 +1,284 @@
+-- uigraph.lua REPO OUT [-t TGS] [-c FILE] [-a]: the report of tools/uigraph/uigraph.sh, whose header says what these are.
+-- walk.lua makes the graph, graph.lua measures it, and this says it in words; notes/ui-graph.md, what each measure means.
+
+local repo, out = arg[1], arg[2]
+package.path = repo .. "/tools/uigraph/?.lua;" .. package.path
+local graph = require "graph"
+local walk = require "walk"
+
+local options, every = {}, false
+do
+  local i = 3
+  while arg[i] do
+    if arg[i] == "-a" then every = true
+    elseif arg[i] == "-t" then i = i + 1 options.tgs = assert(tonumber(arg[i]), "-t: a number of TGs")
+    elseif arg[i] == "-c" then i = i + 1 options.change = assert(arg[i], "-c: a file")
+    else error("uigraph: " .. arg[i] .. "?", 0) end
+    i = i + 1
+  end
+end
+local Few, Dodgy = 6, 24                -- lines of a long list, and of the dodgy places, without -a
+local Rare = 0.2                        -- what a control does in no more of the states than this is an exception
+
+local ui = walk(repo, out, options)
+local g, states = ui.g, ui.states
+local function say(text, ...) print(select("#", ...) > 0 and text:format(...) or text) end
+local function heading(text) say("\n%s\n%s", text, ("-"):rep(#text)) end
+local function percent(n, of) return of == 0 and "0%" or ("%.0f%%"):format(100 * n / of) end
+local function name(n) return g.names[n] end
+local function size(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+
+if #ui.strange > 0 then
+  say "The walk met what its model has not, so the graph is not to be believed: mend walk.lua, or the menus."
+  for i = 1, math.min(every and #ui.strange or Few, #ui.strange) do say("  %s", ui.strange[i]) end
+  os.exit(1)
+end
+
+-- The first state of each place (one TG, one operator, for all), and what changes there: [n][a] = the change
+local first, places, changes = {}, {}, {}
+local function key(x) return x.place .. "|" .. x.kind .. tostring(x.open) .. (x.asks or "") end
+for n, x in ipairs(states) do
+  if not first[key(x)] then
+    first[key(x)] = n
+    places[#places + 1] = n
+  end
+end
+for _, c in ipairs(ui.changes) do
+  changes[c.state] = changes[c.state] or {}
+  changes[c.state][c.action] = c
+end
+
+---------------------------------------------------------------------------
+local arcs, nothing = 0, 0
+for n in ipairs(states) do
+  for a in ipairs(g.actions) do
+    arcs = arcs + 1
+    if g.to[n][a] == n then nothing = nothing + 1 end
+  end
+end
+heading "The graph"
+say("%d states, %d without the TGs and operators alike; %d actions in each: %s", #states, #places, #g.actions,
+    table.concat(g.actions, ", "))
+say("%d arcs, of which %s go back to their own state (a value is turned, or nothing happens)", arcs, percent(nothing, arcs))
+
+---------------------------------------------------------------------------
+heading "Can one get everywhere, and back?"
+local components = graph.components(g)
+say(#components == 1 and "Yes: from every state there is a way to every other (one strongly connected component)."
+    or "No: %d strongly connected components, the largest of %d states. Not in it:", #components, #components[1])
+for i = 2, #components do say("  %s%s", name(components[i][1]), #components[i] > 1 and (" and %d more"):format(#components[i] - 1) or "") end
+local ways = graph.ways(g)
+say("Bridges: %d of the %d states are reached by one arc only. Hinges: %d states are on the only way to others; on the\nonly way back to the start: %d.",
+    size(ways), #states, size(graph.hinges(g)), size(graph.hinges(g, true)))
+say "What part of the states can be reached, and what part can get back to the start, if some action is not known"
+say "(all of them, both ways, without any other one of them):"
+local function known(text, without)
+  local there, back = size(graph.distances(g, 1, false, without)), size(graph.distances(g, 1, true, without))
+  if there < #states or back < #states then say("  %-34s %5s %5s", text, percent(there, #states), percent(back, #states)) end
+end
+local hidden = {}
+for a, action in ipairs(g.actions) do
+  known("without " .. action, { [a] = true })
+  if not action:find "^turn" and action ~= "click" then hidden[a] = true end
+end
+known("knowing only the turns and the click", hidden)
+local list = {}
+for n, w in pairs(ways) do if states[n].kind == "list" and g.actions[w.action]:find "click" then list[#list + 1] = { n, w } end end
+table.sort(list, function(a, b) return a[2].n > b[2].n or a[2].n == b[2].n and a[1] < b[1] end)
+say "The bridges with the most behind them (a click that nothing else does):"
+for i = 1, math.min(every and #list or Few, #list) do
+  say("  %-32s %5d states", name(list[i][2].from), list[i][2].n)
+end
+
+---------------------------------------------------------------------------
+heading "How far"
+local from_start, costs = graph.distances(g, 1), graph.costs(g)
+local sum, far = 0, {}
+for _, n in ipairs(places) do
+  local x = states[n]
+  if x.open and not x.asks and x.kind ~= "message" then
+    sum = sum + from_start[n]
+    far[#far + 1] = n
+  end
+end
+table.sort(far, function(a, b) return from_start[a] > from_start[b] or from_start[a] == from_start[b] and a < b end)
+say("An item's screen is %.1f actions from the start on average (TG1's and OP1's; %d items). The farthest:", sum / #far, #far)
+for i = 1, math.min(every and #far or Few, #far) do say("  %3d  %s", from_start[far[i]], name(far[i])) end
+say("From any state to any other: %.1f on average (the characteristic path length); the most %d (the diameter):", costs.mean, costs.most)
+say("  %s  to  %s", name(costs.worst[1]), name(costs.worst[2]))
+
+-- (the lists: how many items, and whether turning on from the last comes to the first)
+local lists = {}
+local turn = 1
+for _, n in ipairs(places) do
+  local x = states[n]
+  if x.kind == "list" and x.at == x.items then
+    local to = states[g.to[n][turn]]
+    lists[#lists + 1] = { path = x.place:match "^(.*)/" ~= "" and x.path or "/", items = x.items,
+                          round = x.items > 1 and to.path == x.path and to.at == 1 }
+  end
+end
+table.sort(lists, function(a, b) return a.items > b.items or a.items == b.items and a.path < b.path end)
+say "The longest lists:"
+for i = 1, math.min(every and #lists or Few, #lists) do
+  local l = lists[i]
+  say("  %3d items  %-28s %s", l.items, l.path, l.round and "goes round" or "stops at its ends")
+end
+
+---------------------------------------------------------------------------
+heading "Mistakes: what it costs to take an action back"
+say "(moving about: arcs that lead to another state. Most: the worst case, and where)"
+say("  %-22s %6s %6s %5s %7s  %s", "", "moves", "mean", "most", "overrun", "worst where")
+local sum_undo, count = 0, 0
+for a, action in ipairs(g.actions) do
+  local u, o = costs.undo[a], costs.overrun[a]
+  sum_undo, count = sum_undo + u.sum, count + u.arcs - u.never
+  say("  %-22s %6s %6.1f %5d %7s  %s", action, percent(u.arcs, #states), u.mean, u.most,
+      o.arcs > 0 and ("%.1f"):format(o.mean) or "-", u.worst and name(u.worst) or "")
+end
+say("  %-22s %6s %6.1f", "all (the undo cost)", "", sum_undo / math.max(count, 1))
+local function twice(a, b)              -- (a then b: of how many states where a moves is it back)
+  local moved, back = 0, 0
+  for n in ipairs(states) do
+    local m = g.to[n][a]
+    if m ~= n then
+      moved = moved + 1
+      if g.to[m][b] == n then back = back + 1 end
+    end
+  end
+  return back, moved
+end
+local function number(action) for a, x in ipairs(g.actions) do if x == action then return a end end end
+for _, p in ipairs { { "turn right", "turn left" }, { "click", "long press" },
+                     { "press and turn right", "press and turn left" } } do
+  local a, b = number(p[1]), number(p[2])
+  if a and b then
+    local back, moved = twice(a, b)
+    say("  %s, then %s, is back where it was in %s of the states where it moved", p[1], p[2], percent(back, moved))
+  end
+end
+
+---------------------------------------------------------------------------
+-- What an action does in a state, in a word or two
+local function does(n, a)
+  local m = g.to[n][a]
+  local x, y = states[n], states[m]
+  local change = changes[n] and changes[n][a]
+  if y.kind == "message" then return "does something, with a message" end
+  if m == n then return change and "changes it" or "nothing" end
+  if m == 1 and g.actions[a] == "double click" then return "goes to the start" end
+  if (y.asks or x.asks) and y.path == x.path then return y.asks and "asks, or waits" or "answers" end
+  if y.depth > x.depth then return "opens it" end
+  if y.depth < x.depth then return change and "changes it, and goes back" or "goes back" end
+  return y.path == x.path and "moves" or "goes to the next one alike"
+end
+heading "Does a control do the same everywhere?"
+say("(of the %d places; what it does in at most %s of a kind of screen is an exception, and named below.", #places, percent(Rare, 1))
+say " Turns to the left are left out: they do as those to the right)"
+local exceptions = {}
+local Kinds = { { "list", "in a list" }, { "value", "on a value" }, { "screen", "on another screen" } }
+for a, action in ipairs(g.actions) do
+  for _, kind in ipairs(action:find " left$" and {} or Kinds) do
+    local what, of = {}, 0
+    for _, n in ipairs(places) do
+      if states[n].kind == kind[1] and not states[n].asks then
+        local d = does(n, a)
+        what[d] = what[d] or {}
+        table.insert(what[d], n)
+        of = of + 1
+      end
+    end
+    local order = {}
+    for d in pairs(what) do order[#order + 1] = d end
+    table.sort(order, function(p, q) return #what[p] > #what[q] or #what[p] == #what[q] and p < q end)
+    local text = {}
+    for _, d in ipairs(order) do
+      text[#text + 1] = ("%s %s"):format(d, percent(#what[d], of))
+      if d ~= order[1] and #what[d] / of <= Rare and d ~= "nothing" then
+        exceptions[#exceptions + 1] = { action = action, kind = kind[2], does = d, usual = order[1], where = what[d] }
+      end
+    end
+    say("  %-22s %-18s %s", action, kind[2], table.concat(text, ", "))
+  end
+end
+
+---------------------------------------------------------------------------
+-- The dodgy places, worst first
+local dodgy = {}
+local function add(rank, weight, where, why) dodgy[#dodgy + 1] = { rank = rank, weight = weight, where = where, why = why } end
+local tally = { changes = #ui.changes, back = 0, undo = 0, near = 0, lost = 0 }
+
+for i = 2, #components do
+  add(1, #components[i], name(components[i][1]), "no way back from it to the start, or no way to it")
+end
+-- (one too many of the action that led there, and it is done)
+local function overrun(n, a)
+  for from in ipairs(states) do
+    if from ~= n and g.to[from][a] == n and not states[from].asks and states[from].kind ~= "message" then return from end
+  end
+end
+local by_list = {}                      -- (the items of one list with the same fault: one line)
+for _, c in ipairs(ui.changes) do
+  local x, action = states[c.state], g.actions[c.action]
+  local asked = x.asks ~= nil or x.kind == "message"
+  if c.back then tally.back = tally.back + 1
+  elseif c.near then tally.near = tally.near + 1
+  elseif c.undo then tally.undo = tally.undo + 1
+  else tally.lost = tally.lost + 1 end
+  if not c.back and not asked then
+    local what = c.near and "near" or c.undo and "undo" or c.new and "new" or "lost"
+    local from = action == "click" and overrun(c.state, c.action)
+    action = action:gsub(" right$", ""):gsub(" left$", "")
+    local list = table.concat({ x.place:match "^(.*)/", what, from and "again" or "", action }, "|")
+    local l = by_list[list]
+    if not l then
+      l = { path = x.place:match "^(.*)/", what = what, items = {}, seen = {}, from = from, action = action, card = c.card }
+      by_list[list] = l
+      by_list[#by_list + 1] = l
+    end
+    local item = x.open and x.path:match "[^/]*$" or x.item
+    if not l.seen[item] then
+      l.seen[item] = true
+      l.items[#l.items + 1] = item
+    end
+  end
+end
+local Why = {
+  lost = { 2, "%s: done at once, without a question, and nothing takes it back" },
+  undo = { 3, "%s: the knob cannot bring back what was there (the menus' undo can, and it is not on the knob)" },
+  new = { 6, "%s: a file that was not there, without a question: nothing is lost by it" },
+  near = { 7, "%s: turned back it is not quite what it was (its value was between its steps)" },
+}
+for _, l in ipairs(by_list) do
+  local why = Why[l.what]
+  local text = why[2]:format(l.action) .. (l.card and l.what == "lost" and " (" .. l.card:gsub("^SD:/", "") .. ")" or "")
+  if l.from then text = text .. ("; one click too many at %s does it"):format(name(l.from)) end
+  add(why[1], #l.items + (l.from and 100 or 0), (l.path == "" and "/" or l.path) .. ": " .. table.concat(l.items, ", "), text)
+end
+for _, l in ipairs(lists) do
+  if l.items > 12 and not l.round then
+    add(4, l.items, l.path, ("a list of %d items that stops at its ends: its last is %d detents away, and would be 1 if it went round")
+      :format(l.items, l.items - 1))
+  end
+end
+for _, e in ipairs(exceptions) do
+  local where = {}
+  for _, n in ipairs(e.where) do where[#where + 1] = states[n].place end
+  add(5, 100 - #where, table.concat(where, ", ", 1, math.min(#where, every and #where or 4)) .. (not every and #where > 4 and ", ..." or ""),
+      ("%s %s %s, and %s nearly everywhere else"):format(e.action, e.kind, e.does, e.usual == "nothing" and "does nothing" or e.usual))
+end
+table.sort(dodgy, function(a, b)
+  if a.rank ~= b.rank then return a.rank < b.rank end
+  if a.weight ~= b.weight then return a.weight > b.weight end
+  return a.where < b.where
+end)
+
+heading "What is changed, and what takes it back"
+say("%d (place, action) pairs change something. Taken back at once by one action: %d; nearly: %d; only by undo: %d; by nothing: %d.",
+    tally.changes, tally.back, tally.near, tally.undo, tally.lost)
+
+heading "The dodgy places, worst first"
+for i = 1, math.min(every and #dodgy or Dodgy, #dodgy) do
+  say("%2d. %s\n      %s", i, dodgy[i].where, dodgy[i].why)
+end
+if not every and #dodgy > Dodgy then say("(%d more: -a)", #dodgy - Dodgy) end

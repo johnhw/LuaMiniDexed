@@ -28,6 +28,11 @@ Of what lua-1.7's `full` found, four were days old: the made-up users broken by 
 kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do not run them, and `full` is for releases only (the rule of
 27 December 2026). Proposed: `full` (or its QEMU rows) also after a day of merges, at night; or the made-up users (1 minute) in medium.
 
+## For the user to decide: the menus, from their graph (28 December 2026)
+
+[`ui-graph.md`](ui-graph.md#recommendations) has the figures and the reasons. To say yes or no to: every list goes round; a question before Overwrite, Save as default, Store and
+Forget CCs; undo within reach of the knob; a Back row on the LCD's lists, and a click on a value that goes back; Home that remembers; Edit Voice in groups.
+
 ## Circle 51 on a Pi: what is left to see
 
 The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) has passed the host tests and QEMU, and on 27 December 2026 the Pi 4 (6a31f2cd): it comes up by `tools/deploy.py try`, with Wi-Fi, telnet and FTP (850 files read whole), the medium tranche's 109 tests and its load. Not yet:

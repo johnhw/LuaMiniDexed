@@ -1,0 +1,382 @@
+-- walk.lua: MiniDexed's menus walked by their knob, every way there is, and what was met as a graph (graph.lua).
+-- The menus are the real ones (src/lua/), over the host test menus' stand-in for the rest of a Pi
+-- (tests/host/menus/world.lua); what the knob does is what the settings say (controls.encoders).
+--
+--   local ui = walk(repo, out [, options])      options: tgs (8), cores ({ "dexed" }), change = a Lua file run before
+--                                     the menus are built, as SD:/lua/startup.lua is
+--     ui.g            the graph; its state 1 is what shows after the start
+--     ui.states[n]    { path, item, open, depth, kind, asks, says, tg, place, items, at }: below
+--     ui.changes      what the actions change, below
+--     ui.time         the states that end by themselves, { [n] = true }
+--     ui.strange      what the model did not foresee, each a line: if there is any, the rest is not to be believed (and ui.changes is empty)
+--
+-- A state is what the menus are doing, whatever the values are: an item highlighted in a list, or an item's own
+-- screen open; on that, whether it asks something (and which answer is chosen), or waits for a key or a control;
+-- or a message over any of these. An arc is one action: a detent, a click, a double click, a long press, a detent
+-- with the knob pressed. Turning a value changes the value, not the state: an arc back to the same state.
+--
+-- ui.states[n]:
+--   path     as menu.path() has it; item: the name of what is highlighted or open; open: its own screen shows
+--   depth    how many items were opened to get there
+--   kind     "list", "value" (a number, names, a switch), "screen" (any other: Store, a voice, a question), "message"
+--   asks     the text shown, when it asks or waits
+--   place    path and item, with TGn and OPn for any TG and operator
+--   says     the text of a message
+--   items    how many items the list has (at: which this one is), or that it is in
+--
+-- ui.changes: for the first state of each place, each action that changed anything:
+--   { state = n, action = a, back = b }           action b at once after it puts all back as it was
+--   { state = n, action = a, undo = true }        no action of the knob does, but the menus' undo does
+--   { state = n, action = a }                     nor that
+--     card = "file"  it wrote or deleted that file of the card; new = true: one that was not there
+--     near = true    turned back, the value is not quite what it was, which was between its steps
+-- "All" is the performance as its file would have it, what was learnt, the MIDI thru routes and the card.
+
+local graph = require "graph"
+
+local M = {}
+
+M.Triggers = { { "click", "click" }, { "double_click", "double click" }, { "long_press", "long press" } }
+M.Turns = { { "turn", "turn" }, { "press_turn", "press and turn" } }
+M.Wait = 10000                  -- ms: what goes by itself has gone by then
+
+-- The effects' steps, which the stand-in has not: from C++'s rows (src/audio/effect_*.h)
+local function real_steps(repo, native)
+  local rows, effects = {}, dofile(repo .. "/src/lua/fxparams.lua")
+  for _, e in ipairs(effects) do
+    local f = assert(io.open(("%s/src/audio/effect_%s.h"):format(repo, e.name)))
+    rows[e.name] = {}
+    for name, numbers, flags in f:read("*a"):gmatch '\n\tX %(%w+, "([%w_]+)", ([^"]+), "[^"]*", [^\n]-(Flag%w+)' do
+      local step = numbers:match "([%d.]+)f?$"
+      if step then rows[e.name][name] = { tonumber(step), flags == "FlagLog" and 2 or 0 } end
+    end
+    f:close()
+  end
+  local info_of = native.md_fx_param_info
+  function native.md_fx_param_info(e, p, info)
+    local param = effects[e + 1] and effects[e + 1].params[p + 1]
+    local row = param and rows[effects[e + 1].name][param.name]
+    local there = info_of(e, p, info)
+    if row then info.step, info.flags = row[1], row[2] end
+    return there
+  end
+end
+
+-- The files' sizes, which the stand-in gives as 0 (a voice bank is known by its size)
+local function real_sizes()
+  local lfs = require "lfs"
+  local each = lfs.each
+  function lfs.each(folder, fn)
+    return each(folder, function(name, attrs)
+      local f = attrs.mode == "file" and io.open(folder .. "/" .. name, "rb")
+      if f then
+        attrs.size = f:seek "end"
+        f:close()
+      end
+      return fn(name, attrs)
+    end)
+  end
+end
+
+-- What the controls do, from the settings: { { name, spec, steps }, ... }. (Not hold, which restarts the Pi, nor
+-- press and release, which are for pedals)
+local function actions_of(controls)
+  local list = {}
+  local function add(whose, c, names, steps, way)
+    for _, x in ipairs(names) do
+      if c[x[1]] then list[#list + 1] = { whose .. x[2] .. way, c[x[1]], steps } end
+    end
+  end
+  for i, e in ipairs(controls.encoders) do
+    local whose = #controls.encoders > 1 and "knob " .. i .. ": " or ""
+    add(whose, e, { M.Turns[1] }, 1, " right")
+    add(whose, e, { M.Turns[1] }, -1, " left")
+    if e.switch then
+      add(whose, e, M.Triggers, nil, "")
+      add(whose, e, { M.Turns[2] }, 1, " right")
+      add(whose, e, { M.Turns[2] }, -1, " left")
+    end
+  end
+  for i, b in ipairs(controls.buttons) do add("button " .. i .. ": ", b, M.Triggers, nil, "") end
+  return list
+end
+
+-- What the card has: a few performances in two banks, a voice bank, a library of a folder and two files, and a CC learnt, so that no
+-- list is empty
+local function furnish(world)
+  local function bank(name)             -- (32 voices, their values within their ranges)
+    local voice, all = ("\25"):rep(118), {}
+    for i = 1, 32 do all[i] = voice .. ("%-10s"):format(name .. " " .. i) end
+    return "\240\67\0\9\32\0" .. table.concat(all) .. "\0\247"
+  end
+  world.put("SD:/sysex/voice/000001_mine.syx", bank "MINE")
+  world.put("SD:/sysex/library/Basses/deep.syx", bank "DEEP")
+  world.put("SD:/sysex/library/bells.syx", bank "BELL")
+  for bank, folder in ipairs { "001_One", "002_Two" } do
+    for id = bank == 1 and 2 or 1, 4 do
+      world.put(("SD:/performance/%s/%06d_P%d.lua"):format(folder, id, id),
+                ("return { tg = { { channel = 1, volume = %d } } }"):format(id * 10 + bank))
+    end
+  end
+  world.put("SD:/performance.lua", "return { tg = { { channel = 1 } } }")
+  world.put("SD:/midi-learn.lua", 'return { { channel = 1, cc = 21, path = "tg1.pan", name = "TG1 Pan" } }')
+end
+
+return setmetatable(M, { __call = function(_, repo, out, options)
+  options = options or {}
+  local tgs, card = options.tgs or 8, out .. "/card"
+  local print = print
+  _G.print = function() end             -- (what the modules say as they start)
+  local world = dofile(repo .. "/tests/host/menus/world.lua")(repo, out, card, { cores = options.cores or { "dexed" }, tgs = tgs })
+  world.native.md_tg_max = function() return tgs end
+  real_steps(repo, world.native)
+  real_sizes()
+  os.execute(("mkdir -p '%s/performance/002_Two' '%s/sysex/voice' '%s/sysex/library/Basses' '%s/export'")
+    :format(card, card, card, card))
+  furnish(world)
+  if options.change then dofile(options.change) end
+  world.start()
+
+  local actions = require "actions"
+  local hooks = require "hooks"
+  local learn = require "learn"
+  local menu = require "menu"
+  local midi = require "midi"
+  local performance = require "performance"
+  local synth = require "synth"
+  local targets = require "targets"
+
+  -- (every write to the card is noted: [path] = true)
+  local written = {}
+  local open, remove, rename = io.open, os.remove, os.rename
+  io.open = function(path, mode)
+    if mode and mode:find "[wa+]" then written[path] = true end
+    return open(path, mode)
+  end
+  os.remove = function(path) written[path] = true return remove(path) end
+  os.rename = function(a, b) written[b] = true return rename(a, b) end
+
+  -- Work not yet saved, and no TG like another: so that what is lost shows
+  local function begin()
+    performance.choose_bank(2)          -- (so that the lists are read again)
+    world.settle()
+    performance.choose_bank(1)
+    performance.select(2)
+    world.settle()
+    for tg = 1, tgs do
+      for _, it in ipairs(menu.menus.all_tgs) do
+        local t = it.path and targets.find((it.path:gsub("^all", "tg" .. tg)))
+        if t and t.min and t.max and t.max - t.min > 2 * tgs and not t.numbers then
+          t.set(tg, math.floor((t.min + t.max) / 2) - tgs + tg)
+        end
+      end
+      synth.set_voice_name(tg, "EDITED " .. tg)
+    end
+    learn.start()
+    world.settle()
+    menu.undo_clear()
+  end
+  -- (the library is read as its menu is first opened, and the venue EQ's file written as it first changes)
+  menu.go "/TG1/Library"
+  for _ = 1, 20 do world.tick(200) end
+  menu.go "/Venue EQ"
+  menu.event "select"
+  menu.event "up"
+  world.wait(M.Wait)
+  begin()
+  os.execute(("rm -rf '%s.was' && cp -a '%s' '%s.was'"):format(card, card, card))
+  for path in pairs(written) do written[path] = nil end
+
+  local controls = actions_of(world.cfg.controls)
+  local names = {}
+  for a, c in ipairs(controls) do names[a] = c[1] end
+  local ui = { g = graph.new(names), states = {}, changes = {}, time = {}, strange = {} }
+  local g = ui.g
+  local said = {}
+  local function strange(text)
+    if not said[text] then ui.strange[#ui.strange + 1] = text end
+    said[text] = true
+  end
+
+  local function settle() if performance.busy() then world.settle() end end
+  local function act(a)
+    local ok, why = actions.run(controls[a][2], controls[a][3])
+    if ok == nil then strange(("%s: %s"):format(names[a], tostring(why))) end
+    settle()
+  end
+
+  -------------------------------------------------------------------------
+  -- The state shown
+
+  local function question(line) return line and (line:match "%?$" or line:match "%? %a+$") end
+  local Waits = { ["Play a key"] = true, ["Move a control"] = true }
+  local function shown()
+    local list, item, is_open = menu.list(), menu.current()
+    local items = list.items
+    local x = { path = menu.path(), item = item and item.name or "", open = is_open, items = #list.shown, at = 1,
+                depth = #list.path + (is_open and 1 or 0) }
+    for i, k in ipairs(list.shown) do if k == list.highlight then x.at = i end end
+    for name in x.path:gmatch "[^/]+" do x.tg = tonumber(name:match "^TG(%d+)$") or x.tg end
+    if menu.message_text() then
+      x.kind, x.says = "message", table.concat({ menu.message_text() }, " "):gsub("%s+", " ")
+    elseif is_open then
+      local r = menu.value()
+      x.kind = r and r.value and "value" or "screen"
+      local _, label, text = menu.shown_text()
+      if question(label) or question(text) or Waits[text] or Waits[label] then
+        x.asks = Waits[label] and label or question(label) and label .. " " .. text or text
+      end
+    else
+      x.kind = "list"
+      x.items = #items > 0 and x.items or 0
+    end
+    x.place = ((is_open and x.path or x.path:gsub("/$", "") .. "/" .. x.item)
+      :gsub("^/TG%d+", "/TGn"):gsub("/OP%d+", "/OPn"))
+    local name = x.path .. (is_open and "" or " > " .. x.item) .. (x.asks and " [" .. x.asks .. "]" or "")
+    if x.kind == "message" then name = name .. " (a message)" end
+    return name, x
+  end
+
+  -------------------------------------------------------------------------
+  -- To a state again, from the start, all as it was
+
+  local function put_back_card()
+    if not next(written) then return end
+    os.execute(("rm -rf '%s' && cp -a '%s.was' '%s'"):format(card, card, card))
+    synth.start(world.cfg)              -- (the voice banks are listed only at the start)
+    begin()
+    for path in pairs(written) do written[path] = nil end
+  end
+  local how = {}                        -- [n] = { the actions that lead to it from the start }
+  local function reset()
+    menu.dismiss()
+    settle()
+    while menu.undo_count() > 0 do
+      if not menu.undo() then break end
+      settle()
+    end
+    learn.set_mode(false)
+    menu.event "home"
+    hooks.run("midi.note_on", 1, 60, 100)       -- (a limit that waits for a key waits on after its screen is left)
+    menu.dismiss()
+    put_back_card()
+    menu.undo_clear()
+    menu.event "home"
+    math.randomseed(1)                  -- (Randomize makes the same again)
+  end
+  local function to(n)
+    reset()
+    for _, a in ipairs(how[n]) do act(a) end
+    local name = shown()
+    if name ~= g.names[n] then strange(("%s: another time, the same actions came to %s"):format(g.names[n], name)) end
+  end
+
+  -------------------------------------------------------------------------
+  -- Every action in every state
+
+  reset()
+  local first, x = shown()
+  how[g:state(first)], ui.states[1] = {}, x
+  local n = 1
+  while g.names[n] do
+    for a = 1, #controls do
+      to(n)
+      act(a)
+      local name, there = shown()
+      local m = g:state(name)
+      if not how[m] then
+        how[m] = { unpack(how[n]) }
+        how[m][#how[m] + 1], ui.states[m] = a, there
+      end
+      g:arc(n, a, m)
+    end
+    to(n)
+    world.wait(M.Wait)
+    local name = shown()
+    if name ~= g.names[n] then
+      ui.time[n] = true
+      if ui.states[n].kind ~= "message" then strange(("%s: goes to %s by itself"):format(g.names[n], name)) end
+    end
+    n = n + 1
+  end
+  _G.print = print
+  if #ui.strange > 0 then return ui end
+
+  -------------------------------------------------------------------------
+  -- What each action changes, and what takes it back
+
+  local function text_of(path, at)
+    local f = open((path:gsub("^SD:", at)), "rb")
+    local text = f and f:read "*a"
+    if f then f:close() end
+    return text
+  end
+  -- (the files as they are, of those that are not as they were)
+  local function files()
+    local list = {}
+    for path in pairs(written) do
+      path = path:gsub("%.md%-tmp$", "")
+      if path:find "^SD:" and not path:find "%.log$" and text_of(path, card) ~= text_of(path, card .. ".was") then
+        list[#list + 1] = path
+      end
+    end
+    table.sort(list)
+    return list
+  end
+  local function all()
+    world.wait(M.Wait)                  -- (some are saved a while after)
+    world.settle()
+    local t = { performance.text(), performance.name(), tostring(learn.mode()), learn.count() }
+    for r, x in pairs(midi.thru) do
+      if type(x) == "table" then t[#t + 1] = ("%s %s>%s"):format(r, tostring(x[1]), tostring(x[2])) end
+    end
+    for _, path in ipairs(files()) do t[#t + 1] = path .. "\n" .. (text_of(path, card) or "") end
+    return table.concat(t, "\n")
+  end
+  local function after(n, ...)
+    to(n)
+    for _, a in ipairs { ... } do act(a) end
+    return all()
+  end
+  reset()
+  local before, done = all(), {}
+  for n, x in ipairs(ui.states) do
+    local place = x.place .. (x.asks or "") .. x.kind .. tostring(x.open)
+    if not done[place] then
+      done[place] = true
+      local was = after(n)
+      for a = 1, #controls do
+        if after(n, a) ~= was then
+          local change = { state = n, action = a }
+          for _, path in ipairs(files()) do     -- (one written over, before any that are new)
+            local new = text_of(path, card .. ".was") == nil or nil
+            if not change.card or change.new and not new then change.card, change.new = path, new end
+          end
+          for b = 1, #controls do
+            if not change.back and after(n, a, b) == was then change.back = b end
+          end
+          if not change.back then
+            to(n)
+            act(a)
+            change.undo = menu.undo() and all() == was or nil
+            to(n)
+            local function now() return (menu.value() or {}).value end
+            local value = now()
+            for b = 1, #controls do
+              if value and controls[b][1] == controls[a][1]:gsub("%a+$", { left = "right", right = "left" }) then
+                act(a)
+                local other = now()
+                act(b)
+                change.near = value ~= now() and math.abs(value - now()) <= math.abs(value - other) + 1e-9 or nil
+              end
+            end
+          end
+          ui.changes[#ui.changes + 1] = change
+        end
+      end
+    end
+  end
+  reset()
+  if all() ~= before then strange "the performance is not as it was before the walk" end
+  return ui
+end })
