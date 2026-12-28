@@ -9,7 +9,7 @@
 > knows, never the source or notes, in the host simulator. A table says which walks it cannot yet run.
 
 **Parts:** [How a walk is written](#how-a-walk-is-written) · P1 to P24, a heading each · [How the walks are analysed](#how-the-walks-are-analysed)
-([the five questions](#the-five-questions), [the two methods](#method-a-reading-the-source-as-them), [a finding](#a-finding), [which walks the simulator can run](#which-walks-the-simulator-can-run))
+([the five questions](#the-five-questions), [the two methods](#method-a-reading-the-source-as-them), [a finding](#a-finding), [which walks the simulator can run](#which-walks-the-simulator-can-run)) · [What the walks found](#what-the-walks-found)
 
 ## How a walk is written
 
@@ -880,5 +880,54 @@ takes a person: the simulator finds where to ask one.
 | P22.S2 | I | yes | |
 | P23.S1 | I | yes | |
 | P23.S2 | I | today | |
+| P24.S1 | I | yes | (the pitches are read from the sound it writes) |
+| P24.S2 | I | yes | (an hour in a minute and a half: the host kernel's own clock) |
+| P24.S3 | I | yes | |
+| P24.S4 | I | yes | |
+| P24.S5 | I | part | plugs pulled and put back; a room's loudness; the visitor's real clock |
 
-Of the 57: 3 *today*, 27 *yes*, 22 *part*, 5 *no*.
+Of the 62: 3 *today*, 31 *yes*, 23 *part*, 5 *no*.
+
+## What the walks found
+
+### P24, 28 December 2026
+
+**How:** (a) the source and docs read as Harry, with trials on the host kernel ([`sim.sh`](../../tests/hostkernel/sim.sh), its sound measured); (b) a sock puppet, another agent
+that had Harry's entry, each walk's situation and goal, the users' docs and the examples, and the same simulated box by its knobs, MIDI, console and FTP. **Less than the method asks:** each walk was played once,
+with one kind of hands, no seeds; the puppet was told to finish early; and the reader saw some lines of its diary (S1, S2) before the reading was written down, so for those two (a) and (b) are not wholly apart.
+The puppet's scripts for S4 and S5 are, by its own word, at the edge of what Harry could write.
+
+| Walk | (a) | (b) | Not tried |
+|---|---|---|---|
+| P24.S1 | partly: by a script only | partly: both scales back at the next start by a two-line script; the held note did not move | a `.kbm` |
+| P24.S2 | done, with two lines in the file: an hour ran whole (3600 s in one WAV, no tenth of a second silent) | done, for 1 to 2 minutes | a fader turned, a stick, a real card, a fade at the end |
+| P24.S3 | partly: three edited copies of the looper ran at 7, 8 and 8.05 beats | done with typed notes; loops played by hand are gone at power off | clearing one loop as the others play |
+| P24.S4 | fails unaided: the same notes at every start | done, with a script that takes its number from the clock: two nights differed, the first came back (64 of 68 notes, the cut elsewhere) | a Pi with no network, and so perhaps no time of day |
+| P24.S5 | partly | done with a script that locks the box, about a minute long; the recording has a hole (F10) | cables pulled; the visitor's clock (a: tried); a whole evening; a fade at the end; CC 120 |
+
+**Where the two disagreed.** S3: the puppet went round the looper and typed its phrases, which the reader had not thought of: Harry's quickest way is [`live_coding.md`](../../docs/live_coding.md)'s pattern. S4: the puppet thought that the
+simulator might be to blame for the same numbers; the source says that it is not (F1). S5: the puppet's evening passed because it had locked the box first; the reader's, unlocked, did not. Only the puppet met F9, F10 and F11; only the reader F6 and F7.
+
+Findings, the worst first. *Run*: tried on the host kernel; *read*: from the source or docs. "Also" names the walks of others that it touches: none of those has been walked, so none had met it.
+
+| | Walk, question | Severity, method | What, and the evidence | What would help; also |
+|---|---|---|---|---|
+| **F1** | P24.S4, 4 | 1, both, run | `math.random` gives the same numbers at every start: two starts of the arpeggiator at Random played the same 43 notes. Nothing seeds it, and LuaJIT's own seed is fixed (`lib_math.c`, `lj_prng_seed_fixed`). No page says so | a seed from the hardware's random numbers at the start, with its number shown and settable; also P4.S2, P9 |
+| **F2** | P24.S1, 4 | 1, both, run | A performance does not keep its TGs' tunings (`perffile.lua` has no such field; a checkpoint does), the save says nothing, and a script's tuning stays for the next performance, even once the script is unloaded (`tuning.lua:346`) | a `tuning` for each TG in the performance; also P12 |
+| **F3** | P24.S5, 4 | 1, (a), run | A click of the release's volume knob mutes all, and the display says nothing; turned, it says nothing either and does not bring the sound back (`actions.lua:230`, `:342`) | a message for both; a turn up unmutes; also P1.S1 step 3, P5.S1, P16, P18 |
+| **F4** | P24.S5, 4 | 1, both, run | All Notes Off from one keyboard ends the notes of all on its channel, whatever each TG's Device (as [`using_lua.md`](../../docs/using_lua.md#two-keyboards) says), and stops `looper.lua` whatever the channel (`looper.lua:247`; the other examples look at it) | the looper to heed the channel; a panic to heed Device, or a switch for it. Today `midi.ignore_all_notes_off = true`; also P1.S3, P16 |
+| **F5** | P24.S3, 3 | 1, both, run | One loop, of 1, 2, 4 or 8 bars, lost at power off. A second copy of the script takes the first's menu name and `loop` action | several loops, a length in beats, the loops saved with the performance; also P3, P8.S2 |
+| **F6** | P24.S5, 5 | 2, (a), run | With `tempo.source = "auto"` a visitor's Start takes the tempo and puts the beat to 0: loops of unequal length lost their places to each other (two that were apart fell together). A Stop, its clocks going on, holds the beat still (`tempo.lua:463`) | MIDI → Clock internal, before the guests; a page for several players to say so; the looper to keep its places; also P3.S3 |
+| **F7** | P24.S4, 4 | 2, (a), run | A seed set by hand does not bring a piece back if anything else draws: a `smooth` LFO beside it changed the order from the second note on (`modmatrix.lua:248`) | numbers of a script's own, as `morph.lua` has them (`rng`), for all scripts to use |
+| **F8** | P24.S5, 4 | 2, both, read and run | No mode keeps strangers off the knobs and leaves scripts and recording on (`lockdown` has neither, and its knobs work). Turning Voice or Performance → Load ends the notes of what it changes, the drone too | a lock for the panel, undone by a long press; `performance.select_to_load`; also P16.S1, P22 |
+| **F9** | P24.S5, 4 | 2, (b), run | `record.start()` as the performance is applied, in the start-up, stays idle and says nothing; five seconds later it works. Cause not found | an answer, or to wait; also P9.S3 |
+| **F10** | P24.S5, 4 | 2?, (b), run | 0.17 s of silence, 26.8 s into the puppet's recording, while notes were held and the newcomer turned the knobs. Cause not known; the simulator is not ruled out | to be played again before it is believed |
+| **F11** | P24.S2, 1 | 3, (b), run | Record → Rec/Stop shows "idle 0:00" at the first click, and the second starts it; the time then stands still, and "saving 1:16" stayed after the file was done. The looper's line has the same two faults (Empty, Armed) | the line made anew each second; also P6.S2, P13.S2 |
+| **F12** | P24.S1, 2 | 2, both, run | A new scale or offset leaves a held note where it is, and says that it is applied; only the source says so (`tuning.lua:23`). Detune moves it at once. A note's own pitch can be moved by `expression.note_pitch` (read) | a sentence in Microtuning, and a way to retune what sounds |
+| **F13** | P24.S1, 2 | 3, both, run | Microtuning has three lines, for every TG; that a TG can have its own is only in the API's table, with no example. `set tuning.scale SD:/x.scl` needs quotes, and the answer does not say so. A scale that is not there gives equal temperament, with nothing on the display while running | the two-line script as an example |
+| **F14** | P24.S2, 2 | 2, both, run | As the card comes, a recording is the last 15 minutes at most and its save mutes the sound. An hour needs `record.mode = "once"` in the file (not in the menus) and Saving at Background; the README's part on recording does not name it | Mode in the Record menu; also P9.S3, which foresaw it |
+| **F15** | P24.S2, 4 | 3, (a), run | On one TG a note past its polyphony takes the oldest: the drone. | a word in the docs: give a drone a TG of its own, its channel off |
+| **F16** | P24.S2, P24.S5, 2 | 3, both, read | Nothing on the display loads a script or lists them; there is no page for a drone, for chance, or for several players | a page, "Playing together", with Device, Clock and the switches of F4 |
+| **F17** | P24.S5, 4 | 4, (b), run | A recording that a power cut ended has no `.mid` or `.lua` beside it | a word in Recording |
+
+Recommended first: F3 and F1 (small, and for many more than Harry), then F2 and the looper's part of F4.

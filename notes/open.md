@@ -28,6 +28,11 @@ Of what lua-1.7's `full` found, four were days old: the made-up users broken by 
 kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do not run them, and `full` is for releases only (the rule of
 27 December 2026). Proposed: `full` (or its QEMU rows) also after a day of merges, at night; or the made-up users (1 minute) in medium.
 
+## Found by walking as P24 Harry (28 December 2026)
+
+The whole list, with evidence and what would help: [`design/scenarios.md`](design/scenarios.md#what-the-walks-found). Nothing is changed yet; the user decides. First: the volume knob's click mutes with no word (F3, P24.S5); `math.random` is the same at every start
+(F1, P24.S4); a performance does not keep its TGs' tunings, and leaves them to the next (F2, P24.S1); All Notes Off on any channel stops the looper (F4, P24.S5). To be played again: 0.17 s of silence in a recording (F10).
+
 ## Circle 51 on a Pi: what is left to see
 
 The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) has passed the host tests and QEMU, and on 27 December 2026 the Pi 4 (6a31f2cd): it comes up by `tools/deploy.py try`, with Wi-Fi, telnet and FTP (850 files read whole), the medium tranche's 109 tests and its load. Not yet:
