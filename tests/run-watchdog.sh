@@ -126,7 +126,7 @@ expect watchdog "$OUT/watchdog" "watchdog: notes and log lines" || STATUS=1
 
 card lua.watchdog_stop=0
 echo "while true do end" > "$OUT/loops.lua"
-mmd -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
+mmd -D s -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
 mcopy -o -i "$OUT/sd.img" "$OUT/loops.lua" ::/lua/scripts/loops.lua
 printf 'lua print("STARTED", require("scripts").is_loaded("loops"))\nquit 0\n' > "$OUT/watchdog-start.cmd"
 LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 60 "$OUT/watchdog-start.cmd" > /dev/null || STATUS=1

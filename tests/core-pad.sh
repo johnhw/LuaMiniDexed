@@ -25,7 +25,7 @@ return { tg = {
 } }
 E2
 card
-mmd -i "$OUT/sd.img" ::/samples ::/samples/more_of_it
+mmd -D s -i "$OUT/sd.img" ::/samples ::/samples/more_of_it
 mcopy -o -i "$OUT/sd.img" "$D/low_string.wav" "$D/text.wav" ::/samples/
 mcopy -o -i "$OUT/sd.img" "$D/reed.wav" "$D/cycle.wav" ::/samples/more_of_it/
 mcopy -o -i "$OUT/sd.img" "$D/performance.lua" ::/performance.lua

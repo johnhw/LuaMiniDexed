@@ -11,7 +11,7 @@ fresh() {
 	cat > "$D/performance.lua"
 	mcopy -o -i "$OUT/sd.img" "$D/performance.lua" ::/performance.lua
 	mcopy -o -i "$OUT/sd.img" "$OUT/core-minidexed.lua" ::/minidexed.lua
-	mmd -i "$OUT/sd.img" ::/lua 2> /dev/null
+	mmd -D s -i "$OUT/sd.img" ::/lua 2> /dev/null
 }
 play() {	# NAME: its commands on stdin
 	{ echo 'wait until 9000 require("main").settled'; cat; echo 'quit 0'; } > "$D/$1.cmd"
