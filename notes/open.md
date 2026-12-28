@@ -181,6 +181,9 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Tests that can fail on a busy host:** `debug`, `boot`'s release case, `watchdog`, `record`,
   `screen`, `screenfault`. Run the suite on an idle one. `net` failed once in six runs
   (24 December 2026: the address never shown), not reproduced, not even with every core busy.
+  `usbdrive` failed once in a full tranche (28 December 2026: the three checks after a USB drive pulled out
+  while it records), and passed seven times alone. In the same tranche the patch editor's live page in `remote`
+  failed in two of the six cores' runs, and passed in the others.
 - **QEMU's console** takes 2 KB a command file (Circle's receive ring).
 - **.233's card** has a 256 MB file system with 512-byte clusters, so recordings save slowly.
 
