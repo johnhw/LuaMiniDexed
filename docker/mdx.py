@@ -414,7 +414,9 @@ def parse_dns(d):
         if i + ln > len(d):
             raise ValueError("a record past the message's end")
         rd = d[i:i + ln]
-        v = (socket.inet_ntoa(rd) if t == 1 and ln == 4 else name(i, i + ln)[0] if t == 12 else
+        if t == 1 and ln != 4:
+            raise ValueError("an address that is not one")
+        v = (socket.inet_ntoa(rd) if t == 1 else name(i, i + ln)[0] if t == 12 else
              (struct.unpack(">H", rd[4:6])[0], name(i + 6, i + ln)[0]) if t == 33 else rd if t == 16 else None)
         recs.append((n, t, v))
         i += ln

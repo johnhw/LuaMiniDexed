@@ -6,7 +6,8 @@
                     and back to a source
   mdx test run --on pi   which Pi: --pi, else MINIDEXED_IP, else asked for, and only then
   parse_dns         names that point to themselves, on, round in a ring or out of the packet, labels and records cut
-                    short, a name without an end, random bytes: refused, at once; whole ones are read
+                    short, a name without an end, an address of a wrong length, random bytes: refused, at once; whole
+                    ones are read, and a search among bad ones finds them
 
 Exit status 0 if all is as it should be.
 """
@@ -180,6 +181,9 @@ def test_dns():
     refused(head(0, 1) + record(label(b"a") + b"\0", 12, label(b"abc") + b"\0", 2), "a value longer than its record")
     refused(head(0, 2) + record(label(b"a") + b"\0", 1, a), "a record that is not there")
 
+    for n in 0, 3, 5:
+        refused(head(0, 1) + record(label(b"a") + b"\0", 1, bytes(n)), f"an address of {n} bytes")
+
     host = label(b"MiniDexed", b"local") + b"\0"
     d = head(1, 3) + host + struct.pack(">HH", 1, 1)
     d += record(to(12), 1, a)
@@ -205,24 +209,43 @@ def test_dns():
 
     # one such packet, then a good one: the search goes on
     class Socket:
-        packets = [head(0, 1) + record(to(12), 1, a), b"", d]
+        def __init__(self, packets):
+            self.packets = list(packets)
         def recvfrom(self, n):
             if not self.packets:
                 raise mdx.socket.timeout
             return self.packets.pop(0), ("192.0.2.1", 5353)
         def __getattr__(self, n):
             return lambda *a: None
-    real, mdx.socket.socket = mdx.socket.socket, lambda *a: Socket()
-    try:
-        heard = mdx.mdns_query([], 0.2)
-    finally:
-        mdx.socket.socket = real
+
+    def hearing(packets, fn, *a):
+        real, mdx.socket.socket = mdx.socket.socket, lambda *a: Socket(packets)
+        try:
+            return quietly(fn, *a)
+        finally:
+            mdx.socket.socket = real
+    heard = hearing([head(0, 1) + record(to(12), 1, a), b"", d], mdx.mdns_query, [], 0.2)
     check(len(heard) == 3, "a bad packet does not end the search", heard)
+
+    # an address of a wrong length is nobody's, before a good one, after it and alone
+    bad = [head(0, 1) + record(host, 1, bytes(n)) for n in (0, 3, 5)]
+    for what, packets, want in (("before", bad + [d], "127.0.0.1"), ("after", [d] + bad, "127.0.0.1"), ("alone", bad, None)):
+        r = hearing(packets, mdx.find_pis, 0.2)
+        check(r == ({want: "MiniDexed.local"} if want else {}), f"bad addresses {what}: the Pis found", r)
+        find, mdx.find_pis = mdx.find_pis, lambda: find(0.2)
+        r = hearing(packets, mdx.resolve, "auto")
+        mdx.find_pis = find
+        check(r == want or not want and str(r).startswith("died"), f"bad addresses {what}: auto", r)
+        dns, mdx.socket.gethostbyname = mdx.socket.gethostbyname, lambda n: "192.0.2.9"
+        query, mdx.mdns_query = mdx.mdns_query, lambda q, wait, until: query(q, 0.2, until)
+        r = hearing(packets, mdx.resolve, "MiniDexed.local")
+        mdx.socket.gethostbyname, mdx.mdns_query = dns, query
+        check(r == (want or "192.0.2.9"), f"bad addresses {what}: by name, else DNS", r)
 
 
 with tempfile.TemporaryDirectory() as work:
     test_clone(work)
-test_target()
 test_dns()
+test_target()
 print("test-mdx:", f"{failed} FAILED" if failed else "ok")
 sys.exit(failed != 0)
