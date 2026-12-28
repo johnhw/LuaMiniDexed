@@ -80,6 +80,8 @@ $(O)/panel.o: $(HERE)/panel.cpp ; $(Compile)
 $(O)/hostnet.o: $(HERE)/hostnet.cpp ; $(Compile)
 $(O)/%.o: %.cpp ; $(Compile)
 $(O)/%.o: %.cc ; $(Compile)
+$(O)/%.o: %.S $(filter cores/%,$(EXTRACLEAN))		# (and what a core.mk makes for one)
+	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
 $(O)/support/inflate.o: support/inflate.c
 	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
 $(O)/circle/%.o: $(CIRCLE)/addon/fatfs/%.c
@@ -108,5 +110,4 @@ $(O)/hostkernel: $(Objects) $(HERE)/stubs.lua
 
 FORCE:
 .PHONY: all FORCE generated
-.SECONDARY:
 -include $(Objects:.o=.d)

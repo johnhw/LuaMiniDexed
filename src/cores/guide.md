@@ -275,8 +275,9 @@ A kernel may have several cores, and each TG its own. You need not do anything f
 |---|---|---|
 | `tools/hear/hear.sh NAME` | 1 s | what it sounds like; silence, clipping, numbers that are none; names that do not match |
 | a host test, `tests/host/run.sh NAME` | seconds | pitch, tunings, clicks, wild values, memory errors |
-| `SYNTH_CORE=NAME tests/run-core.sh` | some minutes | what every core must do, in a kernel, in QEMU |
-| `SYNTH_CORE="dexed NAME" tests/run-core.sh` | some minutes | the same beside another |
+| `SYNTH_CORE=NAME tests/run-core.sh --host` | 10 s | what every core must do, in the kernel on this computer (`--host --san`: its memory checked) |
+| `SYNTH_CORE="dexed NAME" tests/run-core.sh --host` | 10 s | the same beside another |
+| both without `--host` | some minutes | the same in QEMU: the Arm code |
 | the Pi | | the time it takes, and your ears |
 
 **Write the host test early.** [`tests/host/cores/everycore.h`](../../tests/host/cores/everycore.h) checks what is the same for all: that nothing clicks when notes are given up, which are, that the pitch follows every control, and what the keys, the pedals, mono and the controllers do.

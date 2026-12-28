@@ -121,7 +121,7 @@ check "square: and it plays" "$L" "STILL	1"
 
 # A core with three notes a TG, and with one (a native SID, a mono synth): the same test
 for n in 3 1; do
-	rm -f "$REPO/src/cores/square/tonegenerator.o"
+	rm -f "$OBJECTS/cores/square/tonegenerator.o"
 	if SQUARE_VOICES=$n build square; then
 		fresh <<< 'return { tg = { { channel = 1 } } }'
 		play voices <<'EOF2'
@@ -135,4 +135,4 @@ EOF2
 		STATUS=1
 	fi
 done
-rm -f "$REPO/src/cores/square/tonegenerator.o"
+rm -f "$OBJECTS/cores/square/tonegenerator.o"

@@ -31,7 +31,8 @@ is, and whether one is silent or gives a sample that is no number.
 ## 3. Play it
 
 ```
-SYNTH_CORE=reed tests/run-core.sh             # a kernel with it alone, started in QEMU: what every core must do
+SYNTH_CORE=reed tests/run-core.sh --host      # a kernel with it alone, on this computer, in seconds: what every core must do
+SYNTH_CORE=reed tests/run-core.sh             # the same in QEMU, in minutes
 SYNTH_CORE="dexed reed" qemu/build.sh         # a kernel with the DX7 and yours
 SYNTH_CORE="dexed reed" tools/build-hw-all.sh "$PWD" 4      # the same for a Pi 4
 ```
@@ -87,7 +88,7 @@ and in it, before the line that begins with `pBuffer[i] +=`, which gets `(x + fS
 ```
 
 Hear it again. A name that only one side has stops `hear.sh` and says which; so does a mistake in the Lua, there and at each build. Then
-`SYNTH_CORE=reed tests/run-core.sh`: Sub is in the menus, the files and the matrix, with no code for any of them.
+`SYNTH_CORE=reed tests/run-core.sh --host`: Sub is in the menus, the files and the matrix, with no code for any of them.
 
 ## What next
 

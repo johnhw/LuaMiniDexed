@@ -18,6 +18,7 @@ light  host  0.5  editor      EDITOR_ENGINE=warn patch_editor/tests/run.sh
 
 # After a run of commits, or a merge
 medium host  4    host-long   tests/host/run.sh controls effects encoder extalg fatfs inflate overdrive oversample pad phase reverb sampler sid sound synths tcpip tgqueue tgsafe voiceedit waves wpa xhci
+medium host  2    cores-host  set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh --host || s=1; done; exit $s
 medium host  5    takes-long  tests/host/takes/takes-test.sh long
 medium host  4    usb-hours   tests/host/run.sh usbaudio-long
 medium host  1    lint        flock qemu/out/build.lock tools/lint.sh
@@ -40,7 +41,7 @@ full   host  12   fuzz-together-long tests/run-fuzz.sh --host --san fuzz+api+ui 
 full   qemu  3    qemu-kernel! qemu/build.sh
 full   qemu  40   qemu        tests/run-all.sh
 full   qemu  6    fuzz        qemu/make-sd.sh && for f in "" api ui notes; do tests/run-fuzz.sh $f 60 || exit 1; done
-full   qemu  25   cores       s=0; for c in dexed square sid sampler pad "dexed pad sid sampler square"; do SYNTH_CORE=$c tests/run-core.sh || s=1; done; exit $s
+full   qemu  25   cores       set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh || s=1; done; exit $s
 full   qemu  16   kernels     tools/build-hw-all.sh "$PWD" "5 3 2 1"
 full   pi    60   pi-restarts QOUT=$PWD/qemu/out/pi tests/hw/run-hw.sh
 full   pi    4    pi-record   tests/hw/record.sh

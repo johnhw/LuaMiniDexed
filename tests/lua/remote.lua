@@ -417,7 +417,10 @@ function M.run(log)
 
   -- everything, as fast as a USB link has it
   remote.reset()
+  local step_us = sched.StepUs          -- (in short parts: a small synth's would be there in one pass)
+  sched.StepUs = 20
   a = ask { watch = { "" }, seconds = 60 }
+  sched.StepUs = step_us
   check(passes > 0, "looked up over several passes", passes)
   local all, first_at = a and a.watching, N.md_clock_us()
   n = 0
@@ -500,9 +503,7 @@ function M.run(log)
         for _, r in ipairs(g.rows) do of[g.prefix:gsub("{tg}", 1):gsub("{n}", 1) .. r.path] = true end
       end
     end
-    -- (in short parts: the host kernel would have it all in one pass)
-    local step_us = sched.StepUs
-    sched.StepUs = 20
+    sched.StepUs = 20                   -- (in short parts, as above)
     ask { watch = { "" }, seconds = 60 }
     local late, changed = math.floor(passes * 0.9), nil
     remote.reset()

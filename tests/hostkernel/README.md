@@ -9,6 +9,7 @@ tests/run-all.sh --host                    # smoke, queue, every in-kernel test,
 tests/run-all.sh --host sched menu         # only these
 tests/run-all.sh --host --san              # with the address and undefined-behaviour sanitizers
 tests/run-all.sh --host --valgrind         # memory read before it is written: slow, for a release
+SYNTH_CORE=sid tests/run-core.sh --host    # what every synth core must do, for this one: 10 s
 ```
 
 **To type at it,** as at a Pi's serial console: `tests/hostkernel/run.sh -I` (after a `tests/run-all.sh --host`, which makes it and the
