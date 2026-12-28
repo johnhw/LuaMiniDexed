@@ -177,7 +177,7 @@ end)
 restart()                       -- (loaded while a performance that has it on plays)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.settings("Arpeggio", cfg))
+  menu.add(menus.main, menu.settings("Arpeggio", cfg))
 end)
 
 return { unload = release }

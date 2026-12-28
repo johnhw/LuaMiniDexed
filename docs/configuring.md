@@ -1125,6 +1125,7 @@ CC can do:
 | `"tg3.volume"` | TG 3's setting, from any channel a TG listens to |
 | `"all.expression"` | every TG's setting, from any channel a TG listens to |
 | `"reverb.size"`, `"delay.level"` | an effect's parameter, from any channel a TG listens to |
+| `"script.arpeggio.gate"` | a script's setting (as its menu has it), from any channel a TG listens to, once the script is loaded |
 | `"action:program_up"` | an action (see Controls), when the CC goes to 64 or more, on `controls.midi_channel` |
 | `{ click = "select", long_press = "back" }` | a MIDI button with several triggers, on `controls.midi_channel` |
 

@@ -300,7 +300,7 @@ hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch n
 end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.settings("Chords", cfg))
+  menu.add(menus.main, menu.settings("Chords", cfg))
 end)
 
 return {

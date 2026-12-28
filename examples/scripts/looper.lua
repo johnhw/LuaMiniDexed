@@ -20,11 +20,12 @@
 -- Menu: Looper (at the end of the main menu)
 --   Loop      Select: as the loop action; the line shows the state
 --   Bars      the loop's length: 1, 2, 4 or 8 bars of 4 beats (from
---             the next recording)
+--             the next recording); saved with the performance
 --   Stop      Select: stop, or play again
 --   Clear     Select: throw the loop away
 --
 -- controls.buttons = { { pin = 16, click = "loop", long_press = "loop_clear" } }
+-- and a knob for the length: midi.cc[20] = "script.looper.bars"
 --
 -- The loop is not saved. A panic (All Notes Off, System Reset) stops it.
 
@@ -32,13 +33,15 @@ local hooks = require "hooks"
 local menu = require "menu"
 local midi = require "midi"
 local actions = require "actions"
+local performance = require "performance"
 local tempo = require "tempo"
 
-local BarsChoices = { 1, 2, 4, 8 }
 local BeatsABar = 4
 local Early = 0.125             -- beats before the start that count as on it
 
-local cfg = { bars = 2 }        -- index into BarsChoices
+local cfg = performance.script_settings("looper", {
+  { "bars", "choice", 2, choices = { 1, 2, 4, 8 } },
+})
 
 local state = "empty"           -- empty, armed, recording, playing, overdub, stopped
 local start = 0                 -- the beat the loop started on
@@ -47,14 +50,14 @@ local events = {}               -- { t (beats into the loop), on, ch, note, vel,
 local nexti = 1                 -- the next event to play
 local last = nil                -- the loop position at the last pass
 local held = {}                 -- [ch * 128 + note] = true: keys down while recording
-local sounding = {}             -- [ch * 128 + note] = ch: notes the loop is playing
+local sounding = {}             -- [ch * 128 + note] = true: notes the loop is playing
 
 local Names = { empty = "Empty", armed = "Armed", recording = "Recording",
     playing = "Playing", overdub = "Overdub", stopped = "Stopped" }
 
 local function show()
   menu.message("Looper", Names[state],
-    state == "empty" and "" or (BarsChoices[cfg.bars] .. " bars"))
+    state == "empty" and "" or (length / BeatsABar .. " bars"))
 end
 
 ---------------------------------------------------------------------------
@@ -63,17 +66,14 @@ end
 
 local function play(on, ch, note, vel)
   local key = ch * 128 + note
-  if on then
-    if sounding[key] then play(false, ch, note) end
-    sounding[key] = ch
-  else
-    sounding[key] = nil
-  end
+  if on and sounding[key] then play(false, ch, note) end        -- (struck again: one note on at a time)
+  sounding[key] = on or nil
   midi.input("looper", (on and 0x90 or 0x80) + ch - 1, note, on and vel or 0)
 end
 
+-- Every note the loop plays now, let go (MiniDexed knows which are this script's)
 local function release()
-  for key, ch in pairs(sounding) do play(false, ch, key % 128) end
+  midi.release_own()
   sounding = {}
 end
 
@@ -202,7 +202,7 @@ end
 
 local function loop()
   if state == "empty" then
-    length = BarsChoices[cfg.bars] * BeatsABar
+    length = cfg.bars * BeatsABar
     begin_at(next_bar())
     last = nil
     state = "armed"
@@ -244,10 +244,7 @@ actions.register("loop_clear", function() clear() show() end)
 -- The transport stopped: the beat stands still, and the loop's note offs with it
 hooks.on("tempo.stop", release)
 
-hooks.on("midi.panic", function(ch)
-  for key, c in pairs(sounding) do      -- (the channel's notes ended already; all: ch nil)
-    if ch == nil or c == ch then sounding[key] = nil end
-  end
+hooks.on("midi.panic", function()
   release()
   if state == "armed" or state == "recording" then
     clear()
@@ -259,17 +256,12 @@ hooks.on("midi.panic", function(ch)
 end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("Looper", {
+  menu.add(menus.main, menu.settings("Looper", cfg, {
     menu.command_item { name = "Loop", run = loop, format = function() return Names[state] end },
-    menu.value_item { name = "Bars", min = 1, max = #BarsChoices,
-      get = function() return cfg.bars end,
-      set = function(v) cfg.bars = v end,
-      format = function(v) return tostring(BarsChoices[v]) end },
+    "bars",
     menu.command_item { name = "Stop", run = stop,
       format = function() return state == "stopped" and "Select: play" or "Select: stop" end },
     menu.command_item { name = "Clear", run = clear,
       format = function() return #events .. " events" end },
   }))
 end)
-
-return { unload = release }

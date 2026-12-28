@@ -22,6 +22,12 @@
 --   "venue_eq.low_gain"            the venue EQ's (venue.lua)
 --   "performance.select_channel"   a setting (configschema.lua), as
 --                                  config.set changes it
+--   "script.arpeggio.gate"         a script's setting (performance.script_settings:
+--                                  scriptdata.lua), by the name the script gave its
+--                                  settings, as its menu item sets it. Found again at each
+--                                  use, so a CC map or a learnt CC read before the script
+--                                  loads moves it once the script is there (and does
+--                                  nothing meanwhile). No modulation route moves one
 --
 -- Every name means the same, in the same units, wherever it is used: a
 -- CC, MIDI learn, an action, a curve (curves.lua: the targets with an
@@ -31,7 +37,7 @@
 --
 --   targets.find(path)    a target, or nil and why: { path, name, kind =
 --                         "setting", "control", "engine", "voice",
---                         "effect", "venue", "macro" or "config", tg = n | "all" | nil
+--                         "effect", "venue", "macro", "script" or "config", tg = n | "all" | nil
 --                         (per-TG kinds), row = { name, kind, default,
 --                         min =, max =, choices =, ... } (kinds.lua: what its values
 --                         are; none: a playing control), numbers (true: get
@@ -101,6 +107,7 @@ local kinds = require "kinds"
 local perffile = require "perffile"
 local util = require "util"
 local cores = require "cores"
+local scriptdata = require "scriptdata"
 -- Fx, synth, venue and modmatrix are required where used, as they require this module.
 
 local floor = math.floor
@@ -326,9 +333,36 @@ function Kinds.config(name)             -- a setting (configschema.lua)
      set = function(_, v) return config.set(name, v) end }
 end
 
+-- A script's setting: what is found is looked up again at each use, by the script's name
+function Kinds.script(name)
+  local script, key = name:match("^script%.(.+)%.([%w_]+)$")
+  if not script then return nil end
+  local function row_now()
+    local cfg = scriptdata.find(script)
+    local row = cfg and scriptdata.row(cfg, key)
+    if row and kinds.ranged(row) then return row, cfg end
+    return nil
+  end
+  return { kind = "script", script = script, row = row_now(), fixed = true,
+     get = function()
+      local row, cfg = row_now()
+      if row then return cfg[key] end
+      return nil
+     end,
+     set = function(_, v)
+      local cfg, why = scriptdata.find(script)
+      if not cfg then return nil, why end
+      return scriptdata.put(cfg, key, v)
+     end,
+     from_cc = function(v)
+      local row = row_now()
+      return row and kinds.from_unit(row, v, 127)
+     end }
+end
+
 -- In this order: a name that is both a setting and a control is the setting
 -- (find), the control for a CC (M.cc)
-local Order = { "setting", "control", "engine", "voice", "effect", "venue", "macro", "config" }
+local Order = { "setting", "control", "engine", "voice", "effect", "venue", "macro", "script", "config" }
 
 function M.find(path)
   if type(path) ~= "string" then return nil, "not a name" end
@@ -377,7 +411,7 @@ function M.find(path)
     found.variants = variants
   end
   if not found then
-    return nil, path .. " is not a TG setting, a control, a voice parameter, an effect's parameter or a setting"
+    return nil, path .. " is not a TG setting, a control, a voice parameter, an effect's parameter, a script's setting or a setting"
   end
   return found
 end

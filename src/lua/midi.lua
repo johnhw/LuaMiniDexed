@@ -30,6 +30,10 @@
 --                                  from device, with the hooks (below)
 --   midi.release(device)           what came in by midi.input(device, ...), not from a script, and is
 --                                  still held, let go: for a bridge that has lost its other end (osc.lua)
+--   midi.release_own()             what the script calling it holds (its notes still on and pedals down, by
+--                                  midi.play, note_on, input or synth.note_on), let go now, as at its
+--                                  unload: true, or nil and why (not called as a script). A looper's stop
+--                                  or an arpeggio's end needs no list of its own of what sounds
 --   midi.panic()                   the panic: every TG silent, its controllers and the matrix's at
 --                                  rest, the effects' tails gone, and what makes notes told (the
 --                                  midi.panic hooks: an arpeggio, a file being played). A
@@ -1128,6 +1132,13 @@ end
 
 function M.release(device)
   if inputs[device] then let_go(inputs[device]) end
+end
+
+function M.release_own()
+  local owner = hooks.current
+  if not owner then return nil, "midi.release_own: not called as a script" end
+  let_go(owner)
+  return true
 end
 function M.input(device, status, d1, d2)
   device = device or "virtual"

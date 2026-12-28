@@ -31,8 +31,11 @@
 --   menu.message_text()      its three lines while it shows, or nil
 --   menu.target_item(name, path), menu.value_item(spec),
 --   menu.command_item(spec), menu.submenu_item(name, items),
---   menu.settings(name, cfg), menu.setting_item(cfg, key)
+--   menu.settings(name, cfg [, items]), menu.setting_item(cfg, key)
 --                            items for scripts (below)
+--   menu.add(list, item [, after])   item put into a menu's list (in the menu.build
+--                            hook: menus.main, menus.tg, ...) after the item named after,
+--                            else at the end: item
 --   menu.undo(), menu.redo()  the last change made through the menus back,
 --                            or again: true, or nil and why
 --   menu.undo_count(), menu.undo_clear()
@@ -883,10 +886,26 @@ end
 --   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
 --                     min = -24, max = 24, step = 1, default = v,
 --                     format = fn(v) }
+-- or, for one of a list, choices = { 1, 2, 4, 8 } in place of min, max and step: get
+-- gives, and set and format take, one of them (a value get gives that is not one shows as
+-- the first).
 -- get, set and format run as the script that made the item
 -- (hooks.current), so the tasks and curves set starts are the script's,
 -- and go when it is unloaded, and an error is the script's.
+local function choice_item(spec)
+  local choices, get, set, format = spec.choices, spec.get, spec.set, spec.format or tostring
+  local function place(v)
+    for i, c in ipairs(choices) do if c == v then return i end end
+    return 1
+  end
+  return { name = spec.name, min = 1, max = #choices,
+           default = spec.default ~= nil and place(spec.default) or nil,
+           get = function() return place(get()) end,
+           set = function(i) set(choices[i]) end,
+           format = function(i) return format(choices[i]) end }
+end
 function M.value_item(spec)
+  if spec.choices then spec = choice_item(spec) end
   local format = spec.format or tostring
   local p = { min = spec.min or 0, max = spec.max or 127, step = spec.step or 1,
               default = spec.default, format = format }
@@ -929,40 +948,56 @@ function M.submenu_item(name, items)
 end
 
 -- An item that edits a setting of a script (cfg: performance.script_settings), by its row: a number
--- in its range, a choice by its names, a switch On or Off; label, step and format are the row's own
+-- in its range, a choice by its names, a switch On or Off; label, step and format are the row's own,
+-- and its default is the item's
 function M.setting_item(cfg, key)
   local row = assert(scriptdata.row(cfg, key))
   local kind, choices = row[2], row.choices
   assert(kind ~= "data" and kind ~= "string", key .. ": not for a menu item")
   if kind == "bool" then choices = { false, true } elseif kind == "channel" then choices = channels.All end
-  local function shown(v)
-    if row.format then return row.format(v) end
-    if kind == "bool" then return v and "On" or "Off" end
-    return tostring(v)
-  end
   return M.value_item {
     name = row.label or (key:gsub("_", " "):gsub("^%l", string.upper)),
-    min = choices and 1 or row.min, max = choices and #choices or row.max, step = row.step,
-    format = function(n) if choices then n = choices[n] end return shown(n) end,
-    get = function()
-      if not choices then return cfg[key] end
-      for i, c in ipairs(choices) do if c == cfg[key] then return i end end
-      return 1
+    choices = choices, min = row.min, max = row.max, step = row.step, default = row[3],
+    format = function(v)
+      if row.format then return row.format(v) end
+      if kind == "bool" then return v and "On" or "Off" end
+      return tostring(v)
     end,
-    set = function(n)
-      if choices then n = choices[n] end
-      assert(scriptdata.put(cfg, key, n))
-    end,
+    get = function() return cfg[key] end,
+    set = function(v) assert(scriptdata.put(cfg, key, v)) end,
   }
 end
 
--- A submenu of all of them, in the rows' order (but the data and texts)
-function M.settings(name, cfg)
-  local items = {}
-  for _, row in ipairs(assert(scriptdata.rows(cfg))) do
-    if row[2] ~= "data" and row[2] ~= "string" then items[#items + 1] = M.setting_item(cfg, row[1]) end
+-- A submenu of the settings, in the rows' order (but the data and texts). items, if given, come
+-- first, in their order: items of the script's own (a command, a state shown), and the names
+-- of rows, which are their setting items there: { loop_item, "bars", stop_item }
+function M.settings(name, cfg, items)
+  local list, placed = {}, {}
+  for _, it in ipairs(items or {}) do
+    if type(it) == "string" then
+      placed[it] = true
+      it = M.setting_item(cfg, it)
+    end
+    list[#list + 1] = it
   end
-  return M.submenu_item(name, items)
+  for _, row in ipairs(assert(scriptdata.rows(cfg))) do
+    if not placed[row[1]] and row[2] ~= "data" and row[2] ~= "string" then
+      list[#list + 1] = M.setting_item(cfg, row[1])
+    end
+  end
+  return M.submenu_item(name, list)
+end
+
+function M.add(list, item, after)
+  local at = #list + 1
+  for i, it in ipairs(after ~= nil and list or {}) do
+    if it.name == after then
+      at = i + 1
+      break
+    end
+  end
+  table.insert(list, at, item)
+  return item
 end
 
 local function pad3(n) return ("%03d"):format(n) end

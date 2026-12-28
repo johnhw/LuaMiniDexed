@@ -312,6 +312,10 @@ through the hooks and the device routing as if it had come in from `device`
 (`"virtual"` if nil), for bridges from other protocols and for tests. `midi.note_on` and the others return true, or nil
 and why; a velocity past 127 plays as 127.
 
+MiniDexed keeps a list of the notes each script has on (and its pedals down), by all of these ways, and lets
+them go when the script is unloaded or fails. `midi.release_own()` lets them go now: a looper's Stop, an
+arpeggio turned off, a `midi.panic` handler. A script needs no list of its own for that.
+
 ```lua
 local hooks = require "hooks"
 local sched = require "sched"
@@ -1205,7 +1209,7 @@ local menu = require "menu"
 local amount = 0
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.value_item {
+  menu.add(menus.main, menu.value_item {
     name = "Echo Repeats", min = 0, max = 8,
     get = function() return amount end,
     set = function(v) amount = v end,
@@ -1215,15 +1219,19 @@ end)
 
 `menus` holds every menu: `main`, `tg`, `effects`, `performance`, `midi`,
 `edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
+`menu.add(list, item)` puts an item at the end of a list; `menu.add(menus.main, item, "Performance")`
+puts it after the item of that name (at the end, if there is none).
 Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
+For one of a list, give `choices = { 1, 2, 4, 8 }` in place of `min` and `max`: `get` gives, and `set` and `format`
+take, one of them.
 
 Whatever has a name as a target (`targets.find`: a TG setting, a
 voice parameter, an effect's parameter, a setting) needs no `get` or `set`:
 
 ```lua
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.target_item("Fade", "performance.fade_ms"))
-  table.insert(menus.tg, menu.target_item("Bend", "tg{tg}.pitch_bend.range"))
+  menu.add(menus.main, menu.target_item("Fade", "performance.fade_ms"))
+  menu.add(menus.tg, menu.target_item("Bend", "tg{tg}.pitch_bend.range"))
 end)
 ```
 
@@ -1595,7 +1603,7 @@ end, function(cfg, key)         -- one is changed in the menu
 end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.settings("Echo", cfg))
+  menu.add(menus.main, menu.settings("Echo", cfg))
 end)
 ```
 
@@ -1609,7 +1617,13 @@ defaults, as `scripts = { echo = { repeats = 5 } }`. The settings go when the sc
 - **For the menu** a row may have a `label` (else it is the name: `gate_time` is Gate time), a `step`, and a
   `format = function(value)` that gives the text shown.
 - `menu.setting_item(cfg, "repeats")` is one item, to put among others of your own.
-- `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), for an action or a CC.
+- **Items of your own in the same menu:** `menu.settings("Echo", cfg, { tap_item, "repeats", clear_item })` puts those
+  first, in that order (a row's name is its item), and the settings not named after them.
+- **A knob on a setting:** each is a target, `script.NAME.KEY` (the name given to `script_settings`), as a TG's
+  setting is: `midi.cc[20] = "script.echo.repeats"`, MIDI learn, OSC and the action `set:script.echo.repeats=4` move it,
+  over its range, as its menu item does, and the second function runs. A CC map read before the script loads works
+  once it is loaded. No modulation route moves one.
+- `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), from the script's own code.
 - The older form, `{ repeats = { 0, 0, 8 }, dotted = { false } }` (default, least, most), works as before.
   `performance.setting_range(cfg, "repeats")` gives a setting's range and default.
 

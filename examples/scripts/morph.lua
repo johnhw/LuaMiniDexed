@@ -239,7 +239,7 @@ end)
 -- The menu
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("Morph", {
+  menu.add(menus.main, menu.submenu_item("Morph", {
     menu.setting_item(cfg, "tg"),
     menu.command_item { name = "Keep A", run = function() keep("a") end,
       format = function() return "A: " .. name_of(A) end },

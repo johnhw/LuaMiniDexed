@@ -5,6 +5,8 @@
 --   scriptdata.settings(name, rows, apply, changed), .range(cfg, key), .put(cfg, key, v)
 --                                performance.script_settings, setting_range, set_setting (below)
 --   scriptdata.rows(cfg), .row(cfg, key)   the rows, for a menu made of them
+--   scriptdata.find(name)        the settings that the script registered under name (the last made), or
+--                                nil and why: what the target "script.NAME.KEY" moves (targets.lua)
 --   scriptdata.set(data)         a performance's data, as its file has it (nil: none)
 --   scriptdata.get()             the same: what the scripts were given, or as saved since
 --   scriptdata.gather(p)         what a save of the performance p writes: a new table. What a
@@ -43,8 +45,10 @@ function M.get() return data end
 -- a System Reset. A save writes those that differ from their defaults, beside
 -- anything the script's own performance.save handler puts in extra.spread.
 -- As the script loads, cfg has the current performance's values; apply is not run then.
--- changed(cfg, name), if given, runs after one is set by a menu (menu.setting_item) or
--- performance.set_setting(cfg, name, value). It goes when the script is unloaded.
+-- changed(cfg, name), if given, runs after one is set by a menu (menu.setting_item),
+-- performance.set_setting(cfg, name, value) or the setting's target ("script.NAME.KEY": a CC, MIDI
+-- learn, OSC, set:PATH). It runs as the script's own (one that fails is not run again).
+-- It goes when the script is unloaded.
 --
 -- { copies = { 0, 0, 63 }, hold = { false } } is read too, as scripts up to lua-1.6 have it: a default,
 -- min and max (whole: whole numbers only), or a switch. And in a performance a choice may be its place,
@@ -152,8 +156,18 @@ function M.put(cfg, key, v)
   local value = valid(row, v)
   if value == nil then return nil, ("%s: %s is not %s"):format(key, tostring(v), kinds.expect(row) or "a table") end
   cfg[key] = value
-  if of[cfg].changed then of[cfg].changed(cfg, key) end
+  local s = of[cfg]
+  if s.changed and not hooks.call(s, "settings of " .. s.name, s.changed, cfg, key) then
+    s.changed = nil                     -- (failed: not run again)
+  end
   return true
+end
+
+function M.find(name)
+  for i = #settings, 1, -1 do
+    if settings[i].name == name then return settings[i].cfg end
+  end
+  return nil, tostring(name) .. ": no script's settings of that name (is the script loaded?)"
 end
 
 hooks.on_release("scriptdata", function(owner)

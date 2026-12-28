@@ -84,6 +84,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `midi.play(status, d1, d2 [, delay_ms])` | Any message, from its bytes |
 | `midi.input(device, status, d1, d2)`, `midi.input(device, bytes)` | A message through the hooks, as if from `device` |
 | `midi.release(device)` | What came in by `midi.input(device, ...)` and is still held, let go |
+| `midi.release_own()` | Every note and pedal the calling script holds, let go (a stop); as at its unload |
 | `send.midi{ note_on = 64, length = 500 }`, `send.osc("/tg1/cutoff", 70)` | A MIDI message by name, or an OSC one, as if it came in; `send_midi` and `send_osc` in the screen's Lua consoles ([in a line](using_lua.md#midi-and-osc-to-the-synth-in-a-line)) |
 | `midi.send(device, data, n)` | Sends a message out (`"umidi1"`, `"ttyS1"`, ...) |
 | `midi.panic()` | Every TG silent, the effects' tails gone, and the `midi.panic` hooks run: what makes notes stops |
@@ -159,7 +160,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `performance.current()`, `performance.wanted()`, `performance.name(n)` | Which one; the one asked for last; a name (`performance.name()`: the current one's) |
 | `performance.capture()`, `performance.apply_table(t [, where])` | The current performance as a table; apply one (`where`, from `performance.where()`: go back to its file too) |
 | `performance.peek(n, done)`, `performance.take(peek, { { tg = 2, to = 1 } } [, done])` | Looks into a performance without loading it: `done(peek)`; takes some of its TGs into TGs here |
-| `performance.script_settings(name, rows, apply, changed)` | A script's settings, saved with the performance; `menu.settings(title, cfg)` is a menu made of them, `menu.setting_item(cfg, key)` one item |
+| `performance.script_settings(name, rows, apply, changed)` | A script's settings, saved with the performance; `menu.settings(title, cfg [, items])` is a menu made of them (and of `items` first), `menu.setting_item(cfg, key)` one item; each is the target `script.NAME.KEY` |
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
 | `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |
@@ -174,7 +175,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `actions.register(name, fn)` | A new action for buttons, encoders, MIDI buttons and OSC |
 | `actions.run("set:tg2.volume=100")` | Runs any action: `"perf:3"`, `"goto:/TG1/Voice"`, `"panic"` |
 | `menu.target_item(name, path)` | A menu item that edits a target (`"tg{tg}.cutoff"`, `"reverb.size"`, a setting) |
-| `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`) |
+| `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`); `choices = { ... }` in place of `min` and `max` |
+| `menu.add(list, item [, after])` | Puts an item in a menu (`menus.main`), after the item named `after`, else at the end |
 | `menu.command_item { name, run }`, `menu.submenu_item(name, items)` | A command; a submenu |
 | `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |
 | `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up; `""` ends it |

@@ -120,7 +120,7 @@ actions.register("song_prev", function() step(-1) end)
 actions.register("song", function(n) choose(math.floor(n or 1)) end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.value_item {
+  menu.add(menus.main, menu.value_item {
     name = "Set List", min = 0, max = 999,
     get = function() return pos end,
     set = function(v)
