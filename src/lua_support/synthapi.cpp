@@ -172,6 +172,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagLog", TEffectParameter::FlagLog},
+		{"FXFlagWhole", TEffectParameter::FlagWhole},
 		{"CurveMaxPoints", CCurves::MaxPoints}, {"CurveSlots", CCurves::MaxCurves},
 		{"BlockFrames", CTG::BlockFrames},	// (a TG renders whole blocks)
 		{"MaxPads", CGamePad::MaxPads},

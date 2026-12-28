@@ -170,6 +170,10 @@ float CEffects::Clamp (const TEffectParameter *pInfo, float fValue) const
 	{
 		fValue = floorf (fValue + 0.5f);
 	}
+	if (pInfo->nFlags & TEffectParameter::FlagWhole)
+	{
+		fValue = pInfo->fMin + pInfo->fStep * floorf ((fValue - pInfo->fMin) / pInfo->fStep + 0.5f);
+	}
 	return fValue;
 }
 

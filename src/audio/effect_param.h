@@ -41,6 +41,8 @@ struct TEffectParameter
 	static const unsigned FlagHidden = 1;	// set by another parameter: not
 						// shown, not in the settings
 	static const unsigned FlagLog = 2;	// steps multiply (frequencies, times)
+	static const unsigned FlagWhole = 4;	// whole steps from fMin only: a value between goes to the
+						// nearest (half way: up)
 };
 
 // An effect's rows, once, in its header (CHORUS_PARAMETERS): its enum and its table are made of them,

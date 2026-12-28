@@ -44,7 +44,7 @@
 --                         gives, and set takes, a value's number, a choice's place, and
 --                         not the value as a file has it), min, max (numbers: their range), whole and
 --                         choice (the row says: integers; a switch or one of a
---                         list), curve (the audio-rate form),
+--                         list), step (it has only the values so far apart: the phaser's stages), curve (the audio-rate form),
 --                         fixed (true: a modulation route may not move it),
 --                         part (a parameter of one of several parts alike of the
 --                         voice: { n, label = "OP2", prefix = "op2." }) and key
@@ -285,6 +285,7 @@ function Kinds.effect(name)             -- an effect's parameter
   if not param then return nil end
   e, p = effect.name, param.name
   return { kind = "effect", effect = e, param = p, row = param, min = param.min, max = param.max, numbers = true,
+     step = param.whole and param.step or nil,
      curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
      get = function() return fx.get(e, p) end,
      set = function(_, v)

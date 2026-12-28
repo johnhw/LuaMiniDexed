@@ -108,6 +108,53 @@ function M.run(log)
   check("switch value", fx.value("chorus", "enabled"), false)
   check("switch on", fx.set("chorus", "enabled", 1), 1)
 
+  -- One that has whole steps (the phaser's stages, an even number): what is set, said and saved is what plays,
+  -- whichever way it is set
+  do
+    local native, targets, nrpn, remote = require "native", require "targets", require "nrpn", require "remote"
+    local stages = targets.find("phaser.stages")
+    local function plays()              -- (the effect's own: the audio takes what was set at its next chunk)
+      local t0 = native.md_clock_us()
+      while native.md_clock_us() - t0 < 50000 do end
+      return targets.applied(stages)
+    end
+    for _, x in ipairs { { 7, 8 }, { 6.9, 6 }, { 3, 4 }, { 2.9, 2 }, { 11.5, 12 }, { 99, 12 }, { 0, 2 } } do
+      check("stages: set " .. x[1], fx.set("phaser", "stages", x[1]), x[2])
+      check("stages: got " .. x[1], fx.get("phaser", "stages"), x[2])
+      check("stages: plays " .. x[1], plays(), x[2])
+    end
+    local odd = {}
+    for v = 0, 127 do
+      targets.cc(stages)(v)
+      local n = fx.get("phaser", "stages")
+      if n % 2 ~= 0 then odd[#odd + 1] = n end
+    end
+    check("stages: a CC, even ones only", table.concat(odd, " "), "")
+    check("stages: a CC, the last", fx.get("phaser", "stages"), 12)
+    config.set("midi.nrpn", { ["9:1"] = "phaser.stages" })
+    fx.set("phaser", "stages", 6)
+    local from = nrpn.from("t_fx")
+    nrpn.cc(1, 99, 9, from)
+    nrpn.cc(1, 98, 1, from)
+    local e, up = nrpn.cc(1, 96, 0, from)
+    e.set(up)
+    check("stages: an NRPN's step up", fx.get("phaser", "stages"), 8)
+    e, up = nrpn.cc(1, 97, 0, from)
+    e.set(up)
+    e.set(up)
+    check("stages: and two down", fx.get("phaser", "stages"), 4)
+    config.set("midi.nrpn", config.default("midi.nrpn"))
+    remote.ask("t_fx", 0, 1, '{"set":["phaser.stages",9]}')
+    check("stages: over MIDI", fx.get("phaser", "stages"), 10)
+    fx.apply { phaser = { stages = 7 } }
+    check("stages: a performance's", fx.get("phaser", "stages"), 8)
+    check("stages: saved as it plays", fx.saved().phaser.stages, 8)
+    fx.apply { phaser = { stages = 14 } }
+    check("stages: past its range: as it was given", fx.get("phaser", "stages") .. " " .. fx.saved().phaser.stages, "12 14")
+    fx.apply {}
+    require("menu").undo_clear()
+  end
+
   -- The route
   check("default route", route_text(fx.route()), route_text(fx.DefaultRoute))
   check("route set", fx.route {

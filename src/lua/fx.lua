@@ -19,7 +19,8 @@
 --                                      route), insert (from a bus to the same bus), params,
 --                                      by = { [name] = param } }; a param:
 --                                      { name, min, max, default, step, unit,
---                                      choices, log, switch }, and a row of
+--                                      choices, log, switch, whole (it has the menu's steps
+--                                      only: the phaser's stages) }, and a row of
 --                                      kinds.lua's: { name, kind, default as a file has it }
 --   fx.When[effect][param]             { choice = value }: the parameter does something only
 --                                      while the effect's choice has that value (the
@@ -73,7 +74,7 @@ local log = util.logger("fx")
 
 local M = {}
 
-local FlagLog = native.constants.FXFlagLog           -- (audio/effect_param.h)
+local FlagLog, FlagWhole = native.constants.FXFlagLog, native.constants.FXFlagWhole   -- (audio/effect_param.h)
 
 M.When = {
   phaser = { freq = { type = "phaser" }, stages = { type = "phaser" }, delay = { type = "flanger" } },
@@ -124,7 +125,7 @@ do
         id = p, name = ffi.string(info.name),
         min = tidy(info.min), max = tidy(info.max), default = tidy(info.def),
         step = tidy(info.step), unit = ffi.string(info.unit),
-        log = bit.band(info.flags, FlagLog) ~= 0,
+        log = bit.band(info.flags, FlagLog) ~= 0, whole = bit.band(info.flags, FlagWhole) ~= 0,
       }
       if info.choices ~= nil then
         param.choices = split(ffi.string(info.choices))
@@ -160,12 +161,18 @@ function M.find(e, p)
   return effect, effect and effect.by[p]
 end
 
+-- The nearest value that param has (of one with whole steps, as C++ takes it: CEffects::Clamp)
+local function on_step(param, v)
+  if not param.whole then return v end
+  return param.min + param.step * math.floor((v - param.min) / param.step + 0.5)
+end
+
 -- A value given for param, a file's or its number, as its number (nil: not one)
 function M.to_number(param, v)
   if type(v) == "string" and param.switch then v = ({ off = false, on = true })[v:lower()] end
   v = kinds.taken(param, v)
   if v == nil then return nil end
-  return kinds.to_number(param, v)
+  return on_step(param, kinds.to_number(param, v))
 end
 
 local function near(a, b)               -- (floats: equal to a part in 10^9)
@@ -248,7 +255,7 @@ function M.apply(over)
         local given = t[param.name]
         v = M.to_number(param, given)
         if v == nil then bad[#bad + 1] = effect.section .. "." .. param.name end
-        if v == nil or type(given) == "number" and not near(v, given) then
+        if v == nil or type(given) == "number" and not near(v, on_step(param, given)) then
           kept = keep.add(kept, util.keys_of(effect.section .. "." .. param.name), given)
         end
       end
