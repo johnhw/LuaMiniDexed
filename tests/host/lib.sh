@@ -9,7 +9,9 @@
 #   need_upstream CORE   that core's submodule, src/cores/CORE/upstream, patched as the build does;
 #                 the test is skipped (77) if it is not checked out.
 #   need_cores NAME...   cores/cores.h for a build with these synth cores, in OUT, which goes
-#                 before SRC among g++'s -I
+#                 before SRC among g++'s -I; and
+#   TGNotes       what g++ is given for a synth core on audio/tgnotes.h beside its own files: the folders
+#                 with the headers, and the host's C++ it needs
 #   need_circle   the same for Circle, whose committed files a test reads
 #                 (its working tree is not touched), with
 #   "$PATCHES" copy circle DIR PATH...    those files and folders of it as we build them, in DIR; or
@@ -41,6 +43,8 @@ need_upstream() {
 need_cores() {
 	mkdir -p "$OUT/cores"
 	sh "$SRC/cores/cores.sh" "$SRC/cores" "$@" > "$OUT/cores/cores.h"
+	TGNotes=(-I"$REPO/tests/host/tgqueue/inc" -I"$REPO/tools/render/hostinc" -I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC"
+		"$SRC/audio/overdrive.cpp")
 }
 
 need_circle() {

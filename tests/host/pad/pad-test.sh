@@ -15,12 +15,11 @@
 . "$REPO/tests/host/luajit.sh"
 cd "$SRC" || exit 1
 need_cores pad
-INC="-I$REPO/tests/host/sampler/inc -I$REPO/tests/host/tgqueue/inc -Icores/pad -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
 SAN="-fsanitize=undefined,address -fno-sanitize-recover=all"
 [ -z "$RENDER$FIND" ] || SAN=
 # shellcheck disable=SC2086
-g++ -O2 -std=c++14 -Wall -Wno-psabi -Wno-comment $SAN $INC -include "$HERE/nomemory.h" -o "$OUT/pad-test" \
-	"$HERE/pad-test.cpp" cores/pad/tonegenerator.cpp cores/pad/wave.cpp support/arena.cpp audio/overdrive.cpp || exit 1
+g++ -O2 -std=c++14 -Wall -Wno-psabi -Wno-comment $SAN -I"$REPO/tests/host/sampler/inc" -Icores/pad "${TGNotes[@]}" -include "$HERE/nomemory.h" -o "$OUT/pad-test" \
+	"$HERE/pad-test.cpp" cores/pad/tonegenerator.cpp cores/pad/wave.cpp support/arena.cpp || exit 1
 NAMES=$("$OUT/pad-test" names)
 # shellcheck disable=SC2086
 [ -z "$FIND" ] || { (cd "$OLDPWD" && "$OUT/pad-test" find $FIND); exit; }
