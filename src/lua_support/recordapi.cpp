@@ -149,10 +149,7 @@ void md_record_status (md_record_info *pInfo)
 		pInfo->save_runs = 1;
 		pInfo->save_us = 0;
 	}
-	if (pInfo->take == 2)
-	{
-		pInfo->rate = pTake->GetRate ();	// (the file's)
-	}
+	pInfo->take_rate = pInfo->take != 0 ? pTake->GetRate () : 0;
 }
 
 static_assert (   (int) CTakeWriter::StateRunning == CRecording::SaveRunning && (int) CTakeWriter::StateDone == CRecording::SaveDone

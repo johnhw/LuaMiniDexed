@@ -167,7 +167,7 @@ bool CTakeWriter::Work (void)
 	if (m_bAbort)
 	{
 		m_File.Remove ();
-		Unfinished (false);
+		RemoveNote ();
 		m_State = StateAborted;
 		return false;
 	}
@@ -176,11 +176,15 @@ bool CTakeWriter::Work (void)
 	switch (m_Phase)
 	{
 	case PhaseOpen:
-		Unfinished (true);
+		r = MakeNote ();		// (no take without it: a power cut would cost 16 MB of the volume)
+		if (r != 0)
+		{
+			return Fail (r);
+		}
 		r = m_File.Open (m_Path);
 		if (r != FR_OK)
 		{
-			Unfinished (false);
+			RemoveNote ();
 			return Fail (-r);
 		}
 		m_Phase = PhaseLay;
@@ -327,7 +331,7 @@ bool CTakeWriter::Finish (int nError)
 	if (m_nPos == m_nFrom)			// (nothing in it: no file)
 	{
 		m_File.Remove ();
-		Unfinished (false);
+		RemoveNote ();
 		m_nError = nError != 0 ? nError : ErrorNothing;
 		m_State = StateFailed;
 		return false;
@@ -341,7 +345,7 @@ bool CTakeWriter::Finish (int nError)
 	{
 		return Fail (-(int) r);
 	}
-	Unfinished (false);
+	RemoveNote ();
 	m_nError = nError;
 	m_State = StateDone;
 
@@ -356,12 +360,12 @@ bool CTakeWriter::Fail (int nError)
 	{
 		if (m_nPos > m_nFrom && Header (GetFrames ()) && m_File.End (GetBytes ()) == FR_OK)
 		{
-			Unfinished (false);
+			RemoveNote ();
 		}
 		else if (m_nPos == m_nFrom)
 		{
 			m_File.Remove ();	// (nothing is in it)
-			Unfinished (false);
+			RemoveNote ();
 		}
 		m_File.Leave ();
 	}
@@ -371,80 +375,136 @@ bool CTakeWriter::Fail (int nError)
 	return false;
 }
 
-void CTakeWriter::Unfinished (bool bThere)
+// Never over one that is there: it may be all that says which file an earlier cut left
+int CTakeWriter::MakeNote (void)
 {
-	if (!bThere)
-	{
-		f_unlink (m_Unfinished);
-		return;
-	}
 	FIL File;
-	UINT n;
-	if (f_open (&File, m_Unfinished, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK)
+	FRESULT r = f_open (&File, m_Unfinished, FA_WRITE | FA_CREATE_NEW);
+	if (r != FR_OK)
 	{
-		static const char Text[] = "\r\n(This recording is being written. If the power went, MiniDexed mends it at its next start.)\r\n";
-		f_write (&File, m_Path, strlen (m_Path), &n);
-		f_write (&File, Text, sizeof Text - 1, &n);
-		f_close (&File);
+		// (a folder of that name, or one that is read-only, is FR_DENIED, as no room is)
+		FILINFO Info;
+		return r == FR_EXIST || (r == FR_DENIED && f_stat (m_Unfinished, &Info) == FR_OK) ? ErrorUnmended : -(int) r;
 	}
-	else
+	static const char Text[] = "\r\n(This recording is being written. If the power went, MiniDexed mends it at its next start.)\r\n";
+	const UINT nPath = strlen (m_Path), nText = sizeof Text - 1;
+	UINT nWritten = 0, n = 0;
+	r = f_write (&File, m_Path, nPath, &nWritten);
+	if (r == FR_OK)
 	{
-		LOGWARN ("Cannot write %s", m_Unfinished);	// (a power cut then costs 16 MB of the volume)
+		r = f_write (&File, Text, nText, &n);
 	}
+	const FRESULT nClosed = f_close (&File);
+	r = r != FR_OK ? r : nClosed;
+	if (r == FR_OK && nWritten + n == nPath + nText)
+	{
+		return 0;
+	}
+	RemoveNote ();
+
+	return r != FR_OK ? -(int) r : ErrorRoom;	// (written in part, and no error: FatFs's way to say full)
 }
 
-static uint32_t Get32 (const uint8_t *p)
+int CTakeWriter::RemoveNote (void)
 {
-	return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24;
+	const FRESULT r = f_unlink (m_Unfinished);
+	if (r == FR_OK || r == FR_NO_FILE)
+	{
+		return FR_OK;
+	}
+	LOGWARN ("Cannot remove %s (%d)", m_Unfinished, (int) r);	// (a mend will, before the next take)
+
+	return r;
 }
 
+// There is no such file, for certain: not that the card could not say
+static bool IsNone (int r)
+{
+	return r == FR_NO_FILE || r == FR_NO_PATH || r == FR_INVALID_NAME;
+}
+
+// The mend's end: State if r is FR_OK
+bool CTakeWriter::EndMend (int r, TState State)
+{
+	m_nError = -r;
+	m_State = r == FR_OK ? State : StateFailed;
+
+	return false;
+}
+
+// Cut at any point, or failed, it does the same again: the note goes last. The header's data size is the one that
+// counts (its sector is written after the first's, and both after the sound); the others are made to agree with it
 bool CTakeWriter::Mend (void)
 {
 	FIL File;
 	UINT n = 0;
+	m_nRate = 0;
 	int r = f_open (&File, m_Unfinished, FA_READ);
 	if (r != FR_OK)				// (none: nothing was cut)
 	{
-		m_State = StateNone;
-		return false;
+		return EndMend (IsNone (r) ? FR_OK : r, StateNone);
 	}
 	r = f_read (&File, m_Path, sizeof m_Path - 1, &n);
 	f_close (&File);
 	m_Path[r == FR_OK ? n : 0] = '\0';
 	m_Path[strcspn (m_Path, "\r\n")] = '\0';
+	if (r != FR_OK)
+	{
+		return EndMend (r, StateNone);
+	}
 
 	// (a file of ours only, on this volume: the note may be anybody's)
-	uint8_t Header[CWavSave::HeaderBytes];
-	uint64_t nSize = 0;
-	bool bOurs = false;
 	const size_t nVolume = strchr (m_Unfinished, ':') - m_Unfinished + 1;
-	if (strncmp (m_Path, m_Unfinished, nVolume) == 0 && (r = f_open (&File, m_Path, FA_READ)) == FR_OK)
+	r = strncmp (m_Path, m_Unfinished, nVolume) == 0 ? f_open (&File, m_Path, FA_READ) : FR_NO_FILE;
+	if (r != FR_OK)
 	{
-		r = f_read (&File, Header, sizeof Header, &n);
-		nSize = f_size (&File);
-		f_close (&File);
-		bOurs =    r == FR_OK && n == sizeof Header && memcmp (Header, "RIFF", 4) == 0
-			&& memcmp (Header + sizeof Header - 8, "data", 4) == 0 && Get32 (Header + 32) >> 16 <= 32;
+		return EndMend (IsNone (r) ? RemoveNote () : r, StateNone);
 	}
-	const uint32_t nData = bOurs ? Get32 (Header + sizeof Header - 4) : 0;
-	const unsigned nAlign = bOurs ? Get32 (Header + 32) & 0xFFFF : 0;
-	r = FR_OK;
-	if (bOurs && nData == 0)
+	uint8_t Header[CWavSave::HeaderBytes] __attribute__ ((aligned (64)));
+	r = f_read (&File, Header, sizeof Header, &n);
+	const uint64_t nSize = f_size (&File);
+	f_close (&File);
+	if (r != FR_OK)
+	{
+		return EndMend (r, StateNone);
+	}
+	CWavSave::THeader Says;
+	if (n != sizeof Header || !CWavSave::ReadHeader (Header, &Says))
+	{
+		return EndMend (RemoveNote (), StateNone);
+	}
+
+	// Whole frames that the file has
+	const uint64_t nThere = nSize - sizeof Header;
+	const uint32_t nFrames = (Says.nDataBytes < nThere ? Says.nDataBytes : (uint32_t) nThere) / Says.nFrameBytes;
+	const uint64_t nNewSize = sizeof Header + (uint64_t) nFrames * Says.nFrameBytes;
+	if (nFrames == 0)
 	{
 		r = f_unlink (m_Path);
 	}
-	else if (bOurs && nAlign != 0 && nSize > (uint64_t) sizeof Header + nData)
+	else
 	{
-		r = CGrowFile::Cut (m_Path, (uint64_t) sizeof Header + nData);
+		if (CWavSave::SetFrames (Header, nFrames))
+		{
+			r = f_open (&File, m_Path, FA_WRITE);
+			if (r == FR_OK)
+			{
+				r = f_write (&File, Header, sizeof Header, &n);
+				const FRESULT nClosed = f_close (&File);
+				r = r != FR_OK ? r : nClosed != FR_OK ? nClosed : n != sizeof Header ? FR_DISK_ERR : FR_OK;
+			}
+		}
+		if (r == FR_OK && nSize > nNewSize)
+		{
+			r = CGrowFile::Cut (m_Path, nNewSize);
+		}
 	}
 	if (r == FR_OK)
 	{
-		f_unlink (m_Unfinished);
+		r = RemoveNote ();
 	}
-	m_nRate = bOurs ? Get32 (Header + 24) : 0;
-	m_nPos = m_nSaid = nAlign != 0 ? nData / nAlign : 0;
-	m_nError = -r;
-	m_State = r != FR_OK ? StateFailed : bOurs ? StateDone : StateNone;
+	m_nRate = Says.nRate;
+	m_nPos = m_nSaid = nFrames;
 
-	return false;
+	return EndMend (r, StateDone);
 }

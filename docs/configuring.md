@@ -1592,7 +1592,8 @@ new, and off until you ask for it.
   follow.
 - **If the power goes,** the file has all but the last ten seconds at most. MiniDexed puts it right at its next start (or when the
   drive is plugged in again), and Problems says how much there is. Until then it may look longer than it is; what it says of
-  its own length is right.
+  its own length is right. If the card or the drive cannot be read then, MiniDexed tries again before the next recording there,
+  and refuses that one until it is done: `recording-unfinished.txt`, at the card's or drive's root, says which file it is.
 - **If the card is full,** the recording ends there, complete, with a little room left for its MIDI file. A file of
   4 GB (3 hours of stereo) is as long as a WAV file can be: the next one goes on with the next sample.
 - **If the card is too slow,** 16 MB of memory bridge its pauses: 43 seconds in stereo. If that is not enough, the file ends, another

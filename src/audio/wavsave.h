@@ -99,6 +99,12 @@ public:
 	static void MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampleRate,
 				TFormat Format, uint64_t nFrames, const TBroadcast *pBroadcast = 0);
 
+	// What a header that MakeHeader made says. False: it is not one of those
+	struct THeader { unsigned nRate, nFrameBytes; uint32_t nDataBytes; };
+	static bool ReadHeader (const uint8_t *pHeader, THeader *pSays);
+	// Its three sizes (RIFF's, fact's, data's) for so many frames, all else as it is. False: they were so
+	static bool SetFrames (uint8_t *pHeader, uint32_t nFrames);
+
 	// The samples as they are in a file, from one that Begin was not called for (core/takewriter.h:
 	// written while it is recorded). Start: the clips counted, and the dither, from the beginning
 	void Start (TFormat Format)		{ m_Format = Format; m_nClips = 0; m_nRandom = 0x12345678; }
