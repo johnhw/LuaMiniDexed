@@ -10,7 +10,7 @@
 #
 . "$(dirname "$0")/../lib.sh"
 
-g++ -O2 -std=c++14 -Wall -I"$DEXED" -o "$OUT/overdrive-test" "$HERE/overdrive-test.cpp" \
+g++ -O2 -std=c++14 -Wall -I"$DEXED" -I"$SRC/audio" -o "$OUT/overdrive-test" "$HERE/overdrive-test.cpp" \
 	"$DEXED/PluginFx.cpp"
 "$OUT/overdrive-test"
 g++ "${HostFlags[@]}" -o "$OUT/overdrive-voices" "$HERE/overdrive-voices.cpp" "$DEXED"/*.cpp
