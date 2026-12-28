@@ -37,8 +37,7 @@ CPhaser::CPhaser (float fSampleRate)
 	m_nStages (6),
 	m_fMix (0.0f),
 	m_fMixApplied (0.0f),
-	m_fPhase (0.0f),
-	m_nFresh (0)
+	m_fPhase (0.0f)
 {
 	const float fLongest = Parameters[ParameterDelay].fMax * (1.0f + MostSweep) * fSampleRate / 1000.0f;
 	for (unsigned c = 0; c < 2; c++)
@@ -124,7 +123,7 @@ void CPhaser::Clear (void)
 	m_nType = m_nWantType;
 	Targets (&m_fFreq, &m_fDelay, &m_fDepth);
 	m_fPhase = 0.0f;
-	m_nFresh = 0;
+	m_Fresh.Clear ();
 	for (unsigned c = 0; c < 2; c++)
 	{
 		m_fCoef[c] = 0.0f;
@@ -140,12 +139,6 @@ void CPhaser::Clear (void)
 
 // The share of the input that goes in, nFrame frames into this Step: all, unless it was cleared
 // just now
-inline float CPhaser::Fresh (unsigned nFrame) const
-{
-	const unsigned n = m_nFresh + nFrame + 1;
-	return n >= FreshFrames ? 1.0f : (float) n / FreshFrames;
-}
-
 // The wet signal's gain: the peaks that feedback makes, brought down
 static float WetGain (float fFeedback)
 {
@@ -167,7 +160,7 @@ void CPhaser::Phaser (unsigned nChannel, float *pBuffer, unsigned nFrames, float
 	{
 		a += fStep;
 		const float fIn = pBuffer[n];
-		float x = Fresh (n) * fIn + fFeedback * fLast;
+		float x = m_Fresh.Gain (n) * fIn + fFeedback * fLast;
 		for (unsigned i = 0; i < nStages; i++)	// (y = a x + s; s = x - a y: a first-order allpass)
 		{
 			const float y = a * x + pState[i];
@@ -207,7 +200,7 @@ void CPhaser::Flanger (unsigned nChannel, float *pBuffer, unsigned nFrames, floa
 								  + t * (3.0f * (y1 - y2) + y3 - y0)));
 		const float fIn = pBuffer[n];
 		const float fBack = fFeedback * fOut;
-		rLine.Write (Fresh (n) * fIn + (fabsf (fBack) < Tiny ? 0.0f : fBack));
+		rLine.Write (m_Fresh.Gain (n) * fIn + (fabsf (fBack) < Tiny ? 0.0f : fBack));
 		rLine.Advance ();
 		fMix += fMixStep;
 		pBuffer[n] = fIn + fMix * (fWet * fOut - fIn);
@@ -262,7 +255,7 @@ void CPhaser::Process (float *pL, float *pR, unsigned nFrames)
 			}
 		}
 		fMix += n * fMixStep;
-		m_nFresh = m_nFresh + n < FreshFrames ? m_nFresh + n : FreshFrames;
+		m_Fresh.Done (n);
 		nDone += n;
 	}
 

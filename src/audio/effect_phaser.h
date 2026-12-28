@@ -43,6 +43,7 @@
 
 #include "effect_param.h"
 #include "delayline.h"
+#include "ramp.h"
 
 // X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
 #define PHASER_PARAMETERS(X)								\
@@ -87,13 +88,10 @@ public:
 private:
 	static const unsigned Step = 16;	// frames between the LFO's points
 	static const unsigned MaxStages = 12;
-	static const unsigned FreshFrames = 256;	// cleared: the input comes in over these (the
-						// flanger's delay would bring it at once)
 
 	void Targets (float *pFreq, float *pDelay, float *pDepth) const;
 	void Phaser (unsigned nChannel, float *pBuffer, unsigned nFrames, float fCoef, float fMix, float fMixStep);
 	void Flanger (unsigned nChannel, float *pBuffer, unsigned nFrames, float fDelay, float fMix, float fMixStep);
-	float Fresh (unsigned nFrame) const;
 
 private:
 	float m_fSampleRate;
@@ -108,7 +106,7 @@ private:
 	float m_fFreq, m_fDelay, m_fDepth;	// Hz, samples, 0..1
 	float m_fGlide;			// the share of the way a Step goes
 	float m_fPhase;			// the LFO's, 0..1 (the left's)
-	unsigned m_nFresh;		// frames since it was cleared, up to FreshFrames
+	CFadeIn m_Fresh;		// cleared: the input comes in
 
 	// Each channel's
 	float m_fCoef[2];		// the allpass's at the last point
