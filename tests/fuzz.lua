@@ -10,9 +10,9 @@
 --                                         last "fuzz: verdict PASS" or
 --                                         "fuzz: verdict FAIL (why)"
 --
--- Not sent: System Reset and the reset, reboot and checkpoint actions
--- (they cancel the timed task, or restart), and SysEx that writes to the
--- card (bank dumps). The menus may save and delete performances: the card
+-- System Reset is sent now and then (its task is sched.own's: it goes on). Not
+-- sent: the reset, reboot and checkpoint actions (Lua or the kernel starts
+-- again), and SysEx that writes to the card (bank dumps). The menus may save and delete performances: the card
 -- is the test card.
 
 local N = require "native"
@@ -33,7 +33,7 @@ local Actions = { "mute", "mute", "volume_up", "volume_down", "tune_up", "tune_d
       "perf:1", "perf:2", "perf:999", "perf_bank:1", "set:tg1.volume+5", "set:tg2.cutoff=10",
       "set:reverb.level=0.4", "set:no.such=1", { "mute", "mute" }, "no_such_action" }
 
-local stats = { keys = 0, midi = 0, actions = 0, slowest = 0, ticks = 0 }
+local stats = { keys = 0, midi = 0, actions = 0, resets = 0, slowest = 0, ticks = 0 }
 local slow = {}                 -- [what] = the longest it took, us
 local task, r, memory0, faults0, stop_at
 local finished                  -- the task came to its end
@@ -53,6 +53,9 @@ local function one()
     local key = pick(Keys)
     timed("key " .. key, require("ui").menu_event, key)
     stats.keys = stats.keys + 1
+  elseif x <= 90 and r(1, 400) == 1 then  -- System Reset: what the scripts made goes, and the notes
+    timed("system reset", midi.input, nil, 0xFF)
+    stats.resets = stats.resets + 1
   elseif x <= 90 then
     local ch = r(0, 15)
     local y = r(1, 10)
@@ -103,7 +106,7 @@ function M.start(seconds, seed, per_tick, verbose)
   stop_at = sched.now() + (seconds or 60) * 1e6
   finished = false
   require("config").set("performance.select_to_load", r(0, 1) == 1)
-  task = sched.every(5, function()
+  task = sched.own.every(5, function()       -- (own: a System Reset does not cancel it)
     if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
     run:tick(per_tick or 3)
@@ -128,8 +131,8 @@ function M.report(log)
   -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
   local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
   need(finished, "the task " .. state)
-  log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions; slowest tick %d us; task %s")
-    :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.slowest,
+  log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions, %d System Resets; slowest tick %d us; task %s")
+    :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.resets, stats.slowest,
       state))
   local faults = 0
   for where, n in pairs(fault.counts) do
