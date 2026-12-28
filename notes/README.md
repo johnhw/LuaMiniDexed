@@ -88,6 +88,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`build.md`](build.md) | building for QEMU and every Pi, refreshing a Pi, debugging |
 | [`testing.md`](testing.md) | what to test when, and the rules for the real Pi |
 | [`performance.md`](performance.md) | the speed rule, the tools, every measurement |
+| [`feature-review.md`](feature-review.md) | after a new feature: what was awkward in making it (repetition, bureaucracy, workarounds, doc gaps, traps), reported and then fixed |
 | [`code-review.md`](code-review.md) | what a review looks for and how one is run |
 | [`pr-review.md`](pr-review.md) | how a pull request is reviewed: the form, spam, whether it belongs, every note, robustness, the tests |
 | [`simulated-users.md`](simulated-users.md) | thousands of made-up users, careful to hostile, played on the host ([`tests/simusers`](../tests/simusers/) for the walkthrough): how, what to count, the traps |

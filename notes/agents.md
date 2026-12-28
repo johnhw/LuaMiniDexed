@@ -49,6 +49,9 @@ tests/test.sh                                    # light: 5 minutes. Mend what i
 tests/test.sh medium                             # as the last of a run of commits, or after a merge: 15 minutes more, with the Pi
 ```
 
+After a **new feature** (not a review, a fix or a refactoring), before it is reported done: the review of what was
+awkward in making it, [`feature-review.md`](feature-review.md), in the same report.
+
 - **To see it work,** not only pass: `qemu/run.sh -t 30`, the console's `lua CODE`,
   [`qemu/screenshot.sh`](../qemu/screenshot.sh) for the screen (show the user the picture after a change to it),
   [`tools/render/`](../tools/render/) for a sound without a Pi.
