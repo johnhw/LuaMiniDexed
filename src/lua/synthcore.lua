@@ -84,9 +84,9 @@ function Core.new(name, number_of)
 
   M.Name, M.NameSize, M.Label = name, spec.name_size, spec.label
   do
-    -- (with banks on the card, how many there are the card says. A bank has room for as many
-    -- voices as there are programs, whatever it has now: one more moves no other)
-    M.MaxBank = spec.max_bank or code.banks and 1024 or #(spec.banks or {})
+    -- (a bank has room for as many voices as there are programs, whatever it has now: one more
+    -- moves no other)
+    M.MaxBank = spec_of.max_bank(spec, code.banks)
     M.PerBank = spec.per_bank or spec_of.MostVoices
   end
   M.CC = spec.cc or {}
@@ -369,24 +369,36 @@ function Core.new(name, number_of)
     return store
   end
 
-  -- The voice banks: a list of them, { name =, voices = }, some of whose voices are not there. A
-  -- core may have its own (code.banks gives these functions)
+  -- The voice banks: [number] = { name =, voices = }, some of whose voices are not there; the user's
+  -- own (ownvoices.lua) is stepped to once it has one. A core may have its own (code.banks gives these functions)
   local function plain_banks(banks)
+    local ownvoices, Own = require "ownvoices", spec_of.OwnBank
+    banks[Own] = ownvoices.open(name)
+    local function valid(b) return banks[b] ~= nil and next(banks[b].voices) ~= nil end
+    local function numbers()
+      local list = {}
+      for b in pairs(banks) do if valid(b) then list[#list + 1] = b end end
+      table.sort(list)
+      return list
+    end
     -- (one that is not there: the nearest before it, a like one in a General MIDI bank)
     local function voice_at(b, n)
-      local voices = (banks[b] or banks[1]).voices
+      local voices = (valid(b) and banks[b] or banks[1]).voices
       for i = math.min(n, M.PerBank), 1, -1 do if voices[i] then return voices[i] end end
       for i = n, M.PerBank do if voices[i] then return voices[i] end end
       return banks[1].voices[1]
     end
     return {
-      valid = function(b) return banks[b] ~= nil end,
-      numbers = function()
-        local list = {}
-        for b = 1, #banks do list[b] = b end
-        return list
+      valid = valid,
+      numbers = numbers,
+      next = function(b, up)
+        local list = numbers()
+        for i = 1, #list do
+          local n = list[up and i or #list + 1 - i]
+          if up and n > b or not up and n < b then return n end
+        end
+        return list[up and 1 or #list]
       end,
-      next = function(b, up) return (b - 1 + (up and 1 or -1)) % #banks + 1 end,
       name = function(b) return banks[b] and banks[b].name or "" end,
       voice_name = function(b, n)
         local bank = banks[b]
@@ -395,10 +407,19 @@ function Core.new(name, number_of)
       load = function(b, n) return spec_of.read_voice(spec, voice_at(b, n), {}) end,
       any = function()                    -- (one of those there are, as likely each)
         local there = {}
-        for _, bank in ipairs(banks) do
-          for n = 1, M.PerBank do there[#there + 1] = bank.voices[n] end
+        for _, b in ipairs(numbers()) do
+          for n = 1, M.PerBank do there[#there + 1] = banks[b].voices[n] end
         end
         return spec_of.read_voice(spec, there[math.random(#there)], {})
+      end,
+      store = function(b, n, voice)
+        if b ~= Own then return nil, ("bank %d is not to be written: bank %d is, %s"):format(b, Own, banks[Own].name) end
+        return ownvoices.store(name, banks[Own], n, spec_of.write_voice(spec, voice))
+      end,
+      keep = function(voice)
+        local n, there = ownvoices.keep(name, banks[Own], spec_of.write_voice(spec, voice))
+        if not n then return nil, there end
+        return Own, n, there
       end,
     }
   end
@@ -489,10 +510,14 @@ function Core.new(name, number_of)
       if code.banks then ok, more = fault.call(File, code.banks) end
       if ok and more.load then banks = more
       else
+        local b = #list
         for _, bank in ipairs(ok and more or {}) do
-          if #list < M.MaxBank then list[#list + 1] = bank end
+          b = b + 1
+          if b == spec_of.OwnBank then b = b + 1 end
+          if b <= M.MaxBank then list[b] = bank end
         end
         banks = plain_banks(list)
+        M.OwnBank = spec_of.OwnBank     -- (the only one that Store writes to)
       end
     end
     S.bank_valid, S.bank_next, S.bank_name, S.bank_voice_name = banks.valid, banks.next, banks.name, banks.voice_name
@@ -503,7 +528,7 @@ function Core.new(name, number_of)
     end
     -- A TG's voice as it is now (edits and all) stored as voice n of bank b, which the TG then has
     function S.store_voice(tg, b, n)
-      if not banks.store then return nil, "this synth's banks are built in: save the performance" end
+      if not banks.store then return nil, "this synth's banks are not to be written: save the performance" end
       local s = state(tg)
       if not s then return no_tg(tg) end
       local ok, err = banks.store(b, n, voice_of(tg), s.voice_kept, tg)
@@ -516,7 +541,7 @@ function Core.new(name, number_of)
     -- A TG's voice as it is now kept in the favourites, in their first free place, which the TG
     -- then has: its bank and number (and true: it was there already); or nil and why
     function S.keep_voice(tg)
-      if not banks.keep then return nil, "this synth's banks are built in: save the performance" end
+      if not banks.keep then return nil, "this synth's banks are not to be written: save the performance" end
       local s = state(tg)
       if not s then return no_tg(tg) end
       local b, n, there = banks.keep(voice_of(tg), s.voice_kept)

@@ -33,7 +33,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `name`, `label` | its folder's name, which files have, so it can never change; and what people read, in the menus: short |
 | `name_size` | the longest name of a voice |
 | `voice` | the parameters of a voice: rows, below |
-| `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank, which has room for so many whatever it holds. The first of the first bank is what a TG has that has just been given this synth. Left out if `code` has them all |
+| `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank, which has room for so many whatever it holds. Bank 128 is every synth's, for the user's own voices: Store and Keep write it to `SD:/voices/NAME.lua` ([`ownvoices.lua`](../lua/ownvoices.lua)), in this same form. The first of the first bank is what a TG has that has just been given this synth. Left out if `code` has them all |
 | `detune_cents` | the cents that a step of the TG setting `detune` is, if not 1 (the DX7: 2). RPN 0:1 (fine tuning) allows for it |
 | `per_bank`, `max_bank` | with banks from `code`: a bank's voices (128) and the highest bank (1024), if not these |
 | `cc` | what a CC does on a TG that plays this synth, unless the user maps it in `midi.cc`: `{ [74] = "voice.cutoff" }` |

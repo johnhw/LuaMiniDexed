@@ -55,6 +55,7 @@ wait 300
 midi 90 45 64
 wait 200
 lua print("CORERESET", (require("synth").voice_count(1)))
+lua local s, own = require "synth", require("cores").first.OwnBank print("COREOWN", not own or s.bank_voice_name(own, 1) == "Kept one" and s.set(1, "bank", own) == true)
 quit 0
 EOF
 "$TESTS/run-qemu.sh" -t 170 "$OUT/core.cmd" > "$OUT/core-run.log" 2>&1 || { STATUS=1; tail -5 "$OUT/core-run.log"; }
@@ -74,6 +75,7 @@ check "$CORE: a performance saved" "$LOG" "CORESAVE	true"
 check "$CORE: and loaded" "$LOG" "CORELOAD	true"
 check "$CORE: synth.dump" "$LOG" "COREDUMP	true"
 check "$CORE: after a full reset" "$LOG" "CORERESET	1"
+check "$CORE: the user's own voices after it" "$LOG" "COREOWN	true"
 if [ "$CORE" != "$ALL" ]; then	# (its own, without a card of the DX7's CCs)
 	card
 	[ "$CORE" = dexed ] || mcopy -o -i "$OUT/sd.img" "$OUT/core-minidexed.lua" ::/minidexed.lua

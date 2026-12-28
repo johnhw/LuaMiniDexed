@@ -51,6 +51,22 @@ lua S = require "synth" print("EDITED", require("menu.layout").range_of(require(
 EOF2
 check "square: the card's description" "$OUT/edited.log" "EDITED	Duty	Thin	3"
 
+# The user's own voices, in a file with mistakes: what is right plays, and the file is not lost by a Store
+fresh <<< 'return { tg = { { channel = 1, core = { square = { bank = 128, voice = 5 } } } } }'
+mmd -D s -i "$OUT/sd.img" ::/voices 2> /dev/null
+echo 'return { [5] = { name = "Mine", width = 9 }, [200] = { name = "Far" }, note = "by hand" }' > "$D/voices.lua"
+mcopy -o -i "$OUT/sd.img" "$D/voices.lua" ::/voices/square.lua
+play own <<EOF2
+lua S = require "synth" print("MINE", S.voice_name(1), S.voice_get(1, "width"), S.keep_voice(1))
+lua S.voice_set(1, "width", 33) print("STORED", S.store_voice(1, 128, 1), S.store_voice(1, 3, 1))
+lua local f = io.open("SD:/voices/square.lua.bad") print("BAD", f and f:read("*a"):match("by hand"), S.bank_voice_name(128, 1), S.bank_voice_name(128, 5))
+$Problems
+EOF2
+check "square: a voice of the user's own" "$OUT/own.log" "MINE	Mine	9	128	5	true"
+check "square: stored, and not where the voices are built in" "$OUT/own.log" "STORED	true	nil	bank 3 is not"
+check "square: a file with mistakes put aside, its good voices kept" "$OUT/own.log" "BAD	by hand	Mine	Mine"
+check "square: and said" "$OUT/own.log" "SAID	.*200.*not a voice"
+
 # Fewer controls
 fresh <<< 'return { tg = { { channel = 1 }, { channel = 2 } } }'
 sed -e 's/"detune", //; s/"pitch_bend", //' "$Own" > "$D/core.lua"

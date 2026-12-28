@@ -35,6 +35,7 @@ package.loaded.fault = { clock = function() return clock end, warn = function() 
   call = function(_, f, ...) return pcall(f, ...) end }
 package.loaded.trace = { write = function() end }
 package.loaded.filelist = { read = function() return {} end, title = function(s) return s end }
+package.loaded.ownvoices = { open = function() return { name = "", voices = {} } end }       -- (no card)
 
 local cores = require "cores"
 local states = { {}, {} }

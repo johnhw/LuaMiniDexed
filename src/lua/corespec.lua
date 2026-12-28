@@ -38,6 +38,12 @@ local notemod = require "notemod"
 local M = {}
 
 M.MostVoices = 128              -- a bank's (a program change's numbers)
+-- The number of the bank of the user's own voices (ownvoices.lua), which no other has: CC 0 at 0 and CC 32 at 127
+M.OwnBank = 128
+-- The highest bank a synth may have. on_card: its code finds some on the card, and how many there are that says
+function M.max_bank(spec, on_card)
+  return spec.max_bank or on_card and 1024 or math.max(M.OwnBank, #(spec.banks or {}))
+end
 
 local copy, same = util.copy, util.same
 

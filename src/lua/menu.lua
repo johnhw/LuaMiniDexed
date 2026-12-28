@@ -1696,7 +1696,14 @@ H.all_voice = { own = true,
 -- Select stores it there (overwriting the voice shown)
 H.store = { own = true,
   begin = function(_, tg, fresh)
-    if fresh then s.store_bank, s.store_voice = S.get(tg, "bank"), S.get(tg, "voice") end
+    if not fresh then return end
+    s.store_bank, s.store_voice = S.get(tg, "bank"), S.get(tg, "voice")
+    -- (a synth with one bank to store in: there, and at its first free place, but for a voice of it)
+    local own = cores.of(tg).OwnBank
+    if own and s.store_bank ~= own then
+      s.store_bank, s.store_voice = own, 1
+      while s.store_voice < cores.of(tg).PerBank and S.bank_voice_name(own, s.store_voice, tg) ~= "" do s.store_voice = s.store_voice + 1 end
+    end
   end,
   get = function(r, _, _, tg)
     r.text = ("%s:%s %s"):format(pad3(s.store_bank), pad3(s.store_voice), S.bank_voice_name(s.store_bank, s.store_voice, tg))
@@ -1706,7 +1713,9 @@ H.store = { own = true,
   step = function(more, _, tg)
     s.store_voice = util.clamp(s.store_voice + (more and 1 or -1), 1, cores.of(tg).PerBank)
   end,
-  turn = function(more, _, tg) s.store_bank = S.bank_next(s.store_bank, more, tg) end,
+  turn = function(more, _, tg)
+    if not cores.of(tg).OwnBank then s.store_bank = S.bank_next(s.store_bank, more, tg) end
+  end,
   select = function(_, tg)
     local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
     if not ok then log.warn("store: %s", tostring(err)) end

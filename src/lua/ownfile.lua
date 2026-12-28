@@ -6,6 +6,7 @@
 --   ownfile.keep(path)         something in it was left out (an entry that is wrong)
 --   ownfile.save(path, text)   writes it whole, in steps (jobs.lua: 20 ms at once held up notes that
 --                              were played meanwhile). One that fails is a Problem
+--   ownfile.write(path, text)  the same at once, for who has to say what came of it: true, or nil and why
 --
 -- A bracket left out by hand must not cost the rest of the file: one that load could not read, or with
 -- something left out, is not written over by the next save, but put aside first, as PATH.bad (PATH.bad2 ...
@@ -49,6 +50,12 @@ local function put_aside(path)
   end
   aside[path] = nil
   return true
+end
+
+function M.write(path, text)
+  local ok, why = put_aside(path)
+  if not ok then return nil, why end
+  return datafile.write(path, text)
 end
 
 function M.save(path, text)

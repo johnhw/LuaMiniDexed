@@ -3,13 +3,15 @@
 --
 --   notes that sound and end, the pedals, a panic, mono, a soft layer; every TG parameter over its
 --   range while a note plays; the voice: from a bank, its parameters as targets and in the
---   menus, copied and put back, random, through a performance file and the JSON; its
+--   menus, copied and put back, random, through a performance file and the JSON; kept, stored and
+--   had again from its bank of the user's own (ownvoices.lua: not the DX7's, which test library has); its
 --   parameters at audio rate and its curve targets; no problem reported.
 
 local N = require "native"
 local S = require "synth"
 local core = require("cores").first
 local curves = require "curves"
+local datafile = require "datafile"
 local fault = require "fault"
 local layout = require "menu.layout"
 local menu = require "menu"
@@ -211,6 +213,30 @@ function M.run(log)
   check(most_seen <= 25, "and another, each time or nearly", most_seen)
   S.load_bank_voice(1, 1, 1)
   check(S.voice_hash(1) == before, "the bank's voice again")
+
+  -- kept in the user's own bank, and stored there; another in its place on the card is had after a reset
+  if core.OwnBank then
+    local Own, path = core.OwnBank, "SD:/voices/" .. core.Name .. ".lua"
+    os.remove(path)
+    check(S.store_voice(1, 1, 1) == nil and S.bank_valid(Own) == (S.bank_voice_name(Own, 1) ~= ""), "a bank that is built in is not written")
+    S.set_voice_name(1, "Kept one")
+    local kept = S.voice_hash(1)
+    local b, n, there = S.keep_voice(1)
+    check(b == Own and n and not there and S.get(1, "bank") == Own and S.get(1, "voice") == n, "a voice kept", tostring(n))
+    b, n, there = S.keep_voice(1)
+    check(b == Own and there, "not twice", tostring(n))
+    S.set(1, "bank", 1) S.set(1, "voice", 1)
+    check(menu.go("/TG1/Edit Voice/Store"), "Store in the menu")
+    menu.event("up") menu.event("select")
+    check(S.get(1, "bank") == Own and S.get(1, "voice") == n + 2 and trim(S.bank_voice_name(Own, n + 2)) == trim(S.voice_name(1)),
+          "stored from the menu, a place after the first free one", S.get(1, "voice"))
+    check(S.bank_next(1, false) == Own and S.bank_next(Own, true) == 1, "stepped to, at the banks' end")
+    local list = datafile.run(datafile.read(path), path, {})
+    check(list and list[n] and list[n].name == "Kept one" and S.load_bank_voice(1, Own, n) and S.voice_hash(1) == kept, "the voice from there, and from its file")
+    check(#fault.problems == 0 or fault.problem_count == problems, "with nothing to say", fault.summary()[1])
+    S.set(1, "bank", 1) S.set(1, "voice", 1)
+  end
+  S.load_bank_voice(1, 1, 1)
   local late = N.md_clock_us() + 20000000               -- (what the voice names is got ready first: prepare.lua)
   while S.voice_waits(1) and N.md_clock_us() < late do N.md_watchdog_kick() core.tick() end
 

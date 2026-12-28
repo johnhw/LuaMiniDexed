@@ -315,6 +315,9 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
   what the file had.
 - **Everything else is the same for each:** MIDI, channels, layers, the overdrive, pan, sends, effects, modulation, recording. Bank select and program changes reach the banks of the TG's own
   synth. The CCs 71 to 74 are each synth's own (filter and envelope), unless you map them in `midi.cc`.
+- **Your own voices** of these synths: **Edit Voice → Keep** puts the TG's voice, edits and all, into the first free place of a bank called Favourites, and **Edit Voice → Store**
+  into the place you choose there. Each synth has one, bank 128 (bank select CC 0 at 0, CC 32 at 127), one step down from bank 1. It is a file on the card, `SD:/voices/pad.lua`, which another Pi can have too, and which you
+  may edit. A performance has its voices in itself, and needs none of this. (The DX7's are its [`.syx` banks](#voices).)
 - **The console** has `synths`, which lists them and the TGs that play each, and `synths 2 pad`; a script has `synth.play_synth(2, "pad")`.
 - **The patch editor** edits and plays all of them ([Other synths](patch_editor.md#other-synths)). Its [live page](patch_editor.md#the-live-page) has them
   as the Pi plays them.
