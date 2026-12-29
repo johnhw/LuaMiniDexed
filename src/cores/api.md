@@ -210,7 +210,8 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 
 The patch editor makes a panel for the core, its files and its sound, from the description and the C++ ([`notes/editor-cores.md`](../../notes/editor-cores.md)). By shape, a group of
 `attack`, `decay`, `sustain` and `release` is an envelope to drag, one of a `shape` and a `rate` an LFO, drawn, and numbered groups of `source`, `target` and `depth` a list of routes. So a
-core needs none of this. It may have two files in `editor/`; after a change to one, or to the description, `luajit tools/generate.lua`, and [`patch_editor/wasm/build.sh`](../../patch_editor/wasm/build.sh) after one to the C++.
+core needs none of this. It may have two files in `editor/`; after a change to one, or to the description, `luajit tools/generate.lua` and [`patch_editor/tests/make-vectors.sh`](../../patch_editor/tests/make-vectors.sh), and [`patch_editor/wasm/build.sh`](../../patch_editor/wasm/build.sh) after one to the C++, that one
+before the vectors. What the three write is committed.
 
 **`layout.json`: the order** ([`pad/editor/layout.json`](pad/editor/layout.json)). What it leaves out comes after, so a new parameter is always there.
 
