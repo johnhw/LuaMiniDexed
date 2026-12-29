@@ -33,16 +33,17 @@ kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do no
 Done, as the user decided: every list goes round, undo on the menu knob, a read-only card that says so before the walk. **More of [`ui-graph.md`](ui-graph.md#recommendations)'s recommendations remain,** for later, with their
 figures and reasons there:
 
-- a question before Overwrite, Save as default, Store and Forget CCs (or Overwrite not the first item of Save);
+- a question before Forget CCs, and before one learnt CC is forgotten (what writes over a file asks, since 29 December);
 - a way back that is seen: a Back row on the LCD's lists, a click on a value that goes back;
 - Filter Pos and Found only when there is something in them, empty banks passed over, Delete not asking about the first performance;
 - the performance kept over the restart that unlocks a read-only card, or a word that it is lost;
 - Home that remembers where one was; Edit Voice in groups;
 - for the tools: an item's record that says that it asks or waits, `menu.state()`.
 
-## From the persona review: ten things to do first (29 December 2026)
+## From the persona review (29 December 2026)
 
-For the user to decide, none begun: [`design/priorities.md`](design/priorities.md#do-first), and under it nineteen that need an answer first. The seventh (asking before a save) is in the menus' list above too, and a way back that is seen among the nineteen. To be played before they are mended, as the simulator
+The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Eighteen more need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
+limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
 could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a game pad and a TV (P11), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
 
 ## Found by walking as P24 Harry (28 December 2026)

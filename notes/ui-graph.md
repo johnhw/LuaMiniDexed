@@ -2,10 +2,10 @@
 
 > **Read it** before you change the menus' structure or what a control does in them, and when [`tools/uigraph`](../tools/uigraph/README.md) says something you
 > do not follow. Who the menus are for is another matter: [`design/`](design/README.md).
-> **State:** built, 28 December 2026. Three recommendations are done, the others for later.
+> **State:** built, 28 December 2026. Four recommendations are done, the others for later.
 > **In short:** the tool walks the real menus and measures the graph of their screens, after Thimbleby. One can get everywhere and back, but not
-> back by turning and clicking alone; an item is 12 actions away, now that every list goes round; five commands write over or forget what was
-> saved, unasked. Try a change with `-c` before making it, and compare the reports.
+> back by turning and clicking alone; an item is 12 actions away, now that every list goes round; what writes over a file asks
+> first, and two commands forget learnt CCs unasked. Try a change with `-c` before making it, and compare the reports.
 
 **Parts:** [The model](#the-model), [The measures](#the-measures), [What it found](#what-it-found), [Recommendations](#recommendations),
 [What it leaves out](#what-it-leaves-out), [Sources](#sources).
@@ -61,7 +61,7 @@ With 8 TGs, the DX7 alone and the knob as shipped (`tools/uigraph/uigraph.sh`), 
 | From the start to an item's screen | 21.7 actions on average, 56 at the most (TG1, Edit Voice, OP1, Enable) | 12.0, and 27 (OP1, EG Rate 2) |
 | Between any two states | 23.6 on average, 69 at the most | 16.6, and 37 |
 | Undo cost of a move | 11.2; of a double click 38.3, of a long press 7.2 | 5.9; 19.3, 4.2 |
-| Pairs of place and action that change something | 388. Taken back by one action: 322; nearly: 4; by undo alone: 52; by nothing: 10 | the same, but the knob has undo: back to the list, press and turn left |
+| Pairs of place and action that change something | 388. Taken back by one action: 322; nearly: 4; by undo alone: 52; by nothing: 10 | the same, but the knob has undo: back to the list, press and turn left; and since 29 December the three that wrote over a file ask first |
 | Reset dependency | none in the menus. 35 of those pairs came back by the knob only as the performance was loaded again, 11 lost what was not saved | none |
 | Railroad | none. 58% of the way to an item is one action again and again, 31 detents at the most | 48%, 16 at the most |
 | Walks to a refusal, the card read-only | 5 places, up to 55 actions; 3 more did as asked and did not say that it was not kept | none |
@@ -72,9 +72,8 @@ With 32 TGs, a Pi 4's: the same places, 12.5 actions away (22.2 before). With on
 
 **The dodgy places, worst first, as they are now:**
 
-1. **Work written over unasked.** One click, and nothing brings it back, undo neither: Performance, Save, *Overwrite*; *Save as default*; TG, Edit Voice, *Store* (a voice of a
-   bank); MIDI, *Learnt CCs* (forgets the one shown) and *Forget CCs* (all). Delete asks; these do not. Overwrite is the first item of Save, and
-   Store, Learnt CCs and Forget CCs act on the same click that opened them: click, wait, click again, and it is done.
+1. **What was learnt, forgotten unasked.** One click, and nothing brings it back, undo neither: MIDI, *Learnt CCs* (the one shown) and *Forget CCs* (all) act on the same click that
+   opened them: click, wait, click again, and it is done. (Overwrite, Use at start and Store did so with a file until 29 December 2026.)
 2. **Screens with nothing in them: rude.** Note Limits, *Filter Pos* (13 actions) can only be 0 until Filter, the item before it, is set, and does not say so. Library, Find, *Found* is "None" until one has looked. With no MIDI device plugged in,
    a TG's *Device*, *Thru In* and *Thru Out* turn and do nothing; *Learn CC* says "Edit one first", after 7. Load, Delete and Bank go to an empty bank and then say that there is no performance 1 in it; Delete asks about the first performance, and then
    refuses. With one TG nothing is rude: what needs more is not in the menus, which is the way to do it.
@@ -101,6 +100,8 @@ that one longer for all that comes after.
 - **Undo on the knob:** press and turn in a list, which did nothing. It is what the menus do with that event, not another default of `press_turn`: one who bound that to something else keeps it. The list stays, and the display says what was undone, so that several detents undo several
   steps (`menu.undo` goes to the item, where the next detent would be the next TG's). A PC keyboard's Alt or Shift with an arrow does not: it has Ctrl+Z.
 - **A read-only card says so first:** an item with `writes = true` is marked in its list and does not open; one with `kept = true` opens, and says "Till power off". In `iron`, whose card is in RAM, a save opens and says the same.
+- **What writes over a file asks,** No first, as Delete did (29 December 2026): Overwrite, Use at start, Store where there is a voice, and the recorder's Mode when it would let a recording go. The engine asks, for any item
+  (`ask` in [`menu.lua`](../src/lua/menu.lua), "What an item is"; a script's `value_item` too). A value that asks is no step to undo. By the graph: 20 states more, nothing farther away.
 
 **To do later:** what each would change, as tried with `-c` before those three:
 
@@ -110,7 +111,7 @@ that one longer for all that comes after.
 | a Back row in each list, and a click on a value goes back | 21.7 | 10.3 | 95% |
 | the pitch EG and the LFO as menus of their own in Edit Voice | 21.1 | 11.0 | 0% |
 
-1. **Ask before writing over:** Overwrite, Save as default, Store, Forget CCs, as Delete does (No first). Or make Overwrite not the first item of Save.
+1. **Forget CCs and Learnt CCs ask too.** Nobody of the persona review met them.
 2. **A way back that is seen.** The HDMI screen's lists end with a Back row, the LCD's do not; a click on a value could go back, as it does nothing now. [`personas.md`](design/personas.md) asks
    it for P18, who cannot time a long press.
 3. **What cannot be, not in the menus:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
@@ -122,7 +123,6 @@ that one longer for all that comes after.
 
 - What an item asks or waits for is known only by its text ("Delete?", "Play a key"). If the record that its `get` fills said so (`r.asks`), the tool, the HDMI screen and the simulated users
   could know it without reading English.
-- An item could say that it writes over something (`loses = true`). One place in the menus would then ask, for all, and a host test would find the item that forgot.
 - The menus could give their state in one call (`menu.state()`), and take one back. The walk now comes to each state from Home, by every action on the way; and Home could go back to where one was.
 
 ## What it leaves out

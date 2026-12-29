@@ -156,6 +156,8 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
   true in Lua.
 - **`local function` before its use,** or it is a global that is nil, found only when that path
   runs.
+- **200 locals at the top of a file are the most,** and `menu.lua` is at it: one more, and the kernel says that "built-in module 'actions' is corrupt". `loadfile` says the
+  true reason; a new part goes in a module of its own ([`src/lua/menu/`](../src/lua/menu/README.md)).
 - **An empty table is `[]` or `{}` in JSON:** say which (`json.object`).
 - **`tostring(1.0)` is `1`,** and a whole float sent by OSC is an int (`osc.float`).
 - **A 64-bit value from a native is cdata:** `tonumber` it before arithmetic, `string.format` or use

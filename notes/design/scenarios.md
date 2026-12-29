@@ -170,7 +170,7 @@ Ids are never reused. A walk that no longer fits is marked *retired*, and stays.
 - **Situation:** Christmas morning. The box, its power supply, headphones. A small USB keyboard. Nothing else.
 - **Steps:**
   1. Plugs in the headphones and the keyboard, then the power. → The display lights and shows a name within seconds.
-  2. Plays. → Sound, quiet (it starts quiet on purpose).
+  2. Plays. → Sound, quiet (a new card starts quiet).
   3. Wants it louder. → Something tells him how: the volume knob, or Master Volume in the menu.
   4. Turns the knob. → The display shows a menu; he finds Master Volume.
 - **Could go wrong:** headphones in the Pi's own jack when the DAC is set (no sound, no word why); no keyboard (nothing to play);
@@ -896,7 +896,7 @@ Of the 62: 3 *today*, 27 *yes*, 27 *part*, 5 *no*.
 By [`tests/personas`](../../tests/personas/README.md): each walk read in the source, and played once where the simulator can. What came of it, joined, checked and ranked, is [`priorities.md`](priorities.md). The verdicts are of the two together, held
 against the state after the last start; *read* is by the source alone.
 
-| | Done | Partly | Not | What stood in the way ([`priorities.md`](priorities.md): 1 to 10 are its Do first) |
+| | Done | Partly | Not | What stood in the way ([`priorities.md`](priorities.md): 1 to 10 are what it has under Done, since) |
 |---|---|---|---|---|
 | P1 | S2 | S3 | S1 | the volume is back at 27; no panic (2); the first turn (3) |
 | P2 | S2 | S1 | S3 (read) | the editor makes no bank of 32; "TG" without its number (5) |
