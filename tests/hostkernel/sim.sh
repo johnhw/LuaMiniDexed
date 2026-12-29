@@ -28,7 +28,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 DIR=${SIM_DIR:-$HERE/out/sim}
 NEW= CARD= BOARD=luaminidexed WAV= NET=local
-Recipe=3	# (what the card is made of, below: a card of another is made again)
+Recipe=4	# (what the card is made of, below: a card of another is made again)
 while getopts "nc:b:w:l" o; do
 	case $o in
 	n) NEW=1 ;;

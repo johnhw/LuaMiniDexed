@@ -122,7 +122,7 @@ all of them.**
 | Key | Does |
 |---|---|
 | ↑ and ↓ | move the highlight, always (every list ends with Back, and goes round) |
-| → and ← | on a value, change it (Shift: by 1, Ctrl: 10 steps); on anything else, open it and go back (Save takes an Enter) |
+| → and ← | on a value, change it (Shift: by 1, Ctrl: 10 steps); on anything else, open it and go back (a question takes an Enter, and so does what acts at once) |
 | Enter | on a value, open a field to type a number (`64`, `+5`, `*2`, `2.5k`), flip a switch, or open the list of a value with named steps (Channel, Poly/Mono); on anything else, open it |
 | Home and End, Delete | on a value, its two ends, its default |
 | Esc, Backspace | go back |
@@ -322,10 +322,10 @@ new release's `MiniDexed-VERSION-files.zip`:
 | `kernel*.img`, `config.txt`, `cmdline.txt`, boot files | The program and the Pi's boot files |
 | `minidexed.lua` | The settings |
 | `performance.lua` | The start-up performance |
-| `performance/` | More performances, in banks (Soundplantage's), and their PDF list |
+| `performance/` | More performances, in banks (Soundplantage's), and their PDF list. Bank 127 has First Light, the one that a new card starts with |
 | `boards/` | Presets for known boards (`luaminidexed.lua`: the card's own hardware) |
 | `lua/library/` | The example scripts, which performances and settings can load (the HDMI dashboard among them) |
-| `lua/scripts/` | Yours: scripts loaded at every boot (make the folder) |
+| `lua/scripts/`, `tuning/` | Yours: scripts loaded at every start; Scala files, for a [scale](playing_together.md) |
 | `pictures/` | Pictures for the HDMI screen (the logo, for `screen.splash`) |
 | `tools/` | `ini2lua.py` and `schema.json`, to convert an older card (below) |
 | `getsysex.sh` | Fetches voice banks, on a computer |

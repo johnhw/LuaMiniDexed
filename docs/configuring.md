@@ -1012,6 +1012,9 @@ says how to get about them; what each has:
 | **Compressor** | the TG's own: On, Pre-gain, Threshold, Ratio, Attack, Release |
 | **Response** | [curves](#response-curves) for the velocity and each controller |
 
+**What cannot be undone asks first:** Overwrite, Use at start, Delete, and Store where there is a voice already. It says No: turn to Yes and click, or
+click No, or go back.
+
 **What is kept.** All that you change in the TGs' menus and Effects, the macros, the tempo and the first thru route belong to the
 performance: Performance → Save keeps them, and loading another without saving loses them. Venue EQ and the CCs learnt keep
 themselves, and so do PCCH, Clock, Record's Mode and Saving, and [the volume](#the-volume): in `as-left.lua` on the card. They count over the

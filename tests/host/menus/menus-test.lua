@@ -106,13 +106,14 @@ synth.set(1, "volume", 99)
 local saved = 0
 local save_as = performance.save_as
 performance.save_as = function(...) saved = saved + 1 return save_as(...) end
-key "Right"
+key "Right" key "Right" key "Right"     -- (opens it, Yes, and no further)
 world.settle()
 check("right does not save", saved, 0)
-menu.dismiss()
+check("Overwrite asks, by name", shown "Overwrite", "Overwrite P2? Yes")
 key "Enter"
 world.settle()
 check("Enter does", saved, 1)
+menu.dismiss()
 performance.save_as = save_as
 menu.dismiss()
 
@@ -545,6 +546,43 @@ check("another from elsewhere: a step from that one", performance.bank(), 2)
 performance.choose_bank(1)
 performance.select(2)
 world.settle()
+
+---------------------------------------------------------------------------
+-- What writes over a file asks first, and No writes nothing (P6 overwrote a factory performance by a miscount). What was
+-- changed in the menus before can be undone still
+
+do
+  local saved = {}
+  local save_as = performance.save_as
+  performance.save_as = function(default, done) saved[#saved + 1] = tostring(default) done(true) return true end
+  local function shown() return table.concat({ menu.shown_text() }, "|") end
+  menu.undo_clear()
+  menu.go "/TG1/Cutoff"
+  menu.event "down"
+  local cutoff = synth.get(1, "cutoff")
+  for _, c in ipairs { { "Overwrite", "Overwrite?", "false" }, { "Use at start", "Use at start?", "true" }, { "Save as default", "Use at start?", "true" } } do
+    saved = {}
+    go("/Performance/Save/" .. c[1])
+    check(c[1] .. " asks", shown() .. #saved, "|" .. c[2] .. "|No0")
+    menu.event "select"
+    check(c[1] .. ": No", menu.path() .. #saved, "/Performance/Save0")
+    go("/Performance/Save/" .. c[1])
+    menu.event "up"
+    menu.event "back"
+    check(c[1] .. ": left", menu.path() .. #saved, "/Performance/Save0")
+    go("/Performance/Save/" .. c[1])
+    menu.event "up"
+    menu.event "select"
+    check(c[1] .. ": Yes", table.concat(saved, " "), c[3])
+    check(c[1] .. ": said", (select(2, menu.message_text())), "Saved")
+    menu.dismiss()
+  end
+  performance.save_as = save_as
+  check("one step to undo still", (menu.undo_count()), 1)
+  menu.undo()
+  check("undone", synth.get(1, "cutoff"), cutoff + 1)
+  menu.event "home"
+end
 
 ---------------------------------------------------------------------------
 -- A card that is read-only: what writes to it is refused in its list, before the walk; what lasts till the

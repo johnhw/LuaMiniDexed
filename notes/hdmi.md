@@ -151,7 +151,7 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 ### Keys: the user's decisions
 
 - ↑ ↓ always move the highlight. → ← step a value, or open and go back. What acts at once, with no question and no undo
-  (Save: `menu.acts`), takes an Enter: three → from Performance overwrote a file.
+  (Export JSON: `menu.acts`), takes an Enter, and so does the answer to a question: three → from Performance overwrote a file.
 - Shift is finer, Ctrl is coarser. Alt with ↑ ↓ is the encoder turned with its switch held.
 - Esc and Backspace go back; Delete is the default; Home and End are the ends.
 - Digits never start typing: Enter opens the number field first (`64-12`, `*2`, `+5`). Not a game pad's A, which has no digits

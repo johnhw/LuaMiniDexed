@@ -24,6 +24,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 **What is new:**
 
+- **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty
+  place is stored in at once. The card has its first sound, First Light, in bank 127 too.
 - **One press loses no recording.** Rec/Stop (and `record_toggle` on a button) pressed on a recording that is held and not saved saves it, where it
   threw it away; Mode asks before it lets one go; Save comes first in the Record menu, and says how much there is.
 - **A long press of the volume knob is a panic:** a note that hangs, an arpeggio or a loop stops, and the display says so. On a ready-made board with a

@@ -1259,16 +1259,28 @@ local function show_done(title, word, name, ask)
   if not asked then done(nil, refused) end
 end
 
--- Overwrite ("overwrite") or save as the default ("default"): the performance's
--- name is shown once it is saved (the Save menu shows it on Overwrite too). "export": the patch editor's JSON, in
--- SD:/export (performance.export_current)
-H.save = {
-  act = function(it)
+-- Overwrite ("overwrite") or Use at start ("default": the start-up performance), each asked first, as nothing
+-- brings back what was there. "export": the patch editor's JSON, in SD:/export (performance.export_current)
+local function save_over(question, whole)
+  return { own = true,
+    begin = function(it, _, fresh)
+      if not fresh then return end
+      local function back() handle(Back) end
+      ask(it, question, whole:format(perfs.name()), function()
+        back()
+        show_done(it.name, "Saved", perfs.name(), function(done) return perfs.save_as(it.param == "default", done) end)
+      end, back)
+    end,
+  }
+end
+H.save = { by = {
+  overwrite = save_over("Overwrite?", "Overwrite %s?"),
+  default = save_over("Use at start?", "Start with %s?"),
+  export = { act = function(it)
     handle(Update)                      -- (its list again)
-    if it.param == "export" then return show_done(it.name, "Exported", nil, perfs.export_current) end
-    show_done(it.name, "Saved", perfs.name(), function(done) return perfs.save_as(it.param == "default", done) end)
-  end,
-}
+    show_done(it.name, "Exported", nil, perfs.export_current)
+  end },
+} }
 
 local function select_to_load()
   return config.get("performance.select_to_load")
@@ -1632,7 +1644,7 @@ H.all_voice = { own = true,
 }
 
 -- Store the TG's voice: Down/Up choose the voice, the shortcuts the bank,
--- Select stores it there (overwriting the voice shown)
+-- Select stores it there, asked first if there is a voice (an empty one apart)
 H.store = { own = true,
   begin = function(_, tg, fresh)
     if not fresh then return end
@@ -1655,12 +1667,18 @@ H.store = { own = true,
   turn = function(more, _, tg)
     if not cores.of(tg).OwnBank then s.store_bank = S.bank_next(s.store_bank, more, tg) end
   end,
-  select = function(_, tg)
-    local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
-    if not ok then log.warn("store: %s", tostring(err)) end
-    handle(Back)
-    M.message("TG" .. tg, ok and "Stored" or "Error", not ok and card.locked() and "Read-only card" or
-              pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. S.voice_name(tg))
+  select = function(it, tg)
+    local bank, voice = s.store_bank, s.store_voice
+    local place, there = pad3(bank) .. ":" .. pad3(voice), S.bank_voice_name(bank, voice, tg)
+    local function store()
+      local ok, err = S.store_voice(tg, bank, voice)
+      if not ok then log.warn("store: %s", tostring(err)) end
+      handle(Back)
+      M.message("TG" .. tg, ok and "Stored" or "Error", not ok and card.locked() and "Read-only card" or
+                place .. " " .. S.voice_name(tg))
+    end
+    if there == "" or D.of(cores.of(tg)).EmptyVoices[there] then return store() end
+    ask(it, "Replace it?", ("Replace %s %s?"):format(place, there), store)
   end,
 }
 
