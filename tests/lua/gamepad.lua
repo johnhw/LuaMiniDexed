@@ -351,6 +351,8 @@ function M.run(log)
     end
     check("a pad comes", comes(0x045e), "Game pad|X plays a chord")
     check("a PlayStation's", comes(0x054c), "Game pad|Square: a chord")
+    menu.welcome("Hello")
+    check("plugged in: over the welcome", comes(0x045e) .. tostring(display.welcome_lines()), "Game pad|X plays a chordnil")
     check("with a note", comes(0x045e, { x = "note:60" }), "Game pad|X plays a note")
     check("with none", comes(0x045e, { x = "mute" }), "")
     menu.message = display_message

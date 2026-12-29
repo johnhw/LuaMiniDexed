@@ -37,6 +37,7 @@ On 29 December 2026, by the numbers that [`scenarios.md`](scenarios.md#what-the-
 | **8** | Split layers, `perf` after `perf_bank`, scripts' settings learnt, nothing learnt under another's name, a drone and loops left alone by a visitor | tests `menuundo`, `uiapi`, `players`, `examples` |
 | **9** | The two folders, and the docs' lines. One left out on purpose: the README does not name the other synths yet (the user) | `docs/` |
 | **10** | `perf` and `perf list` (apart, as 122 names are long to have read out), how a load and a save ended, "till power off" | [`console.lua`](../../src/lua/console.lua) |
+| **later** | A game pad plays with no set-up (P11): X a chord, LB and RB the sound before and after, and the display says so. By the pad alone the first sound is one press after it is plugged in, the tenth sound 19 | [`gamepad.lua`](../../src/lua/gamepad.lua), [`design.md`](../design.md#decisions-taken) 17 |
 
 ## Worth doing
 
@@ -58,7 +59,6 @@ Each with the question to be answered first.
 | **Loops with a Device.** A TG that is given a Device no longer plays the looper's notes, and the page advises both | P24; read | does a loop go to the TGs that heard the keys? Till then a line in [`playing_together.md`](../../docs/playing_together.md) |
 | **What is saved beside a recording** is the performance as the loop began, not as it is at Save | P6, P13, P16; read | both files, or the later one? And that save is not mended after a power cut, as a background one is |
 | **A state that comes back, and work that is kept** | P16, P19; read | `readonly` refuses New and Keep. A mode that locks only the start-up performance and the settings, or an example `startup.lua` that takes Overwrite, Use at start and the SD Card item out of the menus? The second is no new mode |
-| **To play with a game pad alone** | P11; played with the pad (29 December, after the review) | The menus go well. But no button plays, and a sound chosen stays silent. The one way is Performance > Scripts > chance > On, then Home, up, Chance, Play: nothing leads there, and the next Load takes it away, so she cannot hear sound after sound. Which button plays a note, and who tells her? With a real pad and TV |
 | **The D-pad with no HDMI screen** turns as a knob does: up is the next item, down the one before, the other way round than on the HDMI menus | P5, P11; played | on a value up is more, and right. Turn it round in lists only, for a PC keyboard's arrows too? |
 | **The editor makes a bank of 32,** and says that a TG's filter and an operator that is off are lost in it | P2, P14; read, and played on the page (29 December): it asks about a wave, and says nothing of those two | the list to fill: the library's? The words first |
 | **Something to hear before having one.** The editor online has one performance, E.PIANO 1 on all eight TGs, and one bank: "tries several performances" cannot be done | P11, P6; played on the page | the card's performances in it as JSON: how many, and how much larger may the one file (1.2 MB) be? |

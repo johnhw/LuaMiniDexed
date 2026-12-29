@@ -911,7 +911,7 @@ against the state after the last start; *read* is by the source alone.
 | P8 | | S1 | S2 | PCCH forgotten (6); the arpeggiator |
 | P9 | | S1, S2, S3 | | a late error silences; an hour needs two settings known beforehand (9) |
 | P10 | S2 | S1 | | `perf_bank` before `perf` (8); the first press (3) |
-| P11 | | S2 (read) | S1 | nothing plays, and nothing says that a note is awaited |
+| P11 | | S2 (read) | S1 | nothing played, and nothing said that a note is awaited (S1 is done since, on the simulated Pi: a press of X) |
 | P12 | | S1, S2 | S3 | Ctrl+F searches one list; the way to a kernel of one's own |
 | P13 | | S2 | S3 (read) | the Save line is empty (1); no live page over Wi-Fi. S1: a person on a train |
 | P14 | | S1, S3 | S2 | Store keeps the voice, not the performance; the performances made for it are not named (9) |

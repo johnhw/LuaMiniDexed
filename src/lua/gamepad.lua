@@ -114,7 +114,7 @@ local display = require "display"
 local config = require "config"
 local util = require "util"
 local log = util.logger("gamepad")
--- (menu is required where used: the console's tools load this without it)
+-- (menu and main are required where used: they require this module, or what does)
 
 local M = {}
 
@@ -523,8 +523,9 @@ local function buttons_moved(n, st, buttons, pressed, released)
   return #events > 0
 end
 
--- That a pad which came plays (tell: its number): said on the display once nothing else is
-local tell = nil
+-- That a pad which came plays (tell: its number): said on the display once nothing else is, but over the
+-- welcome if it was plugged in (now: not there from the start, where the welcome stays until a press)
+local tell, now = nil, false
 local function say(n)
   local what, m = bound(n, "x", {})
   if not (what and m and m.notes and M.Enabled and M.TellMs > 0 and pads[n].names.x) then return end
@@ -532,6 +533,7 @@ local function say(n)
   local name = names and names.x or "X"
   local text = #m.notes > 1 and "a chord" or "a note"
   text = #name == 1 and ("%s plays %s"):format(name, text) or ("%s: %s"):format(name, text)     -- (16 columns)
+  if display.welcome_lines() then require("menu").welcome(nil) end
   require("menu").message("Game pad", "", text, M.TellMs, true)
 end
 
@@ -560,7 +562,7 @@ local function poll_pad(n)
       a.v = v
       a.off = v ~= 0
     end
-    tell = n
+    tell, now = n, require("main").settled
   end
   if by_button then events = buttons_moved(n, st, c.buttons, c.pressed, c.released) end
   if moved(st) and not new or events and not new then activity = activity + 1 end
@@ -578,7 +580,7 @@ function M.poll()
     if not enabled then all_let_go() end
   end
   for n = 1, M.Pads do poll_pad(n) end
-  if tell and not (display.welcome_lines() or display.message_text()) then
+  if tell and not display.message_text() and (now or not display.welcome_lines()) then
     local n = tell
     tell = nil
     fault.call("gamepad", say, n)

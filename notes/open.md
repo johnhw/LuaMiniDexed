@@ -46,17 +46,13 @@ The ten things to do first are [done](design/priorities.md#done), and the volume
 limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
 could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; [which pads](#game-pads-to-try-on-a-pi)), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
 
-## For the user to decide: sound with only a game pad (29 December 2026)
+## Sound with only a game pad: what is left (29 December 2026)
 
-**What is so.** A person with a game pad and nothing else that plays (P11, [`P11.S1`](design/scenarios.md#p11s1-sound-with-only-a-game-pad), played on the simulated Pi) gets on well with the menus, and gets no sound:
+A pad plays as it is plugged in ([`design.md`](design.md#decisions-taken), 17); [`P11.S1`](design/scenarios.md#p11s1-sound-with-only-a-game-pad) was played on the simulated Pi. Not yet:
 
-- **No button plays a note.** A voice or a performance chosen stays silent.
-- **One way leads to sound:** Performance > Scripts > chance > On, then Home, up, Chance, Play. Nothing in the menus or on the help page says so.
-- **It does not last.** After the next Load the script is off and its item is gone from the menus, so she cannot hear one sound after another.
-- **Without an HDMI screen the D-pad goes the other way through the lists:** up is the knob turned on, which is the next item, further down. On the HDMI screen up goes up.
-
-**To decide:** which button plays a note, if any does from the start (X has no binding, nor has Y alone), what it plays (a note, a chord, a phrase), and who tells her: the welcome, the help page, a word on the screen as a
-pad is plugged in? Or does a chosen sound play itself a moment? And is up to be up on the LCD too, against the knob's sense? The row, with how it was met: [`priorities.md`](design/priorities.md#worth-doing), To play with a game pad alone. Nothing is built.
+- **With a real pad and a TV:** whether she finds X, whether the message is read on a TV, how the stick bends under a thumb, and whether `gamepad.dead_zone` (0.12) is enough for a worn one.
+- **For the user to decide: the D-pad with no HDMI screen** goes the other way through the lists: up is the knob turned on, which is the next item, further down. On the HDMI screen up goes up.
+  The row: [`priorities.md`](design/priorities.md#worth-doing).
 
 ## Game pads to try on a Pi
 

@@ -417,6 +417,7 @@ local function push(step)
   pushed = pushed + 1
   step.number = pushed
   step.name = not s.current and step.path == M.path() and item_name() or step.path:match("[^/.]*$")
+  if step.name == "" and step.kind == "performance" then step.name = "Performance" end  -- (a button's, at Home)
   undo[#undo + 1] = step
   if #undo > M.UndoSteps then table.remove(undo, 1) end
 end

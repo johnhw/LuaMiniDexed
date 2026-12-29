@@ -459,6 +459,19 @@ for _ = 1, 100 do world.wait(10) end
 check("a menu come to under it is not opened", menu.path(), path)
 hold(nil)
 world.wait(20)
+-- Y with down is the knob turned back while pressed, not the arrow key: an undo
+go "/TG1/Cutoff"
+local cutoff = synth.get(1, "cutoff")
+menu.event "up"
+menu.event "back"
+path = menu.path()
+hold "y"
+world.wait(20)
+pad.buttons, pad.changes = gamepad.Buttons.y + gamepad.Buttons.down, pad.changes + 1
+world.wait(20)
+hold(nil)
+world.wait(20)
+check("a pad's Y with down: undone, the list as it was", synth.get(1, "cutoff") == cutoff and menu.path(), path)
 
 ---------------------------------------------------------------------------
 -- The HDMI screen says which one, as the LCD does: a CC learnt (Enter forgets it; the one learnt above), a problem
