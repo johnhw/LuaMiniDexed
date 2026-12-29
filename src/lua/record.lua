@@ -828,7 +828,7 @@ hooks.on("menu.build", function(menus)
         local ok, why = config.set("record.mode", n == 2 and "loop" or "once")
         if not ok then say("Record", "Not done", tostring(why), 4000) end
       end,
-      format = function(n) return n == 2 and "Always, last " .. time_text(config.current.record.seconds) or "Start to stop" end },
+      format = function(n) return n == 2 and "Last " .. time_text(config.current.record.seconds) or "Start to stop" end },
     -- where the next save goes (read only): its file's name
     menu.command_item { name = "File", run = function() end, format = function()
       local st = M.status()

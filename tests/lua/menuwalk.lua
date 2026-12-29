@@ -8,13 +8,14 @@
 -- Each item must have a name. One that has a value is opened by its name,
 -- set to its range's ends and stepped up and down with the keys; it must
 -- hold a value in its range and show text, with nothing thrown; then its
--- changes are undone, which must bring back its value. At the end the
+-- changes are undone, which must bring back its value. All that is shown fits 16 columns. At the end the
 -- performance (every TG and effect) must be as it was. Commands (Save,
 -- Delete, ...) are not run.
 --
 -- The hash covers the kinds of check, not the items: an item added does
 -- not change it.
 
+local display = require "display"
 local menu = require "menu"
 local native = require "native"
 local performance = require "performance"
@@ -78,6 +79,21 @@ function M.run(log)
     check("undone", last and last.value == value and last.text == text, where, last and last.text)
   end
 
+  -- What the menus write fits a display of 16 columns, with the MIDI mark on it: the text before the title (P2 changed
+  -- the wrong TG, as all said "TG"), and the value between its arrows. A bank's name may be longer: a file's
+  local lines, activity, cut = display.lines, display.midi_activity, {}
+  display.set_size(16, 2)
+  display.midi_activity = true
+  display.lines = function(columns, title, param, value, down, up)
+    local l1, l2, tail = lines(columns, title, param, value, down, up)
+    local text = value:gsub("\27.*", "")
+    local fits = l1:sub(1, #param) == param and (#title > display.ShortTitle or l1:find(title, #param + 1, true) ~= nil)
+    if not fits or #text > (up and 14 or 15) and param ~= "Bank" then cut[param .. "|" .. title .. "|" .. text] = menu.path() end
+    return l1, l2, tail
+  end
+  -- (two words of 14 letters that name four and more items: a letter or two of them go)
+  local Long = { ["Breath Control|TG1"] = true, ["Breath Control|TG2"] = true }
+
   local seen = {}
   local function walk(list, path)
     if seen[list] then return end
@@ -87,6 +103,7 @@ function M.run(log)
       items = items + 1
       local where = path .. "/" .. tostring(it.name)
       check("named", type(it.name) == "string" and it.name ~= "", where)
+      check("a name fits 16 columns", #it.name <= 14, where)
       if M.Skip[(where:gsub("/TG%d+/", "/TG1/"):match("[^/]+/[^/]+$"))] then       -- (above)
       elseif type(it.menu) == "table" then
         local list = it.menu
@@ -108,6 +125,10 @@ function M.run(log)
 
   local ok, err = xpcall(function() walk(menu.menus.main, "") end, debug.traceback)
   check("nothing thrown", ok, "walk", err)
+  display.lines, display.midi_activity = lines, activity
+  display.set_size(nil)
+  for text, path in pairs(cut) do check("fits 16 columns", Long[text:match("^[^|]*|[^|]*")], path, text) end
+  check("fits 16 columns", true)
   menu.event("home")
   local after, now = performance.text(), nil
   if after ~= before then       -- (from the first character that is not as it was)

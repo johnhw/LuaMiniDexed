@@ -374,6 +374,7 @@ end
 --   kept = true                 what is changed there is kept on the card by itself: the same is said
 --                               where it cannot be
 --   alone = true                its name alone on line 1
+--   was = "Save as default"     its name before: menu.go, and a goto of the settings, still knows it
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target that does more than step
 --   when = { effect, { choice = value } }   an effect's parameter, shown only while the
@@ -461,7 +462,7 @@ M.Menus = {
   },
   save = {
     { "Overwrite", "@save", "overwrite", detail = function() return perfs.name() end },
-    { "New", "@text", "performance_name" }, { "Save as default", "@save", "default" },
+    { "New", "@text", "performance_name" }, { "Use at start", "@save", "default", was = "Save as default" },
     { "Export JSON", "@save", "export" },
   },
   -- (set on every TG at once; named as in the TG's menu)

@@ -109,7 +109,6 @@ local sched = require "sched"           -- (its clock)
 local S = require "synth"
 local fx = require "fx"
 local midi = require "midi"
-local perffile = require "perffile"
 local scriptdata = require "scriptdata"
 local ui = require "ui"
 local actions = require "actions"
@@ -1215,10 +1214,9 @@ end
 H.program = {
   tg = true,
   get = function(r, _, _, tg)
-    local value, label = S.get(tg, "voice"), "TG" .. tg
+    local value = S.get(tg, "voice")
     r.at = pad3(S.get(tg, "bank")) .. ":" .. pad3(value)
-    r.title = r.at .. (" "):rep(display.columns() - #r.at - #label) .. label
-    r.label, r.text = "", S.voice_name(tg)
+    r.title, r.label, r.text = "TG" .. tg, r.at, S.voice_name(tg)
     -- (Up always has its arrow: it crosses into the next bank. Down does too
     -- at the first voice, but its arrow shows only above it, so that the
     -- first voice of a bank can be seen to be the first.)
@@ -1265,9 +1263,7 @@ H.save = {
   act = function(it)
     handle(Update)                      -- (its list again)
     if it.param == "export" then return show_done(it.name, "Exported", nil, perfs.export_current) end
-    local default = it.param == "default"
-    show_done(it.name, "Saved", default and perffile.DefaultName or perfs.name(),
-              function(done) return perfs.save_as(default, done) end)
+    show_done(it.name, "Saved", perfs.name(), function(done) return perfs.save_as(it.param == "default", done) end)
   end,
 }
 
@@ -1554,7 +1550,7 @@ local function scale_names()
 end
 H.tuning = names_item(scale_names, function(tg) return S.get(tg, "tuning") end,
   function(tg, _, name) S.set(tg, "tuning", name) end,
-  function(_, text) return text == "" and "As the settings" or text == "equal" and "Equal" or (text:gsub("%.scl$", "")) end)
+  function(_, text) return text == "" and "As settings" or text == "equal" and "Equal" or (text:gsub("%.scl$", "")) end)
 
 -- A MIDI thru route's input ("1.from") or output ("1.to"): Off, or a
 -- device (device_names). A route is set once both ends are: the half
@@ -2014,9 +2010,10 @@ end
 local function item_for(menu, rest)
   local target, length = nil, 0
   for i, it in ipairs(menu) do
-    local name = it.name
-    if #name > length and (rest == name or rest:sub(1, #name + 1) == name .. "/") then
-      target, length = i, #name
+    for _, name in ipairs { it.name, it.was } do
+      if #name > length and (rest == name or rest:sub(1, #name + 1) == name .. "/") then
+        target, length = i, #name
+      end
     end
   end
   return target, length

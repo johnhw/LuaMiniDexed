@@ -6,7 +6,7 @@ this page says what goes together. The settings below go in `minidexed.lua` on t
 
 ## A tuning for each part
 
-Put your Scala files (`.scl`) in the folder `tuning` on the card. Then each TG's menu has **Scale**: *As the settings* (the setting
+Put your Scala files (`.scl`) in the folder `tuning` on the card. Then each TG's menu has **Scale**: *As settings* (the setting
 `tuning.scale`, for every TG), *Equal*, or one of your files. Save the performance, and the tunings are in it. In the file it is
 
 ```lua

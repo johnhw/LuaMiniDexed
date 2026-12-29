@@ -30,6 +30,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Problems says what is one.** A performance that names a voice bank you have not, with the voices in its file (nearly all of the card's), is none any more.
   HDMI as the sound of a Pi 5, which is silent, is one, and so is a modulation route that cannot be. The Pi's network address waits until they have been read.
   With none, Select writes the log to the card.
+- **Titles that fit 16 columns, with the MIDI mark on:** the TG's number is always there (it was `TG` on every one), and what a line says counts more than
+  the name of its menu. **Save as default is now "Use at start"**, and says "Saved" (a `goto:` with the old name still works).
 - **Two effects on the whole mix:** the **drive** (`drive.gain`, 0 to 60 dB), each TG's overdrive on the TGs' mix, first in the route, so the reverb, the EQ and the compressor come after it; and a **phaser or flanger** (`phaser.type`), after it: notches swept up and down, the two channels apart, with feedback (`phaser.mix = 0.5` turns it on). Both are off by default, so no performance sounds different. A route of your own (`sound.effects_route`) has neither until you add them ([configuring.md](configuring.md#effects)).
 - **A tuning for each TG** (Scale in its menu; `tuning` in a performance), saved with the performance. A script's tuning goes when the script does. The real-time MIDI tuning message moves the notes that sound.
 - **Several players at one box** ([playing_together.md](playing_together.md)): the panel can be locked (Lock, the action `lock`, `controls.locked`); `midi.notes_off_by_device` keeps one keyboard's All Notes Off to its own TGs.

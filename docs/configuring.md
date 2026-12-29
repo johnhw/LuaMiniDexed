@@ -972,7 +972,7 @@ says how to get about them; what each has:
 | **Tone** | a menu for each TG, in groups of eight: below |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
-| **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
+| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
 | **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
@@ -1013,7 +1013,7 @@ undone, whichever menu it was in, and the display says which. Again: the one bef
 the menu knob comes; a `press_turn` of your own does what you gave it. A button can have `undo` and `redo`.) What is written to the SD card
 (a save, a voice stored, a CC forgotten) is not undone.
 
-**Save as default** writes `performance.lua`, the performance that the Pi starts with.
+**Use at start** writes `performance.lua`, the performance that the Pi starts with (it was called Save as default: a `goto:` with that name still finds it).
 
 ### Controls
 

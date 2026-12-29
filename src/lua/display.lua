@@ -86,7 +86,7 @@
 --
 -- The MIDI activity mark (the display.midi_activity setting, mirrored as
 -- M.midi_activity; display.configure(cfg) applies it): the last column of
--- line 1 shows M.ActivityNote after a note and M.ActivityCC after a CC
+-- line 1, or the space before the title where the texts need that column, shows M.ActivityNote after a note and M.ActivityCC after a CC
 -- (midi.lua calls M.activity), for M.ActivityTime ms.
 
 local ffi = require "ffi"
@@ -148,16 +148,30 @@ function M.set_chunk(n) native.md_lcd_chunk_set(n) end
 M.Chunk = { hd44780 = 8 }       -- (an I2C one's characters take 0.2-0.3 ms each)
 M.ChunkOther = 100
 
+M.ShortTitle = 4                -- (TG16)
+
 -- The two lines of a write on a display of COLUMNS columns, and what
--- follows them. Each line is cut to the width, the first padded: PARAM is
--- cut before MENU, and VALUE to fit between the arrows. VALUE may end in
+-- follows them. Each line is cut to the width, the first padded. What PARAM says
+-- counts more than MENU, the title, which is cut, or left out, where there is no room for both; but
+-- for a title of up to M.ShortTitle letters, which says which TG it is: PARAM is cut then. VALUE is
+-- cut to fit between the arrows. It may end in
 -- escape sequences (from ESC on: the tail, not cut or counted).
 function M.lines(columns, menu, param, value, down, up)
-  -- (line 1 laid out a column short when the activity mark has the last)
-  local w = (M.midi_activity and columns > 1) and columns - 1 or columns
-  menu = menu:sub(1, w)
-  param = param:sub(1, math.max(w - #menu - (#menu > 0 and 1 or 0), 0))
-  local line1 = param .. (" "):rep(w - #param - #menu) .. menu
+  local marked = M.midi_activity and columns > 1
+  -- (the activity mark has the last column; if the texts need that, the space between them)
+  local function room() return #param + #menu + (#param > 0 and #menu > 0 and 1 or 0) end
+  local w = marked and room() < columns and columns - 1 or columns
+  if room() > w then
+    if #menu > M.ShortTitle then
+      menu = menu:sub(1, math.max(w - #param - 1, 0))
+      if #param > 0 and #menu < 3 then menu = "" end
+    end
+    param = param:sub(1, math.max(w - #menu - (#menu > 0 and 1 or 0), 0))
+    menu = menu:sub(1, w)
+  end
+  local gap = (" "):rep(w - #param - #menu)
+  if marked and w == columns and #gap > 0 and #menu > 0 then gap = gap:sub(2) .. mark end
+  local line1 = param .. gap .. menu
   if w < columns then line1 = line1 .. mark end
 
   local esc = value:find(ESC, 1, true)
