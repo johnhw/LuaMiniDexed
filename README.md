@@ -21,12 +21,12 @@ With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plu
 | **Beyond the DX7** | The TX81Z's waves, CZ-style morphing waves, noise, more algorithms, DX7II features |
 | **Filters and effects** | Filter and saturation on each TG. Overdrive, phaser or flanger, two reverbs, delay, chorus, EQ, stereo width, compressors |
 | **Modulation** | LFOs, envelopes, velocity, pedals and any controller, to nearly any parameter |
-| **Tuning** | Microtuning from Scala files; unison |
+| **Tuning** | Microtuning from Scala files, for each TG if you like; unison |
 | **Performances** | Save every TG's sound, mix and effects, and recall them from the menus or by MIDI. The Soundplantage performances are included |
 | **MIDI** | USB, DIN and network. MIDI learn, MIDI clock, thru |
 | **Ways to control it** | Knobs and buttons, a small LCD or OLED, a PC keyboard, game pads, OSC from a tablet |
 | **HDMI screen** | A dashboard of everything on a TV or monitor |
-| **Patch editor** | Edit whole performances in browser, with the same sound as the Pi |
+| **Patch editor** | Edit whole performances in your browser, with the same sound as the Pi: one HTML file, no installation |
 | **Recording** | To WAV and MIDI, on the card or a USB drive |
 | **Sound output** | An I2S DAC, the headphone jack or HDMI. Optional oversampling. |
 | **Network** | Wi-Fi or Ethernet, all optional: MIDI, OSC, and files over FTP |
@@ -41,7 +41,7 @@ Each is described [further down](#features-in-detail).
 
 ![The dashboard on the HDMI screen: audio, MIDI and OSC activity, the recorder, the configuration, the TGs playing, the menus, a Lua console, the notes on an 88-key strip and the system log](docs/images/dashboard.png)
 
-**In a browser:** the patch editor. [Try it now](https://johnhw.github.io/patch_editor/index.html): it plays the Pi's own sound engine, so you can hear the synth before you build one.
+**In a browser:** the patch editor, a single file to open: no installation, no server, no Pi. [Try it online](https://johnhw.github.io/patch_editor/index.html) first if you like: it plays the Pi's own sound engine, so you can hear the synth before you build one.
 
 ![The patch editor: TG 1 of a performance, with its voice, operators and envelopes](docs/images/patch_editor.png)
 
@@ -126,6 +126,7 @@ The **[Quick start](docs/quickstart.md)** has all this step by step, with the me
 | make sounds in a browser | [The patch editor](docs/patch_editor.md) |
 | use the scripts that come with it | [The example scripts](examples/scripts/README.md): an arpeggiator, chords, a looper, a set list... |
 | write scripts | [Using Lua](docs/using_lua.md), and the [Lua API at a glance](docs/lua_api.md) |
+| play one box together, or let loops and drones run | [Playing together](docs/playing_together.md) |
 | change scripts while you play | [Live coding](docs/live_coding.md) |
 | see what is new | [What changed](docs/changes.md) |
 | build or develop it | [Development notes](notes/README.md) |
@@ -163,7 +164,7 @@ An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, o
 - **Overdrive:** up to 60 dB of gain into a warm saturation for each TG, before its volume and filter, with the level made up again.
 - **Effects:** an overdrive and a phaser or flanger, a plate and a Dattorro reverb (long tails, freeze), a feedback delay, chorus, a five-band EQ, stereo width and position, and a compressor on the whole mix. Parameters are in ms, Hz and dB. Each performance can have its own, and they can be reordered.
 - **Expression:** velocity layers and splits, hard or [cross-faded](docs/configuring.md#soft-layers), response curves for velocity and each controller, poly aftertouch for each note, a delay for each TG, and [MPE](examples/scripts/mpe.lua) from a script.
-- **Microtuning** from Scala files (`.scl`, `.kbm`), and unison from a TG's menu.
+- **Microtuning** from Scala files (`.scl`, `.kbm`), one for all or one for each TG, and unison from a TG's menu.
 
 ### Beyond the DX7
 
@@ -187,24 +188,28 @@ A voice that uses none of these sounds exactly as it does on the original engine
 - **MIDI:** [one map](docs/configuring.md#midi) says what each CC does. MIDI learn works on any value in the menus, with endless encoders and pick-up. Up to 32 thru routes.
 - **Tempo:** its own or an incoming MIDI clock's, with swing. LFOs and scripts follow it, and it can be sent out.
 - **Controls:** several encoders, GPIO buttons, MIDI buttons and a PC keyboard, each mapped to any action. [Game controllers](docs/configuring.md#game-controllers) (wired Xbox, PS3, PS4, Switch Pro and generic pads) work the menus, play notes and modulate.
+- **Undo** for what you change in the menus: press and turn the menu knob in a list.
 - **Displays:** HD44780, SSD1306 and ST7789. [Board presets](docs/configuring.md) set up a ready-made board, such as the Pirate Audio.
-- **The [HDMI screen](docs/configuring.md#hdmi-screen):** the menus with search and undo, a Lua console, the system log and colour themes. The layout is a script you can rearrange. The sound goes to the monitor as well as the DAC.
+- **The [HDMI screen](docs/configuring.md#hdmi-screen):** the menus with search, a Lua console, the system log and colour themes. The layout is a script you can rearrange. The sound goes to the monitor as well as the DAC.
 - **OSC:** notes, and any parameter by name (`/tg/1/cutoff`), from TouchOSC or Open Stage Control.
 
 ### The patch editor
 
 It edits whole performances: every TG's voice, envelopes and settings, and the effects. It plays them from the PC keyboard, a MIDI keyboard or a MIDI file.
 
+**To use it, download `minidexed-editor.html` from [Releases](../../releases)** (from lua-1.7 on) and open it in Chrome or Edge. That one file is the whole editor, sound engine included; it needs no installation, no server and no network. The [live page](docs/patch_editor.md#the-live-page), which changes the Pi's sound as it plays, is `minidexed-live.html`: keep the two in one folder.
+
 - Every change can be undone, and any value dragged or typed.
 - It reads and writes DX7 `.syx` files and MiniDexed's performances.
+- It has a library: whole collections of `.syx` files and zips, searched by name and heard as you step through.
 - It sends a performance to the Pi over MIDI, and gets the Pi's back.
 - It has a choice of themes, and layouts for a wide screen and for a phone.
 
-Use it [online](https://johnhw.github.io/patch_editor/index.html), or run your own copy: `python3 patch_editor/serve.py`, from a release or this repository. Its [help](docs/patch_editor.md) is also its Help tab, and the [file format](docs/editor_format.md) is documented. Any DX7 editor that speaks SysEx, such as Dexed, works with the Pi too.
+It is also [online](https://johnhw.github.io/patch_editor/index.html), where it may be older than the newest release. From this repository, `python3 tools/editor-single.py` makes the file (in `patch_editor/out/`), and `python3 patch_editor/serve.py` runs the editor as a site. Its [help](docs/patch_editor.md) is also its Help tab, and the [file format](docs/editor_format.md) is documented. Any DX7 editor that speaks SysEx, such as Dexed, works with the Pi too.
 
 ### Recording
 
-- **[Record](docs/configuring.md#recording)** from a start to a stop, or keep the last minutes and save them when something good happens. It records to memory and saves as 32-bit float or 16-bit WAV. The sound stops while it saves, about 2 seconds a minute.
+- **[Record](docs/configuring.md#recording)** from a start to a stop, or keep the last minutes and save them when something good happens. It saves as 32-bit float or 16-bit WAV. As it comes, it records to memory, and the sound stops while it saves, about 2 seconds a minute; [saving in the background](docs/configuring.md#recording) writes to the card or a USB drive as you play, with no stop and as long as there is room.
 - **Beside each WAV:** a MIDI file of what came in and what each TG played, and the performance as it was. It can also record the TGs without the effects.
 - **[A MIDI file player](docs/using_lua.md#playing-a-midi-file)** plays a recording again, through the same sound or a new one.
 
@@ -212,7 +217,7 @@ Use it [online](https://johnhw.github.io/patch_editor/index.html), or run your o
 
 - **Settings and performances** are plain Lua tables. Most settings change while it runs; the others say they need a restart.
 - **[Your own scripts](docs/using_lua.md)** load from the card, over MIDI SysEx or over FTP. They can filter or make notes, add menus, actions and response curves, and change performances. Unloading one removes everything it added, and a performance can name the scripts it needs.
-- **[Ready to use](examples/scripts/):** transposition, chords, an arpeggiator, voice morphing, mix scenes, a set list, a phrase looper and more.
+- **[Ready to use](examples/scripts/):** transposition, chords, an arpeggiator, voice morphing, mix scenes, a set list, chance, a looper with four tracks and more.
 - **[Live coding](docs/live_coding.md):** save a file and it runs at once, on the next bar line if you like. If it fails, the last one comes back.
 - **The built-in modules** can be replaced too: a copy on the card is used in place of the one in the kernel.
 - **Your own hardware:** scripts can drive GPIO, I2C and SPI devices.
@@ -238,7 +243,7 @@ Your `.syx` banks work as they are, and whole collections, zips too, go in `syse
 
 ## Building and testing
 
-See [notes/build.md](notes/build.md) to build it, and [tests/README.md](tests/README.md) and [notes/testing.md](notes/testing.md) for the tests, in an emulator and on a real Pi. [notes/architecture.md](notes/architecture.md) has diagrams of how it fits together.
+See [notes/build.md](notes/build.md) to build it, and [tests/README.md](tests/README.md) and [notes/testing.md](notes/testing.md) for the tests, on your computer, in an emulator and on a real Pi. [A Docker image](docker/README.md) has all the tools, and a simulated Pi to try. [notes/architecture.md](notes/architecture.md) has diagrams of how it fits together.
 
 ## Acknowledgements
 
@@ -262,6 +267,7 @@ This project stands on the shoulders of giants: [MiniDexed](https://github.com/p
 
 Pull requests are welcome, under an AI policy that is the reverse of most:
 
+- **No AI, or would rather not use it? [Open an issue](https://github.com/johnhw/LuaMiniDexed/issues) instead of a pull request.** Say what is wrong or what you would like, in your own words. That is as welcome, and needs no AI and no form.
 - **Every pull request must use AI,** and declare the model used, such as `Opus 5.6 High`.
 - **No automated pull requests.** A person must have had a part in each, and say what it was.
 - **The agent must follow the [agent notes](notes/agents.md) strictly,** and fill in the [pull request form](.github/pull_request_template.md).

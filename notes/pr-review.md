@@ -22,8 +22,8 @@
 To get it without checking it out:
 
 ```
-gh pr view N -R johnhw/MiniDexed --json title,body,author,commits,files
-git fetch https://github.com/johnhw/MiniDexed.git main pull/N/head:pr-N
+gh pr view N -R johnhw/LuaMiniDexed --json title,body,author,commits,files
+git fetch https://github.com/johnhw/LuaMiniDexed.git main pull/N/head:pr-N
 git diff --stat FETCH_HEAD...pr-N; git diff FETCH_HEAD...pr-N
 ```
 
@@ -47,7 +47,8 @@ the diff: what it says was touched is what was touched.
 - results no run here prints: tests that don't exist, a summary line that is not the tool's;
 - answers that come in seconds, at any hour, and agree with everything.
 
-A form filled in badly by someone who meant well is sent back with what is missing. Only what is plainly
+A form filled in badly by someone who meant well is sent back with what is missing. One who has no AI, or does not want to use it, is thanked and asked to open an
+issue instead ([`CONTRIBUTING.md`](../CONTRIBUTING.md#the-ai-policy)). Only what is plainly
 spam, automated or dishonest is closed. When in doubt, ask the person one question about their change that
 only somebody who wanted it can answer.
 

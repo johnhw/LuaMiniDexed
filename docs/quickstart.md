@@ -155,8 +155,8 @@ all of them.**
   Performance → Save: Overwrite, or New for a file of its own. When the bank is
   full, New goes to the next bank with room, and the display says which.
 - **The patch editor:** edit sounds and whole performances on a computer, in
-  a web browser, and copy them to the card. It is in
-  `MiniDexed-VERSION-editor.zip`: see [The patch editor](patch_editor.md).
+  a web browser, and copy them to the card. Download
+  `minidexed-editor.html` from the release and open it: see [The patch editor](patch_editor.md).
 
 ## 5. Keep what you just played
 
@@ -293,7 +293,7 @@ when you want it:
 - set up a card your own way.
 
 It also holds the patch editor ([`patch_editor/`](../patch_editor/), as does the
-`-editor.zip`). It and the image zip both hold the documentation (`docs/`),
+`-editor.zip`; to use it, `minidexed-editor.html` from the release is all you need). It and the image zip both hold the documentation (`docs/`),
 example scripts ([`examples/`](../examples/)) and the source of every built-in Lua module
 (`lua-modules/`).
 

@@ -12,22 +12,20 @@ To change the Pi's sound itself as it plays, open the [live page](#the-live-page
 
 ## Starting
 
-The editor is in each release's `MiniDexed-VERSION-editor.zip` (and in the
-files zip), as the folder `patch_editor`. The simplest way in is the editor in
-one file, `patch_editor/minidexed-editor.html`: open it in Chrome or Edge, from the
-disk, with nothing else (its Live page is `minidexed-live.html`, beside it). The
-folder `site` is the same editor in its files, which a browser can't open
-straight from the disk, so it comes with a small launcher. With Python 3 installed,
-run:
+The editor is one file, **`minidexed-editor.html`**, a download of its own in each
+release (from lua-1.7 on). Open it in Chrome or Edge, from the disk: a double click will do. It
+needs no installation, no server and no network. Its Live page is
+`minidexed-live.html`: put it in the same folder, as each links to the other. Both are also in the
+release's `MiniDexed-VERSION-editor.zip` and in the files zip, in the folder `patch_editor`.
+
+**As a site,** for a web server of your own or to change the editor: the folder
+`site` in those zips, [`patch_editor/site`](../patch_editor/site/) in MiniDexed's source, is the same
+editor in its separate files. A browser can't open those straight from the disk, so
+they come with a small launcher, for Python 3 (Ctrl-C stops it):
 
 ```
 python3 patch_editor/serve.py
 ```
-
-It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops
-it. On Windows, double-clicking [`serve.py`](../patch_editor/serve.py) works too. Any other web server
-will do: serve the folder [`patch_editor/site`](../patch_editor/site/). The same works in
-MiniDexed's source.
 
 The first time, it opens a demo performance: E.PIANO 1 on all eight TGs,
 in unison (detuned between -6 and +6 cents), with no effects. After
