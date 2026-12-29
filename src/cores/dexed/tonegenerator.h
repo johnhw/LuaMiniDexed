@@ -44,6 +44,7 @@ public:
 	using CEvents::keyup;
 
 	static const unsigned MaxVoices = 64;	// (CConfig::MaxNotes)
+	static const bool HasTone = true;
 
 	// nTG: from 0; nType: the engine (0 msfa, 1 mki, 2 opl: engine.type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,

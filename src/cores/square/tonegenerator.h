@@ -37,7 +37,8 @@ namespace square
 // The voice: one set of numbers for all the TG's notes, in the order of VoiceParamName
 enum TSquareParam { ParamAttack, ParamDecay, ParamSustain, ParamRelease, ParamWidth, ParamCount };
 
-class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, SQUARE_VOICES>
+// (false, false: no modulation for each note, and no filter and compressor for the TG)
+class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, SQUARE_VOICES, false, false>
 {
 public:
 	static const char *const VoiceParamName[ParamCount];

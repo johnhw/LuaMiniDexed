@@ -25,7 +25,7 @@ return {
       { "decay", "number", 9, min = 0, max = 15, label = "Decay" },
       { "sustain", "number", 12, min = 0, max = 15, label = "Sustain" },
       { "release", "number", 6, min = 0, max = 15, label = "Release" } },
-    { group = "filter", label = "Filter",
+    { group = "filter", label = "Chip Filter",
       { "cutoff", "number", 1024, min = 0, max = 2047, label = "Cutoff", step = 16, move = "note" },
       { "resonance", "number", 0, min = 0, max = 15, label = "Resonance", move = "note" },
       { "low", "bool", true, label = "Lowpass" },

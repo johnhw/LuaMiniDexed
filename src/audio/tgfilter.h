@@ -20,8 +20,13 @@
 
 #pragma once
 
-#include "stdint.h"
-#include "synth.h"
+#include <stdint.h>
+
+// The TG's filter, on all of its notes together: the classic one (upstream's, the OB-Xd's) and two that
+// saturate. The DX7's, whose engine it came from, and any other core's, in mono or stereo (tgtone.h):
+// processTwo has the two sides as two objects with the same settings, done side by side, and gives
+// each what process gives. **The members stay where they are:** they are in Dexed, and moving them
+// made its notes slower (notes/synth.md).
 
 class PluginFx {
     float s1, s2, s3, s4;
@@ -54,7 +59,7 @@ class PluginFx {
     bool bandPassSw;
   public:
     // MiniDexed: the filter's mode: 0 the classic (the OB-Xd's 4-pole,
-    // below), else PluginFxNL's (Dexed::fx_nl), which runs after this one.
+    // below), else PluginFxNL's (Dexed's fx_nl), which runs after this one.
     // (In bandPassSw's padding: the class's layout, and Dexed's, as it was)
     uint8_t Mode;
   private:
@@ -64,6 +69,9 @@ class PluginFx {
     float dc_id;
     float dc_od;
     float dc_r;
+
+    inline bool before(float *work, uint16_t sampleSize);
+    inline float classic(float s, float g, float lpc);
 
   public:
     PluginFx();
@@ -81,8 +89,9 @@ class PluginFx {
     // MiniDexed: and the DC filter's
     void clearAll(void) { clearFilter(); dc_id = dc_od = 0; }
 
-    void init(FRAC_NUM sampleRate);
+    void init(float sampleRate);
     void process(float *work, uint16_t sampleSize);
+    static void processTwo(PluginFx &l, PluginFx &r, float *left, float *right, uint16_t sampleSize);
     float getGain(void);
 };
 
@@ -111,12 +120,13 @@ class PluginFxNL {
     float Drive;
     uint8_t Output;
     uint8_t Poles;
-    // the mode set (Dexed::setFilterMode, from another core): getSamples
+    // the mode set (setFilterMode, from another core): getSamples
     // takes it into PluginFx::Mode at a block's start, so that a block
     // plays one mode throughout
     uint8_t Want;
-    void init(FRAC_NUM sampleRate);
+    void init(float sampleRate);
     void reset(void) { nMode = 0xff; }  // at a change of mode: the state cleared
     void process(const PluginFx &fx, float *work, uint16_t sampleSize);
+    static void processTwo(PluginFxNL &l, PluginFxNL &r, const PluginFx &fx, float *left, float *right,
+                           uint16_t sampleSize);
 };
-

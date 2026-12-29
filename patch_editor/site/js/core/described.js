@@ -48,6 +48,8 @@ export function described(d, { schema, engine: M, number: place, first }) {
 	const params = parametersOf(d), byPath = new Map(params.map(p => [p.path, p]));
 	const { lists = {}, looks = {}, drawings = {} } = d.module ?? {};
 	const settings = d.settings.map(row => ({ path: row.path, row, default: row.default, setting: `${d.name}.${row.path}` }));
+	const tone = new Map(Object.entries(d.tone ?? {}).map(([path, def]) => [path, { ...schema.sections.tg.get(path), default: def }]));
+	const ToneKeys = new Set([...tone.keys()].map(path => path.split('.')[0]));
 	for (const { path, row } of [...params, ...settings]) {
 		if (!['number', 'real', 'bool', 'choice', 'string'].includes(row.kind)) throw new Error(`${path}: the editor has no ${row.kind} yet`);
 		if (row.list && !lists[row.list]) throw new Error(`${path}: its editor/code.js has no list ${row.list}`);
@@ -123,6 +125,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 				kept.push([[`core.${name}.voice_data`, {}, fileVoice(bankVoice(t, [], ''))], ...['bank', 'voice'].map(k => [`core.${name}.${k}`, t[k], null])]);
 			for (const [k, v] of Object.entries(t)) {
 				if (settings.some(s => s.path === k)) { out[name] = { ...(isObject(out[name]) ? out[name] : {}), [k]: v }; continue; }
+				if (ToneKeys.has(k)) { out[k] = v; continue; }
 				if (VoiceKeys.has(k)) {
 					out[k] = v;
 					// (what is no voice at all, while the bank's plays in its place)
@@ -211,14 +214,15 @@ export function described(d, { schema, engine: M, number: place, first }) {
 			return [p.path, { ...f, type: 'list', choices: lists[p.row.list].names(), shown: look ?? String }];
 		})]);
 	const own = new Map(settings.map(s => [s.setting, fieldOf(s.row, s.setting, s.default)]));
-	const tg = new Map([...[...schema.sections.tg].filter(([path, f]) => !f.own && !d.omit.includes(path)), ...own]);
+	const tg = new Map([...[...schema.sections.tg].filter(([path, f]) => tone.has(path) || (!f.own && !d.omit.includes(path)))
+		.map(([path, f]) => [path, tone.get(path) ?? f]), ...own]);
 
 	const voice = voiceTab(d);
 	const core = {
 		Name: d.name, Label: d.label, number: place, Parts: [...voice.parts, ['tg', 'TG']], VoiceKeys, banks, voices: null, values, names: theirs, wants, missing, settings: own, targets, routes: voice.routes,
 		initVoice: () => structuredClone(banks[0].voices[0]),
 		valid: v => isObject(v) && typeof v.name === 'string' && !first.valid(v),
-		check: () => null, readTG, voiceOf, fileVoice, played, voiceSync, readVoice,
+		tone, ToneKeys, check: () => null, readTG, voiceOf, fileVoice, played, voiceSync, readVoice,
 		panel: tab => {
 			const settings = tgTab(tab, tg, d.labels);
 			return { tab: { ...settings, groups: [...voice.groups, ...settings.groups], cards: { voice: voice.groups.length, tg: settings.groups.length } },

@@ -5,6 +5,7 @@
 # description's names are its C++'s.
 #	RENDER=FILE.wav		only the factory voices, a phrase of each, to listen to; and
 #				each one's peak and loudness
+#	TONE="cutoff=50 ..."	with RENDER: the TG's settings (../cores/tonesettings.h)
 #	FIND="FILE.wav ..."	only the pitch that is found in these files
 #	DAMAGED=N		how many damaged files (200)
 # Needs g++ and a host LuaJIT.

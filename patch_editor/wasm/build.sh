@@ -34,7 +34,7 @@ WASM=$HERE
 # (-ffile-prefix-map: the clone's path, in assert's messages, left out: the engine is the same from any clone)
 FLAGS=(-O3 -I"$DEXED" "${ENGINE_FLAGS[@]}" -ffile-prefix-map="$REPO"=. -Wno-unused-command-line-argument)
 SOURCES=("${ENGINE_FILES[@]}" "$HERE/core_dexed.cpp" "$SRC/cores/dexed/tonegenerator.cpp")
-for f in PluginFx dexed dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitchenv porta sin \
+for f in dexed dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitchenv porta sin \
 	 EngineMkI EngineOpl EngineMsfa; do
 	SOURCES+=("$DEXED/$f.cpp")
 done

@@ -9,7 +9,7 @@
 
 ENGINE_FLAGS=(-D__circle__ -I"$WASM/shim" -I"$WASM/shim/cores" -include "$WASM/shim/config_wasm.h" -I"$OUT" -I"$SRC" -I"$SRC/audio"
 	-I"$SRC/audio/dsp/compat" -I"$SRC/core" -I"$SRC/support" -std=gnu++17)
-ENGINE_FILES=("$WASM/engine.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/audio/{curves,overdrive}.cpp "$SRC"/audio/effect_*.cpp)
+ENGINE_FILES=("$WASM/engine.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/audio/{curves,overdrive,tgfilter,tgtone}.cpp "$SRC"/audio/effect_*.cpp)
 
 core_mk() {
 	printf 'include cores/%s/core.mk\nprint-it:\n\t@echo $(%s)\n' "$1" "$2" | make -s --no-print-directory -C "$SRC" -f - print-it

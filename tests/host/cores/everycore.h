@@ -20,6 +20,7 @@ struct TPlaying
 		TG_PARAMETERS (DEFAULT)
 #undef DEFAULT
 	};
+	TPlaying (void)						{ f[TGParamCompressor] = 0; }	// (as Lua has it for these)
 	void Apply (CToneGenerator *p) const			{ for (unsigned i = 0; i < TGParamCount; i++) p->ApplyParam (i, f); }
 	void Set (CToneGenerator *p, unsigned n, float fValue)	{ f[n] = fValue; p->ApplyParam (n, f); }
 };
@@ -252,6 +253,34 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 	float fLast = 0;
 	for (float f : End) fLast = fmaxf (fLast, fabsf (f));
 	Check (fLast < 1e-5f, "and it is silent after the notes", fLast);
+
+	// the filter and the compressor: heard on every side, in a core that has them, and off again the sound is untouched
+	auto Toned = [&] (unsigned nParam, float fOn, float fOff)
+	{
+		G *p = Make ();
+		Now = TPlaying ();
+		Now.Apply (p);
+		Set (p, TGParamCompressorThreshold, -60); Set (p, TGParamCompressorPreGain, 24);
+		Set (p, nParam, fOn);
+		p->keydown (60, 110); p->keydown (64, 110);
+		std::vector<float> X;
+		float B[2 * Chunk];
+		for (unsigned n = 0; n < 300; n++)
+		{
+			if (n == 100) Set (p, nParam, fOff);
+			p->Render (B, Chunk); X.insert (X.end (), B, B + G::Channels * Chunk);
+		}
+		delete p;
+		return X;
+	};
+	for (unsigned c = 0; c < G::Channels; c++) for (bool bFilter : { true, false })
+	{
+		const unsigned nParam = bFilter ? TGParamCutoff : TGParamCompressor;
+		const float fOff = bFilter ? 99 : 0;
+		const auto Bare = Toned (nParam, fOff, fOff), Tone = Toned (nParam, 1 - fOff / 99, fOff);
+		Check ((Apart (Tone, Bare, c, 1, 0) > 0.1) == G::HasTone, bFilter ? "the filter is heard" : "the compressor is heard", Apart (Tone, Bare, c, 1, 0));
+		Check (Apart (Tone, Bare, c, 1, 110 * G::Channels * Chunk) == 0, "and off again, the sound is untouched", Apart (Tone, Bare, c, 1, 110 * G::Channels * Chunk));
+	}
 
 	// the wheel's vibrato (of a half semitone by the voice's LFO 1, or one of the host's), by its switch
 	auto Wheel = [&] (uint8_t uchWheel, float fSwitch)

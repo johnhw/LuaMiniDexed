@@ -133,10 +133,10 @@ elseif part == "two" then
   load(2)
   S.play_synth(2, "sid")
   check("the chip of another performance", S.get(2, "sid.chip"), "6581")
-  local cutoff = S.get(2, "cutoff")             -- (a SID's TG has none)
+  check("nor its filter", S.get(2, "cutoff") .. " " .. S.get(2, "overdrive"), "99 0")
   perf.apply_table { tg = { {}, { channel = 2, cutoff = 3, overdrive = 40 } } }
   settle()
-  check("the DX7's", cutoff == nil and S.get(2, "cutoff") .. " " .. S.get(2, "overdrive"), "3 40")
+  check("the DX7's", S.get(2, "cutoff") .. " " .. S.get(2, "overdrive"), "3 40")
   perf.apply_table { tg = { {}, { channel = 2, synth = "sid" } } }
   settle()
   S.play_synth(2, "dexed")

@@ -131,7 +131,7 @@ end
 ---------------------------------------------------------------------------
 -- The state
 
-local init_state                -- (below: M.params first)
+local init_state, force_compressor      -- (below: M.params first)
 
 -- The settings synth.lua reads (again when they change: config.set)
 function M.configure(cfg)
@@ -145,6 +145,7 @@ function M.start(cfg)
   cores.start()
   init_state()
   core_voice.start(cfg)
+  force_compressor(cfg)
 end
 
 ---------------------------------------------------------------------------
@@ -189,12 +190,12 @@ do
   while native.md_tg_param_info(id, info) ~= 0 do
     local p, name = id, ffi.string(info.name)
     local lo, hi = info.min, info.max
-    local def = { id = p, min = lo, max = hi, default = info.def, setting = info.setting ~= 0 }
+    local path = name == "delay" and "delay_ms" or name
+    local row = perf.by_path[path]      -- (nil: of the filter or compressor, and no synth here has it)
+    local def = { id = p, min = lo, max = hi, default = info.def, setting = info.setting ~= 0 and row ~= nil }
     M.params[name] = def
     if def.setting then
-      local path = name == "delay" and "delay_ms" or name
-      local row = perf.by_path[path]
-      local number = row and row[2] == "number"
+      local number = row[2] == "number"
       setters[name] = function(tg, v)
         v = whole(v)
         set(tg, p, v)
@@ -232,6 +233,28 @@ end
 function M.setter(name)
   return assert(setters[name], "no engine parameter " .. tostring(name))
 end
+
+-- A TG's compressor (tone.lua): as the settings force it (sound.compressor), if they do; the state
+-- keeps the TG's own (a performance's, saved with it)
+local forced_compressor = nil           -- (nil, or forced on or off)
+local function set_compressor(tg, on)
+  local v = on
+  if forced_compressor ~= nil then v = forced_compressor end
+  native.md_tg_param(tg, M.params["compressor.enabled"].id, v and 1 or 0)
+  local s = state(tg)
+  if s then
+    s["compressor.enabled"] = on
+    changed()
+  end
+end
+function force_compressor(cfg)
+  local was = forced_compressor
+  forced_compressor = cfg.sound.compressor
+  if was ~= forced_compressor then      -- each TG's again, or forced
+    for tg, s in pairs(tgs) do set_compressor(tg, s["compressor.enabled"]) end
+  end
+end
+config.on_change("sound.compressor", force_compressor)
 
 -- An engine parameter, in the engine's numbers
 function M.param(tg, name, v)
@@ -311,7 +334,8 @@ function M.synths()
 end
 function M.synth(tg) return cores.of(tg).Name end
 
--- [tg][core] = the TG's sound on a synth that it has had in this performance and does not play now
+-- [tg][core] = the TG's sound on a synth that it has had in this performance and does not play now.
+-- (Its filter and compressor, tone.lua's, are the TG's, as its volume is: the next one has them)
 local sounds = {}
 
 function M.sound(tg)
@@ -324,11 +348,12 @@ function M.sound(tg)
   return { synth = core.Name, own = own, bank = s.bank, voice = s.voice, copy = M.voice_copy(tg), kept = util.copy(s.kept) }
 end
 
--- (on the synth it plays, which is x's)
-local function put_sound(tg, x)
-  local s = tgs[tg]
+-- (on the synth it plays, which is x's; back: it comes back to it, with the filter and
+-- compressor that the TG has now)
+local function put_sound(tg, x, back)
+  local s, rows = tgs[tg], perf.schemas[cores.of(tg)].by_path
   for path, v in pairs(x.own) do
-    if not util.same(M.get(tg, path), v) then M.set(tg, path, v) end
+    if not (back and rows[path].tone) and not util.same(M.get(tg, path), v) then M.set(tg, path, v) end
   end
   s.bank, s.voice = x.bank, x.voice
   M.voice_paste(tg, x.copy)
@@ -363,7 +388,7 @@ function M.play_synth(tg, name)
       c.drop_kept(e.raw)
     end
   end
-  if sounds[tg][c] then put_sound(tg, sounds[tg][c])
+  if sounds[tg][c] then put_sound(tg, sounds[tg][c], true)
   else
     s.bank, s.voice_kept = 1, nil
     M.voice_drop(tg)
@@ -382,7 +407,8 @@ function M.load_synth(tg, name)
   for path in pairs(tgs[tg]) do
     local row = perf.by_path[path]
     if row and not own[path] then
-      if M.params[path] then M.param(tg, path, perf.to_number(row, row[3])) else tgs[tg][path] = row[3] end
+      if path == "compressor.enabled" then set_compressor(tg, row[3])
+      elseif M.params[path] then M.param(tg, path, perf.to_number(row, row[3])) else tgs[tg][path] = row[3] end
     end
   end
   M.voice_drop(tg)                      -- (nor is what was there to be heard)
@@ -574,6 +600,7 @@ function M.boot(cfg)
   for tg = 1, active do
     local s = tgs[tg]
     M.voice_select(tg, s.voice)
+    if perf.schemas[cores.of(tg)].by_path["compressor.enabled"] then set_compressor(tg, s["compressor.enabled"]) end
     core_voice.boot(tg, s)
   end
 end
@@ -668,7 +695,8 @@ for _, row in ipairs(perf.tg_schema) do
   if info then
     local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
     local def = perf.to_number(row, row[3])
-    assert(info.min == lo and hi == info.max and def == info.default,
+    -- (the compressor's switch: the first synth's default, which M.boot gives the engine)
+    assert(info.min == lo and hi == info.max and (def == info.default or row[1] == "compressor.enabled"),
       ("perffile.lua: %s: range %s..%s, default %s; the engine's %d..%d, %d (core/tgparam.h)")
       :format(row[1], tostring(lo), tostring(hi), tostring(def), info.min, info.max, info.default))
   end
@@ -689,11 +717,12 @@ local Set = {                   -- (M's are looked up when called: a script may 
   device = set_devices,
   tuning = set_tuning,
   delay_ms = function(tg, v) setters.delay(tg, v * 100) end,
+  ["compressor.enabled"] = set_compressor,
 }
 assert(Row.delay_ms.max * 100 == M.params.delay.max, "perffile.lua: delay_ms: its max is not the engine's (core/tgparam.h)")
 for name, set in pairs(setters) do
   local row = Row[name]
-  if row then Set[name] = function(tg, v) set(tg, perf.to_number(row, v)) end end
+  if row and not Set[name] then Set[name] = function(tg, v) set(tg, perf.to_number(row, v)) end end
 end
 for _, source in ipairs(response.Sources) do
   Set["response." .. source] = function(tg, v, path)

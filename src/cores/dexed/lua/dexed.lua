@@ -77,18 +77,6 @@ return {
   },
 
   tg = {
-    { "cutoff", "number", 99, after = "overdrive", min = 0, max = 99 },
-    { "resonance", "number", 0, min = 0, max = 99 },
-    { "filter.mode", "choice", "classic", choices = { "classic", "svf", "ladder" }, doc = "the filter: \"classic\" (the OB-Xd's 4-pole lowpass, as before), \"svf\" (a state-variable filter whose resonance is held by the level) or \"ladder\" (four poles with a saturator in the resonance loop); cutoff and resonance work alike in each" },
-    { "filter.drive", "number", 0, min = 0, max = 99, doc = "svf and ladder: how hard the resonance (svf) or the input (ladder) saturates; 0: linear, but for the top steps of resonance" },
-    { "filter.output", "choice", "lowpass", choices = { "lowpass", "bandpass", "highpass", "notch" }, doc = "svf: its output" },
-    { "filter.poles", "number", 4, min = 1, max = 4, doc = "ladder: its slope, 6 dB an octave a pole" },
-    { "compressor.enabled", "bool", true, after = "delay_ms", doc = "the TG's compressor (Synth_Dexed's): on or off (an older file's compressor = true or false is read as this)" },
-    { "compressor.pre_gain", "number", 0, min = -24, max = 24, doc = "dB before it" },
-    { "compressor.threshold", "number", -20, min = -60, max = 0, doc = "dBFS: compression starts above it" },
-    { "compressor.ratio", "number", 5, min = 1, max = 20, doc = "dB in for each dB out above the threshold (1: none)" },
-    { "compressor.attack", "number", 5, min = 1, max = 1000, doc = "ms, its time constant down" },
-    { "compressor.release", "number", 200, min = 10, max = 5000, doc = "ms, and up" },
     { "phase", "choice", "random", after = "polyphony", choices = { "random", "sync" }, doc = "where each note's oscillators start: \"random\", a random phase (at zero if the voice has oscillator key sync on); \"sync\", at zero, as with key sync, so TGs playing one note together (a unison) start in phase" },
   },
 

@@ -42,10 +42,10 @@
 #include "controllers.h"
 #include "dx7note.h"
 #include "lfo.h"
-#include "PluginFx.h"
+#include "tgfilter.h"
 #include "overdrive.h"		// MiniDexed: (src/audio/) the TG's overdrive, as the drive on the mix
 #include "halfband.h"		// MiniDexed: (there too) the way down from over times the rate, every synth core's
-#include "compressor.h"
+#include "tgcompressor.h"
 #include "EngineMsfa.h"
 #include "EngineMkI.h"
 #include "EngineOpl.h"

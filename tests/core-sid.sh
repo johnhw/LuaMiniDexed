@@ -64,7 +64,7 @@ play groups <<'EOF2'
 lua M = require "menu" function show(...) print(..., M.path(), (table.concat({ M.shown_text() }, "|"):gsub(" +", " "))) end
 lua M.go("/TG1/Edit Voice/Osc 2/Sustain") M.event("up") show "GROUP1"
 lua M.event("press_up") show "GROUP2" M.event("press_up") show "GROUP3"
-lua M.go("/TG2/Edit Voice/Filter/Resonance") M.event("up") M.event("press_down") show "GROUP4"
+lua M.go("/TG2/Edit Voice/Chip Filter/Resonance") M.event("up") M.event("press_down") show "GROUP4"
 lua M.go("/TG1/Edit Voice/Osc 3/Wave") M.event("up") show "GROUP5" M.undo() show "GROUP6"
 lua print("GROUP7", require("performance").text():match("osc2 = %b{}"):gsub("%s+", " "):gsub(", }", " }"), require("targets").find("tg1.voice.osc2.sustain").part.label)
 EOF2
@@ -72,7 +72,7 @@ L=$OUT/groups.log
 check "sid: a group's parameter, by the menus" "$L" "GROUP1	/TG1/Edit Voice/Osc 2/Sustain	Osc 2[|]Sustain[|]13"
 check "sid: press and turn: the next of them" "$L" "GROUP2	/TG1/Edit Voice/Osc 3/Sustain	Osc 3[|]Sustain[|]12"
 check "sid: and no more after the last" "$L" "GROUP3	/TG1/Edit Voice/Osc 3/Sustain"
-check "sid: a group of one: press and turn is the TG's" "$L" "GROUP4	/TG1/Edit Voice/Filter/Resonance	TG1[|]Resonance"
+check "sid: a group of one: press and turn is the TG's" "$L" "GROUP4	/TG1/Edit Voice/Chip Filter/Resonance	TG1[|]Resonance"
 check "sid: a choice in a group" "$L" "GROUP5	/TG1/Edit Voice/Osc 3/Wave	Osc 3[|]Wave[|]Triangle"
 check "sid: undone" "$L" "GROUP6	/TG1/Edit Voice/Osc 3/Wave	Osc 3[|]Wave[|]Off"
 check "sid: saved" "$L" "GROUP7	osc2 = { sustain = 13 }	Osc 2"

@@ -16,7 +16,7 @@ return {
     { "coarse", "number", 0, min = -48, max = 48, label = "Coarse", move = "no", doc = "semitones: the key it plays, so its samples may be others" },
     { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
     { "velocity", "number", 99, min = 0, max = 99, label = "Velocity", doc = "how much softer a soft note is (99: as soundfonts have it)" },
-    { group = "filter", label = "Filter",
+    { group = "filter", label = "Note Filter",
       { "cutoff", "number", 0, min = -96, max = 96, label = "Cutoff", unit = "st", move = "note", doc = "semitones, added to the font's own" },
       { "resonance", "number", 0, min = 0, max = 36, label = "Resonance", unit = "dB", move = "note", doc = "added to the font's own" } },
     { group = "env", label = "Envelope",

@@ -29,7 +29,7 @@ can be done to a voice.
 | [`dx7voice`](lua/dx7voice.lua) | the voice banks, and what scripts have in `synth`: a voice as bytes, waves, key curves, SysEx as bytes |
 | [`dx7sysex`](lua/dx7sysex.lua) | Yamaha's voice, bank and parameter SysEx, the TX816's, the operators' extension's (in `midi`) |
 | [`dx7library`](lua/dx7library.lua) | which voices are in a library's file, and one of them (`library`) |
-| [`dx7menus`](lua/dx7menus.lua) | how the voice's values show, and the filter's, overdrive's and compressor's menus (in `menu/layout`) |
+| [`dx7menus`](lua/dx7menus.lua) | how the voice's values show (in `menu/layout`) |
 | [`patch`](lua/patch.lua) **S** | DX7 voices as Lua tables, and back to the DX7's bytes |
 | [`voices`](lua/voices.lua) **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |
 | [`voices_rom`](lua/voices_rom.lua) | The built-in voice bank (ROM1A), unpacked |

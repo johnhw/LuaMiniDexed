@@ -6,7 +6,7 @@
 --   dx7voice    the voice banks (.syx), and what scripts have: synth.voice_load, set_wave, ...
 --   dx7sysex    Yamaha's SysEx
 --   dx7library  what library.lua asks of the DX7's files
---   dx7menus    how its values show, and the TG menu's filter and compressor
+--   dx7menus    how its values show, in the menus
 --
 -- And here a TG's voice as a performance has it: a voice table or hex (voice_data), with
 -- its operators' extension and the operators on beside it (ops, ops_on).

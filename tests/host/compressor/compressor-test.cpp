@@ -9,7 +9,7 @@
 #include <time.h>
 #include <vector>
 #ifdef WITH_DEXED
-#include "compressor.h"
+#include "tgcompressor.h"
 #endif
 
 typedef CCompressor C;

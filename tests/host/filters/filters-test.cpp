@@ -9,7 +9,7 @@
 #define PluginFx PluginFxBase
 #include "PluginFxBase.h"
 #undef PluginFx
-#include "PluginFx.h"
+#include "tgfilter.h"
 
 // the layout as before: Dexed's members after its filter do not move
 static_assert(sizeof(PluginFx) == sizeof(PluginFxBase), "PluginFx's size changed");

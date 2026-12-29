@@ -6,6 +6,7 @@
 # sanitisers. Its description's names are its C++'s. What fonts.lua reads of a file.
 #	RENDER=FILE.wav		only the factory voices, a phrase of each, to listen to; and
 #				each one's peak and loudness
+#	TONE="cutoff=50 ..."	with RENDER: through the TG's own overdrive, filter and compressor (../cores/tonesettings.h)
 #	FONT=FILE.sf2		another font (with RENDER: its first presets, not the factory's)
 #	DAMAGED=N		how many damaged files (300; 6000 when the loader changes)
 # Needs g++, python3, a host LuaJIT and the submodule TinySoundFont.

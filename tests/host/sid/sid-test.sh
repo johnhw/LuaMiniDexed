@@ -3,10 +3,11 @@
 # The core sid's sound: our changes to reSID (src/cores/sid/patches/resid-*.diff) against reSID
 # clocked every cycle, and the core on top of it (src/cores/sid). Its description's names
 # are its C++'s. With RENDER=FILE.wav: only its factory voices, a phrase of each on the
-# 6581 and then the 8580, to listen to; and each one's peak and loudness.
+# 6581 and then the 8580, to listen to; and each one's peak and loudness; with TONE="cutoff=50 ..." through
+# the TG's own drive, filter and compressor (../cores/tonesettings.h).
 # Needs g++, a host LuaJIT and the submodule reSID.
 #
-# Usage: [RENDER=FILE.wav] tests/host/sid/sid-test.sh
+# Usage: [RENDER=FILE.wav] [TONE=...] tests/host/sid/sid-test.sh
 #
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"

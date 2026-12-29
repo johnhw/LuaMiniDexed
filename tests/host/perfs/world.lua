@@ -75,6 +75,7 @@ return function(repo, out, files, cores)
   local clock = 1e6
   N.md_clock_us = function() clock = clock + 1 return clock end
   N.md_core_name = function(i) return cores[i] and text(cores[i]) or nil end
+  N.md_core_tone = function() return 1 end
   N.md_voice_param_name = function(c, i)
     local names = require("corespec").names(require(cores[c]))
     return names[i + 1] and text(names[i + 1]) or nil

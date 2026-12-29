@@ -38,9 +38,10 @@
 --        luajit tools/export-editor-schema.lua REPO rom > patch_editor/site/demo/rom.json
 --        luajit tools/export-editor-schema.lua REPO cores    (those synths, a name a line)
 --        luajit tools/export-editor-schema.lua REPO core NAME > patch_editor/site/cores/NAME.json
---        (one of them, by its description: { name, label, name_size, code, groups, settings, omit, labels, max_bank, layout, banks }.
+--        (one of them, by its description: { name, label, name_size, code, groups, settings, omit, tone, labels, max_bank, layout, banks }.
 --        groups: its voice's, as remote.lua has them (describe.lua); settings: its own of a TG, as rows; omit: the TG settings that it does
---        nothing by; labels: what it calls some; banks: its factory voices, as described;
+--        nothing by; tone: those that are the DX7's and its own too (tone.lua), each with its default, which are in its
+--        own table in a file; labels: what it calls some; banks: its factory voices, as described;
 --        layout: src/cores/NAME/editor/layout.json, if there is one; code: true if there is an
 --        editor/code.js, which is copied to site/cores/NAME.js)
 --        (the built-in bank, voices_rom.lua, as the editor's bank of voice
@@ -303,6 +304,9 @@ elseif arg[2] == "core" then
   io.write(('  "max_bank": %d,\n'):format(require("corespec").max_bank(spec, banks)))
   io.write('  "settings": ', json(describe.settings(spec)), ",\n")
   io.write('  "omit": ', json(omit), ",\n")
+  local tone = {}
+  for _, row in ipairs(require("tone").rows(spec)) do tone[row[1]] = row[3] end
+  if next(tone) then io.write('  "tone": ', json(tone), ",\n") end
   io.write('  "labels": ', json(require("json").object(labels)), ",\n")
   io.write('  "banks": ', lines(spec.banks or {}), "\n}\n")
   return

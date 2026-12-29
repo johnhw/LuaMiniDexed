@@ -5,7 +5,7 @@ local ffi = require "ffi"
 local repo, out, tgs = arg[1], arg[2], tonumber(arg[3] or 8)
 local here = arg[0]:match("^(.*)/[^/]*$")
 local card = out .. "/card" .. tgs
-local world = dofile(here .. "/world.lua")(repo, out, card, { cores = { "dexed", "pad", "sampler", "sid" }, tgs = tgs })
+local world = dofile(here .. "/world.lua")(repo, out, card, { cores = { "dexed", "pad", "sampler", "sid", "square" }, tgs = tgs })
 
 local failed = 0
 local function check(what, got, want)
@@ -472,6 +472,121 @@ world.wait(20)
 hold(nil)
 world.wait(20)
 check("a pad's Y with down: undone, the list as it was", synth.get(1, "cutoff") == cutoff and menu.path(), path)
+
+---------------------------------------------------------------------------
+-- A TG's overdrive, filter and compressor (tone.lua), which the DX7 and the pad both have
+
+do
+  local perffile = require "perffile"
+  local targets, util, datafile = require "targets", require "util", require "datafile"
+  local function read(text)
+    local perf, _, warnings = perffile.parse(assert(perffile.run(text, "x.lua")), 8)
+    return perf, table.concat(warnings, "; ")
+  end
+  local function saved(perf) return perffile.run(perffile.serialize(perf, 8), "x.lua") end
+  local function applied(root)
+    local ok
+    performance.apply_table(root, nil, function(yes) ok = yes end)
+    world.settle()
+    return ok
+  end
+  local function captured()
+    return perffile.run(perffile.serialize((perffile.parse(performance.capture(), 8)), 8), "x.lua")
+  end
+
+  -- A pad of before it had them: all off, whatever the DX7 that was there left beside it, which is kept.
+  -- (the overdrive is the host's setting, beside the others: it is its own)
+  local old = 'return { tg = { { channel = 1, synth = "pad", core = { pad = { voice = 3 } } },'
+    .. ' { channel = 2, synth = "pad", cutoff = 20, compressor = { ratio = 9 }, core = { pad = { voice = 4 } } } } }'
+  local perf = read(old)
+  for t = 1, 2 do
+    local tg = perf.tg[t]
+    check("an old pad: " .. t, ("%s %s %s"):format(tg.cutoff, tg.compressor.enabled, tg.compressor.ratio), "99 false 5")
+  end
+  local again = saved(perf)
+  check("saved, it says nothing of them", again.tg[1].core.pad.compressor, nil)
+  check("and what was the DX7's is there still", ("%s %s"):format(again.tg[2].cutoff, again.tg[2].compressor.ratio), "20 9")
+  check("an old DX7 has its compressor on", read('return { tg = { { channel = 1 } } }').tg[1].compressor.enabled, true)
+
+  -- There and back, the DX7's and the pad's side by side; as JSON too
+  local own = '{ cutoff = 60, resonance = 30, filter = { mode = "ladder", drive = 40, poles = 2 }, compressor = { enabled = true, ratio = 3 } }'
+  local both = "return { tg = { { channel = 1, core = { pad = " .. own .. ' }, synth = "pad", overdrive = 12 }, ' .. own:sub(1, -2) .. ", overdrive = 12, channel = 2 } } }"
+  local first, said = read(both)
+  check("nothing is said of them", said, "")
+  for _, path in ipairs { "cutoff", "resonance", "filter.mode", "filter.drive", "filter.poles", "filter.output",
+                          "compressor.enabled", "compressor.ratio", "compressor.attack" } do
+    check("the same on either: " .. path, util.lookup(first.tg[1], path), util.lookup(first.tg[2], path))
+  end
+  local text = perffile.serialize(first, 8)
+  check("written and read, the same", perffile.serialize((read(text)), 8), text)
+  local t1, t2 = saved(first).tg[1], saved(first).tg[2]
+  check("the pad's in its table", ("%s %s %s"):format(t1.cutoff, t1.core.pad.cutoff, t1.core.pad.filter.mode), "nil 60 ladder")
+  check("the DX7's where lua-1.6 has them", ("%s %s %s"):format(t2.cutoff, t2.filter.mode, t2.core), "60 ladder nil")
+  check("on, which is the DX7's default and not the pad's", ("%s %s"):format(t1.core.pad.compressor.enabled, t2.compressor.enabled), "true nil")
+  local bad = 'return { tg = { { synth = "pad", core = { pad = { cutoff = 300, filter = { mode = "comb", slope = 2 }, compressor = 7 } } } } }'
+  perf, said = read(bad)
+  check("what is no value is said", select(2, said:gsub("tg%[1%]", "")), 4)
+  local kept = saved(perf).tg[1]
+  check("and kept, in the pad's table", kept.core and datafile.serialize(kept.core.pad), datafile.serialize { cutoff = 300, filter = { mode = "comb", slope = 2 }, compressor = 7 })
+
+  -- Played, moved from one synth to the other, and saved
+  check("a performance of both", applied(perffile.run(both, "x.lua")), true)
+  check("the pad plays with them", ("%s %s %s"):format(synth.get(1, "cutoff"), synth.get(1, "filter.mode"), synth.get(1, "compressor.enabled")), "60 ladder true")
+  check("captured, the same", datafile.serialize(captured().tg[1].core.pad.filter), datafile.serialize(t1.core.pad.filter))
+  synth.play_synth(2, "pad")
+  check("a DX7 made a pad keeps its filter", ("%s %s %s"):format(synth.get(2, "cutoff"), synth.get(2, "filter.mode"), synth.get(2, "compressor.enabled")), "60 ladder true")
+  synth.set(2, "cutoff", 33)
+  synth.set(2, "compressor.enabled", false)
+  synth.play_synth(2, "square")
+  check("the square has none", synth.get(2, "cutoff"), nil)
+  check("nor its menu", menu.go "/TG2/Filter" or false, false)
+  synth.play_synth(2, "dexed")
+  check("back, it is as the pad left it", ("%s %s %s"):format(synth.get(2, "cutoff"), synth.get(2, "overdrive"), synth.get(2, "compressor.enabled")), "33 12 false")
+  synth.play_synth(2, "pad")
+  synth.set(2, "cutoff", 44)
+  local x = synth.sound(2)
+  synth.set(2, "cutoff", 55)
+  synth.set_sound(2, x)
+  check("a sound put back has its own", synth.get(2, "cutoff"), 44)
+  check("the next performance's pad has none of it", applied { tg = { {}, { synth = "pad" } } }, true)
+  check("all off", ("%s %s %s"):format(synth.get(2, "cutoff"), synth.get(2, "overdrive"), synth.get(2, "compressor.enabled")), "99 0 false")
+
+  -- The setting that forces every TG's compressor, whichever synth, and through a change of synth
+  local curves, config = require "curves", require "config"
+  local function heard() return curves.value(curves.TargetTGParam, 2, synth.params["compressor.enabled"].id, 1) end
+  synth.set(2, "compressor.enabled", true)
+  check("on", heard(), 1)
+  config.set("sound.compressor", false)
+  check("forced off: what is set is kept", synth.get(2, "compressor.enabled"), true)
+  check("and it is off", heard(), 0)
+  applied { tg = { {}, { synth = "square" } } }
+  synth.play_synth(2, "pad")
+  check("still", heard(), 0)
+  config.set("sound.compressor", nil)
+  check("no more", heard(), 1)
+
+  -- The menus, a CC and an address are the same
+  synth.play_synth(3, "sid")
+  synth.play_synth(4, "sampler")
+  for tg = 1, 4 do
+    for _, item in ipairs { "Overdrive", "Cutoff", "Resonance", "Filter/Mode", "Filter/Drive", "Compressor/On", "Compressor/Ratio" } do
+      go(("/TG%d/%s"):format(tg, item))
+    end
+    local t = targets.at(targets.find("tg" .. tg .. ".cutoff"), tg)
+    t.set(tg, 70)
+    check("set by its name", synth.get(tg, "cutoff"), 70)
+  end
+  -- (a filter of the voice's own is another thing, by another name)
+  synth.play_synth(1, "pad")
+  for tg, item in pairs { "Note Filter/Cutoff", nil, "Chip Filter/Cutoff", "Note Filter/Cutoff" } do
+    go(("/TG%d/Edit Voice/%s"):format(tg, item))
+    local before = synth.voice_get(tg, "filter.cutoff")
+    synth.set(tg, "cutoff", 12)
+    check("the voice's own filter is another", synth.voice_get(tg, "filter.cutoff"), before)
+  end
+  for tg = 1, 4 do synth.play_synth(tg, "dexed") end
+  menu.event "home"
+end
 
 ---------------------------------------------------------------------------
 -- The HDMI screen says which one, as the LCD does: a CC learnt (Enter forgets it; the one learnt above), a problem

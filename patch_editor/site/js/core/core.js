@@ -26,6 +26,8 @@
 //   fileVoice(v)              a voice of the edit, as a file has it; played(v, path): (a described one's) what of it is at
 //                             path there, for kept.js
 //   settings                  (a described one's) its own settings of a TG: Map path -> field
+//   tone, ToneKeys            (a described one's) its filter and compressor (tone.lua), which are the DX7's settings with
+//                             defaults of its own: Map path -> field; and the names that they have in its table in a file
 //   voiceSync(call, tgs)      .sync(t, voice, tg): the engine that plays kept in step; .leave(t): the TG goes to
 //                             another synth
 //   panel(tab)                { tab, schema }: the layout's TG tab as this synth has it, and the schema for it

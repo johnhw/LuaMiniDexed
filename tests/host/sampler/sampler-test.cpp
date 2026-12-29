@@ -10,6 +10,7 @@
 using namespace sampler;
 namespace sampler { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
+#include "../cores/tonesettings.h"
 #include "tgparam.h"
 #include "arena.h"
 #include <math.h>
@@ -149,6 +150,7 @@ int main (int argc, char **argv)
 		const unsigned nFont = Font.empty () ? 0 : Load (Font);
 		static const int Phrase[][3] = { { 0, 60, 70 }, { 1, 64, 90 }, { 2, 67, 110 }, { 3, 72, 120 }, { 4, 48, 100 }, { 4, 55, 90 }, { 4, 64, 90 }, { 4, 70, 90 }, { -1, 0, 0 } };
 		static const int Beat[][3] = { { 0, 36, 120 }, { 0, 42, 90 }, { 1, 42, 60 }, { 2, 38, 110 }, { 2, 46, 90 }, { 3, 42, 80 }, { 4, 36, 120 }, { 4, 49, 100 }, { 5, 39, 90 }, { 6, 45, 100 }, { 7, 41, 110 }, { -1, 0, 0 } };
+		SetTone (rTG);
 		char Name[64];
 		while (scanf ("%63s", Name) == 1)
 		{

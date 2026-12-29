@@ -46,6 +46,8 @@ public:
 	// What Render makes: 1, or 2, left and right, each nFrames, the right after the
 	// left. A core that is stereo says so with a Channels of its own
 	static const unsigned Channels = 1;
+	// Whether it has the TG's filter and compressor of core/tgparam.h: as its description says (tone)
+	static const bool HasTone = false;
 	static constexpr const char *const *VoiceParamName = nullptr;
 
 	// Core 0: a whole voice, VoiceParams values, at once: no note is rendered with

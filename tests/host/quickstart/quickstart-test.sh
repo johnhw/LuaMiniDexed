@@ -13,6 +13,8 @@ export LUAJIT
 git -C "$REPO" ls-files -z src tools tests/host | tar -C "$REPO" --null -T - --ignore-failed-read -cf - 2> /dev/null | tar -C "$OUT" -xf -
 cd "$OUT"
 tools/new-core.sh reed "Reed" > /dev/null
+{ grep -q "ParamCount, 32>" src/cores/reed/tonegenerator.h && ! grep -q "tone = " src/cores/reed/lua/reed.lua; } ||
+	{ echo "FAILED: a new core's TG has no filter and compressor"; exit 1; }
 tools/new-core.sh reed 2> /dev/null && { echo "FAILED: a core made over one that is there"; exit 1; }
 tools/new-core.sh waves 2> /dev/null && { echo "FAILED: a core with a module's name"; exit 1; }
 for name in string bit log int; do

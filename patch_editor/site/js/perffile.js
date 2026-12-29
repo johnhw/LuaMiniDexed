@@ -94,6 +94,10 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !DX7.OwnKeys.has(k) && k !== 'sounds' && !(others.has(k) && k !== tg.synth)));
 	const others = new Set(cores.list.filter(c => c !== DX7).map(c => c.Name));	// (their settings of a TG that plays another now: the edit's)
 
+	// A setting as the synth has it: the DX7's that is another's too has a default of its own there
+	const fieldOf = (core, f) => core?.tone?.get(f.path) ?? f;
+	const isTone = (core, path) => core?.ToneKeys?.has(path.split('.')[0]) ?? false;
+
 	function checkTG(file, where = '') {
 		const warnings = [], kept = [], voiceKept = [];
 		file = isObject(file) ? file : {};
@@ -107,14 +111,18 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 		}
 		if (core === DX7) file = Object.fromEntries(Object.entries(file).filter(([k, v]) => k !== 'synth' || v !== DX7.Name));	// (it need not be said)
 		file = core.readTG(file, warnings, where, kept);
+		const read = kept.length;
 		const voice = core.voiceOf(file, warnings, where, voiceKept);
 		const tg = {};
-		for (const f of [...S.tg.values(), ...core.settings?.values() ?? []]) {
-			if (f.path === 'voice_data' || (core !== DX7 && f.own)) continue;
+		for (const any of [...S.tg.values(), ...core.settings?.values() ?? []]) {
+			const f = fieldOf(core, any);
+			if (f.path === 'voice_data' || (core !== DX7 && f.own && !core.tone.has(f.path))) continue;
 			const v = setting(file, f, warnings, where, kept, core);
 			if (v !== undefined && !equal(v, f.default) && !(voice && core.VoiceKeys.has(f.path))) put(tg, f.path, v);
 		}
 		unknown(file, warnings, where, kept, core);
+		// (what is not understood of those in the synth's own table goes back there)
+		for (const [entry] of kept.slice(read)) if (isTone(core, entry[0])) entry[0] = `core.${core.Name}.${entry[0]}`;
 		if (core !== DX7) tg.synth = core.Name;
 		if (voice) tg.voice_data = voice;
 		else if (given(file.voice_data) && file.voice_data !== '') kept.push([['voice_data', file.voice_data, core.initVoice()]]);
@@ -158,10 +166,10 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 	// ---- the edit
 
 	function fullTG(file = {}) {
-		const tg = {};
+		const tg = {}, core = cores.of(file);
 		for (const f of S.tg.values()) {
 			if (f.path === 'voice_data') continue;
-			put(tg, f.path, structuredClone(f.default));
+			put(tg, f.path, structuredClone(fieldOf(core, f).default));
 		}
 		const merge = (to, from) => {
 			for (const [k, v] of Object.entries(from))
@@ -221,12 +229,21 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 			const voice = core ? putBack(core.fileVoice(v), v.kept, path => core.played(v, path)) : plain(v);
 			out.core = { ...out.core, [synth]: { ...out.core?.[synth], voice_data: voice } };
 		}
+		for (const [path, f] of core?.tone ?? []) {
+			const v = at(tg, path);
+			if (v !== undefined && !equal(v, f.default)) put(out, `core.${synth}.${path}`, structuredClone(v));
+		}
+		const own = `core.${synth}.`;
 		if (!core) return putBack(out, tg.kept);
-		putBack(out, tg.kept, path => (DX7.OwnKeys.has(path.split('.')[0]) || path.startsWith('core.')
-			? at(out, path) : played(tg, path, S.tg) ?? core.settings.get(path)?.default));
+		putBack(out, tg.kept, path => {
+			const mine = path.startsWith(own) && path.slice(own.length);
+			if (mine && isTone(core, mine)) return played(tg, mine, core.tone);
+			return DX7.OwnKeys.has(path.split('.')[0]) || path.startsWith('core.') ? at(out, path)
+				: played(tg, path, S.tg) ?? core.settings.get(path)?.default;
+		});
 		// (its own settings: in its table too)
-		const { [synth]: own, ...all } = out;
-		return isObject(own) ? { ...all, core: { ...out.core, [synth]: { ...own, ...out.core?.[synth] } } } : out;
+		const { [synth]: table, ...all } = out;
+		return isObject(table) ? { ...all, core: { ...out.core, [synth]: { ...table, ...out.core?.[synth] } } } : out;
 	}
 	// What o plays at path, for putBack: a group with every value at its default is nothing (the edit makes it,
 	// where a file may have had a value that was none)

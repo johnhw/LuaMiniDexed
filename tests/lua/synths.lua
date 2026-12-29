@@ -120,6 +120,39 @@ function M.run(log)
   N.md_tg_control(tg, targets.Control.sustain, 0)
   S.play_synth(tg, two.Name)
 
+  -- The overdrive, filter and compressor (tone.lua) of a synth that has them as the first has: they go with the
+  -- TG from one to the other, by the same names, and are heard
+  for c, at in pairs(on) do
+    local rows, mine = perffile.schemas[c], perffile.schemas[first].by_path
+    if rows.by_path.cutoff and mine.cutoff then
+      S.play_synth(at, first.Name)
+      for _, set in ipairs { { "cutoff", 5 }, { "filter.mode", "ladder" }, { "overdrive", 3 }, { "compressor.enabled", false } } do S.set(at, set[1], set[2]) end
+      S.play_synth(at, c.Name)
+      check(S.get(at, "cutoff") == 5 and S.get(at, "filter.mode") == "ladder" and S.get(at, "overdrive") == 3 and S.get(at, "compressor.enabled") == false,
+        c.Name .. ": the first's filter is its own")
+      -- (its first voice, as loud as it gets)
+      local function loud()
+        local most, wait_for = 0, N.md_clock_us() + 1200 * 1000
+        S.note_on(at, 72, 127)
+        until_(3000, function() most = math.max(most, N.md_tg_peak(at)) return N.md_clock_us() > wait_for end)
+        S.silence(at)
+        wait(50)
+        return most
+      end
+      local shut = loud()
+      check(menu.put(("tg%d.cutoff"):format(at), 99) and S.get(at, "cutoff") == 99, "set, as in the menus", S.get(at, "cutoff"))
+      local open = loud()
+      check(shut > 0 and shut < 0.5 * open, "and heard", shut, open)
+      local file = perffile.run(perffile.serialize((perffile.parse(P.capture(), count)), count), "x.lua").tg[at]
+      local own = file.core and file.core[c.Name] or {}
+      check(file.cutoff == nil and own.overdrive == 3 and own.filter.mode == "ladder", "saved in its own table")
+      S.play_synth(at, first.Name)
+      check(S.get(at, "cutoff") == 99 and S.get(at, "overdrive") == 3, "and back")
+      S.play_synth(at, c.Name)
+      for _, name in ipairs { "cutoff", "filter.mode", "overdrive", "compressor.enabled" } do S.set(at, name, rows.by_path[name][3]) end
+    end
+  end
+
   -- A voice's number to change on core c: a target of its own, not at its default
   local function number_of(c)
     for _, row in ipairs(c.spec.voice) do

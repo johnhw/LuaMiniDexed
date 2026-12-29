@@ -519,6 +519,8 @@ extern "C"
 	/* and the one a TG plays from now on (CSynthEngine::SetCore), its */ \
 	/* voice then to be given: 1, or 0: there is no memory for it */ \
 	X (const char *, md_core_name, (unsigned nCore))		\
+	/* 1: it has a TG's filter and compressor (audio/tgtone.h) */	\
+	X (int, md_core_tone, (unsigned nCore))			\
 	X (int, md_tg_core_set, (unsigned nTG, unsigned nCore))		\
 	/* The parameters of a voice, numbered from 0 in its core's own */ \
 	/* order (audio/tgbase.h, synthapi.cpp): the name of one (NULL: */ \

@@ -3,6 +3,7 @@
 return {
   name = "square", label = "Pulse wave", draft = true, name_size = 10,
   controllers = { pitch = "Vibrato" },
+  tone = false,                                 -- (it is to stay as small as a core can be: no filter or compressor)
   voice = {
     { "attack", "number", 5, min = 0, max = 99, label = "Attack" },
     { "decay", "number", 60, min = 0, max = 99, label = "Decay" },

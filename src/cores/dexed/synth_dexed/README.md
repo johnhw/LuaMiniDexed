@@ -15,7 +15,7 @@ since 27 December 2026:** edit it as any code here. It came as a submodule with 
 | `dx7note.*`, `env.*`, `pitchenv.*`, `lfo.*`, `porta.*` | a note: its operators' levels and pitches, block by block |
 | `fm_core.*`, `fm_op_kernel.*`, [`EngineMsfa.cpp`](EngineMsfa.cpp), `EngineMsfa.h`, `EngineMkI.*`, `EngineOpl.*`, [`aligned_buf.h`](aligned_buf.h) | the operators, on each of the three engines |
 | `exp2.*`, `freqlut.*`, `sin.*` | tables |
-| `PluginFx.*`, [`compressor.h`](compressor.h) | the TG's filter, overdrive and compressor |
+| in [`src/audio/`](../../../audio/): [`tgfilter.h`](../../../audio/tgfilter.h) (upstream's `PluginFx.*`), [`tgcompressor.h`](../../../audio/tgcompressor.h) (`compressor.h`) | the TG's filter and compressor: every other core has them too, in stereo, so they are the host's since 29 December 2026 |
 
 ## What is ours
 

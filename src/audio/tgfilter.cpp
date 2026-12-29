@@ -25,11 +25,15 @@
 #define _USE_MATH_DEFINES
 #include <math.h>
 #include <string.h>
+#include <initializer_list>
 #if defined(__aarch64__) && defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
-#include "PluginFx.h"
-#include "synth.h"
+#include "tgfilter.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 const float dc = 1e-18;
 
@@ -54,7 +58,7 @@ inline static float tptlpupw(float & state , float inp , float cutoff , float sr
 //}
 
 static float logsc(float param, const float min, const float max, const float rolloff = 19.0f) {
-  return ((EXP_FUNC(param * LOG_FUNC(rolloff + 1)) - 1.0f) / (rolloff)) * (max - min) + min;
+  return ((expf(param * logf(rolloff + 1)) - 1.0f) / (rolloff)) * (max - min) + min;
 }
 
 PluginFx::PluginFx() {
@@ -65,7 +69,7 @@ PluginFx::PluginFx() {
   Mode = 0;
 }
 
-void PluginFx::init(FRAC_NUM sr) {
+void PluginFx::init(float sr) {
   mm = 0;
   s1 = s2 = s3 = s4 = c = d = 0;
   R24 = 0;
@@ -75,11 +79,7 @@ void PluginFx::init(FRAC_NUM sr) {
 
   sampleRate = sr;
   sampleRateInv = 1 / sampleRate;
-#if defined(ARM_SQRT_FUNC)
-  float rcrate; ARM_SQRT_FUNC(44000 / sampleRate, &rcrate);
-#else
-  float rcrate = SQRT_FUNC((44000 / sampleRate));
-#endif
+  float rcrate = sqrtf((44000 / sampleRate));
   rcor24 = (970.0 / 44000) * rcrate;
   rcor24Inv = 1 / rcor24;
 
@@ -111,7 +111,9 @@ inline float PluginFx::NR(float sample, float g) {
   return y;
 }
 
-void PluginFx::process(float *work, uint16_t sampleSize) {
+// What comes before the classic filter: the DC filter and the gain. False: that is all, the filter
+// is not wanted (a nonlinear mode's is, or it is open)
+inline bool PluginFx::before(float *work, uint16_t sampleSize) {
   // very basic DC filter
   // (MiniDexed: its state held here meanwhile: written back at each sample,
   // as the compiler must with a member, it took twice the time)
@@ -157,11 +159,11 @@ void PluginFx::process(float *work, uint16_t sampleSize) {
 
   // MiniDexed: a nonlinear mode's filter is PluginFxNL's
   if (Mode != 0)
-    return;
+    return false;
 
   // don't apply the LPF if the cutoff is to maximum
   if ( Cutoff == 1.0 )
-    return;
+    return false;
 
   if ( Cutoff != pCutoff || Reso != pReso ) {
     rReso = (0.991 - logsc(1 - Reso, 0, 0.991));
@@ -180,14 +182,11 @@ void PluginFx::process(float *work, uint16_t sampleSize) {
     R = 1 - rReso;
   }
 
-  // THIS IS MY FAVORITE 4POLE OBXd filter
+  return true;
+}
 
-  // maybe smooth this value
-  float g = rCutoff;
-  float lpc = g / (1 + g);
-
-  for (uint16_t i = 0; i < sampleSize; i++ ) {
-    float s = work[i];
+// THIS IS MY FAVORITE 4POLE OBXd filter: a sample
+inline float PluginFx::classic(float s, float g, float lpc) {
     s = s - 0.45 * tptlpupw(c, s, 15, sampleRateInv);
     s = tptpc(d, s, bright);
 
@@ -222,7 +221,39 @@ void PluginFx::process(float *work, uint16_t sampleSize) {
     }
 
     //half volume comp
-    work[i] = mc * (1 + R24 * 0.45);
+    return mc * (1 + R24 * 0.45);
+}
+
+void PluginFx::process(float *work, uint16_t sampleSize) {
+  if (!before(work, sampleSize))
+    return;
+
+  // maybe smooth this value
+  float g = rCutoff;
+  float lpc = g / (1 + g);
+
+  for (uint16_t i = 0; i < sampleSize; i++ )
+    work[i] = classic(work[i], g, lpc);
+}
+
+// (a sound long gone)
+static inline float gone(float x) { return fabsf(x) < 1e-15f ? 0 : x; }
+
+void PluginFx::processTwo(PluginFx &l, PluginFx &r, float *left, float *right, uint16_t sampleSize) {
+  const bool on = l.before(left, sampleSize);
+  const bool same = r.before(right, sampleSize);
+  for (PluginFx *f : { &l, &r }) {
+    f->dc_od = gone(f->dc_od);
+    f->c = gone(f->c);
+    f->d = gone(f->d);
+  }
+  if (!on || !same)
+    return;
+  float g = l.rCutoff;
+  float lpc = g / (1 + g);
+  for (uint16_t i = 0; i < sampleSize; i++ ) {  // (the processor does the two at once)
+    left[i] = l.classic(left[i], g, lpc);
+    right[i] = r.classic(right[i], g, lpc);
   }
 }
 
@@ -287,7 +318,7 @@ PluginFxNL::PluginFxNL() {
   reset();
 }
 
-void PluginFxNL::init(FRAC_NUM sr) {
+void PluginFxNL::init(float sr) {
   sampleRate = sr;
   sampleRateInv = 1 / sampleRate;
   reset();
@@ -346,6 +377,57 @@ void PluginFxNL::process(const PluginFx &fx, float *work, uint16_t sampleSize) {
   nG = tG; nK = tK; nD = tD;
 }
 
+// Left and right, side by side
+typedef float Two __attribute__((vector_size(8)));
+static inline float root(float x) { return sqrtf(x); }
+static inline float size(float x) { return fabsf(x); }
+#if defined(__aarch64__) && defined(__ARM_NEON)
+static inline Two root(Two x) { return (Two) vsqrt_f32((float32x2_t) x); }
+static inline Two size(Two x) { return (Two) vabs_f32((float32x2_t) x); }
+#else
+static inline Two root(Two x) { return (Two) { sqrtf(x[0]), sqrtf(x[1]) }; }
+static inline Two size(Two x) { return (Two) { fabsf(x[0]), fabsf(x[1]) }; }
+#endif
+
+// A sample of the SVF; V: float, or Two
+template <class V>
+static inline V svf(V x, V &s1, V &s2, float g, float k, float alpha, uint8_t out) {
+  float A = 1 + g * (g + k);
+  V B = s1 + g * (x - s2);
+  float C = g * alpha;
+  V bp = 2.0f * B / (A + root(A * A + 4 * C * size(B)));
+  V lp = s2 + g * bp;
+  s1 = 2.0f * bp - s1;
+  s2 = 2.0f * lp - s2;
+  switch (out) {
+    case 0: return lp;
+    case 1: return bp;
+    case 2: return x - lp - k * bp - alpha * bp * size(bp);
+    default: return x - k * bp - alpha * bp * size(bp);   // lp + hp
+  }
+}
+
+// And of the ladder, its state s[0] to s[3]
+template <class V>
+static inline V ladder(V x, V (&s)[4], float G, float k, float D, int tap) {
+  float G2 = G * G;
+  V S = (1 - G) * (s[3] + G * (s[2] + G * (s[1] + G * s[0])));
+  V b = x - k * S;
+  float c = k * G2 * G2;
+  V a = D * size(b);
+  V e = a - c;
+  V u = 2.0f * b / (1.0f + a + c + root(e * e + 2.0f * (a + c) + 1.0f));
+  V v, y1, y2, y3, y4;
+  v = G * (u - s[0]); y1 = s[0] + v; s[0] = y1 + v;
+  v = G * (y1 - s[1]); y2 = s[1] + v; s[1] = y2 + v;
+  v = G * (y2 - s[2]); y3 = s[2] + v; s[2] = y3 + v;
+  v = G * (y3 - s[3]); y4 = s[3] + v; s[3] = y4 + v;
+  V y = tap == 4 ? y4 : tap == 3 ? y3 : tap == 2 ? y2 : y1;
+  // the bass lost to the resonance (1 / (1 + k)) made up in part, and
+  // some of the level lost to the drive
+  return y * (1 + 0.5f * k) * (1 + NL_SSL_MAKEUP * D);
+}
+
 void PluginFxNL::processSVF(float *work, uint16_t sampleSize) {
   float inv = 1.0f / sampleSize;
   float g = nG, k = nK, alpha = nD;
@@ -354,22 +436,7 @@ void PluginFxNL::processSVF(float *work, uint16_t sampleSize) {
   uint8_t out = Output;
   for (uint16_t i = 0; i < sampleSize; i++) {
     g += dg; k += dk; alpha += da;
-    float x = work[i];
-    float A = 1 + g * (g + k);
-    float B = s1 + g * (x - s2);
-    float C = g * alpha;
-    float bp = 2 * B / (A + sqrtf(A * A + 4 * C * fabsf(B)));
-    float lp = s2 + g * bp;
-    s1 = 2 * bp - s1;
-    s2 = 2 * lp - s2;
-    float y;
-    switch (out) {
-      case 0: y = lp; break;
-      case 1: y = bp; break;
-      case 2: y = x - lp - k * bp - alpha * bp * fabsf(bp); break;
-      default: y = x - k * bp - alpha * bp * fabsf(bp); break;   // lp + hp
-    }
-    work[i] = y;
+    work[i] = svf(work[i], s1, s2, g, k, alpha, out);
   }
   ns[0] = s1; ns[1] = s2;
 }
@@ -378,28 +445,44 @@ void PluginFxNL::processSSL(float *work, uint16_t sampleSize) {
   float inv = 1.0f / sampleSize;
   float G = nG, k = nK, D = nD;
   float dG = (tG - G) * inv, dk = (tK - k) * inv, dD = (tD - D) * inv;
-  float s0 = ns[0], s1 = ns[1], s2 = ns[2], s3 = ns[3];
+  float s[4] = { ns[0], ns[1], ns[2], ns[3] };
   int tap = Poles < 1 ? 1 : Poles > 4 ? 4 : Poles;
   for (uint16_t i = 0; i < sampleSize; i++) {
     G += dG; k += dk; D += dD;
-    float G2 = G * G;
-    float S = (1 - G) * (s3 + G * (s2 + G * (s1 + G * s0)));
-    float b = work[i] - k * S;
-    float c = k * G2 * G2;
-    float a = D * fabsf(b);
-    float e = a - c;
-    float u = 2 * b / (1 + a + c + sqrtf(e * e + 2 * (a + c) + 1));
-    float v, y1, y2, y3, y4;
-    v = G * (u - s0); y1 = s0 + v; s0 = y1 + v;
-    v = G * (y1 - s1); y2 = s1 + v; s1 = y2 + v;
-    v = G * (y2 - s2); y3 = s2 + v; s2 = y3 + v;
-    v = G * (y3 - s3); y4 = s3 + v; s3 = y4 + v;
-    float y = tap == 4 ? y4 : tap == 3 ? y3 : tap == 2 ? y2 : y1;
-    // the bass lost to the resonance (1 / (1 + k)) made up in part, and
-    // some of the level lost to the drive
-    work[i] = y * (1 + 0.5f * k) * (1 + NL_SSL_MAKEUP * D);
+    work[i] = ladder(work[i], s, G, k, D, tap);
   }
-  ns[0] = s0; ns[1] = s1; ns[2] = s2; ns[3] = s3;
+  ns[0] = s[0]; ns[1] = s[1]; ns[2] = s[2]; ns[3] = s[3];
+}
+
+void PluginFxNL::processTwo(PluginFxNL &l, PluginFxNL &r, const PluginFx &fx, float *left, float *right,
+                            uint16_t sampleSize) {
+  l.start(fx);
+  r.start(fx);
+  float inv = 1.0f / sampleSize;
+  float g = l.nG, k = l.nK, a = l.nD;           // (the ladder's G, k and D)
+  float dg = (l.tG - g) * inv, dk = (l.tK - k) * inv, da = (l.tD - a) * inv;
+  Two s[4];
+  for (int n = 0; n < 4; n++)
+    s[n] = (Two) { l.ns[n], r.ns[n] };
+  uint8_t out = l.Output;
+  int tap = l.Poles < 1 ? 1 : l.Poles > 4 ? 4 : l.Poles;
+  if (fx.Mode == 1)
+    for (uint16_t i = 0; i < sampleSize; i++) {
+      g += dg; k += dk; a += da;
+      Two y = svf((Two) { left[i], right[i] }, s[0], s[1], g, k, a, out);
+      left[i] = y[0]; right[i] = y[1];
+    }
+  else
+    for (uint16_t i = 0; i < sampleSize; i++) {
+      g += dg; k += dk; a += da;
+      Two y = ladder((Two) { left[i], right[i] }, s, g, k, a, tap);
+      left[i] = y[0]; right[i] = y[1];
+    }
+  for (int n = 0; n < 4; n++) {
+    l.ns[n] = gone(s[n][0]);
+    r.ns[n] = gone(s[n][1]);
+  }
+  l.nG = r.nG = l.tG; l.nK = r.nK = l.tK; l.nD = r.nD = l.tD;
 }
 
 float PluginFx::getGain(void)

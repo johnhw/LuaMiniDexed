@@ -129,10 +129,12 @@ int main (void)
 	CSynthEngine &rE = *new CSynthEngine (4, 16, Rate, Frames, 0);
 	rE.SetMasterVolume (1.0f);
 	float Peaks[8];
+	char Text[100];
 	for (unsigned n : { Square, Pad, Sampler, Square })
 	{
 		rE.SetTGParam (TGParamVolume, 100, 0);
 		rE.SetTGParam (TGParamPolyphony, 5, 0);
+		rE.SetTGParam (TGParamCompressor, 0, 0);	// (as Lua has it for these; its DC filter leaves a hundredth of a loud note there)
 		Check (rE.SetCore (0, n) && rE.GetCore (0) == n, "another synth");
 		Voice (rE, 0);
 		for (unsigned k = 0; k < 9; k++) rE.KeyDown (50 + 2 * k, 100, 0);
@@ -143,7 +145,8 @@ int main (void)
 		rE.SetCore (0, nOther);
 		S = Run (rE, 1, 0, Peaks);
 		// (no step longer than the sound's own as it ends)
-		Check (fabsf (S[Frames - 1]) < 1e-3f, "its notes end within a chunk");
+		snprintf (Text, sizeof Text, "its notes end within a chunk (%g of %g)", (double) S[Frames - 1], (double) Peaks[0]);
+		Check (fabsf (S[Frames - 1]) < 1e-3f, Text);
 		Run (rE, 2, 0, Peaks);
 		Check (Peaks[0] == 0, "then silence");
 		rE.SetCore (0, n);

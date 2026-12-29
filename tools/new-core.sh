@@ -36,15 +36,16 @@ cat > core.mk <<EOF
 
 OBJS += cores/$NAME/tonegenerator.o
 EOF
-# (the square's number of notes is a macro, for a test of its own: here a number)
+# (the square's number of notes is a macro, for a test of its own: here a number. And it alone has no filter
+# and compressor for all its notes: a new core has them, as every other)
 for f in tonegenerator.h tonegenerator.cpp; do
-	sed -e '/^#ifndef SQUARE_VOICES/,/^#endif/d' -e 's/SQUARE_VOICES/32/g' \
+	sed -e '/^#ifndef SQUARE_VOICES/,/^#endif/d' -e '/^\/\/ (false, false: /d' -e 's/SQUARE_VOICES, false, false/32/; s/SQUARE_VOICES/32/g' \
 	    -e "s/namespace square/namespace $NAME/; s/SYNTH_CORE (square)/SYNTH_CORE ($NAME)/; s/(the core square)/(the core $NAME)/" \
 	    -e "s/\"square %g/\"$NAME %g/; s/TSquareParam/TVoiceParam/" ../square/$f > $f
 done
 sed -e "s/^-- square.lua (the core square): .*/-- $NAME.lua (the core $NAME): what it is. Data only: what each/" \
     -e "s/name = \"square\", label = \"Pulse wave\"/name = \"$NAME\", label = \"$LABEL\"/" \
-    -e 's/{ name = "Square", voices/{ name = "Factory", voices/; s/{ name = "Square" }/{ name = "Plain" }/' ../square/lua/square.lua > "lua/$NAME.lua"
+    -e '/^  tone = false,/d' -e 's/{ name = "Square", voices/{ name = "Factory", voices/; s/{ name = "Square" }/{ name = "Plain" }/' ../square/lua/square.lua > "lua/$NAME.lua"
 cat > README.md <<EOF
 # The synth core \`$NAME\`
 

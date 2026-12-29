@@ -4,6 +4,7 @@
 using namespace sid;
 namespace sid { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
+#include "../cores/tonesettings.h"
 #include "tgparam.h"
 #include <math.h>
 #include <stdio.h>
@@ -156,6 +157,7 @@ static void Listen (void)
 			CToneGenerator *p = new CToneGenerator (16, Rate);
 			V[ParamChip] = nChip;
 			p->LoadVoiceParams (V);
+			SetTone (*p);
 			Sound All;
 			auto Go = [&] (float fMillis) { Play (p, fMillis); All.insert (All.end (), s_Last.begin (), s_Last.end ()); };
 			for (uint8_t k : Phrase) { p->keydown (k, 100); Go (160); p->keyup (k); Go (30); }

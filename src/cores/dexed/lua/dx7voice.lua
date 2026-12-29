@@ -20,7 +20,6 @@ local fault = require "fault"
 local util = require "util"
 local keep = require "kept"
 local channels = require "channels"
-local config = require "config"
 local scripts = require "scripts"       -- (MiniDexed's SysEx header)
 local hooks = require "hooks"
 -- Patch is required where used: the boot does not load it.
@@ -120,34 +119,6 @@ function D.api(M, host)
     if not is_op(op) then return no_op(op) end
     return voice_of(tg)
   end
-
-  local compressor = nil                -- sound.compressor: nil, or forced on or off
-
-  -- The compressor: as the settings force it (sound.compressor), if they
-  -- do; the state keeps the TG's own (a performance's, saved with it)
-  local set_compressor
-  do
-    local c = M.params["compressor.enabled"]
-    function set_compressor(tg, on)
-      local v = (on == true or (type(on) == "number" and on ~= 0)) and 1 or 0
-      local forced = compressor == nil and v or (compressor and 1 or 0)
-      native.md_tg_param(tg, c.id, forced)
-      local s = state(tg)
-      if s then
-        s["compressor.enabled"] = v == 1
-        changed()
-      end
-    end
-  end
-
-  local function force_compressor(cfg)
-    local forced = compressor
-    compressor = cfg.sound.compressor
-    if forced ~= compressor then          -- each TG's again, or forced
-      for tg, s in pairs(M.tgs) do set_compressor(tg, s["compressor.enabled"]) end
-    end
-  end
-  config.on_change("sound.compressor", force_compressor)
 
   ---------------------------------------------------------------------------
   -- The voice as bytes
@@ -565,7 +536,6 @@ function D.api(M, host)
   local text_buf = ffi.new("uint8_t[?]", VoiceSize)
   local of_bank = {}            -- [tg]: a performance gives it its bank's voice (voice_data "")
   local settings = {
-    ["compressor.enabled"] = { set = set_compressor },
     -- its bytes as hex, "AB 01 ..." (the last not used: ops_on is the operators on)
     voice_data = {
       set = function(tg, text)
@@ -609,13 +579,11 @@ function D.api(M, host)
     start = function(cfg)
       banks = voices.load(nil, cfg.midi.headerless_sysex_voices)  -- (at boot only)
       for _, line in ipairs(banks.log) do log.warn("%s", line) end
-      force_compressor(cfg)
       -- (synth.tg_state (tg).op_mask, as lua-1.6 has it: cards have its dx7eg.lua)
       for tg, s in pairs(M.tgs) do
         setmetatable(s, { __index = function(_, k) if k == "op_mask" then return voice_of(tg).bytes[OpsOn] end end })
       end
     end,
-    boot = function(tg, s) set_compressor(tg, s["compressor.enabled"]) end,
   }
 end
 

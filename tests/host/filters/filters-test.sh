@@ -18,6 +18,6 @@ cp "$HERE"/upstream/PluginFx.* "$OUT/base/"
 cp "$OUT/base/PluginFx.h" "$OUT/base/PluginFxBase.h"
 FLAGS=(-O2 -std=c++14 -Wall -I"$DEXED" -I"$SRC/audio")
 g++ "${FLAGS[@]}" -DPluginFx=PluginFxBase -c -o "$OUT/base.o" "$OUT/base/PluginFx.cpp"
-g++ "${FLAGS[@]}" -c -o "$OUT/fx.o" "$DEXED/PluginFx.cpp"
+g++ "${FLAGS[@]}" -c -o "$OUT/fx.o" "$SRC/audio/tgfilter.cpp"
 g++ "${FLAGS[@]}" -I"$OUT/base" -o "$OUT/filters-test" "$HERE/filters-test.cpp" "$OUT/fx.o" "$OUT/base.o"
 "$OUT/filters-test"

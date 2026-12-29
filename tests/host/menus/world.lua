@@ -16,7 +16,7 @@ return function(repo, out, card, options)
   local world = { no_core = {}, said = {}, quiet = true }
   local src = repo .. "/src/"
   package.path = src .. "lua/?.lua;" .. src .. "cores/dexed/lua/?.lua;" .. src .. "cores/pad/lua/?.lua;"
-    .. src .. "cores/sid/lua/?.lua;" .. src .. "cores/sampler/lua/?.lua"
+    .. src .. "cores/sid/lua/?.lua;" .. src .. "cores/sampler/lua/?.lua;" .. src .. "cores/square/lua/?.lua"
   local api = dofile(out .. "/api.lua")
   ffi.cdef(api.cdef)
 
@@ -97,6 +97,7 @@ return function(repo, out, card, options)
   -- (the TGs: which synth, their parameters and voices)
   local cores, core_of = options.cores, {}
   function N.md_core_name(i) return text(cores[i]) end
+  function N.md_core_tone(i) return cores[i] ~= "square" and 1 or 0 end
   function N.md_tg_core_set(tg, core)
     if world.no_core[tg] then return 0 end
     core_of[tg] = core

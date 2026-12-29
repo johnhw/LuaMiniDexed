@@ -14,7 +14,8 @@
 -- The core's own settings of a TG (chip) are "sid.chip" everywhere else.
 -- Another core's is kept as it is, and saved again. The DX7's settings have no table:
 -- they are beside the host's, under the names lua-1.6 has (Core.DX7Settings, a closed list;
--- its description says bare).
+-- its description says bare). A TG's filter and compressor (tone.lua) are in the core's
+-- table too, in a file: { core = { pad = { cutoff = 60 } } }, but "cutoff" everywhere else.
 --
 -- What is not data is in a module of the core's own, that its field code names: a table of
 -- parts, each optional. What each is, and what an error in it does, is in cores/api.md; the
@@ -29,6 +30,7 @@ local datafile = require "datafile"
 local kinds = require "kinds"
 local spec_of = require "corespec"
 local notemod = require "notemod"
+local tone = require "tone"
 -- Fault, native, trace, prepare and library are required where used: the host's tools load this
 -- module, and so does the settings' schema, before there are settings.
 
@@ -105,6 +107,15 @@ function Core.new(name, number_of)
   ---------------------------------------------------------------------------
   -- The performance file
 
+  local tone_rows, tone_names = tone.rows(spec), tone.has(spec) and tone.Names or {}
+  local function by_place(rows)           -- (each group of them after the row it names)
+    local groups = {}
+    for _, row in ipairs(rows) do
+      if #groups == 0 or row.after and row.after ~= groups[#groups].after then groups[#groups + 1] = { after = row.after } end
+      table.insert(groups[#groups], row)
+    end
+    return groups
+  end
   M.TGRows = { {
     { "voice_data", "core_voice", {}, doc = "the voice itself, a table: its name, and what is not at its default; empty: the bank's voice" },
   } }
@@ -115,6 +126,7 @@ function Core.new(name, number_of)
     own_rows[#own_rows + 1], own_of[row[1]] = r, r
     table.insert(M.TGRows[1], r)
   end
+  for _, group in ipairs(by_place(tone_rows)) do M.TGRows[#M.TGRows + 1] = group end
   M.check = { core_voice = function(v) if type(v) == "table" then return v end end }
   M.VoiceKeys = { voice_data = true }
 
@@ -139,7 +151,7 @@ function Core.new(name, number_of)
       out.core = file.core                -- (not a table: said, and kept)
     end
     for k, v in pairs(own or {}) do
-      if k == "bank" or k == "voice" or k == "voice_data" then
+      if k == "bank" or k == "voice" or k == "voice_data" or tone_names[k] then
         out[k] = v
       elseif own_of[k] then
         if type(out[M.Name]) ~= "table" then out[M.Name] = {} end
@@ -175,6 +187,7 @@ function Core.new(name, number_of)
     for name, x in pairs(given) do if name ~= DX7 then cores[name] = x end end
     local own = util.copy(cores[M.Name] or {})
     for _, k in ipairs { "bank", "voice", "voice_data" } do own[k], t[k] = t[k], nil end
+    for k in pairs(tone_names) do own[k], t[k] = t[k], nil end
     for k, v in pairs(type(t[M.Name]) == "table" and t[M.Name] or {}) do own[k] = v end
     t[M.Name] = nil
     cores[M.Name] = next(own) and own or nil
@@ -197,14 +210,12 @@ function Core.new(name, number_of)
   M.First = setmetatable({ core = true }, { __index = Core.DX7Settings })
 
   -- A core with a form of its own for its voice there (code.file, the DX7's): its rows after the
-  -- TG's, which are among the host's (bare), each group of them after the row it names
+  -- TG's, which are among the host's (bare)
   if code.file then
     local form = code.file
-    M.TGRows, M.VoiceKeys, M.check = {}, {}, form.check or {}
-    for _, row in ipairs(spec.tg or {}) do
-      if row.after or #M.TGRows == 0 then M.TGRows[#M.TGRows + 1] = { after = row.after } end
-      table.insert(M.TGRows[#M.TGRows], row)
-    end
+    local rows = util.copy(tone_rows)
+    for _, row in ipairs(spec.tg or {}) do rows[#rows + 1] = row end
+    M.TGRows, M.VoiceKeys, M.check = by_place(rows), {}, form.check or {}
     M.TGRows[#M.TGRows + 1] = form.rows
     for _, row in ipairs(form.rows) do M.VoiceKeys[row[1]] = true end
     M.read_tg, M.write_tg, M.json_voice, M.own_table, M.First = form.read, form.write, form.json, nil, {}
@@ -703,6 +714,9 @@ function Core.new(name, number_of)
       start = function(cfg)
         if refused then fault.warn(File, refused .. ": the built-in one is used") end
         if broken then fault.warn(File, broken) end
+        if (native.md_core_tone(number_of) ~= 0) ~= tone.has(spec) then
+          fault.warn(File, "tone: the kernel's class says otherwise")
+        end
         for _, why in ipairs(not_theirs) do fault.warn("synth.params", why) end
         for _, path in ipairs(code.store and {} or spec_of.names(spec)) do
           if not number[path] then fault.warn(File, path .. ": the kernel has no such parameter") end
@@ -729,6 +743,7 @@ function Core.new(name, number_of)
   -- ("voice.osc", one menu for every osc); the TG's own settings; what a controller moves; and
   -- what else the core does there (code.menus)
   function M.menus(layout)
+    tone.menus(layout, spec)
     local after = "@device"
     for _, row in ipairs(own_rows) do
       layout.insert(layout.Menus.tg, after, { row.label, row[1] })

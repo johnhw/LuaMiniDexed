@@ -71,6 +71,7 @@ edit).
 | [`synthcore`](synthcore.lua) | One synth core, for the rest: its description made into what the host asks of any core |
 | [`cores`](cores.lua) | The synth cores in the kernel, which of them each TG plays, and their functions put together |
 | [`notemod`](notemod.lua) | The rows of a voice that move each note by itself: envelopes, LFOs, routes |
+| [`tone`](tone.lua) | A TG's filter and compressor: the rows and menus, for every synth core |
 | [`corespec`](corespec.lua) | What a core's description may say, and what a voice is by it |
 | [`describe`](describe.lua) | The description as other programs have it, in groups of rows: `remote`'s, and the patch editor's files |
 | [`library`](library.lua) | The library of voices: files of any name, folders and zips, found by name and played |

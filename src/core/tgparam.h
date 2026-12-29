@@ -76,6 +76,26 @@
 	/* the portamento switch (CC 65): off, no glide whatever the time; */ \
 	/* on again at Reset All Controllers */				\
 	X (PortaSwitch,	"portamento.switch",	0,	1,	1,	0)	\
+	/* the filter and the compressor of a TG's notes together, after the volume (audio/tgtone.h; lua/tone.lua): */ \
+	/* the filter's cutoff (99, the classic's: open) and resonance; its mode: */ \
+	/* 0 classic, 1 the nonlinear SVF, 2 the ladder; its drive (0: linear); */ \
+	/* the SVF's output (lowpass, bandpass, highpass, notch); the ladder's */ \
+	/* poles (-6 dB an octave each) */				\
+	X (Cutoff,	"cutoff",	0,	99,	99,	1)	\
+	X (Resonance,	"resonance",	0,	99,	0,	1)	\
+	X (FilterMode,	"filter.mode",	0,	2,	0,	1)	\
+	X (FilterDrive,	"filter.drive",	0,	99,	0,	1)	\
+	X (FilterOutput, "filter.output", 0,	3,	0,	1)	\
+	X (FilterPoles,	"filter.poles",	1,	4,	4,	1)	\
+	/* the compressor (the master's, audio/effect_compressor.h, has the */ \
+	/* same in finer steps): dB before it, the threshold in dBFS, the ratio */ \
+	/* (1: none), the attack and release in ms */			\
+	X (Compressor,	"compressor.enabled", 0,	1,	1,	1)	\
+	X (CompressorPreGain,	"compressor.pre_gain",	-24,	24,	0,	1) \
+	X (CompressorThreshold,	"compressor.threshold",	-60,	0,	-20,	1) \
+	X (CompressorRatio,	"compressor.ratio",	1,	20,	5,	1)	\
+	X (CompressorAttack,	"compressor.attack",	1,	1000,	5,	1)	\
+	X (CompressorRelease,	"compressor.release",	10,	5000,	200,	1) \
 	/* a synth core's own (its coreparams.h) */			\
 	CORE_TG_PARAMETERS (X)							\
 	/* the overdrive on the TG's notes together, before the volume (and */ \

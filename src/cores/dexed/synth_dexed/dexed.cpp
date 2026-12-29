@@ -36,9 +36,9 @@
 #include "sin.h"
 #include "freqlut.h"
 #include "controllers.h"
-#include "PluginFx.h"
+#include "tgfilter.h"
 #include "porta.h"
-#include "compressor.h"
+#include "tgcompressor.h"
 
 
 Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)

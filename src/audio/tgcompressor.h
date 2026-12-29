@@ -1,3 +1,6 @@
+// A TG's compressor: the DX7's (Synth_Dexed's, in Dexed), and any other core's in stereo (tgtone.h):
+// doCompressionTwo. The master's is effect_compressor.h, with settings that do the same.
+//
 /* From https://github.com/chipaudette/OpenAudio_ArduinoLibrary */
 
 /*
@@ -19,9 +22,9 @@
 
 #include <algorithm>
 #include <inttypes.h>
-#include <arm_math.h> //ARM DSP extensions.  https://www.keil.com/pack/doc/CMSIS/DSP/html/index.html
-#include "synth.h"
+#include "dsp/compat/arm_math.h"	// (the loops of dsp/dsp.h, by CMSIS-DSP's names)
 #include <string.h>
+#include <initializer_list>
 #include <math.h>
 #if defined(__aarch64__)
 #include <arm_neon.h>
@@ -242,6 +245,33 @@ class Compressor
       arm_mult_f32(audio_block, gain_block, audio_block, len);
     }
 
+    // MiniDexed: left and right, with one level, the mean of their powers, and one gain, so that the
+    // picture stays where it is; two alike each get what doCompression gives. The settings and all
+    // but the high pass are c's; other has only the right side's of that
+    static void doCompressionTwo(Compressor &c, Compressor &other, float *left, float *right, uint16_t len) {
+      for (; len > MAX_LEN; left += MAX_LEN, right += MAX_LEN, len -= MAX_LEN)
+        doCompressionTwo(c, other, left, right, MAX_LEN);
+      if (c.use_HP_prefilter) {
+        arm_biquad_cascade_df1_f32(&c.hp_filt_struct, left, left, len);
+        arm_biquad_cascade_df1_f32(&other.hp_filt_struct, right, right, len);
+        for (float *z : { c.hp_state, other.hp_state })
+          for (int i = 0; i < 4 * hp_nstages; i++)
+            if (fabsf(z[i]) < 1e-15f) z[i] = 0;         // (a sound long gone)
+      }
+      if (c.pre_gain > 0.0f && c.pre_gain != 1.0f) {
+        arm_scale_f32(left, c.pre_gain, left, len);
+        arm_scale_f32(right, c.pre_gain, right, len);
+      }
+      float pow_block[MAX_LEN + 16], block[MAX_LEN + 16];
+      for (uint16_t i = 0; i < len; i++)
+        pow_block[i] = 0.5f * (left[i] * left[i] + right[i] * right[i]);
+      c.calcLevel_dB(pow_block, block, len);
+      c.calcGain(block, pow_block, len);
+      if (c.prev_gain_dB > -1e-15f) c.prev_gain_dB = 0;
+      arm_mult_f32(left, pow_block, left, len);
+      arm_mult_f32(right, pow_block, right, len);
+    }
+
     // Here's the method that estimates the level of the audio (in dB)
     // It squares the signal and low-pass filters to get a time-averaged
     // signal power.  It then 
@@ -250,7 +280,11 @@ class Compressor
       // calculate the instantaneous signal power (square the signal)
       float wav_pow_block[MAX_LEN + 16];
       arm_mult_f32(wav_block, wav_block, wav_pow_block, len);
+      calcLevel_dB(wav_pow_block, level_dB_block, len);
+    }
 
+    // MiniDexed: the same, of the signal's power (which is used up)
+    void calcLevel_dB(float *wav_pow_block, float *level_dB_block, uint16_t len) {
       // low-pass filter and convert to dB
       float c1 = level_lp_const, c2 = 1.0f - c1; //prepare constants
 #if defined(__aarch64__)
@@ -402,7 +436,7 @@ class Compressor
       thresh_dBFS = val;
       setThreshPow(pow(10.0, thresh_dBFS / 10.0));
     }
-    void enableHPFilter(boolean flag) { use_HP_prefilter = flag; };
+    void enableHPFilter(bool flag) { use_HP_prefilter = flag; };
 
     //methods to return information about this module
     float getPreGain_dB(void) { return 20.0 * log10f_approx(pre_gain);  }
@@ -454,7 +488,7 @@ class Compressor
     }
 
     //settings
-    float attack_sec = 0.005f, release_sec = 0.200f, level_lp_sec = 0.002f;  // MiniDexed: as setDefaultValues has them (setAttack_sec read release_sec before it was set) 
+    float attack_sec = 0.005f, release_sec = 0.200f, level_lp_sec = 0.002f;  // MiniDexed: as setDefaultValues has them (setAttack_sec read release_sec before it was set)
     float thresh_dBFS = 0.0;  //threshold for compression, relative to digital full scale
     float thresh_pow_FS = 1.0f;  //same as above, but not in dB
     void setThreshPow(float t_pow) { 
@@ -463,7 +497,7 @@ class Compressor
     }
     float comp_ratio = 1.0;  //compression ratio
     float pre_gain = -1.0;  //gain to apply before the compression.  negative value disables
-    boolean use_HP_prefilter;
+    bool use_HP_prefilter;
     
     
     // Accelerate the powf(10.0,x) function

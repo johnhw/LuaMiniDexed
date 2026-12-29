@@ -1,13 +1,13 @@
 # The core `retro`
 
 What the sound chips of the old home computers, consoles and arcade machines had in common, and none of them in particular: square,
-triangle and saw, a shift register's noise, and their coarse steps. No filter, and no samples. All of it is our own code. It is a draft. For the C64's chip, with its filter, there is [`sid`](../sid/README.md).
+triangle and saw, a shift register's noise, and their coarse steps. No filter in the voice, and no samples. All of it is our own code. It is a draft. For the C64's chip, with its filter, there is [`sid`](../sid/README.md).
 
 ```
 SYNTH_CORE="dexed retro" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
 ```
 
-A TG plays up to 32 notes, each with two oscillators and an envelope.
+A TG plays up to 32 notes, each with two oscillators and an envelope. After them come the TG's own overdrive, volume, filter and compressor, as in every synth core ([configuring.md](../../../docs/configuring.md#other-synths)): no chip had those, and they are off until you turn them on.
 
 ## A voice
 

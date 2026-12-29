@@ -6,7 +6,6 @@ SYNTH_DEXED_DIR = cores/dexed/synth_dexed
 
 OBJS += cores/dexed/tonegenerator.o cores/dexed/coreapi.o cores/dexed/coretest.o
 OBJS += \
-       $(SYNTH_DEXED_DIR)/PluginFx.o \
        $(SYNTH_DEXED_DIR)/dexed.o \
        $(SYNTH_DEXED_DIR)/dx7note.o \
        $(SYNTH_DEXED_DIR)/env.o \

@@ -1,7 +1,7 @@
 // The core pad (pad-test.sh): the waves (a shape's harmonics, a file's: its pitch and its
 // harmonics; damaged files, no memory), and the notes that play them.
 //	pad-test names			the parameters' names
-//	pad-test play < voices		renders voices (RENDER in pad-test.sh): a name, the wave's nine numbers and the rest
+//	pad-test play < voices		renders voices (RENDER, TONE in pad-test.sh): a name, the wave's nine numbers and the rest
 //	pad-test find FILE.wav...	what pitch is found in each
 //	pad-test nomemory		the kernel's own wave with no memory for it
 //	pad-test [N]			the test, with N damaged files
@@ -10,6 +10,7 @@
 using namespace pad;
 namespace pad { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
+#include "../cores/tonesettings.h"
 #include "tgparam.h"
 #include "arena.h"
 #include <math.h>
@@ -22,6 +23,9 @@ namespace pad { extern const TCoreInfo Info; }
 #include <new>
 #include <string>
 #include <vector>
+
+#define TG_PARAM_INFO(id, name, min, max, def, setting)	{ name, min, max, def, setting },
+const TTGParamInfo TGParamInfo[TGParamCount] = { TG_PARAMETERS (TG_PARAM_INFO) };
 
 const uint8_t *ff_file = 0;
 uint32_t ff_size = 0, ff_fail_at = ~0u;
@@ -244,6 +248,7 @@ int main (int argc, char **argv)
 	if (argc > 1 && !strcmp (argv[1], "play"))
 	{
 		static const int Phrase[][4] = { { 0, 9, 48, 90 }, { 0, 9, 60, 80 }, { 1, 9, 64, 80 }, { 2, 9, 67, 90 }, { 10, 16, 41, 100 }, { 10, 16, 57, 80 }, { 10, 16, 65, 80 }, { 11, 16, 72, 110 } };
+		SetTone (rTG);
 		char Name[64];
 		while (scanf ("%63s", Name) == 1)
 		{
@@ -682,6 +687,66 @@ int main (int argc, char **argv)
 			else Check (Decibels (f / fPlain) < 9 && Decibels (f / fPlain) > -9, "resonance: how much louder, dB", Decibels (f / fPlain));
 		}
 		V[ParamResonance] = 0;
+	}
+
+	// The TG's own overdrive, filter and compressor, after all its notes (the tone test has what they do): its volume is
+	// between them, as on the DX7; and all of it moved with the notes' filter, resonance and routes, at full swing: no louder
+	// than the DX7's most (synthengine.cpp's MostSample is 100)
+	{
+		float P[TGParamCount];
+		for (unsigned i = 0; i < TGParamCount; i++) P[i] = TGParamInfo[i].nDefault;
+		P[TGParamCompressor] = 0;
+		auto Loud = [&] (float fVolume, float fDrive, bool bComp)
+		{
+			CToneGenerator &rNew = *new CToneGenerator (32, 48000);
+			P[TGParamOverdrive] = fDrive, P[TGParamCompressor] = bComp, P[TGParamCompressorThreshold] = -50;
+			for (unsigned i = 0; i < TGParamCount; i++) rNew.ApplyParam (i, P);
+			rNew.LoadVoiceParams (V);
+			rNew.SetGain (fVolume);
+			for (int nKey : { 45, 52, 57, 64 }) rNew.keydown (nKey, 127, 0);
+			TStereo X;
+			Play (rNew, X, 48000);
+			delete &rNew;
+			return Decibels (RMS (X.L, 9600));
+		};
+		const double fPlain = Loud (1, 0, false);
+		Check (fabs (fPlain - Loud (0.25f, 0, false) - 12.04) < 0.01, "a quarter of the volume: 12 dB", fPlain - Loud (0.25f, 0, false));
+		const double fDriven = Loud (1, 40, false) - Loud (0.25f, 40, false), fPressed = Loud (1, 0, true) - Loud (0.25f, 0, true);
+		Check (fabs (fDriven - 12.04) < 0.01, "the drive is before the volume: 12 dB still", fDriven);
+		Check (fPressed < 4, "and the compressor after it: less", fPressed);
+
+		double fMost = 0;
+		for (unsigned nSeed = 0; nSeed < 40; nSeed++)
+		{
+			CToneGenerator &rNew = *new CToneGenerator (32, 48000);
+			rNew.LoadVoiceParams (V);
+			for (unsigned c = 0; c < 400; c++)
+			{
+				if (c % 3 == 0)
+				{
+					unsigned n = TGParamCutoff + Random (TGParamCompressorRelease - TGParamCutoff + 2);
+					if (n > TGParamCompressorRelease) n = TGParamOverdrive;
+					P[n] = TGParamInfo[n].nMin + Random (1001) * 0.001f * (TGParamInfo[n].nMax - TGParamInfo[n].nMin);
+					rNew.ApplyParam (n, P);
+				}
+				if (c % 7 == 0) rNew.SetVoiceParam (ParamFilterType, Random (5));
+				if (c % 5 == 0) rNew.SetVoiceParam (ParamCutoff, Random (136));
+				if (c % 5 == 1) rNew.SetVoiceParam (ParamResonance, Random (100));
+				if (c % 11 == 0) rNew.SetVoiceParam (ParamCount + 4 * CNoteMod::EGs + 1, Random (30));
+				if (c % 11 == 1) for (unsigned i = 0; i < 4; i++)		// (LFO 1 to the cutoff, all the way)
+				{
+					const float Route[] = { CNoteMod::SourceLFO, 0, ParamCutoff + 1, 135 };
+					rNew.SetVoiceParam (ParamCount + 4 * (CNoteMod::EGs + CNoteMod::LFOs) + i, Route[i]);
+				}
+				if (c % 20 == 0) rNew.keydown (24 + Random (80), 1 + Random (127), 0);
+				if (c % 31 == 0) rNew.keyup (24 + Random (80), 0);
+				float B[256];
+				rNew.Render (B, 128);
+				for (float f : B) { if (!(fabsf (f) < 1e6f)) { Check (false, "a finite sample", f); exit (1); } fMost = fmax (fMost, fabs (f)); }
+			}
+			delete &rNew;
+		}
+		Check (fMost < 100, "everything moved at once: the most", fMost);
 	}
 
 	// Any value whatever, moved at random, with notes on and off: nothing but numbers

@@ -17,7 +17,7 @@ A TG plays up to 16 notes.
 | Osc 1 to 3 | the wave (triangle, saw, pulse, noise, and the chip's combined ones), the pulse's width, pitch, the envelope with the chip's 16 steps, and whether it goes through the filter |
 | | **Sync**: started again by each cycle of the oscillator before it. **Ring Mod**: a triangle turned over by it. Before Osc 1 is Osc 3 |
 | | **Wave Off** is silent, but still synchronizes and rings the next |
-| Filter | cutoff, resonance, and lowpass, bandpass and highpass, any together (low and high: a notch) |
+| Chip Filter | cutoff, resonance, and lowpass, bandpass and highpass, any together (low and high: a notch) |
 | Coarse, Fine, Velocity | the pitch of all three; how much softer a soft note is |
 | EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself: the pitch, all of it or an oscillator's, the pulses' width, the cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
@@ -26,6 +26,8 @@ The chip has no such envelopes, LFOs or velocity: a C64's program did that. They
 **Chip**, in the TG's menu, stays whatever the voice: `6581`, the first, with a filter that is dark, uneven and a
 little different in every C64, and a thump in each note; or `8580`, clean. The same cutoff is another
 frequency on each. A voice does not say which it was made for.
+
+After the chips come the TG's own overdrive, volume, filter and compressor, as in every synth core ([configuring.md](../../../docs/configuring.md#other-synths)): three more kinds of filter, which are no SID's.
 
 The mod wheel gives vibrato. Any controller can be set to open the filter instead (Modulation, Cutoff).
 The width, the tuning, the filter and an LFO's rate can be moved at audio rate by curves and the

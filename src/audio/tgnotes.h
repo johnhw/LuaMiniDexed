@@ -24,7 +24,9 @@
 #include "tgparam.h"
 #include "halfband.h"
 #include "overdrive.h"
+#include "tgtone.h"
 #include <stdio.h>
+#include <type_traits>
 
 // What a synth core whose TG plays a number of notes, each by itself, may derive its
 // CToneGenerator from in place of CTGBase (cores/api.md): which note a key takes, the
@@ -55,11 +57,13 @@
 // as with none (GetBlockRate). A core that needs at least twice the rate, or can do no more than some, gives the
 // constructor another number than it was given.
 //
-// **The TG's overdrive is done here too,** on all of its notes together, before the volume.
+// **The TG's overdrive, filter and compressor are done here too,** on all of its notes together: the overdrive,
+// the volume, then the other two (tgtone.h), as the DX7 has them. A core has nothing to do for it. One that is to
+// have no filter and no compressor says so twice: bTone false, and tone = false in its description.
 //
 // With bNoteMod the voice has envelopes, LFOs and routes for each note too (notemod.h), and
 // RenderBlock reads a note's parameters from NoteParams (i).
-template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes, bool bNoteMod = false>
+template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes, bool bNoteMod = false, bool bTone = true>
 class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CNoteMod::Params : 0)>
 {
 	typedef CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CNoteMod::Params : 0)> CBase;
@@ -68,6 +72,7 @@ class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? 
 public:
 	static const unsigned MaxVoices = nMaxNotes;
 	static const unsigned OwnParams = nVoiceParams;
+	static const bool HasTone = bTone;
 	// The most frames that RenderBlock is given
 	static const unsigned MaxFrames = nBlockFrames * CDownsample::Most;
 
@@ -95,8 +100,9 @@ public:
 		{
 			if (m_Drive[c].active ()) m_Drive[c].process (pBuffer + c * nFrames, nFrames);
 		}
-		this->m_SpinLock.Release ();
 		ApplyGain (pBuffer, nFrames);
+		m_Tone.Process (pBuffer, TCore::Channels == 2 ? pBuffer + nFrames : 0, nFrames);
+		this->m_SpinLock.Release ();
 		return false;
 	}
 
@@ -111,6 +117,7 @@ public:
 	// has an ApplyParam too, and calls this one
 	void ApplyParam (unsigned nParam, const float *pApplied)
 	{
+		if (m_Tone.ApplyParam (nParam, pApplied)) return;
 		const float f = pApplied[nParam];
 		switch (nParam)
 		{
@@ -218,6 +225,7 @@ public:
 			for (unsigned i = 0; i < nMaxNotes; i++) End (i);
 			for (CDownsample &rDown : m_Down) rDown.Clear ();
 			for (COverdrive &rDrive : m_Drive) rDrive.stop ();
+			m_Tone.Clear ();
 			Synth ()->OnClear ();
 		});
 	}
@@ -236,6 +244,7 @@ protected:
 	:	m_nTimes (CDownsample::Times (nOversampling)),
 		m_fSampleRate ((float) nSampleRate * m_nTimes),
 		m_nVoices (nNotes < 1 ? 1 : nNotes < nMaxNotes ? nNotes : nMaxNotes),
+		m_Tone ((float) nSampleRate),
 		m_Mod (nVoiceParams, nBlockFrames, nSampleRate)
 	{
 		for (COverdrive &rDrive : m_Drive) rDrive.init (nSampleRate);
@@ -470,7 +479,11 @@ protected:
 				if (uchControl == CBase::ControlPanic) Stop (i);
 				else if (m_Note[i].State == NoteOn) Release (i);	// (whatever the pedals, which stay as they are)
 			}
-			if (uchControl == CBase::ControlPanic) m_bPedal[0] = m_bPedal[1] = m_bPedal[2] = false;
+			if (uchControl == CBase::ControlPanic)
+			{
+				m_bPedal[0] = m_bPedal[1] = m_bPedal[2] = false;
+				m_Tone.Calm ();
+			}
 			break;
 		case CBase::ControlModWheel:	m_uchSource[0] = uchValue;	break;
 		case CBase::ControlFoot:	m_uchSource[1] = uchValue;	break;
@@ -615,6 +628,7 @@ private:
 
 	CDownsample m_Down[2];			// left, right
 	COverdrive m_Drive[2];
+	typename std::conditional<bTone, CTGTone, CNoTone>::type m_Tone;	// the filter, the compressor
 
 	CNoteMod m_Mod;
 	CNoteMod::TNote m_NoteMod[bNoteMod ? nMaxNotes : 1];

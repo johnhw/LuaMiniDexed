@@ -85,7 +85,7 @@ check "pad: a knob that goes on" "$L" "PASSED	true"
 check "pad: the file in the menu" "$L" "MENU	true	TG1|File|low string"
 check "pad: its root" "$L" "ROOT	TG1|Root|Found"
 check "pad: the shape" "$L" "SHAPE	TG1|Shape|Saw"
-for LINE in "Source.EG 1" "By.Off" "Target.Filter Cutoff" "Depth.54 st"; do
+for LINE in "Source.EG 1" "By.Off" "Target.Note Filter Cutoff" "Depth.54 st"; do
 	check "pad: a route in the menus: ${LINE%%.*}" "$L" "ROUTE	Route 1.$LINE"
 done
 check "pad: its depth in its target's unit" "$L" "ROUTE2	Route 2.Depth.7\\.5 ct"

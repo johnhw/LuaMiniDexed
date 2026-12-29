@@ -35,6 +35,7 @@
 
 local util = require "util"
 local notemod = require "notemod"
+local tone = require "tone"
 
 local M = {}
 
@@ -58,7 +59,7 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
   uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table",
   live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number",
-  detune_cents = "number", editor = "boolean" }
+  detune_cents = "number", editor = "boolean", tone = "boolean" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
@@ -315,7 +316,7 @@ function M.check(spec)
       bad(path, "a TG's setting has a plain name, and no group")
     elseif seen[path] or groups[path] then
       bad(path, "there twice")
-    elseif M.Reserved[path] then
+    elseif M.Reserved[path] or tone.Names[path] then
       bad(path, "a reserved name")
     else
       check_row(row, nil, bad)
@@ -331,7 +332,7 @@ function M.check(spec)
   for cc, target in pairs(spec.cc or {}) do
     local path = type(target) == "string" and target:match("^voice%.(.+)$")
     if not whole(cc) or cc < 0 or cc > 119 then bad("cc " .. tostring(cc), "a CC is 0 to 119") end
-    if not (path and by[path] or spec.bare and seen[target]) then bad("cc " .. tostring(cc), "no parameter " .. tostring(target)) end
+    if not (path and by[path] or spec.bare and seen[target] or tone.setting(spec, target)) then bad("cc " .. tostring(cc), "no parameter " .. tostring(target)) end
   end
   if spec.banks and #spec.banks == 0 then bad("banks", "one at least") end
   for b, bank in ipairs(spec.banks or {}) do
@@ -363,6 +364,7 @@ function M.unlike(spec, own)
   for _, field in ipairs { "code", "bare" } do
     if spec[field] ~= own[field] then no("%s: another", field) end
   end
+  if tone.has(spec) ~= tone.has(own) then no("tone: another") end        -- (files have its settings)
   for _, field in ipairs { "voice", "tg", "live" } do
     local list, by = M.params(spec[field] or {})
     local own_list, own_by = M.params(own[field] or {})

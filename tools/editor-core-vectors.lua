@@ -164,6 +164,26 @@ tg { synth = name, volume = 80, pan = 200, glow = 5, pitch_bend = { range = 5, s
 tg { synth = name, cutoff = 50, voice_data = { name = "Not its own" }, bank = 3,        -- (the DX7's, and a third's)
      core = { [name] = { voice_data = first }, third = { voice = 2, voice_data = { name = "Third" } } } }
 tg(mine { voice_data = "text" })
+-- Those of the DX7's settings that it has too (tone.lua), in its own table: each at its most; what is no value of one;
+-- and with the DX7's beside the host's
+do
+  local own, group = {}, nil
+  for _, row in ipairs(require("tone").rows(spec)) do
+    local choices = row.choices
+    util.put(own, row[1], choices and choices[#choices] or row.max or not row[3])
+    group = group or row[1]:match("^([^.]+)%.")
+  end
+  if next(own) then
+    local all = util.copy(own)
+    all.voice_data = first
+    tg(mine(all))
+    tg { synth = name, cutoff = 20, compressor = { ratio = 2 }, core = { [name] = all } }
+    local bad = { voice_data = first }
+    for _, row in ipairs(require("tone").rows(spec)) do util.put(bad, row[1], row.max and row.max + 1 or "none") end
+    bad[group].shine = 1
+    tg(mine(bad))
+  end
+end
 tg { synth = name, core = "none" }
 if factory then
   tg({ synth = name }, factory[1].name)

@@ -1,6 +1,5 @@
--- dx7menus.lua (the core dexed): how the DX7's values show, and the menus of the TG's
--- filter and compressor, in menu/layout.lua. (The voice editor's menus are made
--- from dexed.lua, by synthcore.lua.)
+-- dx7menus.lua (the core dexed): how the DX7's values show, in menu/layout.lua. (The voice
+-- editor's menus are made from dexed.lua, by synthcore.lua.)
 
 local voices = require "voices"
 local waves = require "waves"
@@ -73,11 +72,6 @@ return function(M)
   end
 
   local Looks = M.Looks
-  Looks["compressor.pre_gain"] = { format = F.db }
-  Looks["compressor.threshold"] = { format = F.db }
-  Looks["compressor.ratio"] = { format = F.ratio }
-  Looks["compressor.attack"] = { format = F.ms }
-  Looks["compressor.release"] = { step = 10, format = F.ms }
   -- (a voice's parameters: as voices.lua's rows say)
   local function format(name, f)
     local look = Looks[name] or {}
@@ -95,21 +89,8 @@ return function(M)
   }
 
   local Menus = M.Menus
-  M.insert(Menus.tg, "overdrive", { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
-           { "Filter", menu = "filter" })
   M.insert(Menus.tg, "polyphony", { "Phase", "phase" })
-  M.insert(Menus.tg, "delay_ms", { "Compressor", menu = "compressor" })
-  M.insert(Menus.all_tgs, "detune", "cutoff", "resonance")
-  M.insert(Menus.all_tgs, "delay_send", { "Compressor", "compressor.enabled" })
   M.insert(Menus.all_tgs, nil, "phase")
-  Menus.filter = { prefix = "tg{tg}.",
-    { "Mode", "filter.mode" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
-    { "Drive", "filter.drive" }, { "Output", "filter.output" }, { "Poles", "filter.poles" },
-  }
-  Menus.compressor = { prefix = "tg{tg}.compressor.",
-    { "On", "enabled" }, { "Pre-gain", "pre_gain" }, { "Threshold", "threshold" },
-    { "Ratio", "ratio" }, { "Attack", "attack" }, { "Release", "release" },
-  }
   -- (its voice editor is lua-1.6's: a new voice is INIT VOICE, in no bank's place)
   for i, item in ipairs(Menus.edit_voice) do
     if item[3] == "init" then table.remove(Menus.edit_voice, i) break end

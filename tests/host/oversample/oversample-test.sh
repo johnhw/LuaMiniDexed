@@ -27,7 +27,7 @@ FLAGS=(-O2 -std=c++17 -w -D__circle__ -DVERSION='"1"' -fsanitize=address,undefin
 	-I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC" -DBUILTIN_FONT="\"$OUT/builtin.sf2\"")
 SID=$SRC/cores/sid/upstream/src
 printf '%s\n' "$HERE/cores-over-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{square,pad,sampler,sid}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" "$SRC"/cores/retro/{tonegenerator,chiposc}.cpp \
-	"$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC"/support/arena.cpp "$SRC"/audio/{curves,overdrive,effect_*}.cpp \
+	"$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC"/support/arena.cpp "$SRC"/audio/{curves,overdrive,tgfilter,tgtone,effect_*}.cpp \
 	"$SID"/{sid,voice,wave,envelope,filter,extfilt,pot,wave6581_*,wave8580_*}.cc |
 	xargs -P 8 -I{} sh -c 'f=$1; o=$2/over-$(echo "$f" | cksum | cut -d" " -f1).o; shift 2; exec "$@" -c -o "$o" "$f"' sh {} "$OUT" g++ "${FLAGS[@]}"
 g++ -fsanitize=address,undefined -o "$OUT/cores-over-test" "$OUT"/over-*.o

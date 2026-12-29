@@ -8,7 +8,7 @@
 #
 . "$(dirname "$0")/../lib.sh"
 
-FLAGS=(-DWITH_DEXED -D__circle__ -DRASPPI=4 -I"$SRC/audio/dsp/compat" -I"$DEXED")
+FLAGS=(-DWITH_DEXED -D__circle__ -DRASPPI=4 -I"$SRC/audio/dsp/compat")
 
 # (the render tool's host headers stand in for Circle's)
 g++ -O2 -std=c++14 -Wall -Wno-unused-function -I"$REPO/tools/render/hostinc" -I"$SRC/audio" -I"$SRC/support" "${FLAGS[@]}" \

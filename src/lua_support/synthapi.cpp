@@ -485,6 +485,12 @@ const char *md_core_name (unsigned nCore)
 	return pCore != 0 ? pCore->pName : 0;
 }
 
+int md_core_tone (unsigned nCore)
+{
+	const TCoreInfo *pCore = nCore == 0 ? 0 : CSynthEngine::GetCoreInfo (nCore - 1);
+	return pCore != 0 && pCore->bTone;
+}
+
 int md_tg_core_set (unsigned nTG, unsigned nCore)
 {
 	if (!ToIndex (nTG)) return 0;

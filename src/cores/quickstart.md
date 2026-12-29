@@ -38,7 +38,8 @@ SYNTH_CORE="dexed reed" tools/build-hw-all.sh "$PWD" 4      # the same for a Pi 
 ```
 
 On the Pi ([`notes/build.md`](../../notes/build.md) says how a kernel gets there) turn to a TG's menu, then **Synth**. The voice editor, the program changes, the modulation matrix, MIDI learn, undo and
-saving a performance work already: the host makes them of `reed.lua`.
+saving a performance work already: the host makes them of `reed.lua`. And all its notes go through the TG's overdrive, volume, filter and compressor, as the DX7's do:
+turn up Overdrive, or down Cutoff, in the TG's menu.
 
 ## 4. Give it a parameter
 

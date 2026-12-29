@@ -33,7 +33,7 @@ return {
     { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
     { "velocity", "number", 50, min = 0, max = 99, label = "Velocity", doc = "how much softer a soft note is" },
     { group = "env", label = "Envelope", times(45, 60, 99, 60) },
-    { group = "filter", label = "Filter",
+    { group = "filter", label = "Note Filter",
       { "type", "choice", "low24", label = "Type", choices = { "off", "low12", "low24", "band", "high" } },
       { "cutoff", "number", 135, min = 0, max = 135, label = "Cutoff", unit = "st", move = "note", doc = "as a key's number: 60 is middle C's 262 Hz, 135 all open" },
       { "resonance", "number", 0, min = 0, max = 99, label = "Resonance", move = "note" },

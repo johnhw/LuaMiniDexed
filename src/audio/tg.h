@@ -40,6 +40,7 @@ struct TCoreInfo
 	const char *pName;
 	unsigned nMaxVoices;			// the most notes of a TG
 	unsigned nChannels;			// 1, or 2: left and right
+	bool bTone;				// it has the TG's filter and compressor
 	unsigned nVoiceParams;
 	unsigned nOwnParams;			// of those, the core's: then the host's (notemod.h)
 	const char *const *pVoiceParamName;	// [nOwnParams]
@@ -161,7 +162,7 @@ template <class TCore> void FinishFourTGs (CTG *const pTG[4], float *const pBuff
 	extern const TCoreInfo Info;								\
 	const TCoreInfo Info =									\
 	{											\
-		#name, CToneGenerator::MaxVoices, CToneGenerator::Channels,			\
+		#name, CToneGenerator::MaxVoices, CToneGenerator::Channels, CToneGenerator::HasTone, \
 		CToneGenerator::VoiceParams, CToneGenerator::OwnParams, CToneGenerator::VoiceParamName, \
 		CToneGenerator::CurveTargets, CToneGenerator::CurveTarget,			\
 		CreateTG<CToneGenerator>, FinishFourTGs<CToneGenerator>				\
