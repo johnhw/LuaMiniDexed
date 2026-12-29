@@ -10,6 +10,7 @@ Each script's header says how to use it.
 | [`soundplantage.sh`](soundplantage.sh) | the performances that a release's card and the tests' have, fetched once at one commit |
 | [`sync-to-build-clone.sh`](sync-to-build-clone.sh) | this working tree into a build clone on a Linux filesystem |
 | [`submod.sh`](submod.sh) | the submodules, at the commits MiniDexed is built with |
+| [`submodules.sh`](submodules.sh) | which of them this build needs, those missing, those moved: from [`.gitmodules`](../.gitmodules), the one list of what others wrote |
 | [`build.sh`](build.sh) | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |
 | [`patches.sh`](patches.sh) | our diffs to Circle, hostap and circle-stdlib: put on, taken out as commits to work on, and written back ([`upstream_patches.md`](../notes/upstream_patches.md#how-they-are-applied)) |
 | [`check-setup.sh`](check-setup.sh) | what this computer lacks for a tranche or a release, and how to get it ([`notes/build.md`](../notes/build.md#one-time-setup)); `tests/test.sh` runs it |

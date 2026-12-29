@@ -64,8 +64,8 @@ layout() {	# (in src/ of a tree)
 	local c d p
 	while read -r p; do
 		case $p in
-		circle-stdlib|LuaJIT|src/ble/upstream|src/cores/*/upstream) ;;
-		*) bad "the submodule $p: a synth core's is src/cores/NAME/upstream" ;;
+		circle-stdlib|LuaJIT|src/*/upstream) ;;
+		*) bad "the submodule $p: what others wrote is src/cores/NAME/upstream, or src/NAME/upstream" ;;
 		esac
 	done < <(cd .. && git ls-files -s | sed -n 's/^160000.*\t//p')
 	for p in $(git ls-files patches | grep '\.diff$'); do

@@ -131,12 +131,12 @@ flock -n 9 || die "another tests/test.sh runs in this clone (its lock: qemu/out/
 # The submodules: one not there is fetched; one at another commit than the tree's is said (a pull that moved it)
 SETUP_LOG=$OUT/setup.log
 : > "$SETUP_LOG"
-if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || git submodule status | grep -q '^-'; then
+if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || [ -n "$(tools/submodules.sh --missing)" ]; then
 	echo "*** Fetching the submodules (its output: $SETUP_LOG)"
 	bash tools/submod.sh >> "$SETUP_LOG" 2>&1 || { tail -5 "$SETUP_LOG" >&2; die "tools/submod.sh failed: $SETUP_LOG"; }
 fi
 # (circle-stdlib is checked out where tools/submod.sh pins it, not at the tree's commit)
-moved=$(git submodule status | sed -n 's/^+[0-9a-f]* \([^ ]*\).*/\1/p' | grep -v '^circle-stdlib$')
+moved=$(tools/submodules.sh --moved | grep -v '^circle-stdlib$')
 [ -n "$moved" ] && echo "test.sh: at another commit than this tree has: $(echo $moved) (tools/submod.sh puts them back)" >&2
 if [ ! -x src/luajit-host/src/luajit ] && [ -z "${LUAJIT:-}" ]; then	# (the rest of the target's build may fail without its toolchain)
 	make -s -C src luajit-host/src/luajit >> "$SETUP_LOG" 2>&1 || echo "test.sh: the host LuaJIT does not build: $SETUP_LOG" >&2

@@ -24,7 +24,7 @@ import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FOLDERS = ["src/audio", "src/core", "src/midi", "src/net", "src/support", "src/lua_support", "src/cores", "src/lua", "tools/deploy.py"]
+FOLDERS = ["src/audio", "src/core", "src/midi", "src/net", "src/support", "src/lua_support", "src/ble", "src/cores", "src/lua", "tools/deploy.py"]
 # (others' code, kept as it is; and shared.h, which is a guard itself)
 OTHERS = re.compile(r"/upstream/|/3rdparty/|/dsp/compat/|src/core/circle_stdlib_app\.h|src/cores/cores\.h|/synth_dexed\.h$|/audio/shared\.h$")
 MARK = re.compile(r"(?://|--|#)\s*(SHARED|STEPS):\s*(.*?)\s*$")

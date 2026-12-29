@@ -37,12 +37,17 @@ def files(repo):
             and os.path.isfile(os.path.join(repo, f))}
 # (circle-stdlib's commit is submod.sh's, not the one recorded: only that it is there)
 wrong = []
+# (nor one that only a build with NAME=1 has: tools/submod.sh leaves it out too)
+def gitmodules(*args):
+    return subprocess.run(['git', '-C', src, 'config', '--file', '.gitmodules', *args], capture_output=True).stdout.decode().strip()
+left = {gitmodules(key[:-len('only')] + 'path') for key, name in (x.split() for x in gitmodules('--get-regexp', r'\.only$').splitlines())
+        if os.environ.get(name) != '1'}
 for line in subprocess.run(['git', '-C', src, 'ls-files', '-s', '-z'], capture_output=True,
                            check=True).stdout.decode().split('\0'):
     if not line.startswith('160000'):
         continue
     commit, path = line.split()[1], line.split('\t')[1]
-    if path == 'src/ble/upstream' and os.environ.get('BLE') != '1':	# (tools/submod.sh leaves it out too)
+    if path in left:
         continue
     sub = os.path.join(dst, path)
     has = os.path.exists(os.path.join(sub, '.git')) and subprocess.run(

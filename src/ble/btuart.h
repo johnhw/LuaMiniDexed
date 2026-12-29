@@ -44,7 +44,7 @@ private:
 	CInterruptSystem *m_pInterrupt;
 	CGPIOPin m_Pins[4];
 	const bool m_bHandshake;
-	// SHARED: the interrupt adds, the one task of Bluetooth takes out (both core 0); guard: flag m_nIn, m_nOut
+	// SHARED: the interrupt adds, the one task of Bluetooth takes out (both core 0); guard: flag m_nIn + flag m_nOut
 	volatile unsigned m_nIn, m_nOut;	// free running
 	// SHARED: the interrupt counts, tasks of core 0 read; guard: atomic
 	volatile unsigned m_nErrors, m_nInterrupts;

@@ -59,6 +59,10 @@ refused() {	# WHAT CLONE
 	else echo "FAILED: $1 is not refused"; cat "$T/log"; STATUS=1; fi
 }
 refused "a clone without it" "$T/bare"
+git config -f "$T/tree/.gitmodules" submodule.lib.only PART	# (one that only a build with PART=1 has)
+{ sync "$T/bare" && ! PART=1 sync "$T/bare"; } && echo "ok: a clone without one that it does not need is synced" ||
+	{ echo "FAILED: the sync to a clone without a submodule that it does not need"; cat "$T/log"; STATUS=1; }
+git config -f "$T/tree/.gitmodules" --unset submodule.lib.only
 rm "$T/clone/src/lua/x.lua"
 (cd "$T/clone/cores/a/upstream" && git commit -qam other)
 refused "a clone with another commit of it" "$T/clone"

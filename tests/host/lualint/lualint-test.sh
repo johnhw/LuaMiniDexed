@@ -12,7 +12,7 @@ cd "$HERE/../../.." || exit 1
 export LUA_PATH="$HERE/?.lua;;"
 "$LUAJIT" "$HERE/lualint.lua" --self "$HERE/mistakes.lua" || exit 1
 if [ $# -eq 0 ]; then
-	mapfile -t FILES < <(git ls-files -- 'src/lua/*.lua' 'src/cores/*.lua' 'src/ble/*.lua' 'examples/*.lua' 'tests/*.lua' 'tools/*.lua' |
+	mapfile -t FILES < <(git ls-files -- 'src/*.lua' 'examples/*.lua' 'tests/*.lua' 'tools/*.lua' |
 		grep -v '3rdparty\|^tests/data/\|lualint/mistakes\|^tests/expected')
 	set -- "${FILES[@]}"
 fi

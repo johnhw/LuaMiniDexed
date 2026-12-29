@@ -1,3 +1,6 @@
+# What others wrote, and the one list of it: in src/ always a folder upstream/ (tests/host/cores says so), which no check of
+# ours looks into. "only = NAME": only a build with NAME=1 has it, and update = none, so nothing fetches it otherwise
+# (tools/submodules.sh reads that, for all that asks)
 [submodule "circle-stdlib"]
 	path = circle-stdlib
 	url = https://github.com/smuehlst/circle-stdlib
@@ -15,3 +18,4 @@
 	path = src/ble/upstream
 	url = https://github.com/apache/mynewt-nimble.git
 	update = none
+	only = BLE
