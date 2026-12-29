@@ -1260,6 +1260,7 @@ local function show_done(title, word, name, ask)
     M.message(title, ok and word or "Error",
               ok and (why or name or asked:match("[^/]*$")) or tostring(why))
   end
+  if perfs.loading() then return done(nil, "still loading") end         -- (it would be of the next one)
   asked, refused = ask(done)
   if not asked then done(nil, refused) end
 end
@@ -2025,6 +2026,15 @@ function M.event(event)
     keys_until = sched.now() + M.EditQuiet * 1000
     local _, _, _, passive = M.message_text()
     if M.dismiss() and Dismiss[event] and not passive then return end
+    -- (what is asked is about the sound as it was then: a performance that has come since, or is to, is
+    -- not saved over the file that was named. The screen may be behind: main.lua's tasks with wait)
+    local asked = event == Select and s.asked
+    if asked then
+      flush()
+      if s.asked ~= asked or asked.answer and perfs.loading() then
+        return M.message("", "Not done", perfs.loading() and "Still loading" or "Sound changed")
+      end
+    end
   end
   handle(event)
   flush()
