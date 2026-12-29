@@ -14,7 +14,7 @@
 --
 -- The action "help" (F1: pckeyboard.Bindings) opens it, or closes it.
 --
--- KEEP THIS UP TO DATE (test menukeys has each key bound named here, but
+-- KEEP THIS UP TO DATE (test menukeys has each key and pad's button bound named here, but
 -- cannot tell if what is said of it is true): the keys here are pckeyboard.lua's, menukeys.lua's,
 -- lineedit.lua's, screenconsole.lua's and gamepad.lua's (notes/hdmi.md). Only
 -- how to use the screen: nothing of the menus' structure or the Lua API,
@@ -91,10 +91,11 @@ M.Pages = {
     "",
     "A game pad (its bindings, if they were not changed)",
     { "D-pad  A  B", "as the arrows, Enter and Esc" },
-    { "Back", "to the top of the menus, from anywhere" },
+    { "Back  -", "to the top of the menus, from anywhere" },
     { "LB RB", "the TG before, after" },
     { "LT RT", "the program before, after" },
-    { "Start", "panic: every note off" },
+    { "Start  +", "panic: every note off" },
+    { "Y with D-pad ↑ ↓", "as turned with the switch held" },
     { "Guide", "this help" },
     "It plays notes once its buttons are given them:",
     "gamepad.bindings, in the settings file.",

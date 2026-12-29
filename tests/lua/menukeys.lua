@@ -11,7 +11,7 @@
 --   4. The number field: typed and drawn, set by Enter, refused in red,
 --      left by Esc; it takes every key, so no note plays.
 --   5. Ctrl with a letter plays nothing; the parser (menukeys.parse).
---   6. The help page names every key bound, and the notes of Z and Q.
+--   6. The help page names every key bound, and the notes of Z and Q; and every button of a game pad.
 -- Also: without a view the keypad's Enter selects; the field is edited at
 -- its cursor (lineedit.lua) and held to menukeys.TypedMax.
 -- The hash covers each check's name and result.
@@ -25,6 +25,7 @@ local keys = require "menukeys"
 local pckeyboard = require "pckeyboard"
 local S = require "synth"
 local keycodes = require "keycodes"
+local gamepad = require "gamepad"
 local help = require "help"
 local util = require "util"
 local screentest = require "tests.screentest"
@@ -265,6 +266,37 @@ function M.run(log)
     end
     check("help: Z's note", said(Z), true)
     check("help: Q's note", said(K.letter "Q"), true)
+    -- a game pad's: each bound is in a row of its own words, and each word there is a button bound
+    local function button(name)
+      return (name:gsub("^up$", "D-pad"):gsub("^down$", "D-pad"):gsub("^left$", "D-pad"):gsub("^right$", "D-pad")
+              :gsub("^plus$", "+"):gsub("^minus$", "-"):gsub("^[ablr][bt]?$", string.upper)
+              :gsub("^%l", string.upper))
+    end
+    local bound, words = {}, { with = true, ["↑"] = true, ["↓"] = true }
+    for name in pairs(gamepad.Bindings) do
+      local held, with = name:match("^(%w+)%+(%w+)$")
+      local want = held and button(held) .. " with " .. button(with) or button(name)
+      for word in want:gmatch "%S+" do words[word] = true end
+      bound[want] = false
+    end
+    local from, extra = false, {}
+    for _, line in ipairs(help.Pages[2][2]) do
+      if type(line) == "string" then from = from or line:find("^A game pad") ~= nil
+      elseif from then
+        for want in pairs(bound) do
+          if want:find " with " and line[1]:find(want, 1, true) then bound[want] = true end
+        end
+        for word in line[1]:gmatch "%S+" do
+          if not line[1]:find " with " and bound[word] ~= nil then bound[word] = true end
+          if not words[word] then extra[#extra + 1] = word end
+        end
+      end
+    end
+    missing = {}
+    for want, there in pairs(bound) do if not there then missing[#missing + 1] = want end end
+    table.sort(missing)
+    check("help: every button of a pad", table.concat(missing, " "), "")
+    check("help: and no other", table.concat(extra, " "), "")
 
     panels.stop()
     check("stopped: no view", view.views, 0)

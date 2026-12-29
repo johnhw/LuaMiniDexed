@@ -160,7 +160,7 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 - The keys are tables that a script or the `modules` setting can change.
 
 **Keep the help page true.** Any change to a key ([`pckeyboard.lua`](../src/lua/pckeyboard.lua), [`menukeys.lua`](../src/lua/menukeys.lua),
-[`lineedit.lua`](../src/lua/lineedit.lua), [`screenconsole.lua`](../src/lua/screenconsole.lua)), or to how the menus or console are used, needs the
+[`lineedit.lua`](../src/lua/lineedit.lua), [`screenconsole.lua`](../src/lua/screenconsole.lua)) or a game pad's button ([`gamepad.lua`](../src/lua/gamepad.lua)), or to how the menus or console are used, needs the
 same change in `help.Pages`. It says only how to use the screen, nothing of the menus'
 structure or the Lua API, which change.
 
