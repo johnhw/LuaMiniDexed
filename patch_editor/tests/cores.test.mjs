@@ -184,6 +184,9 @@ test('every factory voice sounds, and as the same code does on this computer', a
 		const buffer = native.status === 0 ? execFileSync(native.stdout.trim(), { input: cases, maxBuffer: 1 << 30 }) : null;
 		const { P, prepare, log } = await rig(1);
 		prepare.call('ed_tg_core', 0, core.number);
+		// (the TG was a DX7, whose compressor is on; the page turns it off with the synth: library.js)
+		const at = Array.from({ length: P._ed_tg_param_count() }, (_, i) => i).find(i => P.UTF8ToString(P._ed_tg_param_name(i)) === 'compressor.enabled');
+		P._ed_tg_param(0, at, 0);
 		P._ed_render();			// (it plays from the next chunk: its LFOs have run as long as the other's)
 		const Chunks = 200;
 		for (const [n, v] of voices.entries()) {
