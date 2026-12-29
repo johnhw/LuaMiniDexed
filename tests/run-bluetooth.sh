@@ -14,7 +14,10 @@ STATUS=0
 SOCK=$(mktemp -u "${TMPDIR:-/tmp}/bluetooth.XXXXXX")
 CHIP=
 trap '[ -n "$CHIP" ] && kill $CHIP 2>/dev/null; rm -f "$SOCK"
-	"$REPO/qemu/build.sh" > "$OUT/bluetooth-build.log" 2>&1 || echo "bluetooth: the usual kernel was not built again (qemu/build.sh)"' EXIT
+	echo "bluetooth: the usual kernel is built again: some minutes, and nothing else in this clone until then"
+	"$REPO/qemu/build.sh" > "$OUT/bluetooth-build.log" 2>&1 && echo "bluetooth: src/kernel8.img is the usual one again" ||
+		echo "bluetooth: the usual kernel was not built again (qemu/build.sh)"' EXIT
+echo "bluetooth: the kernel with BLE=1 is built: some minutes"
 BLE=1 "$REPO/qemu/build.sh" > "$OUT/bluetooth-build.log" 2>&1 ||
 	{ echo "bluetooth: the kernel does not build:"; grep -m 10 "error" "$OUT/bluetooth-build.log"; exit 1; }
 

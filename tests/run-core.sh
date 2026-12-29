@@ -39,7 +39,7 @@ if [ -n "$HOST" ]; then
 else
 	OBJECTS=$REPO/src
 	build() { SYNTH_CORE=$1 "$REPO/qemu/build.sh" > "$OUT/core-build.log" 2>&1; }
-	trap 'build "$WAS" && echo "core: src/kernel8.img has $WAS again" || echo "core: src/kernel8.img is NOT $WAS again: SYNTH_CORE=\"$WAS\" qemu/build.sh"' EXIT
+	trap 'echo "core: src/kernel8.img is made with $WAS again: some minutes, and nothing else in this clone until then"; build "$WAS" && echo "core: src/kernel8.img has $WAS again" || echo "core: src/kernel8.img is NOT $WAS again: SYNTH_CORE=\"$WAS\" qemu/build.sh"' EXIT
 fi
 
 build "$ALL" || { echo "core: $ALL does not build:"; grep -m 10 "error" "$OUT/core-build.log"; exit 1; }
