@@ -122,6 +122,21 @@ at once. Since 27 December they are cleared 128 KB a chunk: not timed again yet.
   Every TG at +30 dB, the worst chunk: 16 × 32, 27% (25% without); 64 × 24, 78% (74%). It is
   about 50 instructions a sample and takes 70 cycles, so it waits more than it works: the
   level's follower, sample by sample, inside the curve's loop is the likely place.
+- **The filter and the compressor in every synth** ([`tgtone.h`](../src/audio/tgtone.h); [`chunkbench.lua`](../tests/hw/chunkbench.lua), 29 December 2026, Pi 4, 32 TGs, 48 kHz, main and this in one session): the
+  longest chunk, µs of 2666. "On": the overdrive, a filter and the compressor of every TG at once. Off, it is main's time, and the DX7's note is as it was (1200-1202 ns, main 1214-1219; the same hash).
+
+  | Notes of each TG | main | off | on, `classic` | `svf` | `ladder` |
+  |---|---|---|---|---|---|
+  | the pad, 8 (stereo) | 1179-1185 | 1184-1188 | 1770 | 1473 | 1537 |
+  | the pad, 16 | 2148-2151 | 2147 | 2741, five late | 2428 | 2490 |
+  | the SID, 4 (mono) | 962-974 | 960 | 1260 | 1163 | 1196 |
+  | the SID, 8 | 1815-1823 | 1798 | 2118 | 2014 | 2052 |
+  | the sampler, 4 (stereo) | | 497 | 1082 | 787 | 841 |
+  | the sampler, 8 | 808 | 792 | 1376 | 1079 | 1137 |
+  | the sampler, 16 | 1399 | 1394 | 1985 | 1677 | 1737 |
+
+  So all three on for a stereo TG cost what 5 notes of the pad do (`classic`), or 2.5 to 3 (the others); for a mono one half. By these, on 32 TGs there is time for about 650 notes of the pad with all of it off and 490, 575
+  and 560 with it on; of the SID 390, and 340, 355 and 350; of the sampler all its 1,024, and 800, 930 and 905. That is to the last µs: leave a fifth.
 - **Switching the delay on** clears its line, 0.3 ms in one chunk.
 
 ## Latency, boot and memory
