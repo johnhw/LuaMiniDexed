@@ -84,6 +84,10 @@ Three of the first four new cores had written an LFO, two of them envelopes besi
 - **A depth is in the target's units.** So a vibrato goes to `fine`, a pitch envelope to `coarse`, and there is no scale to look up.
 - **A core asks for it with one word in a row and one in its class,** and gets a note's parameters as an array, whatever moved them. It does not know what a route is. A core that does not ask has none of it: no parameter, no menu, no time.
 - **The amplitude's envelope stays the core's:** it says when a note is over, and in the SID and the sampler it is the chip's and the font's.
+- **The pad has a DX7's** (29 December 2026): the user asked why it had no breakpoint envelopes, and wants it to be almost a drop-in replacement for a DX7 TG. So its amplitude, pitch, EG 1 and 2 have four rates and levels, and LFO 1 is the DX7's, with the DX7's
+  own tables and sums ([`dx7tables.h`](../src/audio/dx7tables.h)), in [`dx7notes.h`](../src/audio/dx7notes.h): a class in `CNoteMod`'s place, which any core may ask for. For now only the pad does, by the user's word.
+  One kind, no switch between two. EG 1 and 2 go in straight lines, not as the DX7's level in dB does, since a route's target is not a level. LFO 2 stays the host's, for the tempo and for a phase of each note's own; the routes stay as they are. `output_level` came with the scaling: at 99 no key
+  can be louder, so a curve upwards does nothing without it.
 - **The DX7 has none.** Its envelopes and its LFO are its sound.
 - **The wheel's vibrato** (`controllers`) stays too, by LFO 1 (`Vibrato`): it works with nothing set, as on the DX7.
 - **The LFOs keep to one beat** (`CBeat`): the engine takes it on with the sound, and Lua says every 10 ms where the tempo has it. The two are drawn together slowly, so a MIDI clock's jitter does not reach the sound: 0.2% of a cycle, with Lua up to 1 ms wrong.

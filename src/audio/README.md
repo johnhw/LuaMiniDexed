@@ -13,6 +13,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`tgevents`](tgevents.h) | a TG's queue of notes and controls, from core 0 to the core that renders it |
 | [`tgbase`](tgbase.h) | what a core's `CToneGenerator` derives from: the queue, and the voice's parameters by number |
 | [`notemod`](notemod.h) | envelopes, LFOs and routes that move the parameters of each note by itself, for a core that asks ([`cores/api.md`](../cores/api.md#what-moves-each-note)) |
+| [`dx7notes`](dx7notes.h), [`dx7tables`](dx7tables.h) | the same with a DX7's envelopes, scaling by the key and LFO, for a core whose description says `envelopes = "dx7"`; and the DX7's tables of them, which the DX7 itself plays by |
 | [`tgnotes`](tgnotes.h) | the same with notes: which voice a key takes, pedals, mono, glides, tunings. Not the DX7's, whose engine has its own |
 | [`tgtone`](tgtone.h) | the DX7's filter and compressor, for all the notes of a TG of any other core, which `tgnotes` puts them through |
 | [`tgfilter`](tgfilter.h), [`tgcompressor`](tgcompressor.h) | those themselves, which the DX7's engine has too |

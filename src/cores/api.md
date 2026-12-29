@@ -36,7 +36,8 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank, which has room for so many whatever it holds. Bank 128 is every synth's, for the user's own voices: Store and Keep write it to `SD:/voices/NAME.lua` ([`ownvoices.lua`](../lua/ownvoices.lua)), in this same form. The first of the first bank is what a TG has that has just been given this synth. Left out if `code` has them all |
 | `detune_cents` | the cents that a step of the TG setting `detune` is, if not 1 (the DX7: 2). RPN 0:1 (fine tuning) allows for it |
 | `per_bank`, `max_bank` | with banks from `code`: a bank's voices (128) and the highest bank (1024), if not these |
-| `cc` | what a CC does on a TG that plays this synth, unless the user maps it in `midi.cc`: `{ [74] = "voice.cutoff" }` |
+| `cc` | what a CC does on a TG that plays this synth, unless the user maps it in `midi.cc`: `{ [74] = "voice.cutoff" }`; `"-voice.env.rate4"`: the other way round |
+| `envelopes` | `"dx7"`: the voice's envelopes and first LFO are [a DX7's](#what-moves-each-note). Left out, they are the host's plain ones |
 | `uses` | the host's controls that it obeys, if not all of them (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`, `overdrive`). The menus of the others are not shown. A core on `CTGNotes` obeys all, and leaves it out |
 | `controllers` | what the mod wheel, foot, breath and pressure may move: `{ pitch = "Vibrato", eg_bias = "Cutoff" }`, any of `pitch`, `amplitude` and `eg_bias` (the switches lua-1.6's files have) and what it is in this core. Left out: they move nothing by themselves (the modulation matrix has them for every core), and their menus are not shown |
 | `tg` | settings of a TG that stay whatever its voice: rows as a voice's, `move` too, with a plain name (`chip`), no group and no `init`; no strings yet. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
@@ -53,6 +54,7 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 |---|---|---|
 | `{ group = "osc", count = 3, label = "Osc", row, ... }` | `osc1.width` to `osc3.width` | Osc 1 to Osc 3; press and turn goes from one to the next |
 | `{ group = "filter", label = "Filter", row, ... }` | `filter.cutoff` | Filter |
+| `{ group = "pitch_eg", titled = true, ... }` | the same | the same, and its pages have its label for a title, not the TG: for groups whose rows have the same names |
 
 A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu another name in
 `layout.Menus` than `voice.GROUP`. A row outside a group may have dots (`lfo.speed`): it is in the voice's own menu.
@@ -166,8 +168,7 @@ One without the other stops the core's host test, by the names (`corecheck`).
 |---|---|
 | `NoteParams (i)` | a `const float *`: the core's own parameters by number, as note i has them for this block. Once a block for each note that sounds, after `NotePitch`; good until the next call. With no route it is `m_fParam` itself |
 | `m_fParam[n]` | what parameter n sounds at for the whole TG, as `OnVoiceParam` was told: for what is not a note's. (Every core has this) |
-| `NoteLFO (i, n)` | where LFO n (from 0) is in note i, -1 to 1 |
-| `VoiceParams`, `OwnParams` | all the parameters, the host's 50 among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
+| `VoiceParams`, `OwnParams` | all the parameters, the host's among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
 | `TEnvelope`, `TEnvelopeTimes` | the envelope itself ([`audio/notemod.h`](../audio/notemod.h)), for a core's own amplitude |
 
 **The values in `NoteParams` may be past any range,** as a route adds to what is set: limit each where it is used (`Limit (f, min, max)`; `Param (n, min, max)` does it for one of `m_fParam`), and ramp what is heard as a step. A route adds
@@ -180,6 +181,17 @@ The voice then has these after the core's rows, in its files, menus, undo and CC
 | `eg1`, `eg2` | `attack`, `decay`, `sustain`, `release`, 0 to 99: 1 ms to 30 s. A new note begins it again; a note that takes the place of one still sounding, from where it is |
 | `lfo1`, `lfo2` | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` (0 to 99: how long it takes to come in), `start` (`free`: each note at a place of its own; `key`: from its beginning; `together`: all as one), `sync` (`off`, or a cycle in time with the tempo, in place of the rate: `1/32` to `8/1`, `d` dotted, `t` a triplet's; with `together` it is on the beat) |
 | `route1` to `route8` | `source`, `by` (a second source that scales the depth), `target`, `depth` |
+
+**A DX7's envelopes** ([`audio/dx7notes.h`](../audio/dx7notes.h)) are there for a core that says `envelopes = "dx7"` in its description and has `CDX7Notes` as `CTGNotes`' last argument, as [the pad](pad/tonegenerator.h) does. One without the other stops the
+host test. The amplitude's envelope is then the host's: `EnvelopeLevel (i)` is the gain for this block, velocity and scaling in it, and `if (IsNoteOver (i)) End (i)` ends a note that is silent for good. The groups:
+
+| Group | Its parameters |
+|---|---|
+| `env` | an operator's, by its names: `rate1` to `rate4`, `level1` to `level4`, `output_level`, `breakpoint`, `left_depth`, `right_depth`, `left_curve`, `right_curve`, `rate_scaling`, `amp_mod_sens`, `velocity_sens` |
+| `pitch_eg` | `rate1` to `rate4`, `level1` to `level4`, `range` (8, 2, 1, 0.5 octaves); in the note's pitch already |
+| `eg1`, `eg2` | `rate1` to `rate4`, `level1` to `level4`: straight lines, 0 to 1 |
+| `lfo1` | the DX7's, one a TG: `wave`, `speed`, `delay`, `sync`, `pitch_depth`, `amp_depth`, `pitch_mod_sens` |
+| `lfo2`, `route1` to `route8` | as above |
 
 Sources: `eg1`, `eg2`, `velocity`, `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's or that key's own, whichever is more), 0 to 1; `lfo1`, `lfo2`, `random` (another for each note), `key` (middle C 0, five octaves up 1: a depth of 60 follows the key), -1 to 1.
 
@@ -220,7 +232,7 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 ## The patch editor's part
 
 The patch editor makes a panel for the core, its files and its sound, from the description and the C++ ([`notes/editor-cores.md`](../../notes/editor-cores.md)). By shape, a group of
-`attack`, `decay`, `sustain` and `release` is an envelope to drag, one of a `shape` and a `rate` an LFO, drawn, and numbered groups of `source`, `target` and `depth` a list of routes. So a
+`attack`, `decay`, `sustain` and `release` is an envelope to drag, one of a `shape` and a `rate` an LFO, drawn, and numbered groups of `source`, `target` and `depth` a list of routes. `rate1` to `level4` is a DX7's envelope, and `output_level` to `right_curve` its level by the key. So a
 core needs none of this. It may have two files in `editor/`; after a change to one, or to the description, `luajit tools/generate.lua` and [`patch_editor/tests/make-vectors.sh`](../../patch_editor/tests/make-vectors.sh), and [`patch_editor/wasm/build.sh`](../../patch_editor/wasm/build.sh) after one to the C++, that one
 before the vectors. What the three write is committed.
 
@@ -229,7 +241,7 @@ before the vectors. What the three write is committed.
 | Field | What |
 |---|---|
 | `groups` | the cards, in order. `group`: the group's name and number (`"eg1"`; `"osc"`, of a group with a count: one for each, `{n}` in it being which; `""`: the rows in none; `"route"`: all the routes). `title`, if not the group's label. `part`: where the Phone layout has it. `rows`: how many rows of cards it is high |
-| `items`, of a group | what is in it, if not all its rows as they come: paths (`"filter.cutoff"`), `{ "row": [...] }` side by side, `{ "path": ..., "when": { "path": ..., "is": ... } }` (or `not`) shown only then; `{ "path": ..., "toggle": true, "label": ... }` a switch as a button; `{ "envelope": "osc1" }` that group's, drawn; `{ "setting": "chip" }` one of the TG's own (`tg`); `{ "drawing": "filter" }` one of `code.js`'s; `{ "path": ..., "bits": ["Tri", "Saw", "Pulse"], "alone": ["Noise"] }` a choice whose place among its choices is a sum of bits, a button for each |
+| `items`, of a group | what is in it, if not all its rows as they come: paths (`"filter.cutoff"`), `{ "row": [...] }` side by side, `{ "path": ..., "when": { "path": ..., "is": ... } }` (or `not`) shown only then; `{ "path": ..., "toggle": true, "label": ... }` a switch as a button; `{ "envelope": "osc1" }` that group's, drawn; `{ "scaling": "env" }` the same of a level by the key; `{ "setting": "chip" }` one of the TG's own (`tg`); `{ "drawing": "filter" }` one of `code.js`'s; `{ "path": ..., "bits": ["Tri", "Saw", "Pulse"], "alone": ["Noise"] }` a choice whose place among its choices is a sum of bits, a button for each |
 | `parts` | the Phone layout's buttons, `[["sound", "Sound"], ...]` |
 
 **`code.js`: what is not data:** what a text with a `list` names, a file or something to be made ([`pad/editor/code.js`](pad/editor/code.js)); a drawing of the core's own ([`sid/editor/code.js`](sid/editor/code.js)). It is to

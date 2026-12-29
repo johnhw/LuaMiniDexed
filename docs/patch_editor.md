@@ -128,6 +128,7 @@ envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64
 - The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those
   that it does nothing by. In an **envelope**, drag A, D and R along for how long the attack, decay and release take, and S, or D, up and down for the
   sustain. The drawing shows no times: a longer stage is a higher value.
+- **The Pad's envelopes** are the DX7's, drawn and dragged as an operator's are: a point sideways for its rate, up and down for its level. **Level by key** shows how loud each key is, by the output level, the break point, and each side's curve and depth.
 - **The Pad, the SID, Retro and the Sampler** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
   **Add a route**, then choose the source, what it moves (→) and how far, in that thing's own units. A second source (×) scales it: vibrato as far as the mod wheel is up,
   say. Each envelope and LFO says in its title what it moves. × at the right takes a route out ([What moves each note](configuring.md#what-moves-each-note)).

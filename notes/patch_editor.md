@@ -41,8 +41,8 @@ on the Pi appears by itself, in "Other" at worst.
   wheel alone scrolls the page. Up to 8 short choices show as buttons, more as a menu.
   - By touch, a drag up or down scrolls, a tap types at once, an emptied field is the
     default, and a cancelled drag is put back.
-- **Widgets by hand** only where a slider will not do: the envelopes ([`js/core/dexed/envelope.js`](../patch_editor/site/js/core/dexed/envelope.js), with
-  [`egmodel.js`](../patch_editor/site/js/core/dexed/egmodel.js), a port of the engine's envelope code that the tests hold to its sound), the
+- **Widgets by hand** only where a slider will not do: the envelopes ([`js/ui/rateslevels.js`](../patch_editor/site/js/ui/rateslevels.js), the pad's too, with
+  [`egmodel.js`](../patch_editor/site/js/ui/egmodel.js), a port of the engine's envelope code that the tests hold to its sound), the
   algorithm's diagram, the voice picker.
 - **Layouts and themes are CSS** ([`site/css/`](../patch_editor/site/css/)): Wide, Standard, and Phone ([`phone.css`](../patch_editor/site/css/phone.css): one
   part of a TG at a time, picked in a foot bar, with the header as a Menu page; swiping strips

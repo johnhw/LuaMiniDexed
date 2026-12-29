@@ -363,9 +363,21 @@ route3 = { source = "aftertouch", target = "level", depth = 6 },                
 | | |
 |---|---|
 | **EG 1, EG 2** | attack, decay, sustain and release, 0 to 99 |
-| **LFO 1, LFO 2** | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` in, and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together`. With `sync` a cycle keeps to the [tempo](#midi) in place of the rate: `1/8`, `1/8d` dotted, `1/4t` a triplet's, up to `8/1`, eight bars of 4/4; `start = "together"` is then on the beat |
+| **LFO 1, LFO 2** | (the pad: LFO 2) `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` in, and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together`. With `sync` a cycle keeps to the [tempo](#midi) in place of the rate: `1/8`, `1/8d` dotted, `1/4t` a triplet's, up to `8/1`, eight bars of 4/4; `start = "together"` is then on the beat |
 | **Route 1 to 8** | a source, a second one that scales it (`by`), a target, and how far, in the target's own units |
 | Sources | `eg1`, `eg2`, `lfo1`, `lfo2`, `velocity`, `key` (0 at middle C: a depth of 60 semitones follows the keys), `random` (another for each note), `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's, or that key's own) |
+
+**The pad's are a DX7's.** Its `eg1` and `eg2` have `rate1` to `rate4` and `level1` to `level4` in place of the four above, its `lfo1` is the DX7's LFO, and it has the DX7's envelopes for the level (`env`) and the pitch (`pitch_eg`), with
+the DX7's numbers, so that what you know of one is so of the other:
+
+```lua
+env = { rate1 = 85, rate2 = 42, rate3 = 24, rate4 = 48, level1 = 97, level2 = 45, level3 = 99, level4 = 0,    -- struck, down, and up again
+        breakpoint = 39, right_depth = 30, right_curve = "-lin", rate_scaling = 2, velocity_sens = 3 },
+pitch_eg = { rate1 = 82, level1 = 34, level4 = 36 },                                                           -- into the note from below, and out of it
+lfo1 = { wave = "sine", speed = 34, delay = 45, pitch_depth = 8, pitch_mod_sens = 3 },
+```
+
+With `level4` above 0 a note sounds on when the key is up, as on the DX7; a panic ends it.
 
 A voice with no route is as if there were none of this. The LFOs' rates and the depths can themselves be moved by the matrix, a macro or a CC (`voice.route1.depth`).
 
@@ -1248,6 +1260,7 @@ CC can do:
 | `"all.expression"` | every TG's setting, from any channel a TG listens to |
 | `"reverb.size"`, `"delay.level"` | an effect's parameter, from any channel a TG listens to |
 | `"script.arpeggio.gate"` | a script's setting (as its menu has it), from any channel a TG listens to, once the script is loaded (one that no script has once the start-up is over is a problem: the menu's Problems) |
+| `"-voice.env.rate4"` | any of the above the other way round, 0 for the most: a knob for how long, of a rate, which is how fast |
 | `"action:program_up"` | an action (see Controls), when the CC goes to 64 or more, on `controls.midi_channel` |
 | `{ click = "select", long_press = "back" }` | a MIDI button with several triggers, on `controls.midi_channel` |
 

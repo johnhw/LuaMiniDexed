@@ -18,7 +18,7 @@ This is done ten times, for ten octaves: each table has only the harmonics that 
 twice the audio rate (or more: `engine.oversampling`) and brought down with a filter, so that nothing folds.
 
 A note reads its table at two places far apart, one for each side, which is the stereo. What plays then goes through a filter; the
-amplitude has an envelope, and the voice's routes move the pitch, the level and the filter of each note by itself.
+amplitude has a DX7's envelope, and the voice's routes move the pitch, the level and the filter of each note by itself.
 
 ## Sounds from the card
 
@@ -37,16 +37,20 @@ one, and each file in it a voice: that file, with all else at its default.
 | Menu | What |
 |---|---|
 | Wave | *File* or *Shape*; *Bandwidth*, how wide a harmonic is (0 a plain tone, 40 many players, 200 a breath); *Spread*, how that grows with the harmonic; *Stretch*, the harmonics further apart (a bell) or closer; *Tilt*, brighter or darker; *Odd/Even*; *Formants*, whether what is loud stays at its frequency whatever the key, as a voice's does; *Place* and *Root*, for a file |
-| Level, Stereo Width, Coarse, Fine, Velocity | Velocity: how much softer a soft note is |
-| Envelope | the amplitude's attack, decay, sustain and release, 1 ms to 30 s |
+| Level, Stereo Width, Coarse, Fine | how loud, how wide, and the tuning |
+| Envelope | the amplitude's, as a DX7 operator has it, with the same names, numbers and curves: four rates and four levels, of which the fourth is where it goes once the key is up; Output Level; the level by the key (Break Point, a depth and a curve to each side); Rate Scaling; Velocity Sens.; and how far LFO 1 moves it |
+| Pitch EG | the DX7's: four rates and levels, 50 for none, over 8, 2, 1 or half an octave |
+| LFO 1 | the DX7's, one for all the TG's notes: its six waves, Speed, Delay, Key Sync, the depths for pitch and level, and Pitch Mod Sens., which the mod wheel's vibrato goes by too: at 0 there is none |
 | Note Filter | off, low (12 or 24 dB an octave), band or high; the cutoff as a key's number (60 is middle C's frequency); resonance; how far it follows the key and the velocity |
-| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself: the level, coarse and fine tuning, cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
+| EG 1 and 2, LFO 2, Route 1 to 8 | what moves each note by itself: the level, coarse and fine tuning, cutoff and resonance; the EGs with four rates and levels too. LFO 1 may be a route's source as well ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 **Changing the wave takes about half a second** on a Pi 4, most of it to see that the knob rests. Until then the old one plays, and held notes go
-over to the new one without a gap. So nothing in the Wave menu can be moved by a curve or the matrix. All else but
-Velocity and the envelopes' times moves at audio rate.
+over to the new one without a gap. So nothing in the Wave menu can be moved by a curve or the matrix. The level, the
+tuning, the filter, LFO 1's speed and depths, LFO 2's rate and the routes' depths move at audio rate; the envelopes go in steps, and a held note follows them.
 
-The mod wheel gives vibrato; any controller can open the filter instead. A TG plays up to 32 notes. TGs with the
+**A fourth level above 0 sounds on** after the key is up, as on the DX7: until its place is needed for another note, or a panic, All Sound Off, another voice, performance or synth ends it.
+
+The mod wheel gives vibrato; any controller can give that, a tremolo (*Level*, by A Mod Sens.) or open the filter. A TG plays up to 32 notes. TGs with the
 same wave share it. A wave takes 5 MB, and is given back 10 seconds after nobody plays it.
 
 ## After the notes
@@ -62,7 +66,7 @@ The Note Filter above is another: it is each note's.
 | [`lua/pad.lua`](lua/pad.lua) | the description, and the factory voices |
 | [`lua/samples.lua`](lua/samples.lua) | the card's files; and what a wave is made with, given to [`wave.cpp`](wave.cpp) step by step by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
 | [`wave.cpp`](wave.cpp) | a wave: the file read, its pitch and harmonics, the tables |
-| [`tonegenerator.cpp`](tonegenerator.cpp) | a note: the table read, the filter, the envelopes. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)), and so is what all of them go through ([`audio/tgtone.h`](../../audio/tgtone.h)) |
+| [`tonegenerator.cpp`](tonegenerator.cpp) | a note: the table read, the filter. Its envelopes and first LFO are [`audio/dx7notes.h`](../../audio/dx7notes.h). Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)), and so is what all of them go through ([`audio/tgtone.h`](../../audio/tgtone.h)) |
 | [`editor/`](editor/) | the patch editor's part: [`layout.json`](editor/layout.json), the order of its panel, and [`code.js`](editor/code.js), what [`samples.lua`](lua/samples.lua) says of a wave, in JavaScript |
 | [`coreapi.cpp`](coreapi.cpp) | the natives that [`samples.lua`](lua/samples.lua) uses |
 
