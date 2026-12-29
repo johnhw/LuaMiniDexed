@@ -62,6 +62,12 @@ local card = require "card"
 
 -- A reboot, and a recording or a performance being saved
 check("nothing being saved: at once", card.reboot() and done() == "goodbye, reboot")
+package.loaded.venue = { finish = function() busy = true end }  -- (a change that waits to be saved: it is now)
+check("a change of the venue EQ is saved first", card.reboot() and done() == "Restart Saving first a file")
+package.loaded.venue, busy = nil, false
+run(1)
+check("... then it reboots", done() == "goodbye, reboot")
+run(400)
 check("into a mode", card.reboot("iron", 5) and done() == "goodbye, reboot as 2 5")
 check("no such mode", card.reboot("steel") == nil and card.reboot("iron", 1.5) == nil and done() == "")
 saving = {}
