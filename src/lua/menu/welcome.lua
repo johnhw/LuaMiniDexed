@@ -11,7 +11,7 @@ local config = require "config"
 local display = require "display"
 local fault = require "fault"
 local hooks = require "hooks"
-local sched = require "sched"           -- (its clock)
+local sched = require("sched").own
 
 local W = {}
 
@@ -81,9 +81,13 @@ function W.install(M, own, shown_again)
   local welcome_text = nil
 
   -- The network came up (or back): its address under the setting's one-line
-  -- welcome while that shows; with no welcome, a message for a moment
+  -- welcome while that shows; with no welcome, a message for a moment, after the problems
+  local problems                -- the first line of the problems' message
   local function net_up(ip, host)
     local w = display.welcome_lines()
+    if problems and display.message_text() == problems then     -- (they are read first)
+      return sched.after(M.NetWait, net_up, ip, host)
+    end
     if not w then
       M.message(host, ip, "")
     elseif #w == 1 and w[1] == welcome_text then
@@ -101,7 +105,8 @@ function W.install(M, own, shown_again)
     if not first then return end
     M.welcome(nil)
     local n = fault.problem_count
-    M.message(n == 1 and "1 problem" or n .. " problems", first.where, first.text, M.ProblemTime)
+    problems = n == 1 and "1 problem" or n .. " problems"
+    M.message(problems, first.where, first.text, M.ProblemTime)
   end
 
   function W.start(text)

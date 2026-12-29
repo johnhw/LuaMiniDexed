@@ -225,8 +225,8 @@ socket, HDMI alone or another display, change a setting or two on the card:
    with `--` are notes: every setting there is, with its default. To set one, add a line of your
    own at the end of the file, or take the two dashes before it away and change it. What the file
    sets counts over the board's.
-3. The headphone socket: `sound.device = "pwm"`. HDMI alone: `sound.device = "hdmi"`. Keep the
-   quotes.
+3. The headphone socket: `sound.device = "pwm"`. HDMI alone: `sound.device = "hdmi"` (not on a Pi 5, which
+   is silent then). Keep the quotes.
 4. Another display: `display.type = "ssd1306"` (a small OLED), `"st7789"`, or
    `"none"`. A 16x2 LCD at another I2C address: `hd44780.i2c_address = 0x3F`, say; one wired
    to the pins, not I2C: `hd44780.i2c_address = false`.

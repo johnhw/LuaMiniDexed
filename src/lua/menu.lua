@@ -134,6 +134,7 @@ M.MessageTime = 1500                    -- ms a "Completed" message stays
 M.EditQuiet = 2000                      -- ms after a key that a CC's or a SysEx
                                         -- edit is not shown (the menu stays)
 M.ProblemTime = 6000                    -- ms the boot's problems message stays (M.show_problems)
+M.NetWait = 500                         -- ms after which the network's address looks again if the problems still show
 M.WelcomeQuiet = 300                    -- ms with no input after which input acts again (M.welcome)
 
 local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
@@ -1760,7 +1761,10 @@ local problem_page = 1          -- of every problem's pages, in order
 H.problems = { own = true,
   get = function(r)
     local list = fault.problems
-    if #list == 0 then r.text = "None" return r end
+    if #list == 0 then
+      r.title, r.label, r.at, r.text = "", "No problems", "None.", "Select: log"
+      return r
+    end
     local width = math.max(display.columns() - 2, 1)    -- (the arrows)
     local all = {}
     for i, p in ipairs(list) do

@@ -958,7 +958,7 @@ function M.set(m)
       end
     end
   end
-  for _, w in ipairs(warnings) do log("%s: ignored", w) end
+  for _, w in ipairs(warnings) do fault.warn("modulation", w .. ": ignored") end
   rebuild()
   return warnings
 end

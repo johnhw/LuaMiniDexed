@@ -273,6 +273,25 @@ function M.run(log)
   check("problems: ended", display.welcome_lines(), nil)
   check("problems: shown", take():find("problem", 1, true) ~= nil, true)
   check("problems: no input hook", hooked(), false)
+  -- The network's address, a moment later: once they have been read
+  local netwait, said = menu.NetWait, (menu.message_text())
+  menu.NetWait = 20
+  hooks.run("net.up", "10.0.0.7", "minidexed")
+  check("problems: the address waits", menu.message_text() or "", said)
+  menu.dismiss()
+  wait(30)
+  sched.run()
+  check("problems: then the address", (select(2, menu.message_text())), "10.0.0.7")
+  menu.NetWait = netwait
+  -- No problems: what the item is good for still
+  local problems = fault.problems
+  fault.problems = {}
+  menu.dismiss()
+  menu.go("/Problems")
+  local line1, line2, line3 = menu.shown_text()
+  check("no problems", ("%s|%s|%s"):format(line1, line2, line3), "|No problems|Select: log")
+  fault.problems = problems
+  menu.event("home")
   menu.event("back")                    -- (the message goes)
 
   -- As it was

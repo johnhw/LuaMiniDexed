@@ -27,6 +27,9 @@ The newest first. What LuaMiniDexed does as a whole is in the
   own, add `long_press = "panic"`.)
 - **The first turn of the volume knob after power on turns the volume,** and a panic or mute is done: the welcome on the display used them up. A turn or a
   press for the menus still only clears it.
+- **Problems says what is one.** A performance that names a voice bank you have not, with the voices in its file (nearly all of the card's), is none any more.
+  HDMI as the sound of a Pi 5, which is silent, is one, and so is a modulation route that cannot be. The Pi's network address waits until they have been read.
+  With none, Select writes the log to the card.
 - **Two effects on the whole mix:** the **drive** (`drive.gain`, 0 to 60 dB), each TG's overdrive on the TGs' mix, first in the route, so the reverb, the EQ and the compressor come after it; and a **phaser or flanger** (`phaser.type`), after it: notches swept up and down, the two channels apart, with feedback (`phaser.mix = 0.5` turns it on). Both are off by default, so no performance sounds different. A route of your own (`sound.effects_route`) has neither until you add them ([configuring.md](configuring.md#effects)).
 - **A tuning for each TG** (Scale in its menu; `tuning` in a performance), saved with the performance. A script's tuning goes when the script does. The real-time MIDI tuning message moves the notes that sound.
 - **Several players at one box** ([playing_together.md](playing_together.md)): the panel can be locked (Lock, the action `lock`, `controls.locked`); `midi.notes_off_by_device` keeps one keyboard's All Notes Off to its own TGs.

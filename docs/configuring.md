@@ -1628,7 +1628,7 @@ new, and off until you ask for it.
 
 **Problems** are what MiniDexed left out or could not do: a setting, a performance
 value, a CC map or control naming something that is not there, a MIDI learn entry,
-a Scala file, a script that failed, or a sound device, USB or network that did not start (or a network
+a Scala file, a modulation route, a script that failed, or a sound device, USB or network that did not start (or a network
 not connected after 30 s). Each is logged. They are kept to be seen without a serial console:
 
 - once the start-up performance plays, the display shows how many there were and the
@@ -1636,7 +1636,11 @@ not connected after 30 s). Each is logged. They are kept to be seen without a se
   card;
 - the **Problems** item, near the end of the top menu, shows the first and the latest 31,
   oldest first: turn to go through them, Select writes the log to the card again (as the
-  `save_log` action does).
+  `save_log` action does). With no problems it writes the log all the same: that on the card is otherwise the one of the last
+  start that had some.
+
+A performance that names a voice bank which is not on the card is none, if the voice itself is in its file, as it is in nearly
+all: it sounds as it was saved, and the log has a line on it.
 
 Sound that came late (a click or a gap) and input that was lost are problems too, the first time;
 after that they are lines in the log, at most one a minute.

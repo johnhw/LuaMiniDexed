@@ -570,6 +570,11 @@ end
 -- only if its file's could not be used, or it is the voice of a bank that is not there:
 -- then all are as that file has them, while the voice in its place is not touched
 --   others: those settings, { path, the file's value, the one taken } each, or nil
+-- Whether TG t plays its bank's voice: tg (perf.parse's form) has none of its own
+local function from_bank(t, tg)
+  return util.same(tg.voice_data, perf.row(t, "voice_data")[3])
+end
+
 local function keep_tg(t, tg, others)
   if not others and not tg.kept and not tg.voice_kept then return S.keep(t) end
   local lists = { settings = util.copy(tg.kept), voice = util.copy(tg.voice_kept) or {} }
@@ -585,7 +590,7 @@ local function keep_tg(t, tg, others)
     end
     if entry then entry.used = got end
     if of_voice then lists.voice.tg = list else lists.settings = list end
-    if path == "bank" and util.same(tg.voice_data, perf.row(t, "voice_data")[3]) and not lists.voice.whole then
+    if path == "bank" and from_bank(t, tg) and not lists.voice.whole then
       lists.voice.whole = {}
       for name in pairs(cores.of(t).VoiceKeys) do lists.voice.whole[name] = tg[name] end
     end
@@ -632,7 +637,7 @@ local function on_another(tg, now)
 end
 
 -- A TG's settings (perf.parse's form) into the synthesizer. One that cannot
--- be set is said; a bank not on the card is bank 1 (not the bank of the
+-- be set is said (but of a bank, if the file has the voice itself: that is only logged); a bank not on the card is bank 1 (not the bank of the
 -- performance before, so that a file always sounds the same)
 local function apply_tg(t, tg)
   local playing = t <= native.md_tg_count()
@@ -649,6 +654,9 @@ local function apply_tg(t, tg)
     if path == "bank" then
       S.bank_select(t, 1)
       why = why .. ": bank 1 is used"
+      -- (the voice itself is in the file: it sounds as it was saved, and most performances name a bank of
+      -- their maker's card)
+      if not from_bank(t, tg) then return log("TG%d: %s", t, why) end
     end
     fault.warn("performance", ("TG%d: %s"):format(t, why))
   end)

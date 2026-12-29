@@ -270,7 +270,10 @@ M.schema = {
   { "boot.usb_settle",                  "number", 60,           "iron and the lockdowns: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored", min = 5, max = 3600 },
 
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
-  { "sound.device",                     "choice", "pwm",        "pwm (the headphone jack), i2s (a DAC board), hdmi (not on a Pi 5), or null (none: for a USB interface alone, or tests)", choices = { "pwm", "i2s", "hdmi", "null" } },
+  { "sound.device",                     "choice", "pwm",        "pwm (the headphone jack), i2s (a DAC board), hdmi (not on a Pi 5), or null (none: for a USB interface alone, or tests)", choices = { "pwm", "i2s", "hdmi", "null" },
+    fix = function(v, _, platform)
+      return v, v == "hdmi" and platform.Model == 5 and "a Pi 5 has no HDMI sound: silent" or nil
+    end },
   { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000 (the nearest is used), a DAC on a Pi 5 the same but for 24000", min = 22050, max = 192000,
     init = function() return M.SampleRate end,
     -- (another halted the kernel with HDMI, at each boot, and gave no sound with a Pi 5's I2S)

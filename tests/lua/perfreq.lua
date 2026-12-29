@@ -237,6 +237,23 @@ function M.run(log)
   settle()
   check("a missing bank: bank 1", synth.get(1, "bank"), 1)
   check("a missing bank: said", fault.problem_count - n0, 1)
+  -- ... but with the voice in the file, as most performances have it: it plays as it was saved, no problem
+  synth.voice_random(1)
+  local own = synth.voice_hash(1)
+  local whole = performance.capture()
+  whole.tg[1].bank = missing
+  n0 = fault.problem_count
+  performance.apply_table(whole)
+  settle()
+  check("a missing bank, its voice there: the voice", synth.voice_hash(1), own)
+  check("a missing bank, its voice there: no problem", fault.problem_count - n0, 0)
+  -- a route that cannot be is dropped: a problem, not a line of the log alone
+  whole.tg[1].bank = 1
+  whole.mod = { routes = { { source = "mod_wheel", target = "cutof", amount = 1 } } }
+  performance.apply_table(whole)
+  settle()
+  check("a route dropped: said", fault.problem_count - n0, 1)
+  check("a route dropped: which", fault.problems[#fault.problems].text:match("^routes%[1%]") ~= nil, true)
 
   -- a voice on a wave that a script the performance loads defines
   lfs.mkdirs(scripts.LibraryDir)
