@@ -45,11 +45,11 @@ void CChipOsc::MakeTable (void)
 	};
 	auto Sinc = [&] (double x)
 	{
-		const double y = x / (Taps / 2), a = 2 * M_PI * Cutoff * x;
+		const double y = x / CChipOsc::Late, a = 2 * M_PI * Cutoff * x;
 		return (fabs (a) < 1e-9 ? 1 : sin (a) / a) * Bessel (Beta * sqrt (y * y < 1 ? 1 - y * y : 0));
 	};
 	double fAll = 0, fStep = 0, fCorner = 0;
-	for (unsigned n = 0; n < Points; n++) fAll += Sinc ((n + 0.5) / (Rows * Fine) - Taps / 2);
+	for (unsigned n = 0; n < Points; n++) fAll += Sinc ((n + 0.5) / (Rows * Fine) - CChipOsc::Late);
 	for (unsigned n = 0; n <= Points; n++)
 	{
 		// (n / (Rows * Fine) - Taps / 2 after it. At 0 the step has two sides: that of the tap)
@@ -67,7 +67,7 @@ void CChipOsc::MakeTable (void)
 				s_Corner[Rows][(k - 1) / 4][(k - 1) % 4] = (float) fCorner;
 			}
 		}
-		const double f = Sinc ((n + 0.5) / (Rows * Fine) - Taps / 2) / fAll;
+		const double f = Sinc ((n + 0.5) / (Rows * Fine) - CChipOsc::Late) / fAll;
 		fCorner += (fStep + f / 2 - (n >= Points / 2 ? 1 : 0)) / (Rows * Fine);
 		fStep += f;
 	}
@@ -369,16 +369,20 @@ void CChipOsc::RenderNoise (TWork &rWork, unsigned nFrames)
 {
 	const double fPart = 1 / (m_nSteps * m_fStep);		// (a step's time, samples)
 	double fLast = -(m_fPhase - Edge (m_nAt)) / m_fStep;
-	for (double t = Next (0); t < nFrames; t += fPart)
+	double t = Next (0);
+	while (t < nFrames)
 	{
 		Shift ();
 		if (++m_nAt == m_nSteps) m_nAt = 0;
-		fLast = t;
 		const float f = NoiseBit ();
-		if (f == m_fValue) continue;
-		rWork.Line (t, m_fValue, 0);
-		rWork.Edge (f - m_fValue, 0);
-		m_fValue = f;
+		if (f != m_fValue)
+		{
+			rWork.Line (t, m_fValue, 0);
+			rWork.Edge (f - m_fValue, 0);
+			m_fValue = f;
+		}
+		fLast = t;
+		t += fPart;
 	}
 	rWork.Line (nFrames, m_fValue, 0);
 	m_fPhase = Edge (m_nAt) + (nFrames - fLast) * m_fStep;
