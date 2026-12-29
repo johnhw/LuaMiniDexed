@@ -49,6 +49,7 @@ end
 local function pump(ms, each, until_)
   local t0 = native.md_clock_us()
   while native.md_clock_us() - t0 < ms * 1000 do
+    native.md_watchdog_kick()           -- (the looper's are over 15 s together, in one pass: a Pi's hardware watchdog)
     events.drain()
     sched.run()
     tempo.run()
