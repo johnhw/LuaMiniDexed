@@ -84,7 +84,8 @@ function M.run(log)
     local text = type(request) == "string" and request or json.ascii(json.encode(request))
     message(device or "test", cable or 0, Header, { C.ask, number % 128, math.floor(number / 128) }, text)
     passes = 0
-    while not sent[1] and type(request) == "table" and request.watch and passes < 100000 do
+    local from = N.md_clock_us()
+    while not sent[1] and type(request) == "table" and request.watch and N.md_clock_us() - from < 30000000 do
       N.md_watchdog_kick()
       if during then during(passes) end
       sched.run()
@@ -418,7 +419,7 @@ function M.run(log)
   -- everything, as fast as a USB link has it
   remote.reset()
   local step_us = sched.StepUs          -- (in short parts: a small synth's would be there in one pass)
-  sched.StepUs = 20
+  sched.StepUs = 100
   a = ask { watch = { "" }, seconds = 60 }
   sched.StepUs = step_us
   check(passes > 0, "looked up over several passes", passes)
@@ -503,14 +504,20 @@ function M.run(log)
         for _, r in ipairs(g.rows) do of[g.prefix:gsub("{tg}", 1):gsub("{n}", 1) .. r.path] = true end
       end
     end
-    sched.StepUs = 20                   -- (in short parts, as above)
+    -- (its steps counted: how many passes they take is not twice the same in QEMU)
+    local work, steps = sched.work, 0
+    sched.work = function(fn, ...)
+      return work(function(step) return fn(function() steps = steps + 1 step() end) end, ...)
+    end
+    sched.StepUs = 100                  -- (in short parts, as above)
     ask { watch = { "" }, seconds = 60 }
-    local late, changed = math.floor(passes * 0.9), nil
+    local late, changed = math.floor(steps * 0.9), nil
     remote.reset()
-    a = ask({ watch = { "" }, seconds = 60 }, nil, nil, function(at)
-      if at == late then changed = synth.play_synth(1, other) end
+    steps = 0
+    a = ask({ watch = { "" }, seconds = 60 }, nil, nil, function()
+      if steps >= late and not changed then changed = synth.play_synth(1, other) end
     end)
-    sched.StepUs = step_us
+    sched.StepUs, sched.work = step_us, work
     check(late > 5 and changed and a and a.watching, "a synth changed as a watch is looked up", late)
     local has, quiet = {}, 0
     for _ = 1, 400 do

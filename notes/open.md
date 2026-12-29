@@ -239,8 +239,6 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
   All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
 
-- **`test remote` fails in QEMU's kernel with `dexed pad sampler`, and with `dexed pad sid`** (28 December 2026): "a synth changed as a watch is looked up". Not looked into. The DX7's alone passes it.
-
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 
 - lists in a voice (steps, drawbars), the planned kind `data`;
@@ -259,6 +257,8 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 
 - **The overdrive of the other synths by ear** (the pad and the sampler: how loud it leaves them, as its make-up was measured on DX7 voices), and its time on a Pi (28 December 2026, none answered): on a PC a chunk of 8 notes takes as long as before with it off, and 3 to 6 µs more with it on.
 - **Several synths by ear,** and on another Pi than the 4: not tried.
+- **The core `retro`** ([`engines.md`](engines.md#retro-srccoresretro)), new on 29 December 2026, is a draft until the user has heard it: the 32 voices and a tune are in `~/build/w-retro.sounds` (`list.txt`). To judge: whether they sound like what they are called, how loud they are beside each other, whether `frames` and `bits` are coarse in the right way (a level's step takes 1.3 ms, a chip's
+  is at once), the drums. Before it is no draft: its names and choices looked at once more, as they are promises then. **Its time on a Pi** is not measured (none answered): [`chunkbench.lua`](../tests/hw/chunkbench.lua), and Open Hat with all its notes.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.
 
