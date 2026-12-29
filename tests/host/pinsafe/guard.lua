@@ -8,6 +8,7 @@ return function(check)
   package.path = arg[1] .. "/src/cores/dexed/lua/?.lua;" .. path
   for _, n in ipairs(names) do before[n] = package.loaded[n] end
   local was = { package.preload.native, rawget(_G, "_NATIVE"), rawget(_G, "MINIDEXED_START") }
+  local recoveries = 0
   local kept = 0                                -- (C++'s: a start of Lua does not clear it)
   local bit = require "bit"
 
@@ -27,12 +28,30 @@ return function(check)
       if n > 1 then error("a pin tried after a reset, as its device runs") end
       return pin ~= 24 and level == 1 and 0xFFFFFFF or 0
     end
-    guard.io.recover = function() return 0 end
+    guard.io.recover = function() recoveries = recoveries + 1 return 0 end
     config.File, config.LastGood = file, file .. ".good"
     config.load(file, { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0, MaxEncoders = 16,
                         ThruRoutes = 32, MaxPanes = 16, BlockFrames = 64 })
     return config
   end
+
+  local led = start(1, [[
+sound.device = "pwm"
+display.type = "none"
+display.segments = { { digits = 8 } }
+midi_led.pin = 2
+controls.buttons = { { pin = 3, click = "select" } }
+]])
+  check("segment display alone: pinguard recovers the bus", recoveries, 1)
+  check("segment display: SDA", led.pins_used[2], "I2C")
+  check("segment display: SCL", led.pins_used[3], "I2C")
+  check("segment display: no LED on SDA", led.current.midi_led.pin, nil)
+  check("segment display: no button on SCL", #led.current.controls.buttons, 0)
+  check("two boards at one address", led.set("display.segments", { {}, {} }), nil)
+  led.set("display.segments", {})
+  check("segment display removed: button restored", #led.current.controls.buttons, 1)
+  led.set("display.segments", { {} })
+  check("segment display added live: button left out", #led.current.controls.buttons, 0)
 
   local File = "midi_led.pin = 24\ncontrols.encoders = { { clock = 5, data = 6, turn = \"menu\" } }\n"
   local config = start(1, File)

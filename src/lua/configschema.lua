@@ -244,7 +244,11 @@ function M.display_pins(c)
     local name = s[2] == "pin" and s[1]:match("^" .. kind .. "%.(.+)$")
     if name then pins[#pins + 1] = c[kind][name] end
   end
-  return pins[1] and { { "the " .. kind:upper(), pins } } or {}
+  local out = pins[1] and { { "the " .. kind:upper(), pins } } or {}
+  if c.display.segments and c.display.segments[1] then
+    out[#out + 1] = { "I2C", M.HardwarePins.i2c }
+  end
+  return out
 end
 
 -- One of a display's columns (1) or rows (2): what it has, and at most
@@ -420,6 +424,7 @@ M.schema = {
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
   { "record.reserve_mb",                "number", 0,            "MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside", min = 0, max = 4096 },
 
+  { "display.segments",                 "segments", nil,        "auxiliary HT16K33 displays in reading order (docs/segments.md), e.g. { { address = 0x70, digits = 4 } }", needs = "display" },
   { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" },
     -- (none: GPIO 0 was taken, and the screen stayed blank with no word why)
     unless = function(c)

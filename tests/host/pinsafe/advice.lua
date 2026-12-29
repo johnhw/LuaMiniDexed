@@ -108,6 +108,20 @@ return function(check, circuit, survey)
   is("nothing wired: knob", f, "knob 1", "check", "nothing has come from it yet")
   for id, x in pairs(f) do check("nothing wired: nothing is wrong: " .. id, x.level ~= "bad", true) end
 
+  local function pair(c)
+    c.display.type = "none"
+    c.display.segments = { { digits = 8 } }
+  end
+  f = found(new():device(2, 3, 0x70), pair)
+  is("left display", f, "segments 0x70", "ok", "answers")
+  is("right display", f, "segments 0x71", "bad", "no answer")
+  is("backpack swapped", found(new():device(3, 2, 0x70), pair), "segments 0x70", "bad", "swapped")
+  f = found(new():device(17, 27, 0x71), pair)
+  is("backpack elsewhere", f, "segments 0x71", "bad", "GPIO 17")
+  check("does not replace the main display", f.display, nil)
+  f = found(new():device(2, 3, 0x70), function(c) pair(c) c.sound.dac_i2c_address = 0x70 end)
+  is("address collision", f, "segments 0x70", "bad", "DAC")
+
   -- the display
   f = found(new():device(2, 3, 0x3F))
   is("LCD at another address", f, "display", "bad", "0x3F")

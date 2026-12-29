@@ -65,4 +65,19 @@ for how in pulled panic performance let-go; do
 	check "$how: nothing is left" "$LOG" "padplay-check $how	0	0	0	false	0$"
 done
 check "Back and Start: a reset, and nothing is left" "$LOG" "padplay-check reset	0	0$"
+# Two independent views, the second spanning two backpacks. Inspect the
+# RAM with the ordinary I2C API as well as what the panel draws from it.
+HOST_PANEL=1 HOST_I2C="lcd:27 seven:70 alpha:71 alpha:72" with_settings segments "$TESTS/cmd/segments.cmd" <<SETTINGS || STATUS=1
+display.type = "hd44780"
+hd44780.i2c_address = 0x27
+display.segments = { { mode = "tg", zeros = true }, { address = 0x71, digits = 8, kind = "alpha", brightness = 9 } }
+SETTINGS
+LOG=$OUT/segments.log
+check "automatic TG" "$LOG" "seg-auto 63,0,63,0,0,0,63,0,6,0"
+check "unpopulated address" "$LOG" "seg-absent nil"
+check "point and colon" "$LOG" "seg-ram 112 6,0,219,0,2,0,79,0,102,0"
+check "left quad" "$LOG" "seg-ram 113 247,0,143,18,57,0,15,18,0,0"
+check "right quad" "$LOG" "seg-ram 114 6,0,219,0,143,0,230,0,0,0"
+check "drawing the lit board" "$LOG" "HT16K33 0x71 alpha brightness 9$"
+check "automatic TG after release" "$LOG" "seg-back 63,0,63,0,0,0,63,0,6,0"
 exit $STATUS

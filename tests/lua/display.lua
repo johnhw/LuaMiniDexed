@@ -58,6 +58,8 @@ local function problem(out, columns, menu, value, down, up)
 end
 
 function M.run(log)
+  local volume = assert(require("menu").target_value("tg1.volume"))
+  assert(volume.value == require("synth").get(1, "volume"))
   local h = hash.new()
   local rnd = rng(1)
   local cases, failed = 0, 0

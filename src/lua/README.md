@@ -175,6 +175,11 @@ edit).
 | [`pinsafe/report`](pinsafe/report.lua), [`pinsafe/page`](pinsafe/page.lua) | The report as text, and as a page on the HDMI screen |
 | [`pinsafe/header`](pinsafe/header.lua) | The 40-pin header: which GPIO is on which pin |
 | [`gpio`](gpio.lua) **S** | GPIO pins for scripts: LEDs, relays, buttons of your own |
+| [`segments`](segments.lua) **S** | Auxiliary LED displays, ownership, timing and recovery ([examples](../../docs/segments.md)) |
+| [`segments/board`](segments/board.lua) | HT16K33 layouts and glyphs |
+| [`segments/device`](segments/device.lua) | The image and its transfers |
+| [`segments/format`](segments/format.lua) | Values that fit the available digits |
+| [`segments/view`](segments/view.lua) | Automatic views of the instrument |
 | [`i2c`](i2c.lua) **S** | I2C devices for scripts: ADCs, port expanders, LED drivers |
 | [`spi`](spi.lua) **S** | SPI devices for scripts: ADCs, shift registers, DACs |
 | [`mdns`](mdns.lua) **S** | The unit's name and services on the local network (mDNS) |

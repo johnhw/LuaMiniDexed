@@ -91,6 +91,8 @@ Without such a knob:
 
 The questions:
 
+- `HT16K33?` Answer Yes only for a [segment display](segments.md) with this chip at the address shown. Skip any other device.
+- `Digits in turn?` All segments light, then 12, 1234 or 12345678. On a newly found board, No tries other sizes, types and brightness levels. Yes accepts the pattern.
 - `Is this clear?` Can you read the display well, and is it the right way up?
 - `Is this better?` It is now driven another way.
 - `Is it lit?` `(flashes: No)` An LED: lit, and out for a moment each second, is **Yes**. Dark with short flashes, or just dark, is **No**.

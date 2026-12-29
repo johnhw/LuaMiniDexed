@@ -54,12 +54,24 @@ M.I2CKinds = {
   { 0x4C, 0x4F, "a PCM512x DAC", dac = true },
   { 0x50, 0x57, "a memory chip" },
   { 0x68, 0x69, "a clock chip" },
+  { 0x70, 0x77, "possibly an HT16K33 display" },
 }
 function M.i2c_kind(address)
   for _, k in ipairs(M.I2CKinds) do
     if address >= k[1] and address <= k[2] then return k end
   end
   return { address, address, "a device" }
+end
+
+-- A pair occupies two addresses. Keep each half in the report.
+local function segment_addresses(cfg)
+  local list = {}
+  for i, s in ipairs(cfg.display.segments or {}) do
+    for _, a in ipairs(require("segments.board").layout(s).addresses) do
+      list[#list + 1] = { address = a, index = i }
+    end
+  end
+  return list
 end
 
 -- The addresses to look for on other pins: a display's if none is on the bus, whether
@@ -73,6 +85,8 @@ function M.missing(cfg, found)
     local k = M.i2c_kind(a)
     display, dac = display or k.display ~= nil, dac or k.dac == true
   end
+  for _, a in ipairs(found) do seen[a] = true end
+  for _, s in ipairs(segment_addresses(cfg)) do add(s.address) end
   if not display then
     if cfg.display.type == "hd44780" then add(cfg.hd44780.i2c_address) end
     if cfg.display.type == "ssd1306" then add(cfg.ssd1306.i2c_address) end
@@ -160,9 +174,29 @@ local function i2c(facts, add)
       text = "a device still held the bus from before the restart: it was freed" }
   end
 
+  local found, swapped, other_pins, used = {}, {}, {}, {}
+  for _, a in ipairs(bus.found) do found[a] = true end
+  for _, a in ipairs(bus.swapped) do swapped[a] = true end
+  for _, e in ipairs(bus.elsewhere) do other_pins[e.address] = e end
+  for _, s in ipairs(segment_addresses(cfg)) do
+    local a = s.address
+    used[a] = true
+    local label = ("LED %d at %s"):format(s.index, hex(a))
+    local e, why = other_pins[a]
+    if a == wanted or a == cfg.sound.dac_i2c_address then
+      why = "address also assigned to the main display or DAC"
+    elseif swapped[a] then why = "SDA and SCL are swapped"
+    elseif e then why = ("SDA on GPIO %d and SCL on GPIO %d"):format(e.sda, e.scl)
+    elseif not found[a] then why = "no answer" end
+    add { id = "segments " .. hex(a), area = "Display", level = why and "bad" or "ok",
+      text = label .. ": " .. (why or "answers"), short = label .. " absent or miswired",
+      fix = why and { "Check display.segments and the address jumpers. Each board needs its own address.",
+        "With power off check SDA to GPIO 2 and SCL to GPIO 3." } or nil }
+  end
   local away, dac_away
   for _, e in ipairs(bus.elsewhere) do
-    if M.i2c_kind(e.address).dac then dac_away = dac_away or e else away = away or e end
+    if M.i2c_kind(e.address).dac then dac_away = dac_away or e
+    elseif not used[e.address] then away = away or e end
   end
   if dac_away then
     add { id = "dac wires", level = "check", area = "Sound",
@@ -240,7 +274,7 @@ local function i2c(facts, add)
   local rest = {}
   for _, a in ipairs(bus.found) do
     -- (not one that has a finding of its own)
-    if a ~= wanted and a ~= find_display(bus.found) and not M.i2c_kind(a).dac then rest[#rest + 1] = ("%s (%s)"):format(hex(a), M.i2c_kind(a)[3]) end
+    if not used[a] and a ~= wanted and a ~= find_display(bus.found) and not M.i2c_kind(a).dac then rest[#rest + 1] = ("%s (%s)"):format(hex(a), M.i2c_kind(a)[3]) end
   end
   if #rest > 0 then
     add { id = "i2c others", level = "info", area = "I2C", text = "also there: " .. table.concat(rest, ", ") }

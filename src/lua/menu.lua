@@ -76,6 +76,7 @@
 --                            asks ("Delete Main? No")
 --   menu.acts(it)            true if item it acts as it is opened (Save), with no
 --                            question and no undo
+--   menu.target_value(path)  a named target as the menus show it, or nil
 --   menu.value([r])          the value whose screen is shown: its record,
 --                            with .item; nil in a list, or a screen that
 --                            edits no value (Store, the performances)
@@ -1445,25 +1446,31 @@ end
 -- DAW's automation, made every key end the message and do no more: the
 -- menus could not be moved while it ran.)
 local keys_until = 0
-local function edit_message(menu, param, value)
+local function edit_message(menu, param, value, record)
   if sched.now() < keys_until then return end
   local shown, _, _, passive = M.message_text()
-  M.message(menu, param, value, nil, not shown or passive)
+  display.message(menu, param, value, M.MessageTime, not shown or passive, record)
 end
 
--- A value an edit from outside moved, shown for a moment (edit_message)
--- unless it is on the screen (redrawn there)
-local shown_edit = {}
+-- The record also lets an auxiliary display show the number in its own base.
 local labels_of                 -- (below)
+function M.target_value(path, r)
+  local e = bind(path)
+  if not e or (e.t.per_tg and not S.is_tg(e.tg)) then return nil end
+  r = read(r or {}, e)
+  if not r then return nil end
+  r.label = r.p.label or labels_of(e.t.core)[e.t.name] or e.p.name or e.t.name
+  return r, e
+end
+
 local function show_edit(path)
   local on = learn.shown()
   if on and on.path == path then return end
-  local e = bind(path)
-  local r = e and read(shown_edit, e)
+  local r, e = M.target_value(path)
   if not r then return end
-  local where, label = where_of(e), r.p.label or labels_of(e.t.core)[e.t.name] or e.p.name or e.t.name
+  local where, label = where_of(e), r.label
   if where == "" then where, label = label, "" end
-  edit_message(where, label, r.text)
+  edit_message(where, label, r.text, r)
 end
 
 -- A voice parameter that SysEx (an editor) changed (display.show_midi_edits)

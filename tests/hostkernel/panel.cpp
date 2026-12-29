@@ -1,5 +1,5 @@
 // panel.cpp: the simulated Pi's hardware in the host kernel (tests/hostkernel/run.sh -I, docker/mdx sim):
-// pins that the knobs drive; an I2C bus with an HD44780 LCD on its backpack and an SSD1306 OLED, each
+// pins that the knobs drive; an I2C bus with an HD44780 LCD on its backpack, an SSD1306 OLED and HT16K33s, each
 // decoded from what Circle's driver sends and drawn on this terminal when it changes; keys that turn the
 // knobs and press their switches, and play notes on the serial MIDI input; the sound written to a WAV file.
 // What the kernel does with them is the Pi's own code: the encoder's interrupts, the buttons' debounce, the
@@ -10,6 +10,7 @@
 //   HOST_KNOBS     the knobs' clock,data,switch pins: default "5,6,13 12,16,26", the release's
 //                  (hwconfig/luaminidexed.lua); the first is the menu's
 //   HOST_I2C       what is on the bus: default "lcd:27 oled:3c" (hex addresses)
+//                  add "seven:70 alpha:71" for two HT16K33 boards, addresses 70 to 77
 //   HOST_LCD       the LCD's columns and rows: default 16x2
 //   HOST_MIDI      a UDP port of 127.0.0.1 that is the far end of the serial MIDI, as a MIDI interface with both cables
 //                  has it: a datagram there is MIDI in, and MIDI out goes to the port after it. For a program that has
@@ -285,9 +286,88 @@ static void OLEDDraw (void)		// (in Braille's dots, 2 by 4 to a cell)
 	Rule ("└", 64, "┘", "");
 }
 
+// ------------------------------------------------------------- HT16K33 backpacks
+// Model the commands the driver sends. The pointer walks the 16 bytes
+// of display RAM, including the unused high bytes on a seven-segment board.
+struct TBackpack
+{
+	bool bThere, bAlpha, bRunning, bOn, bDirty;
+	unsigned nPointer, nBrightness;
+	u8 RAM[16];
+};
+static TBackpack s_Backpacks[8];
+
+static void SegmentWrite (TBackpack &B, const u8 *p, unsigned n)
+{
+	if (!n) return;
+	unsigned cmd = p[0];
+	switch (cmd >> 4)
+	{
+	case 0:
+		B.nPointer = cmd;
+		if (n == 1) return;
+		for (unsigned i = 1; i < n; i++) B.RAM[B.nPointer++ % 16] = p[i];
+		break;
+	case 2: B.bRunning = cmd & 1; break;
+	case 8: B.bOn = cmd & 1; break;
+	case 14: B.nBrightness = cmd & 15; break;
+	default: return;
+	}
+	B.bDirty = true;
+}
+
+// Draw the actual bars, including a script's own glyphs. A..F run
+// clockwise from the top. The alpha's centre bar is in two halves.
+static void SegmentDraw (const TBackpack &B, unsigned a)
+{
+	bool bLit = B.bRunning && B.bOn;
+	printf ("HT16K33 0x%02X %s brightness %u%s\n", a, B.bAlpha ? "alpha" : "seven",
+		B.nBrightness, bLit ? "" : " (off)");
+	for (unsigned y = 0; y < 5; y++)
+	{
+		fputs ("│", stdout);
+		for (unsigned i = 0; i < 4; i++)
+		{
+			if (!B.bAlpha && i == 2) putchar (bLit && (B.RAM[4] & 2) && (y == 1 || y == 3) ? '.' : ' ');
+			unsigned j = 2 * (i + (!B.bAlpha && i >= 2));
+			unsigned m = bLit ? B.RAM[j] | B.RAM[j+1] << 8 : 0;
+			if (y == 0 || y == 4)
+			{
+				fputs (m & (y ? 8 : 1) ? " ─── " : "     ", stdout);
+			}
+			else if (y == 2)
+			{
+				bool left = m & 64, right = B.bAlpha ? m & 128 : left;
+				printf (" %s%s%s ", left ? "─" : " ", left || right ? "─" : " ", right ? "─" : " ");
+			}
+			else
+			{
+				unsigned spokes = B.bAlpha ? m >> (y == 1 ? 8 : 11) : 0;
+				printf ("%s%s%s%s%s", m & (y == 1 ? 32 : 16) ? "│" : " ",
+					spokes & 1 ? (y == 1 ? "╲" : "╱") : " ", spokes & 2 ? "│" : " ",
+					spokes & 4 ? (y == 1 ? "╱" : "╲") : " ", m & (y == 1 ? 2 : 4) ? "│" : " ");
+			}
+			putchar (y == 4 && (m & (B.bAlpha ? 0x4000 : 0x80)) ? '.' : ' ');
+		}
+		fputs ("│\n", stdout);
+	}
+}
+
+static void Redraw (void)
+{
+	s_LCD.bDirty = s_OLED.bDirty = true;
+	for (auto &B : s_Backpacks) if (B.bThere) B.bDirty = true;
+}
+
 // ------------------------------------------------------------- the bus
 static u8 s_uchLCD = 0x27, s_uchOLED = 0x3C;
-static int Device (u8 a) { return !s_bPanel ? 0 : s_LCD.bThere && a == s_uchLCD ? 1 : s_OLED.bThere && a == s_uchOLED ? 2 : 0; }
+static int Device (u8 a)
+{
+	if (!s_bPanel) return 0;
+	if (s_LCD.bThere && a == s_uchLCD) return 1;
+	if (s_OLED.bThere && a == s_uchOLED) return 2;
+	return a >= 0x70 && a <= 0x77 && s_Backpacks[a-0x70].bThere ? 3 : 0;
+}
 static const int NoAnswer = -I2C_MASTER_ERROR_NACK;
 int CI2CMaster::Write (u8 a, const void *p, unsigned n)
 {
@@ -295,12 +375,19 @@ int CI2CMaster::Write (u8 a, const void *p, unsigned n)
 	{
 	case 1: LCDWrite ((const u8 *) p, n); return n;
 	case 2: OLEDWrite ((const u8 *) p, n); return n;
+	case 3: SegmentWrite (s_Backpacks[a-0x70], (const u8 *) p, n); return n;
 	default: return s_bPanel ? NoAnswer : 0;	// (no panel: as the stub that this stands for)
 	}
 }
 int CI2CMaster::Read (u8 a, void *p, unsigned n)
 {
 	if (!Device (a)) return s_bPanel ? NoAnswer : 0;
+	if (Device (a) == 3)
+	{
+		auto &B = s_Backpacks[a-0x70];
+		for (unsigned i = 0; i < n; i++) ((u8 *) p)[i] = B.RAM[B.nPointer++ % 16];
+		return n;
+	}
 	memset (p, Device (a) == 1 ? s_LCD.uchLast : 0, n);	// (the expander reads its pins; the OLED, its status: on)
 	return n;
 }
@@ -436,7 +523,7 @@ static void Key (u8 c)
 	else if (c == 'p') Press (1, 900);
 	else if (c == 'z' && s_nOctave > 0) printf ("panel: octave %d\n", --s_nOctave - 1);
 	else if (c == 'x' && s_nOctave < 9) printf ("panel: octave %d\n", ++s_nOctave - 1);
-	else if (c == 0x0C) s_LCD.bDirty = s_OLED.bDirty = true;
+	else if (c == 0x0C) Redraw ();
 	else if (c == '.') s_nFree = Start () + 500000;		// (keys from a file come all at once: their pace)
 	else if (k) Note (k - Keys);
 }
@@ -452,7 +539,7 @@ int PanelFilter (char *p, int n)
 			s_bOnPanel = !s_bOnPanel;
 			s_nEscape = 0;
 			fputs (s_bOnPanel ? Help : "panel: the console (Ctrl-T: the panel)\n", stdout);
-			if (s_bOnPanel) s_LCD.bDirty = s_OLED.bDirty = true;
+			if (s_bOnPanel) Redraw ();
 		}
 		else if (s_bOnPanel) Key (p[i]);
 		else p[nKept++] = p[i];
@@ -472,6 +559,11 @@ void PanelTick (u64 nNow)
 		s_Events[i] = s_Events[--s_nEvents];
 		if (E.nPin >= 0) Drive (E.nPin, E.nLevel);
 		else if (s_nUART + 3 <= sizeof s_UART) { memcpy (s_UART + s_nUART, E.Message, 3); s_nUART += 3; }
+	}
+	for (unsigned i = 0; i < 8; i++)
+	{
+		auto &B = s_Backpacks[i];
+		if (B.bDirty) { B.bDirty = false; SegmentDraw (B, 0x70 + i); }
 	}
 	// (drawn when it has kept still for 50 ms: a redraw is many writes)
 	if (s_LCD.bThere && s_LCD.bDirty && s_LCD.uchLast && nNow - s_LCD.nChanged >= 50000) { s_LCD.bDirty = false; LCDDraw (); }
@@ -494,6 +586,12 @@ bool PanelStart (void)
 	{
 		char Kind[8];
 		if (sscanf (p, " %7[a-z]:%x%n", Kind, &a, &n) != 2) break;
+		if (a >= 0x70 && a <= 0x77 && (!strcmp (Kind, "seven") || !strcmp (Kind, "alpha")))
+		{
+			auto &B = s_Backpacks[a-0x70];
+			B.bThere = true;
+			B.bAlpha = !strcmp (Kind, "alpha");
+		}
 		if (!strcmp (Kind, "lcd")) { s_LCD.bThere = true; s_uchLCD = a; }
 		if (!strcmp (Kind, "oled")) { s_OLED.bThere = true; s_uchOLED = a; }
 	}

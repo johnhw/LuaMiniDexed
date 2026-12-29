@@ -171,6 +171,8 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   table slots were sized on a Pi 4 only.
 - **The pad core on any Pi but the 4:** how long a wave takes on a Pi 1 (perhaps some seconds: it has no NEON, and one core), and how many notes fit.
 - **The screen with a PC keyboard:** the menus, the console and paging.
+- **HT16K33 backpacks.** Tested on the host panel and simulated wiring only. Check the
+  segment shapes, brightness, power cycling and responsiveness with a real pair and an LCD.
 - **Any display on this version:** every display's start sequence was left out until 24 December
   2026, and since has run on simulated ones only. To see: an I2C LCD at power on, after a
   `reboot`, and with its power pulled and put back (it shows again within about 2 s of the

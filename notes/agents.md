@@ -58,6 +58,9 @@ awkward in making it, [`feature-review.md`](feature-review.md), in the same repo
 - **On the Pi,** a Lua change needs no kernel: `tools/deploy.py lua FILE`, or [`tools/live.py`](../tools/live.py) for a
   script. Remove the copy afterwards: it hides the built-in module of every later kernel that finds
   it edited.
+- **Adding hardware?** Where reasonable, simulate it in the [host kernel](../tests/hostkernel/README.md)
+  and test the real driver against it. Model enough of the interface and visible behaviour for basic tests.
+  Exact hardware emulation is optional. Say what still needs a real device.
 - **Prove a new test.** Put the fault back and see it fail. Many here passed on the broken code at
   first.
 - **A bug fixed** gets a test that failed before; a decision gets a line in the subject's note, in

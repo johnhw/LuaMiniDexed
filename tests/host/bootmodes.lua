@@ -81,6 +81,7 @@ local function put(name, text)
 end
 put("full.lua", [[network = { enabled = true, ftp = true, telnet = true }
 display.type = "ssd1306"
+display.segments = { { digits = 2 } }
 controls.buttons = { { pin = 5, click = "home" } }
 fault_led.pin = 12]])
 local function load(mode, safe)
@@ -106,11 +107,12 @@ for _, mode in ipairs(modes.names()) do
     for path, value in pairs(config.held(mode)) do
       local v = config.get(path)
       if path == "boot.sdram" then value = safe == 0 end     -- (a safe boot leaves the card in use)
-      if value == false and path:find("%.pin$") then value = nil end
+      if value == false and config.row(path)[3] == nil and config.row(path)[2] ~= "bool" then value = nil end
       check(("%s: %s is %s"):format(label, path, tostring(v)), type(value) == "table" and next(v) == nil or v == value)
     end
     if safe == 0 then
       check(label .. ": the rest as asked for", c.network.enabled == has.network and c.network.ftp == has.ftp
+        and (c.display.segments ~= nil) == has.display
         and (c.display.type == "ssd1306") == has.display and (c.controls.buttons[1] ~= nil) == has.controls
         and (c.midi_led.pin == 13) == has.leds and (c.fault_led.pin == 12) == has.leds
         and (c.record.mode == "loop") == has.record and c.sound.also_hdmi == has.screen and c.lua.scripts == has.scripts)
@@ -127,7 +129,8 @@ for _, mode in ipairs(modes.names()) do
   load(mode)
   for path in pairs(config.held("headless-lockdown")) do
     local held = config.held(mode)[path] ~= nil
-    local value = ({ ["display.type"] = "ssd1306", ["record.mode"] = "loop", ["midi_led.pin"] = 13, ["fault_led.pin"] = 12, ["boot.sdram"] = false,
+    local value = ({ ["display.segments"] = { { digits = 4 } },
+      ["display.type"] = "ssd1306", ["record.mode"] = "loop", ["midi_led.pin"] = 13, ["fault_led.pin"] = 12, ["boot.sdram"] = false,
       ["controls.encoders"] = { { clock = 5, data = 6, turn = "volume" } }, ["controls.buttons"] = { { pin = 5, click = "home" } } })[path]
     if value == nil then value = true end
     local ok, why = config.set(path, value)

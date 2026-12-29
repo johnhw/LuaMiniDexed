@@ -5,6 +5,7 @@ For people who play MiniDexed or write scripts for it. How it is built is in [`n
 | File | What |
 |---|---|
 | [`quickstart.md`](quickstart.md) | from nothing to a first sound; what is on the card; what to do when something is wrong |
+| [`segments.md`](segments.md) | HT16K33 numeric and alphanumeric displays, settings and Lua examples |
 | [`wiring.md`](wiring.md) | wiring faults: how MiniDexed finds them, the rules of wiring, the protection that is always on |
 | [`lcd_guide.md`](lcd_guide.md) | the walkthrough with only a small display: what each of its words means, to have beside you |
 | [`configuring.md`](configuring.md) | the reference: how to use the settings, performances, voices, effects, the screen, safety |
