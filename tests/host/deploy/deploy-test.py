@@ -244,10 +244,11 @@ check("reboot normal: the mode asked for", S.mode == "NORMAL")
 # ---- a kernel on trial (try): a Pi that boots what the card has
 
 
-def kernel(build, stamp=b""):
-	"""A kernel image of build: its buildinfo module, as src/lua/embed.py puts it there"""
+def kernel(build, stamp=b"", parts=None):
+	"""A kernel image of build (parts: its synth cores; none: of before they were said): its buildinfo module, as src/lua/embed.py puts it there"""
 	c = zlib.compressobj(9, zlib.DEFLATED, -15)
-	text = f'return {{\n  tag = "x",\n  describe = "{build}",\n}}\n'.encode()
+	said = "" if parts is None else f'  parts = "{parts}",\n'
+	text = f'return {{\n  tag = "x",\n  describe = "{build}",\n{said}}}\n'.encode()
 	return b"code buildinfo\0 not a module" + os.urandom(3000) + b"buildinfo\0" + c.compress(text) + c.flush() + stamp + b"\0" * 9
 
 
@@ -263,7 +264,8 @@ class Pi:
 		path = os.path.join(Work, "booted.img")
 		with open(path, "wb") as f:
 			f.write(S.card[name])
-		return deploy.image_build(path)
+		found = deploy.image_build(path)
+		return found and deploy.build_name(*found)
 
 	def reboot(self, config="config.txt"):
 		if self.deaf:
@@ -283,7 +285,8 @@ class Pi:
 		if self.now < self.booted or self.build in self.hangs:
 			return ""
 		assert "BUILD=" in code, code
-		return f"0:00:01.00 lua: > lua {code}\n0:00:01.00 lua: BUILD={self.build} UP={int(self.now - self.booted)}\n"
+		describe, _, parts = self.build.partition(" (")
+		return f"0:00:01.00 lua: > lua {code}\n0:00:01.00 lua: BUILD={describe} PARTS={parts.rstrip(')')} UP={int(self.now - self.booted)}\n"
 
 	def sleep(self, s):
 		self.now += s
@@ -326,7 +329,7 @@ def tried(what, status, config=Config, img=New_img, installed=False, sent=True, 
 	return p, text
 
 
-check("the build that an image is", deploy.image_build(New_img) == "new-2")
+check("the build that an image is", deploy.image_build(New_img) == ("new-2", ""))
 r = run("build", New_img, image("not.img", b"buildinfo\0 nothing"))
 check("build: each image's, and one that does not say", r.returncode == 1 and r.stdout == f"{New_img}: new-2\n{Work}/not.img: does not say\n")
 p, text = tried("one that comes up is installed", None, installed=True)
@@ -346,6 +349,14 @@ check("try: ... with a word", "choose the DX7" in text)
 tried("a config.txt that names none: no trial", "names no kernel8-rpi4.img", config=b"arm_64bit=1\n", sent=False)
 tried("an image that does not say its build: no trial", "does not say which build", img=image("kernel7.img", b"x" * 100), sent=False)
 tried("the build that runs already: no trial", "already running", build="new-2", sent=False)
+Cored = image("cored.img", kernel("new-2", parts="dexed pad"))
+r = run("build", Cored)
+check("build: its synth cores", r.stdout == f"{Cored}: new-2 (dexed pad)\n")
+New = open(Cored, "rb").read()
+p, text = tried("the same commit with other synth cores is another build", None, img=Cored, build="new-2 (dexed)", installed=True)
+check("try: ... and installed", "installed: new-2 (dexed pad)" in text)
+tried("and with the same ones it is not", "already running", img=Cored, build="new-2 (dexed pad)", sent=False)
+New = open(New_img, "rb").read()
 
 
 class Late(Pi):				# (the first reboot after the trial is not taken)

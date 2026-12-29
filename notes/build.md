@@ -106,7 +106,7 @@ The builds put our diffs on the submodules, which then show as modified: that's 
 
 ## Refreshing a Pi during development
 
-1. Commit (builds are told apart by `git describe`, read from the image), then build in the job's own clone. A stray file in [`src/lua/`](../src/lua/) is built into the kernel.
+1. Commit (builds are told apart by `git describe` and their synth cores, read from the image), then build in the job's own clone. A stray file in [`src/lua/`](../src/lua/) is built into the kernel.
    ```
    cd ~/build/w-NAME && tools/build-hw-all.sh "$PWD" 4
    ```

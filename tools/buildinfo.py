@@ -13,6 +13,8 @@
 #             clean (a release), else the commit's date and short hash
 #             ("20261221-c3e6ea8"; "+" for "-": with changes)
 #
+#   parts     what is built in: the synth cores, and the optional parts ("dexed pad ble")
+#
 # A field is one line in FIELDS below. Without git (a tarball), each is ""
 # (dirty: false).
 #
@@ -20,7 +22,7 @@
 # writes .git/synced-from, as the clone's own history is not the source's),
 # else the one this file is in.
 #
-# Usage: tools/buildinfo.py OUT.lua   (OUT is rewritten only if it changes,
+# Usage: tools/buildinfo.py OUT.lua [PART...]   (OUT is rewritten only if it changes,
 # so make does not rebuild for nothing)
 
 import os
@@ -62,8 +64,8 @@ def stamp(where, dirty):
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("usage: buildinfo.py OUT.lua")
+    if len(sys.argv) < 2:
+        sys.exit("usage: buildinfo.py OUT.lua [PART...]")
     where = repo()
     status = git(where, "status", "--porcelain", "--untracked-files=no")
     FIELDS = [
@@ -73,6 +75,7 @@ def main():
         ("date", git(where, "show", "-s", "--format=%cI", "HEAD")),
         ("dirty", status != ""),
         ("stamp", stamp(where, status != "")),
+        ("parts", " ".join(sys.argv[2:])),
     ]
     lines = ["-- buildinfo.lua: made by tools/buildinfo.py at build time; do not edit",
              "return {"]

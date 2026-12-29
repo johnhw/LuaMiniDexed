@@ -91,7 +91,7 @@ $(foreach f,$(Circle),$(eval $(CIRCLE)/$(f).cpp: $(CIRCLE)/.done))
 $(CIRCLE)/addon/fatfs/ff.c $(CIRCLE)/addon/fatfs/ffunicode.c: $(CIRCLE)/.done
 
 # The Lua modules, as LuaJIT.mk makes them for a 64-bit Pi
-$(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
+$(shell python3 ../tools/buildinfo.py lua/buildinfo.lua $(CORES) $(FEATURES))
 Modules := $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
 # (cores.h: other cores have other modules, none of them newer)
 $(O)/luamodules.S: $(Modules) $(O)/cores/cores.h $(LUAJIT_HOST) lua/embed.py

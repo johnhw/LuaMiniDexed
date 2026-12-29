@@ -94,7 +94,7 @@ was there two or three times (Save over an unreadable performance, then the same
   [`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh) after one to the engine. Read the diff: a generator that no longer understood its source once left two settings out without a word.
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
 - **The wrong kernel, or the wrong clone:** [below](#clones-and-kernels).
-- **`try` tells builds apart by `git describe`,** which it reads from the image: commit before building, or it refuses.
+- **`try` tells builds apart by `git describe` and the synth cores in them,** which it reads from the image: commit before building, or it refuses.
 - **The wrong synth core.** `make` builds `dexed` unless `SYNTH_CORE` says otherwise;
   the first line of `src/cores/cores.h` names those of the last build. The DX7's tests fail on another core.
 - **After the full tranche, no QEMU kernel:** its last row builds the Pi kernels in the same clone, and `src/kernel8.img` goes. A QEMU test run

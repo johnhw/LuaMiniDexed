@@ -98,8 +98,8 @@ if [ -z "$KEEP" ]; then
 fi
 KERNELS=$(cd "$CLONE/sdcard" && ls kernel*.img)
 [ "$(echo "$KERNELS" | wc -l)" -ge 5 ] || { echo "package-release.sh: kernels missing in $CLONE/sdcard: $KERNELS" >&2; exit 1; }
-# (each image says which build it is: tools/buildinfo.py's describe)
-BUILD=$(git -C "$REPO" describe --tags --dirty --always)
+# (each image says which build it is: tools/buildinfo.py's describe, and its synth cores)
+BUILD="$(git -C "$REPO" describe --tags --dirty --always) (dexed)"
 for k in $KERNELS; do
 	is=$(python3 -B "$CLONE/tools/deploy.py" build "$CLONE/sdcard/$k" || true)
 	[ "$is" = "$CLONE/sdcard/$k: $BUILD" ] ||

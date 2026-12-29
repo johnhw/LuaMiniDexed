@@ -28,10 +28,10 @@
 #                      old one, which skips the new modules lua-sync has put on
 #                      the card by then (kernel8-try.img and tryboot.txt stay too).
 #                      An answer counts only from a boot begun since the reboot was
-#                      asked for. Builds are told apart by describe: commit
+#                      asked for. Builds are told apart by describe and synth cores: commit
 #                      before building. --wait S: how long to wait for
 #                      each boot (90). --no-lua as for kernel.
-#   build FILE...      which build each kernel image is (no Pi needed): its describe.
+#   build FILE...      which build each kernel image is (no Pi needed): its describe, and its synth cores.
 #                      Exit status 1 if one does not say
 #   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
 #                      with the build clone, then reboot (--no-reboot: not)
@@ -353,9 +353,14 @@ def console_lua(ip, code, seconds=5):
 	return r.stdout
 
 
+def build_name(describe, parts):
+	"""How a build is called here: two of one commit with other synth cores are two builds"""
+	return f"{describe} ({parts})" if parts else describe
+
+
 def image_build(path):
-	"""The describe of the build a kernel image is, or None. (Its module buildinfo says it, which
-	src/lua/embed.py puts there deflated, after the module's name)"""
+	"""The build that a kernel image is, (describe, its parts: "dexed pad"), or None. (Its module buildinfo says
+	it, which src/lua/embed.py puts there deflated, after the module's name)"""
 	with open(path, "rb") as f:
 		image = f.read()
 	for name in re.finditer(rb"buildinfo\0", image):
@@ -365,7 +370,8 @@ def image_build(path):
 			continue
 		m = re.search(rb'describe = "([^"]+)"', text)
 		if m:
-			return m.group(1).decode()
+			parts = re.search(rb'parts = "([^"]*)"', text)		# (none: a kernel of before they were said)
+			return m.group(1).decode(), parts.group(1).decode() if parts else ""
 	return None
 
 
@@ -377,6 +383,7 @@ def right_build(a):
 	built = image_build(a.file)
 	if a.any or not built:		# (one that says no build: try refuses it, "does not say which build")
 		return
+	built, _ = built
 	commit = re.search(r"\bg?([0-9a-f]{7,40})(-dirty)?$", built)
 	head = subprocess.run(["git", "-C", DefaultClone, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 	if not commit:	# (built at a tag: "lua-1.9", no hash: its commit. It went through unchecked)
@@ -389,14 +396,14 @@ def right_build(a):
 
 
 def running(ip):
-	"""What runs: (its build's describe, its uptime in s), or None if the console does not answer"""
+	"""What runs: (its build's name, its uptime in s), or None if the console does not answer"""
 	try:
-		out = console_lua(ip, 'print("BUILD=" .. require("buildinfo").describe .. " UP=" '
-				  '.. math.floor(require("sched").now() / 1e6))', 3)
+		out = console_lua(ip, 'print("BUILD=" .. require("buildinfo").describe .. " PARTS=" .. '
+				  '(require("buildinfo").parts or "") .. " UP=" .. math.floor(require("sched").now() / 1e6))', 3)
 	except subprocess.TimeoutExpired:
 		return None
-	m = re.search(r"lua: BUILD=(\S+) UP=(\d+)", out)
-	return (m.group(1), int(m.group(2))) if m else None
+	m = re.search(r"lua: BUILD=(\S+) PARTS=(.*?) UP=(\d+)", out)
+	return (build_name(m.group(1), m.group(2)), int(m.group(3))) if m else None
 
 
 def wait_boot(ip, seconds, asked):
@@ -435,12 +442,13 @@ def try_kernel(a):
 	if not new:
 		sys.exit(f"deploy: {a.file} does not say which build it is, so its trial could not be told "
 			 "from the kernel there now: no trial")
+	new = build_name(*new)
 	was = running(a.ip)
 	if not was:
 		sys.exit("deploy: the console does not answer: no trial")
 	print(f"running: {was[0]}; on trial: {new}")
 	if was[0] == new:
-		sys.exit("deploy: that build is already running (commit first: builds are told apart by describe)")
+		sys.exit("deploy: that build is already running (commit first: builds are told apart by describe and synth cores)")
 	ftp = connect(a.ip, a.port)
 	if not a.no_lua and not lua_sync(ftp, clone_of(a.file, a.clone), a.file):
 		close(ftp)
@@ -540,7 +548,7 @@ def main():
 	if a.cmd == "build":
 		builds = [image_build(f) for f in a.files]
 		for f, b in zip(a.files, builds):
-			print(f"{f}: {b or 'does not say'}")
+			print(f"{f}: {build_name(*b) if b else 'does not say'}")
 		sys.exit(0 if all(builds) else 1)
 	if not a.ip:
 		sys.exit("deploy: no address: --ip or $MINIDEXED_IP")

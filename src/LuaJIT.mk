@@ -106,7 +106,7 @@ generated: $(LUAJIT_HOST)
 # Lua files explicitly.
 # lua/buildinfo.lua (the version, the commit and its date: tools/buildinfo.py)
 # is made first, at every make, so the wildcard finds it
-BUILDINFO := $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
+BUILDINFO := $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua $(CORES) $(FEATURES))
 LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) \
 	$(foreach p,$(CORES:%=cores/%) $(FEATURES),$(sort $(wildcard $(p)/lua/*.lua)))
 
