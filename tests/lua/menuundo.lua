@@ -11,6 +11,7 @@
 --      All TGs' value: each TG's back. A performance loaded: no undo or
 --      redo while it loads, then the edits before it back. The time each
 --      takes is printed.
+--      perf_up, perf_down: the name shown, undone, one that is broken passed over.
 --      Several loads in one pass: each step counted from the one asked for;
 --      undone and redone, the current performance and its file too. A save,
 --      a delete refused: said once done, not before.
@@ -255,6 +256,45 @@ function M.run(log)
     settle()
     check("program_up, three in one pass: each counted", performance.current(), want)
     config.set("performance.select_channel", nil)
+    -- perf_up and perf_down (a game pad's RB and LB), wherever one is: the name on the display, and a step to undo
+    menu.go("/TG1/Cutoff")
+    S.set(1, "cutoff", 33)
+    want = performance.current()
+    repeat want = want % performance.last() + 1 until performance.valid(want)
+    menu.undo_clear()
+    menu.event("perf_up")
+    check("perf_up: its name", table.concat({ menu.message_text() }, "|", 1, 3),
+          ("Performance|%03d|%s"):format(want, performance.name(want)))
+    settle()
+    check("perf_up: loaded", performance.current() .. " " .. counts(), want .. " 1/0")
+    actions.run("undo")
+    settle()
+    check("perf_up undone: the edit back", S.get(1, "cutoff"), 33)
+    -- one that cannot be loaded is passed over, from both sides
+    local before = performance.current()
+    performance.save_new("Broken")
+    settle()
+    local broken, path = performance.current(), performance.where().path
+    os.remove(path)                             -- (listed still)
+    performance.select(before)
+    settle()
+    local function step(event, n)
+      for _ = 1, n do menu.event(event) settle() end
+      return performance.current()
+    end
+    local first, last = nil, nil
+    for id = 1, performance.last() do
+      if performance.valid(id) and id ~= broken then first, last = first or id, id end
+    end
+    performance.select(last)
+    settle()
+    check("a broken one: not loaded", step("perf_up", 1), last)
+    check("and said", (select(2, menu.message_text())), "Not loaded")
+    check("the next step goes on", step("perf_up", 1), first)
+    check("and back over it", step("perf_down", 2), last)
+    performance.bank_select(performance.bank())         -- (listed again)
+    performance.select(before)
+    settle()
     -- a request refused as it runs: said then, not "Completed" before
     menu.go("/Performance/Delete")
     if performance.bank() == 1 and performance.valid(1) then

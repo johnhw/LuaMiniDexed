@@ -400,3 +400,8 @@ How it goes:
     Saving): [`asleft.lua`](../src/lua/asleft.lua). Before, it always started quiet, at 27; now a new card does. A limit, `sound.start_limit` (64: -12 dB, 15 dB over a new card's), keeps a box
     turned up on one stage from starting painfully loud in another room; 0 is the old way. Of the settings file and what was left, the later counts: the file kept has the settings' value of
     then beside each. Written once the volume has stayed for 10 s and no note sounds, as a card may pause for seconds in a write.
+17. **A game pad plays with no set-up** (the user, 29 December 2026): one who has nothing else ([P11](design/personas.md#p11-simone-with-a-game-pad-and-a-tv)) got on well in the menus and heard nothing.
+    [`gamepad.lua`](../src/lua/gamepad.lua)'s header has what each control does. Why so: X is a chord (a C minor ninth), as one note says little of a sound; one press goes from sound to sound (LB, RB), as nobody finds
+    Performance > Load first; only what is neutral at 0 is a default (bend, mod wheel, sustain, aftertouch), so a pad that lies there changes nothing. It is a chord, not a macro: the synth has eight macros.
+    A control that a performance's or a script's matrix has for its source plays nothing by default, so no saved sound changes. A stick held through a change (a panic, another performance) does nothing until it was let go.
+    A pad of no known mapping has the D-pad only: which of its buttons is X is not known.

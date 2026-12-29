@@ -1443,14 +1443,14 @@ hooks.on("gamepad", function(n, name, down, state)
 end)
 ```
 
-Return true to use it up. Without that, the button does what it is bound to: the
+Return true to use it up (a stick has no hook: `false` in the bindings frees it). Without that, the button does what it is bound to: the
 settings' `gamepad.bindings` (see [configuring.md](configuring.md#game-controllers)),
 over `gamepad.Bindings`, the defaults. A script can put its own over both, taken away
 when it unloads:
 
 ```lua
 local gamepad = require "gamepad"
-gamepad.set_bindings { a = "note:60", b = "note:62", ["lb+a"] = "note:72", rb = "cc:64" }
+gamepad.set_bindings { a = "note:60", b = "chord:62+65+69", ["lb+a"] = "note:72", right_y = "cc:74", left_x = false }
 ```
 
 `gamepad.state(n)` is pad n's state as last read (every `gamepad.Interval` ms, 10):
@@ -1459,7 +1459,7 @@ gamepad.set_bindings { a = "note:60", b = "note:62", ["lb+a"] = "note:72", rb = 
 middle; `lt`, `rt` from 0 to 1), `raw` (each axis from 0 to 1, in the pad's order),
 `known` (a known pad: Xbox 360, One and Series, PS3, PS4, Switch Pro; a generic HID pad has
 its buttons as `b1`, `b2`, ..., a D-pad as `up`, `down`, `left`, `right`, and its axes as `axis1`, ...: `gamepad.Maps["vvvv:pppp"]
-= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them, as it does a PS5 DualSense's),
+= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them, as it does a PS5 DualSense's, and the pad then plays as the known ones do),
 `vendor` and `product`. `gamepad.value(n, name)` reads one control, `gamepad.pads()`
 lists the pads there. `gamepad.rumble(n, mode)` (0 off, 1 low, 2 high) and
 `gamepad.led(n, mode)` (0 off, 1 to 10: an Xbox 360 pad's quarter lit, 1 to 4) are

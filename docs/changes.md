@@ -19,6 +19,9 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The Pi's green LED** shows MIDI coming in, not the SD card's work (`midi_led.board` turns it off). **`midi.baud_rate`** is 3,000,000 at most, and an odd one is moved to the nearest there is.
 - **The box starts at the volume it was left at,** no louder than half way (`sound.start_limit = 64`), where it always started at 27. `sound.start_limit = 0` has the old way:
   always at `sound.master_volume` ([The volume](configuring.md#the-volume)).
+- **A game pad's LB and RB** are the performance before and after, and its LT and RT the sustain pedal and aftertouch: what they did (the TG, the program) is there with Y held. X plays a chord, and
+  the left stick bends. To have the old ones: `gamepad.bindings = { lb = "tg_down", rb = "tg_up", lt = "program_down", rt = "program_up", x = false, left_x = false, left_y = false }`. A control that a
+  performance's modulation uses plays nothing there, so that sounds as before. A trigger bound to a CC follows how far it is pulled, where it gave 127 at once.
 - **PCCH, Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
   `minidexed.lua` afterwards, that counts.
 
@@ -51,6 +54,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The looper** has four tracks, each as long as you like in beats, saved with the performance, and only its own channels' All Notes Off stops it; a new example, `chance`. **Performance > Scripts** turns the card's scripts on for a performance; **Record > Mode**.
 - **Short messages fit a display of 16 columns:** some were cut in the middle of a word (`Not writ SD Card`, `Mu Master Volume`).
 - **A PC keyboard's key or an `osc.map` control whose action cannot run** (a script's that has gone, a name spelt wrong) says so, as a button does.
+- **A game pad plays as it is plugged in:** X a chord, LB and RB the next sound, the left stick the pitch bend and the mod wheel, the triggers sustain and aftertouch
+  ([Play with a game pad](quickstart.md#play-with-a-game-pad)). Its sticks and triggers can be bound to CCs, and a button to a chord. The actions `perf_up` and `perf_down` do as RB and LB, for any button.
 - **Game pads,** put right from what is published of them, not yet tried with real ones: a wired Xbox 360 pad was found and did nothing; an Xbox One pad's Xbox button did nothing, nor did a
   whole Series pad with some firmware; a Switch Pro's Plus and Minus were changed over, and are Start and Back now. New: other makers' Xbox pads, a PS5 DualSense, the D-pad of any USB pad
   ([which pads](configuring.md#game-controllers)). On the HDMI screen's menus, Back goes home from

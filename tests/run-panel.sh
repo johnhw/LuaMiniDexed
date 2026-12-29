@@ -4,7 +4,8 @@
 # with the release's knobs and LCD (hwconfig/luaminidexed.lua's), keys that turn the menu knob and click it
 # reach the menu through the encoder's interrupts and the button's pin; the LCD, decoded from the bytes its
 # driver sends on I2C, is drawn; a long press of the volume knob is a panic; a note from the keyboard comes in on serial MIDI and is heard in the WAV file.
-# Then its game pad (usbpad.cpp), as a second run: plugged in, the menus, a note, a stick; pulled out with a button down.
+# Then its game pad (usbpad.cpp), as a second run: plugged in, the menus, a note, a stick; pulled out with a button down;
+# and as a third, with no set-up: the chord, the stick and the triggers, and what ends them.
 # The host kernel's only (tests/run-all.sh --host panel): QEMU has no panel.
 #
 # Usage: tests/run-all.sh --host panel
@@ -50,4 +51,17 @@ check "with none, a button is refused" "$LOG" "pad: it is not plugged in"
 check "plugged in again: nothing held, and it rumbles" "$LOG" "pad-check back	1	0	true"
 check "after a reset it is there" "$LOG" "pad-check reset	1"
 check "what a pad cannot do is refused" "$LOG" "lt: not on, off"
+
+HOST_PANEL=1 RUN_OPTS="-a trace=2" with_settings padplay "$TESTS/cmd/padplay.cmd" <<SETTINGS || STATUS=1
+display.type = "hd44780"
+hd44780.i2c_address = 0x27
+SETTINGS
+LOG=$OUT/padplay.log
+check "with no set-up: the display says that it plays" "$LOG" "padplay-check told Game pad\|\|X plays a chord"
+check "  (on 16 columns)" "$LOG" "^│ X plays a chord│$"
+check "the chord, the stick and the triggers" "$LOG" "padplay-check held	[1-9][0-9]*	1	1	true	1$"
+for how in pulled panic performance let-go; do
+	check "$how: nothing is left" "$LOG" "padplay-check $how	0	0	0	false	0$"
+done
+check "Back and Start: a reset, and nothing is left" "$LOG" "padplay-check reset	0	0$"
 exit $STATUS

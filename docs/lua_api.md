@@ -204,7 +204,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `i2c.write(addr, bytes)`, `i2c.read(addr, n)`, `i2c.write_read(addr, bytes, n)`, `i2c.scan()` | I2C devices on GPIO 2 and 3 |
 | `spi.transfer(bytes, { cs, clock, mode })` | SPI (with `spi.bus = 0` set) |
 | `gamepad.state(n)`, `gamepad.value(n, name)` | Game pad n (1-4) as last read: its buttons held and its axes; one button or axis |
-| `gamepad.set_bindings(t)` | Bindings of the script's own over the settings' (`{ a = "note:60", rb = "cc:64" }`) |
+| `gamepad.set_bindings(t)` | Bindings of the script's own over the settings' (`{ a = "note:60", b = "chord:60+64+67", left_y = "cc:74" }`) |
 | `gamepad.rumble(n, mode)`, `gamepad.led(n, mode)` | A pad's rumble and LEDs, where it has them |
 | `hardware.encoder(slot)`, `hardware.display()`, `hardware.dac()` | Whether an encoder has been used, the display answers on I2C, a DAC answered on I2C: true, false, or nil (none set up, or it cannot be asked), and why |
 

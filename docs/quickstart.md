@@ -35,7 +35,7 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
   [Other sound outputs](#other-sound-outputs). The Pi 5, Pi 400 and Zero
   have no headphone socket.
 - **A MIDI keyboard with USB.** No MIDI keyboard? A USB computer keyboard
-  plays notes too.
+  plays notes too, and [a game pad](#play-with-a-game-pad) a chord.
 - Optional: a 16x2 LCD on an I2C backpack (address 0x27) and two rotary
   knobs (KY-040 encoders): one for the menus (GPIO 5, 6, switch 13), one for
   the volume (GPIO 12, 16, switch 26), wired as the README's pinout shows.
@@ -119,6 +119,21 @@ A USB computer keyboard works the menus too, and plays notes:
 | Keypad + and - | the master volume |
 | Z row, Q row | notes, as the patch editor's keys: from C2 (MIDI 48), and an octave above. The rows over them have the black keys |
 | Keypad * and / | the notes an octave up, down |
+
+### Play with a game pad
+
+Plug in an Xbox, PlayStation or Switch Pro pad by its lead ([which pads](configuring.md#game-controllers)). The display says "X plays a chord".
+
+| Do | To |
+|---|---|
+| Hold X (PlayStation: Square) | hear a chord |
+| LB, RB (L1, R1), then X | hear it with the sound before, the next |
+| Left stick, while it sounds | bend the pitch; up: the mod wheel |
+| LT (L2) | let it ring on (the sustain pedal) |
+| D-pad, A, B | go through the menus, choose, go back |
+| Start | stop every note |
+
+Each button can play [other notes](configuring.md#game-controllers), or do something else.
 
 ### The menus on an HDMI screen
 

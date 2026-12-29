@@ -1085,7 +1085,7 @@ The actions:
 
 | Group | Actions |
 |---|---|
-| Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
+| Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `perf_up` `perf_down` (the next performance of the bank, or the one before) `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` (every note off; mute, a panic and the volume say what they did; turned up, a muted sound is heard) |
 | The panel | `lock` `unlock`: its knobs, buttons and menus do nothing but `panic`; one held for two seconds unlocks it too |
@@ -1109,7 +1109,7 @@ pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The README's pin ma
 
 ### Game controllers
 
-A USB game controller works the menus as soon as it is plugged in, by its lead (there is no Bluetooth). Up to four (`upad1` to `upad4`).
+A USB game controller works the menus and plays as soon as it is plugged in, by its lead (there is no Bluetooth): X is a chord. Up to four (`upad1` to `upad4`).
 
 | Pad | Its buttons |
 |---|---|
@@ -1124,17 +1124,28 @@ A USB game controller works the menus as soon as it is plugged in, by its lead (
 **None of them has been tried here with a real pad:** nobody working on this has one. The drivers were checked against what is published of each pad's reports. If you have one, please
 [say how it goes](https://github.com/johnhw/LuaMiniDexed/issues), good or bad: the pad's maker and name, and the lines of the log with `usb` and `upad` in them.
 
-| Button | Does |
+| Control | Does |
 |---|---|
+| X (Square) | a chord while it is held: C3 Bb3 D4 Eb4 G4 (a C minor ninth), on `gamepad.channel` |
+| Left stick | sideways the pitch bend; up the mod wheel; down nothing |
+| LT, RT (L2, R2) | the sustain pedal; aftertouch, the pressure on the keys |
+| LB, RB (L1, R1) | the performance before, after: the display says its name |
 | D-pad up, down | the menus up and down, as the encoder turns (held: repeats) |
 | D-pad right, A | select |
 | D-pad left, B | back |
 | Back (Select, Share, Minus) | home |
-| LB, RB | the TG before, after |
-| LT, RT | the program before, after |
+| Y with LB, RB | the TG before, after |
+| Y with LT, RT | the program before, after |
 | Start (Options, Plus) | **panic**: every note off, every TG and effect silent; an arpeggio or a MIDI file being played stops |
-| Y with up, down | as turned with the switch held |
+| Back with Start (Minus with Plus) | a reset: MiniDexed starts again, and what is not saved is gone |
+| Y with up, down | as turned with the switch held: in a list, down undoes the last change made in the menus, up makes it again |
 | Guide (Xbox, PS) | the help page on the HDMI screen |
+
+The right stick and the sticks' clicks are free. All that a pad holds ends when it is pulled out, at a panic, and when another performance comes.
+LB and RB leave what you changed in a performance and did not save; an undo (Y with down, in a list) brings it back.
+
+A performance whose [modulation](#modulation) uses one of a pad's controls sounds as it did before pads played: that control plays nothing there, unless it is bound on purpose.
+A pad of the table's last row has the D-pad only, until a script names its buttons and axes: then it has all of this.
 
 The buttons are named the same on every known pad (Cross is `a` on a PS4 pad). With
 the menus on the HDMI screen, the D-pad, A, B and Back move through them as the PC
@@ -1142,22 +1153,30 @@ keyboard's arrows, Enter, Esc and Home do. On a number, though, Back goes home a
 on a note limit waits for a key to be played. A page over the menus (the help, the Lua console, the walkthrough) has those
 buttons while it is open: B closes the first two, and is "try again" in the walkthrough, where A is "yes".
 
-Bindings change any button: an action (as for [Controls](#controls)), a note while it
-is held, a CC (127 held, 0 let go), or `false` for nothing. `"held+button"` is a
-button pressed with another held:
+Bindings change any control: an action (as for [Controls](#controls)), a note or a chord (up to 8 notes) while it
+is held, a CC (127 held, 0 let go), `"bend"`, `"aftertouch"`, or `false` for nothing. `"held+button"` is a
+button pressed with another held. The sticks (`left_x`, `left_y`, `right_x`, `right_y`) take a CC, `"bend"` or `"aftertouch"`, and move it with how far they are pushed, to
+the right or up (a bend: both ways). So do the triggers (`lt`, `rt`), which take what a button takes as well:
 
 ```lua
 gamepad.bindings = {
   x = "mute",
   a = "note:60",                -- note 60 while held (on gamepad.channel)
+  b = "chord:60+64+67",         -- C major
   lb = "cc:64",                 -- a sustain pedal
+  right_y = "cc:74",            -- the right stick, up: the cutoff
+  left_x = false,               -- no pitch bend
+  lt = "program_down",
   ["y+start"] = "safe_reset",
   guide = false,
 }
-gamepad.dead_zone = 0.12        -- of a stick's travel, read as the middle
-gamepad.channel = 1             -- the notes' and CCs' channel
-gamepad.enabled = true          -- false: the buttons do nothing
+gamepad.dead_zone = 0.12        -- of a stick's travel, read as the middle (a trigger's: as let go)
+gamepad.channel = 1             -- the channel of all that a pad plays
+gamepad.enabled = true          -- false: the pad does nothing
 ```
+
+**A stick that is not touched bends the pitch?** It does not come back to its middle: a larger `gamepad.dead_zone`.
+**No sound from X?** The performance's TGs hear another channel than `gamepad.channel`.
 
 The sticks, triggers and buttons are also [modulation](#modulation) sources:
 `pad1_left_x`, `pad1_left_y`, `pad1_right_x`, `pad1_right_y` (-1 to 1, right and up

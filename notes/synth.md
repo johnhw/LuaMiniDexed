@@ -158,8 +158,8 @@ waveshaping: `pdsaw` and its like, `wsodd`, `wseven`, `wstilt`, `wtscan` (§2.7)
 Not the synth, but a controller for it. `upad1`-`upad4` are Circle's devices. The status
 callback, in the USB interrupt, copies each state into a snapshot, and [`gamepad.lua`](../src/lua/gamepad.lua) polls
 that. The hook `gamepad` sees every change first; then the settings' or the performance's
-bindings; then the default (the D-pad and buttons work the menus, Start is panic). The
-sticks and triggers are matrix sources (`pad1.left_x`). No Bluetooth: Circle has no HID over it. A PS5 DualSense has no driver: it comes as any HID pad, and `M.Maps` names
+bindings; then the default (the D-pad and buttons work the menus, Start is panic, X a chord, the stick and the triggers what a player's left hand and foot do: [`design.md`](design.md#decisions-taken), 17). The
+sticks and triggers are matrix sources (`pad1_left_x`). No Bluetooth: Circle has no HID over it. A PS5 DualSense has no driver: it comes as any HID pad, and `M.Maps` names
 its buttons. The drivers were read against Linux's and SDL's ([`circle-usb-pads.diff`](../src/patches/circle-usb-pads.diff)); each pad's reports, from those documents, are played in
 [`tests/host/xhci/pad-test.cpp`](../tests/host/xhci/pad-test.cpp). QEMU cannot plug one in, so the test injects states; the simulated Pi has one (console: `pad on`), through Circle's Xbox 360 driver.
 

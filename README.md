@@ -24,7 +24,7 @@ With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plu
 | **Tuning** | Microtuning from Scala files, for each TG if you like; unison |
 | **Performances** | Save every TG's sound, mix and effects, and recall them from the menus or by MIDI. The Soundplantage performances are included |
 | **MIDI** | USB, DIN and network. MIDI learn, MIDI clock, thru |
-| **Ways to control it** | Knobs and buttons, a small LCD or OLED, a PC keyboard, game pads (which play notes too, once set up), OSC from a tablet |
+| **Ways to control it** | Knobs and buttons, a small LCD or OLED, a PC keyboard, game pads (which play too: X is a chord), OSC from a tablet |
 | **HDMI screen** | A dashboard of everything on a TV or monitor |
 | **Patch editor** | Edit whole performances in your browser, with the same sound as the Pi: one HTML file, no installation |
 | **Recording** | To WAV and MIDI, on the card or a USB drive |
