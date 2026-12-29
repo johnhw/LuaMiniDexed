@@ -158,7 +158,7 @@ int CFileWork::End (int nResult)
 	}
 	if (m_Work == WorkWrite && nResult != 1)
 	{
-		f_unlink (m_Other);
+		(void) f_unlink (m_Other);
 	}
 	return nResult;
 }
@@ -248,7 +248,7 @@ int CFileWork::DoStep (void)
 			const int nResult = Result (f_replace (m_Other, m_Path));
 			if (nResult != 1)
 			{
-				f_unlink (m_Other);
+				(void) f_unlink (m_Other);
 			}
 			return nResult;
 		}
