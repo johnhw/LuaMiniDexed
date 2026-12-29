@@ -646,9 +646,10 @@ local function on_another(tg, now)
 end
 
 -- A TG's settings (perf.parse's form) into the synthesizer. One that cannot
--- be set is said (but of a bank, if the file has the voice itself: that is only logged); a bank not on the card is bank 1 (not the bank of the
--- performance before, so that a file always sounds the same)
-local function apply_tg(t, tg)
+-- be set is said; a bank not on the card is bank 1 (not the bank of the
+-- performance before, so that a file always sounds the same). If the file has the voice itself, it sounds as it
+-- was saved: most name a bank of their maker's card. That is no problem, a line of the log (missing: it goes in there)
+local function apply_tg(t, tg, missing)
   local playing = t <= native.md_tg_count()
   local others
   -- (the synth first: what the rest are is its)
@@ -663,9 +664,10 @@ local function apply_tg(t, tg)
     if path == "bank" then
       S.bank_select(t, 1)
       why = why .. ": bank 1 is used"
-      -- (the voice itself is in the file: it sounds as it was saved, and most performances name a bank of
-      -- their maker's card)
-      if not from_bank(t, tg) then return log("TG%d: %s", t, why) end
+      if not from_bank(t, tg) then
+        if missing then missing[#missing + 1] = ("TG%d %s"):format(t, tostring(tg.bank)) end
+        return
+      end
     end
     fault.warn("performance", ("TG%d: %s"):format(t, why))
   end)
@@ -694,10 +696,12 @@ end
 -- this Pi's count play nothing: a save has them from the file)
 local function apply(p)
   quiet()
+  local missing = {}
   for t = 1, native.md_tg_count() do
-    apply_tg(t, p.tg[t])
+    apply_tg(t, p.tg[t], missing)
     yield("apply TG")
   end
+  if missing[1] then log("voice banks that are not on the card, the voices from the file: %s", table.concat(missing, ", ")) end
 
   root_kept = p.kept
   for _, section in ipairs(M.Sections) do

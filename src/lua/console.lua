@@ -565,14 +565,39 @@ commands.library = { function(args)
 end, "[read|find TEXT|play TG N|keep TG]",
    "the library of voices (SD:/sysex/library): read it, look for voices by name, play one on a TG, keep a TG's voice in the favourites" }
 
+-- Which performance plays, by number and name, and its bank's
+local function perf_now()
+  local at = performance.where()
+  return ("%d %s, of bank %d %s"):format(at.id or 0, performance.name(), at.bank or 0, performance.bank_name(at.bank or 0)), at.path
+end
+-- How a load or a save ended
+local function perf_done(word, path_too)
+  return function(ok, why)
+    local text, path = perf_now()
+    if not ok then return log("perf: not %s: %s", word, tostring(why)) end
+    log("perf: %s: %s%s", word, text, path_too and path and " (" .. path .. ")" or "")
+  end
+end
+
 commands.perf = { function(args)
   local what, n = args[1], tonumber(args[2])
   if what == "load" and n then
-    performance.select(n)
+    performance.select(n, perf_done "loaded")
   elseif what == "bank" and n then
-    performance.bank_select(n)
+    if not performance.bank_valid(n) then return nil, ("bank %d: no such bank"):format(n) end
+    performance.bank_select(n, function(ok)
+      if ok then log("perf: bank %d %s listed: perf list, perf load N", n, performance.bank_name(n)) end
+    end)
+  elseif what == "list" then
+    local names = {}
+    for id = 1, performance.last() do
+      if performance.valid(id) then names[#names + 1] = ("%d %s"):format(id, performance.name(id)) end
+    end
+    log("bank %d %s: %d performances", performance.bank(), performance.bank_name(performance.bank()), #names)
+    for i = 1, #names, 6 do log("%s", table.concat(names, ", ", i, math.min(i + 5, #names))) end
+    return
   elseif what == "save" then
-    local ok, why = performance.save_as(false)
+    local ok, why = performance.save_as(false, perf_done("saved", true))
     if not ok then return nil, why end
   elseif what == "export" and args[2] then      -- the editor's JSON
     local tg = tonumber(args[3])
@@ -623,12 +648,9 @@ commands.perf = { function(args)
   elseif what then
     return nil, Usage
   end
-  if not what then
-    log("performances: bank %d, performance %d%s", performance.bank(),
-        performance.current(), performance.busy() and " (busy)" or "")
-  end
-end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|take N TG[>TG]...|scripts [NAME...|-]|stats [reset]]",
-   "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one; take TGs of another (take 5 2>1: its TG 2 into TG 1); the scripts it needs" }
+  if not what then log("performance %s%s", (perf_now()), performance.busy() and " (busy)" or "") end
+end, "[list|load N|bank N|save|export PATH [TG]|import PATH [TG]|take N TG[>TG]...|scripts [NAME...|-]|stats [reset]]",
+   "the current performance; the bank's; load one, or save over the current one; export it (or a TG) as the editor's JSON, or import one; take TGs of another (take 5 2>1: its TG 2 into TG 1); the scripts it needs" }
 
 commands.synth = { function(args)
   if args[1] ~= "dump" then return nil, Usage end
@@ -683,7 +705,9 @@ commands.set = { function(args, rest)
   if not how then return nil, err end
   log("%s = %s (%s)", path, datafile.serialize(config.get(path)),
       -- (it said "from the next boot", but nothing keeps it: DOC-D2)
-      how == "live" and "applied" or "not applied: read only at boot; set it in SD:/minidexed.lua")
+      how == "live" and (path == "sound.master_volume" and "applied"           -- (kept as it is left: asleft.lua)
+      or "applied, till power off: to keep it, set it in SD:/minidexed.lua")
+      or "not applied: read only at boot; set it in SD:/minidexed.lua")
 end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
 
 -- Lua code run (the API block above)

@@ -1781,7 +1781,8 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 | `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`, `reboot lockdown`, `reboot headless-lockdown`: in that [mode](configuring.md#read-only-iron-and-lockdown), for that boot only; with a number after it (`reboot lockdown 5`), only for so many minutes |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes a line to the log |
-| `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one |
+| `perf`, `perf list` | Which performance plays, by number and name; those of the bank |
+| `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one, without a question. Each says how it ended, and a save which file it wrote |
 | `perf export PATH [TG]`, `perf import PATH [TG]`, `perf take N TG>TG` | The patch editor's JSON written and read; TGs of [another performance](configuring.md#where-they-live) taken |
 | `library [read\|find TEXT\|play TG N\|keep TG]` | [The library](configuring.md#the-library) of voices: searches it, plays a voice by the number that `find` gives, keeps a TG's |
 | `ins` | The banks', voices' and performances' names, [for a DAW](configuring.md#where-they-live) |

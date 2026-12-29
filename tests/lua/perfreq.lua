@@ -255,6 +255,31 @@ function M.run(log)
   check("a route dropped: said", fault.problem_count - n0, 1)
   check("a route dropped: which", fault.problems[#fault.problems].text:match("^routes%[1%]") ~= nil, true)
 
+  -- the console says what plays, by name, and how a load and a save ended (P17's display)
+  do
+    local hooks, console = require "hooks", require "console"
+    local said = {}
+    local function hear(text) said[#said + 1] = text end
+    hooks.on("print", hear, { owner = false })
+    local function ask(line)
+      said = {}
+      console.execute(line)
+      settle()
+      return table.concat(said, "|")
+    end
+    local now = performance.where()
+    local name = performance.name()
+    local where = ("%d %s, of bank %d "):format(now.id, name, now.bank)
+    check("console: perf", ask("perf"):find("performance " .. where, 1, true) ~= nil, true)
+    check("console: perf list", ask("perf list"):find(("%d %s"):format(now.id, performance.name(now.id)), 1, true) ~= nil, true)
+    check("console: perf load", ask("perf load " .. now.id):find("perf: loaded: " .. now.id .. " ", 1, true) ~= nil, true)
+    check("console: perf load, one that is not there", ask("perf load 9999"):find("perf: not loaded: no performance 9999", 1, true) ~= nil, true)
+    check("console: perf save", ask("perf save"):find("perf: saved: " .. now.id .. " ", 1, true) ~= nil and said[#said]:find("(SD:/", 1, true) ~= nil, true)
+    check("console: set", ask("set midi.program_change false"):find("applied, till power off", 1, true) ~= nil, true)
+    console.execute("set midi.program_change default")
+    hooks.off("print", hear)
+  end
+
   -- a voice on a wave that a script the performance loads defines
   lfs.mkdirs(scripts.LibraryDir)
   local lib = scripts.LibraryDir .. "/t_wave.lua"
