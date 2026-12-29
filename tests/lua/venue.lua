@@ -118,6 +118,13 @@ function M.run(log)
   check(datafile.read(venue.File .. ".bad") == "return {", "a wrong file: kept aside")
   venue.start()
   check(venue.get("low_gain") == -2, "... and a new one begun")
+
+  -- A reboot (card.lua) just after a change: it is saved, and not again later
+  venue.set("low_gain", -3)
+  venue.finish()
+  while jobs.busy() do N.md_watchdog_kick() jobs.tick() end
+  venue.start()
+  check(venue.get("low_gain") == -3, "a reboot soon after a change", venue.get("low_gain"))
   os.remove(venue.File .. ".bad")
 
   os.remove(venue.File)
