@@ -21,6 +21,6 @@ trap 'rm -rf "$T"' EXIT
 STATUS=0
 for user in "$HOST"/pinsafe/users/*.lua; do
 	echo "user $(basename "$user" .lua)"
-	SCRIPT=$user timeout -k 5 120 "$LUAJIT" "$REPO/tests/simusers/walkthrough.lua" "$REPO" "$T" 1 1 good || STATUS=1
+	SCRIPT=$user "$REPO/tests/limit.sh" 120 "$LUAJIT" "$REPO/tests/simusers/walkthrough.lua" "$REPO" "$T" 1 1 good || STATUS=1
 done
 exit $STATUS

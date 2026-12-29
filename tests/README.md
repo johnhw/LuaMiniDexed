@@ -241,7 +241,8 @@ The console takes the commands in [`src/lua/console.lua`](../src/lua/console.lua
 - **Host:** a `tests/host/NAME/NAME-test.sh` (or `tests/host/NAME.sh`);
   [`tests/host/run.sh`](host/run.sh) finds it. [`tests/host/lib.sh`](host/lib.sh), sourced first, gives a work
   folder and the paths, and skips the test without the submodule it needs
-  (`need_upstream`, `need_circle`). Exit 0 if it passes, 77 if it cannot run
+  (`need_upstream`, `need_circle`). Something that may hang goes through [`tests/limit.sh`](limit.sh),
+  which counts processor time: a plain `timeout` ended sound tests on a busy computer. Exit 0 if it passes, 77 if it cannot run
   here (say why on the last line), anything else if it fails. Add it to the
   table above.
 

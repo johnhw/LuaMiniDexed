@@ -47,7 +47,7 @@ export QOUT=${QOUT:-$REPO/qemu/out}
 OUT=${OUT:-$QOUT}
 EXPECTED=$TESTS/expected
 export MTOOLS_SKIP_CHECK=1
-export BUILD_LIMIT=${BUILD_LIMIT:-20m}	# (a kernel's make: tools/circle-build.sh)
+export BUILD_LIMIT=${BUILD_LIMIT:-60m}	# (a kernel's make: tools/circle-build.sh)
 FAILED=()
 
 # (the Lua is inside the kernel: a test of a kernel older than the files tests what they were. agents.md's first trap)

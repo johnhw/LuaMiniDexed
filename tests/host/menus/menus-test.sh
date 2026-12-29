@@ -19,15 +19,15 @@ g++ -std=c++17 -w -I"$OUT" -I"$SRC" -I"$SRC/core" -o "$OUT/api" "$HERE/api.cpp"
 
 status=0
 if [ $# -lt 2 ]; then
-	timeout 120 "$LUAJIT" "$HERE/menus-test.lua" "$REPO" "$OUT" || status=1
-	timeout 120 "$LUAJIT" "$HERE/menus-test.lua" "$REPO" "$OUT" 1 || status=1		# (a Pi with one TG)
+	"$REPO/tests/limit.sh" 120 "$LUAJIT" "$HERE/menus-test.lua" "$REPO" "$OUT" || status=1
+	"$REPO/tests/limit.sh" 120 "$LUAJIT" "$HERE/menus-test.lua" "$REPO" "$OUT" 1 || status=1		# (a Pi with one TG)
 fi
 for core in dexed pad sid sampler square; do		# (a kernel with that one alone)
-	timeout 120 "$LUAJIT" "$HERE/alone.lua" "$REPO" "$OUT" $core || status=1
+	"$REPO/tests/limit.sh" 120 "$LUAJIT" "$HERE/alone.lua" "$REPO" "$OUT" $core || status=1
 done
 PIDS=()
 for seed in $(seq "${1:-1}" "${2:-6}"); do
-	timeout 300 "$LUAJIT" "$HERE/undo-fuzz.lua" "$REPO" "$OUT" "$seed" "${3:-20}" & PIDS+=($!)
+	"$REPO/tests/limit.sh" 300 "$LUAJIT" "$HERE/undo-fuzz.lua" "$REPO" "$OUT" "$seed" "${3:-20}" & PIDS+=($!)
 done
 for p in "${PIDS[@]}"; do wait "$p" || status=1; done
 exit $status

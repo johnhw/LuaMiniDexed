@@ -7,7 +7,7 @@
 #                             Circle's addons, and keeps the stamp
 #   circle_is_built ARGS...   0 if the last build_circle had these ARGS,
 #                             these options and these diffs
-#   make_kernel               MiniDexed's own make, in src/; ended after BUILD_LIMIT (20m, say: the tests' set one)
+#   make_kernel               MiniDexed's own make, in src/; ended after BUILD_LIMIT (60m, say: the tests' set one)
 # JOBS=N: N jobs at once in each make (default: as many as there are processors)
 #   circle_own_paths          (run at once) a copied clone's paths made its own
 #   circle_forget             the stamp gone: the next build is a whole one
