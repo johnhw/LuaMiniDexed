@@ -1,16 +1,23 @@
 // The DX7 envelopes as the engine runs them, to draw: an operator's
 // (Synth_Dexed's env.cpp, at output level 99) and the pitch EG's
 // (pitchenv.cpp), run by the engine itself (ed_eg_segments), a step a
-// block of 64 samples at its rate, so the drawing is the sound's.
+// block of 64 samples at its rate, so the drawing is the sound's. And
+// those of another synth that has them (src/audio/dx7notes.h).
 //
 //   useEngine(engine)   the engine (the page's own instance, started) to
-//                       run them; first
+//                       run them; first. ready(): there is one (the live
+//                       page has none)
 //   segments(kind, rates, levels) -> four segments, 1 to 4:
 //     { from, to, seconds, points: [[seconds, y], ...] }
 //   kind: Amp (y: 0 silent to 1 the peak, in the engine's log level, as
-//   the levels 0 to 99 are) or Pitch (y: -1 to 1, half the range either way:
+//   the levels 0 to 99 are), Line (y: 0 to 1, a straight line: what a
+//   route has of an envelope) or Pitch (y: -1 to 1, half the range either way:
 //   Pitch.semitones(y, range in octaves)).
 //   Segment 4 starts at the key's release, from segment 3's level.
+//
+//   scaling(values) -> each key's level against 99's, dB (an operator's
+//   scaling by the key): the output level, the breakpoint, the left and
+//   the right depth and curve (0 to 3)
 //
 //   time(seconds) -> it, short: "4 ms", "0.35 s"
 
@@ -22,8 +29,10 @@ export function useEngine(engine) {
 	M = engine;
 	buf = M._malloc(8 + 4 * 4 * Stride);
 }
+export const ready = () => M !== null;
 
 export const Amp = { name: 'amp', id: 0, signed: false };
+export const Line = { name: 'line', id: 2, signed: false };
 export const Pitch = {
 	name: 'pitch', id: 1, signed: true,
 	semitones: (y, range) => y * range / 2 * 12,
@@ -38,6 +47,12 @@ export function segments(kind, rates, levels) {
 		const points = Array.from({ length: s[1] }, (_, k) => [s[2 + 2 * k], s[3 + 2 * k]]);
 		return { from: points[0][1], to: points.at(-1)[1], seconds: s[0], points };
 	});
+}
+
+export function scaling(values) {
+	M.HEAPU8.set(values, buf);
+	M._ed_key_scaling(buf, buf + 8);
+	return Array.from(M.HEAPF32.subarray((buf + 8) >> 2, ((buf + 8) >> 2) + 128));
 }
 
 // a time, short: "4 ms", "0.35 s", "12 s"

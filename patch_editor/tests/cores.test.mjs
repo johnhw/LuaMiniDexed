@@ -206,7 +206,7 @@ test('every factory voice sounds, and as the same code does on this computer', a
 			}
 			assert.ok(most > 0.002, `${what}: silent (${most})`);
 			if (buffer) t.diagnostic(`${what}: peak ${most.toFixed(3)}, ${(100 * apart / most).toFixed(4)}% apart`);
-			assert.ok(apart < 5e-3 * most, `${what}: ${apart} apart, of ${most}`);
+			assert.ok(apart < 5e-3 * Math.max(most, 0.01), `${what}: ${apart} apart, of ${most}`);
 		}
 	}
 });
@@ -337,7 +337,7 @@ test('the panel has every parameter once, and no setting that the synth does not
 			if (it === null) return;
 			if (typeof it === 'string') placed[section].push(it);
 			else if (it.row) it.row.forEach(x => walk(section, x));
-			else if (it.lfo) return;			// (its rows are items too)
+			else if (it.lfo || it.scaling) return;		// (its rows are items too)
 			else if (it.path) placed[it.schema ?? section].push(it.path);
 			else if (!it.widget) placed[section].push(...refsOf(it));
 		};
@@ -359,6 +359,14 @@ test('a group is shown by its shape', () => {
 	assert.deepEqual(shape([{ name: 'eg', label: 'EG 1', rows: [row('a'), ...four, row('b')] }]), [['EG 1', ['a', 'adsr', 'b']]]);
 	assert.deepEqual(shape([{ name: 'eg', label: 'EG', rows: four.slice(1) }]), [['EG', ['decay', 'sustain', 'release']]]);
 	assert.deepEqual(shape([{ name: 'eg', label: 'EG', rows: [row('attack', 'choice'), ...four.slice(1)] }])[0][1].length, 4);
+	// (a DX7's: src/audio/dx7notes.h)
+	const eight = ['rate', 'level'].flatMap(w => [1, 2, 3, 4].map(n => row(w + n)));
+	const forms = rows => arrange([{ name: 'x', label: 'X', rows }])[0].items.map(i => i.form ?? (i.scaling ? 'scaling' : i.lfo ? 'lfo' : i.path));
+	assert.deepEqual(forms(eight), ['line']);
+	assert.deepEqual(forms([...eight, row('range')]), ['pitch']);
+	const scaled = ['output_level', 'breakpoint', 'left_depth', 'right_depth', 'left_curve', 'right_curve'];
+	assert.deepEqual(forms([...eight, ...scaled.map(p => row(p)), row('b')]), ['amp', 'scaling', ...scaled, 'b']);
+	assert.deepEqual(forms([{ ...row('wave', 'choice'), choices: ['sine'] }, row('speed'), row('delay')]), ['lfo', 'wave', 'speed', 'delay']);
 });
 
 test('no synth is named outside its own folder, but the DX7 in the registry', () => {

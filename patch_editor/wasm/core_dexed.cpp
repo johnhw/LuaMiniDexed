@@ -9,6 +9,7 @@
 #include "dx7note.h"
 #include "env.h"
 #include "pitchenv.h"
+#include "dx7notes.h"
 #include <emscripten/emscripten.h>
 
 using dexed::CToneGenerator;
@@ -165,6 +166,34 @@ struct TPitchEG
 	static float Y (int32_t nLevel) { return nLevel / (128.0f * (1 << 19)); }	// (-1..1: 4 octaves)
 };
 
+// An envelope that is a source of the routes, of another synth's voice (dx7notes.h): 0 to 1, as levels 0 to 99 are
+struct TLineEG
+{
+	CDX7Notes Mod;
+	CDX7Notes::TNote Note;
+	TLineEG (void) : Mod (1, _N_, s_nRate) {}
+	static unsigned Named (const char *pName) { unsigned n = 0; while (strcmp (CDX7Notes::Name (n), pName)) n++; return n; }
+	void Start (const int32_t *pRates, const int32_t *pLevels)
+	{
+		const unsigned nEG = Named ("eg1.rate1");
+		for (unsigned i = 0; i < 4; i++) Mod.Set (nEG + i, pRates[i]), Mod.Set (nEG + 4 + i, pLevels[i]);
+		Mod.Set (Named ("route1.source"), CNoteMod::SourceEG);
+		Mod.Set (Named ("route1.target"), 1);
+		Mod.Start (Note, true, 60, 100);
+	}
+	int32_t Step (void)
+	{
+		const CDX7Notes::TPlayed Played = { false, 1, 60, { 0 } };
+		float fParam = 0;
+		Mod.Add (Note, Played, &fParam);
+		return Note.Own[0].nLevel;
+	}
+	unsigned Stage (void) { return Note.Own[0].nStage; }
+	void Release (void) { Mod.Release (Note); }
+	static int32_t Level0 (const int32_t *) { return 0; }
+	static float Y (int32_t nLevel) { return nLevel * (1.0f / (15 << 24)); }
+};
+
 static const unsigned EGStages = 4;
 static const unsigned MaxEGBlocks = 1 << 22;	// (rate 0, level 99 to 0: about 250,000)
 
@@ -244,13 +273,13 @@ static void EGRun (const int32_t *pRates, const int32_t *pLevels, unsigned nPoin
 extern "C" {
 
 // An envelope as the engine runs it at its rate (nKind 0: an operator's,
-// its y 0 to 1; 1: the pitch's, its y -1 to 1), pRates and pLevels 4 each
+// its y 0 to 1; 1: the pitch's, its y -1 to 1; 2: a route's, 0 to 1), pRates and pLevels 4 each
 // (0-99): for each of its 4 stages, up to nPoints (3 or more) points;
 // pOut: 4 x (2 + 2 nPoints) floats (EGRun). 1 if done.
 EMSCRIPTEN_KEEPALIVE
 int ed_eg_segments (unsigned nKind, const uint8_t *pRates, const uint8_t *pLevels, unsigned nPoints, float *pOut)
 {
-	if (s_pEngine == 0 || pRates == 0 || pLevels == 0 || pOut == 0 || nPoints < 3 || nKind > 1) return 0;
+	if (s_pEngine == 0 || pRates == 0 || pLevels == 0 || pOut == 0 || nPoints < 3 || nKind > 2) return 0;
 	int32_t Rates[EGStages], Levels[EGStages];
 	for (unsigned i = 0; i < EGStages; i++)
 	{
@@ -258,8 +287,22 @@ int ed_eg_segments (unsigned nKind, const uint8_t *pRates, const uint8_t *pLevel
 		Levels[i] = pLevels[i] > 99 ? 99 : pLevels[i];
 	}
 	if (nKind == 0) EGRun<TOpEG> (Rates, Levels, nPoints, pOut);
-	else EGRun<TPitchEG> (Rates, Levels, nPoints, pOut);
+	else if (nKind == 1) EGRun<TPitchEG> (Rates, Levels, nPoints, pOut);
+	else EGRun<TLineEG> (Rates, Levels, nPoints, pOut);
 	return 1;
+}
+
+// An operator's level at each of the 128 keys by its scaling, dB against level 99's: pScaling its output level, breakpoint,
+// left and right depth, left and right curve; pOut 128 floats
+EMSCRIPTEN_KEEPALIVE
+void ed_key_scaling (const uint8_t *pScaling, float *pOut)
+{
+	const uint8_t *p = pScaling;
+	for (int nKey = 0; nKey < 128; nKey++)
+	{
+		const int n = Env::scaleoutlevel (p[0] > 99 ? 99 : p[0]) + ScaleLevel (nKey, p[1], p[2], p[3], p[4], p[5]);
+		pOut[nKey] = ((n > 127 ? 127 : n < 0 ? 0 : n) - 127) * (6.0206f / 8);
+	}
 }
 
 }

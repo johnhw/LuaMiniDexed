@@ -149,7 +149,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			h.textContent = item.heading;
 			return h;
 		}
-		const shape = shapeOf(item, { targets: schema.targets, control: p => control(p, s, root), at: p => ({ ...schema.sections[s].get(p), path: join(root, p) }) }, state);
+		const shape = shapeOf(item, { targets: schema.targets, control: (p, label) => control(label ? { path: p, label } : p, s, root), at: p => ({ ...schema.sections[s].get(p), path: join(root, p) }) }, state);
 		if (shape) return shape;
 		if (item.row) {
 			const row = document.createElement('div');

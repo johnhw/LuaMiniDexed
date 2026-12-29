@@ -32,4 +32,5 @@ export const lists = {
 export const looks = {
 	'wave.file': v => (v === '' ? 'None' : v.replace(/^.*\//, '').replace(/\.[^.]*$/, '').replaceAll('_', ' ')),
 	'wave.root': (v, how) => (v === 0 ? 'Found' : how.note(v)),
+	'env.breakpoint': (v, how) => how.note(v + 21),		// (0: A-1, as the DX7 has it)
 };

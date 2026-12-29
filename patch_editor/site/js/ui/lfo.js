@@ -14,8 +14,9 @@ const Shapes = {
 	sine: x => Math.sin(2 * Math.PI * x),
 	triangle: x => { const t = (x + 0.25) % 1; return t < 0.5 ? 4 * t - 1 : 3 - 4 * t; },
 	saw: x => 1 - 2 * (x % 1),
+	saw_down: x => 1 - 2 * (x % 1), saw_up: x => 2 * (x % 1) - 1,		// (these and the last a DX7's: src/audio/dx7notes.h)
 	square: x => (x % 1 < 0.5 ? 1 : -1),
-	random: x => Steps[Math.floor(4 * x) % Steps.length],
+	random: x => Steps[Math.floor(4 * x) % Steps.length], sample_hold: x => Steps[Math.floor(4 * x) % Steps.length],
 	smooth: x => { const i = Math.floor(4 * x), a = Steps[i % Steps.length], b = Steps[(i + 1) % Steps.length]; return a + (b - a) * smooth(4 * x - i); },
 };
 

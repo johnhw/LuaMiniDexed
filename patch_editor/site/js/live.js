@@ -222,7 +222,7 @@ function createLive(synth) {
 	}
 	// (an envelope's controls wait each for its own; its drawing for all)
 	function shape(it, params, on) {
-		const s = scope(state), box = shapeOf(it, { at: r => fieldOf(r), control: r => control(r, on), targets: targetsOf(params), name: path => path }, s);
+		const s = scope(state), box = shapeOf(it, { at: r => fieldOf(r), control: (r, label) => control(label ? { ...r, label } : r, on), targets: targetsOf(params), name: path => path }, s);
 		on.push(s.stop);
 		if (box) waits(it.stages ? box.firstChild : box, refsOf(it), s);
 		return box;

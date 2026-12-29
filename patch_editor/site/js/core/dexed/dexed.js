@@ -5,8 +5,8 @@
 import { dx7 } from './dx7.js';
 import { voiceSync } from './voice.js';
 import { algorithmWidget } from './algorithm.js';
-import { useEngine } from './egmodel.js';
-import { envelope, sliderSpecs } from './envelope.js';
+import { useEngine } from '../../ui/egmodel.js';
+import { envelope, sliderSpecs } from '../../ui/rateslevels.js';
 import { isObject, isTable, given, plain } from '../../util.js';
 
 const Name = 'dexed';

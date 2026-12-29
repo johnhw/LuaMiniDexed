@@ -18,14 +18,17 @@
 //
 // envelope(spec, state, root) makes one, bound to root.rates.0..3 and
 // root.levels.0..3. spec:
-//   kind         'amp' (an operator's) or 'pitch'
+//   kind         'amp' (an operator's), 'pitch' or 'line' (a route's)
 //   label        what it is called (for the handles' names)
 //   rates, levels   the eight sliders' specs (label, min, max, default ...)
+//   paths        { rates, levels }: the eight in the state, if they are no
+//                root.rates.0 ... (then root is not given); controls: the
+//                same of elements, the eight's controls, made already
 //   range        a pitch envelope's range in octaves: { path, default }
 
-import { dragged, graph, handle, shade, svgEl as make } from '../../ui/graph.js';
-import { slider } from '../../ui/slider.js';
-import { Amp, Pitch, segments, time } from './egmodel.js';
+import { dragged, graph, handle, shade, svgEl as make } from './graph.js';
+import { slider } from './slider.js';
+import { Amp, Line, Pitch, ready, segments, time } from './egmodel.js';
 
 const Tau = 0.005;			// seconds: below this, times look alike
 const MaxUnits = Math.log2(1 + 360 / Tau);	// the longest a segment takes
@@ -49,8 +52,8 @@ export function sliderSpecs(field, prefix = '', hint = '') {
 }
 
 export function envelope(spec, state, root) {
-	const kind = spec.kind === 'pitch' ? Pitch : Amp;
-	const rp = i => `${root}.rates.${i}`, lp = i => `${root}.levels.${i}`;
+	const kind = [Amp, Line, Pitch].find(k => k.name === spec.kind);
+	const rp = i => spec.paths?.rates[i] ?? `${root}.rates.${i}`, lp = i => spec.paths?.levels[i] ?? `${root}.levels.${i}`;
 	const value = (p, s) => state.get(p) ?? s.default ?? 0;
 	const rates = () => [0, 1, 2, 3].map(i => value(rp(i), spec.rates[i]));
 	const levels = () => [0, 1, 2, 3].map(i => value(lp(i), spec.levels[i]));
@@ -65,13 +68,13 @@ export function envelope(spec, state, root) {
 	caption.className = 'eg-caption';
 	const grid = document.createElement('div');
 	grid.className = 'eg-sliders';
-	el.append(box, caption, grid);
+	el.append(...ready() ? [box, caption] : [], grid);
 
 	// the sliders: rates, then levels, a column for each segment
 	const sliders = [[], []];
 	for (const [row, paths, specs] of [[0, rp, spec.rates], [1, lp, spec.levels]])
 		for (let i = 0; i < 4; i++) {
-			const s = slider(specs[i], state, paths(i));
+			const s = spec.controls ? spec.controls[row][i] : slider(specs[i], state, paths(i));
 			s.addEventListener('pointerenter', () => mark(i, true));
 			s.addEventListener('pointerleave', () => mark(i, false));
 			sliders[row].push(s);

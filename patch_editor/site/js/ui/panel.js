@@ -7,11 +7,13 @@
 //                           number ("eg1"), and an item a row, or one of these, by shape:
 //                             { form, stages, label }   the rows of a form of envelope (envelopes.js): a card of its own
 //                                        if the voice's plain rows have it
-//                             { lfo, label }        a shape and a rate: drawn over its rows
+//                             { lfo, label }        a shape and a rate (a DX7's: a wave and a speed): drawn over its rows
+//                             { scaling, label }    a DX7's level by the key: drawn over its rows
 //                             { routes, label }     numbered groups of a source, a target and a depth: one card
-//                           (shapes.js has the three; what they refer to are rows)
+//                           (shapes.js has the four; what they refer to are rows)
 //   pathIn(row)             a row's path in its voice ("osc1.level"), by its name
-//   (in a layout an item may be these too: { bits, alone, path }, { setting }, { drawing }, { envelope: "env" }: api.md)
+//   (in a layout an item may be these too: { bits, alone, path }, { setting }, { drawing }, { envelope: "env" },
+//   { scaling: "env" }: api.md)
 //   voiceTab(d)             { groups, parts, routes }: the layout's groups (layout.json's form) for the voice of the described
 //                           synth d; and the parts that the Phone layout shows one at a time, [[id, label], ...];
 //                           and the paths of each route's four
@@ -20,6 +22,7 @@
 
 import { Forms, formOf } from './envelopes.js';
 import { spread } from './rows.js';
+import { Rows as Scaling } from './scaling.js';
 import { mapRefs, refsOf } from './shapes.js';
 
 const isNumber = r => r?.kind === 'number' || r?.kind === 'real';
@@ -35,13 +38,16 @@ export function arrange(groups) {
 			routes.get(g.name).push(Object.fromEntries(['source', 'by', 'target', 'depth'].map(k => [k, row(g, k)])));
 			continue;
 		}
-		if (row(g, 'shape', r => r.choices) && row(g, 'rate', isNumber)) { card(g.label, [{ lfo: { shape: row(g, 'shape'), fade: row(g, 'fade') }, label: g.label }, ...g.rows]); continue; }
+		const [shape, rate, fade] = ['shape', 'rate', 'fade'].map((name, i) => row(g, name) ?? row(g, ['wave', 'speed', 'delay'][i]));
+		if (shape?.choices && isNumber(rate)) { card(g.label, [{ lfo: { shape, fade }, label: g.label }, ...g.rows]); continue; }
 		const form = formOf(name => row(g, name, isNumber));
 		if (!form) { card(g.label, g.rows); continue; }
 		const stages = Forms[form].rows.map(name => row(g, name));
 		const others = g.rows.filter(r => !stages.includes(r)), at = g.rows.indexOf(stages[0]);
+		const scaled = Scaling.map(name => row(g, name));
+		if (scaled.every(Boolean)) others.splice(others.indexOf(scaled[0]), 0, { scaling: Object.fromEntries(Scaling.map((name, i) => [name, scaled[i]])), label: 'Level by key' });
 		if (g.name) {
-			const before = others.filter(r => g.rows.indexOf(r) < at);
+			const before = others.filter(r => g.rows.slice(0, at).includes(r));
 			card(g.label, [...before, { form, stages, label: g.label }, ...others.slice(before.length)]);
 		} else {
 			card(g.label, others);
@@ -85,7 +91,7 @@ export function voiceTab(d) {
 			const card = cards.find(c => c.key === group) ?? (items?.every(it => it.drawing) && { key: group });
 			if (!card) throw new Error(`its layout: no group ${group}`);
 			return { ...card, ...rest, title: title ?? card.title,
-				items: items?.map(it => (it.envelope ? cards.find(c => c.key === it.envelope).items.find(x => x.stages) : it)) ?? card.items };
+				items: items?.map(it => (it.envelope ?? it.scaling ? cards.find(c => c.key === (it.envelope ?? it.scaling)).items.find(x => (it.envelope ? x.stages : x.scaling)) : it)) ?? card.items };
 		});
 		const set = new Set(put.flatMap(c => c.items.flatMap(it => it.setting ?? [])));
 		const placed = new Set(put.flatMap(c => c.items.flatMap(pathsOf)));

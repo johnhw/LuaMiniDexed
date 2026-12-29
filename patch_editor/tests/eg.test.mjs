@@ -1,10 +1,10 @@
-// The envelope as drawn (site/js/core/dexed/egmodel.js: the engine's own Env run
+// The envelope as drawn (site/js/ui/egmodel.js: the engine's own Env run
 // by ed_eg_segments) against the engine's sound: the times the graph shows
 // are the times a note takes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engine, peaks } from './engine-api.mjs';
-import { segments, Amp, Pitch, useEngine } from '../site/js/core/dexed/egmodel.js';
+import { segments, scaling, Amp, Line, Pitch, useEngine } from '../site/js/ui/egmodel.js';
 
 const rate = 48000;
 useEngine((await engine(rate)).M);
@@ -76,4 +76,23 @@ test('the pitch EG\'s semitones are its range\'s', () => {
 	const top = segments(Pitch, [99, 99, 99, 99], [99, 50, 50, 50])[0].to;
 	for (const range of [8, 2, 1, 0.5])
 		assert.ok(Math.abs(Pitch.semitones(top, range) - range * 6) < range * 0.1, `${range} octaves: ${Pitch.semitones(top, range)} st`);
+});
+
+test('a level by the key: the curves, and level 99 the most', () => {
+	const flat = scaling([99, 39, 0, 0, 0, 0]);
+	assert.equal(flat.length, 128);
+	assert.ok(flat.every(v => v === 0));
+	const db = scaling([89, 39, 40, 99, 3, 0]);		// (up to the left, down to the right, in straight lines)
+	assert.ok(Math.abs(db[57] + 7.5) < 0.1, `at the break point ten steps down: ${db[57]}`);
+	assert.equal(db[21], 0);
+	assert.ok(db[80] < db[70] && db[108] < -60);
+	const exp = scaling([99, 39, 0, 50, 0, 1]);
+	assert.ok(exp[69] > -3 && exp[69] - exp[81] < exp[93] - exp[105], 'an exponential one falls faster and faster');
+});
+
+test('a route\'s envelope goes in a straight line, to its levels as they are', () => {
+	const [up, down, , off] = segments(Line, [60, 50, 99, 50], [80, 40, 40, 0]);
+	assert.ok(Math.abs(up.to - 80 / 99) < 1e-3 && Math.abs(down.to - 40 / 99) < 1e-3 && off.to < 1e-3);
+	const mid = down.points[Math.floor(down.points.length / 2)];
+	assert.ok(Math.abs(mid[1] - (up.to + (down.to - up.to) * mid[0] / down.seconds)) < 0.01);
 });

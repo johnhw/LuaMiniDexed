@@ -57,8 +57,9 @@ for c in $CORES; do
 	for f in $FILES; do compile "$f" "$(echo "${f#"$SRC/"}" | sed 's/\.[a-z]*$//; s|/|-|g')" "${DEFINES[@]}"; done
 done
 for p in "${PIDS[@]}"; do wait "$p" || { echo "build.sh: a file does not compile (above)" >&2; exit 1; }; done
+# (the stack: a core that oversamples has blocks of up to 16 KB on it, four deep; Emscripten's is 64 KB)
 em++ -O3 -o "$SITE/engine.mjs" "${OBJS[@]}" \
-	-sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker,node \
+	-sSTACK_SIZE=256KB -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker,node \
 	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString \
 	-sEXPORTED_FUNCTIONS=_malloc,_free
 ls -la "$SITE"/engine.*
