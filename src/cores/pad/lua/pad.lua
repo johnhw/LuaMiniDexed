@@ -5,7 +5,7 @@
 return {
   name = "pad", label = "Pad", name_size = 20,
   envelopes = "dx7",                            -- (what else a voice has: src/lua/notemod.lua)
-  controllers = { pitch = "Vibrato", amplitude = "Tremolo", eg_bias = "Cutoff" },
+  controllers = { pitch = "Pitch", amplitude = "Level", eg_bias = "Cutoff" },
   code = "samples",
   voice = {
     -- (the wave is made of all of these, and the engine is only given its number)
@@ -51,6 +51,9 @@ return {
       { name = "Tremolo Strings", level = -2, wave = { shape = "strings", bandwidth = 38 }, env = { rate1 = 71, rate4 = 65 }, lfo2 = { rate = 6.5 }, lfo1 = { speed = 39 }, route1 = { source = "lfo2", target = "level", depth = 2.2 }, route2 = { source = "lfo2", target = "fine", depth = 4 }, filter = { cutoff = 110 } },
       { name = "Plain Tone", wave = { bandwidth = 0 }, width = 0, env = { rate1 = 85, rate4 = 79 }, filter = { cutoff = 90, resonance = 20, track = 60 } },
       { name = "Gong", level = 4, wave = { shape = "bell", stretch = -90, bandwidth = 90, spread = 130 }, coarse = -12, env = { rate1 = 99, rate2 = 29, rate3 = 29, rate4 = 35, level2 = 0, level3 = 0 }, filter = { cutoff = 84 }, eg1 = { rate1 = 71, rate2 = 60, rate3 = 46, rate4 = 49 }, route1 = { source = "eg1", target = "filter.cutoff", depth = 24 } },
+      -- (these two with what a DX7's envelopes do and an attack, decay, sustain and release cannot: down and up again; the pitch bent into the note and out of it)
+      { name = "Swell Back", wave = { shape = "strings", bandwidth = 48 }, level = 9, env = { rate1 = 85, rate2 = 42, rate3 = 24, rate4 = 48, level1 = 97, level2 = 45, level3 = 99 }, filter = { cutoff = 72, track = 40, velocity = 15 }, eg1 = { rate1 = 85, rate2 = 46, rate3 = 28, rate4 = 48, level1 = 90, level2 = 10, level3 = 99 }, route1 = { source = "eg1", target = "filter.cutoff", depth = 46 } },
+      { name = "Scoop and Fall", wave = { shape = "ah", formants = 100, bandwidth = 35, spread = 80 }, level = 2, env = { rate1 = 66, rate4 = 50 }, pitch_eg = { rate1 = 82, rate2 = 60, rate3 = 50, rate4 = 38, level1 = 34, level2 = 53, level4 = 36 }, lfo1 = { speed = 34, delay = 45, pitch_depth = 8, pitch_mod_sens = 3 } },
     } },
   },
 }

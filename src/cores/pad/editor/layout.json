@@ -21,13 +21,13 @@
 		{ "group": "env", "title": "Amplitude envelope", "part": "envelopes", "items": [
 			{ "envelope": "env" },
 			"env.velocity_sens",
-			{ "row": ["env.rate_scaling", "env.amp_mod_sens"] } ] },
+			{ "row": [{ "path": "env.rate_scaling", "label": "Rate Sc." }, { "path": "env.amp_mod_sens", "label": "A Mod" }] } ] },
 		{ "group": "env", "title": "Level by key", "part": "envelopes", "items": [
 			{ "scaling": "env" },
 			"env.output_level",
 			"env.breakpoint",
-			{ "row": ["env.left_curve", "env.right_curve"] },
-			{ "row": ["env.left_depth", "env.right_depth"] } ] },
+			{ "row": [{ "path": "env.left_curve", "label": "Left" }, { "path": "env.right_curve", "label": "Right" }] },
+			{ "row": [{ "path": "env.left_depth", "label": "Depth" }, { "path": "env.right_depth", "label": "Depth" }] } ] },
 		{ "group": "pitch_eg", "part": "envelopes" },
 		{ "group": "eg1", "part": "envelopes" },
 		{ "group": "eg2", "part": "envelopes" },

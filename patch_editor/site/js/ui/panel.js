@@ -104,7 +104,7 @@ export function voiceTab(d) {
 		parts: layout?.parts ?? (list.length > Few ? list.map(c => [c.key || 'voice', c.title]) : [['voice', 'Voice']]),
 		groups: list.map(({ key, title, items, part, rows }, i) => ({ title, schema: 'voice', root: VoiceRoot, area: 'voice', rows,
 			part: part ?? (list.length > Few ? key || 'voice' : 'voice'),
-			note: sources.includes(key) ? { source: key } : waits && `${waits.name}${waits.n || ''}` === key ? { prepared: true } : undefined,
+			note: sources.includes(key) ? { source: key, alone: items.some(it => (it.path ?? it) === `${key}.pitch_depth`) } : waits && `${waits.name}${waits.n || ''}` === key ? { prepared: true } : undefined,
 			items: [...i === 0 ? [{ widget: 'patch' }, 'name'] : [], ...items.map(made)] })),
 	};
 }

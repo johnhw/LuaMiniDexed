@@ -177,7 +177,7 @@ test('every factory voice sounds, and as the same code does on this computer', a
 			if (!w) return `play ${values.length} ${values.join(' ')}`;
 			values[w.at] = '$';
 			// (each is the n-th that is made, so its number)
-			if (made.includes(w.key)) { assert.equal(made.length, 1); return `play ${values.length} ${values.join(' ')}`; }
+			if (made.includes(w.key)) { values[w.at] = made.indexOf(w.key) + 1; return `play ${values.length} ${values.join(' ')}`; }
 			const n = made.push(w.key);
 			return `${w.file ? `file ${w.file} ${fileURLToPath(here(`../site/cores/${w.file}`))}\n` : ''}call ${w.open[0]} ${w.open.length - 1} ${w.open.slice(1).map(words).join(' ')}\nuntil ${w.step} 2 ${n} 0\nplay ${values.length} ${values.join(' ')}`;
 		}).join('\n');
