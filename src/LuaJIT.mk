@@ -86,7 +86,7 @@ $(LUAJIT_HOST): $(LUAJIT_SRC)/lj_bcdump.h $(LUAJIT_SRC)/luajit_rolling.h
 	@echo "  MAKE  LuaJIT for the host (the modules' bytecode)"
 	@rm -rf $(LUAJIT_HOST_DIR) && mkdir -p $(LUAJIT_HOST_DIR)
 	@cd $(LUAJIT_DIR) && git archive HEAD src dynasm | tar -x -C $(abspath $(LUAJIT_HOST_DIR))
-	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -j8 -C $(LUAJIT_HOST_DIR)/src luajit \
+	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -j$(or $(JOBS),8) -C $(LUAJIT_HOST_DIR)/src luajit \
 		CC=gcc BUILDMODE=static E=@:
 
 # What the kernel has that is made from another file (../tools/generate.lua: the effects' rows for the Lua, the settings'

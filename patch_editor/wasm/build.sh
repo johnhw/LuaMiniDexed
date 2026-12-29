@@ -43,7 +43,7 @@ OBJS=() PIDS=()
 compile() {	# FILE OBJECT [FLAG...]: in the background, a job for each processor
 	local f=$1 o=$OUT/obj/$2.o
 	shift 2
-	[ ${#PIDS[@]} -ge "$(nproc)" ] && { wait -n || exit 1; }
+	[ ${#PIDS[@]} -ge "${JOBS:-$(nproc)}" ] && { wait -n || exit 1; }
 	# (EXTRA_FLAGS: of whoever builds, words)
 	# shellcheck disable=SC2086
 	emcc "${FLAGS[@]}" $EXTRA_FLAGS "$@" -fno-exceptions -fno-rtti -MMD -c "$f" -o "$o" &

@@ -8,6 +8,7 @@
 #   circle_is_built ARGS...   0 if the last build_circle had these ARGS,
 #                             these options and these diffs
 #   make_kernel               MiniDexed's own make, in src/; ended after BUILD_LIMIT (20m, say: the tests' set one)
+# JOBS=N: N jobs at once in each make (default: as many as there are processors)
 #   circle_own_paths          (run at once) a copied clone's paths made its own
 #   circle_forget             the stamp gone: the next build is a whole one
 
@@ -73,7 +74,7 @@ circle_is_built() {
 }
 
 make_kernel() {
-	timeout --foreground "${BUILD_LIMIT:-0}" make -j && return
+	timeout --foreground "${BUILD_LIMIT:-0}" make -j"${JOBS:-$(nproc)}" && return
 	local status=$?
 	[ $status != 124 ] || echo "error: make was ended after $BUILD_LIMIT (BUILD_LIMIT): it hung, or this computer is very busy" >&2
 	return $status
@@ -84,10 +85,10 @@ circle_forget() { rm -f "$(circle_stamp_file)"; }
 build_circle() {
 	circle_forget
 	tools/patches.sh apply
-	(cd circle-stdlib && (make mrproper || true) && ./configure "$@" "${CIRCLE_OPTIONS[@]}" && make -j)
+	(cd circle-stdlib && (make mrproper || true) && ./configure "$@" "${CIRCLE_OPTIONS[@]}" && make -j"${JOBS:-$(nproc)}")
 	local addon
 	for addon in display wlan Properties; do
-		(cd "circle-stdlib/libs/circle/addon/$addon" && (make clean || true) && make -j)
+		(cd "circle-stdlib/libs/circle/addon/$addon" && (make clean || true) && make -j"${JOBS:-$(nproc)}")
 	done
 	circle_stamp "$@" > "$(circle_stamp_file)"
 }

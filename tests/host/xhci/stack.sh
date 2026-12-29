@@ -31,6 +31,6 @@ stack() {
 		"$U"/usb{hiddevice,keyboard,keyboard8bitdo,massdevice,floppydevice,midi,midihost,cdcethernet}.cpp "$U"/usbgamepad*.cpp \
 		"$U"/{lan7800,smsc951x}.cpp "$U"/xhci*.cpp |
 		grep -v xhcimmiospace |
-		xargs -P "$(nproc)" -I{} sh -c 'g++ "$@" -c -o "$0/$(basename {} .cpp).o" {}' "$OUT/o" "${Flags[@]}"
+		xargs -P "${JOBS:-$(nproc)}" -I{} sh -c 'g++ "$@" -c -o "$0/$(basename {} .cpp).o" {}' "$OUT/o" "${Flags[@]}"
 	g++ "${StackFlags[@]}" -o "$OUT/stack-test" "$OUT"/o/*.o
 }

@@ -92,7 +92,7 @@ def main():
 			return f"{name}:1:1: error: clang-tidy took over 900 s on it [lint-timeout]"
 		return p.stdout + (p.stderr if p.returncode < 0 or "Error" in p.stderr else "")
 
-	with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+	with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("JOBS") or os.cpu_count())) as pool:
 		text = "\n".join(pool.map(run, files))
 
 	allowed, used, seen, bad, others = known(), set(), set(), 0, 0

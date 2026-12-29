@@ -8,6 +8,7 @@
 #
 # Usage: qemu/build.sh [--full]
 #   --full   rebuild circle-stdlib even if nothing in it changed
+#   JOBS=N   N compilers at once (default: as many as there are processors)
 #
 # Needs the aarch64-none-elf toolchain in $TOOLCHAIN_DIR (default
 # ~/toolchains: tools/toolchain.sh) or on PATH, and the submodules checked

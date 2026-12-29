@@ -23,7 +23,7 @@
 HostSuites="midi parse ui menu run-welcome scripts fault debug panel editor"
 if [ "$1" = --host ]; then
 	shift
-	JOBS=$(nproc) MODE=
+	JOBS=${JOBS:-$(nproc)} MODE=
 	while [ $# -gt 0 ]; do
 		case $1 in
 		-j) jobs_ok "${2:-}"; JOBS=$2; shift ;;

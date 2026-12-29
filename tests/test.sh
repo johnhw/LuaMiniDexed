@@ -24,6 +24,7 @@
 #   --fetch-toolchain  first download the Arm GNU toolchain into ~/toolchains if it is missing (about 150 MB)
 #
 #   MINIDEXED_IP       the Pi 4 (FTP and telnet on). Without it, its tests are NOT TESTED
+#   JOBS=N             N builds and tests at once (default: by the processors): on a computer that others use too
 #   TEST_ANYWHERE=1    run in a clone under /mnt/ or Dropbox too (refused: notes/build.md, Where to build)
 #
 # Ctrl-C ends the row that runs (and the Pi's) and the run, as INTERRUPTED. One run at a time in a clone (a lock).

@@ -259,7 +259,8 @@ If the repository is on a Windows drive or in Dropbox ([`build.md`](build.md#whe
 
 ## Working with other agents
 
-- **Give each its own clone, branch and scratch folder** ([`tools/clone-built.sh`](../tools/clone-built.sh)). Shared folders lost work. Builds and QEMU go through [`tools/slot.sh`](../tools/slot.sh).
+- **Give each its own clone, branch and scratch folder** ([`tools/clone-built.sh`](../tools/clone-built.sh)). Shared folders lost work. Builds and QEMU go through [`tools/slot.sh`](../tools/slot.sh). `JOBS=2`, say, before any build or test script
+  is how many it runs at once.
 - **An agent may be cut off at any moment,** and so may you: a commit for each thing done, a report kept as it goes, and a RESUME file with what is next. One fixer
   ended in mid-sentence, and nothing was lost.
 - Pass on the rules above that matter to it: read-only or not, no `pgrep -f`, no Pi, no push. The

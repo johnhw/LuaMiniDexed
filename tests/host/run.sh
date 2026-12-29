@@ -21,7 +21,7 @@ done
 # A test's name: its folder's (waves), or its file's (schema)
 name() { case $1 in "$HOST"/*/*) basename "$(dirname "$1")" ;; *) basename "$1" .sh ;; esac; }
 
-JOBS=$((($(nproc) + 1) / 2))
+JOBS=${JOBS:-$((($(nproc) + 1) / 2))}
 if [ "$1" = -j ]; then
 	[[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "run.sh: -j takes a number of jobs, 1 or more, not \"${2:-}\"" >&2; exit 2; }
 	JOBS=$2 && shift 2
