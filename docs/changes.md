@@ -1,8 +1,7 @@
 # What changed, release by release
 
-The newest first. What LuaMiniDexed does as a whole is in the
-[README](../README.md); where it differs from the original MiniDexed is
-[there too](../README.md#coming-from-minidexed).
+The newest first. For an overview, see the [feature map](features.md). The
+README covers [moving from the original MiniDexed](../README.md#coming-from-minidexed).
 
 ## lua-1.7 (since lua-1.6)
 
@@ -262,7 +261,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 **What is new:**
 
-- **Sound.** All of these are described in the [README](../README.md#features-in-detail). A voice that uses none of them sounds as it did, bit for bit.
+- **Sound.** The [feature map](features.md) gives an overview of sounds and effects. A voice that uses none of them sounds as it did, bit for bit.
   - **An overdrive for each TG** (`overdrive`, 0 to 60 dB): a warm saturation before the volume and the filter, with the level made up again. TG menu: Overdrive.
   - **Oversampling** (`engine.oversampling`, 2 to 32 times; the presets `"16x32x2x48"`, `"32x32x2x48"`, `"16x32x4x48"`, `"8x32x8x48"` and `"8x16x16x48"`): each TG's sound is made at a higher rate and filtered back down, so bright, high notes lose the tones that do not belong to them ([Oversampling](configuring.md#oversampling)).
   - **Two more filters for each TG:** a state-variable filter and a ladder, both with drive.

@@ -4,6 +4,7 @@ For people who play MiniDexed or write scripts for it. How it is built is in [`n
 
 | File | What |
 |---|---|
+| [`features.md`](features.md) | what LuaMiniDexed can do, organised by how you use it |
 | [`quickstart.md`](quickstart.md) | from nothing to a first sound; what is on the card; what to do when something is wrong |
 | [`segments.md`](segments.md) | HT16K33 numeric and alphanumeric displays, settings and Lua examples |
 | [`wiring.md`](wiring.md) | wiring faults: how MiniDexed finds them, the rules of wiring, the protection that is always on |
@@ -17,7 +18,7 @@ For people who play MiniDexed or write scripts for it. How it is built is in [`n
 | [`patch_editor.md`](patch_editor.md) | the patch editor; also its Help tab |
 | [`editor_format.md`](editor_format.md) | the patch editor's JSON files |
 | [`changes.md`](changes.md) | what changed, release by release |
-| [`images/`](images/) | the pictures. [`gpio-pinmap.svg`](images/gpio-pinmap.svg) is made by [`tools/gpio-pinmap.py`](../tools/gpio-pinmap.py), the others ([`Mercury_LuaMiniDexed.png`](images/Mercury_LuaMiniDexed.png), [`dashboard.png`](images/dashboard.png), [`patch_editor.png`](images/patch_editor.png)) are for the top-level README |
+| [`images/`](images/) | the pictures. [`gpio-pinmap.svg`](images/gpio-pinmap.svg) is made by [`tools/gpio-pinmap.py`](../tools/gpio-pinmap.py), the others ([`Mercury_LuaMiniDexed.png`](images/Mercury_LuaMiniDexed.png), [`dashboard.png`](images/dashboard.png), [`patch_editor.png`](images/patch_editor.png)) are used in the README and feature map |
 
 ## Before a change
 
