@@ -58,10 +58,10 @@
 -- A safe boot (platform.SafeLevel: C++'s boot-loop guard, bootguard.h,
 -- after boots that did not finish; the reset button held at power-on is
 -- level 2): 1, the last good settings (M.LastGood) instead of the file's,
--- if there are any, with M.SafeOffFirst turned off (a USB audio interface may
--- have come since they were good; the card is not put in RAM, whatever the mode); 2, those too, with M.SafeOff turned off (what could
+-- if there are any, with the settings of "safe = 1" (configschema.lua) turned off (a USB audio interface may
+-- have come since they were good; the card is not put in RAM, whatever the mode); 2, those too, with those of "safe = 2" turned off (what could
 -- have taken the boot down: the network, the HDMI screen); 3, every
--- setting's default, M.SafeOff off too. Nothing is kept as the last good
+-- setting's default, all of these off too. Nothing is kept as the last good
 -- settings then.
 --
 -- The boot's mode (boot.mode: src/support/bootmode.h): platform.BootMode is
@@ -70,7 +70,7 @@
 -- platform.CardUnfinished that a sync could not be finished (readonly, with a problem). A
 -- safe boot takes the mode (and the reset button's pin) from the file itself,
 -- not from the settings it uses: a card is not opened by a crash. What each mode
--- is without is bootmodes.lua's table: the settings it holds are held (whatever the file,
+-- is without is bootmodes.lua's table: the settings that need that (configschema.lua) are held (whatever the file,
 -- the board or engine.preset say), and config.has(capability) says whether this
 -- boot has the rest (the settings' boot.has, which C++ reads too).
 --
@@ -94,14 +94,23 @@ for name, v in pairs(schema) do M[name] = v end         -- (schema, sections, Ha
 
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
-M.SafeOffFirst = { "sound.also_usb", "boot.sdram", "bluetooth.midi" }     -- a safe boot's off (level 1 and up)
-M.SafeOff = { "network.enabled", "screen.enabled" }     -- ... from level 2
 M.current = nil                 -- set when M.File is loaded
 
 -- A setting's schema row, by path (nil: none)
 local by_path = {}
 for _, s in ipairs(M.schema) do by_path[s[1]] = s end
 function M.row(path) return by_path[path] end
+
+-- { [setting] = value }: the settings that a boot's mode holds, being without what they need (bootmodes.lua)
+function M.held(mode)
+  local has, out = bootmodes.has(mode), {}
+  for _, s in ipairs(M.schema) do
+    if s.needs and not has[s.needs] then
+      if s.without == nil then out[s[1]] = false else out[s[1]] = s.without end
+    end
+  end
+  return out
+end
 
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        -- (md_log_level_set)
 -- An encoder's resolution: the transitions of its two pins in a detent
@@ -978,7 +987,7 @@ function M.load(path, platform)
     if mode then
       root.boot = type(root.boot) == "table" and root.boot or {}
       root.boot.mode = mode
-      held, mode_held = bootmodes.held(mode), bootmodes.held(mode)
+      held, mode_held = M.held(mode), M.held(mode)
     end
     if own then
       -- the reset button's pin is the file's: C++ keeps this boot's for the
@@ -988,8 +997,8 @@ function M.load(path, platform)
       root.reset_button.pin = lookup(own, "reset_button.pin")
     end
   end
-  for i, paths in ipairs { M.SafeOffFirst, M.SafeOff } do
-    for _, path in ipairs(level >= i and paths or {}) do held[path] = false end
+  for _, s in ipairs(M.schema) do
+    if s.safe and level >= s.safe then held[s[1]] = false end
   end
   -- (after a Lua reset: what was found at power on. The pins are not tried again, as
   -- their devices have them)
@@ -1051,6 +1060,7 @@ end
 --                             another), or nil and why
 --   config.get(path)          the value in config.current
 --   config.has(capability)    whether boot.mode leaves it on ("scripts": bootmodes.lua)
+--   config.held(mode)         { [setting] = value }: the settings that this mode holds
 --   config.default(path)      the default the schema gives (a copy)
 --   config.given(path)        what the settings file gives (a copy)
 --   config.asked(path)        what is asked for now (a copy), whatever has its place

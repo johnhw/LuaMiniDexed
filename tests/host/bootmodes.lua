@@ -40,15 +40,15 @@ for name in read("src/core/config.h"):gmatch('"boot%.has%.([%w_]+)"') do asked[n
 local list = assert(io.popen(("grep -rhoE 'config\\.has\\(\"[a-z_]+\"\\)' '%s/src/lua'"):format(repo)))
 for name in list:read("*a"):gmatch('"([%w_]+)"') do asked[name] = "Lua" end
 list:close()
-for name, where in pairs(asked) do check(where .. "'s " .. name, known[name]) end
-for _, c in ipairs(modes.Capabilities) do
-  check(c[1] .. ": nothing asks for it", c.off or asked[c[1]] or c[1] == "card")
-  for path, value in pairs(c.off or {}) do
-    check(path .. ": a setting", config.row(path))
+for _, s in ipairs(config.schema) do
+  if s.needs then
+    asked[s.needs] = asked[s.needs] or s[1]
     config.current, config.loaded = config.resolve({}), config.resolve({})
-    check(path .. ": its value", config.set(path, value))
+    check(s[1] .. ": its value", config.set(s[1], s.without or false))
   end
 end
+for name, where in pairs(asked) do check(where .. "'s " .. name, known[name]) end
+for _, c in ipairs(modes.Capabilities) do check(c[1] .. ": nothing asks for it", asked[c[1]] or c[1] == "card") end
 
 -- The documentation's table: a column a mode, "off" where it is without
 local rows = 0
@@ -103,7 +103,7 @@ for _, mode in ipairs(modes.names()) do
     local c, has = load(mode, safe), modes.has(mode)
     local label = ("%s, safe level %d"):format(mode, safe)
     check(label .. ": its number", modes.names()[c.boot.mode_id + 1] == mode and c.boot.mode == mode)
-    for path, value in pairs(modes.held(mode)) do
+    for path, value in pairs(config.held(mode)) do
       local v = config.get(path)
       if path == "boot.sdram" then value = safe == 0 end     -- (a safe boot leaves the card in use)
       if value == false and path:find("%.pin$") then value = nil end
@@ -125,8 +125,8 @@ check("none of that name: it has it", config.has("no such thing"))
 -- What a mode holds is refused while it runs, whoever asks; the rest is not
 for _, mode in ipairs(modes.names()) do
   load(mode)
-  for path in pairs(modes.held("headless-lockdown")) do
-    local held = modes.held(mode)[path] ~= nil
+  for path in pairs(config.held("headless-lockdown")) do
+    local held = config.held(mode)[path] ~= nil
     local value = ({ ["display.type"] = "ssd1306", ["record.mode"] = "loop", ["midi_led.pin"] = 13, ["fault_led.pin"] = 12, ["boot.sdram"] = false,
       ["controls.encoders"] = { { clock = 5, data = 6, turn = "volume" } }, ["controls.buttons"] = { { pin = 5, click = "home" } } })[path]
     if value == nil then value = true end
