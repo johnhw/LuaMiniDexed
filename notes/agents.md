@@ -6,7 +6,7 @@
 > commit, `medium` after a run of them or a merge, `full` for a tagged release alone; the Lua is inside the kernel, so build after an edit; stop only what you started; say what was not tested.
 
 **Parts:** [Before the first edit](#before-the-first-edit), [The rules](#the-rules), [The working loop](#the-working-loop),
-[Faults that keep coming back](#faults-that-keep-coming-back), [Traps](#traps), [Working with other agents](#working-with-other-agents), [Reporting](#reporting).
+[Adding hardware](#adding-hardware), [Faults that keep coming back](#faults-that-keep-coming-back), [Traps](#traps), [Working with other agents](#working-with-other-agents), [Reporting](#reporting).
 
 ## Before the first edit
 
@@ -58,13 +58,48 @@ awkward in making it, [`feature-review.md`](feature-review.md), in the same repo
 - **On the Pi,** a Lua change needs no kernel: `tools/deploy.py lua FILE`, or [`tools/live.py`](../tools/live.py) for a
   script. Remove the copy afterwards: it hides the built-in module of every later kernel that finds
   it edited.
-- **Adding hardware?** Where reasonable, simulate it in the [host kernel](../tests/hostkernel/README.md)
-  and test the real driver against it. Model enough of the interface and visible behaviour for basic tests.
-  Exact hardware emulation is optional. Say what still needs a real device.
+- **Adding hardware?** Follow the [hardware checklist](#adding-hardware), including a basic host simulation where reasonable.
 - **Prove a new test.** Put the fault back and see it fail. Many here passed on the broken code at
   first.
 - **A bug fixed** gets a test that failed before; a decision gets a line in the subject's note, in
   the same commit.
+
+## Adding hardware
+
+Use the parts that apply to the device. For a worked example follow
+[`display.segments`](../docs/segments.md) from the settings to the [host panel](../tests/hostkernel/README.md).
+
+- [ ] **Choose the boundary.** Keep policy and presentation in Lua. Check the existing
+  [GPIO](../src/lua/gpio.lua), [I2C](../src/lua/i2c.lua) and [SPI](../src/lua/spi.lua)
+  interfaces before adding a native. Keep waits bounded and off the audio path.
+- [ ] **Define the settings.** Give existing cards safe defaults in [the schema](../src/lua/configschema.lua).
+  Check types, ranges and combinations in [config.lua](../src/lua/config.lua), including
+  multiple devices. Check [boot modes](../src/lua/bootmodes.lua), board presets and safe boots.
+  Run `src/luajit-host/src/luajit tools/generate.lua` after schema changes and read the diff.
+- [ ] **Reserve pins and addresses.** Account for every pin and bus address even when this
+  is the only device on the bus. Check collisions with other devices, controls and LEDs.
+  In [pinguard](../src/lua/pinguard.lua), check which outputs need protection before use
+  and which shared lines need bus recovery. Test with and without the device configured.
+- [ ] **Handle the lifetime.** Connect startup and reset in [main.lua](../src/lua/main.lua).
+  Decide which settings apply live (`config.on_change`). On removal or script unload,
+  release only the owner's resources. Test a missing or slow device, failed transfers,
+  retry and recovery while playing. Avoid repeated warnings for the same outage.
+- [ ] **Check the wiring with the user.** In [pinsafe](../src/lua/pinsafe/README.md),
+  cover the survey, advice, report and walkthrough where useful. An address alone does
+  not identify a chip. Confirm before trying commands on an unknown device. Check that
+  skipping or stopping restores the previous settings and that Keep survives a restart.
+- [ ] **Simulate and test.** Where reasonable add a basic [host kernel simulation](../tests/hostkernel/README.md).
+  Exercise the real driver through its bus or pins. Model only what the tests need.
+  Share wiring data where useful, but verify against independent expected bytes or
+  visible results. Break the mapping once and check that the test catches it.
+  For the panel and wiring, useful checks include `tests/host/run.sh pinsafe bootmodes`,
+  `tests/run-all.sh --host --san panel` and `qemu/build.sh && tests/run-all.sh pinguard run-pinsafe`.
+- [ ] **Document and verify.** Give wiring, voltage requirements, a minimal configuration
+  and troubleshooting in [the user docs](../docs/README.md). Update the
+  [small display guide](../docs/lcd_guide.md) for new prompts. Check `doclists`,
+  `docsamples` and `generated`. Follow [the working loop](#the-working-loop) and
+  [Pi rules](testing.md#rules-so-that-the-pi-stays-reachable). Report separately
+  what passed in simulation and what still needs a real device.
 
 ## Faults that keep coming back
 
