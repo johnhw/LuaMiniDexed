@@ -21,6 +21,12 @@ int PanelFilter (char *pBuffer, int nCount);
 // Each millisecond of the clock: the keys' pin changes and notes that are due, the display drawn
 void PanelTick (u64 nNowUs);
 
+// The game pad (usbpad.cpp), with the panel only: each millisecond; whether one was plugged in or pulled since the
+// last call (from the main loop, before CMiniDexed::Process); its console command, in a new Lua state
+void PadTick (u64 nNowUs);
+bool PadPlugged (void);
+void PadCommandAdd (class CLuaEngine *pLua);
+
 // The run ends (HostExit, and at exit)
 void PanelEnd (void);
 

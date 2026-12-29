@@ -428,11 +428,12 @@ int main (int argc, char **argv)
 	CArena::Large ().Setup (malloc (256 << 20), 256 << 20);
 	CLuaEngine::SetMemoryLimit (s_pConfig->GetLuaMemoryLimit ());
 	if (!s_pLua->Start ()) { printf ("Lua did not start\n"); return 2; }
+	if (bPanel) PadCommandAdd (s_pLua);
 	unsigned nPassUs = getenv ("PASS_US") ? atoi (getenv ("PASS_US")) : 200;
 	for (;;)
 	{
 		Loop.passes++;
-		p->Process (false);
+		p->Process (PadPlugged ());
 		p->RecordSlice ();
 		s_pLua->Tick ();
 		if (s_pLua->HasStopped ()) { printf ("Lua stopped\n"); HostExit (4); }
@@ -446,6 +447,7 @@ int main (int argc, char **argv)
 			s_pLua->Restart (R == CLuaEngine::ResetSafe);
 			s_pConfig->Reload (s_pLua);
 			if (!s_pLua->Start ()) { printf ("Lua did not start again\n"); return 2; }
+			if (bPanel) PadCommandAdd (s_pLua);
 		}
 		if (CLuaAPI::USBRequested ()) CLuaAPI::SetUSBStarted (true);
 		s_pScreen->Update ();

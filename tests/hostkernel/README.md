@@ -26,8 +26,9 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | [`stubs.lua`](stubs.lua) | writes a function that returns 0 for each driver's that is still missing. `STUBS=1` in the environment says which are called |
 | [`run.sh`](run.sh) | `qemu/run.sh`'s options, for `tests/run-qemu.sh` |
 | [`panel.cpp`](panel.cpp) | the pins (and their interrupts), the I2C bus with an LCD and an OLED, a UART, the panel's keys, the WAV file |
+| [`usbpad.cpp`](usbpad.cpp) | a wired Xbox 360 game pad: Circle's driver for it, given its reports; the console command `pad` |
 | [`hostnet.cpp`](hostnet.cpp) | the network: Circle's sockets on this computer's, its tasks on ucontexts |
-| [`host.h`](host.h) | what `host.cpp`, `panel.cpp` and `hostnet.cpp` share |
+| [`host.h`](host.h) | what `host.cpp`, `panel.cpp`, `usbpad.cpp` and `hostnet.cpp` share |
 | [`sim.sh`](sim.sh) | a Pi to use with no Pi: the release's card, with the panel and the network |
 | [`valgrind.supp`](valgrind.supp) | what valgrind says that is harmless |
 | [`util.h`](inc/circle/util.h), [`synchronize.h`](inc/circle/synchronize.h) (in `inc/circle/`) | in place of Circle's: C's string functions, and no barriers |
@@ -50,6 +51,19 @@ to a WAV file (`-w`; every `sound.device` is the null one here). Ctrl-T goes bet
 knob, Enter clicks, Backspace is a long press, ↑ ↓ the second knob (Space its click, `p` its long press), with Shift each is turned while pressed, `awsedftgyhujk` play notes, `.` waits half a second: keys from a
 file arrive all at once). [`docker/mdx sim`](../../docker/README.md#a-pi-with-no-pi) runs it in the Docker image. The suite
 [`run-panel.sh`](../run-panel.sh) tests the panel, with the other suites.
+
+A **game pad** can be plugged in with it ([`usbpad.cpp`](usbpad.cpp)), worked by a command of the simulator's console, which a pipe, telnet and a test's `.cmd` file have too:
+
+```
+pad on                      # plugged in; "pad off": pulled out, whatever is held
+pad up up a                 # each button in turn, pressed and let go
+pad +y up -y                # Y held meanwhile
+pad right_y=0.5 lt=1        # a stick (-1 to 1, right and up +), a trigger (0 to 1)
+```
+
+The names are those of [`gamepad.lua`](../../src/lua/gamepad.lua). It is an Xbox 360 pad's 20-byte reports, read by Circle's own driver and
+[`midi/gamepad.cpp`](../../src/midi/gamepad.cpp); its rumble and its light are said on the terminal. There is one, and of one kind: for a generic pad, or two, a
+test has `md_test_pad_push` ([`tests/lua/gamepad.lua`](../lua/gamepad.lua)). `HOST_PAD=1`: plugged in at the start.
 
 It is on the **network** too ([`hostnet.cpp`](hostnet.cpp), `HOST_NET`): Circle's sockets are this computer's, and its tasks
 run on ucontexts, so the kernel's own telnet console, FTP server, mDNS, UDP and RTP MIDI and OSC answer as a Pi's do: telnet

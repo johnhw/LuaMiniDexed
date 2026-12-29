@@ -435,6 +435,7 @@ void PanelTick (u64 nNow)
 {
 	s_nNow = nNow;
 	if (!s_bPanel) return;
+	PadTick (nNow);
 	for (unsigned i = 0; i < s_nEvents; )
 	{
 		TEvent E = s_Events[i];

@@ -5,7 +5,7 @@
 # the keyboard), and on this computer's network as hostnet.cpp has it: telnet on port 10023, FTP on 10021
 # (admin, admin), mDNS, UDP and RTP MIDI and OSC as set. This terminal, or a pipe, is its serial console; Ctrl-T
 # goes to the panel's keys and back. It reboots, and comes back. The clock keeps the wall's. No sound but to a
-# file, no USB: a Pi's speed is not shown either.
+# file, no USB but a game pad (the console's "pad on", "pad up up a": usbpad.cpp): a Pi's speed is not shown either.
 #
 # Usage: tests/hostkernel/sim.sh [-n] [-c CARD.img] [-b BOARD] [-w FILE.wav] [-l] [run.sh's options]
 #   -n        a new card (else the last one, with what was saved on it)
@@ -19,6 +19,7 @@
 #   SYNTH_CORE (environment) the synth cores, as a build takes them
 #   HOSTCHECK=san (environment) with the sanitizers (run.sh)
 #   HOST_LCD, HOST_I2C, HOST_KNOBS (environment) another board's display and knobs (panel.cpp)
+#   HOST_PAD=1 (environment) a game pad plugged in from the start (usbpad.cpp)
 #
 # To drive it from a script or an agent: a pipe, with \x14 (Ctrl-T) before panel keys and after them, e.g.
 #   { sleep 3; printf '\x14\e[C\n\x14'; echo synths; sleep 2; echo quit; } | tests/hostkernel/sim.sh
@@ -66,7 +67,7 @@ elif [ -n "$NEW" ] || [ ! -f "$DIR/sd.img" ] || [ "$(cat "$DIR/board" 2>/dev/nul
 	echo "$BOARD $Recipe" > "$DIR/board"
 fi
 
-echo "sim: type console commands (help; synths; menu). Ctrl-T: the panel's keys. quit, or Ctrl-C, ends it" >&2
+echo "sim: type console commands (help; synths; menu; pad on). Ctrl-T: the panel's keys. quit, or Ctrl-C, ends it" >&2
 P=${HOST_PORTS:-10000}
 echo "sim: telnet 127.0.0.1 $((P + 23)); FTP on $((P + 21)) (admin, admin)$([ $NET = lan ] && echo ", from this computer's address")" >&2
 [ "$BOARD" = none ] || export HOST_PANEL=1

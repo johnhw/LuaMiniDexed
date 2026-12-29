@@ -52,10 +52,10 @@ CoreCpp := $(filter-out %/fm_fast_loops.o,$(OBJS))
 Own := $(filter-out core/kernel.cpp core/main.cpp lua_support/execmem.cpp,\
 	$(wildcard core/*.cpp audio/*.cpp lua_support/*.cpp midi/*.cpp net/*.cpp support/*.cpp))
 Circle := $(addprefix lib/,string ptrlist ptrarray ptrlistfiq device devicenameservice nulldevice time logger numberpool \
-	writebuffer sound/soundbasedevice net/ipaddress net/netconfig net/netsocket display classallocator chargenerator font8x16 font6x7 font8x8 font8x10 \
+	writebuffer usb/usbgamepad usb/usbgamepadxbox360 sound/soundbasedevice net/ipaddress net/netconfig net/netsocket display classallocator chargenerator font8x16 font6x7 font8x8 font8x10 \
 	font8x12 font8x14 font12x22) $(addprefix addon/display/,hd44780device chardevice ssd1306device st7789device st7789display)
 Objects := $(Own:%.cpp=$(O)/%.o) $(CoreCpp:%=$(O)/%) $(Circle:%=$(O)/circle/%.o) \
-	$(O)/circle/ff.o $(O)/circle/ffunicode.o $(O)/support/inflate.o $(O)/host.o $(O)/panel.o $(O)/hostnet.o $(O)/luamodules.o
+	$(O)/circle/ff.o $(O)/circle/ffunicode.o $(O)/support/inflate.o $(O)/host.o $(O)/panel.o $(O)/usbpad.o $(O)/hostnet.o $(O)/luamodules.o
 
 # The heap's block sizes are the build's (tools/circle-build.sh)
 HeapSizes := $(shell sed -n 's/.*\(HEAP_BLOCK_BUCKET_SIZES=[0-9A-Fa-fx,]*\).*/\1/p' ../tools/circle-build.sh | head -1)
@@ -77,6 +77,7 @@ Compile = @mkdir -p $(@D); echo "  CPP   $(@:$(O)/%=%)"; $(CXX) -c -o $@ $<
 $(O)/circle/%.o: $(CIRCLE)/%.cpp ; $(Compile)
 $(O)/host.o: $(HERE)/host.cpp ; $(Compile)
 $(O)/panel.o: $(HERE)/panel.cpp ; $(Compile)
+$(O)/usbpad.o: $(HERE)/usbpad.cpp ; $(Compile)
 $(O)/hostnet.o: $(HERE)/hostnet.cpp ; $(Compile)
 $(O)/%.o: %.cpp ; $(Compile)
 $(O)/%.o: %.cc ; $(Compile)
