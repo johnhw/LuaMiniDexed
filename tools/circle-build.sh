@@ -7,6 +7,7 @@
 #                             Circle's addons, and keeps the stamp
 #   circle_is_built ARGS...   0 if the last build_circle had these ARGS,
 #                             these options and these diffs
+#   make_kernel               MiniDexed's own make, in src/; ended after BUILD_LIMIT (20m, say: the tests' set one)
 #   circle_own_paths          (run at once) a copied clone's paths made its own
 #   circle_forget             the stamp gone: the next build is a whole one
 
@@ -69,6 +70,13 @@ circle_own_paths
 circle_is_built() {
 	[ -f circle-stdlib/libs/circle/Config.mk ] \
 		&& [ "$(cat "$(circle_stamp_file)" 2>/dev/null)" = "$(circle_stamp "$@")" ]
+}
+
+make_kernel() {
+	timeout --foreground "${BUILD_LIMIT:-0}" make -j && return
+	local status=$?
+	[ $status != 124 ] || echo "error: make was ended after $BUILD_LIMIT (BUILD_LIMIT): it hung, or this computer is very busy" >&2
+	return $status
 }
 
 circle_forget() { rm -f "$(circle_stamp_file)"; }

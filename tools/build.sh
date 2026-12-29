@@ -49,5 +49,5 @@ fi
 # Build MiniDexed
 cd src
 [ -n "$FRESH" ] && make clean
-make -j
+make_kernel
 ls *.img

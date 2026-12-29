@@ -146,6 +146,7 @@ export SD_EXTRA=0
 [ -d qemu/extra ] && [ -n "$(ls -A qemu/extra)" ] && echo "test.sh: qemu/extra/ is left off the tests' cards"
 [ -n "${SYNTH_CORE:-}" ] && echo "test.sh: SYNTH_CORE=$SYNTH_CORE is unset for the tests"
 unset FREEZE KEEP RUN_OPTS QOUT SYNTH_CORE
+export BUILD_LIMIT=${BUILD_LIMIT:-20m}		# (a kernel's make that hangs: tools/circle-build.sh)
 
 # The files as they are: what passed with them need not be run again
 TREE=$({ git rev-parse HEAD; git diff --ignore-submodules=dirty HEAD; git ls-files -o --exclude-standard -z | xargs -0r sha1sum; } | sha1sum | cut -c1-16)

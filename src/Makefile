@@ -4,6 +4,12 @@
 
 CIRCLE_STDLIB_DIR = ../circle-stdlib
 
+# Make begins again when a file that it reads was made anew (the .d files: once or twice). One that is made anew each time it
+# is read had it begin again for ever, which looks like a slow build
+ifneq ($(word 6,$(shell seq 1 $(or $(MAKE_RESTARTS),0))),)
+$(error make has begun again $(MAKE_RESTARTS) times: a file that it reads is never up to date (make -d says which it remakes))
+endif
+
 # The synth cores the TGs may play (cores/README.md), by their folders' names in cores/:
 # make SYNTH_CORE=square, say, or SYNTH_CORE="dexed pad", or in the environment. The first is
 # what a TG plays that names none: the DX7's, if it is there, wherever it is named. cores/cores.h

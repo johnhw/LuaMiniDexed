@@ -101,6 +101,8 @@ was there two or three times (Save over an unreadable performance, then the same
   alone then says "QEMU printed nothing": `qemu/build.sh` first.
 - **A build of old objects:** after a header is moved or deleted, `make` stops at a stale `.d` file
   naming it. Delete the `.d` and `.o` files that do, not the tree.
+- **`make` that never ends** was once `make` beginning again for ever: a file that the Makefile writes as it is read never matched what it was compared
+  with (a space at its end). It stops now after five times, and says so. What a Makefile writes, write only when it differs, and compare what comes back from the file.
 
 ### Clones and kernels
 

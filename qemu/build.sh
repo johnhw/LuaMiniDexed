@@ -44,5 +44,5 @@ fi
 
 echo "*** Building MiniDexed"
 cd src
-make -j
+make_kernel
 ls -la kernel8.img kernel8.elf
