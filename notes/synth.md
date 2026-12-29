@@ -100,7 +100,7 @@ through 1-6 operators. ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md
 
 `filter.mode`: `classic`, `svf` (two poles: low, band, high, notch) or `ladder` (four, with
 the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
-([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`filters`); [`tests/host/filters`](../tests/host/filters/).)
+([`src/audio/tgfilter.h`](../src/audio/tgfilter.h); [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`filters`); [`tests/host/filters`](../tests/host/filters/). Every other synth core has them too, and the compressor: [`core-design.md`](core-design.md#the-tgs-filter-and-compressor).)
 
 - Both are trapezoidal filters solved in closed form, one square root a sample. They cost
   less than the classic one.

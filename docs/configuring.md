@@ -325,6 +325,19 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
 - **In a performance file** it is the TG's `synth`: `{ channel = 2, synth = "pad", core = { pad = { voice = 3 } } }`. A TG without it is a DX7.
   What is the synth's own is in `core`, under its name. A kernel without that synth plays a DX7 there, says so in Problems, and a save keeps
   what the file had.
+- **Every synth's TG has the DX7's filter and compressor** (`cutoff`, `resonance`, `filter`, `compressor`), for all its notes together, after them and after its overdrive and volume. They are the same on each, in the menus and for a CC, a route or a script,
+  and a TG that you change from one synth to another keeps them. (The `square` alone has none.) In a file they are in the synth's own table: `core = { pad = { voice = 3, cutoff = 60, filter = { mode = "ladder" } } }`. They are off unless the file says otherwise,
+  the compressor too (`compressor = { enabled = true }`), which on a DX7 is on. The overdrive is not in that table: it is beside `volume`, on every synth.
+- **The pad, the SID and the sampler have a second filter, in the voice:** each note's own, which follows its key, envelopes and routes. In the voice editor it is the Note Filter, or the SID's Chip Filter. Its names begin with `voice.`:
+
+  | | Of the TG, all notes together | Of the voice, each note by itself |
+  |---|---|---|
+  | in the menus | TG menu: Cutoff, Resonance, Filter | Edit Voice: Note Filter, Chip Filter |
+  | for a CC, a route, a script, OSC | `cutoff`, `resonance`, `filter.mode` | `voice.filter.cutoff`, `voice.filter.resonance` |
+  | in a file | `core = { pad = { cutoff = 60 } }` | `core = { pad = { voice_data = { filter = { cutoff = 60 } } } }` |
+  | cutoff | 0 to 99, as the DX7's | the synth's own range |
+  | CC 71 and 74, as they come | the DX7's | the pad's, the SID's and the sampler's |
+
 - **Everything else is the same for each:** MIDI, channels, layers, the overdrive, pan, sends, effects, modulation, recording. Bank select and program changes reach the banks of the TG's own
   synth. The CCs 71 to 74 are each synth's own (filter and envelope), unless you map them in `midi.cc`.
 - **Your own voices** of these synths: **Edit Voice → Keep** puts the TG's voice, edits and all, into the first free place of a bank called Favourites, and **Edit Voice → Store**

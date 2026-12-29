@@ -119,7 +119,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 - **The plate reverb**, now that it is modulated (it never was before 23 December 2026). It
   is the default sound.
-- **The new filters:** the drive and resonance mappings (`NL_*` in `PluginFx.cpp`), and
+- **The new filters:** the drive and resonance mappings (`NL_*` in [`tgfilter.cpp`](../src/audio/tgfilter.cpp)), and
   whether the ladder's drive should keep the loudness (it now raises it). Oversampling only
   if the aliasing is objectionable.
 - **The morph waves**, on the Pi: the two-table ones, and the long ones ([`waves.md`](waves.md#27-long-morphs-up-to-8-tables-p1-the-place-among-them-p2-the-tables-parameter) §2.7): whether 8 steps are enough, and how
@@ -287,9 +287,6 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 
 **What the DX7 has and the others not** (the whole table: [`core-design.md`](core-design.md#what-the-dx7-has-and-the-others); 28 December 2026), not done, with a judgement:
 
-- **The TG's filter for every synth** (cutoff, resonance, three kinds). It would give the square, and any synth with no filter, one for nothing. But the pad, the SID and the sampler have a better one, for each note, and CCs 71 and 74 go to it: a second
-  Cutoff in their menus is a trap. The code is Synth_Dexed's `PluginFx`, on its headers, and would have to come out of it with the DX7's hashes unchanged. Worth it once there are two synths with no filter.
-- **The TG's compressor:** small, but the setting is on by default, as the DX7's files need, and has to be off for the rest: a default for each synth is something new in what files mean. The compressor on the whole mix does most of it.
 - **Which key plays in mono** (last, highest, lowest) as a setting: the DX7 has the highest, the others the last. Easy for the others, a change in `Dexed` for the DX7. Nobody has asked.
 - **Blending two voices** for every synth ([`morph.lua`](../examples/scripts/morph.lua) knows the DX7's bytes only): `S.voice_random` in [`synthcore.lua`](../src/lua/synthcore.lua) does it already between two voices of a described synth, at random. With a place given in place of chance it is a small function for scripts; the script needs a branch for it.
 - **The overdrive oversampled for the others too,** as the DX7's is: it runs at twice the rate inside in any case. Only if somebody hears it.

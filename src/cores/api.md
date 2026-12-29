@@ -43,6 +43,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
 | `code` | the name of a module in the core's `lua/`, for what is not data (below) |
 | `draft` | `true`: on trial. Files of it are promised nothing |
+| `tone` | `false`: a TG that plays it has no filter and compressor. Left out, it has those that every TG has, [below](#filter-and-compressor) |
 | `editor` | `false`: the patch editor's page does not offer this synth, and keeps its TGs as a file has them. Left out, it does, with nothing more written ([`notes/editor-cores.md`](../../notes/editor-cores.md)) |
 | `bare` | `true`: its names have no `voice.` or `NAME.` before them, and its TG settings are among the host's, each a TG parameter of the C++'s ([`coreparams.h`](dexed/coreparams.h)). Only the DX7's, as lua-1.6's files have them: the check refuses another |
 
@@ -124,7 +125,7 @@ which tells the host of the class ([`audio/tg.h`](../audio/tg.h): `TCoreInfo`). 
 
 **Derive from `CTGNotes<CToneGenerator, BlockFrames, VoiceParams, MaxVoices>`** ([`audio/tgnotes.h`](../audio/tgnotes.h)), as all here but the
 DX7's do, also if the notes share one sound (an organ's wheels: they are then what `RenderBlock` adds up). It has which
-note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the controllers, the TG's overdrive, the frame
+note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the controllers, the TG's overdrive, filter and compressor, the frame
 of `Render`, and all that the host asks about notes. The core has these, public, called under the lock:
 
 | Member | What it does |
@@ -181,6 +182,16 @@ The voice then has these after the core's rows, in its files, menus, undo and CC
 | `route1` to `route8` | `source`, `by` (a second source that scales the depth), `target`, `depth` |
 
 Sources: `eg1`, `eg2`, `velocity`, `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's or that key's own, whichever is more), 0 to 1; `lfo1`, `lfo2`, `random` (another for each note), `key` (middle C 0, five octaves up 1: a depth of 60 follows the key), -1 to 1.
+
+### Filter and compressor
+
+All the notes of a TG together go through the overdrive, the TG's volume, one of three filters and a compressor: the DX7's, with its sound, in mono or stereo ([`audio/tgtone.h`](../audio/tgtone.h)). **Every core has them, with nothing written,** as `CTGNotes` does it.
+
+- The settings are `cutoff`, `resonance`, `filter.mode`, `compressor.ratio` and the rest ([`src/lua/tone.lua`](../lua/tone.lua)), under these names whichever synth plays, with their menus, CCs, routes, OSC addresses and cards in the patch editor.
+  A TG that changes from one synth to another keeps them. In a file they are in the core's own table (`core = { pad = { cutoff = 60 } }`), only what is not at its default, and both are off by default. (The overdrive is one of the host's controls, `uses` above, and beside `volume` in a file.)
+- **A filter of the core's own** (each note's, a chip's) is a group of its voice, `voice.filter.cutoff`. Give the group a label that tells the two apart: `Note Filter`, `Chip Filter`.
+- Off, they are one test each a chunk. What they cost on is in [`notes/performance.md`](../../notes/performance.md).
+- **A core that is not to have them** says so twice: `tone = false` in the description, and `false` as `CTGNotes`' last argument. If the two differ, Problems says it as the kernel starts. The `square` does. Decide it before the first release, as files have the settings.
 
 **Only a synth that has all of this already** (the DX7's) derives from what is below it, `CTGBase<CToneGenerator, BlockFrames, VoiceParams>` ([`audio/tgbase.h`](../audio/tgbase.h)), which queues the
 notes and controls, puts each at its place in the chunk, has the lock, `m_SpinLock`, and keeps the

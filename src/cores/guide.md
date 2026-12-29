@@ -143,6 +143,9 @@ something (an `expf`, a filter's coefficients) there, and use the result in the 
 The host has a set of controls that every keyboard synth may obey: the bend, glides, mono, detune, tunings, the pedals, each note's own gain and pitch, the overdrive. With `CTGNotes` and `NotePitch` all of them work without any code, and
 there is nothing to say. A synth in which one does not lists those that do in `uses`: the others have no menu, in place of a menu that does nothing.
 
+**The TG's filter and compressor are there without a word too,** as the DX7 has them, after all your notes ([`api.md`](api.md#filter-and-compressor)). So do not write a filter for the whole TG, nor an amplifier's distortion.
+What belongs in your core is what each note has by itself: a filter that follows the key, the velocity or an envelope. Call it something else than *Filter* in your labels (`label = "Note Filter"`), so that a player can tell the two apart.
+
 The mod wheel, foot, breath and pressure each have a range and three switches. `controllers` says what the switches mean in your synth, and `Sourced ()` gives their sum, 0 to 1:
 
 ```lua

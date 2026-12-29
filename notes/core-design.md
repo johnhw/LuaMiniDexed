@@ -17,12 +17,12 @@
 
 | Side | What |
 |---|---|
-| **The host** | the TGs and their count, the mixer, pan, sends, the TGs' delay, effects, volume and fades, curves, note limits, the notes' queue, the files, menus, MIDI, scripts, the network, the screens |
-| **A core** | how a TG sounds: its voices, its parameters and their ranges, its own filter and compressor, a voice's form, its banks, its SysEx, its voice menus |
+| **The host** | the TGs and their count, the mixer, the TGs' overdrive, filter and compressor, pan, sends, the TGs' delay, effects, volume and fades, curves, note limits, the notes' queue, the files, menus, MIDI, scripts, the network, the screens |
+| **A core** | how a TG sounds: its voices, its parameters and their ranges, its notes' own filter, a voice's form, its banks, its SysEx, its voice menus |
 
 - **What every keyboard synth is told is the host's:** notes, pedals, wheels, pressure, pitch bend, portamento, mono, detune, polyphony, tuning, each
   note's own gain and pitch, the overdrive. A core may leave out what it cannot do.
-- **A TG's own filter and compressor go with the core:** a SID has a filter of its own, and Synth_Dexed's run inside its render. **The overdrive is every synth's** since 28 December 2026: the setting is the host's, the DX7's engine does it in its
+- **A filter of a voice's own goes with the core:** a SID has its chip's. **The TG's filter and compressor are every synth's** since 29 December 2026 ([below](#the-tgs-filter-and-compressor)); Synth_Dexed's run inside its render. **The overdrive is every synth's** since 28 December 2026: the setting is the host's, the DX7's engine does it in its
   render (oversampled, before its filter), and [`tgnotes.h`](../src/audio/tgnotes.h) does it for the others.
 - **A voice is the core's own business.** The host can name it, copy it, put it back, step through banks, and read and set its parameters by path and
   range. It never looks inside.
@@ -64,8 +64,8 @@ Looked through on 28 December 2026, in the code: what the DX7's core does that i
 | the LFO, a pitch envelope, velocity and key scaling, random detune, in time with the tempo | host, for each note ([below](#what-moves-each-note)); the square, the least there is, has none |
 | the wheel, foot, breath and pressure: pitch, amplitude, EG bias | host. What each is there is the core's: the pad, the SID and the sampler have vibrato and cutoff, `retro` vibrato and width. Their tremolo is a route (`lfo1` by `mod_wheel` to `level`), or the matrix's to `volume` |
 | velocity's and the controllers' curves, the matrix, macros, curves at audio rate, CCs, NRPNs, MIDI learn, OSC, undo, copy, Randomize, unison (over TGs), pan, sends, the delay | host |
-| the TG's filter (one for all its notes) | **lacking.** The pad, the SID and the sampler have a filter for each note, which is more; the square and `retro` have none, `retro` on purpose ([`open.md`](open.md#synth-cores)) |
-| the TG's compressor | **lacking** (the same) |
+| **the TG's filter, one for all its notes** | host, since 29 December 2026 ([below](#the-tgs-filter-and-compressor)); the square has none, by the user's word. The pad, the SID and the sampler have one for each note as well |
+| **the TG's compressor** | host, the same; off by default, where the DX7's is on |
 | `phase`: notes started at zero, for a unison | only the DX7's and the pad's notes start anywhere; the square's, `retro`'s, the SID's and the sampler's always begin at the wave's beginning |
 | the library; voices over SysEx in the DX7's own form; voice edits by its SysEx | the DX7's: it has forty years of files. The others' voices go by [`remote.md`](remote.md), with the performance, and their files are banks |
 | blending two voices ([`morph.lua`](../examples/scripts/morph.lua)) | the DX7's bytes only ([`open.md`](open.md#synth-cores)) |
@@ -90,6 +90,27 @@ Three of the first four new cores had written an LFO, two of them envelopes besi
 - **Not taken:** fixed places for a filter's envelope and a vibrato, each with a knob beside what it moves. They would be more menus for a voice that has none, and the first thing that somebody wants is another target.
 
 What it costs is in [`performance.md`](performance.md#the-cost-of-a-note-release-by-release).
+
+## The TG's filter and compressor
+
+With the overdrive, they were the DX7's in every way: the code in its folder, the settings in its description. On 27 December 2026 the pad was to be almost a drop-in replacement for a DX7 TG, and got all three; then the user, on hearing of it:
+"I think the TG-level filter, overdrive and compressor should also be added to the SID and sampler, and we should make that standard practice (in addition to their private note-level features)." And of the square: "square should *not* change". The overdrive came to every synth by another way a day later, as one of the host's controls ([above](#what-the-dx7-has-and-the-others)), and stayed so; this is of the other two.
+
+- **Every core has them unless it says `tone = false`.** The other way, a word to ask for them, would have made a practice of something that the next author forgets, and a synth without a filter in its TG's menu looks broken beside one that has it. Off, they cost a test each a chunk, and a file of
+  before sounds as it did. A core of ours leaves them out by two short words, one in the description and one in the class, as neither side reads the other; the start compares them (`md_core_tone`).
+- **Both or none.** With a word for each, a TG that goes from one synth to another would keep some and lose others.
+- **The code is the host's,** in [`src/audio/`](../src/audio/): [`tgfilter.h`](../src/audio/tgfilter.h) (upstream's `PluginFx`) and [`tgcompressor.h`](../src/audio/tgcompressor.h) moved there whole, and [`tgtone.h`](../src/audio/tgtone.h), which `CTGNotes` has, is the chain
+  for one side or two. No core may include another's files or build them, so it could not stay in the DX7's; a second copy would have been two sounds in a year.
+- **The DX7 still has the objects in its engine,** as they were: no member moved, and the machine code of `dexed.cpp` came out the same. Giving it the new chain too would be tidier, and would put its speed and its bits at stake for nothing.
+- **Stereo is two of the DX7's objects done side by side** (`processTwo`), not one with twice the state, so its class did not change. Where the compiler can do two at once (the SVF, the ladder) one loop does; else the processor overlaps them.
+- **What follows the level is one for both sides:** the compressor's power is the mean of the two. So the picture stays. One side, or two alike, give the DX7's sound bit for bit, which the test `tone` checks.
+- **From one filter to another it fades,** 5 ms, both playing: the DX7 starts the new one from silence within a block, which can be heard on a held pad. The compressor's switch fades too.
+- **The settings are the host's rows,** in [`tone.lua`](../src/lua/tone.lua). As a described core's own they would be `pad.cutoff`: another CC, route and menu for the same thing.
+- **In a file they are in the core's table** (`core.pad.cutoff`), and the DX7's stay beside the host's. Beside them too, the pad's would be taken for the DX7's in three places: a file of before, where a pad TG may still have the settings of the DX7 it was;
+  one from a kernel with the pad alone, which names no synth, and is known by having only another core's table; and a kernel with the DX7 alone, which would play its DX7 with them. (The overdrive is beside the host's on every synth, and is read so: a pad that was a DX7 with one keeps it.)
+- **They stay with the TG when its synth changes,** as its volume does; what is a synth's alone (`sid.chip`, `phase`) is remembered for each, as before.
+- **The compressor is on by default for the DX7 and off for any other core,** as the files of both have it. So `compressor.enabled` is the one row with two defaults. A TG that was a DX7 and becomes a pad has it on, and the pad's file then says so.
+- **A core's own filter has another label** (Note Filter, Chip Filter). The path stays: `voice.filter.cutoff` was never the TG's `cutoff`. The TG's is *Filter* on every synth, as it was on the DX7. CC 71 and 74 stay each synth's own as they come, for a pad's filter is played with its notes.
 
 ## Data, in Lua
 
