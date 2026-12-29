@@ -55,7 +55,8 @@
 --
 --   menukeys.key(code, mods [, pad])   true if the key was used (code: a USB HID
 --           key code, keycodes.lua; mods: the report's modifier bits; pad: true
---           from a game pad, whose Enter opens no field to type in)
+--           from a game pad, whose Enter opens no field to type in, and whose Home
+--           (Back) is the Home menu from anywhere)
 --   menukeys.repeats(code)   true if the key repeats while it is held, in
 --           what is shown now (pckeyboard.lua asks before it hands the
 --           key over, as the key may change what is shown)
@@ -529,6 +530,11 @@ function M.key(code, mods, pad)
   if view.views == 0 then
     view.field, view.picker, view.back = nil, nil, nil
     return false
+  end
+  if pad and code == Home then  -- (a pad's Back: from anywhere. Not a value's least, as the keyboard's: a volume went to 0)
+    view.field, view.picker, view.back = nil, nil, nil
+    view.poke()
+    return event("home")
   end
   if view.picker and picker_key(code, mods) then return true end
   if code == M.SearchKey and band(mods, Ctrl) ~= 0 then       -- (never a note)

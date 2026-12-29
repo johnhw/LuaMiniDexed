@@ -51,6 +51,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The looper** has four tracks, each as long as you like in beats, saved with the performance, and only its own channels' All Notes Off stops it; a new example, `chance`. **Performance > Scripts** turns the card's scripts on for a performance; **Record > Mode**.
 - **Short messages fit a display of 16 columns:** some were cut in the middle of a word (`Not writ SD Card`, `Mu Master Volume`).
 - **A PC keyboard's key or an `osc.map` control whose action cannot run** (a script's that has gone, a name spelt wrong) says so, as a button does.
+- **Game pads:** a wired Xbox 360 pad was found and did nothing: its buttons are read now (not tried with a real one yet). On the HDMI screen's menus, Back goes home from
+  anywhere: on a value, it set that to its least, a volume to 0. The help page (Guide) says what the pad's buttons do.
 - **Every list of the menus goes round at its ends,** as the top menu did: one step back from the first item is the last, so nothing is more than half a list
   away. Values still stop at their ends.
 - **Undo on the menu knob:** press and turn it in a list, left to undo the last change made in the menus, right to make it again; the display says which it was

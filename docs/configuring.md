@@ -1127,7 +1127,7 @@ a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
 
 The buttons are named the same on every known pad (Cross is `a` on a PS4 pad). With
 the menus on the HDMI screen, the D-pad, A, B and Back move through them as the PC
-keyboard's arrows, Enter, Esc and Home do. On a number, though, A opens no field to type in: ← and → change it, and A
+keyboard's arrows, Enter, Esc and Home do. On a number, though, Back goes home and leaves the number as it is, A opens no field to type in: ← and → change it, and A
 on a note limit waits for a key to be played. A page over the menus (the help, the Lua console, the walkthrough) has those
 buttons while it is open: B closes the first two, and is "try again" in the walkthrough, where A is "yes".
 

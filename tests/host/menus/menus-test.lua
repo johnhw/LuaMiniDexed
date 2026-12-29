@@ -130,6 +130,15 @@ check("a keyboard's Enter: a field", view.field ~= nil, true)
 key "Escape"
 key("Enter", 0, true)
 check("a pad's A on any number: no field", view.field, nil)
+go "/TG1/Volume"
+local volume = synth.get(1, "volume")
+key("Home", 0, true)
+check("a pad's Back on a value: Home, and the value as it was", synth.get(1, "volume") == volume and menu.shown_text(), "MiniDexed")
+go "/TG1/Volume"
+menukeys.key(menukeys.SearchKey, keycodes.Ctrl)
+check("a list to choose from is open", view.picker ~= nil, true)
+key("Home", 0, true)
+check("a pad's Back there: Home", view.picker == nil and menu.shown_text(), "MiniDexed")
 
 ---------------------------------------------------------------------------
 -- A script that turns the menus goes with the load that it asked for
