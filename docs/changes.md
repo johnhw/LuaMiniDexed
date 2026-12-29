@@ -52,7 +52,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Several players at one box** ([playing_together.md](playing_together.md)): the panel can be locked (Lock, the action `lock`, `controls.locked`); `midi.notes_off_by_device` keeps one keyboard's All Notes Off to its own TGs.
 - **Random is random:** the arpeggiator's Random, Randomize and scripts' `math.random` are new at each start; they were the same every time. `lua.random_seed` has them again.
 - **Mute and the volume say what they did** on the display, and the volume turned up is heard again.
-- **The looper** has four tracks, each as long as you like in beats, saved with the performance, and only its own channels' All Notes Off stops it; a new example, `chance`. **Performance > Scripts** turns the card's scripts on for a performance; **Record > Mode**.
+- **The looper** has four tracks, each as long as you like in beats, saved with the performance, and only its own channels' All Notes Off stops it; a new example, `chance`. **Performance > Scripts** turns the card's scripts on for a performance; **Record > Mode**. A MIDI clock whose cable is pulled out no longer leaves a loop's note on.
 - **Short messages fit a display of 16 columns:** some were cut in the middle of a word (`Not writ SD Card`, `Mu Master Volume`).
 - **A PC keyboard's key or an `osc.map` control whose action cannot run** (a script's that has gone, a name spelt wrong) says so, as a button does.
 - **A game pad plays as it is plugged in:** X a chord, LB and RB the next sound, the left stick the pitch bend and the mod wheel, the triggers sustain and aftertouch

@@ -743,6 +743,19 @@ function M.run(log)
     check("looper: Free, a jump of any length", jumped(-3, 2.5, true), "67>67> 1")
     check("looper: no jump", jumped(0, 2.5), "67>67> 1")
     tempo.beat = beat
+    -- a MIDI clock drives it, and stops with a note down: by its cable, or by a Stop with the clocks going on
+    config.set("tempo.source", "midi")
+    for _, how in ipairs { "cable", "Stop" } do
+      local function clock() inject(0xF8) end
+      inject(0xFA)
+      actions.run("loop_all")
+      check("looper: by a MIDI clock, " .. how, pump(5000, clock, function() return down() == "67" end), true)
+      if how == "Stop" then inject(0xFC) end
+      pump(tempo.ClockTimeout + 200, how == "Stop" and clock or nil)
+      check("looper: the clock stopped, silent, " .. how, down(), "")
+      actions.run("loop_all")
+    end
+    config.set("tempo.source", nil)
     -- what the performance has is there, stopped, when it comes back
     scriptdata.set({ looper = { loops = kept } })
     scriptdata.apply()
