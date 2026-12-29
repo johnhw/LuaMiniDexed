@@ -68,9 +68,13 @@ upstream = $(if $(filter yes,$(shell sh cores/apply-patches.sh $(1))),,\
 	$(error cores/$(1): the diffs do not go on its upstream/ (is the submodule there? tools/submod.sh)))
 
 include $(patsubst %,cores/%/core.mk,$(CORES))
-# make BLE=1: with the Bluetooth LE probe (ble/README.md); no kernel has it otherwise
+# make BLE=1 (or in the environment): with MIDI over Bluetooth LE, for a Pi 3 or 4 (ble/README.md). No kernel has it otherwise
 ifeq ($(BLE),1)
+ifneq ($(filter 3 4,$(shell sed -n 's/^RASPPI = //p' $(CIRCLE_STDLIB_DIR)/libs/circle/Config.mk)),)
 include ble/ble.mk
+else
+$(warning BLE=1 is for a Pi 3 or 4: this kernel has no Bluetooth)
+endif
 endif
 include ./LuaJIT.mk
 include ./Rules.mk

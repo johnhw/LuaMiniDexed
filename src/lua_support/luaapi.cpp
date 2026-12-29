@@ -69,7 +69,7 @@ void CLuaAPI::Register (lua_State *L)
 {
 	lua_newtable (L);
 
-	lua_pushstring (L, LUAAPI_STR (LUAAPI_TYPES SCREENINFO_TYPES));
+	lua_pushstring (L, LUAAPI_STR (LUAAPI_TYPES SCREENINFO_TYPES BLE_TYPES));
 	lua_setfield (L, -2, "cdef");
 
 	int i = 1;

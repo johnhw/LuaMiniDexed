@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""A made-up Bluetooth chip for the probe in QEMU (src/ble/probe.h; needs a kernel of BLE=1 qemu/build.sh).
+"""A made-up Bluetooth chip, and a phone, for MIDI over Bluetooth in QEMU (tests/run-bluetooth.sh).
 
-It is on the mini UART, QEMU's second serial port, as the Pi's own chip is. It answers HCI commands, takes a firmware file,
-and once the kernel advertises is a phone too: connects, finds the MIDI service, plays 100 notes 15 ms apart, and goes. Then "ble off" has to silence it.
+It is on the mini UART, QEMU's second serial port (qemu/run.sh -b), as the Pi's own chip is.
 
-Usage: tests/fakebluetooth.py SOCKET [FIRMWARE]
-  SOCKET    a unix socket that QEMU listens on: qemu/run.sh ... -- -serial unix:SOCKET,server=on,wait=off
-  FIRMWARE  writes a made-up firmware file there first (64 KB), for "ble on FILE", and checks that all of it comes
-Says what it saw; status 0 if the notes were taken.
+Usage: tests/fakebluetooth.py firmware FILE     writes a made-up firmware file (64 KB)
+       tests/fakebluetooth.py SOCKET DOES       is the chip, on the unix socket that QEMU listens on, and
+  play     answers HCI commands and takes a firmware file. Once the kernel advertises it is a phone as well: connects, finds
+           the MIDI service, plays 100 notes 15 ms apart, waits for a SysEx from the Pi (3 s), holds a note and goes. Then
+           the Pi has to advertise again, until "bluetooth off" silences it
+  deaf     never answers
+  noise    as play, but once the Pi advertises it sends bytes that are no packets
+  listen   only says how many bytes came, for 20 s: with bluetooth.midi off, none
+Prints what it saw; status 0 if all of it was so.
 """
 import socket
 import struct
@@ -40,6 +44,9 @@ class Chip:
         self.loaded = b""
         self.answers = []
         self.advertising = False
+        self.deaf = False
+        self.heard = 0
+        self.midi = b""
 
     def event(self, code, data):
         self.sock.sendall(bytes([4, code, len(data)]) + data)
@@ -74,6 +81,9 @@ class Chip:
                 if not got:
                     return False
                 self.buf += got
+                self.heard += len(got)
+                if self.deaf:
+                    self.buf = b""
             except socket.timeout:
                 pass
             while len(self.buf) >= 4:
@@ -92,8 +102,19 @@ class Chip:
                     self.command(struct.unpack_from("<H", packet, 1)[0], packet[4:])
                 else:
                     self.answers.append(packet[5:])
+                    if packet[7:10] == b"\x04\x00\x1b":
+                        self.packet(packet[12:])
                     self.event(0x13, struct.pack("<BHH", 1, HANDLE, 1))
         return until()
+
+    def packet(self, p):
+        """MIDI from the Pi: the header and the times taken out (none of its messages has a running status)"""
+        i = 1
+        while i < len(p):
+            if p[i] >= 0x80:
+                i += 1
+            self.midi += p[i:i + 1]
+            i += 1
 
     def send(self, att):
         data = struct.pack("<HH", len(att), 4) + att
@@ -121,29 +142,44 @@ class Chip:
         for i in range(100):
             self.send(struct.pack("<BH", 0x52, value) + bytes([0x80, 0x80, 0x90, 40 + i % 40, 100, 0x81, 40 + i % 40, 0]))
             self.run(0.015)
+        sysex = self.run(3, lambda: self.midi.endswith(b"\xf7"))
+        print("from the Pi: %s" % (self.midi.hex() if len(self.midi) < 40 else "%d bytes, %s" % (len(self.midi),
+              "in order" if self.midi == b"\xf0" + bytes(i % 128 for i in range(len(self.midi) - 2)) + b"\xf7" else "NOT in order")))
+        self.send(struct.pack("<BH", 0x52, value) + bytes([0x80, 0x80, 0x90, 99, 100]))
         alive = self.ask(struct.pack("<BH", 0x0A, value)) == b"\x0b"
         self.event(5, struct.pack("<BHB", 0, HANDLE, 0x13))
         self.advertising = False
-        return subscribed and alive
+        return subscribed and alive and sysex
 
 
 def main():
-    made = b""
-    if len(sys.argv) > 2:
-        made = firmware()
-        with open(sys.argv[2], "wb") as f:
-            f.write(made)
-    chip = Chip(sys.argv[1])
+    path, does = sys.argv[1:3]
+    if path == "firmware":
+        with open(does, "wb") as f:
+            f.write(firmware())
+        return
+    chip = Chip(path)
+    if does in ("deaf", "listen"):
+        chip.deaf = True
+        chip.run(20)
+        print("bytes sent to the chip: %d" % chip.heard)
+        return
     if not chip.run(120, lambda: chip.advertising):
         sys.exit("fakebluetooth: it did not advertise")
-    print("firmware: %d bytes%s" % (len(chip.loaded), "" if chip.loaded == made or not made else ", NOT what was given"))
+    ok = chip.loaded == firmware()
+    print("firmware: %d bytes, %s" % (len(chip.loaded), "whole" if ok else "NOT what was given"))
+    if does == "noise":
+        chip.sock.sendall(b"\xff\x00\x55" * 100)
+        chip.run(10)
+        return
     played = chip.phone()
     print("played" if played else "the phone was not served")
-    print("advertises again" if chip.run(3, lambda: chip.advertising) else "does not advertise again")
+    again = chip.run(5, lambda: chip.advertising)
+    print("advertises again" if again else "does not advertise again")
     silent = chip.run(60, lambda: not chip.advertising)
-    print("silent after ble off" if silent else "it went on advertising")
+    print("silent after bluetooth off" if silent else "it went on advertising")
     chip.run(1)
-    sys.exit(not played or not silent or (made != b"" and chip.loaded != made))
+    sys.exit(not (ok and played and again and silent))
 
 
 main()

@@ -112,7 +112,7 @@ import subprocess
 from pathlib import PurePosixPath as Path
 
 # Folders that need none: only part of a path, one test's, or described in the README above
-NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/cores/\w+/(lua|patches|editor|engine/tools)|src/ble/(patches|port(/.*)?)|tests/host/.+|tests/(cmd|data)|"
+NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/cores/\w+/(lua|patches|editor|engine/tools)|src/ble/(lua|patches|port(/.*)?)|tests/host/.+|tests/(cmd|data)|"
 	r"docs/images|notes/hdmi-layout|patch_editor/site(/.*)?|patch_editor/tests/(vectors|native)(/.*)?|\.github(/.*)?")
 # (one made for each synth core that the patch editor has)
 Made = {"patch_editor/site/cores", "patch_editor/tests/vectors/cores"}

@@ -1181,6 +1181,7 @@ The device names are:
   within a second: noise on the line can look like one;
 - `rtp`: RTP-MIDI (AppleMIDI) over the network;
 - `udp`: MIDI over UDP;
+- `ble`: MIDI over Bluetooth ([an experiment](#midi-over-bluetooth), in no release);
 - `ukbd1`: a USB PC keyboard.
 
 **Plug in before you play.** While a USB device is being set up, the notes wait: 0.2 s for a
@@ -1204,6 +1205,29 @@ gets pedal up and All Notes Off on every channel, as the note offs of keys still
 
 The other settings of MIDI (program changes, All Notes Off, voice dumps, what thru leaves out) are in
 [Every setting](settings.md#midi), and so is [`usb.gadget`](settings.md#usb), which makes the Pi a USB MIDI device for a computer.
+
+#### MIDI over Bluetooth
+
+**Experimental, and in no release: it has been tried on no real Bluetooth chip or phone yet,** only on made-up ones. It is there for who
+[builds a kernel](../notes/build.md) with it, for a Pi 3 or 4. If you try it, please tell what happened, also when it works.
+
+With `bluetooth.midi = true` a tablet, a phone or a computer finds the Pi by its `network.hostname` and plays it without a cable (MIDI over
+Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clock as any other.
+
+1. **The kernel:** `BLE=1 tools/submod.sh`, then `BLE=1 tools/build-hw-all.sh "$PWD" 4` (or 3).
+2. **`enable_uart=1` in `config.txt`,** under `[all]`. It holds a clock still by which the Pi talks to its Bluetooth chip. That this is enough on a Pi 4 is not seen yet.
+   Serial MIDI stays on its pins.
+3. **The chip's firmware** in `firmware/` on the card, under the chip's name: `BCM4345C0.hcd` for a Pi 3 A+, 3 B+ and 4, `BCM4345C5.hcd` for a Pi 400, `BCM43430A1.hcd` for a Pi 3 B. They are in Raspberry Pi's
+   [bluez-firmware](https://github.com/RPi-Distro/bluez-firmware/tree/master/debian/firmware/broadcom), under Cypress's licence, which is beside them: you may use them with that chip. (A Zero 2 W: `SYN43430A1.hcd` or `SYN43430B0.hcd` from
+   `synaptics/` there, renamed to `BCM43430A1.hcd` or `BCM43430B0.hcd`.) MiniDexed does not bring them.
+4. `bluetooth.midi = true`, and a start. After some seconds the log says `to be found as ...`. Connect in the app or the system's MIDI settings, not in the general list of Bluetooth devices: on a Mac in Audio MIDI Setup, on an iPad in the music app.
+
+- **Anyone within some ten metres can connect and play:** there is no pairing. One at a time. Scripts and performances sent as SysEx are refused, unless `lua.script_sysex_network` allows them.
+- **Notes come up to 15 ms late,** each by another amount: the tablet or computer decides how often it sends. That is fine for pads, sequences and knobs, and felt in fast playing. A cable is better.
+- It is off in a safe boot and the lockdowns. After a fault it stays off until the next start, with the reason in the menu's Problems; the sound goes on.
+- On the console, `bluetooth` shows all there is to know about it: **please send these lines with a report.** `bluetooth on` and `off` switch it at once, `bluetooth ask` only asks the chip what it is.
+
+Not known yet: whether Wi-Fi beside it suffers (the two share an antenna), whether every host connects without pairing, and what it costs the notes from elsewhere.
 
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
 voice or operator parameter, an effect's parameter. The MIDI menu has:
@@ -1673,7 +1697,7 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 | FTP; scripts loaded as they are sent <!-- ftp live_reload --> | on | on | off | off | off |
 | Scripts and performances over MIDI <!-- script_sysex --> | on | on | off | off | off |
 | USB devices plugged in later <!-- usb_new --> | on | on | off | off | off |
-| The network: Telnet, OSC, network MIDI and the rest <!-- network --> | on | on | on | off | off |
+| The network: Telnet, OSC, network MIDI and the rest; Bluetooth <!-- network --> | on | on | on | off | off |
 | The HDMI screen, and sound there as well (`sound.also_hdmi`) <!-- screen --> | on | on | on | off | off |
 | Scripts, `startup.lua`, Lua modules on the card <!-- scripts --> | on | on | on | off | off |
 | SysEx, but for the reboot below <!-- sysex --> | on | on | on | off | off |

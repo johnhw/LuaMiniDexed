@@ -14,3 +14,4 @@
 [submodule "NimBLE"]
 	path = src/ble/upstream
 	url = https://github.com/apache/mynewt-nimble.git
+	update = none

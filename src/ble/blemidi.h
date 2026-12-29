@@ -26,9 +26,9 @@ private:
 	bool m_bSysEx = false;
 };
 
-// One message into packets of nMax bytes at most (the connection's MTU less 3). Each goes to the handler
-typedef void TBLEMIDIPacketHandler (const u8 *pPacket, size_t nLength, void *pParam);
-void BLEMIDIWrite (const u8 *pMessage, size_t nLength, unsigned nTimeMs, size_t nMax,
-		   TBLEMIDIPacketHandler *pHandler, void *pParam);
+// One packet of a message, from its byte nDone on, in at most nMax bytes (5 or more: the connection's MTU less 3):
+// returns how much of the message is done then, and the packet's length in *pLength
+size_t BLEMIDIPacket (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nTimeMs,
+		      u8 *pPacket, size_t nMax, size_t *pLength);
 
 #endif

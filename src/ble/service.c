@@ -12,19 +12,17 @@ static const ble_uuid128_t MIDIService = BLE_UUID128_INIT (0x00, 0xC7, 0xC4, 0x4
 							   0x33, 0x4B, 0xE8, 0xED, 0x5A, 0x0E, 0xB8, 0x03);
 static const ble_uuid128_t MIDIData = BLE_UUID128_INIT (0xF3, 0x6B, 0x10, 0x9D, 0x66, 0xF2, 0xA9, 0xA1,
 							0x12, 0x41, 0x68, 0x38, 0xDB, 0xE5, 0x72, 0x77);
-// 6E400001 (2: to us, 3: from us)-B5A3-F393-E0A9-E50E24DCCA9E (Nordic's UART)
-#define NUS(n) BLE_UUID128_INIT (0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0, 0x93, 0xF3, 0xA3, 0xB5, n, 0x00, 0x40, 0x6E)
-static const ble_uuid128_t UARTService = NUS (1), UARTIn = NUS (2), UARTOut = NUS (3);
 
-static uint16_t s_midi, s_uart;			// their values' handles
+static uint16_t s_midi;				// its value's handle
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
-static bool s_midi_on, s_uart_on, s_ready;	// subscribed; the controller answered
+static bool s_midi_on, s_ready;		// subscribed; the controller answered
 static uint8_t s_addr_type;
 
 static int access_cb (uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
 	(void) conn;
 	(void) attr;
+	(void) arg;
 	if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR)
 	{
 		uint8_t data[MYNEWT_VAL (BLE_ATT_PREFERRED_MTU)];
@@ -33,14 +31,7 @@ static int access_cb (uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt 
 		{
 			return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 		}
-		if (arg == &s_midi)
-		{
-			ble_service_midi (data, length);
-		}
-		else
-		{
-			ble_service_uart (data, length);
-		}
+		ble_service_midi (data, length);
 	}
 	return 0;		// (a read of the MIDI value gives nothing, as the specification asks)
 }
@@ -52,25 +43,8 @@ static const struct ble_gatt_svc_def Services[] =
 		.uuid = &MIDIService.u,
 		.characteristics = (struct ble_gatt_chr_def[])
 		{
-			{ .uuid = &MIDIData.u, .access_cb = access_cb, .arg = &s_midi, .val_handle = &s_midi,
+			{ .uuid = &MIDIData.u, .access_cb = access_cb, .val_handle = &s_midi,
 			  .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_NOTIFY },
-			{ 0 }
-		}
-	},
-	{ 0 }
-};
-
-static const struct ble_gatt_svc_def Console[] =
-{
-	{
-		.type = BLE_GATT_SVC_TYPE_PRIMARY,
-		.uuid = &UARTService.u,
-		.characteristics = (struct ble_gatt_chr_def[])
-		{
-			{ .uuid = &UARTOut.u, .access_cb = access_cb, .arg = &s_uart, .val_handle = &s_uart,
-			  .flags = BLE_GATT_CHR_F_NOTIFY },
-			{ .uuid = &UARTIn.u, .access_cb = access_cb, .arg = &s_uart,
-			  .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP },
 			{ 0 }
 		}
 	},
@@ -104,7 +78,7 @@ static int gap_event (struct ble_gap_event *event, void *arg)
 
 	case BLE_GAP_EVENT_DISCONNECT:
 		s_conn = BLE_HS_CONN_HANDLE_NONE;
-		s_midi_on = s_uart_on = false;
+		s_midi_on = false;
 		ble_service_link (false);
 		advertise ();
 		break;
@@ -113,10 +87,6 @@ static int gap_event (struct ble_gap_event *event, void *arg)
 		if (event->subscribe.attr_handle == s_midi)
 		{
 			s_midi_on = event->subscribe.cur_notify;
-		}
-		else if (event->subscribe.attr_handle == s_uart)
-		{
-			s_uart_on = event->subscribe.cur_notify;
 		}
 		break;
 
@@ -163,20 +133,17 @@ static void on_reset (int reason)
 	s_ready = false;
 }
 
-bool ble_service_init (const char *name, bool uart)
+bool ble_service_init (const char *name)
 {
 	s_conn = BLE_HS_CONN_HANDLE_NONE;
-	s_midi_on = s_uart_on = s_ready = false;
+	s_midi_on = s_ready = false;
 	ble_hs_cfg.sync_cb = on_sync;
 	ble_hs_cfg.reset_cb = on_reset;
 	ble_svc_gap_init ();
 	ble_svc_gatt_init ();
 	return    ble_svc_gap_device_name_set (name) == 0
 	       && ble_gatts_count_cfg (Services) == 0
-	       && ble_gatts_add_svcs (Services) == 0
-	       && (   !uart
-		   || (   ble_gatts_count_cfg (Console) == 0
-		       && ble_gatts_add_svcs (Console) == 0));
+	       && ble_gatts_add_svcs (Services) == 0;
 }
 
 bool ble_service_ready (void)
@@ -190,25 +157,20 @@ size_t ble_service_max (void)
 	return mtu > 3 ? mtu - 3 : 0;
 }
 
-static bool send_to (bool on, uint16_t attr, const uint8_t *data, size_t length)
+bool ble_service_room (void)
 {
-	struct os_mbuf *om;
-	if (s_conn == BLE_HS_CONN_HANDLE_NONE || !on)
-	{
-		return false;
-	}
-	om = ble_hs_mbuf_from_flat (data, length);
-	return om && ble_gatts_notify_custom (s_conn, attr, om) == 0;
+	return os_msys_num_free () >= MYNEWT_VAL (MSYS_1_BLOCK_COUNT) / 2;
 }
 
 bool ble_service_send_midi (const uint8_t *packet, size_t length)
 {
-	return send_to (s_midi_on, s_midi, packet, length);
-}
-
-bool ble_service_send_uart (const uint8_t *data, size_t length)
-{
-	return send_to (s_uart_on, s_uart, data, length);
+	struct os_mbuf *om;
+	if (s_conn == BLE_HS_CONN_HANDLE_NONE || !s_midi_on)
+	{
+		return false;
+	}
+	om = ble_hs_mbuf_from_flat (packet, length);
+	return om && ble_gatts_notify_custom (s_conn, s_midi, om) == 0;
 }
 
 unsigned ble_service_interval (void)

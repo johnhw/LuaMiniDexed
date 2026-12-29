@@ -7,6 +7,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 ## After lua-1.6 (not released yet)
 
 - **Recording in the background** (`record.save = "background"`, or Saving in the Record menu): a recording is written to the card or a USB drive while you play, with no mute and as long as there is room, and a loop is saved while it goes on. If the power goes, all but the last ten seconds are there. The way it was, `"stop"`, stays the default. Not on a Pi 1 or Zero; on a Pi 3 or Zero 2 nobody has tried it yet ([configuring.md](configuring.md#recording-in-the-background)).
+- **MIDI over Bluetooth, for who builds a kernel with it** (`bluetooth.midi`): an experiment that is in no release and has met no real chip yet ([configuring.md](configuring.md#midi-over-bluetooth)).
 - **On a Pi 3 and Zero 2** the notes no longer wait for the SD card while a file is copied over FTP: its driver gives way now, as the other Pis' does.
 - **Sound to a USB audio interface, as an experiment** (`sound.also_usb = true`, on a Pi 4 or 5): a class-compliant one plays beside the DAC or the headphone jack, or alone. It has been tried on no real interface yet: if you have one, please try it and tell us ([configuring.md](configuring.md#a-usb-audio-interface)). Off by default, and then nothing is different.
 - **An interface or synth is no longer refused with its MIDI** because one of its settings for sound has longer endpoint descriptors (an Allen & Heath Xone:23C, by its published descriptors).

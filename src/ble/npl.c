@@ -179,8 +179,11 @@ uint32_t ble_npl_hw_enter_critical (void)	{ return 0; }	// (no interrupt comes h
 void ble_npl_hw_exit_critical (uint32_t ctx)	{ (void) ctx; }
 bool ble_npl_hw_is_in_critical (void)		{ return true; }
 
+extern uint16_t ble_hs_max_services, ble_hs_max_attrs, ble_hs_max_client_configs;	// (NimBLE's: how much there will be)
+
 void ble_port_start (void)
 {
+	ble_hs_max_services = ble_hs_max_attrs = ble_hs_max_client_configs = 0;	// (else each new start adds to them)
 	s_callouts = NULL;
 	nimble_port_init ();
 }

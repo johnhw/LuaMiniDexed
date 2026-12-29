@@ -658,24 +658,6 @@ commands.net = { function(args)
 end, "[link down|up|real]",
    "the network bring-up (lua/net.lua); force the link state (tests)" }
 
--- (notes/ble.md, The probe)
-commands.ble = { function(args)
-  local steps = ({ off = 0, ask = 1, load = 2, on = 3 })[args[1]]
-  if not steps then return nil, Usage end
-  local firmware = ""
-  if steps > 1 then
-    local file, why = io.open(args[2] or "SD:/firmware/BCM4345C0.hcd", "rb")
-    if not file then return nil, why end
-    firmware = file:read("*a")
-    file:close()
-  end
-  local began = native.md_ble_probe(steps, firmware, #firmware)
-  if began ~= 1 then
-    return nil, began < 0 and "not in this kernel (make BLE=1)" or "it runs, or cannot begin again before a restart"
-  end
-end, "ask|load [file]|on [file]|off",
-   "try the Bluetooth chip: what it is; its firmware; BLE MIDI" }
-
 commands.set = { function(args, rest)
   local path = args[1]
   if not path then
@@ -988,5 +970,7 @@ function M.poll()
     if performance.busy() then break end
   end
 end
+
+if native.md_ble_start then require("bluetooth").console(commands) end        -- (a kernel made with BLE=1)
 
 return M

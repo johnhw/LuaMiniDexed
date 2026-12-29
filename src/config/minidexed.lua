@@ -331,6 +331,11 @@
 -- network.udp_midi_address = nil  -- where it sends; nil: broadcast, 0.0.0.0: does not send
 
 ---------------------------------------------------------------------------
+-- Bluetooth
+
+-- bluetooth.midi = false  -- experimental, tried on no hardware yet, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md)
+
+---------------------------------------------------------------------------
 -- USB
 
 -- usb.gadget = false              -- the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), in place of a host for USB keyboards. Not on a Pi 5

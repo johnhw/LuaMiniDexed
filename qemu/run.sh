@@ -24,6 +24,9 @@
 #   -u IMG       a USB drive (mass storage) of the raw image IMG (a FAT32 or
 #                exFAT file system, no partition table needed): umsd1, USB:
 #                (device_del usbstick on the monitor, -m, pulls it out)
+#   -b SOCK      the mini UART, which goes to a Pi's Bluetooth chip, on the unix
+#                socket SOCK (tests/fakebluetooth.py, a made-up chip; a kernel of
+#                BLE=1 qemu/build.sh)
 #   -k SOCK      a USB device whose far end listens on the unix socket SOCK
 #                (tests/usbmididev.py, a MIDI keyboard: start it first)
 #
@@ -44,7 +47,7 @@ EXTRA=()
 LOGLEVEL=4
 APPEND=""
 
-while getopts "t:l:gdm:L:i:a:n:u:k:" opt; do
+while getopts "t:l:gdm:L:i:a:n:u:k:b:" opt; do
 	case $opt in
 	t) TIMEOUT=$OPTARG ;;
 	l) SERIAL="file:$OPTARG" ;;
@@ -57,6 +60,7 @@ while getopts "t:l:gdm:L:i:a:n:u:k:" opt; do
 	n) FWD=",$OPTARG"; [ "$OPTARG" == none ] && FWD=""
 	   EXTRA+=(-device usb-net,netdev=n0 -netdev "user,id=n0$FWD") ;;
 	u) EXTRA+=(-device usb-storage,id=usbstick,drive=usbdrive -drive "if=none,id=usbdrive,file=$OPTARG,format=raw") ;;
+	b) EXTRA+=(-serial "unix:$OPTARG,server=on,wait=off") ;;	# (the second -serial)
 	k) EXTRA+=(-chardev "socket,id=redir,path=$OPTARG" -device usb-redir,chardev=redir) ;;
 	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 1 ;;
 	esac

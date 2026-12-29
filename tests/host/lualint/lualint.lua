@@ -9,7 +9,7 @@
 --
 --   global    a name that no local, and no global of Lua's or ours, has: a misspelling, or a local function
 --             used above its definition. From the bytecode, so scopes are right. And any global set.
---   native    a name md_... that src/lua_support/luaapi.h and the cores do not have
+--   native    a name md_... that src/lua_support/luaapi.h, the cores and src/ble do not have
 --   member    MODULE.name, MODULE a local that holds require "MODULE", where the module's own code
 --             never has that word
 --   format    ("..."):format(...) and log(...), log.warn(...), log.error(...) with a string of its own: as many
@@ -85,7 +85,7 @@ end
 
 local natives = {}
 do
-  local p = io.popen("ls src/lua_support/*.h src/cores/*/*.h")
+  local p = io.popen("ls src/lua_support/*.h src/cores/*/*.h src/ble/*.h")
   for path in p:lines() do
     for name in read(path):gmatch("%f[%w_]md_[%w_]+") do natives[name] = true end
   end

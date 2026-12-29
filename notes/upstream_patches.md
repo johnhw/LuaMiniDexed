@@ -23,7 +23,7 @@ The submodules are pinned:
 - LuaJIT: b82d612 (2.1);
 - reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: [`engines.md`](engines.md);
 - TinySoundFont: a3621a1 (16 November 2026);
-- NimBLE: aadc1b1 (1.11.0, 17 December 2026), for the probe of [`ble.md`](ble.md) only (`make BLE=1`).
+- NimBLE: aadc1b1 (1.11.0, 17 December 2026), for MIDI over Bluetooth ([`ble.md`](ble.md)), and fetched only with `BLE=1`.
 
 (Synth_Dexed, the DX7's engine, was a fifth until 27 December 2026. It is ours now, in [`src/cores/dexed/synth_dexed`](../src/cores/dexed/synth_dexed/README.md), which says what differs from upstream's.)
 

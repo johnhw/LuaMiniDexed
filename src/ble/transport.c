@@ -4,11 +4,11 @@
 #include <os/os_mbuf.h>
 #include <nimble/transport.h>
 
-void ble_probe_send (unsigned type, const uint8_t *data, unsigned length);	// probe.cpp
+void ble_port_send (unsigned type, const uint8_t *data, unsigned length);	// bluetooth.cpp
 
 int ble_transport_to_ll_cmd_impl (void *buf)
 {
-	ble_probe_send (1, buf, 3 + ((const uint8_t *) buf)[2]);
+	ble_port_send (1, buf, 3 + ((const uint8_t *) buf)[2]);
 	ble_transport_free (buf);
 	return 0;
 }
@@ -20,7 +20,7 @@ int ble_transport_to_ll_acl_impl (struct os_mbuf *om)
 	if (length <= sizeof data)
 	{
 		os_mbuf_copydata (om, 0, length, data);
-		ble_probe_send (2, data, length);
+		ble_port_send (2, data, length);
 	}
 	os_mbuf_free_chain (om);
 	return 0;

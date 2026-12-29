@@ -10,6 +10,8 @@
 # With SYNTH_CORE="dexed pad", these synth cores (src/cores/). Without the DX7's the
 # kernels are <clone>/sdcard/kernel*-NAME.img, by the first: they are not to take the usual ones' place.
 #
+# With BLE=1, MIDI over Bluetooth LE in the kernels for a Pi 3 and 4 (after BLE=1 tools/submod.sh: src/ble/README.md).
+#
 set -ex
 CLONE=${1:-$HOME/build/MiniDexed}
 MODELS=${2:-5 4 3 2 1}

@@ -32,7 +32,7 @@ M.Capabilities = {
   { "live_reload", "scripts loaded as they are sent", off = { ["lua.live_reload"] = false } },
   { "script_sysex", "scripts and performances over MIDI", off = { ["lua.script_sysex"] = false } },
   { "usb_new", "USB devices plugged in later" },        -- (C++: CKernel, after boot.usb_settle)
-  { "network", "the network", off = { ["network.enabled"] = false } },
+  { "network", "the network, and Bluetooth", off = { ["network.enabled"] = false, ["bluetooth.midi"] = false } },
   { "screen", "the HDMI screen", off = { ["screen.enabled"] = false, ["sound.also_hdmi"] = false } },
   -- the user's Lua: scripts, startup.lua, and the modules on the card (C++: CLuaEngine)
   { "scripts", "scripts", off = { ["lua.scripts"] = false } },

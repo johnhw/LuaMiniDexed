@@ -704,7 +704,7 @@ local Send, Reply = C.send, C.reply
 
 M.sysex_enabled = true
 M.sysex_network = false         -- from M.NetworkDevices too
-M.NetworkDevices = { rtp = true, udp = true, osc = true }   -- (RTP-MIDI, UDP MIDI and OSC's /midi/raw: anyone on the network)
+M.NetworkDevices = { rtp = true, udp = true, osc = true, ble = true }   -- (RTP-MIDI, UDP MIDI, OSC's /midi/raw and Bluetooth: anyone on the network, or near)
 local transfer = nil    -- { name, size, store, performance, buf, got, seq }
 
 -- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)

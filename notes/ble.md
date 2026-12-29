@@ -1,9 +1,9 @@
 # Bluetooth Low Energy: MIDI, and a console
 
-> **Read it** before you build anything for Bluetooth, or answer whether MiniDexed can have it.
-> **State:** a study (27 December 2026), and a probe that no usual kernel has ([`src/ble/`](../src/ble/README.md), `make BLE=1`). It has met a made-up chip and phone, no real one.
-> **In short:** BLE MIDI is workable on a Pi 3 and 4: NimBLE's host runs in one task, and the mini UART reaches the chip, so serial MIDI keeps its own. A Pi 5 needs one more driver. It is for a tablet or phone without a cable, not for tight playing.
-> A console over BLE is not worth it: telnet and serial do more, and it would be a door for anybody within ten metres. Next: the probe on the real Pi.
+> **Read it** before you change MIDI over Bluetooth ([`src/ble/`](../src/ble/README.md)), try it on a Pi, or put it in a release.
+> **State:** built, an experiment, off by default, and only in a kernel made with `BLE=1` for a Pi 3 or 4. It has met no real chip or phone.
+> **In short:** a tablet, phone or computer connects to the Pi and plays it. NimBLE's host runs in one task, and the mini UART reaches the chip, so serial MIDI keeps its own. A fault ends Bluetooth, never the synth, and is not tried again by itself.
+> A console over it was weighed and left out. Next: [the trial on a real Pi](#the-trial-on-a-real-pi).
 
 ## The chip
 
@@ -29,12 +29,12 @@ From Raspberry Pi's [device trees](https://github.com/raspberrypi/linux/tree/rpi
 **Others** ([Circle, issue 203](https://github.com/rsta2/circle/issues/203)): rsta2 had NimBLE's example answer a PC with a dongle on a Pi 4; with the Pi's own chip a 400 worked and his 4 B did not (a guess: no firmware loaded), and he stopped.
 sebastienNEC has BLE MIDI as the central on a Zero W, with a Nordic UART beside it, on NimBLE 1.0. omersiar loaded the firmware on a 3 A+ (2025). Their code (`omersiar/libbt`) is no longer public.
 
-**NimBLE** ([Apache 2.0](https://github.com/apache/mynewt-nimble), 1.11.0 of this month) may go into a GPL 3 program. **BTstack may not:** its licence forbids commercial use. **Our own** would be 900 to 1,200 lines (a guess) with no pairing, all of it reading what a radio sends, and three times that with it. So NimBLE, its host only. The probe showed:
+**NimBLE** ([Apache 2.0](https://github.com/apache/mynewt-nimble), 1.11.0 of this month) may go into a GPL 3 program. **BTstack may not:** its licence forbids commercial use. **Our own** would be 900 to 1,200 lines (a guess) with no pairing, all of it reading what a radio sends, and three times that with it. So NimBLE, its host only. What was seen:
 
 - It compiles for 64 and 32 bits with no change, on 210 lines of ours ([`npl.c`](../src/ble/npl.c)). One task runs all of it.
 - Its asserts end Bluetooth, not the synth. Its reader of the line asserts on noise, so ours takes its place ([`h4.h`](../src/ble/h4.h)).
 - The host test [`ble`](../tests/host/ble/): a made-up phone finds the service, plays, is sent to, goes, comes back. 30,000 links of bad packets under the sanitizers: nothing found. A chip that sends nonsense made it read a null pointer: [one diff](../src/ble/patches/nimble-stale-answer.diff).
-- In QEMU, which has the mini UART, the whole kernel loaded a firmware file into [a made-up chip](../tests/fakebluetooth.py), advertised, took 100 notes from its phone, lost no byte, and fell silent when told.
+- In QEMU, which has the mini UART, the whole kernel is run with [a made-up chip and phone](../tests/run-bluetooth.sh).
 
 ## Is it good for playing?
 
@@ -46,38 +46,38 @@ Key to sound, [measured in 2019](https://www.nime.org/proceedings/2019/nime2019_
 
 ## What it costs
 
-- **Off:** no interrupt, no task, no byte to the chip, which has power from the start as today and is silent. Never on in a safe boot or a lockdown.
-- **The kernel:** 107 KB more on a Pi 4 (948 KB still free); 14 KB static, a stack of 32 KB, the firmware while it loads.
+- **Off:** no interrupt, no task, no byte to the chip, which has power from the start as today and is silent. Never on in a safe boot or a lockdown. A usual kernel has none of it but the setting and a word that it is not there.
+- **The kernel, with it:** 107 KB more on a Pi 4 (948 KB still free); 14 KB static, a stack of 32 KB, the firmware while it loads.
 - **On (reckoned):** up to an interrupt a byte, 1,300 a second under hard playing, 0.3% of core 0. The start waits for nothing: the firmware takes 6 s in its own task.
 
-## Security, and the console
+## Security
 
-**MIDI without pairing:** anybody in range can play it, as anybody on the network can with RTP-MIDI. Off by default; scripts by SysEx refused, as from the network.
+**There is no pairing:** anybody in range can play it, as anybody on the network can with RTP-MIDI, and one at a time. So it is off by default, and scripts by SysEx are refused as from the network.
 
-**A Lua console** can do anything. It would need a passkey on the display, Secure Connections only, a window after a button, and bonds in a file (forgotten on a read-only card): NimBLE's security part (23 KB) and Mbed TLS, one more submodule. It helps only with neither network nor cable.
+**Licences:** NimBLE's code is Apache 2.0, which may go into a GPL 3 program. The Bluetooth SIG's membership terms are about the name and about products sold; they are looked at again if this goes into a release's standard kernel.
 
-**The name:** only members of the Bluetooth SIG may sell what bears it, and a design not yet qualified costs [12,000 dollars](https://www.bluetooth.com/fee-schedule/). Rsta2 took his own out because, as he reads it, only members may work from the specification. Whether we go near this is the user's to decide.
+**No console over it** (Nordic's UART service), though it would be little code. A Lua console can do anything, so it would need a passkey on the display, Secure Connections only, a window after a button, and bonds in a file: NimBLE's security part (23 KB) and Mbed TLS, one more submodule. It would help only where there is neither
+network nor cable; telnet, the serial port and scripts over MIDI do more.
 
-## The verdict
+## How it goes
 
-**MIDI: workable, and worth it for who has a tablet,** as an experiment that is off. **The console: workable, not worth it.** To keep up: a submodule with one diff, none to Circle, some 1,000 lines of ours.
+`bluetooth.midi` on: 5 s after the boot [`bluetooth.lua`](../src/ble/lua/bluetooth.lua) looks for `enable_uart=1` and starts the task ([`bluetooth.h`](../src/ble/bluetooth.h)). That resets the chip, asks what it is, waits for its file, which Lua reads 8 KB at a time, loads it, sets the address and starts NimBLE.
+**Stopped, with a reason in Problems,** by: no answer, an unknown chip, no file or a wrong one, a line that takes nothing or brings nonsense, 10 s without a word, a clock that moved by 2%, an assert of NimBLE's (then until the Pi's next start). Each end makes the chip silent and lets go of what was held. Before a reboot the chip gets a last reset.
 
-| Step | What | Work (guesses, a developer's days) |
-|---|---|---|
-| 1 | the probe on the Pi 4, then with a phone. Stop here if the clock or Wi-Fi fails | half |
-| 2 | peripheral on a Pi 3 and 4: a device `ble` in [`midi/`](../src/midi/README.md), `bluetooth.midi`, MIDI out, notes let go when it goes, Problems | 4 to 6 |
-| 3 | with an iPad, a Mac, Android, Windows, and beside Wi-Fi; delays measured | 2 to 4 |
-| 4 | central with pairing; a Pi 5 | 8 to 12; 3 to 5 |
+**Later, if it is wanted:** a Pi 5 (3 to 5 days, a guess); the Pi connecting to a keyboard, with pairing (8 to 12).
 
-## The probe
+## The trial on a real Pi
 
-The console's `ble` ([`probe.h`](../src/ble/probe.h)) uses the mini UART and GPIO 30 to 33, never the chip's power lines, so Wi-Fi's half is not reset. **Not yet run on a real Pi:**
+**It waits for the user's word,** and for a day when somebody can pull the plug: Wi-Fi is the same chip's. The mini UART and GPIO 30 to 33 are used, never the chip's power lines.
 
-1. Build with `BLE=1` from a commit. Copy the image as `kernel8-try.img`, and a `tryboot.txt`: the card's `config.txt` with that kernel and `enable_uart=1` under `[pi4]`. Start it once: `lua require("native").md_tryboot()`. **Not `deploy.py try`,** which installs it: this way any restart brings the old kernel and clock back.
+1. Build with `BLE=1` from a commit. Copy the image as `kernel8-try.img`, and a `tryboot.txt`: the card's `config.txt` with that kernel and `enable_uart=1`. The setting stays off. `lua require("native").md_tryboot()` starts it once. **Not `deploy.py try`,** which installs it: this way any restart brings the old kernel and clock back.
+   (The setting's check reads `config.txt`, so for this one start: `lua require("bluetooth").ConfigTxt = "SD:/tryboot.txt"`.)
 2. First the way back: `lua require("sched").after(600000, function() require("native").md_reboot() end)`: a restart in ten minutes, Wi-Fi or not. If the main loop hangs, the watchdog does it.
-3. `ble ask`: the chip's name, version and address, and the core's clock. An FTP upload, for Wi-Fi.
-4. `BCM4345C0.hcd` to the card's root; `ble load SD:/BCM4345C0.hcd`. The upload again.
-5. `ble on SD:/BCM4345C0.hcd`: "Advertising as MiniDexed". A phone connects and plays (heard as serial MIDI); the log says how far apart the packets came. The upload meanwhile.
-6. `ble off`, a restart, the three files deleted.
+3. `lua require("bluetooth").Firmware = "SD:/%s.hcd"`, and `BCM4345C0.hcd` in the card's root (`firmware/` is not touched).
+4. `bluetooth ask`, then `bluetooth` for what it said: the chip's name, version and address, and the core's clock. An FTP upload, for Wi-Fi.
+5. `bluetooth load`; `bluetooth`; the upload again.
+6. `bluetooth on`: "to be found as ...". A phone connects and plays; `bluetooth` has the interval and how far apart the packets came. The upload meanwhile, and [`notelag.lua`](../tests/hw/notelag.lua).
+7. `bluetooth off`, a restart, the three files deleted.
 
-**What could go wrong:** Wi-Fi dies as Bluetooth's firmware starts. Steps 1 and 2 bring it back, unless the chip keeps a bad state over a restart without a power cut. That is unlikely, and unknown: do it on a day when somebody can pull the plug.
+**What could go wrong:** Wi-Fi dies as Bluetooth's firmware starts. Steps 1 and 2 bring it back, unless the chip keeps a bad state over a restart without a power cut: unlikely, and unknown.
+Then, for each host (iPad, Mac, Android, Windows): does it connect without pairing, what interval does it give, and does it come back.

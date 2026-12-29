@@ -79,6 +79,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 ## Not tried on real hardware
 
+- **MIDI over Bluetooth** (`bluetooth.midi`, built on 27 December 2026): on no real chip and no real phone. [The trial](ble.md#the-trial-on-a-real-pi) waits for the user's word, as Wi-Fi is the same chip's.
 - **Sound to a USB audio interface** (`sound.also_usb`, built on 27 December 2026): on no real controller and no real interface. A C-Media dongle first, then a class 2.0 interface, then one
   with MIDI; the steps, in order, are in [`usb-audio.md`](usb-audio.md#the-day-that-one-is-plugged-in). What decides is what its interrupts take from the notes under load.
 - **Recordings in the background** (`record.save = "background"`; why and how: [`background-saving.md`](background-saving.md)): on no Pi yet. On the Pi 4, in this order:
@@ -255,8 +256,6 @@ knob that works with any core), a parameter shown only if another has some value
   - The cheap middle way: write the TG parameter changes the MIDI file leaves out, which are
     in the ring already, as text beside it.
 - **HDMI sound on whenever the screen is on:** a policy for the user.
-- **Bluetooth LE MIDI** ([`ble.md`](ble.md)): a study says workable on a Pi 3 and 4, for a tablet without a cable; the console over it not worth it. Undecided: whether to go on, and the Bluetooth SIG's terms for who sells one.
-  First [the probe](ble.md#the-probe) on the real Pi 4, on the branch `w-ble`, when somebody can pull its plug.
 - **EG shift at release, and the fixed mode at the 0.5 multiples** (TX81Z): no source found,
   so ours are choices.
 

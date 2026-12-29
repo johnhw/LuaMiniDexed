@@ -1,11 +1,14 @@
 #!/bin/bash
 #
 # Host test of Bluetooth LE MIDI (src/ble, notes/ble.md): NimBLE's host with our porting layer, HCI reader and services, on
-# a made-up controller with a made-up phone, honest and hostile, under the address and undefined-behaviour sanitizers.
+# a made-up controller with a made-up phone, honest and hostile, under the address and undefined-behaviour sanitizers; and first
+# what the Lua side does (src/ble/lua/bluetooth.lua, bluetooth.lua here).
 #
 # Usage: tests/host/ble/ble-test.sh [LINKS]   (hostile links; default 2000)
 #
 . "$(dirname "$0")/../lib.sh"
+. "$REPO/tests/host/luajit.sh"
+"$LUAJIT" "$HERE/bluetooth.lua" "$REPO"
 N=${NIMBLE:-$SRC/ble/upstream}
 [ -e "$N/nimble/host/src/ble_hs.c" ] || skip "the submodule src/ble/upstream is not checked out"
 mkdir -p "$OUT/circle"

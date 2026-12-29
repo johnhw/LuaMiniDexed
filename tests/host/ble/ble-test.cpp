@@ -3,7 +3,7 @@
 //
 // 1. MIDI packets there and back (src/ble/blemidi.h), and random ones.
 // 2. The controller is reset, asked, and advertises; a phone connects, finds the MIDI service, subscribes, plays, gets
-//    MIDI, and goes; the console's service is there only if asked for; a pairing is refused.
+//    MIDI, and goes; a pairing is refused.
 // 3. A phone that sends anything: whole links of changed and random packets. Nothing may touch wrong memory (the
 //    sanitizers), and the next phone must be able to play. NimBLE's own asserts are counted: each ends Bluetooth.
 // 4. A controller that sends anything: the same.
@@ -71,7 +71,7 @@ extern "C" void ble_port_failed (const char *pFile, int nLine)
 
 // --- the controller -------------------------------------------------------------
 
-static bool s_bAdvertising, s_bLinked, s_bDead;
+static bool s_bAdvertising, s_bLinked, s_bDead, s_bFull;
 static Bytes s_AdvData, s_AdvAnswer;
 static std::deque<Bytes> s_ToPhone;	// L2CAP packets (without the ACL header)
 static const uint16_t Handle = 0x0040;
@@ -143,7 +143,10 @@ extern "C" int ble_transport_to_ll_acl_impl (struct os_mbuf *pBuffer)
 	if (s_bLinked && Data.size () >= 8)
 	{
 		s_ToPhone.push_back (Bytes (Data.begin () + 4, Data.end ()));
-		Event (0x13, {1, Handle & 0xFF, Handle >> 8, 1, 0});
+		if (!s_bFull)
+		{
+			Event (0x13, {1, Handle & 0xFF, Handle >> 8, 1, 0});
+		}
 	}
 	return 0;
 }
@@ -153,7 +156,7 @@ extern "C" void ble_transport_ll_init (void)	{}
 
 // --- the synth ------------------------------------------------------------------
 
-static Bytes s_Heard, s_Typed;
+static Bytes s_Heard;
 static bool s_bUp;
 static CBLEMIDIReader s_MIDI;
 static void Message (const u8 *pMessage, size_t nLength, void *)	{ s_Heard.insert (s_Heard.end (), pMessage, pMessage + nLength); }
@@ -165,7 +168,6 @@ extern "C" void ble_service_midi (const uint8_t *pPacket, size_t nLength)
 	s_Parser.Parse (Out.data (), s_MIDI.Read (pPacket, nLength, Out.data ()));
 }
 
-extern "C" void ble_service_uart (const uint8_t *pData, size_t nLength)	{ s_Typed.insert (s_Typed.end (), pData, pData + nLength); }
 extern "C" void ble_service_link (bool bUp)	{ s_bUp = bUp; s_MIDI.Reset (); s_Parser.Reset (); }
 
 // --- the phone ------------------------------------------------------------------
@@ -180,17 +182,14 @@ static void Run (unsigned nMs = 20)
 	}
 }
 
-extern "C" uint16_t ble_hs_max_services, ble_hs_max_attrs, ble_hs_max_client_configs;
-
-static bool Start (bool bUART)
+static bool Start (void)
 {
 	s_Reader = CH4Reader ();		// (its buffers are forgotten with the pools)
 	s_Line.clear ();
 	s_ToPhone.clear ();
 	s_bAdvertising = s_bLinked = s_bUp = false;
-	ble_hs_max_services = ble_hs_max_attrs = ble_hs_max_client_configs = 0;	// (else each new start adds to them)
 	ble_port_start ();
-	bool bOK = ble_service_init ("MiniDexed", bUART);
+	bool bOK = ble_service_init ("MiniDexed");
 	Run (50);
 	return bOK && ble_service_ready () && s_bAdvertising;
 }
@@ -259,7 +258,6 @@ static uint16_t Find (const Bytes &UUID)
 }
 
 static const Bytes MIDIData = {0xF3, 0x6B, 0x10, 0x9D, 0x66, 0xF2, 0xA9, 0xA1, 0x12, 0x41, 0x68, 0x38, 0xDB, 0xE5, 0x72, 0x77};
-static const Bytes UARTIn = {0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0, 0x93, 0xF3, 0xA3, 0xB5, 2, 0, 0x40, 0x6E};
 
 static Bytes Write (uint16_t nHandle, const Bytes &Data, uint8_t nOp = 0x52)
 {
@@ -278,17 +276,16 @@ static bool Play (uint16_t nMIDI)
 
 // --- the tests ------------------------------------------------------------------
 
-static void Collect (const u8 *p, size_t n, void *pTo)	{ ((std::vector<Bytes> *) pTo)->push_back (Bytes (p, p + n)); }
-
 static Bytes ThereAndBack (const Bytes &m, size_t nMax)
 {
-	std::vector<Bytes> Packets;
-	BLEMIDIWrite (m.data (), m.size (), 0x1234, nMax, Collect, &Packets);
 	s_Heard.clear ();
-	for (const Bytes &p : Packets)
+	for (size_t nDone = 0; nDone < m.size ();)
 	{
-		CHECK (p.size () <= nMax);
-		ble_service_midi (p.data (), p.size ());
+		Bytes p (nMax);
+		size_t nLength, nBefore = nDone;
+		nDone = BLEMIDIPacket (m.data (), m.size (), nDone, 0x1234, p.data (), nMax, &nLength);
+		CHECK (nLength <= nMax && nDone > nBefore);
+		ble_service_midi (p.data (), nLength);
 	}
 	return s_Heard;
 }
@@ -333,14 +330,14 @@ static void TestPackets (void)
 
 static void TestLink (void)
 {
-	CHECK (Start (false));
+	CHECK (Start ());
 	CHECK (s_AdvData.size () == 32 && s_AdvData[0] == 21 && s_AdvData[4] == 17 && s_AdvData[5] == 7);
 	CHECK (s_AdvAnswer[0] == 11 && !memcmp (&s_AdvAnswer[3], "MiniDexed", 9));
 	Link ();
 	CHECK (s_bUp && ble_service_interval () == 15000 && ble_service_max () == 0);
 	CHECK (Ask ({0x02, 185, 0}) == Bytes ({0x03, 0, 1}));		// MTU: the phone's 185, ours 256
 	uint16_t nMIDI = Find (MIDIData);
-	CHECK (nMIDI != 0 && Find (UARTIn) == 0);
+	CHECK (nMIDI != 0);
 	CHECK (Ask (Write (nMIDI, {}, 0x0A)) == Bytes ({0x0B}));	// a read gives nothing
 	CHECK (Ask (Write (nMIDI + 1, {1, 0}, 0x12)) == Bytes ({0x13}));
 	CHECK (ble_service_max () == 182);
@@ -378,23 +375,29 @@ static void TestLink (void)
 	Link ();
 	CHECK (s_bUp && Play (nMIDI));
 
-	// The console, if it is asked for
-	CHECK (Start (true));
-	Link ();
-	uint16_t nUART = Find (UARTIn);
-	CHECK (nUART != 0);
-	Send (4, Write (nUART, {'h', 'i', '\n'}));
+	// Sent to a phone whose chip takes nothing any more: there is no room soon, and there is again once it has gone
+	Ask (Write (nMIDI + 1, {1, 0}, 0x12));
+	s_bFull = true;
+	unsigned nSent = 0;
+	while (ble_service_room () && nSent < 1000)
+	{
+		CHECK (ble_service_send_midi (Out, sizeof Out));
+		nSent++;
+	}
+	CHECK (nSent > 4 && nSent < 1000 && Play (nMIDI));
+	s_bFull = false;
+	Unlink ();
 	Run ();
-	CHECK (s_Typed == Bytes ({'h', 'i', '\n'}));
+	CHECK (ble_service_room ());
 
 	// The oldest that will do (Bluetooth 4.0), one too old, and one that says nothing
 	s_nVersion = 6;
-	CHECK (Start (false));
+	CHECK (Start ());
 	s_nVersion = 5;
-	CHECK (!Start (false));
+	CHECK (!Start ());
 	s_nVersion = 9;
 	s_bDead = true;
-	CHECK (!Start (false));
+	CHECK (!Start ());
 	Run (5000);
 	s_bDead = false;
 	Run (5000);
@@ -456,7 +459,7 @@ static void Fuzz (unsigned nLinks, bool bController)
 		{
 			if (n % 50 == 0 || s_Reader.IsLost ())
 			{
-				Start (rand () & 1);
+				Start ();
 			}
 			Link ();
 			for (int i = rand () % 100; i > 0 && s_bLinked; i--)
@@ -502,7 +505,7 @@ static void Fuzz (unsigned nLinks, bool bController)
 		if (n % 10 == 0 || bController)
 		{
 			nLost += s_Reader.IsLost ();
-			CHECK (Start (false));
+			CHECK (Start ());
 			Link ();
 			uint16_t nMIDI = Find (MIDIData);
 			CHECK (nMIDI && Play (nMIDI));

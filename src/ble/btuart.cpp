@@ -25,16 +25,29 @@
 #define LSR_OVERRUN	(1 << 1)
 #define LSR_TX_ROOM	(1 << 5)
 #define LSR_TX_IDLE	(1 << 6)
-#define CNTL_ON		0x0F			// both ways, with RTS and CTS done by the hardware
+#define CNTL_ON		0x03			// both ways
+#define CNTL_HANDSHAKE	0x0C			// RTS and CTS done by the hardware
 
 #ifndef ARM_IRQ_AUX
 #define ARM_IRQ_AUX	GIC_SPI (93)		// (a Pi 4: 64 more than the older ones', as all of these)
 #endif
 
-CBTUART::CBTUART (CInterruptSystem *pInterrupt)
-:	m_pInterrupt (pInterrupt), m_nIn (0), m_nOut (0), m_nErrors (0), m_nInterrupts (0)
+CBTUART::CBTUART (CInterruptSystem *pInterrupt, bool bHandshake)
+:	m_pInterrupt (pInterrupt), m_bHandshake (bHandshake), m_nIn (0), m_nOut (0), m_nErrors (0), m_nInterrupts (0)
 {
-	for (unsigned i = 0; i < 4; i++)	// CTS, RTS, TXD, RXD
+	// (with enable_uart=1 the Pi's firmware may give this UART the header's GPIO 14 and 15: what goes to the chip would
+	// go out there too. Taken back, if serial MIDI has not made them the other UART's already)
+	PeripheralEntry ();
+	const u32 nSelect = read32 (ARM_GPIO_GPFSEL1);
+	for (unsigned nShift = 12; nShift <= 15; nShift += 3)
+	{
+		if ((nSelect >> nShift & 7) == 2)	// alternate function 5
+		{
+			write32 (ARM_GPIO_GPFSEL1, read32 (ARM_GPIO_GPFSEL1) & ~(7 << nShift));
+		}
+	}
+	PeripheralExit ();
+	for (unsigned i = bHandshake ? 0 : 2; i < 4; i++)	// CTS, RTS, TXD, RXD
 	{
 		m_Pins[i].AssignPin (30 + i);
 		m_Pins[i].SetMode (GPIOModeAlternateFunction5);
@@ -63,9 +76,9 @@ CBTUART::~CBTUART (void)
 	PeripheralEntry ();
 	write32 (ARM_AUX_ENABLE, read32 (ARM_AUX_ENABLE) & ~AUX_ENABLE_UART);
 	PeripheralExit ();
-	for (CGPIOPin &Pin : m_Pins)
+	for (unsigned i = m_bHandshake ? 0 : 2; i < 4; i++)
 	{
-		Pin.SetMode (GPIOModeInput);
+		m_Pins[i].SetMode (GPIOModeInput);
 	}
 }
 
@@ -87,7 +100,7 @@ void CBTUART::SetBaud (unsigned nBaud)
 	PeripheralEntry ();
 	write32 (MU_CNTL, 0);
 	write32 (MU_BAUD, (nClock + 4 * nBaud) / (8 * nBaud) - 1);
-	write32 (MU_CNTL, CNTL_ON);
+	write32 (MU_CNTL, m_bHandshake ? CNTL_ON | CNTL_HANDSHAKE : CNTL_ON);
 	PeripheralExit ();
 }
 
@@ -138,6 +151,16 @@ unsigned CBTUART::Peek (u8 *pBuffer, unsigned nSize)
 		pBuffer[i] = m_Ring[(m_nOut + i) % RingSize];
 	}
 	return n;
+}
+
+void CBTUART::WriteNow (const u8 *pData, unsigned nLength)
+{
+	PeripheralEntry ();
+	for (; nLength > 0 && (read32 (MU_LSR) & LSR_TX_ROOM); nLength--)
+	{
+		write32 (MU_IO, *pData++);
+	}
+	PeripheralExit ();
 }
 
 bool CBTUART::Write (const u8 *pData, unsigned nLength)

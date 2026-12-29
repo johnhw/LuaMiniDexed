@@ -272,23 +272,3 @@ void md_udp_close (int)					{ }
 void CLuaAPI::CloseUDPSockets (void)			{ }
 
 #endif
-
-#ifdef MINIDEXED_BLE
-
-#include "ble/probe.h"
-
-int md_ble_probe (unsigned nSteps, const uint8_t *pFirmware, unsigned nFirmware)
-{
-	if (nSteps == 0)
-	{
-		CBLEProbe::Stop ();
-		return 1;
-	}
-	return CBLEProbe::Start (nSteps, pFirmware, nFirmware);
-}
-
-#else
-
-int md_ble_probe (unsigned, const uint8_t *, unsigned)	{ return -1; }
-
-#endif

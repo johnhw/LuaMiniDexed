@@ -43,35 +43,29 @@ size_t CBLEMIDIReader::Read (const u8 *pPacket, size_t nLength, u8 *pOut)
 	return nOut;
 }
 
-void BLEMIDIWrite (const u8 *pMessage, size_t nLength, unsigned nTimeMs, size_t nMax,
-		   TBLEMIDIPacketHandler *pHandler, void *pParam)
+size_t BLEMIDIPacket (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nTimeMs,
+		      u8 *pPacket, size_t nMax, size_t *pLength)
 {
-	u8 Packet[256];
-	if (nMax > sizeof Packet)
-	{
-		nMax = sizeof Packet;
-	}
-	if (nLength == 0 || nMax < 5)
-	{
-		return;
-	}
-	const u8 uchHeader = 0x80 | (nTimeMs >> 7 & 0x3F), uchTime = 0x80 | (nTimeMs & 0x7F);
+	const u8 uchTime = 0x80 | (nTimeMs & 0x7F);
 	size_t n = 0;
-	Packet[n++] = uchHeader;
-	Packet[n++] = uchTime;
-	for (size_t i = 0; i < nLength; i++)
+	pPacket[n++] = 0x80 | (nTimeMs >> 7 & 0x3F);
+	if (nDone == 0)
 	{
-		const bool bEnd = i > 0 && pMessage[i] == 0xF7;
+		pPacket[n++] = uchTime;
+	}
+	while (nDone < nLength)
+	{
+		const bool bEnd = nDone > 0 && pMessage[nDone] == 0xF7;
 		if (n + (bEnd ? 2 : 1) > nMax)
 		{
-			(*pHandler) (Packet, n, pParam);
-			n = 1;
+			break;
 		}
 		if (bEnd)
 		{
-			Packet[n++] = uchTime;
+			pPacket[n++] = uchTime;
 		}
-		Packet[n++] = pMessage[i];
+		pPacket[n++] = pMessage[nDone++];
 	}
-	(*pHandler) (Packet, n, pParam);
+	*pLength = n;
+	return nDone;
 }

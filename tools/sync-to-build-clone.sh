@@ -41,6 +41,8 @@ for line in subprocess.run(['git', '-C', src, 'ls-files', '-s', '-z'], capture_o
     if not line.startswith('160000'):
         continue
     commit, path = line.split()[1], line.split('\t')[1]
+    if path == 'src/ble/upstream' and os.environ.get('BLE') != '1':	# (tools/submod.sh leaves it out too)
+        continue
     sub = os.path.join(dst, path)
     has = os.path.exists(os.path.join(sub, '.git')) and subprocess.run(
         ['git', '-C', sub, 'rev-parse', 'HEAD'], capture_output=True).stdout.decode().strip()
