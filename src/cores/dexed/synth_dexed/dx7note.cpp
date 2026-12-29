@@ -23,7 +23,7 @@
 #include "exp2.h"
 #include "controllers.h"
 #include "dx7note.h"
-#include "../../../audio/dx7tables.h"	// MiniDexed
+#include "dx7tables.h"	// MiniDexed
 #include "porta.h"
 //#include <cmath>
 

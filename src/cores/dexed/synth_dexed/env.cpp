@@ -22,7 +22,7 @@
 
 #include "synth.h"
 #include "env.h"
-#include "../../../audio/dx7tables.h"	// MiniDexed: levellut, statics
+#include "dx7tables.h"	// MiniDexed: levellut, statics
 
 uint32_t Env::sr_multiplier = (1 << 24);
 

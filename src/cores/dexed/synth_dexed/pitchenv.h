@@ -19,7 +19,7 @@
 
 // Computation of the DX7 pitch envelope
 
-#include "../../../audio/dx7tables.h"	// MiniDexed: pitchenv_rate, pitchenv_tab
+#include "dx7tables.h"	// MiniDexed: pitchenv_rate, pitchenv_tab
 
 // MiniDexed: the pitch envelope's rates and levels, apart from its state
 // (read only at a new stage)

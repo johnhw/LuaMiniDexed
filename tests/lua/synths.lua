@@ -212,11 +212,12 @@ function M.run(log)
   -- CCs as they come: each synth's own
   for c, at in pairs(on) do
     for cc, what in pairs(c.CC) do
-      local x = targets.find(("tg%d.%s"):format(at, what))
-      x.set(at, x.min)
+      local turned = what:match("^%-(.+)$")            -- ("-voice.env.rate4": the other way round)
+      local x = targets.find(("tg%d.%s"):format(at, turned or what))
+      x.set(at, turned and x.max or x.min)
       midi.play(0xB0 + at - 1, cc, 127)
       wait(5)
-      check(x.get(at) == x.max, ("%s: CC %d is its %s"):format(c.Name, cc, what), x.get(at))
+      check(x.get(at) == (turned and x.min or x.max), ("%s: CC %d is its %s"):format(c.Name, cc, what), x.get(at))
     end
   end
 
