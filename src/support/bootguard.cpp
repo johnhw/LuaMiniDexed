@@ -54,7 +54,7 @@ static const u32 Version = 2;			// (1, until lua-1.6: another count, all else th
 static bool s_bRecord = false;			// this boot's is there (Begin), so it may be kept
 static LBA_t s_nSector = 0;			// its sector (0: not known: no raw write)
 static BYTE s_nDrive = 0;
-static volatile bool s_bFailing = false;	// Note: it is about to end
+static volatile bool s_bFailing = false;	// SHARED: any core says that the boot is about to end, core 0 kicks no more; guard: atomic
 static unsigned s_nBeginTicks = 0;		// us, at Begin
 static char s_LastReason[sizeof TBootRecord::Reason] = "";
 
@@ -69,6 +69,8 @@ unsigned CBootGuard::s_nLevel = 0;
 unsigned CBootGuard::s_nUnfinished = 0;
 bool CBootGuard::s_bButton = false;
 bool CBootGuard::s_bCardCounts = false;
+void (*CBootGuard::s_pWriter) (void (*pWrite) (void)) = 0;
+volatile bool CBootGuard::s_bInWrite = false;
 unsigned CBootGuard::s_nCardPin = 0;
 
 static u32 Check (const TBootRecord &R)
@@ -100,7 +102,8 @@ static void WatchdogStart (unsigned nSeconds)
 #endif
 }
 
-// The hardware watchdog as Look sees it (core 0's main context writes them, but s_bMarked)
+// The hardware watchdog
+// SHARED: core 0 kicks, core 1 and an interrupt look whether it did, and mark a hang (one marked wrongly is taken back); guard: atomic
 volatile unsigned CBootGuard::s_nWatchdogS = 0;		// 0: off
 static volatile unsigned s_nKickTicks = 0;	// us, the last kick
 static volatile bool s_bMarked = false;		// any core: the hang marked
@@ -199,7 +202,7 @@ void CBootGuard::HaltHook (void)
 	// restart. A panic has done it before it wrote anything: g_pPanicHook)
 	CSoundBaseDevice::SilenceAll ();
 
-	static volatile bool s_bArmed = false;
+	static volatile bool s_bArmed = false;		// SHARED: any core that halts, all with the same result; guard: atomic
 	if (!s_bArmed)
 	{
 		s_bArmed = true;
@@ -207,7 +210,7 @@ void CBootGuard::HaltHook (void)
 		WatchdogStart (HaltRebootSeconds);
 	}
 
-	static volatile bool s_bWritten = false;
+	static volatile bool s_bWritten = false;	// SHARED: core 0 says that it writes, another waits for that; guard: atomic
 #ifdef ARM_ALLOW_MULTI_CORE
 	if (CMultiCoreSupport::ThisCore () != 0)
 	{
@@ -255,6 +258,7 @@ void CBootGuard::HaltHook (void)
 }
 
 // The record to the file, unless the card is locked: in place (its sectors stay where they are)
+// STEPS: 1 RAM's record sealed, 2 the card's one sector in its place; cut after 1: the next boot has RAM's, or after a power cut the card's old one; retry: at the next change
 bool CBootGuard::Write (void)
 {
 	if (!s_bRecord)
@@ -267,17 +271,43 @@ bool CBootGuard::Write (void)
 		return true;
 	}
 
+	// (the task is in one, and has the file open: a restart asked for just then)
+	const unsigned nStart = CTimer::GetClockTicks ();
+	while (s_bInWrite && CScheduler::IsActive () && CTimer::GetClockTicks () - nStart < 3 * CLOCKHZ)
+	{
+		CScheduler::Get ()->Yield ();
+	}
+	s_bInWrite = true;
+	const bool bOK = WriteFile ();
+	s_bInWrite = false;
+	return bOK;
+}
+
+void CBootGuard::WriteSoon (void)
+{
+	CKeptRAM::Seal ();
+	if (s_pWriter != 0)
+	{
+		(*s_pWriter) ([] { Write (); });
+	}
+	else
+	{
+		Write ();
+	}
+}
+
+bool CBootGuard::WriteFile (void)
+{
 	FIL File;
 	if (f_open (&File, RecordFile, FA_WRITE | FA_OPEN_EXISTING) != FR_OK)
 	{
 		return false;
 	}
 	UINT nWritten = 0;
-	bool bOK =    f_write (&File, &ForCard (), sizeof (TBootRecord), &nWritten) == FR_OK
-		   && nWritten == sizeof (TBootRecord);
-	f_close (&File);
+	const bool bWritten =    f_write (&File, &ForCard (), sizeof (TBootRecord), &nWritten) == FR_OK
+			      && nWritten == sizeof (TBootRecord);
 
-	return bOK;
+	return f_close (&File) == FR_OK && bWritten;		// (the sector goes to the card here)
 }
 
 static u32 FileStamp (const FILINFO &rInfo)
@@ -569,7 +599,7 @@ bool CBootGuard::Stable (unsigned nResetPin)
 	}
 	Record ().nStage = StageRan;
 	Record ().nResetPin = nResetPin;
-	Write ();
+	WriteSoon ();
 	return true;
 }
 
@@ -602,7 +632,7 @@ void CBootGuard::Settled (void)
 	CKeptRAM::Seal ();
 	if (bCrashes)					// (else it is all one to the card)
 	{
-		Write ();
+		WriteSoon ();
 	}
 }
 

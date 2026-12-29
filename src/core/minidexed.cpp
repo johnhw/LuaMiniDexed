@@ -109,8 +109,7 @@ private:
 	}
 
 private:
-	// written by GetChunk (the DMA's IRQ, core 0), read by GetFrames:
-	// m_nChunksTaken is odd while a chunk is being taken
+	// SHARED: the DMA's interrupt writes, core 1 reads again if the count (odd meanwhile) has moved; guard: flag m_nChunksTaken
 	volatile unsigned m_nChunksTaken;
 	volatile unsigned m_nChunkTicks;	// clock ticks: the last chunk's
 };
@@ -153,8 +152,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nRefusedTold (0),
 	m_nNotFiniteTold (0),
 	m_nUnderrunBase (0),
-	m_bWritten (false),
 	m_nFirstWriteTicks (0),
+	m_bWritten (false),
 	m_bFirstMarked (false),
 	m_nDropped (0),
 	m_Network (this),

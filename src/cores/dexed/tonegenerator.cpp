@@ -38,21 +38,27 @@ namespace dexed
 // amplitude, 2 EG bias), from its three switches (from nPitch on)
 unsigned CToneGenerator::TargetBits (const float *pApplied, unsigned nPitch) const
 {
-	return   (pApplied[nPitch] >= 0.5f ? 1 : 0)
-	       | (pApplied[nPitch + 1] >= 0.5f ? 2 : 0)
-	       | (pApplied[nPitch + 2] >= 0.5f ? 4 : 0);
+	return   (ReadShared (pApplied[nPitch]) >= 0.5f ? 1 : 0)
+	       | (ReadShared (pApplied[nPitch + 1]) >= 0.5f ? 2 : 0)
+	       | (ReadShared (pApplied[nPitch + 2]) >= 0.5f ? 4 : 0);
 }
 
 void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
 {
-	const float fValue = pApplied[nParam];
+	Locked ([&] { Apply (nParam, pApplied); });
+}
+
+// Under the lock: a chunk has all of a change, or none of it
+void CToneGenerator::Apply (unsigned nParam, const float *pApplied)
+{
+	const float fValue = ReadShared (pApplied[nParam]);
 	int nValue = (int) lrintf (fValue);
 	switch (nParam)
 	{
 	case TGParamCompressor:	setCompressor (nValue != 0);				return;
 	case TGParamCompressorPreGain: case TGParamCompressorThreshold:
 	case TGParamCompressorRatio: case TGParamCompressorAttack: case TGParamCompressorRelease:
-		setCompressorParameters (pApplied);
+		CompressorParameters (pApplied);
 		return;
 	case TGParamDetune:	setMasterTune ((int8_t) nValue);		return;
 	case TGParamCutoff:	setFilterCutoff (fValue / 99.0f);		return;
@@ -65,11 +71,11 @@ void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
 	case TGParamPitchBend:	setPitchbend ((int16_t) nValue);		return;
 	case TGParamPhase:	setPhaseMode ((uint8_t) nValue);		return;
 	case TGParamMono:
-		setMonoMode (nValue);
+		Dexed::setMonoMode (nValue);
 		doRefreshVoice ();
 		return;
 	}
-	Locked ([&] { ApplyController (nParam, nValue, pApplied); });
+	ApplyController (nParam, nValue, pApplied);
 }
 
 // The controllers' settings, under the lock: the render reads what they come to,
@@ -131,7 +137,7 @@ unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 	return snprintf (pBuffer, nSize,
 		  "gain %d pb %u %u mw %u %u fc %u %u bc %u %u at %u %u tune %d porta %u %u %u"
 		  " mono %d filter %d %d comp %d transpose %u",
-		  Micro (getGain ()), getPitchbendRange (), getPitchbendStep (),
+		  Micro (m_fGainSet), getPitchbendRange (), getPitchbendStep (),
 		  getModWheelRange (), getModWheelTarget (),
 		  getFootControllerRange (), getFootControllerTarget (),
 		  getBreathControllerRange (), getBreathControllerTarget (),
@@ -209,17 +215,20 @@ void CToneGenerator::GetVoice (uint8_t *pVoice)
 
 void CToneGenerator::WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize)
 {
-	for (unsigned i = 0; i < nSize && nOffset + i < NUM_VOICE_PARAMETERS; i++)
+	Locked ([&]					// (a note that starts has all of them, or none)
 	{
-		setVoiceDataElement (nOffset + i, VoiceByte (nOffset + i, pData[i]));
-	}
+		for (unsigned i = 0; i < nSize && nOffset + i < NUM_VOICE_PARAMETERS; i++)
+		{
+			setVoiceDataElement (nOffset + i, VoiceByte (nOffset + i, pData[i]));
+		}
+	});
 }
 
 void CToneGenerator::SetOPMask (uint8_t uchOPMask)
 {
 	TRACE (TraceSynth, "op_mask tg=%u mask=%u", m_nTG + 1, (unsigned) uchOPMask);
 
-	setOPAll (uchOPMask);
+	Locked ([&] { setOPAll (uchOPMask); });
 }
 
 bool CToneGenerator::BuildWaveTable (CSynthEngine *pEngine, int nSlot, const float *pAmps,

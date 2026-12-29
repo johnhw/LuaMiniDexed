@@ -65,8 +65,10 @@ public:
 	float Get (unsigned n) const		{ return m_fValue[n]; }
 
 private:
+	// SHARED: core 0 puts, and core 1 for a curve, core 1 takes; guard: lock m_SpinLock; the owner's
 	float m_fValue[N] = {};
 	bool m_bSet[N] = {};
+	// SHARED: written under that lock, read without; guard: atomic
 	bool m_bAny = false;
 };
 

@@ -190,8 +190,8 @@ private:
 	TStep m_SetRoute[MaxSteps];
 	unsigned m_nSetSteps;
 
-	// The mailbox: written by Lua (and by curves, on the audio core), taken
-	// by Process; guarded by m_SpinLock
+	// The mailbox
+	// SHARED: core 0 puts, and core 1 for a curve, core 1 takes; guard: lock m_SpinLock
 	mutable CSpinLock m_SpinLock;	// (GetApplied, const, takes it too)
 	static const unsigned Tempo = EffectUnknown * MaxParameters;	// (the rest: effect * MaxParameters + parameter)
 	CMailbox<Tempo + 1> m_Pending;
@@ -204,11 +204,11 @@ public:
 	// Effects cleared as a NaN or inf reached them (ProcessSteps)
 	unsigned GetNotFinite (void) const { return m_nNotFinite; }
 private:
+	// SHARED: core 1 counts, core 0 reads; guard: atomic
 	volatile unsigned m_nNotFinite;
 
-	// The audio core's (Process, TakeChanges; the constructor before it
-	// runs). GetApplied and Dump read them from core 0: single words, at
-	// worst a buffer old.
+	// The audio core's (Process, TakeChanges; the constructor before it runs)
+	// SHARED: core 1's; core 0 asks for one (GetApplied, Dump), at worst a chunk old; guard: atomic
 	float m_fSampleRate;
 	bool m_bEnabled[EffectUnknown];
 	TStep m_Route[MaxSteps];

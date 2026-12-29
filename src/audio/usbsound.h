@@ -87,17 +87,18 @@ private:
 	const unsigned m_nWriteFrames;
 	const unsigned m_nTransferMs;
 
-	// Odd: an interface plays (core 0 writes it). Core 1 begins anew when it is another than it knows
+	// SHARED: core 0 counts each open and close (odd: one plays), core 1 begins anew when it has moved; guard: flag m_nOpened
 	unsigned m_nOpened;
 	unsigned m_nOpenedSeen;			// core 1's
 
-	// The queue: a power of 2 of frames. m_nIn is core 1's, m_nOut core 0's (its interrupt's, or while none
-	// plays); each only counts up, and is written once the samples are
+	// The queue: a power of 2 of frames. Both counts only go up
+	// SHARED: core 1 fills up to m_nIn, core 0's interrupt empties up to m_nOut; guard: flag m_nIn + flag m_nOut
 	int32_t *m_pQueue;
 	unsigned m_nQueueFrames;
 	unsigned m_nIn;
 	unsigned m_nOut;
-	unsigned m_nTaken;			// the interrupt's; odd while it takes some (GetFrames)
+	// SHARED: the interrupt writes, core 1 reads again if the count (odd meanwhile) has moved; guard: flag m_nTaken
+	unsigned m_nTaken;
 	unsigned m_nTakenTicks;
 
 	// core 0's, in a task
@@ -175,7 +176,7 @@ private:
 	u64 m_nStep;
 	u64 m_nWhole;
 
-	// the interrupt's, and a task's with interrupts off
+	// SHARED: core 0 in a task, and its USB interrupt; guard: irq off + atomic
 	volatile bool m_bRunning;
 	bool m_bPending[Transfers];
 	volatile unsigned m_nPending;
@@ -190,7 +191,7 @@ private:
 	// a task's
 	unsigned m_nRetryTicks;
 	unsigned m_nStalls;			// nothing came back for a time, and all was taken back
-	volatile unsigned m_nStallsInRow;	// (the interrupt's too)
+	volatile unsigned m_nStallsInRow;	// SHARED: a task counts, the interrupt clears; guard: atomic
 };
 
 #endif

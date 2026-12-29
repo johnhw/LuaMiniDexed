@@ -22,10 +22,6 @@
 #include <math.h>
 #include <string.h>
 
-// A float that two cores have
-static inline void SetShared (float &rTo, float f)	{ __atomic_store (&rTo, &f, __ATOMIC_RELAXED); }
-static inline float GetShared (const float &rFrom)	{ float f; __atomic_load (&rFrom, &f, __ATOMIC_RELAXED); return f; }
-
 CTGTone::CTGTone (float fSampleRate)
 :	m_fSampleRate (fSampleRate),
 	m_Left (fSampleRate), m_Right (fSampleRate)
@@ -41,23 +37,22 @@ CTGTone::CTGTone (float fSampleRate)
 	}
 }
 
-bool CTGTone::ApplyParam (unsigned nParam, const float *pApplied)
+bool CTGTone::ApplyParam (unsigned nParam, float f)
 {
-	const float f = pApplied[nParam];
 	switch (nParam)
 	{
-	case TGParamCutoff:		SetShared (m_Set.fCutoff, f / 99.0f);	break;
-	case TGParamResonance:		SetShared (m_Set.fResonance, f / 99.0f);	break;
-	case TGParamFilterMode:		SetShared (m_Set.fMode, f);		break;
-	case TGParamFilterDrive:	SetShared (m_Set.fFilterDrive, f / 99.0f);	break;
-	case TGParamFilterOutput:	SetShared (m_Set.fOutput, f);		break;
-	case TGParamFilterPoles:	SetShared (m_Set.fPoles, f);		break;
-	case TGParamCompressor:		SetShared (m_Set.fCompressor, f);		break;
-	case TGParamCompressorPreGain:	SetShared (m_Set.fComp[0], f);		break;
-	case TGParamCompressorThreshold: SetShared (m_Set.fComp[1], f);		break;
-	case TGParamCompressorRatio:	SetShared (m_Set.fComp[2], f);		break;
-	case TGParamCompressorAttack:	SetShared (m_Set.fComp[3], f);		break;
-	case TGParamCompressorRelease:	SetShared (m_Set.fComp[4], f);		break;
+	case TGParamCutoff:		m_Set.fCutoff = f / 99.0f;	break;
+	case TGParamResonance:		m_Set.fResonance = f / 99.0f;	break;
+	case TGParamFilterMode:		m_Set.fMode = f;		break;
+	case TGParamFilterDrive:	m_Set.fFilterDrive = f / 99.0f;	break;
+	case TGParamFilterOutput:	m_Set.fOutput = f;		break;
+	case TGParamFilterPoles:	m_Set.fPoles = f;		break;
+	case TGParamCompressor:		m_Set.fCompressor = f;		break;
+	case TGParamCompressorPreGain:	m_Set.fComp[0] = f;		break;
+	case TGParamCompressorThreshold: m_Set.fComp[1] = f;		break;
+	case TGParamCompressorRatio:	m_Set.fComp[2] = f;		break;
+	case TGParamCompressorAttack:	m_Set.fComp[3] = f;		break;
+	case TGParamCompressorRelease:	m_Set.fComp[4] = f;		break;
 	default:			return false;
 	}
 	return true;
@@ -89,9 +84,9 @@ static unsigned Choice (float f, unsigned nMost)
 // The filter that is set. Another than the one that plays: that one goes on as it was, for a while
 void CTGTone::TakeFilter (void)
 {
-	const unsigned nMode = Choice (GetShared (m_Set.fMode), 2);
-	const float fCutoff = GetShared (m_Set.fCutoff), fResonance = GetShared (m_Set.fResonance), fDrive = GetShared (m_Set.fFilterDrive);
-	const unsigned nPoles = Choice (GetShared (m_Set.fPoles), 4), nOutput = Choice (GetShared (m_Set.fOutput), 3);
+	const unsigned nMode = Choice (m_Set.fMode, 2);
+	const float fCutoff = m_Set.fCutoff, fResonance = m_Set.fResonance, fDrive = m_Set.fFilterDrive;
+	const unsigned nPoles = Choice (m_Set.fPoles, 4), nOutput = Choice (m_Set.fOutput, 3);
 	const unsigned nKind =   nMode == 1 ? FilterSVF + nOutput
 			       : nMode == 2 ? FilterLadder + (nPoles < 1 ? 1 : nPoles)
 			       : fCutoff < 1 ? FilterClassic : FilterNone;
@@ -138,7 +133,7 @@ void CTGTone::Filter (TFilter &rFilter, float *pLeft, float *pRight, unsigned nF
 void CTGTone::TakeCompressor (void)
 {
 	float f[5];
-	for (unsigned i = 0; i < 5; i++) f[i] = GetShared (m_Set.fComp[i]);
+	for (unsigned i = 0; i < 5; i++) f[i] = m_Set.fComp[i];
 	if (memcmp (f, m_fCompNow, sizeof f) == 0) return;
 	memcpy (m_fCompNow, f, sizeof f);
 	m_Left.setPreGain_dB (f[0]);
@@ -199,7 +194,7 @@ void CTGTone::Process (float *pLeft, float *pRight, unsigned nFrames)
 		m_Left.resetStates ();
 		m_Right.resetStates ();
 	}
-	const float fTo = GetShared (m_Set.fCompressor) >= 0.5f ? 1 : 0;
+	const float fTo = m_Set.fCompressor >= 0.5f ? 1 : 0;
 	if (fTo > 0 || m_fCompressed > 0)
 	{
 		TakeCompressor ();

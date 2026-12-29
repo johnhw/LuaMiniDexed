@@ -40,6 +40,7 @@ class FmMod {
     uint8_t ctrl_mode;
     // MiniDexed: the controller's response, 128 entries (0..127), applied to
     // its value before the range and mode; NULL: as it comes
+    // SHARED: core 0 sets the pointer, and writes in the table; guard: lock m_SpinLock + atomic; the lock is CToneGenerator's
     const uint8_t *curve;
 
     FmMod()
@@ -88,7 +89,7 @@ class Controllers {
       float range = mod.range / 100.0;
 
       if (mod.curve)
-        cc = mod.curve[cc & 127];  // MiniDexed: the response table
+        cc = __atomic_load_n(&mod.curve[cc & 127], __ATOMIC_RELAXED);  // MiniDexed: the response table (its owner may write it meanwhile)
 
       switch (mod.ctrl_mode)
       {
@@ -135,6 +136,7 @@ class Controllers {
     int32_t masterTune;
     // MiniDexed: the logfreq of each MIDI note (128, ascending), or NULL:
     // equal temperament (midinote_to_logfreq)
+    // SHARED: core 0 sets the pointer, and writes in the table; guard: lock m_SpinLock + atomic; the lock is CToneGenerator's
     const int32_t *tuning;
 
     uint8_t opSwitch;

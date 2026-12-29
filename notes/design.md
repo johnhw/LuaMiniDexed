@@ -74,6 +74,9 @@ what a file means) is Lua's.
 - Slow work runs in steps that let the queue drain: performance load and save, listing
   banks, display writes (only changed characters, a few bytes a pass), SD writes in
   32 KB blocks, I2C transfers with a time limit.
+- **What a job wants of the card is done by a task** on core 0 ([`files.lua`](../src/lua/files.lua), [`fileapi.cpp`](../src/lua_support/fileapi.cpp)), and the job yields until it is done: a card pauses for up to seconds
+  in a write. One piece of work at a time, a whole file: the text is copied, so nothing of Lua's is pointed to; it goes to `NAME.md-tmp` and then takes the old one's place; the job says that it is saved when the task has.
+  A restart of Lua first ends the one under way. A restart of the Pi waits for the jobs, as before. The boot guard's record goes the same way.
 - Lua's garbage is collected a little in each pass ([`collector.lua`](../src/lua/collector.lua)), not by whoever asks for memory at the wrong moment.
 - `lua.late_note` (100 ms): note ons that waited longer than that (Lua held up) are
   skipped; their note offs and everything else play.

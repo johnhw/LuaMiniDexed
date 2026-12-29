@@ -25,8 +25,7 @@
 // CTGNotes (tgnotes.h) has one of these for each TG; the DX7's engine has its own. With both off it does
 // one test for each.
 //
-// Set from core 0, or from the audio's (a curve); all else is the rendering core's, which takes the
-// settings as a chunk begins. So it needs no lock.
+// Its owner's lock is held at each call. The settings are taken as a chunk begins.
 //
 #ifndef _tgtone_h
 #define _tgtone_h
@@ -38,7 +37,7 @@
 struct CNoTone
 {
 	CNoTone (float) {}
-	bool ApplyParam (unsigned, const float *)		{ return false; }
+	bool ApplyParam (unsigned, float)			{ return false; }
 	void Process (float *, float *, unsigned) {}
 	void Clear (void) {}
 	void Calm (void) {}
@@ -49,8 +48,8 @@ class CTGTone
 public:
 	CTGTone (float fSampleRate);
 
-	// A parameter of core/tgparam.h, as pApplied has it: false, if it is none of these
-	bool ApplyParam (unsigned nParam, const float *pApplied);
+	// A parameter of core/tgparam.h: false, if it is none of these
+	bool ApplyParam (unsigned nParam, float f);
 
 	// A chunk, whole blocks of 64. pRight: 0 for a core that has one side
 	void Process (float *pLeft, float *pRight, unsigned nFrames);
@@ -84,8 +83,7 @@ private:
 		float fCompressor = 0;		// 0 off, 1 on
 		float fComp[5] = { 0, -20, 5, 5, 200 };	// dB before it, the threshold, the ratio, the attack and release in ms
 	};
-	// Core 0 and the audio's curves write each float, and the rendering core reads it, whole: no lock (SetShared,
-	// GetShared in the .cpp). Two that belong together may be a chunk apart
+	// SHARED: core 0 sets them, and core 1 for a curve, the rendering core plays by them; guard: lock m_SpinLock; the TG's
 	TSettings m_Set;
 	float m_fCompNow[5];			// those the compressor has
 

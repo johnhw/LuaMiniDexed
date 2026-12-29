@@ -114,10 +114,11 @@ private:
 	TApplyHandler *m_pHandler;
 	void *m_pParam;
 
+	// SHARED: core 0 starts, stops and asks, core 1 runs them; guard: lock m_SpinLock
 	TCurve m_Curves[MaxCurves];
 	unsigned m_nEnd = 0;		// past the last that plays: Process looks no further
 
-	CSpinLock m_SpinLock;		// the audio core against Lua
+	CSpinLock m_SpinLock;		// SHARED: core 0, core 1; guard: lock m_SpinLock
 };
 
 #endif

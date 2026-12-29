@@ -321,6 +321,7 @@ CLuaEngine::~CLuaEngine (void)
 extern "C" uintptr_t lj_cstack_floor;
 // LuaJIT's stop for its pattern matcher (luajit-baremetal.diff): set with
 // the stop hook, as a match runs in C where the hook does not
+// SHARED: the watchdog's interrupt sets it, LuaJIT's matcher and the main loop clear it; guard: atomic
 extern "C" volatile int lj_stop_c;
 extern "C" void (*lj_stop_c_fn) (lua_State *L);
 static const uintptr_t CStackReserve = 32 * 1024;

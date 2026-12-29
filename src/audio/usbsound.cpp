@@ -175,7 +175,7 @@ void CUSBOutput::Open (CUSBSound *pSound)
 	m_Info.why = 0;
 	m_Info.events++;
 
-	m_nOut = __atomic_load_n (&m_nIn, __ATOMIC_ACQUIRE);	// (what an interface before it left)
+	__atomic_store_n (&m_nOut, __atomic_load_n (&m_nIn, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);	// (what an interface before it left)
 	__atomic_store_n (&m_nOpened, m_nOpened + 1, __ATOMIC_RELEASE);
 }
 

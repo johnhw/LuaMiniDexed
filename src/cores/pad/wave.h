@@ -117,6 +117,8 @@ private:
 	unsigned m_nBits = 0;
 	unsigned m_nCycles[Tables];
 	float m_fPitch = 0;
+
+	// SHARED: core 0 makes it, and says so; the rendering cores get it through their TG's lock; guard: flag m_bReady + lock m_SpinLock
 	bool m_bOpen = false, m_bReady = false;
 };
 

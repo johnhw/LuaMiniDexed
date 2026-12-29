@@ -37,6 +37,7 @@ uint8_t CFont::s_Buffer[4096];
 
 void CFont::SetSampleRate (unsigned nHz)
 {
+	if (nHz == s_nSampleRate) return;		// (another TG's synth is made, and these play)
 	s_nSampleRate = nHz;
 	for (CFont &rFont : s_Font) if (rFont.m_pSynth != 0) tsf_set_output (rFont.m_pSynth, TSF_STEREO_UNWEAVED, nHz, 0);
 }

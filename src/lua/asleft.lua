@@ -76,6 +76,7 @@ local function sounding()
 end
 
 -- What is to be written, and what failed before: if that is due again (now: all of it)
+-- STEPS: 1 a job is asked for, 2 it writes the file (ownfile.save); cut after 1: the box starts as it was left before; retry: ownfile.again
 local function write(now)
   if card.mode() ~= "normal" then return end
   if unwritten then ownfile.save(M.File, text()) end

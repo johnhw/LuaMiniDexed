@@ -46,7 +46,7 @@ class COverdrive {
 
   public:
     COverdrive();
-    float Want;                         // dB, 0-60 (set from another core)
+    float Want;                         // dB, 0-60. SHARED: core 0 sets it, or core 1 for a curve, who renders ramps to it; guard: lock m_SpinLock; the TG's, or the effects' (effects.h)
     void init(float sampleRate);
     // whether there is anything to do: when off, one test a chunk
     bool active(void) const { return Want > 0 || mix > 0; }

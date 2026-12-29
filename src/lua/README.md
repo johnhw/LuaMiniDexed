@@ -80,6 +80,7 @@ edit).
 | [`performance`](performance.lua) **S** | The performances and their banks: select, load, save, delete |
 | [`scriptdata`](scriptdata.lua) | What scripts keep with a performance: their settings, and what their save handlers give |
 | [`jobs`](jobs.lua) | Slow work, a step a pass, in the order asked: a performance loaded or saved, a file written |
+| [`files`](files.lua) | What a job wants of the card, by a task beside the main loop: the job yields until it is done |
 | [`fx`](fx.lua) **S** | The effects by name: their parameters, the route |
 | [`response`](response.lua) | Velocity and controller responses (128-value curves) |
 | [`curves`](curves.lua) **S** | A parameter following a curve in the audio loop |

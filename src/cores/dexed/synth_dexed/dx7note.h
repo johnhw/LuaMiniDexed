@@ -263,7 +263,7 @@ class Dx7Note {
     // MiniDexed: the count of the TG's changes to those (Dexed::setOpExt,
     // never 0), and the one this note's operators' waves and amounts were
     // last set at (0: to set): prepare sets them again only on a change
-    const uint32_t *ext_serial_;
+    const uint32_t *ext_serial_;  // SHARED: the Dexed's count, read before what it guards; guard: flag op_ext_serial
     uint32_t ext_seen_;
     void initAmounts(int velocity);
     int outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const;

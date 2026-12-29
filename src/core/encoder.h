@@ -72,6 +72,7 @@ private:
 	unsigned m_nTransitions;
 	CGPIOPin m_Clock;
 	CGPIOPin m_Data;
+	// SHARED: the GPIO interrupt's, and core 0's as it is made or ended; guard: irq off
 	unsigned m_nState;		// the last two levels, 2 bits each
 	int m_nCount;			// transitions since the last event
 	unsigned m_nStormStart;		// us: the interrupts counted from here

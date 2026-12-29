@@ -66,7 +66,7 @@ private:
 
 	unsigned m_nInstance;
 
-	CUSBMIDIDevice * volatile m_pMIDIDevice;
+	CUSBMIDIDevice * volatile m_pMIDIDevice;	// SHARED: set and cleared as it is plugged in and out, read as it is sent to; guard: one context: the main loop
 
 	static const unsigned SendPassUs = 2000;	// sending in one Process at most
 	static const size_t SysExPiece = 12;		// (4 ms of a DIN socket; a multiple of 3)

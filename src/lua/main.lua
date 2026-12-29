@@ -88,7 +88,7 @@ function M.restore_modules()
     if cname == nil then break end
     local name = ffi.string(cname)
     local path = root .. "/" .. name:gsub("%.", "/") .. ".lua"
-    if not lfs.attributes(path) then
+    if lfs.absent(path) then
       lfs.mkdirs(path:match("^(.*)/"))          -- (foo.bar: SD:/lua/foo/bar.lua)
       local size = native.md_lua_builtin_source(i, nil, 0)
       local buf = size >= 0 and ffi.new("char[?]", size)

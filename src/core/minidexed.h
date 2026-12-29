@@ -196,7 +196,8 @@ private:
 	CSynthEngine m_Engine;
 	unsigned m_nToneGenerators;
 
-	u8 m_uchMIDIChannel[CConfig::AllToneGenerators];	// for the panics
+	// SHARED: core 0 sets them, its interrupts read them (Panic); guard: atomic
+	u8 m_uchMIDIChannel[CConfig::AllToneGenerators];
 	bool m_bIgnoreAllNotesOff;
 	bool m_bNotesOffApart[CConfig::AllToneGenerators] = { false };
 
@@ -229,33 +230,38 @@ private:
 	bool m_bDeviceStuck = false;
 
 #ifdef ARM_ALLOW_MULTI_CORE
+	// SHARED: core 1 says go (Busy), cores 2 and 3 done (Idle): the engine's buffers go over with it; guard: flag m_CoreStatus
 	volatile TCoreStatus m_CoreStatus[CORES];
 #endif
-	volatile unsigned m_nCoreMicros[4] = {};	// core 2's and 3's TGs, this chunk
 
-	// GetOutputPeak's: core 1 raises them as it writes, core 0 reads and
-	// resets them (no lock: a meter)
+	// SHARED: cores 2 and 3 their TGs' time in this chunk, core 1 reads; guard: flag m_CoreStatus
+	volatile unsigned m_nCoreMicros[4] = {};
+
+	// SHARED: core 1 raises them, core 0 reads and resets them (a meter: one may be lost); guard: atomic
 	volatile float m_fOutPeak[MaxOutChannels];
+
 	// 2: stereo. 8: a Pi 5's quad DAC, 1: a Pi with one core; both have a TG on each channel, no effects,
 	// no dry recording and no HDMI beside it
 	unsigned m_nOutChannels;
 
 	void ChunkDone (unsigned nStartTicks, const unsigned (&rParts)[ChunkParts]);
+	// SHARED: core 1 counts, core 0 reads, and starts the longest again (a diagnostic: one may be lost); guard: atomic
 	volatile unsigned m_nChunkMaxMicros;
 	volatile unsigned m_nChunksDone;
 	unsigned m_ChunkMaxParts[ChunkParts];
 	volatile unsigned m_nChunkWindowMicros;
-	volatile unsigned m_nChunkTimes[ChunkBins];	// core 1 counts, core 0 reads
+	volatile unsigned m_nChunkTimes[ChunkBins];
+
 	// core 1's: what the black box was told of
 	unsigned m_nLateTold, m_nRefusedTold, m_nNotFiniteTold;
-	// GetUnderruns: the device's count at the first chunk, set once by
-	// core 1 before m_bWritten (a barrier between), read by core 0
-	volatile unsigned m_nUnderrunBase;
-	volatile bool m_bWritten;		// a chunk has been written
-	// core 1's (as m_nUnderrunBase); core 0 makes the boot mark (Process)
+	// GetUnderruns' and Process's boot mark: the device's count and the time at the first chunk
+	// SHARED: core 1 sets them once, then that a chunk has been written, core 0 reads; guard: flag m_bWritten
+	unsigned m_nUnderrunBase;
 	u64 m_nFirstWriteTicks;
+	volatile bool m_bWritten;
+
 	bool m_bFirstMarked;			// (core 0's)
-	volatile unsigned m_nDropped;		// GetDropped (core 1 counts)
+	volatile unsigned m_nDropped;		// SHARED: core 1 counts, core 0 reads (GetDropped); guard: atomic
 
 	// The chunk mixed, and as written (core 1's; at most MaxChunkSize
 	// samples in all its channels)
@@ -265,11 +271,11 @@ private:
 	CNetwork m_Network;
 
 	CRecording m_Recording;
-	volatile bool m_bMuteOutput;		// core 0 sets it (a save, a reboot), core 1 reads it
+	volatile bool m_bMuteOutput;		// SHARED: core 0 sets it (a save, a reboot), core 1 reads it; guard: atomic
 	float m_fMuteGain;			// core 1's: the gain at the last chunk's end
-	volatile bool m_bRecordAbortOnPanic;	// core 0 sets it, Panic reads it (any context)
+	volatile bool m_bRecordAbortOnPanic;	// SHARED: core 0 sets it, its interrupts read it (Panic); guard: atomic
 	CVenueEQ m_VenueEQ;			// (after the recorder: audio/venue_eq.h)
-	volatile bool m_bRecordDry;		// core 0 sets it, core 1 reads it
+	volatile bool m_bRecordDry;		// SHARED: core 0 sets it, core 1 reads it; guard: atomic
 	float m_Dry[CConfig::MaxChunkSize];	// the dry mix, when recorded
 };
 

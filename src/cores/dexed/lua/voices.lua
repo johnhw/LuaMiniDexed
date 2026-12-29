@@ -877,7 +877,7 @@ local function write_sidecar(banks, bank, ops, refused, own)
     name = path:match("[^/]*$")
   else
     local _, err = os.remove(path)
-    if lfs.attributes(path, "mode") then return nil, ("(%s): %s"):format(path, tostring(err)) end
+    if not lfs.absent(path) then return nil, ("(%s): %s"):format(path, tostring(err)) end
   end
   banks.ops = banks.ops or {}
   banks.sidecar = banks.sidecar or {}
@@ -892,7 +892,9 @@ local function bank_ops_now(banks, bank)
   local path = sidecar_path(banks.dir[bank], banks.file[bank])
   banks.sidecar = banks.sidecar or {}
   if banks.ops then banks.ops[bank] = nil end
-  if lfs.attributes(path, "mode") == "file" then banks.sidecar[bank] = path:match("[^/]*$") end
+  local mode, why, code = lfs.attributes(path, "mode")
+  if mode == "file" then banks.sidecar[bank] = path:match("[^/]*$")
+  elseif not mode and code ~= 4 then return nil, why end
   local ops, unread = bank_ops(banks, bank)
   if unread then return nil, unread end
   return ops
@@ -906,6 +908,7 @@ end
 -- voice came with that no script has defined, if it is still to have it). Returns
 -- true, or nil and an error (the .syx may be written even so: the error
 -- says).
+-- STEPS: 1 the new bank to .md-tmp, 2 the old voice's part out of the sidecar, 3 the bank in place, 4 the new voice's part in; cut after 2: the voice there has no extension; retry: if 3 fails 2 is put back, if 4 does it is said
 function M.store(banks, bank, n, voice, ops, algorithm)
   if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
     return nil, "no such bank or voice"
@@ -917,8 +920,9 @@ function M.store(banks, bank, n, voice, ops, algorithm)
   local dir, file = banks.dir[bank], banks.file[bank]
   if not file then
     dir, file = M.Dir, ("%06d_user.syx"):format(bank)
-    if lfs.attributes(dir .. "/" .. file) then
-      return nil, dir .. "/" .. file .. ": there already, and not listed (reset to list it)"
+    local free, why = lfs.absent(dir .. "/" .. file)
+    if not free then
+      return nil, why or dir .. "/" .. file .. ": there already, and not listed (reset to list it)"
     end
   end
   local old, leftover = {}, false
@@ -927,20 +931,24 @@ function M.store(banks, bank, n, voice, ops, algorithm)
     old, unread = bank_ops_now(banks, bank)
     if not old then return nil, unread end
   else                                  -- (a sidecar whose bank is gone: not this one's)
-    leftover = lfs.attributes(sidecar_path(dir, file), "mode") ~= nil
+    leftover = not lfs.absent(sidecar_path(dir, file))
   end
   -- (what the voice stored there before has beside the bank goes just before the bank is put in
   -- place: a power cut between the two files would leave it to the new voice)
+  local all, was, taken = old, banks.own and banks.own[bank] or {}, false
   local ok, err = write_bank(dir .. "/" .. file, data, text, place, function()
-    local was = banks.own and banks.own[bank] or {}
     if not (old[n] or was[n]) then return true end
     local others, own = {}, {}
     for v, o in pairs(old) do if v ~= n then others[v] = o end end
     for v, o in pairs(was) do if v ~= n then own[v] = o end end
-    old = others
+    old, taken = others, true
     return write_sidecar(banks, bank, others, banks.refused and banks.refused[bank], own)
   end)
-  if not ok then return nil, err end
+  if not ok then
+    -- (the old voice is there still: what it has beside the bank goes back)
+    if taken then write_sidecar(banks, bank, all, banks.refused and banks.refused[bank], was) end
+    return nil, err
+  end
   if not banks.file[bank] then banks.count = banks.count + 1 end
   banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
   if bank > banks.highest then banks.highest = bank end
@@ -992,7 +1000,7 @@ function M.add(banks, data, name)
   -- file that came over FTP since they were listed)
   local taken = {}
   for i in pairs(banks.taken or {}) do taken[i] = true end
-  if lfs.attributes(M.Dir) then
+  if not lfs.absent(M.Dir) then
     local ok, err = lfs.each(M.Dir, function(file)
       if file:sub(-4):lower() == ".syx" or file:sub(-#M.SidecarSuffix):lower() == M.SidecarSuffix then
         taken[scan_number(file) or 0] = true

@@ -31,7 +31,7 @@ struct TSet
 		f[TGParamCutoff] = 99, f[TGParamFilterPoles] = 4;
 		f[TGParamCompressorThreshold] = -20, f[TGParamCompressorRatio] = 5, f[TGParamCompressorAttack] = 5, f[TGParamCompressorRelease] = 200;
 	}
-	void To (CTGTone &r) const	{ for (unsigned n = 0; n < TGParamCount; n++) r.ApplyParam (n, f); }
+	void To (CTGTone &r) const	{ for (unsigned n = 0; n < TGParamCount; n++) r.ApplyParam (n, f[n]); }
 };
 static const unsigned Mine[] = { TGParamCutoff, TGParamResonance, TGParamFilterMode, TGParamFilterDrive, TGParamFilterOutput,
 	TGParamFilterPoles, TGParamCompressor, TGParamCompressorPreGain, TGParamCompressorThreshold, TGParamCompressorRatio,

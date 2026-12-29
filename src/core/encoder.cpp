@@ -27,6 +27,7 @@
 
 static CGPIOManager *s_pManager = 0;
 static unsigned s_nEventDevice = 0;
+// SHARED: core 0 sets, the GPIO interrupt reads; guard: irq off + atomic
 static CControlEncoder *s_pEncoders[CControlEncoder::MaxEncoders];
 // (a knob spun by hand makes some 50 in 10 ms, its contacts' bounces included)
 static volatile unsigned s_nStormEdges = 400;

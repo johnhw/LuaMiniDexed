@@ -157,22 +157,28 @@ at once. Since 27 December they are cleared 128 KB a chunk: not timed again yet.
   | 500 timed tasks made at once | 33.3 | 3.6 | making them |
   | 32 OSC messages at once | 16.8 | 4.7 | the messages |
   | the description asked for over MIDI | 11.9 | 4.3 | |
-  | the HDMI help page opened and closed | 54.7 | 21.8 | the dashboard laid out again: 10 ms, and LuaJIT compiling it |
+  | the HDMI help page opened and closed | 54.7 | 21.8, 47.7 later: no gain | the dashboard laid out again: 10 ms, and LuaJIT compiling it, in a long run most of it |
   | a performance loaded (60 KB) | 10.0 | 5.4 | its file run |
   | performances turned through, each a step to undo | 9.6 | 10.3 | a file opened |
   | a script of 25 KB loaded | 12.5 | 13.3 | compiled at once |
-  | MIDI learn (its file written) | 27.1 | 31.5 | the card (others: 11.3 to 14.9) |
-  | a performance saved | 64.2 | 12.0 | the card (others: 14.0 to 176.8) |
-  | a checkpoint saved | 15.7 | 10.8 | the card (others: 11.5, 318.7) |
-  | a performance exported | 18.0 | 38.9 | the card (others: 13.4 to 33.8) |
 
 - **What it was, but for the card: LuaJIT's garbage collector.** It works as memory is asked for: a step for each KB, once there is twice what the last cycle left. A step of the sweep looks at 200
   objects, 0.14 ms if they are garbage. So a pass that made 100 KB freed 2.4 to 6 MB that others had left: 20 to 35 ms, for any code, some times a minute while much was done. With 24 MB in use
   (the library read), a whole collection was forced besides (`CLuaEngine::CollectAll`): 90 ms. Now each pass of the main loop does a little, 0.1 ms while a cycle lasts and at most about 1 ms
   ([`collector.lua`](../src/lua/collector.lua)). A cycle takes 14 us for each KB in use, 60 ms in all, and begins once memory has grown by a quarter; at rest nothing is done. An idle note's way is as it was: 54 to 78 us on average
   in five runs, 59 and 66 before.
-- **What is left is the card.** Lua writes a sector a pass, and each write waits for the card: 2 to 15 ms, and six pauses of 100 to 419 ms, in two of eight runs (the card's own housekeeping;
-  the recorder's writes have met 2.7 s). Note ons that waited over `lua.late_note`, 100 ms, are skipped. No smaller step helps: the write has to leave the main loop ([`open.md`](open.md), Known problems).
+- **Files written by a job** (the evening of the same day, five runs of each by turns on one kernel, before: its Lua as it was; the longest that the queue was not looked at, ms):
+
+  | | Before | After | The job, before and after |
+  |---|---|---|---|
+  | a performance exported | 14.5 to 47.1 | 4.2 to 5.4 | 0.32 s, 0.31 |
+  | a performance saved | 10.8 to 32.8 | 1.3 to 2.4 | 0.23 s, 0.21 (once 0.43) |
+  | a checkpoint saved | 7.9 to 14.8 | 2.5 to 4.1 | 0.08 s |
+  | MIDI learn | 10.4 to 13.8 | 1.5 to 2.9 | 0.03 s |
+
+  Every write waited for the card, 2 to 15 ms, and the card pauses by itself: six times for 100 to 419 ms in two of eight runs earlier that day (the recorder's writes have met 2.7 s), and note ons that
+  waited over `lua.late_note`, 100 ms, were skipped. Now a task does it, and the job yields ([`files.lua`](../src/lua/files.lua), [`filework.h`](../src/support/filework.h)). In one of the new runs the exports took 1.9 s
+  each on average, not 0.3: the card paused for seconds, and no note waited over 3.4 ms.
 - **LuaJIT's compiler** takes 0.1 to 0.3 ms a trace, now and then 2 to 5; at 1,000 traces it throws all away and begins again, 8 times in these five minutes. `maxtrace=4000` was tried: once, but
   5 MB more in use and no worst time better. Left as it is.
 - **How long a note waits while something else is done** (the same script, 25 December 2026, a Pi 4 with 32 TGs, a

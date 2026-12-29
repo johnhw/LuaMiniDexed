@@ -42,8 +42,6 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	m_Effects (nSampleRate, nChunkFrames),
 	m_fMasterVolumeSetting (1.0f),
 	m_bMute (false),
-	m_fFadeTarget (1.0f),
-	m_fFadeStep (1.0f),
 	m_fFade (1.0f),
 	m_Curves (ApplyCurveStub, this)
 {
@@ -135,6 +133,7 @@ CTG *CSynthEngine::GetSynth (unsigned nTG, unsigned nCore)
 	return m_pSynth[nTG][nCore];
 }
 
+// STEPS: 1 the old one's notes and curves end, 2 the new one is made and set, 3 core 1 is shown it; cut: no; retry: with no memory nothing has changed
 bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 {
 	if (nTG >= m_nToneGenerators || GetCoreInfo (nCore) == 0) return false;
@@ -153,7 +152,7 @@ bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 	// (from here the TG's curves, on the audio's core, move the new one's settings; it
 	// is rendered once m_pNext has it, all set)
 	__atomic_store_n (&m_pTG[nTG], pNew, __ATOMIC_RELEASE);
-	for (unsigned p = 0; p < TGParamCount; p++) ApplyTGParam (p, nTG, m_fTGApplied[nTG][p]);	// (as a curve left it)
+	for (unsigned p = 0; p < TGParamCount; p++) ApplyTGParam (p, nTG, ReadShared (m_fTGApplied[nTG][p]));	// (as a curve left it)
 	for (unsigned i = 0; i < 4; i++) pNew->SetResponse (i, m_bResponse[nTG][i] ? m_Response[nTG][i] : 0);
 	ApplyTuning (nTG);
 	static const unsigned Kept[] = { CTG::ControlSustain, CTG::ControlHold, CTG::ControlModWheel, CTG::ControlBreath,
@@ -172,8 +171,10 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 {
 	assert (nFrames <= CConfig::MaxChunkSize);
 	m_nFramesToProcess = nFrames;
-	m_KeysLock.Acquire ();		// (keys together: all before this chunk, or all after)
+	m_KeysLock.Acquire ();		// (keys together: all before this chunk, or all after. A fade's two likewise)
 	m_nNextChunkFrame += nFrames;
+	m_fFadeTarget = m_fFadeTargetSet;
+	m_fFadeStep = m_fFadeStepSet;
 	m_KeysLock.Release ();
 	m_Curves.Process (nFrames, m_nSampleRate);
 	CBeat::Advance (nFrames, m_nSampleRate);
@@ -453,7 +454,7 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 {
 	CTG *pTG = __atomic_load_n (&m_pTG[nTG], __ATOMIC_ACQUIRE);	// (from the audio's core too: a curve)
 	assert (pTG);
-	m_fTGApplied[nTG][nParam] = fValue;
+	WriteShared (m_fTGApplied[nTG][nParam], fValue);
 	switch (nParam)
 	{
 	case TGParamVolume: case TGParamExpression:	// (each as a curve may have it)
@@ -640,7 +641,7 @@ void CSynthEngine::SetResponse (unsigned nTG, unsigned nSource, const uint8_t *p
 	{
 		for (unsigned i = 0; i < 128; i++)
 		{
-			m_Response[nTG][nSource][i] = pTable[i] > 127 ? 127 : pTable[i];
+			WriteShared (m_Response[nTG][nSource][i], (uint8_t) (pTable[i] > 127 ? 127 : pTable[i]));
 		}
 	}
 	m_bResponse[nTG][nSource] = pTable != 0;
@@ -861,8 +862,16 @@ void CSynthEngine::SetFade (float fTarget, float fMillis)
 
 	TRACE (TraceSynth, "fade v=%d ms=%d", (int) lrintf (fTarget * 1000.0f), (int) lrintf (fMillis));
 
-	m_fFadeStep = fSamples >= 1.0f ? 1.0f / fSamples : 1.0f;
-	m_fFadeTarget = fTarget;
+	GiveFade (fTarget, fSamples >= 1.0f ? 1.0f / fSamples : 1.0f);
+}
+
+// (together: the new target with the last fade's step was a click, a chunk long)
+void CSynthEngine::GiveFade (float fTarget, float fStep)
+{
+	m_KeysLock.Acquire ();
+	m_fFadeTargetSet = fTarget;
+	m_fFadeStepSet = fStep;
+	m_KeysLock.Release ();
 }
 
 // The master volume (0 muted), times the fade, which moves towards its
@@ -923,8 +932,7 @@ void CSynthEngine::Silence (void)
 	}
 
 	m_bMute = false;
-	m_fFadeStep = 1.0f;
-	m_fFadeTarget = 1.0f;
+	GiveFade (1.0f, 1.0f);
 
 	m_nTuneOffset = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)
@@ -993,8 +1001,8 @@ void CSynthEngine::ApplyTuning (unsigned nTG)
 
 	for (unsigned n = 0; n < 128; n++)
 	{
-		m_Tuning[nTG][n] = (m_bTuned[nTG] ? m_TuningBase[nTG][n] : EqualLogFreq (n))
-				   + m_nTuneOffset;
+		WriteShared (m_Tuning[nTG][n], (m_bTuned[nTG] ? m_TuningBase[nTG][n] : EqualLogFreq (n))
+					       + m_nTuneOffset);
 	}
 	m_pTG[nTG]->SetTuning (m_Tuning[nTG]);
 }
@@ -1232,7 +1240,7 @@ float CSynthEngine::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplie
 		{
 			return NAN;
 		}
-		return bApplied ? m_fTGApplied[nTG][nParam] : (float) m_nTGParam[nTG][nParam];
+		return bApplied ? ReadShared (m_fTGApplied[nTG][nParam]) : (float) m_nTGParam[nTG][nParam];
 		}
 	case CCurves::TargetMasterVolume:
 		return sqrtf (bApplied ? nMasterVolume.load (std::memory_order_relaxed)

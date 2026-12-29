@@ -15,6 +15,7 @@
 //   a torn entry of an exFAT folder hides no other file, nor stops a save
 //   a card that takes no more writes (worn out) can still be read
 //   f_close     after a card error: the file is closed, and can be saved again
+//               a file's sector of the FAT or its folder's, lost as another file was read: its close says so
 //
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
@@ -401,6 +402,50 @@ int main (void)
 			f_getfree ("SD:", &nAfter, &pFS);	// (counted in the FAT)
 			Check (nAfter == nFree, string (F.pName) + ": its clusters are free in the FAT");
 		}
+		Unmount ();
+
+		// A file being written while others are looked at: what FatFs has yet to write of it (its folder's sector, the FAT's)
+		// goes to the card with whoever reads next. If that write fails, the file's own f_sync or f_close says so
+		s_Disk = Blank;
+		Mount ();
+		f_mkdir (Dir.c_str ());
+		f_mkdir ("SD:other");
+		Put ("SD:other/a", Old);
+		unsigned nSaid = 0;
+		for (int bSync = 0; bSync < 2; bSync++)
+		{
+			for (long nFail = 1; nFail < 400; nFail++)
+			{
+				const string Name = Dir + "/growing" + to_string (nFail % 3), Where = string (F.pName) + ": write " + to_string (nFail)
+					+ " failed, perhaps while another file was read" + (bSync ? ", synced" : "");
+				f_unlink (Name.c_str ());
+				FIL File;
+				UINT n = 0;
+				string All;
+				s_nWrites = 0;
+				s_nFail = nFail;
+				bool bOK = f_open (&File, Name.c_str (), FA_WRITE | FA_CREATE_ALWAYS) == FR_OK, bOpen = bOK;
+				for (int i = 0; i < 8 && bOK; i++)
+				{
+					const string Part (700 + 900 * i, 'a' + i);
+					All += Part;
+					bOK = f_write (&File, Part.data (), Part.size (), &n) == FR_OK && n == Part.size ();
+					Get ("SD:other/a");
+					if (bSync) f_sync (&File);	// (f_close says it too, or a later one mended it)
+				}
+				if (bOpen && f_close (&File) != FR_OK) bOK = false;
+				const bool bAll = s_nWrites < nFail;
+				s_nFail = -1;
+				Unmount ();		// (what the memory still has is gone)
+				Mount ();
+				nSaid += !bOK;
+				Check (!bOK || Get (Name) == All, Where + ": said to be written, and it is not");
+				// (exFAT: a name whose clusters its bitmap has not. The first to write over it is refused, and frees it)
+				Check ((Put (Name, New) || (string (F.pName) == "exFAT" && Put (Name, New))) && Get (Name) == New, Where + ": the next one");
+				if (bAll) break;
+			}
+		}
+		Check (nSaid > 10, string (F.pName) + ": no error was seen");
 		Unmount ();
 
 		// Card errors

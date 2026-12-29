@@ -834,7 +834,14 @@ function M.keep()
   booted = true
   local text = unkept
   unkept = nil
-  if text then keep(text, M.LastGood) end
+  if not text then return end
+  local jobs = package.loaded.jobs      -- (not in the host's tools)
+  if not jobs then return keep(text, M.LastGood) end
+  -- (a minute, or ten, into the playing: beside the main loop)
+  jobs.add { kind = "write", where = M.LastGood:match("[^/]*$"), fn = function()
+    require("files").beside(keep, text, M.LastGood)
+    return true
+  end }
 end
 
 -- What the sound runs with ({ sample_rate, chunk_size, quad_dac_8chan }): the settings'
@@ -1146,6 +1153,7 @@ end
 -- The new text is run and checked first, and not written if it brings a warning that the
 -- old one had not: true, or nil and why not
 M.Before = "SD:/minidexed.before.lua"
+-- STEPS: 1 the file as it is kept beside it, 2 the new one written, 3 what is loaded changed; cut after 1: the old one; retry: from 1
 function M.append(changes, comment)
   local text, why = datafile.read(M.File)
   if not text then return nil, why or M.File .. " is not there" end

@@ -480,7 +480,7 @@ function M.activity() return activity end
 -- What happened to each button of pad n since the last read, in order, done: those
 -- held before first (let go; or let go and pressed again), then those
 -- not (pressed; or pressed and let go already)
-local function buttons_moved(n, st, buttons, pressed, released)
+local function buttons_moved(n, st, buttons, pressed, released, new)
   local down = {}
   for name, b in pairs(st.names) do
     if band(buttons, b) ~= 0 then down[name] = true end
@@ -507,6 +507,7 @@ local function buttons_moved(n, st, buttons, pressed, released)
   end
   for name in pairs(st.buttons) do st.buttons[name] = nil end
   for name in pairs(down) do st.buttons[name] = true end
+  if new then return false end          -- (held as it came, or through a reset: nothing until pressed again)
   for _, e in ipairs(events) do
     local name, is_down = e[1], e[2]
     local used = hooks.run("gamepad", n, name, is_down, st)
@@ -564,7 +565,7 @@ local function poll_pad(n)
     end
     tell, now = n, require("main").settled
   end
-  if by_button then events = buttons_moved(n, st, c.buttons, c.pressed, c.released) end
+  if by_button then events = buttons_moved(n, st, c.buttons, c.pressed, c.released, new) end
   if moved(st) and not new or events and not new then activity = activity + 1 end
   for name, v in pairs(st.axes) do
     if not Sticks[name] then            -- (a trigger has a dead zone here alone, not as a source)

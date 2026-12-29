@@ -102,27 +102,23 @@ public:
 	{
 		Locked ([&] { Dexed::setOpAmountOffset (op, offset); });
 	}
+	void setOpGain (uint8_t op, int gain)	{ Locked ([&] { Dexed::setOpGain (op, gain); }); }
 
 	// The compressor's settings, all five (dB, dBFS, the ratio, ms), under the
 	// lock: the render reads them sample by sample. Read under it too: of two set at once, by core 0
 	// and by a curve, the later one here has both
-	void setCompressorParameters (const float *pApplied)
+	void setCompressorParameters (const float *pApplied)	{ Locked ([&] { CompressorParameters (pApplied); }); }
+	void CompressorParameters (const float *pApplied)
 	{
-		m_SpinLock.Acquire ();
-		Dexed::setCompressorPreGain_dB (pApplied[TGParamCompressorPreGain]);
-		Dexed::setCompressorThresh_dBFS (pApplied[TGParamCompressorThreshold]);
-		Dexed::setCompressionRatio (pApplied[TGParamCompressorRatio]);
-		Dexed::setCompressorAttack_sec (pApplied[TGParamCompressorAttack] / 1000.0f);
-		Dexed::setCompressorRelease_sec (pApplied[TGParamCompressorRelease] / 1000.0f);
-		m_SpinLock.Release ();
+		Dexed::setCompressorPreGain_dB (ReadShared (pApplied[TGParamCompressorPreGain]));
+		Dexed::setCompressorThresh_dBFS (ReadShared (pApplied[TGParamCompressorThreshold]));
+		Dexed::setCompressionRatio (ReadShared (pApplied[TGParamCompressorRatio]));
+		Dexed::setCompressorAttack_sec (ReadShared (pApplied[TGParamCompressorAttack]) / 1000.0f);
+		Dexed::setCompressorRelease_sec (ReadShared (pApplied[TGParamCompressorRelease]) / 1000.0f);
 	}
 
-	// At once, under the lock: for the TG parameters, which curves set from
-	// the audio loop (core 1), so not through the queue (core 0 only)
-	void ControllersRefreshNow (void)	{ Locked ([&] { Dexed::ControllersRefresh (); }); }
-
-	// The TG's volume and expression together, 0..1
-	void SetGain (float fGain)		{ setGain (fGain); }
+	// The TG's volume and expression together, 0..1 (taken as a chunk is rendered)
+	void SetGain (float fGain)		{ m_fGainSet = fGain; }
 	// A parameter of core/tgparam.h that is not the host's (its own and the
 	// playing ones), as pApplied has it; the others' values are there too
 	void ApplyParam (unsigned nParam, const float *pApplied);
@@ -130,8 +126,7 @@ public:
 	// values, kept by the caller; 0: none
 	void SetResponse (unsigned nSource, const uint8_t *pTable)
 	{
-		setControllerCurve ((uint8_t) nSource, pTable);
-		ControllersRefreshNow ();
+		Locked ([&] { setControllerCurve ((uint8_t) nSource, pTable); Dexed::ControllersRefresh (); });
 	}
 	// The voices of a key: a gain of their own, a pitch offset in semitones
 	void OnNoteOwn (unsigned nWhat, uint8_t uchKey, float f)
@@ -140,8 +135,8 @@ public:
 		else if (nWhat == OwnPitch) setNotePitch (uchKey, (int32_t) lrintf (f * (16777216.0f / 12.0f)));
 	}
 	// Each note's log2 (Hz) * (1 << 24), kept by the caller; 0: equal temperament
-	void SetTuning (const int32_t *pLogFreq)	{ setTuning (pLogFreq); }
-	void Retune (void)				{ doRefreshVoice (); }
+	void SetTuning (const int32_t *pLogFreq)	{ Locked ([&] { setTuning (pLogFreq); }); }
+	void Retune (void)				{ Locked ([&] { doRefreshVoice (); }); }
 
 	// Curve targets of its own (CCurves::TargetCore on)
 	static const unsigned CurveTargets = 12;
@@ -266,6 +261,7 @@ public:
 	bool Render (float *pBuffer, unsigned nFrames)
 	{
 		m_SpinLock.Acquire ();
+		setGain (m_fGainSet);
 		startCompressor ();
 		Take ();
 		bool bShrink = m_nVoicesTo != 0 && m_nVoicesTo < used_notes;
@@ -399,6 +395,7 @@ private:
 	}
 
 	unsigned TargetBits (const float *pApplied, unsigned nPitch) const;
+	void Apply (unsigned nParam, const float *pApplied);
 	void ApplyController (unsigned nParam, int nValue, const float *pApplied);
 
 	// A live voice, for GetVoiceInfo and GetNotes (under m_SpinLock),
@@ -509,6 +506,8 @@ private:
 	}
 
 	unsigned m_nTG;				// (for its trace lines)
+	CShared<float> m_fGainSet { 1.0f };	// SHARED: core 0 or 1 sets it (SetGain), the rendering core takes it; guard: atomic
+	// SHARED: core 0 asks for fewer, the rendering core does it; guard: lock m_SpinLock
 	uint8_t m_nVoicesTo = 0;	// SetVoices: fewer from the next render; 0: none
 	uint8_t m_nShrinkFrom = 0;
 };

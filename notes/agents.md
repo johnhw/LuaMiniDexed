@@ -70,7 +70,7 @@ was there two or three times (Save over an unreadable performance, then the same
 
 | The pattern | As it was met | So |
 |---|---|---|
-| What could not be read is taken for empty, and the next save writes that | a bracket missing in `performance.lua`: Save replaced it with the defaults | tell "not there" from "not read"; the second is never written over |
+| What could not be read is taken for empty, and the next save writes that | a bracket missing in `performance.lua`: Save replaced it with the defaults | tell "not there" from "not read" (`lfs.absent (path)`: `lfs.attributes` gives nil for both); the second is never written over |
 | A state taken or put back in parts, at different moments | a load undone brought the sound back, but not its scripts, its name, or the TGs this Pi does not play: then Save | one function takes the whole, one puts it back, and a test compares the whole |
 | Success is said before the work is done, or without a look | "Saved", "installed", "File renamed", "stored there": each was false | the word comes from the end of the job; what was written is read back where it matters |
 | Something shared is cleared, whoever has it | a panel that went took the PC keyboard from the walkthrough: nobody could answer it | what is given away has an owner, and only the owner's going frees it (a list, not one variable) |

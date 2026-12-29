@@ -66,7 +66,7 @@ private:
 	float m_Resampled[MaxOut * Channels];
 	int32_t m_Out[MaxOut * Channels];
 
-	// written by core 1, read by core 0
+	// SHARED: core 1 writes, core 0 reads; guard: atomic
 	volatile unsigned m_nFill = 0;		// the frames queued at the last write
 	volatile unsigned m_nFillAvg = 0;
 	volatile int m_nPPM = 0;

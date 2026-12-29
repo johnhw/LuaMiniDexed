@@ -117,6 +117,7 @@ public:
 	static const unsigned AudioEvents = Large ? 512 : 32;
 	static const unsigned LogSize = Large ? 32768 : 1280;
 
+	// SHARED: core 0 with its interrupts adds to Main, core 1 to Audio; whoever reads leaves out what fails its check; guard: irq off + flag nCount
 	template <unsigned N> struct TRing
 	{
 		u32 nCount;			// events since the start
