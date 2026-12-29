@@ -19,6 +19,8 @@ network.ftp = true           -- to send the scripts
 network.telnet = true        -- to see how each reload went; --sync needs it
 ```
 
+FTP and telnet are off as the card comes.
+
 For Wi-Fi, the card also needs `wpa_supplicant.conf` with your network's
 name and password (see [Network](configuring.md#network)). When the network
 is up, the display shows the Pi's IP address for a moment. On most networks
@@ -104,12 +106,14 @@ the same is `require("live").sync(4, 110)`; the setting is
 
 ## When it goes wrong
 
-A mistake never silences what was playing:
+A mistake in what you just sent does not silence what was playing:
 
 - **The new version doesn't compile:** it is refused, and the old one goes
   on.
 - **It fails while loading,** or **a handler or task of it fails in its
   first 5 seconds:** the old version is loaded again, from its start.
+- **It fails later than that:** the part that failed stops, and stays stopped; the rest goes on. Send the script again to have it back. So play each branch of new code
+  once, soon after you send it.
 
 The error appears in [`live.py`](../tools/live.py)'s output (with telnet on), in the log, and
 on the display (`ERROR: kept`), and the fault LED lights. The last version
@@ -131,7 +135,10 @@ console.
   console sees them as `require("scripts").globals.pattern.step`.
 - **Everything a script starts belongs to it:** its hooks, tasks, curves
   and modulation routes go when the next version replaces it, and the notes
-  it has on are let go. You don't need to clean up.
+  it has on are let go: a long note or a drone ends at each save, unless the new version starts it again. You don't need to clean up.
+- **To keep the whole session,** set the recorder first: as the card comes it holds the last 15 minutes only, and mutes the sound while it saves. In the
+  menus, Record → Mode, *Start to stop*, and Saving, *Background*; then Rec/Stop as you begin and as you end
+  ([An hour, recorded](playing_together.md#an-hour-recorded)).
 - **Try one line first** on the console, over telnet (`telnet
   MiniDexed.local`): `lua require("synth").set(1, "cutoff", 40)`.
 - **Several scripts at once** are fine: one for the drums, one for the

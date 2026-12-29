@@ -1489,14 +1489,33 @@ local sched = require "sched"
 local actions = require "actions"
 
 -- An ADS1115 ADC at 0x48: channel 0, a knob, read 50 times a second
-local last = nil
+local last, silent = nil, false
 sched.every(20, function()
   i2c.write(0x48, { 0x01, 0xC3, 0x83 })           -- start a conversion of AIN0
-  local b = i2c.write_read(0x48, { 0x00 }, 2)     -- the last result
-  if not b then return end
-  local v = math.floor(((b[1] * 256 + b[2]) % 32768) / 256)   -- 0-127
+  local b, why = i2c.write_read(0x48, { 0x00 }, 2)        -- the last result
+  if not b then
+    if not silent then print("the ADC at 0x48: " .. tostring(why)) end    -- (once)
+    silent = true
+    return
+  end
+  silent = false
+  local x = b[1] * 256 + b[2]
+  if x >= 32768 then x = 0 end                    -- (a signed number: a little below 0 V)
+  local v = math.floor(x / 256)                   -- 0-127
   if v ~= last then last = v; actions.run("set:tg1.cutoff=" .. math.floor(v * 99 / 127)) end
 end)
+```
+
+**Not over 3.3 V, nor below 0,** on any pin of the Pi or of a chip that has its supply: a synthesizer rack's voltages are far beyond both.
+
+`set:` changes the setting, in steps, and a save keeps where it was. For a voltage that moves a sound, make it a source of the
+[modulation](#modulation) instead: it glides, and the setting stays:
+
+```lua
+local modmatrix = require "modmatrix"
+local level = 0                                    -- 0 to 1: set it where the ADC is read, x / 32767
+modmatrix.source("cv1", function() return level end)
+modmatrix.route { source = "cv1", target = "op2.gain", depth = 12, tg = 1 }
 ```
 
 `i2c.write`, `i2c.read(address, n)` and `i2c.write_read(address, bytes, n)` return nil

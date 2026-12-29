@@ -17,14 +17,14 @@ With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plu
 | Feature | What you get |
 |---|---|
 | **DX7 sound** | Plays DX7 voices and `.syx` banks exactly as the DX7 would. |
-| **Many at once** | 32 independent DX7s at once ("tone generators", or TGs) on a Pi 4, to layer, split or play on separate MIDI channels. |
+| **Many at once** | 16 independent DX7s at once ("tone generators", or TGs) on a Pi 4 as the card comes, 32 or more by a setting, to layer, split or play on separate MIDI channels. |
 | **Beyond the DX7** | The TX81Z's waves, CZ-style morphing waves, noise, more algorithms, DX7II features |
 | **Filters and effects** | Filter and saturation on each TG. Overdrive, phaser or flanger, two reverbs, delay, chorus, EQ, stereo width, compressors |
 | **Modulation** | LFOs, envelopes, velocity, pedals and any controller, to nearly any parameter |
 | **Tuning** | Microtuning from Scala files, for each TG if you like; unison |
 | **Performances** | Save every TG's sound, mix and effects, and recall them from the menus or by MIDI. The Soundplantage performances are included |
 | **MIDI** | USB, DIN and network. MIDI learn, MIDI clock, thru |
-| **Ways to control it** | Knobs and buttons, a small LCD or OLED, a PC keyboard, game pads, OSC from a tablet |
+| **Ways to control it** | Knobs and buttons, a small LCD or OLED, a PC keyboard, game pads (which play notes too, once set up), OSC from a tablet |
 | **HDMI screen** | A dashboard of everything on a TV or monitor |
 | **Patch editor** | Edit whole performances in your browser, with the same sound as the Pi: one HTML file, no installation |
 | **Recording** | To WAV and MIDI, on the card or a USB drive |

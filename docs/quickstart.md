@@ -3,6 +3,8 @@
 This page gets MiniDexed playing: make an SD card, plug in, play. None of it
 needs programming.
 
+**Were you given a box that is ready?** Begin at [Plug in and play](#2-plug-in-and-play).
+
 **In this page:** [what you need](#what-you-need),
 [the SD card](#1-make-the-sd-card), [plugging in](#2-plug-in-and-play),
 [the menus](#3-find-your-way-round), [more sounds](#4-more-sounds),
@@ -67,6 +69,10 @@ That's it: the card is complete. (balenaEtcher works too.)
 4. Play. The start-up performance answers on any MIDI channel. Try the mod
    wheel, the sustain pedal and aftertouch.
 
+**From a computer or a DAW:** its tracks can play a TG each, by their MIDI channels. Through a USB MIDI interface nothing needs setting; or let the Pi be a USB MIDI
+device itself, on one cable: `usb.gadget = true` in `minidexed.lua` ([which Pis and which socket](settings.md#usb)). For a channel to
+each TG, load **INIT-Multitim.** or **pure DX7** (Performance, bank 128); for all of them on one, **All TGs → Channel**.
+
 **A new card starts quiet,** so it doesn't blast your ears: the master
 volume is 27 of 127. Turn it up with the volume knob, in the menus (Master Volume), or on your
 amplifier. With neither a display nor an HDMI monitor, set it on the card: put it
@@ -97,8 +103,8 @@ With a display and a knob:
 The top menu starts with Tone, which has a menu per TG (its voice, volume,
 pan, MIDI channel, note range, voice editing...), in groups of eight (TG1-8,
 TG9-16, ...; groups of TGs not in use are passed over), then Effects,
-Master Volume, Performance (load, save, delete), All TGs, MIDI, Venue EQ (for the
-room you play in), Problems and Record. One turn to the left of Tone is the last of
+Master Volume, Performance (whole sounds: load, save, delete), All TGs, MIDI, Venue EQ (for the
+room you play in), Problems, Lock (the knobs do nothing until one is held for two seconds) and Record. One turn to the left of Tone is the last of
 them. [The menus](configuring.md#the-menus) has every item.
 
 A USB computer keyboard works the menus too, and plays notes:
@@ -145,7 +151,8 @@ all of them.**
 
 - **Performances:** Performance → Load in the menus. Each one loads as you turn to
   it; press and turn for another bank. The card comes with a set of them
-  (`Performance List.pdf` on it says what they are).
+  (`Performance List.pdf` on it says what they are). To have one each time you
+  switch on, load it and choose Performance → Save → **Use at start**.
 - **Voices:** a TG's menu → Voice picks another voice from its bank. The
   card has the DX7's first ROM bank built in. For more, copy DX7 bank files
   (`.syx`, 32 voices each) into `sysex/voice/` on the card, named
@@ -265,6 +272,8 @@ knob, buttons and displays.
   says how many problems there were. **Problems**, near the end of
   the top menu, shows each one, and they are written to `minidexed.log` on
   the card for reading on a computer.
+- **Asking for help?** Send, from the card, `minidexed.log` (Problems, then press, writes a fresh one), `minidexed.lua` without your passwords, and `minidexed-crash.log` and
+  `WIRING-REPORT.txt` if they are there; and say which Pi, and what the start-up message said.
 
 ## Going further
 
@@ -355,11 +364,12 @@ python3 tools/ini2lua.py sd /path/to/old/card
 ```
 
 This writes `minidexed.lua`, `performance.lua` and a `.lua` beside each
-performance `.ini`. Copy them to the new card.
+performance `.ini`. Copy them to the new card, and your voice banks, `sysex/voice/`, with them. The new card's `performance/`
+has banks 001 to 004, 127 and 128 already: give yours other numbers, or take those away. Of two with one number, one is left out.
 
 ### Without a display
 
 The log and a command console are on the Pi's serial port: put
 `logdev=ttyS1` in `cmdline.txt` and connect a 3.3 V serial adapter to GPIO
 14 and 15 at 115200 baud (type `help`). With the network on, the same
-console is on telnet. See [Using Lua](using_lua.md#the-serial-console).
+console is on telnet, once `network.telnet = true` is set: it is off as the card comes, as it has no password. See [Using Lua](using_lua.md#the-serial-console).

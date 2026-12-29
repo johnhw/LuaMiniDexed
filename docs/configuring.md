@@ -1752,6 +1752,7 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
   upload or fault can get round it, and a power cut cannot damage the card.
 - **`iron`** is that, without FTP, live reload, scripts over MIDI, and USB devices plugged in later. And once the card's
   files are [in RAM](#the-card-in-ram), some seconds after the start, the card is not read any more either: it could be taken out.
+  It obeys program changes, as `readonly` does: a stray one changes the sound. `midi.program_change = false` beside it stops that.
 - **`lockdown`** is an instrument with its own controls and nothing else: it takes MIDI from the serial port and USB, its
   buttons and encoders, and shows its LCD or OLED.
 - **`headless-lockdown`** is a box that turns MIDI into sound. It has no display, no controls and no menus, and starts none of
