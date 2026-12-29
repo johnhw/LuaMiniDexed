@@ -41,7 +41,7 @@ Arpeggios and tunes are not the synth's: a script plays them ([`docs/using_lua.m
 
 ## How it sounds, and what it costs
 
-There is next to nothing beside a wave's harmonics: 90 dB below them at 48 kHz, to the highest keys, whatever the width, the bits and the link, and also as the width moves. The square of [`square`](../square/README.md) has 36 dB, and needs
+There is next to nothing beside a wave's harmonics: about 90 dB below them at 48 kHz, with any bits and link, and as the width moves; at the worst, the thinnest pulse and a noise in sync on high keys, 74. The square of [`square`](../square/README.md) has 36 dB, and needs
 `engine.oversampling` at 8 for the same. So oversampling is not needed here. Pitch is right to a thousandth of a cent. A noise makes 128,000 steps a second at the most: *metal* above B5 plays an octave lower.
 Why it is made so, and times: [`notes/engines.md`](../../../notes/engines.md#retro-srccoresretro).
 
