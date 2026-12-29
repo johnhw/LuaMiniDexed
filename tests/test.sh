@@ -153,9 +153,15 @@ touch "$OUT/passed"
 sed -i "/^$TREE /!d" "$OUT/passed"
 [ -n "$AGAIN" ] && : > "$OUT/passed"
 
-# Does the Pi's console answer, trying for up to $1 s?
+# Does the Pi's console answer, trying for up to $1 s? (again and again: one that is about to restart still takes the
+# connection, and never answers)
 pi_up() {
-	python3 tools/hwconsole.py -p "${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}" -w "$1" send -t 5 -u "lua: up" "echo up" >/dev/null 2>&1
+	local end=$((SECONDS + $1)) left
+	while left=$((end - SECONDS)); [ $left -gt 0 ]; do
+		python3 tools/hwconsole.py -p "${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}" -w "$left" send -t 5 -u "lua: up" "echo up" >/dev/null 2>&1 && return
+		sleep 1
+	done
+	return 1
 }
 
 # One lane's rows, one after another. A row "NAME!" is one that the rest of its lane needs
