@@ -121,7 +121,10 @@ debug = debug or {}; debug.log = "debug"; debug.demo = false
 display = display or {}; display.type = "hd44780"; display.welcome = ""
 screen = screen or {}; screen.splash = ""; screen.splash_white_ms = 0; screen.dashboard = ""
 network = network or {}; network.osc = false
+-- (what the tests leave the box at is not to be there after them: asleft.lua)
+modules = modules or {}; modules.asleft = { File = "SD:/test-as-left.lua" }
 SETTINGS
+$DEPLOY rm test-as-left.lua >/dev/null 2>&1 || true
 rm -f "$OUT/card-performance.lua"
 if [ -n "$UPLOAD" ]; then
 	# (none: none is put back)
@@ -143,6 +146,7 @@ restore() {
 				$DEPLOY rm performance.lua >/dev/null 2>&1 ||
 					echo "run-hw.sh: RESTORE FAILED: delete SD:/performance.lua (the tests'; the card had none)" >&2
 			fi
+			$DEPLOY rm test-as-left.lua >/dev/null 2>&1 || true
 			python3 "$REPO/tools/hwconsole.py" send -t 1 reboot >/dev/null 2>&1 || true
 			echo "run-hw.sh: the card's settings are back; the Pi reboots with them"
 			return

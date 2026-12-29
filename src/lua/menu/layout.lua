@@ -391,7 +391,7 @@ M.Menus = {
   root = { { "MiniDexed", menu = "main" } },            -- (where the menus start)
   main = { wrap = true,
     { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
-    { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
+    { "Master Volume", "master_volume", alone = true, kept = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
     { "Venue EQ", menu = "venue_eq", kept = true },
     { "Problems", "@problems" }, { "Lock", "@lock" },
@@ -453,7 +453,7 @@ M.Menus = {
   performance = {
     { "Load", "@performance", "load" }, { "Save", menu = "save", writes = true },
     { "Delete", "@performance", "delete", writes = true },
-    { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel" },
+    { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel", kept = true },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
     { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
   },

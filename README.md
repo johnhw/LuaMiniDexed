@@ -87,13 +87,13 @@ Save it in `lua/scripts/` on the card and it runs from the next start, or send i
 1. Download `MiniDexed-VERSION-image.zip` from [Releases](../../releases) and unzip it.
 2. Write the `.img` file to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**) or balenaEtcher.
 3. Put the card in the Pi, connect the keyboard and the DAC, and switch it on.
-4. Play. It starts quiet on purpose: turn it up with Master Volume in the menus, or on your amplifier.
+4. Play. A new card starts quiet: turn it up with the volume knob, with Master Volume in the menus, or on your amplifier. From then on it starts as you left it.
 
 No DAC, or no display to turn it up with? Put the card in your computer, open `minidexed.lua` in a plain text editor, and add lines at its end:
 
 ```lua
 sound.device = "pwm"         -- the headphone jack; "hdmi" for a monitor's or a TV's speakers
-sound.master_volume = 64     -- as it starts, 0 to 127; it comes as 27
+sound.master_volume = 64     -- as a new card starts, 0 to 127; it comes as 27
 ```
 
 ### Built your own hardware? Let it check itself

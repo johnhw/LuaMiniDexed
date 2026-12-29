@@ -17,6 +17,10 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Safe boots:** two crashes, early or late, make a safe boot, and the last good settings are those that ran for 10 minutes, not one.
 - **Scripts:** a module that a script requires is its own copy, and goes with it: to share one between scripts, require it in `startup.lua` too. GPIO pins are 0 to 27. `midi.note_on`, `midi.note_off` and `midi.control` hold their values to 0-127, and return true, or nil and why.
 - **The Pi's green LED** shows MIDI coming in, not the SD card's work (`midi_led.board` turns it off). **`midi.baud_rate`** is 3,000,000 at most, and an odd one is moved to the nearest there is.
+- **The box starts at the volume it was left at,** no louder than half way (`sound.start_limit = 64`), where it always started at 27. `sound.start_limit = 0` has the old way:
+  always at `sound.master_volume` ([The volume](configuring.md#the-volume)).
+- **PCCH, Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
+  `minidexed.lua` afterwards, that counts.
 
 **What is new:**
 

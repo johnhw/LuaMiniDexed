@@ -67,11 +67,12 @@ That's it: the card is complete. (balenaEtcher works too.)
 4. Play. The start-up performance answers on any MIDI channel. Try the mod
    wheel, the sustain pedal and aftertouch.
 
-**It starts quiet on purpose,** so it doesn't blast your ears: the master
+**A new card starts quiet,** so it doesn't blast your ears: the master
 volume is 27 of 127. Turn it up with the volume knob, in the menus (Master Volume), or on your
 amplifier. With neither a display nor an HDMI monitor, set it on the card: put it
 in your computer, open `minidexed.lua` in a text editor, and add the line
-`sound.master_volume = 64` at the end.
+`sound.master_volume = 64` at the end. After that it starts at the volume you left it at, but never louder than
+about half (64): so it does not hurt in the next room ([the volume](configuring.md#the-volume)).
 
 **No sound?** Check the cable and the volume, and that the sound output is
 the one you use ([Other sound outputs](#other-sound-outputs)). If the Pi
@@ -337,7 +338,7 @@ And what MiniDexed writes there as you use it:
 | Path | What it is |
 |---|---|
 | `recordings/` | [Recordings](configuring.md#recording) |
-| `midi-learn.lua`, `venue-eq.lua` | The knobs learnt; the venue EQ |
+| `midi-learn.lua`, `venue-eq.lua`, `as-left.lua` | The knobs learnt; the venue EQ; the volume, and the settings changed in the menus |
 | `checkpoints/`, `export/` | [Checkpoints](using_lua.md#performances-as-tables-and-checkpoints); performances exported for the patch editor |
 | `minidexed.log`, `minidexed-crash.log` | The log after a start with problems; what was known of a [crash](configuring.md#after-a-crash) |
 | `minidexed.last-good.lua` | The last settings that worked, used if a mistake in `minidexed.lua` stops it from being read |

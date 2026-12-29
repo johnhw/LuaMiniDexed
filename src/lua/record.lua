@@ -87,6 +87,7 @@
 
 local ffi = require "ffi"
 local native = require "native"
+local asleft = require "asleft"
 local card = require "card"
 local config = require "config"
 local display = require "display"
@@ -817,15 +818,15 @@ hooks.on("menu.build", function(menus)
       return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
     end },
     -- record.mode: from a start to a stop, or always the last record.seconds
-    menu.value_item { name = "Mode", min = 1, max = 2,
-      -- (the recorder starts afresh. What was silent all along is no loss)
+    menu.value_item { name = "Mode", min = 1, max = 2, kept = true,
+      -- (the recorder starts afresh. What was silent all along, under -80 dB, is no loss)
       ask = function()
-        local sec = status_now().peak > 0 and M.unsaved()
+        local sec = status_now().peak > 1e-4 and M.unsaved()
         return sec and ("Lose %s?"):format(time_text(sec)) or nil
       end,
       get = function() return config.current.record.mode == "loop" and 2 or 1 end,
       set = function(n)
-        local ok, why = config.set("record.mode", n == 2 and "loop" or "once")
+        local ok, why = asleft.set("record.mode", n == 2 and "loop" or "once")
         if not ok then say("Record", "Not done", tostring(why), 4000) end
       end,
       format = function(n) return n == 2 and "Last " .. time_text(config.current.record.seconds) or "Start to stop" end },
@@ -836,10 +837,10 @@ hooks.on("menu.build", function(menus)
       return f and f:match("[^/]*$"):gsub("%.%a+$", "") or "-"
     end },
     -- record.save: whether the sound waits for a file, or the file for nobody
-    menu.value_item { name = "Saving", min = 1, max = #Ways,
+    menu.value_item { name = "Saving", min = 1, max = #Ways, kept = true,
       get = function() return config.current.record.save == Ways[2] and 2 or 1 end,
       set = function(n)
-        local ok, why = config.set("record.save", Ways[n])
+        local ok, why = asleft.set("record.save", Ways[n])
         if not ok then say("Record", "Not here", tostring(why), 4000) end
       end,
       format = function(n) return n == 2 and "Background" or "Mute, then save" end },

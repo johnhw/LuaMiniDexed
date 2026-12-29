@@ -396,3 +396,7 @@ How it goes:
     long at 96 kHz. Below 44.1 kHz it is still longer than it should be.
 15. **The local network is trusted, and the Internet not reached** (`network.local_only`): one check, in the IP
     layer, and none in the services ([`src/net/README.md`](../src/net/README.md)).
+16. **The box starts at the volume it was left at** (the user, 29 December 2026: "Remember volume"), and with what the menus set for the box (PCCH, Clock, the recorder's Mode and
+    Saving): [`asleft.lua`](../src/lua/asleft.lua). Before, it always started quiet, at 27; now a new card does. A limit, `sound.start_limit` (64: -12 dB, 15 dB over a new card's), keeps a box
+    turned up on one stage from starting painfully loud in another room; 0 is the old way. Of the settings file and what was left, the later counts: the file kept has the settings' value of
+    then beside each. Written once the volume has stayed for 10 s and no note sounds, as a card may pause for seconds in a write.

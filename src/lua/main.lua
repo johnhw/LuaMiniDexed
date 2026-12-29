@@ -200,6 +200,7 @@ M.boot = {
     M.set_constants(cfg.modules)
     config.on_change("modules", function(c) M.set_constants(c.modules) end)
   end },
+  { "as-left", function() require("asleft").start() end },      -- the volume, and what the menus set, as the box was left
   { "display", function(cfg)    -- (at power on it is there already: display.boot)
     display.start(cfg)
   end },

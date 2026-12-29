@@ -1743,7 +1743,7 @@ A broken script can't take the instrument down:
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one
   that failed part way left the output silent), puts the master volume back to its
-  setting (`sound.master_volume`) and the tuning to its settings (`tuning.scale`,
+  setting (`sound.master_volume`, or as it was left: what the Pi started with) and the tuning to its settings (`tuning.scale`,
   `tuning.keymap`, `tuning.offset`: a tuning sent over MIDI or set by a script goes),
   cancels the scheduled tasks and curves (not
   MiniDexed's own tasks, such as the CPU guard's),

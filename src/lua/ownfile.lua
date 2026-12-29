@@ -1,5 +1,5 @@
 -- ownfile.lua: the files that MiniDexed writes as it is played and that people edit too: what MIDI learn
--- learnt (learn.lua), the venue EQ (venue.lua).
+-- learnt (learn.lua), the venue EQ (venue.lua), the box as it was left (asleft.lua).
 --
 --   ownfile.load(path)         the table in it; nil if there is no such file; nil and why if there is one
 --                              that cannot be read, or is not Lua

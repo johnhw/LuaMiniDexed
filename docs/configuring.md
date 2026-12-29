@@ -148,9 +148,21 @@ presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add 
 ### Sound
 
 `sound.device` is where the sound goes: `"pwm"` (the headphone jack), `"i2s"` (a DAC) or `"hdmi"`; `sound.master_volume`
-how loud it is as it starts. If left and right come out the wrong way round, set `sound.channels_swapped`.
+how loud a new card starts ([the volume](#the-volume)). If left and right come out the wrong way round, set `sound.channels_swapped`.
 The rest, with every default and range, is in [Every setting](settings.md#sound); what
 `sound.chunk_size` costs and gains is under [Audio latency](#audio-latency).
+
+#### The volume
+
+**The Pi starts at the volume it was left at.** A new card starts at `sound.master_volume` (27 of 127, quiet). Then the volume is kept
+on the card, in `as-left.lua`, however it was moved (the knob, the menus, MIDI, OSC): about ten seconds after the last change, and only once no
+note sounds, as a card can hold the notes up while it is written. A volume of 0 is not kept, nor a mute.
+
+- **Not louder than `sound.start_limit`** (64, half way: -12 dB): a box turned up on one stage must not hurt in the next room. If `sound.master_volume` is
+  more, that is the limit: you have asked for it. `sound.start_limit = 127` takes the limit away.
+- **`sound.start_limit = 0`: always at `sound.master_volume`,** whatever it was left at.
+- **The later one counts.** Change `sound.master_volume` in the settings file, and the next start has that; turn the volume afterwards, and it is
+  the one you left again. The same goes for the settings that the menus change ([what is kept](#the-menus)).
 
 With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
 exactly as before. HDMI gets the same mix, resampled very slightly to follow HDMI's own
@@ -971,7 +983,7 @@ says how to get about them; what each has:
 |---|---|
 | **Tone** | a menu for each TG, in groups of eight: below |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
-| **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
+| **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
 | **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
 | **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
@@ -1002,8 +1014,9 @@ says how to get about them; what each has:
 
 **What is kept.** All that you change in the TGs' menus and Effects, the macros, the tempo and the first thru route belong to the
 performance: Performance → Save keeps them, and loading another without saving loses them. Venue EQ and the CCs learnt keep
-themselves. PCCH, Clock and Master Volume last until the Pi restarts: to keep those, change the
-[settings file](#the-settings-file).
+themselves, and so do PCCH, Clock, Record's Mode and Saving, and [the volume](#the-volume): in `as-left.lua` on the card. They count over the
+[settings file](#the-settings-file) until you change that setting there: the later one counts. Delete `as-left.lua` to go by the settings file
+alone. On a [read-only](#read-only-iron-and-lockdown) card they last until the power goes, and say so.
 
 **To enter a name with a knob** (Edit Voice → Name, Performance → Save → New): turn for the letter, press and turn to move along
 the name, and click to save a new performance. Long press goes back. A PC keyboard types it.
@@ -1770,7 +1783,7 @@ your own can have other modes.
 What you will notice:
 
 - **In `readonly` the menus say at once what the card refuses:** Save, Delete, Store and Keep are marked "Read-only card" in their lists (on the HDMI screen, as they are chosen), and
-  do not open. Venue EQ and the learnt CCs can be changed, and say "Till power off". The same is said of a save in `iron` and `lockdown`, whose files are in RAM.
+  do not open. Venue EQ, the learnt CCs, Master Volume, PCCH and Clock can be changed, and say "Till power off": the box starts as it was left before the card was locked. The same is said of a save in `iron` and `lockdown`, whose files are in RAM.
 - **Any other save in `readonly`** (a button's, a script's) says "Not saved", and that the card is read-only. An upload over FTP is refused with the same
   reason. With the files in RAM (`boot.sdram`; always in `iron` and the lockdowns), a save works, and lasts until the power goes. What MiniDexed writes by itself (the log after a boot with problems, the last good
   settings) is left out without a word.
@@ -1872,7 +1885,7 @@ A setting can be changed without editing the file: from the serial console with
 These apply at once:
 
 - the effects (each one's section: `reverb`, `delay` and so on),
-  `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
+  `sound.master_volume`, `sound.effects_route` and `sound.compressor` (`sound.start_limit` is read as the Pi starts);
 - `midi`, but not `midi.baud_rate` or `midi.headerless_sysex_voices` (read when the banks
   are listed, at boot);
 - `tempo`, `tuning`, `controls`, `gamepad`, `midi_led`, `performance`, `record`

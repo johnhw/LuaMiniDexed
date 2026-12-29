@@ -789,7 +789,7 @@ M.ResetSteps = {
     if S.faded() then S.set_fade(1, 0) end    -- one that failed: heard again
   end },
   { "master volume", function() -- moved (a CC 7, OSC, a script): the
-    S.set_master_volume(config.get("sound.master_volume"))   -- setting
+    S.set_master_volume(config.get("sound.master_volume"))   -- setting (as this start had it: asleft.lua)
   end },
   "modules",            -- each module's reset (hooks.on_release): the
         -- scheduler's tasks, curves, routes, ...

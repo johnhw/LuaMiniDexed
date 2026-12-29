@@ -1039,6 +1039,9 @@ end
 --                             boot.mode holds (bootmodes.lua) is refused. One
 --                             set since by anyone else (the menus, the
 --                             console, a CC) stays.
+--   config.start_with(path, value)   as config.set, before the modules take their settings (asleft.lua,
+--                             in main.lua's boot): none is told. True (also where boot.mode holds
+--                             another), or nil and why
 --   config.get(path)          the value in config.current
 --   config.has(capability)    whether boot.mode leaves it on ("scripts": bootmodes.lua)
 --   config.default(path)      the default the schema gives (a copy)
@@ -1273,6 +1276,19 @@ local function assign(path, value, owner, now)
 end
 
 function M.set(path, value) return assign(path, value, hooks.owner_now()) end
+function M.start_with(path, value)
+  local s = M.row(path)
+  if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
+  if held_now[path] ~= nil then return true end
+  local ok, v = accept(s, value)
+  if not ok then return nil, v end
+  over[path] = { { value = v } }
+  if yielding[path] then
+    asked[M.current][path] = copy(v)
+    yield_again()
+  else set(M.current, path, copy(v)) end
+  return true
+end
 function M.set_for_now(path, value) return assign(path, value, nil, true) end
 
 -- A script goes: its handlers, and the settings it set

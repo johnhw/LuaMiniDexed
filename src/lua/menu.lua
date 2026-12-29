@@ -112,6 +112,7 @@ local midi = require "midi"
 local scriptdata = require "scriptdata"
 local ui = require "ui"
 local actions = require "actions"
+local asleft = require "asleft"
 local display = require "display"
 local channels = require "channels"
 local util = require "util"
@@ -765,10 +766,11 @@ local function bind(path)
   elseif all then e.undo = undo_all(t, 1)
   elseif Moves[t.name] then e.undo = undo_all(t, e.tg, e.tg)
   elseif part then e.undo = undo_part(e.tg, part) end
+  local set = t.kind == "config" and function(_, x) return asleft.set(path, x) end or t.set    -- (a setting is kept)
   function e.set(v)
     local x, ok, err = D.from_number(e.p, v), nil, nil
     for tg = e.tg or 1, all and s.tgs or e.tg or 1 do
-      if not all or targets.at(t, tg) then ok, err = t.set(tg, x) end       -- (or its synth has none)
+      if not all or targets.at(t, tg) then ok, err = set(tg, x) end         -- (or its synth has none)
     end
     if not ok then refused(err) end
     flush()
@@ -972,6 +974,7 @@ end
 --   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
 --                     min = -24, max = 24, step = 1, default = v,
 --                     format = fn(v) }
+-- kept = true: what it sets stays on the card (a read-only one: the menus say that it does not).
 -- ask = fn(v) -> text or nil: asked before v is set, if what is lost by it cannot be had back
 -- ("Lose 9:40?"; "What an item is", above).
 -- or, for one of a list, choices = { 1, 2, 4, 8 } in place of min, max and step: get
@@ -990,7 +993,7 @@ local function choice_item(spec)
            default = spec.default ~= nil and place(spec.default) or nil,
            get = function() return place(get()) end,
            set = function(i) set(choices[i]) end,
-           ask = spec.ask and function(i) return spec.ask(choices[i]) end,
+           ask = spec.ask and function(i) return spec.ask(choices[i]) end, kept = spec.kept,
            format = function(i) return format(choices[i]) end }
 end
 function M.value_item(spec)
@@ -1005,7 +1008,7 @@ function M.value_item(spec)
     local v = spec.get()
     return v, tostring(format(v))
   end
-  return { name = spec.name, handler = {
+  return { name = spec.name, kept = spec.kept, handler = {
     get = function(r)
       r.p = p
       r.value, r.text = as_owner(owner, read)

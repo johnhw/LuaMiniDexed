@@ -604,6 +604,7 @@ hooks.on("menu.build", function(menus)
     set = function(v) default:set_bpm(v) end,
   }
   list[#list + 1] = menu.target_item("Clock", "tempo.source")
+  list[#list].kept = true
 end, { name = "tempo" })
 
 function M.configure_source(source)

@@ -87,6 +87,7 @@ edit).
 | [`expression`](expression.lua) **S** | Per-note gain and pitch |
 | [`tuning`](tuning.lua) | Microtuning: Scala files, the MIDI Tuning Standard, master tune |
 | [`venue`](venue.lua) | The venue EQ: the output's, for the room, kept by the unit |
+| [`asleft`](asleft.lua) | The box starts as it was left: the settings changed in the menus, and the volume, kept on the card |
 | [`usbsound`](usbsound.lua) | What the USB audio interface does (`sound.also_usb`), or why it is not used, in words |
 | [`sched`](sched.lua) **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | [`tempo`](tempo.lua) **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
@@ -100,7 +101,7 @@ edit).
 | Module | What it does |
 |---|---|
 | [`perffile`](perffile.lua) | Performance files and performance banks (the Pi's format) |
-| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's): one with a mistake is put aside, not written over; written in steps, or at once |
+| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's, what was left): one with a mistake is put aside, not written over; written in steps, or at once |
 | [`ownvoices`](ownvoices.lua) | The user's own voices of every synth but the DX7: a bank of them each, `SD:/voices/NAME.lua` |
 | [`kept`](kept.lua) | What a file has that is not understood here, kept for a save to put back |
 | [`tgpresets`](tgpresets.lua) | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
