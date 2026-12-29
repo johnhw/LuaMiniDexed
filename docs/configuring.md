@@ -978,7 +978,7 @@ says how to get about them; what each has:
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
 | **Lock** | the knobs, buttons and menus do nothing, but a button for `panic`, until one of them is held for two seconds: for a box [among strangers](playing_together.md#several-people-at-one-box) |
 | **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
-| **Record** | only if `record.mode` was not `"off"` at the start: Rec/Stop, Mode (from a start to a stop, or always the last `record.seconds`), File, Save, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
+| **Record** | only if `record.mode` was not `"off"` at the start: Save, Rec/Stop (once it has stopped, it saves what is not saved yet, then starts again), Mode (from a start to a stop, or always the last `record.seconds`; it asks before it lets go what is not saved), File, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
 
 | In a TG's menu | |
 |---|---|
@@ -1560,7 +1560,9 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
 
 Start, stop and save with the actions `record_toggle`, `record_start`, `record_stop`,
 `record_save` and `record_abort` (on a button, a MIDI note or CC, a game pad: see
-[Controls](#controls)), or from a script (`record.start()`, [Using Lua](using_lua.md#recording)).
+[Controls](#controls)), or from a script (`record.start()`, [Using Lua](using_lua.md#recording)). `record_toggle`, on one
+button, stops, then saves what is held if that is not saved yet, then starts again: pressed once too often, it loses nothing.
+`record_start` starts from empty, whatever is held.
 
 Play a recording's MIDI file back with the action `play_recording` (the last one saved,
 through the sound as it is now) or the console's `play FILE`: `play FILE patch record`

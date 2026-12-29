@@ -71,7 +71,8 @@
 --   record_start, record_stop, record_toggle, record_save, record_abort
 --                                recording the output (record.lua): a
 --                                stop in once mode saves too
---                                (record.save_on_stop)
+--                                (record.save_on_stop); a toggle stops, saves what
+--                                is held and unsaved, or starts
 --   play_recording               play the last recording's MIDI file
 --                                (its .mid) into the TGs as they are now,
 --                                or stop it (smfplay.lua)
@@ -343,8 +344,9 @@ local function undo_action(what)        -- (says why not)
 end
 local function record_action(what)
   local ok, why = record[what]()
-  local said = RecordSaid[what] or (record.status().state == "recording" and "Recording" or "Stopped")
-  local note = not ok and why or ""
+  local state = record.status().state
+  local said = RecordSaid[what] or state == "recording" and "Recording" or state == "saving" and "Saving" or "Stopped"
+  local note = not ok and why or what == "toggle" and record.unsaved() and said == "Stopped" and "Again: save it" or ""
   if said == "Recording" and not record.next_file() then note = "No drive to save to" end
   require("menu").message("Record", ok and said or "Not done", note)
 end

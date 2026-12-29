@@ -733,6 +733,25 @@ function M.run(log)
     lfs.rmdir(Dir .. "/m")
   end
 
+  -- The same button again and again loses nothing: it stops, saves, starts (P6 lost a take of 2:37 so)
+  do
+    record.configure(cfg({ mode = "off" }))     -- (nothing held)
+    record.configure(cfg({ mode = "once", seconds = 2, midi = "off", patch = false }))
+    check("button: starts", record.toggle() and record.status().state, "recording")
+    wait_ms(50)
+    check("button: stops", record.toggle() and record.status().state, "held")
+    local held = record.status().seconds
+    check("button: unsaved", held > 0 and record.unsaved() == held, true)
+    check("button: saves what is held", record.toggle() and record.status().state, "saving")
+    finish_save()
+    record.poll()
+    check("button: saved", record.status().state, "saved")
+    check("button: nothing unsaved", record.unsaved(), nil)
+    check("button: starts again", record.toggle() and record.status().state, "recording")
+    record.stop()
+    record.configure(cfg({ mode = "off" }))
+  end
+
   -- Every setting is taken as it is set
   for _, s in ipairs({ { "record.source", "dry" }, { "record.midi", "off" }, { "record.patch", false },
                        { "record.audio", false } }) do

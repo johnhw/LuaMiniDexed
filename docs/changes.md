@@ -20,6 +20,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 **What is new:**
 
+- **One press loses no recording.** Rec/Stop (and `record_toggle` on a button) pressed on a recording that is held and not saved saves it, where it
+  threw it away; Mode asks before it lets one go; Save comes first in the Record menu, and says how much there is.
 - **Two effects on the whole mix:** the **drive** (`drive.gain`, 0 to 60 dB), each TG's overdrive on the TGs' mix, first in the route, so the reverb, the EQ and the compressor come after it; and a **phaser or flanger** (`phaser.type`), after it: notches swept up and down, the two channels apart, with feedback (`phaser.mix = 0.5` turns it on). Both are off by default, so no performance sounds different. A route of your own (`sound.effects_route`) has neither until you add them ([configuring.md](configuring.md#effects)).
 - **A tuning for each TG** (Scale in its menu; `tuning` in a performance), saved with the performance. A script's tuning goes when the script does. The real-time MIDI tuning message moves the notes that sound.
 - **Several players at one box** ([playing_together.md](playing_together.md)): the panel can be locked (Lock, the action `lock`, `controls.locked`); `midi.notes_off_by_device` keeps one keyboard's All Notes Off to its own TGs.

@@ -189,13 +189,15 @@ local s = {
   depth = 0,
   stack = {},
   input_text = "1234567890ABCD", input_position = 0,
-  delete_mode = false, confirm_delete = false,
   selected_perf = 1, selected_perf_bank = 1,
   seen_perf_bank = nil, -- the bank chosen when last looked at (perf_bank)
   store_bank = nil,     -- Store: the bank and voice chosen (nil: the TG's)
   store_voice = 1,
   unison = {},          -- [tg] = { voices, detune, spread }
   input_active = nil,   -- the text kind being typed (menu/text.lua; Back and Home end it)
+  -- What the item shown asks before it does something that cannot be taken back (ask): "No" till it is
+  -- turned to "Yes"; Select then answers. It goes as the item is left, or shown afresh
+  asked = nil,          -- { it, label, at, yes, no, answer }
 }
 
 local function at(menu, i) return menu and menu[i] end
@@ -568,6 +570,8 @@ end
 --   a value:
 --     set = fn(it, up, tg) -> fn(v): its setter (undo calls it with the
 --           number before)
+--     ask = fn(it, v) -> a question of up to 14 characters, or nil: what is lost by that value. It is
+--           then set on a Yes; and no change of such a value is a step to undo
 --     undo = fn(it, up, tg) -> fn() -> changing's kind, capture, apply, or nil:
 --           for a change of more than the value (or its p.undo, such a fn)
 --     path = fn(it, up, tg) -> its target's path (targets.lua) and where that is
@@ -594,9 +598,20 @@ local function shown_where()
   return at(s.parent, s.item), s.depth > 0 and s.stack[s.depth - 1].parameter or nil, this_tg()
 end
 
+-- Item it asks (label: the LCD's line 1; at: the same for a view, which has the room to say more;
+-- nil: the label). yes(), or no() (nil: nothing), is run at the answer
+local function ask(it, label, at, yes, no)
+  s.asked = { it = it, label = label, at = at or label, yes = yes, no = no, answer = false }
+end
+
 -- Item it's value (V: what it is) set to number v (r: its record now), as a step to undo
 local function set_number(V, it, up, tg, r, v)
   local set = V.set(it, up, tg)
+  if V.ask then
+    local text = v ~= r.value and V.ask(it, v)
+    if text then return ask(it, text, nil, function() set(v) end) end
+    return set(v)
+  end
   local undo = V.undo and V.undo(it, up, tg) or r.p.undo
   local function change() set(v) end
   if undo then return changing(change, undo()) end
@@ -612,6 +627,11 @@ local function is_open(it) return not s.current and at(s.parent, s.item) == it e
 -- r (cleared) filled with what item it (V: what it is) shows: r, or nil
 local function look(r, V, it, up, tg)
   for k in pairs(r) do r[k] = nil end
+  if s.asked and s.asked.it == it and is_open(it) then
+    r.title, r.label, r.at, r.text = "", s.asked.label, s.asked.at, s.asked.answer and "Yes" or "No"
+    r.less, r.more = s.asked.answer, not s.asked.answer
+    return r
+  end
   if V.tg and not tg or not V.get then return nil end
   return V.get(r, it, up, tg)
 end
@@ -653,7 +673,19 @@ end
 -- What item it, whose screen is open, does with an event (V: what it is)
 local function serve(event, V)
   local it, up, tg = shown_where()
+  if s.asked and (event == Update or s.asked.it ~= it) then s.asked = nil end
   if V.begin then V.begin(it, tg, event == Update) end
+  if s.asked and not Redraw[event] then
+    if event == Select then
+      local answered = s.asked
+      s.asked = nil
+      local act = answered.answer and answered.yes or answered.no
+      if act then act() end
+    elseif event == StepDown or event == StepUp then
+      s.asked.answer = event == StepUp
+    end
+    return show()
+  end
   if event == StepDown or event == StepUp then
     if V.step then V.step(event == StepUp, it, tg)
     elseif V.set then step_value(V, event == StepUp, it, up, tg)
@@ -939,6 +971,8 @@ end
 --   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
 --                     min = -24, max = 24, step = 1, default = v,
 --                     format = fn(v) }
+-- ask = fn(v) -> text or nil: asked before v is set, if what is lost by it cannot be had back
+-- ("Lose 9:40?"; "What an item is", above).
 -- or, for one of a list, choices = { 1, 2, 4, 8 } in place of min, max and step: get
 -- gives, and set and format take, one of them (a value get gives that is not one shows as
 -- the first).
@@ -955,6 +989,7 @@ local function choice_item(spec)
            default = spec.default ~= nil and place(spec.default) or nil,
            get = function() return place(get()) end,
            set = function(i) set(choices[i]) end,
+           ask = spec.ask and function(i) return spec.ask(choices[i]) end,
            format = function(i) return format(choices[i]) end }
 end
 function M.value_item(spec)
@@ -976,6 +1011,7 @@ function M.value_item(spec)
       return r
     end,
     set = function() return set end,
+    ask = spec.ask and function(_, v) return as_owner(owner, spec.ask, v) end,
   } }
 end
 
@@ -1289,7 +1325,7 @@ H.performance = {
     -- does a bank change that left the selection out of step
     if fresh or not perfs.valid(s.selected_perf) then
       s.selected_perf = perfs.wanted()
-      s.delete_mode = false             -- (it asked about another)
+      if not fresh then s.asked = nil end       -- (it asked about another)
     end
     if not perfs.valid(s.selected_perf) then    -- (the number is another bank's: this one's first)
       s.selected_perf = next_valid(0, perfs.last() + 1, perfs.last(), true, perfs.valid)
@@ -1302,11 +1338,6 @@ H.performance = {
       return r
     end
     local value = s.selected_perf
-    if s.delete_mode then
-      r.at = ("Delete %s?"):format(perfs.name(value))
-      r.title, r.label, r.text = "", "Delete?", s.confirm_delete and "Yes" or "No"
-      return r
-    end
     r.at, r.text = pad3(perfs.bank()) .. ":" .. pad3(value), perfs.name(value)
     local loaded = select_to_load() and value == perfs.current() and perfs.bank() == perfs.loaded_bank()
     r.title, r.label = it.name, r.at .. (loaded and " [L]" or "")
@@ -1314,36 +1345,26 @@ H.performance = {
     return r
   end,
   step = function(more, it)
-    if s.delete_mode then
-      s.confirm_delete = more
-      return
-    end
     local value = s.selected_perf
     s.selected_perf = next_valid(value, value, perfs.last(), more, perfs.valid)
     if it.param == "load" and not select_to_load() then load_perf(s.selected_perf) end
   end,
   turn = function(more)                 -- (the bank)
-    if s.delete_mode then return end
     local bank = perf_bank()
     change_perf_bank(next_valid(bank, bank, perfs.last_bank(), more, perfs.bank_valid), select_to_load())
   end,
   select = function(it)
     local value = s.selected_perf
-    if s.delete_mode then
-      s.delete_mode = false
-      if s.confirm_delete then
-        show_done("", "Delete", "Completed",
-                  function(done) return perfs.delete(value, s.delete_bank, done) end)
-      end
-    elseif it.param == "load" then
+    if it.param == "load" then
       if select_to_load() then load_perf(value) end
     elseif perfs.valid(value) then
-      s.delete_mode, s.confirm_delete = true, false
-      s.delete_bank = perfs.bank()      -- (a bank select meanwhile: not deleted)
+      local bank = perfs.bank()         -- (a bank select meanwhile: not deleted)
+      ask(it, "Delete?", ("Delete %s?"):format(perfs.name(value)), function()
+        show_done("", "Delete", "Completed", function(done) return perfs.delete(value, bank, done) end)
+      end)
     end
   end,
   choices = function(it)
-    if s.delete_mode then return nil end
     local names, ids = pick_banks(perfs.name, valid_to(perfs.last(), perfs.valid))
     local bank = perfs.bank()
     return { names = names, current = place(ids, s.selected_perf),
@@ -1522,7 +1543,7 @@ local items_to_choose           -- (below)
 -- The library, text entry, note limits, unison, another performance's TGs: modules of their own (lua/menu/)
 do
   local E = {
-    s = s, tg = this_tg, is_open = is_open, step_value = step_value,
+    s = s, tg = this_tg, ask = ask, is_open = is_open, step_value = step_value,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
     changing = changing, changed = changed, refused = refused, applying = applying,
@@ -2395,6 +2416,7 @@ function M.choices()
   end
   local it, up, tg = shown_where()
   if not it then return nil end
+  if s.asked and s.asked.it == it then return nil end
   local V = described(it)
   if V and V.choices then
     local c = V.choices(it, up, tg)

@@ -177,7 +177,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `actions.register(name, fn)` | A new action for buttons, encoders, MIDI buttons and OSC |
 | `actions.run("set:tg2.volume=100")` | Runs any action: `"perf:3"`, `"goto:/TG1/Voice"`, `"panic"` |
 | `menu.target_item(name, path)` | A menu item that edits a target (`"tg{tg}.cutoff"`, `"reverb.size"`, a setting) |
-| `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`); `choices = { ... }` in place of `min` and `max` |
+| `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`); `choices = { ... }` in place of `min` and `max`; `ask = fn(v)` gives a question (`"Lose 9:40?"`), or nil, before a value is set that loses something: No first |
 | `menu.add(list, item [, after])` | Puts an item in a menu (`menus.main`), after the item named `after`, else at the end |
 | `menu.command_item { name, run }`, `menu.submenu_item(name, items)` | A command; a submenu |
 | `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |
@@ -190,7 +190,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 
 | Function | Does |
 |---|---|
-| `record.start()`, `record.stop()`, `record.toggle()` | Records the output to memory (`record.mode` in the settings); a stop in once mode saves too, with `record.save_on_stop` |
+| `record.start()`, `record.stop()`, `record.toggle()` | Records the output to memory (`record.mode` in the settings); a stop in once mode saves too, with `record.save_on_stop`. `toggle` stops, saves what is held and not saved, or starts |
 | `record.save([name])`, `record.abort()` | Saves what is held to a new file (the sound waits meanwhile, but not with `record.save = "background"`); stops a save |
 | `record.status()` | `state`, `mode`, `seconds`, `max_seconds`, `peak`, `clips`, `file` (the last saved), `next_file`... The hook point `record.changed` runs at each change of state |
 | `smfplay.play(path, opts)` | Plays a MIDI file as if it came in; `opts`: `loop`, `tempo`, `tracks`, `device`, `patch`, `record` ([Playing a MIDI file](using_lua.md#playing-a-midi-file)) |

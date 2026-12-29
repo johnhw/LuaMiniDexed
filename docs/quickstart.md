@@ -162,7 +162,7 @@ all of them.**
 
 The card comes set to record all the time, in memory: the last 15 minutes are always
 there (less on a Pi with little memory). When something good happened, open **Record** in
-the menus and choose **Save**. The sound, with its MIDI and the performance, goes to
+the menus and choose **Save**: it says how much there is (`Save 9:40?`), and a second press saves it. The sound, with its MIDI and the performance, goes to
 `recordings/` on the card, or on a USB drive if one is plugged in.
 
 **While it saves you hear nothing:** the sound is muted, for about half a minute if all 15

@@ -246,6 +246,42 @@ function M.run(log)
   for _, x in ipairs(tg) do if type(x) == "table" and x[2] == "volume" then volume = volume + 1 end end
   check("layout.remove: that one", (items - #tg) .. " " .. volume, "1 0")
 
+  -- An item that asks before it is set (ask): No first; only a Yes sets it; it is no step to undo
+  do
+    local v, asks = 1, true
+    local build = function(menus)
+      menus.main[#menus.main + 1] = menu.value_item { name = "Asks", min = 1, max = 3,
+        get = function() return v end, set = function(n) v = n end,
+        ask = function(n) return asks and ("Lose %d for %d?"):format(v, n) or nil end }
+    end
+    hooks.on("menu.build", build, { name = "uiapi" })
+    menu.tick()
+    menu.undo_clear()
+    local function shown() local a, b, c = menu.shown_text() return ("%s|%s|%s"):format(a, b, c) end
+    check("ask: there", menu.go("/Asks") and shown(), "MiniDexed|Asks|1")
+    menu.event("up")
+    check("ask: asked, not set", shown() .. v, "|Lose 1 for 2?|No1")
+    menu.event("select")
+    check("ask: No", shown() .. v, "MiniDexed|Asks|11")
+    menu.event("up") menu.event("up") menu.event("down") menu.event("select")
+    check("ask: turned back to No", v, 1)
+    menu.event("up") menu.event("up")
+    check("ask: Yes shown", shown(), "|Lose 1 for 2?|Yes")
+    menu.event("select")
+    check("ask: Yes", shown() .. v, "MiniDexed|Asks|22")
+    check("ask: nothing to undo", (menu.undo_count()), 0)
+    menu.event("up") menu.event("back")
+    check("ask: left", menu.go("/Asks") and shown(), "MiniDexed|Asks|2")
+    check("ask: a view's value", menu.set_value(3) and shown() .. v, "|Lose 2 for 3?|No2")
+    menu.event("select")
+    asks = false
+    menu.event("up")
+    check("ask: nothing to ask", v, 3)
+    hooks.off("menu.build", build)
+    menu.event("home")
+    menu.tick()
+  end
+
   return check.done()
 end
 

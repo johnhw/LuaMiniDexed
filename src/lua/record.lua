@@ -11,7 +11,9 @@
 --   record.stop([save])        stops recording; once: then saves, if
 --                              record.save_on_stop (save true: saves whatever
 --                              the mode and that say). true, or nil and why
---   record.toggle()            start if not recording, else stop
+--   record.toggle()            stops, if it records; saves what it holds, if that is not saved;
+--                              else starts: pressed again and again, it loses nothing
+--   record.unsaved()           the seconds held that a start, or another mode, would lose; nil: none
 --   record.save([name])        writes what is held (loop: the last
 --                              record.seconds) to a new file, NAME.wav in
 --                              the folder (default: the next free
@@ -470,8 +472,19 @@ end
 function M.toggle()
   if background and settings.mode ~= "loop" then
     if rectake.recording() then return M.stop() end
-  elseif status_now().state == 1 then return M.stop() end
+  else
+    local i = status_now()
+    if i.state == 1 then return M.stop() end
+    if unsaved(i) then return M.save() end
+  end
   return M.start()
+end
+
+function M.unsaved()
+  local i = status_now()
+  -- (a take in the background is on the card already)
+  if settings.mode == "off" or background and settings.mode ~= "loop" or not unsaved(i) then return nil end
+  return M.status().seconds
 end
 
 -- The volume to write to: "SD:" or a USB drive's, mounted
@@ -779,22 +792,37 @@ end)
 -- boot: a mode set while running shows it after a reset)
 local Ways = config.row("record.save").choices
 local function time_text(sec) return ("%d:%02d"):format(math.floor(sec / 60), sec % 60) end
+local function save_text(sec) return ("Save %s?"):format(time_text(sec)) end
 hooks.on("menu.build", function(menus)
   local mode = ((config.current or {}).record or {}).mode
   if not mode or mode == "off" then return end
   local menu = require "menu"
   local main = menus.main
   main[#main + 1] = menu.submenu_item("Record", {
+    menu.command_item { name = "Save", run = function()
+      local ok, why = M.save()
+      if not ok then say("Record", "Not saved", why, 3000) end
+    end, live = true, format = function()
+      local sec = M.unsaved()
+      if saving_file or rectake.busy() then return "Saving" end
+      return sec and save_text(sec) or last_file and last_file:match("[^/]*$") or "Nothing held"
+    end },
     menu.command_item { name = "Rec/Stop", run = function()
       local ok, why = M.toggle()
       if not ok then say("Record", "Not done", why, 3000) end
     end, live = true, format = function()
       local st = M.status()
-      if st.state == "idle" then return "Select: record" end
+      if st.state == "idle" or st.state == "saved" then return "Select: record" end
+      if (st.state == "held" or st.state == "full") and M.unsaved() then return save_text(st.seconds) end
       return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
     end },
     -- record.mode: from a start to a stop, or always the last record.seconds
     menu.value_item { name = "Mode", min = 1, max = 2,
+      -- (the recorder starts afresh. What was silent all along is no loss)
+      ask = function()
+        local sec = status_now().peak > 0 and M.unsaved()
+        return sec and ("Lose %s?"):format(time_text(sec)) or nil
+      end,
       get = function() return config.current.record.mode == "loop" and 2 or 1 end,
       set = function(n)
         local ok, why = config.set("record.mode", n == 2 and "loop" or "once")
@@ -807,10 +835,6 @@ hooks.on("menu.build", function(menus)
       local f = st.writing or (st.saving and st.saving.file) or st.next_file
       return f and f:match("[^/]*$"):gsub("%.%a+$", "") or "-"
     end },
-    menu.command_item { name = "Save", run = function()
-      local ok, why = M.save()
-      if not ok then say("Record", "Not saved", why, 3000) end
-    end, format = function() return last_file and last_file:match("[^/]*$") or "" end },
     -- record.save: whether the sound waits for a file, or the file for nobody
     menu.value_item { name = "Saving", min = 1, max = #Ways,
       get = function() return config.current.record.save == Ways[2] and 2 or 1 end,
