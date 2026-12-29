@@ -334,6 +334,11 @@ function M.report(log)
   for i = #down, 1, -1 do down[i] = nil end
   send(0)
   if not scripts.is_loaded("hdmilayout") then load_example("hdmilayout") end
+  local ui = require "ui"
+  if ui.locked() then                   -- (Lock is an item of the menus: the keys do nothing till it is opened)
+    log("fuzzui: the panel was locked")
+    ui.unlock()
+  end
   for _ = 1, 8 do press(K.Escape) end
   if screenconsole.viewing() then press(K.F11) end
   if screenconsole.focused() then press(K.F12) end
