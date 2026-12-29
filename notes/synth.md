@@ -160,7 +160,7 @@ callback, in the USB interrupt, copies each state into a snapshot, and [`gamepad
 that. The hook `gamepad` sees every change first; then the settings' or the performance's
 bindings; then the default (the D-pad and buttons work the menus, Start is panic). The
 sticks and triggers are matrix sources (`pad1.left_x`). Wired pads only: Circle has no
-Bluetooth HID and no Xbox wireless. QEMU cannot plug one in, so the test injects states.
+Bluetooth HID and no Xbox wireless. QEMU cannot plug one in, so the test injects states; the simulated Pi has one (console: `pad on`), through Circle's Xbox 360 driver.
 
 ## Not wanted
 
