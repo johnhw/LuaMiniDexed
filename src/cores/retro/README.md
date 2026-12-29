@@ -49,6 +49,7 @@ Why it is made so, and times: [`notes/engines.md`](../../../notes/engines.md#ret
 
 | File | What |
 |---|---|
+| [`core.mk`](core.mk) | what to compile |
 | [`lua/retro.lua`](lua/retro.lua) | the description, and the 32 factory voices |
 | [`chiposc`](chiposc.h) | an oscillator: straight lines, and the table that rounds their steps and corners |
 | [`tonegenerator`](tonegenerator.h) | a TG's notes: envelope, frames, the two oscillators' levels |

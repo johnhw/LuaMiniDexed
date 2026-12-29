@@ -126,6 +126,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **GPIO pins in scripts** are those of the header, 0 to 27. The others are the Pi's own: writing to one could take the SD card or the sound away.
 - **SH1106 displays:** the 1.3 inch OLEDs that look like an SSD1306 and show it shifted, with `ssd1306.controller = "sh1106"` (tried on a simulated one only).
 - **An instrument list for DAWs:** the console's `ins` writes the banks, voices and performances by name (`.ins`: Cakewalk, REAPER).
+- **A synth for old game sounds,** in a kernel to build: pulse, triangle and saw, each with a width that can be moved, and three kinds of noise, two at a time, with sync and ring modulation; as coarse in level and in time as the chips of the 1980s, or smooth; and next to no aliasing. 32 voices, from leads and basses to drums, a coin and a zap ([src/cores/retro](../src/cores/retro/README.md)). It is a draft: its voices may still change.
 - **A synth for pads,** in a kernel to build: it takes the harmonics of a WAV file on the card, or of a shape, and makes a long, soft, moving wave of them ([src/cores/pad](../src/cores/pad/README.md)).
 - **A smaller kernel,** by a fifth (1 MB): ARM's signal processing library, of which little was used, gave way to a few loops of our own. Mixing 32 TGs takes a little less time.
 - **Large collections of voice banks:** choosing a bank from the list on the screen, or opening the live page, could hold up the notes for seconds with a thousand banks.

@@ -168,8 +168,8 @@ bool CChipOsc::Choose (const TShape &rShape, double fStep)
 	case Buzz: Kind = KindNoise; nBits = 4; break;
 	default: Kind = KindPulse; break;
 	}
-	if (Kind == m_Kind && rShape.Wave == m_Wave && nLevels == m_nLevels && (nApart == m_nApart || m_nAt != 0)) return false;
-	const bool bPlace = Kind != m_Kind || rShape.Wave != m_Wave || nLevels != m_nLevels;
+	m_nApartNext = nApart;
+	if (Kind == m_Kind && rShape.Wave == m_Wave && nLevels == m_nLevels) return false;
 	m_Kind = Kind;
 	m_Wave = rShape.Wave;
 	m_nLevels = nLevels;
@@ -177,8 +177,8 @@ bool CChipOsc::Choose (const TShape &rShape, double fStep)
 	m_nBits = nBits;
 	m_nSteps =   Kind == KindSteps ? (m_Wave == Triangle ? 2 * nLevels : nLevels)
 		   : Kind == KindNoise ? (nBits == 15 ? 32 : (1 << nBits) - 1) : 0;
-	if (bPlace) Place ();
-	return bPlace;
+	Place ();
+	return true;
 }
 
 // Which part of the cycle the phase is in
@@ -262,6 +262,14 @@ double CChipOsc::StepOf (const TShape &rShape)
 	return f;
 }
 
+// A cycle begins
+void CChipOsc::Begin (void)
+{
+	m_fPhase = 0;
+	m_nAt = 0;
+	m_nApart = m_nApartNext;
+}
+
 // The part that it is in has ended: the next
 void CChipOsc::GoOn (void)
 {
@@ -270,8 +278,7 @@ void CChipOsc::GoOn (void)
 	if (m_Kind == KindNoise) Shift ();		// (a short loop is at its beginning again with the cycle)
 	if (bLast)
 	{
-		m_fPhase = 0;
-		m_nAt = 0;
+		Begin ();
 		return;
 	}
 	m_nAt++;
@@ -311,8 +318,9 @@ void CChipOsc::Render (float *pOut, unsigned nFrames, const TShape &rShape, TLin
 		const float fUp = fValue * fTimes - fWas, fTurn = m_fSlope * fTimes - fRose;
 		if (fabsf (fUp) > 1e-5f || fabsf (fTurn) > 1e-5f) Work.Edge (fUp, fTurn);
 	};
-	Become (bPlaced || m_Kind == KindSteps ? First () : m_fValue);
-	for (;;)
+	Become (bPlaced ? First () : m_fValue);
+	if (m_Kind == KindNoise && Link == LinkNone) RenderNoise (Work, nFrames);
+	else for (;;)
 	{
 		const double fOwn = Work.t + Next (fWidthStep);
 		const double fIts = Link == LinkNone ? nFrames : Work.t + fmax (((bHigh ? fDriverWidth : 1) - fDriver) / fDriverStep, 0);
@@ -345,8 +353,7 @@ void CChipOsc::Render (float *pOut, unsigned nFrames, const TShape &rShape, TLin
 			fDriver = 0;
 			if (Link == LinkSync)
 			{
-				m_fPhase = 0;
-				m_nAt = 0;
+				Begin ();
 				if (m_Kind == KindNoise) m_nShift = m_nBits == 15 ? 0x5A3D : 1;
 				Become (First ());
 				continue;
@@ -355,6 +362,26 @@ void CChipOsc::Render (float *pOut, unsigned nFrames, const TShape &rShape, TLin
 		Become (m_fValue);
 	}
 	memcpy (m_Tail, pOut + nFrames, sizeof m_Tail);
+}
+
+// A noise by itself, whose steps may be several a sample: half of them are none, as the bit is the same
+void CChipOsc::RenderNoise (TWork &rWork, unsigned nFrames)
+{
+	const double fPart = 1 / (m_nSteps * m_fStep);		// (a step's time, samples)
+	double fLast = -(m_fPhase - Edge (m_nAt)) / m_fStep;
+	for (double t = Next (0); t < nFrames; t += fPart)
+	{
+		Shift ();
+		if (++m_nAt == m_nSteps) m_nAt = 0;
+		fLast = t;
+		const float f = NoiseBit ();
+		if (f == m_fValue) continue;
+		rWork.Line (t, m_fValue, 0);
+		rWork.Edge (f - m_fValue, 0);
+		m_fValue = f;
+	}
+	rWork.Line (nFrames, m_fValue, 0);
+	m_fPhase = Edge (m_nAt) + (nFrames - fLast) * m_fStep;
 }
 
 void CChipOsc::Skip (unsigned nFrames, const TShape &rShape)

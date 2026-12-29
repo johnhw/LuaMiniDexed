@@ -18,6 +18,7 @@ What a core has to know is in [`api.md`](../src/cores/api.md#oversampling). At t
 | Core | At | What is beside a high note's harmonics (key 100, to 18 kHz), dB, at 1, 2, 4 ... 32 times |
 |---|---|---|
 | `square` | 1 to 32 | -36, -59, -76, -93, -102, -103 |
+| `retro` | 1 to 32 | -93, -98, -100, -101, -101, -101 (its steps are rounded at any rate: [`engines.md`](engines.md#retro-srccoresretro)) |
 | `sampler` | 1 to 32 | -55, -69, -82, -92, -96, -96 (the built-in font's first preset) |
 | `sid` | 2; 4 from 4 on | -42, -42, -54. At 48 kHz a sample is then five of the chip's cycles, and there have to be whole ones: at 8x its clock would be 17% out. At 96 kHz 2x is the most |
 | `pad` | 2 to 32 | not measured: its harmonics are bands. Its tables are made for 2x, so more only moves the images of reading between their samples further up |

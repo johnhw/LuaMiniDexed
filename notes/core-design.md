@@ -10,7 +10,7 @@
 | how one is written, field by field | [`src/cores/`](../src/cores/README.md): a quickstart, a guide, a FAQ and [`api.md`](../src/cores/api.md) |
 | what may never change once it is released, and what a file holds | [`compatibility.md`](compatibility.md) |
 | how the synth is asked over MIDI what it has | [`remote.md`](remote.md) |
-| the SID, the sampler and the pad: their sound, their cost | [`engines.md`](engines.md) |
+| the SID, the sampler, the pad and the old chips: their sound, their cost | [`engines.md`](engines.md) |
 | where a core's files go, and how to bring one in | [`synthcores.md`](synthcores.md) |
 
 ## What is whose
@@ -62,11 +62,11 @@ Looked through on 28 December 2026, in the code: what the DX7's core does that i
 | **Store and Keep: voices of your own on the card** | host, since this review ([`ownvoices.lua`](../src/lua/ownvoices.lua)); before, a voice could be kept in a performance alone |
 | **the wheel's vibrato** | host, since this review (`Vibrato`): each core had written it |
 | the LFO, a pitch envelope, velocity and key scaling, random detune, in time with the tempo | host, for each note ([below](#what-moves-each-note)); the square, the least there is, has none |
-| the wheel, foot, breath and pressure: pitch, amplitude, EG bias | host. What each is there is the core's: the pad, the SID and the sampler have vibrato and cutoff. Their tremolo is a route (`lfo1` by `mod_wheel` to `level`), or the matrix's to `volume` |
+| the wheel, foot, breath and pressure: pitch, amplitude, EG bias | host. What each is there is the core's: the pad, the SID and the sampler have vibrato and cutoff, `retro` vibrato and width. Their tremolo is a route (`lfo1` by `mod_wheel` to `level`), or the matrix's to `volume` |
 | velocity's and the controllers' curves, the matrix, macros, curves at audio rate, CCs, NRPNs, MIDI learn, OSC, undo, copy, Randomize, unison (over TGs), pan, sends, the delay | host |
-| the TG's filter (one for all its notes) | **lacking.** The pad, the SID and the sampler have a filter for each note, which is more; the square has none ([`open.md`](open.md#synth-cores)) |
+| the TG's filter (one for all its notes) | **lacking.** The pad, the SID and the sampler have a filter for each note, which is more; the square and `retro` have none, `retro` on purpose ([`open.md`](open.md#synth-cores)) |
 | the TG's compressor | **lacking** (the same) |
-| `phase`: notes started at zero, for a unison | only the DX7's and the pad's notes start anywhere; the square's, the SID's and the sampler's always begin at the wave's beginning |
+| `phase`: notes started at zero, for a unison | only the DX7's and the pad's notes start anywhere; the square's, `retro`'s, the SID's and the sampler's always begin at the wave's beginning |
 | the library; voices over SysEx in the DX7's own form; voice edits by its SysEx | the DX7's: it has forty years of files. The others' voices go by [`remote.md`](remote.md), with the performance, and their files are banks |
 | blending two voices ([`morph.lua`](../examples/scripts/morph.lua)) | the DX7's bytes only ([`open.md`](open.md#synth-cores)) |
 | the editor, the live page, asking over MIDI | host, from the description |

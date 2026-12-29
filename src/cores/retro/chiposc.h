@@ -73,7 +73,9 @@ private:
 	double Second (void) const;
 	double Next (double fWidthStep) const;
 	float Rise (double fWidthStep) const;
+	void Begin (void);
 	void GoOn (void);
+	void RenderNoise (TWork &rWork, unsigned nFrames);
 	static double StepOf (const TShape &rShape);
 
 	enum TKind : uint8_t { KindNone, KindPulse, KindTriangle, KindSaw, KindSteps, KindNoise };
@@ -81,7 +83,7 @@ private:
 	TWave m_Wave = Off;
 	uint8_t m_nBits = 15;			// a noise's register: how long
 	unsigned m_nSteps = 0;			// in a cycle: a noise's, a stair's
-	unsigned m_nLevels = 0, m_nApart = 0;	// a stair's levels; its two saws' distance, in steps
+	unsigned m_nLevels = 0, m_nApart = 0, m_nApartNext = 0;	// a stair's levels; its two saws' distance, in steps, now and from the next cycle
 	unsigned m_nAt = 0;			// which part, or step, of the cycle it is in
 	double m_fPhase = 0, m_fStep = 0, m_fWidth = 0.5;
 	float m_fValue = 0, m_fSlope = 0;	// where the line is, and how much it rises in a sample
