@@ -534,7 +534,7 @@ do
   check("the pad plays with them", ("%s %s %s"):format(synth.get(1, "cutoff"), synth.get(1, "filter.mode"), synth.get(1, "compressor.enabled")), "60 ladder true")
   check("captured, the same", datafile.serialize(captured().tg[1].core.pad.filter), datafile.serialize(t1.core.pad.filter))
   synth.play_synth(2, "pad")
-  check("a DX7 made a pad keeps its filter", ("%s %s %s"):format(synth.get(2, "cutoff"), synth.get(2, "filter.mode"), synth.get(2, "compressor.enabled")), "60 ladder true")
+  check("a DX7 made a pad keeps its filter, and its compressor is off until it is turned", ("%s %s %s"):format(synth.get(2, "cutoff"), synth.get(2, "filter.mode"), synth.get(2, "compressor.enabled")), "60 ladder false")
   synth.set(2, "cutoff", 33)
   synth.set(2, "compressor.enabled", false)
   synth.play_synth(2, "square")
@@ -561,6 +561,7 @@ do
   check("and it is off", heard(), 0)
   applied { tg = { {}, { synth = "square" } } }
   synth.play_synth(2, "pad")
+  synth.set(2, "compressor.enabled", true)
   check("still", heard(), 0)
   config.set("sound.compressor", nil)
   check("no more", heard(), 1)
