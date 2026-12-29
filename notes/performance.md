@@ -68,6 +68,15 @@ few ns from day to day.
 
 So eight routes cost 3% of a pad's note. The SID's and the sampler's notes cost what they did, within what one run differs from the next (7%): 8,200-8,500 and 2,400-2,700, and four routes 100 to 250 more. The DX7 has none of it.
 
+**The pad's DX7 envelopes** ([`dx7notes.h`](../src/audio/dx7notes.h); Pi 4, 29 December 2026, both kernels in one session), the longest chunk of 32 TGs, everything else off:
+
+| | before (f5081168) | with them |
+|---|---|---|
+| 8 notes a TG | 1,171 µs | 1,189 |
+| 16 notes a TG | 2,126 | 2,173 |
+
+2% of a pad. The DX7's own sound is the same to the bit (`synthbench`: 350aa0e4, 1,213 to 1,218 ns), as it is in machine code but for where its tables lie.
+
 **A trap:** `synthbench`'s hash was right and a note cost 1,833 ns, as [`fm_core.h`](../src/cores/dexed/synth_dexed/fm_core.h) takes the quick path only if it finds `fm_fast.h`, and a folder had gone
 from the include path. The core refuses to build so now. A hash says nothing of the time.
 
