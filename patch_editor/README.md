@@ -10,7 +10,7 @@ a synth as it plays. The user's guide is [`docs/patch_editor.md`](../docs/patch_
 | [`wasm/`](wasm/README.md) | makes the sound engine for the browser, from `src/` |
 | [`tests/`](tests/README.md) | the tests, which need no browser |
 | [`serve.py`](serve.py) | serves `site/` on this computer and opens it |
-| `out/` (not committed) | the editor and the live page in one file each, to open with no server: [`tools/editor-single.py`](../tools/editor-single.py) makes them from `site/` as it is; a release's editor zip has them |
+| `out/` (not committed) | the editor and the live page in one file each, to open with no server: [`tools/editor-single.py`](../tools/editor-single.py) makes them from `site/` as it is, packed, each time that [`wasm/build.sh`](wasm/build.sh) or [`tools/generate.lua`](../tools/generate.lua) has run; a release's editor zip has them |
 
 There is no framework and no build step for the pages: edit a file and reload.
 
@@ -28,7 +28,7 @@ There is no framework and no build step for the pages: edit a file and reload.
 | [`topi.js`](site/js/topi.js), [`remote.js`](site/js/remote.js), [`names.js`](site/js/names.js) | the Pi over MIDI: performances sent and fetched, values asked and set, their names there |
 | [`files.js`](site/js/files.js), [`perffile.js`](site/js/perffile.js), [`kept.js`](site/js/kept.js), [`library.js`](site/js/library.js), [`voicelibrary.js`](site/js/voicelibrary.js), [`loudness.js`](site/js/loudness.js) | files in and out, and what of them is not understood, what a pick replaced, a library of voices, loudness matched |
 | [`css/`](site/css/) | the look: [`theme.css`](site/css/theme.css) and [`themes.css`](site/css/themes.css) (colours, sizes), [`layout.css`](site/css/layout.css) and [`phone.css`](site/css/phone.css) (what goes where), [`controls.css`](site/css/controls.css), [`envelope.css`](site/css/envelope.css), [`widgets.css`](site/css/widgets.css), [`live.css`](site/css/live.css) |
-| [`fonts/`](site/fonts/) | [`Inter.woff2`](site/fonts/Inter.woff2) and [`Comfortaa.ttf`](site/fonts/Comfortaa.ttf), with their licences ([`Inter-OFL.txt`](site/fonts/Inter-OFL.txt), [`OFL.txt`](site/fonts/OFL.txt)) |
+| [`fonts/`](site/fonts/) | [`Inter.woff2`](site/fonts/Inter.woff2) and [`Comfortaa.woff2`](site/fonts/Comfortaa.woff2), with their licences ([`Inter-OFL.txt`](site/fonts/Inter-OFL.txt), [`OFL.txt`](site/fonts/OFL.txt)) |
 | [`layout.json`](site/layout.json) | which tab and group each value is in, written by hand |
 | [`demo/performance.json`](site/demo/performance.json) | what a new visitor sees and hears |
 

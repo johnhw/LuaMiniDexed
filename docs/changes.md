@@ -105,6 +105,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
     writes over what the other kept: the one that is behind says **Not saved**;
   - Import takes a `.syx` file of several single voices, or of several banks, as one bank;
   - Compare plays a voice as it was before your edits, at the same loudness ([The patch editor](patch_editor.md#the-library)).
+  - The editor in one file is a third of its size (1.2 MB) and opens quicker; its live page is 0.3 MB.
 - **A synth for each TG** (a kernel to build: the releases have the DX7 alone): one performance may have a DX7, a SID, a SoundFont and a pad side by side, each chosen in its TG's menu ([configuring.md](configuring.md#other-synths)). Each has the TG's overdrive, as the DX7 has, and a bank for your own voices: Store and Keep in the voice editor write it to the card.
 - **In those other synths each note has envelopes and LFOs of its own,** and eight routes from them, from velocity, the key, the wheel or that key's own pressure to its pitch, filter and level. The LFOs can keep to the tempo ([configuring.md](configuring.md#what-moves-each-note)).
 - **The modulation matrix moves four times as many targets smoothly:** 256, enough for eight parameters of 32 TGs. Past 64 they did not move.

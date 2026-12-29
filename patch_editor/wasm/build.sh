@@ -74,3 +74,6 @@ echo "built from $(wc -l < "$HERE/built-from") files"
 
 # the Help tab: docs/patch_editor.md as HTML
 python3 "$REPO/tools/md2html.py"
+
+# and the pages in one file each, ../out
+python3 "$REPO/tools/editor-single.py"

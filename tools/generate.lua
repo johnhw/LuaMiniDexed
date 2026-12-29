@@ -221,4 +221,6 @@ end
 for _, path in ipairs(lib.stale) do
   io.stdout:write(lib.check and "stale: " or "made: ", path, lib.check and " (run tools/generate.lua)\n" or "\n")
 end
+-- (the editor in one file a page, not committed: patch_editor/out)
+if not lib.check and not only and #lib.stale > 0 then os.execute(("python3 '%s/tools/editor-single.py' > /dev/null"):format(repo)) end
 os.exit(lib.check and #lib.stale > 0 and 1 or 0)
