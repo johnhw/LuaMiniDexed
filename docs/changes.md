@@ -43,7 +43,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
   the name of its menu. **Save as default is now "Use at start"**, and says "Saved" (a `goto:` with the old name still works).
 - **Small faults put right:** Split on a second TG at the same key layers it with the first, where it left it that one key; `{ "perf_bank:5", "perf:3" }` on one button loads the
   third of bank 5, not of the bank before; a script's settings in the menus can be learnt, and Learn CC no longer learns the item shown before one that cannot be; with
-  `midi.notes_off_by_device`, a visitor's All Notes Off leaves a drone on a TG whose channel is off, and the looper's loops, alone.
+  `midi.notes_off_by_device`, a visitor's All Notes Off leaves a drone on a TG whose channel is off, and the looper's loops, alone;
+  a DAW that jumps to another place in the song leaves no note of the looper's on.
 - **The console says what it did:** `perf` names the performance that plays, `perf list` those of the bank; a load and a save say how they ended, and which file was
   written; `set` says that it holds till power off.
 - **Two effects on the whole mix:** the **drive** (`drive.gain`, 0 to 60 dB), each TG's overdrive on the TGs' mix, first in the route, so the reverb, the EQ and the compressor come after it; and a **phaser or flanger** (`phaser.type`), after it: notches swept up and down, the two channels apart, with feedback (`phaser.mix = 0.5` turns it on). Both are off by default, so no performance sounds different. A route of your own (`sound.effects_route`) has neither until you add them ([configuring.md](configuring.md#effects)).

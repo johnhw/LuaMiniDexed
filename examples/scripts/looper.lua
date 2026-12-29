@@ -243,7 +243,8 @@ local function run(L, beat)
   if L.state == "recording" then return end
   local events, last = L.events, L.last
   local pos = (beat - L.start) % L.length
-  if last == nil or (pos - last) % L.length > 1 then    -- (the beat jumped: on from here)
+  if last == nil or (pos - last) % L.length > 1 then    -- (the beat jumped: on from here,
+    release(L)                          -- its note offs may be among what is passed over)
     L.last, L.nexti = pos, 1
     for _, e in ipairs(events) do e.skip = nil end
     while L.nexti <= #events and events[L.nexti].t <= pos do L.nexti = L.nexti + 1 end

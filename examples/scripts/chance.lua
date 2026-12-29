@@ -21,6 +21,7 @@ local menu = require "menu"
 local midi = require "midi"
 local performance = require "performance"
 local rng = require "rng"
+local sched = require "sched"
 local tempo = require "tempo"
 
 local cfg = performance.script_settings("chance", {
@@ -49,7 +50,8 @@ local function step()
   local note = low + math.floor(place * (high - low + 1))
   local channel = cfg.channel
   midi.note_on(channel, note, loud)
-  tempo.after(long * Beats[cfg.step] * 0.9, function() midi.note_off(channel, note) end)
+  -- (in ms: the beat stands still once a DAW stops)
+  sched.after(tempo.ms(long * Beats[cfg.step] * 0.9), function() midi.note_off(channel, note) end)
 end
 
 local function toggle()

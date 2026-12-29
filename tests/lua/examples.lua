@@ -714,10 +714,36 @@ function M.run(log)
     end
     check("looper: Free keeps its place through a jump", offbeats(true) < 0.15, true)
     check("looper: not free, it goes by the beat", offbeats(false) > 0.5, true)
-    tempo.beat = beat
-    -- what the performance has is there, stopped, when it comes back
+    -- a note sounds and the beat jumps: the note ends if its note off was passed over, or is far off now
     local scriptdata = require "scriptdata"
     local data = scriptdata.get()
+    local function jumped(by, on, free) -- the notes down before, just after, and on beats later; notes struck
+      scriptdata.set({ looper = { free = free, loops = { { 8, { 0, 67, 100, 1 }, { 4, 67, 0, 1 } } } } })
+      scriptdata.apply()
+      heard = {}
+      actions.run("loop_all")
+      local from = tempo.beat()
+      pump(2000, nil, function() return tempo.beat() >= from + 2 end)
+      wait_ms(30)
+      local before = down()
+      off = off + by
+      from = tempo.beat()
+      pump(20)
+      wait_ms(30)
+      local after = down()
+      pump(2000, nil, function() return tempo.beat() >= from + on end)
+      wait_ms(30)
+      after = ("%s>%s>%s %d"):format(before, after, down(), #heard)
+      actions.run("loop_all")
+      return after
+    end
+    check("looper: a jump over its note off", jumped(4, 1), "67>> 1")
+    check("looper: a jump back", jumped(-4, 1), "67>> 1")
+    check("looper: a jump of its whole length", jumped(8, 2.5), "67>67> 1")
+    check("looper: Free, a jump of any length", jumped(-3, 2.5, true), "67>67> 1")
+    check("looper: no jump", jumped(0, 2.5), "67>67> 1")
+    tempo.beat = beat
+    -- what the performance has is there, stopped, when it comes back
     scriptdata.set({ looper = { loops = kept } })
     scriptdata.apply()
     heard = {}
@@ -868,6 +894,18 @@ function M.run(log)
     local i = 1
     for _, note in ipairs(a) do if some[i] == note then i = i + 1 end end
     check("chance: fewer notes, none another", i > 3, true)
+    -- a DAW stopped, whose clocks go on: the beat stands, and its last notes end
+    config.set("tempo.source", "midi")
+    actions.run("set:script.chance.density=100")
+    local function clock() inject(0xF8) end
+    inject(0xFA)
+    actions.run("chance")
+    check("chance: by a DAW's clock", pump(5000, clock, function() return down() ~= "" end), true)
+    inject(0xFC)
+    pump(2000, clock)
+    check("chance: the DAW stopped, silent", down(), "")
+    actions.run("chance")
+    config.set("tempo.source", nil)
   end)
 
   each("lfos", function()
