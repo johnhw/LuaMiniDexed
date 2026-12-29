@@ -15,6 +15,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`notemod`](notemod.h) | envelopes, LFOs and routes that move the parameters of each note by itself, for a core that asks ([`cores/api.md`](../cores/api.md#what-moves-each-note)) |
 | [`dx7notes`](dx7notes.h), [`dx7tables`](dx7tables.h) | the same with a DX7's envelopes, scaling by the key and LFO, for a core whose description says `envelopes = "dx7"`; and the DX7's tables of them, which the DX7 itself plays by |
 | [`tgnotes`](tgnotes.h) | the same with notes: which voice a key takes, pedals, mono, glides, tunings. Not the DX7's, whose engine has its own |
+| [`sources.sh`](sources.sh) | which of these files whoever compiles a TG's or the engine's sound needs: one list, for the Makefile, the editor's engine, the renderer and the tests |
 | [`tgtone`](tgtone.h) | the DX7's filter and compressor, for all the notes of a TG of any other core, which `tgnotes` puts them through |
 | [`tgfilter`](tgfilter.h), [`tgcompressor`](tgcompressor.h) | those themselves, which the DX7's engine has too |
 | [`beats`](beats.h) | the notes that the delay and the LFOs may be in time with |

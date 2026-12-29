@@ -18,10 +18,9 @@ FLAGS=(-O1 -g -std=c++17 -w -D__circle__ -fsanitize=address,undefined -fno-sanit
 	-I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC" -DBUILTIN_FONT="\"$OUT/builtin.sf2\"")
 PIDS=()
 N=0
-for f in "$HERE/synths-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{dexed,square,pad,sampler}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
+for f in "$HERE/synths-test.cpp" "${Engine[@]}" "$SRC"/cores/{dexed,square,pad,sampler}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
 	 "$SRC"/cores/sampler/{font.cpp,builtin.S} \
-	 "$SRC/support/arena.cpp" "${Dexed[@]}" \
-	 "$SRC"/audio/{curves,tgtone,effect_*}.cpp; do
+	 "$SRC/support/arena.cpp" "$DEXED"/*.cpp; do
 	N=$((N + 1))
 	g++ "${FLAGS[@]}" -fno-access-control -c -o "$OUT/$N.o" "$f" & PIDS+=($!)
 done

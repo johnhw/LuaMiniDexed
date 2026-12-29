@@ -3,6 +3,7 @@
 #   HERE   the test's folder
 #   REPO, SRC (REPO/src), DEXED (the DX7's engine), CIRCLE
 #   OUT    a work folder, removed at the end
+#   Dexed, Engine   the sources of the DX7's engine alone, and of the sound engine
 #   HostFlags   g++'s for code that needs Circle's headers: the render tool's
 #               (tools/render/hostinc) stand in for them; Synth_Dexed's, and src/audio (its overdrive.h)
 # Then:
@@ -26,8 +27,10 @@ CIRCLE=$REPO/circle-stdlib/libs/circle
 PATCHES=$REPO/tools/patches.sh
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-# The DX7's engine (Synth_Dexed), and the host's files it uses: the overdrive and the filter
-Dexed=("$DEXED"/*.cpp "$SRC"/audio/{overdrive,tgfilter}.cpp)
+# The DX7's engine (Synth_Dexed), and the host's files it uses: the overdrive and the filter; and the sound engine's
+# (core/synthengine.cpp), whichever cores there are, the DX7's own not among them
+mapfile -t Dexed < <(ls "$DEXED"/*.cpp; sh "$SRC/audio/sources.sh" fx)
+mapfile -t Engine < <(ls "$SRC"/core/{synthengine,effects}.cpp "$SRC"/audio/effect_*.cpp; sh "$SRC/audio/sources.sh" engine)
 HostFlags=(-O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$SRC/audio/dsp/compat" -I"$DEXED" -I"$SRC/audio")
 
 skip() { echo "skipped: $1"; exit 77; }
@@ -44,7 +47,7 @@ need_cores() {
 	mkdir -p "$OUT/cores"
 	sh "$SRC/cores/cores.sh" "$SRC/cores" "$@" > "$OUT/cores/cores.h"
 	TGNotes=(-I"$REPO/tests/host/tgqueue/inc" -I"$REPO/tools/render/hostinc" -I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC"
-		"$SRC"/audio/{overdrive,tgfilter,tgtone}.cpp)
+		$(sh "$SRC/audio/sources.sh" tg))
 }
 
 need_circle() {

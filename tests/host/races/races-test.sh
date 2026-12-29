@@ -19,9 +19,9 @@ FLAGS=(-O1 -g -std=c++17 -w -D__circle__ -DRASPPI=4 -fsanitize=thread --param ts
 "$PATCHES" copy circle "$OUT/circle-copy" include
 PIDS=()
 N=0
-for f in "$HERE/races-test.cpp" "$SRC"/core/{synthengine,effects,secondoutput}.cpp "$SRC"/cores/{dexed,square,pad,retro,sampler}/tonegenerator.cpp \
+for f in "$HERE/races-test.cpp" "${Engine[@]}" "$SRC/core/secondoutput.cpp" "$SRC"/cores/{dexed,square,pad,retro,sampler}/tonegenerator.cpp \
 	 "$SRC/cores/pad/wave.cpp" "$SRC/cores/retro/chiposc.cpp" "$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC/support/arena.cpp" "$DEXED"/*.cpp \
-	 "$SRC"/audio/{curves,effect_*,overdrive,tgfilter,tgtone,recorder,venue_eq,eventlog,usbsound,usbaudioformat}.cpp; do
+	 "$SRC"/audio/{recorder,venue_eq,eventlog,usbsound,usbaudioformat}.cpp; do
 	N=$((N + 1))
 	MORE=()
 	case $f in

@@ -11,5 +11,5 @@
 need_cores pad
 g++ -O2 -std=c++14 -Wall -Wno-comment -Wno-unused-function -fsanitize=undefined,address -fno-sanitize-recover=all -D__circle__ -DRASPPI=4 \
 	-I"$REPO/tools/render/hostinc" -I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC" \
-	-o "$OUT/tone-test" "$HERE/tone-test.cpp" "$SRC/audio/tgtone.cpp" "$SRC/audio/tgfilter.cpp"
+	-o "$OUT/tone-test" "$HERE/tone-test.cpp" $(sh "$SRC/audio/sources.sh" tg)
 "$OUT/tone-test"
