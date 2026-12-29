@@ -666,7 +666,7 @@ function Core.new(name, number_of)
       for _, p in ipairs(params) do
         local a, b, x = voice.values[p.path], other.values[p.path], math.random()
         if whole[p.group or p] then b = a end
-        if type(a) == "number" then voice.values[p.path] = from_number(p.row, a + (b - a) * x)
+        if type(a) == "number" and not p.row.choices then voice.values[p.path] = from_number(p.row, a + (b - a) * x)
         elseif x < 0.5 then voice.values[p.path] = b end
       end
       voice.name = "Random"
