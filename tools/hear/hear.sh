@@ -3,8 +3,8 @@
 # A synth core heard on this computer, in seconds, without a kernel or a Pi: each of its factory
 # voices plays the same phrase, one after another, into a WAV; and the peak of each is said, and
 # what is wrong with it: silent, clipping, a sample that is no number. For a core that is its own C++,
-# with an engine/ or none (as the square is, and what tools/new-core.sh makes); the SID, the sampler and the pad are heard by their
-# host tests (RENDER=FILE.wav tests/host/NAME/NAME-test.sh).
+# with an engine/ or none (as the square is, and what tools/new-core.sh makes). One that needs more (a submodule, a font, a wave made
+# first: the SID, the sampler and the pad) has a phrase in its host test, which is run in place of this one (RENDER, there).
 #
 # Usage: tools/hear/hear.sh NAME [OUT.wav]		(default: NAME.wav, here)
 #
@@ -13,6 +13,12 @@ NAME=$1
 WAV=$(realpath -m "${2:-$NAME.wav}")
 . "$(dirname "$0")/../../tests/host/lib.sh"
 [ -n "$NAME" ] && [ -f "$REPO/src/cores/$NAME/core.mk" ] || { sed -n '3,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 1; }
+TEST=$REPO/tests/host/$NAME/$NAME-test.sh
+if grep -qs '"\$RENDER"' "$TEST"; then
+	RENDER=$WAV "$TEST" || exit
+	echo "$WAV"
+	exit
+fi
 . "$REPO/tests/host/luajit.sh"
 cd "$SRC"
 need_cores "$NAME"

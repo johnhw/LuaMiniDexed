@@ -9,7 +9,7 @@ some C++ and a Linux computer that builds the kernel for QEMU: [`notes/build.md`
 tools/new-core.sh reed "Reed"
 ```
 
-This is the core `square` under another name: a pulse wave with an envelope, in `src/cores/reed/`.
+This is a pulse wave with an envelope, in `src/cores/reed/`.
 
 | File | What |
 |---|---|

@@ -8,4 +8,4 @@ whoever writes a core ([`src/cores/quickstart.md`](../../src/cores/quickstart.md
 | [`hear.sh`](hear.sh) | the compiling, the voices as the kernel would give them, and the usage |
 | [`hear.cpp`](hear.cpp) | the phrase, the WAV, and what is said of each voice |
 
-It knows cores that are their own C++ alone: no natives, and no library in a submodule.
+A core that needs more than its own C++ (the SID, the sampler, the pad) plays the phrase of its host test, by the same command.

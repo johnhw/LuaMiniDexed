@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# A new synth core (src/cores/quickstart.md): src/cores/NAME, a copy of the core square with
-# its names, that builds and plays as it is.
+# A new synth core (src/cores/quickstart.md): src/cores/NAME, made of new-core/ with its names (@NAME@,
+# @LABEL@ there), that builds and plays as it is.
 #
 # Usage: tools/new-core.sh NAME ["Label"]
 #   NAME    small letters and digits, a letter first: its folder, its namespace in C++, the module
@@ -27,25 +27,14 @@ if [ -n "$taken" ] || ! echo "namespace $NAME {}" |
 fi
 LABEL=$(printf %s "$LABEL" | sed 's/[\\"]/\\&/g; s/[&/\\]/\\&/g')	# (as text in Lua, then as sed's)
 
+TEMPLATE=$(cd "$(dirname "$0")" && pwd)/new-core
 mkdir -p "$CORES/$NAME/lua"
 cd "$CORES/$NAME"
-cat > core.mk <<EOF
-#
-# The core $NAME (included by ../../Makefile)
-#
-
-OBJS += cores/$NAME/tonegenerator.o
-EOF
-# (the square's number of notes is a macro, for a test of its own: here a number. And it alone has no filter
-# and compressor for all its notes: a new core has them, as every other)
-for f in tonegenerator.h tonegenerator.cpp; do
-	sed -e '/^#ifndef SQUARE_VOICES/,/^#endif/d' -e '/^\/\/ (false, false: /d' -e 's/SQUARE_VOICES, false, false/32/; s/SQUARE_VOICES/32/g' \
-	    -e "s/namespace square/namespace $NAME/; s/SYNTH_CORE (square)/SYNTH_CORE ($NAME)/; s/(the core square)/(the core $NAME)/" \
-	    -e "s/\"square %g/\"$NAME %g/; s/TSquareParam/TVoiceParam/" ../square/$f > $f
+for f in "$TEMPLATE"/*; do
+	to=${f##*/}
+	[ "$to" != core.lua ] || to=lua/$NAME.lua
+	sed "s/@NAME@/$NAME/g; s/@LABEL@/$LABEL/" "$f" > "$to"
 done
-sed -e "s/^-- square.lua (the core square): .*/-- $NAME.lua (the core $NAME): what it is. Data only: what each/" \
-    -e "s/name = \"square\", label = \"Pulse wave\"/name = \"$NAME\", label = \"$LABEL\"/" \
-    -e '/^  tone = false,/d' -e 's/{ name = "Square", voices/{ name = "Factory", voices/; s/{ name = "Square" }/{ name = "Plain" }/' ../square/lua/square.lua > "lua/$NAME.lua"
 cat > README.md <<EOF
 # The synth core \`$NAME\`
 

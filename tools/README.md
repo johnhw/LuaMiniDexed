@@ -65,7 +65,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | [`export-schema.lua`](export-schema.lua) | [`schema.json`](schema.json), for `generate.lua` |
 | [`corecheck.lua`](corecheck.lua) | a synth core's description, checked; the build runs it |
 | [`corecode.sh`](corecode.sh) | the synth cores' C and C++: a scavenged `engine/` stands alone, and no two cores in a kernel define the same thing; `run-core.sh` and the host test `corecode` run it |
-| [`new-core.sh`](new-core.sh) | a new synth core, a copy of the square with its own names |
+| [`new-core.sh`](new-core.sh) | a new synth core, made of [`new-core/`](new-core/) with its own names |
 | [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
 | [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua), [`editor-core-vectors.lua`](editor-core-vectors.lua) | the patch editor's schema and its synths' descriptions, and its tests' vectors |
 | [`blend-scale.py`](blend-scale.py) | the blend waves' scale table |
