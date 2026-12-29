@@ -454,7 +454,7 @@ class Compressor
     }
 
     //settings
-    float attack_sec, release_sec, level_lp_sec; 
+    float attack_sec = 0.005f, release_sec = 0.200f, level_lp_sec = 0.002f;  // MiniDexed: as setDefaultValues has them (setAttack_sec read release_sec before it was set) 
     float thresh_dBFS = 0.0;  //threshold for compression, relative to digital full scale
     float thresh_pow_FS = 1.0f;  //same as above, but not in dB
     void setThreshPow(float t_pow) { 

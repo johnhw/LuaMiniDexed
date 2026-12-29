@@ -246,6 +246,94 @@ function M.run(log)
   for _, x in ipairs(tg) do if type(x) == "table" and x[2] == "volume" then volume = volume + 1 end end
   check("layout.remove: that one", (items - #tg) .. " " .. volume, "1 0")
 
+  -- An item that asks before it is set (ask): No first; only a Yes sets it; it is no step to undo
+  do
+    local v, asks = 1, true
+    local build = function(menus)
+      menus.main[#menus.main + 1] = menu.value_item { name = "Asks", min = 1, max = 3,
+        get = function() return v end, set = function(n) v = n end,
+        ask = function(n) return asks and ("Lose %d for %d?"):format(v, n) or nil end }
+    end
+    hooks.on("menu.build", build, { name = "uiapi" })
+    menu.tick()
+    menu.undo_clear()
+    local function shown() local a, b, c = menu.shown_text() return ("%s|%s|%s"):format(a, b, c) end
+    check("ask: there", menu.go("/Asks") and shown(), "MiniDexed|Asks|1")
+    menu.event("up")
+    check("ask: asked, not set", shown() .. v, "|Lose 1 for 2?|No1")
+    menu.event("select")
+    check("ask: No", shown() .. v, "MiniDexed|Asks|11")
+    menu.event("up") menu.event("up") menu.event("down") menu.event("select")
+    check("ask: turned back to No", v, 1)
+    menu.event("up") menu.event("up")
+    check("ask: Yes shown", shown(), "|Lose 1 for 2?|Yes")
+    menu.event("select")
+    check("ask: Yes", shown() .. v, "MiniDexed|Asks|22")
+    check("ask: nothing to undo", (menu.undo_count()), 0)
+    menu.event("up") menu.event("back")
+    check("ask: left", menu.go("/Asks") and shown(), "MiniDexed|Asks|2")
+    check("ask: a view's value", menu.set_value(3) and shown() .. v, "|Lose 2 for 3?|No2")
+    menu.event("select")
+    asks = false
+    menu.event("up")
+    check("ask: nothing to ask", v, 3)
+    hooks.off("menu.build", build)
+    menu.event("home")
+    menu.tick()
+  end
+
+  -- MIDI learn learns what is shown: a script's setting by its name, and nothing where the item shown has none
+  -- (it learnt the one shown before)
+  do
+    local scripts = require "scripts"
+    local learn = require "learn"
+    check("a script with a menu", scripts.load("t_menu", [[
+      local menu, cfg = require "menu", require("performance").script_settings("t_menu", { { "steps", "number", 2, min = 1, max = 4 } })
+      require("hooks").on("menu.build", function(menus)
+        menu.add(menus.main, menu.settings("T menu", cfg, { menu.value_item { name = "Other", get = function() return 1 end, set = function() end } }))
+      end)
+    ]]), true)
+    menu.tick()
+    menu.go("/TG1/Cutoff")
+    check("learn: Cutoff", (learn.current() or {}).path, "tg1.cutoff")
+    check("learn: the setting is there", menu.go("/T menu/Steps"), true)
+    check("learn: a script's setting", (learn.current() or {}).path, "script.t_menu.steps")
+    menu.go("/T menu/Other")
+    check("learn: an item with none", learn.current(), nil)
+    menu.go("/MIDI/Learn CC")
+    check("learn: said", (select(3, menu.shown_text())), "Edit one first")
+    menu.go("/TG1/Cutoff")
+    menu.go("/MIDI/Learn Mode")
+    check("learn: Learn Mode leaves it", (learn.current() or {}).path, "tg1.cutoff")
+    scripts.unload("t_menu")
+    menu.event("home")
+    menu.tick()
+  end
+
+  -- A bank and a performance of it on one button: its third, not the old bank's
+  do
+    local performance = require "performance"
+    local jobs = require "jobs"
+    local loaded = nil
+    local was = performance.where()
+    local function settle() while jobs.busy() do jobs.tick() end end
+    settle()
+    local other
+    for b = 1, performance.last_bank() do if b ~= performance.bank() and performance.bank_valid(b) then other = other or b end end
+    performance.select(nil, nil, nil, other)
+    settle()
+    local ids = {}
+    for id = 1, performance.last() do if performance.valid(id) then ids[#ids + 1] = id end end
+    performance.select(nil, nil, nil, was.bank)
+    settle()
+    loaded = actions.run({ "perf_bank:" .. other, "perf:" .. ids[#ids] })
+    settle()
+    local now = performance.where()
+    check("perf_bank and perf", ("%s %d:%d"):format(tostring(loaded), now.bank, now.id), ("true %d:%d"):format(other, ids[#ids]))
+    performance.select(was.id, nil, nil, was.bank)
+    settle()
+  end
+
   return check.done()
 end
 

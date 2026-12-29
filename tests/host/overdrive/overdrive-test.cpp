@@ -5,7 +5,7 @@
 #include <complex>
 #include <vector>
 #include <algorithm>
-#include "PluginFx.h"
+#include "overdrive.h"
 
 typedef std::vector<float> Sound;
 static const int N = 64;
@@ -21,7 +21,7 @@ static Sound sine(double f, float level, int n, float rate = 48000) {
 	for (int i = 0; i < n; i++) x[i] = level * sin(2 * M_PI * f * i / rate);
 	return x;
 }
-static void run(PluginFxDrive &d, Sound &x, size_t from = 0, size_t to = ~0u, int chunk = 128) {
+static void run(COverdrive &d, Sound &x, size_t from = 0, size_t to = ~0u, int chunk = 128) {
 	for (size_t i = from; i + chunk <= std::min(to, x.size()); i += chunk)
 		if (d.active()) d.process(&x[i], chunk);
 }
@@ -48,7 +48,7 @@ int main() {
 	char what[200];
 
 	{	// off: nothing done
-		PluginFxDrive d;
+		COverdrive d;
 		d.init(48000);
 		Sound x = sine(440, 0.3f, 4800), y = x;
 		check(!d.active(), "off at the start");
@@ -64,7 +64,7 @@ int main() {
 		{ 110, 60, -60 }, { 441, 60, -46 }, { 2003, 60, -35 },
 	};
 	for (auto &c : cases) {
-		PluginFxDrive d;
+		COverdrive d;
 		d.init(48000);
 		d.Want = c.drive;
 		Sound x = sine(c.f, 0.21f, 3 * 48000);
@@ -83,13 +83,13 @@ int main() {
 
 	{	// comes in, moves and goes with no click: on a 110 Hz sine, no jump
 		// above those of the steady sound at the most drive
-		PluginFxDrive d;
+		COverdrive d;
 		d.init(48000);
 		Sound x = sine(110, 0.21f, 4 * 48000), most = x;
 		d.Want = 60;
 		run(d, most);
 		float steady = jump(most, 48000, 4 * 48000);
-		PluginFxDrive e;
+		COverdrive e;
 		e.init(48000);
 		run(e, x, 0, 24064);
 		e.Want = 60; run(e, x, 24064, 48128);		// on
@@ -110,7 +110,7 @@ int main() {
 	}
 
 	{	// a small drive is nearly nothing: continuous with off
-		PluginFxDrive d;
+		COverdrive d;
 		d.init(48000);
 		d.Want = 0.1f;
 		Sound x = sine(1000, 0.21f, 2 * 48000);
@@ -121,7 +121,7 @@ int main() {
 	}
 
 	{	// silence after a note, whatever was before it, and no offset
-		PluginFxDrive d;
+		COverdrive d;
 		d.init(48000);
 		d.Want = 60;
 		Sound x = sine(441, 0.5f, 5 * 48000);
@@ -134,7 +134,7 @@ int main() {
 
 	{	// chunks of any size give one sound
 		Sound a = sine(441, 0.3f, 48000), b = a;
-		PluginFxDrive d, e;
+		COverdrive d, e;
 		d.init(48000); e.init(48000);
 		d.Want = e.Want = 25;
 		run(d, a, 0, ~0u, 64); run(e, b, 0, ~0u, 256);
@@ -149,7 +149,7 @@ int main() {
 		for (int t = 0; t < 400; t++) {
 			auto rnd = [&]() { return (seed = seed * 1664525u + 1013904223u) / 4294967296.0f; };
 			static const float Rates[] = { 44100, 48000, 96000, 192000 };
-			PluginFxDrive d;
+			COverdrive d;
 			d.init(Rates[t & 3]);
 			float gain = powf(10, rnd() * 5 - 4);
 			Sound x(64 * 100);

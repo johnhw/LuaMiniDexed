@@ -65,6 +65,7 @@ local native = require "native"
 local trace = require "trace"
 local cores = require "cores"
 local curves = require "curves"
+local display = require "display"
 local fault = require "fault"
 local held = require "held"
 local hooks = require "hooks"
@@ -74,13 +75,27 @@ local util = require "util"
 local channels = require "channels"
 local perf = require "perffile"
 local config = require "config"
-local targets = require "targets"
+local tuning = require "tuning"
 -- Fx, and midi through midi(), are required where used, as they require
 -- this module.
 local log = util.logger("synth")
 local function midi() return require "midi" end   -- (midi requires this module)
 
 local M = {}
+
+-- The engine's performance controls (CTG::TControl): [name] = its id for md_tg_control
+M.Control = {}
+do
+  local i = 0
+  while true do
+    local name = native.md_tg_control_name(i)
+    if name == nil then break end
+    M.Control[ffi.string(name)] = i
+    i = i + 1
+  end
+end
+-- Those that hold notes
+M.Pedals = { "sustain", "sostenuto", "hold" }
 
 function M.settle() end         -- (does nothing: lua-1.6's scripts may call it. What a route moves is not in the settings)
 
@@ -244,14 +259,13 @@ local function holding(tg)              -- (and held_pedals)
   return false
 end
 function M.release_pedals(tg)
-  local C = targets.Control
-  for _, name in ipairs(targets.Pedals) do native.md_tg_control(tg, C[name], 0) end
+  for _, name in ipairs(M.Pedals) do native.md_tg_control(tg, M.Control[name], 0) end
 end
 function M.release_notes(tg)
   if not state(tg) then return end
   local held = holding(tg)              -- (a release tail is not: it is not cut)
   if held or held_pedals[0] ~= 0 then M.release_pedals(tg) end
-  if held then native.md_tg_control(tg, targets.Control.notes_off, 0) end
+  if held then native.md_tg_control(tg, M.Control.notes_off, 0) end
   midi().tg_moved()
 end
 
@@ -263,6 +277,7 @@ local function set_channel(tg, ch)
   if s then
     if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
     s.channel = ch
+    midi().devices_changed()
     changed()
   end
 end
@@ -280,12 +295,14 @@ local function set_devices(tg, text)
     names[name] = true
   end
   M.devices[tg] = text ~= "" and (names or {}) or nil
+  midi().devices_changed()
 end
 
 ---------------------------------------------------------------------------
 -- The voices: the cores' functions, put in M (cores.lua)
 
-core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole })
+core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole, say = display.message, synth = M,
+  params = config.current and config.current.synth.params })
 
 function M.synths()
   local list = {}
@@ -423,7 +440,7 @@ end
 
 function M.silence(tg)
   if not state(tg) then return no_tg(tg) end
-  native.md_tg_control(tg, targets.Control.panic, 0)
+  native.md_tg_control(tg, M.Control.panic, 0)
   return true
 end
 
@@ -521,6 +538,17 @@ end
 -- The output muted (actions.lua's mute), or not
 function M.mute(on) native.md_mute_set(on and 1 or 0) end
 function M.muted() return native.md_mute_get() == 1 end
+
+-- The output's fade (a performance load's): set_fade moves it to target (0 to 1) over ms; faded() is true
+-- while it is below 1 or on its way down. (md_fade_get is the gain that the last chunk ended at: with no
+-- chunk since a fade out was asked for, it is still 1, and a load that went by it alone left the output
+-- silent)
+local fade_target = 1
+function M.set_fade(target, ms)
+  fade_target = target
+  native.md_fade_set(target, ms)
+end
+function M.faded() return fade_target < 1 or native.md_fade_get() < 1 end
 
 -- Chunks the sound device filled with silence since the start (each a gap
 -- heard: the audio took longer than its time)
@@ -646,12 +674,20 @@ for _, row in ipairs(perf.tg_schema) do
   end
 end
 
+-- The TG's own tuning (tuning.lua): one whose file cannot be read stays as it is in the file, and is said
+local function set_tuning(tg, text)
+  tgs[tg].tuning = text
+  local ok, why = tuning.set_own(tg, text)
+  if not ok then fault.warn("performance", ("TG%d: %s: the setting tuning.scale is used"):format(tg, why)) end
+end
+
 local Set = {                   -- (M's are looked up when called: a script may wrap them)
   synth = function(tg, v) return M.play_synth(tg, v) end,
   bank = function(tg, v) return M.bank_select(tg, v) end,
   voice = function(tg, v) M.voice_select(tg, v) end,
   channel = set_channel,
   device = set_devices,
+  tuning = set_tuning,
   delay_ms = function(tg, v) setters.delay(tg, v * 100) end,
 }
 assert(Row.delay_ms.max * 100 == M.params.delay.max, "perffile.lua: delay_ms: its max is not the engine's (core/tgparam.h)")

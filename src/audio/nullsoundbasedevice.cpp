@@ -113,6 +113,10 @@ void CNullSoundBaseDevice::Update (void)
 		{
 			break;
 		}
+#ifdef HOST_KERNEL
+		extern void HostSound (const u32 *pWords, unsigned nWords, unsigned nRate);
+		HostSound (m_pBuffer, nChunk * 2, m_nSampleRate);	// (tests/hostkernel/panel.cpp: HOST_WAV)
+#endif
 
 		nFrames -= nChunk;
 	}

@@ -58,7 +58,8 @@
 -- beat jumped) goes on from the next step on its grid; the steps it missed
 -- are dropped. A task made by tempo.after keeps its distance when the beat
 -- jumps (Start, Song Position): a gate a script ends with it still ends
--- when a DAW loops back; one made by tempo.at waits for its position.
+-- when a DAW loops back (not while its Stop holds the beat: a note off is safer in
+-- sched.after(tempo.ms(beats), ...)); one made by tempo.at waits for its position.
 -- A task belongs to the script that was loading, or whose hook
 -- or task was running, when it was made: unloading the script cancels it.
 -- A task that raises an error is logged and cancelled. System Reset
@@ -540,6 +541,9 @@ for _, name in ipairs { "bpm", "set_bpm", "source", "beat", "running", "ms",
       "cancel_all", "list" } do
   M[name] = function(...) return default[name](default, ...) end
 end
+M.BeatMs = 10                   -- the engine told where the beat is so often: a voice's LFOs keep to it (notemod.lua).
+                                -- While a song is stopped it runs on, so that they do not stand still
+local beat_at = 0
 local told = nil                -- (what the effects have)
 function M.run()
   default:run()
@@ -547,6 +551,11 @@ function M.run()
   if bpm ~= told then
     told = bpm
     native.md_fx_tempo(bpm)
+  end
+  local now = default.clock()
+  if now >= beat_at then
+    beat_at = now + M.BeatMs * 1000
+    native.md_beat(default:bpm(), default:beat(), default:moving() and 1 or 0)
   end
 end
 function M.start() return default:control("start") end
@@ -596,6 +605,7 @@ hooks.on("menu.build", function(menus)
     set = function(v) default:set_bpm(v) end,
   }
   list[#list + 1] = menu.target_item("Clock", "tempo.source")
+  list[#list].kept = true
 end, { name = "tempo" })
 
 function M.configure_source(source)

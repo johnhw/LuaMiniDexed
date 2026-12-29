@@ -1,0 +1,483 @@
+circle-usb-pads: game pads as they really are, from the documents (none was tried with a real pad)
+
+Xbox One and Series: the Xbox (Guide) button, which was answered and told to nobody; reports of 36, 44, 50 and 64
+bytes (by firmware and maker), of which only 18 and 48 were taken; what other makers' pads wait for (light on,
+"it is genuine"), and a One S or Elite 2 that was last used by Bluetooth.
+Switch Pro: Plus and Minus were changed over; the answers of its start are looked for among its reports, and one that
+it leaves out is no failure; it is told to send full reports; a stick's full travel is the axis's.
+Xbox 360 wireless receiver: a pad that goes lets go of its buttons; a command is 12 bytes, not 64 (the size of a
+DMA_BUFFER is not what was asked for). An 8BitDo's rumble, 8, likewise.
+Any maker's Xbox 360 or Xbox One pad is known by its interface (ff-5d-1, ff-47-d0), not by a list of names, and a
+360's is asked what some wait for.
+Generic pads: a D-pad (hat) is 0 to 7 from the top, clockwise, whatever it counts from.
+
+Why: each was a pad, or a button of it, that did nothing. The facts are Linux's (xpad.c, hid-nintendo.c, hid-sony.c,
+hid-playstation.c) and SDL's (its hidapi drivers), each of what is mended in both, but for two that are Linux's
+alone: the One S's packet, and the 360's question (Circle's own 8BitDo driver asks it too). Also dekuNukem's Nintendo_Switch_Reverse_Engineering
+and GP2040-CE's descriptors. No code is taken over.
+Checked with: tests/host/xhci pad-test.cpp, each pad's own reports byte for byte as those have them.
+
+diff --git a/include/circle/usb/usbgamepad.h b/include/circle/usb/usbgamepad.h
+index 6d8ddc2e5a..913e308f4f 100644
+--- a/include/circle/usb/usbgamepad.h
++++ b/include/circle/usb/usbgamepad.h
+@@ -211,16 +211,16 @@ private:
+ 	/// \note Overwrite this if you have to do additional checks on received reports!
+ 	virtual void ReportHandler (const u8 *pReport, unsigned nReportSize);
+ 
+-	// MiniDexed: the buttons let go, the axes as they were (a report of
+-	// zeros is a PS4 pad's sticks hard left and up, its D-pad pressed)
+-	void ReleaseAll (void) override;
+-
+ 	/// \param pReportBuffer Pointer to report packet received via the USB status reporting endpoint
+ 	/// \note Updates the m_State member variable
+ 	/// \note m_usReportSize member has to be set here or in Configure() of the subclass.
+ 	virtual void DecodeReport (const u8 *pReportBuffer) = 0;
+ 
+ protected:
++	// MiniDexed: the buttons let go, the axes as they were (a report of
++	// zeros is a PS4 pad's sticks hard left and up, its D-pad pressed)
++	void ReleaseAll (void) override;
++
+ 	TGamePadState m_State;
+ 	TGamePadStatusHandler *m_pStatusHandler;
+ 
+diff --git a/include/circle/usb/usbgamepadswitchpro.h b/include/circle/usb/usbgamepadswitchpro.h
+index fb0334a5f9..a82824a6fc 100644
+--- a/include/circle/usb/usbgamepadswitchpro.h
++++ b/include/circle/usb/usbgamepadswitchpro.h
+@@ -47,6 +47,7 @@ public:
+ 
+ private:
+ 	void DecodeReport (const u8 *pReportBuffer);
++	boolean Command (const u8 *pCommand, unsigned nLength, boolean bAnswer = TRUE);	// MiniDexed
+ 
+ private:
+ 	boolean m_bInterfaceOK;
+diff --git a/lib/usb/usbdevicefactory.cpp b/lib/usb/usbdevicefactory.cpp
+index c1d3d08427..a42150d3be 100644
+--- a/lib/usb/usbdevicefactory.cpp
++++ b/lib/usb/usbdevicefactory.cpp
+@@ -181,7 +181,8 @@ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pNam
+ 		pResult = new CUSBFunction (pParent);
+ 	}
+ 	else if (   pName->Compare ("ven45e-28e") == 0
+-		 || pName->Compare ("ven45e-28f") == 0)
++		 || pName->Compare ("ven45e-28f") == 0
++		 || pName->Compare ("intff-5d-1") == 0)		// MiniDexed: another maker's
+ 	{
+ 		pResult = new CUSBGamePadXbox360Device (pParent);
+ 	}
+@@ -194,7 +195,8 @@ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pNam
+ 		 || pName->Compare ("ven45e-2dd") == 0		// XBox One Controller (FW 2015)
+ 		 || pName->Compare ("ven45e-2e3") == 0		// XBox One Elite Controller
+ 		 || pName->Compare ("ven45e-2ea") == 0		// XBox One S Controller
+-		 || pName->Compare ("ven45e-b12") == 0)		// XBox Series X Controller
++		 || pName->Compare ("ven45e-b12") == 0		// XBox Series X Controller
++		 || pName->Compare ("intff-47-d0") == 0)	// MiniDexed: another maker's
+ 	{
+ 		pResult = new CUSBGamePadXboxOneDevice (pParent);
+ 	}
+diff --git a/lib/usb/usbfunction.cpp b/lib/usb/usbfunction.cpp
+index f8d6c5eacf..903f9a3f4d 100644
+--- a/lib/usb/usbfunction.cpp
++++ b/lib/usb/usbfunction.cpp
+@@ -110,7 +110,13 @@ CString *CUSBFunction::GetInterfaceName () const
+ 
+ 	if (   m_pInterfaceDesc != 0
+ 	    && m_pInterfaceDesc->bInterfaceClass != 0x00
+-	    && m_pInterfaceDesc->bInterfaceClass != 0xFF)
++	    && (   m_pInterfaceDesc->bInterfaceClass != 0xFF
++		// MiniDexed: any maker's Xbox 360 or Xbox One pad (of its three alike, the first)
++		|| (   m_pInterfaceDesc->bInterfaceSubClass == 0x5D
++		    && m_pInterfaceDesc->bInterfaceProtocol == 0x01)
++		|| (   m_pInterfaceDesc->bInterfaceSubClass == 0x47
++		    && m_pInterfaceDesc->bInterfaceProtocol == 0xD0
++		    && m_pInterfaceDesc->bInterfaceNumber   == 0)))
+ 	{
+ 		pString->Format ("int%x-%x-%x",
+ 				 (unsigned) m_pInterfaceDesc->bInterfaceClass,
+diff --git a/lib/usb/usbgamepad.cpp b/lib/usb/usbgamepad.cpp
+index d7390e5e90..4cbd855434 100644
+--- a/lib/usb/usbgamepad.cpp
++++ b/lib/usb/usbgamepad.cpp
+@@ -100,6 +100,10 @@ void CUSBGamePadDevice::ReportHandler (const u8 *pReport, unsigned nReportSize)
+ void CUSBGamePadDevice::ReleaseAll (void)
+ {
+ 	m_State.buttons = 0;
++	for (int i = 0; i < m_State.nhats; i++)
++	{
++		m_State.hats[i] = 8;
++	}
+ 	if (m_pStatusHandler != 0)
+ 	{
+ 		(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
+diff --git a/lib/usb/usbgamepad8bitdo.cpp b/lib/usb/usbgamepad8bitdo.cpp
+index be94588655..97bb52d3e0 100644
+--- a/lib/usb/usbgamepad8bitdo.cpp
++++ b/lib/usb/usbgamepad8bitdo.cpp
+@@ -206,6 +206,6 @@ boolean CUSBGamePad8bitdoDevice::SetRumbleMode (TGamePadRumbleMode Mode)
+ 		return FALSE;
+ 	}
+ 
+-	return SendToEndpointOut (Command, sizeof Command);
++	return SendToEndpointOut (Command, 8);	// MiniDexed: (a DMA_BUFFER's sizeof is 64)
+ }
+ 
+diff --git a/lib/usb/usbgamepadstandard.cpp b/lib/usb/usbgamepadstandard.cpp
+index d705d6aee3..49ebe25cfb 100644
+--- a/lib/usb/usbgamepadstandard.cpp
++++ b/lib/usb/usbgamepadstandard.cpp
+@@ -297,7 +297,9 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
+ 					for (unsigned i = 0; i < count && nhats < MAX_HATS; i++)	// MiniDexed: nhats
+ 					{
+ 						int value = BitGetUnsigned(pReportBuffer, offset + i * size, size);
+-						m_State.hats[nhats++] = value;
++						// MiniDexed: 0 to 7 from the top, clockwise, whatever it
++						// counts from; let go: anything else
++						m_State.hats[nhats++] = value - (lmin != UNDEFINED ? lmin : 0);
+ 					}
+ 					state = GamePad;
+ 				}
+diff --git a/lib/usb/usbgamepadswitchpro.cpp b/lib/usb/usbgamepadswitchpro.cpp
+index ece7ba6ffc..e0148ac5d1 100644
+--- a/lib/usb/usbgamepadswitchpro.cpp
++++ b/lib/usb/usbgamepadswitchpro.cpp
+@@ -35,8 +35,10 @@
+ #define OUTPUT_REPORT_SIZE		32
+ #define REPORT_AXIS 			4
+ #define REPORT_ANALOG_BUTTONS           0
+-#define REPORT_AXES_MINIMUM		0
+-#define REPORT_AXES_MAXIMUM		255
++// MiniDexed: a stick's own travel is about three quarters of the 12 bits (500 to 3500 of 4096; each
++// pad's is in its flash, which we do not read)
++#define REPORT_AXES_MINIMUM		(500 >> 4)
++#define REPORT_AXES_MAXIMUM		(3500 >> 4)
+ #define REPORT_BUTTONS			18
+ #define REPORT_HATS			0
+ 
+@@ -52,8 +54,8 @@ union ProConButtons {
+ 	u8 r : 1;
+ 	u8 rz : 1;
+ 
++        u8 less : 1;		// MiniDexed: (they were the other way round)
+         u8 plus : 1;
+-        u8 less : 1;
+         u8 sr : 1;
+         u8 sl : 1;
+         u8 home : 1;
+@@ -121,79 +123,58 @@ boolean CUSBGamePadSwitchProDevice::Configure (void)
+ 		m_State.axes[axis].maximum = REPORT_AXES_MAXIMUM;
+ 	}
+ 
+-        DMA_BUFFER (u8, ReportBuffer, m_usReportSize);
+-
+-	// When Pro Controller starts to work, a first report is enqueued carrying
+-        // 6 bytes with the Bluetooth MAC, starting at byte 4, in reverse order
+-	if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize) > 0)
++	// MiniDexed: what starts it, in the order that Linux and SDL have, and each answer looked for
++	// among the reports that a pad may send already (it was to be the very next)
++	static const u8 Handshake[] = { 0x80, 0x02 };
++	static const u8 Baudrate[] = { 0x80, 0x03 };		// 3 Mbit inside the pad, from the next
++	static const u8 HIDOnlyMode[] = { 0x80, 0x04 };		// USB for good, no Bluetooth; no answer
++	static const u8 FullReports[] = { 0x01, 0x00, 0x00, 0x01, 0x40, 0x40, 0x00, 0x01,
++					  0x40, 0x40, 0x03, 0x30 };
++	// (one that was started before may not answer it again, and not all makers' answer the next)
++	if (   Command (Handshake, sizeof Handshake)
++	    && Command (Baudrate, sizeof Baudrate))
+ 	{
+-                //CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "Unqueued pending data");
+-		//debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
++		Command (Handshake, sizeof Handshake);
+ 	}
+-
+-	// This command switches "something" in the controller
+-        DMA_BUFFER (u8, switch_baudrate, 2) = { 0x80, 0x03 };
+-        if (!SendToEndpointOut(switch_baudrate, 2)) {
+-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "switch_baudrate command failed!");
+-                return FALSE;
+-        }
+-
+-	// Is needed to read controller answer, a report with 0x81, 0x03 and zeroes
+-	if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize) <= 0)
++	if (!Command (HIDOnlyMode, sizeof HIDOnlyMode, FALSE))
+ 	{
+-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "switch_baudrate answer failed!");
+-                //debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
+-                return FALSE;
+-        }
+-
+-	// Check ACK
+-	if (ReportBuffer[0] != 0x81 || ReportBuffer[1] != 0x03) {
+-		CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "switch_baudrate command failed!");
+-		//debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
+-                return FALSE;
++		CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "hid_only_mode command failed!");
++		return FALSE;
+ 	}
++	rumbleCounter++;
++	Command (FullReports, sizeof FullReports);
+ 
+-	// This command switches "another something" in the controller
+-        DMA_BUFFER (u8, handshake, 2) = { 0x80, 0x02 };
+-        if (!SendToEndpointOut(handshake, 2)) {
+-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "handshake command failed!");
+-                return FALSE;
+-        }
++	SetLEDMode(static_cast<TGamePadLEDMode>(m_nDeviceNumber));
+ 
+-        // Receive ACK
+-	if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize) <= 0)
+-	{
+-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "handshake answer failed!");
+-                //debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
+-                return FALSE;
+-	}
++	return StartRequest();
++}
+ 
+-	// Check ACK
+-	if (ReportBuffer[0] != 0x81 || ReportBuffer[1] != 0x02) {
+-		CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "handshake command failed!");
+-		//debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
+-                return FALSE;
++// MiniDexed: sends a command, and waits for its answer, 0.4 s of reports at most
++boolean CUSBGamePadSwitchProDevice::Command (const u8 *pCommand, unsigned nLength, boolean bAnswer)
++{
++	DMA_BUFFER (u8, Buffer, REPORT_SIZE);
++	memcpy (Buffer, pCommand, nLength);
++	if (!SendToEndpointOut (Buffer, nLength))
++	{
++		return FALSE;
+ 	}
+ 
+-	// This command switches the controller to a HID mode, from here all works
+-	// like a "standard" controller (ehem!). No ACK to this command.
+-        DMA_BUFFER (u8, hid_only_mode, 2) = { 0x80, 0x04 };		// DMA buffer
+-        if (!SendToEndpointOut(hid_only_mode, 2)) {
+-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "hid_only_mode command failed!");
+-                return FALSE;
+-        }
+-
+-        SetLEDMode(static_cast<TGamePadLEDMode>(m_nDeviceNumber));
+-        // Get the answer to LED commmand, sometimes gets a standard input report (0x30)
+-        // instead a LED report (0x81). Anyway, consume the answer.
+-        if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize) <= 0)
++	for (unsigned i = 0; bAnswer && i < 50; i++)
+ 	{
+-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "SetLEDMode answer failed!");
+-                //debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
+-                // Isn't a critical error, so continue, awaiting to be lucky...
+-        }
++		if (ReceiveFromEndpointIn (Buffer, REPORT_SIZE) <= 0)
++		{
++			return FALSE;
++		}
++
++		if (  pCommand[0] == 0x80
++		    ? Buffer[0] == 0x81 && Buffer[1] == pCommand[1]
++		    : Buffer[0] == 0x21 && Buffer[14] == pCommand[10])
++		{
++			return TRUE;
++		}
++	}
+ 
+-	return StartRequest();
++	return !bAnswer;
+ }
+ 
+ void CUSBGamePadSwitchProDevice::DecodeReport (const u8 *pReportBuffer)
+@@ -252,9 +233,9 @@ void CUSBGamePadSwitchProDevice::DecodeReport (const u8 *pReportBuffer)
+                 m_State.buttons |= GamePadButtonLZ;
+ 
+         m_State.axes[GamePadAxisLeftX].value = (pReport->axisLx >> 4) & 0xff;
+-        m_State.axes[GamePadAxisLeftY].value = 255 - pReport->axisLy;
++        m_State.axes[GamePadAxisLeftY].value = REPORT_AXES_MINIMUM + REPORT_AXES_MAXIMUM - pReport->axisLy;
+ 	m_State.axes[GamePadAxisRightX].value = (pReport->axisRx >> 4) & 0xff;
+-        m_State.axes[GamePadAxisRightY].value = 255 - pReport->axisRy;
++        m_State.axes[GamePadAxisRightY].value = REPORT_AXES_MINIMUM + REPORT_AXES_MAXIMUM - pReport->axisRy;
+ 
+         //debug_hexdump (pReportBuffer, 16, FromUSBPadSwitchPro);
+ }
+diff --git a/lib/usb/usbgamepadxbox360.cpp b/lib/usb/usbgamepadxbox360.cpp
+index 0f25965fdd..ae26572480 100644
+--- a/lib/usb/usbgamepadxbox360.cpp
++++ b/lib/usb/usbgamepadxbox360.cpp
+@@ -24,6 +24,7 @@
+ //
+ #include <circle/usb/usbgamepadxbox360.h>
+ #include <circle/usb/usbhostcontroller.h>
++#include <circle/usb/usbdevice.h>
+ #include <circle/synchronize.h>
+ #include <circle/logger.h>
+ #include <circle/util.h>
+@@ -95,6 +96,17 @@ boolean CUSBGamePadXbox360Device::Configure (void)
+ 		return FALSE;
+ 	}
+ 
++	// MiniDexed: some other makers' pads send nothing until this was asked. What it says, or
++	// that it is refused, does not matter
++	const TUSBDeviceDescriptor *pDeviceDesc = GetDevice ()->GetDeviceDescriptor ();
++	if (pDeviceDesc != 0 && pDeviceDesc->idVendor != 0x045E)
++	{
++		DMA_BUFFER (u8, Response, 20);
++		GetHost ()->ControlMessage (GetEndpoint0 (),
++					    REQUEST_IN | REQUEST_VENDOR | REQUEST_TO_INTERFACE,
++					    1, 0x0100, GetInterfaceNumber (), Response, 20);
++	}
++
+ 	return StartRequest ();
+ }
+ 
+diff --git a/lib/usb/usbgamepadxbox360pcwireless.cpp b/lib/usb/usbgamepadxbox360pcwireless.cpp
+index 3622893317..76296ddabe 100644
+--- a/lib/usb/usbgamepadxbox360pcwireless.cpp
++++ b/lib/usb/usbgamepadxbox360pcwireless.cpp
+@@ -25,6 +25,7 @@
+ 
+ #define XBOX360_PC_WIRELESS_REPORT_SIZE		32
+ #define XBOX360_PC_WIRELESS_STATUS_SIZE		2
++#define XBOX360_PC_WIRELESS_COMMAND_SIZE	12	// MiniDexed: (a DMA_BUFFER's sizeof is 64)
+ #define XBOX360_PC_WIRELESS_PAYLOAD_SIZE	20
+ #define XBOX360_PC_WIRELESS_STATE_SIZE	(4 + XBOX360_PC_WIRELESS_PAYLOAD_SIZE)
+ 
+@@ -116,7 +117,11 @@ void CUSBGamePadXbox360PCWirelessDevice::ReportHandler (const u8 *pReport, unsig
+ 				memset (Command, 0, sizeof Command);
+ 				Command[2] = 0x08;
+ 				Command[3] = 0x42;
+-				SendToEndpointOutAsync (Command, sizeof Command);
++				SendToEndpointOutAsync (Command, XBOX360_PC_WIRELESS_COMMAND_SIZE);
++			}
++			else
++			{
++				ReleaseAll ();		// MiniDexed: what it held
+ 			}
+ 		}
+ 	}
+@@ -208,7 +213,7 @@ boolean CUSBGamePadXbox360PCWirelessDevice::SendPresenceInquiry (void)
+ 	Command[2] = 0x0F;
+ 	Command[3] = 0xC0;
+ 
+-	return SendToEndpointOut (Command, sizeof Command);
++	return SendToEndpointOut (Command, XBOX360_PC_WIRELESS_COMMAND_SIZE);
+ }
+ 
+ boolean CUSBGamePadXbox360PCWirelessDevice::SetLEDMode (TGamePadLEDMode Mode)
+@@ -223,7 +228,7 @@ boolean CUSBGamePadXbox360PCWirelessDevice::SetLEDMode (TGamePadLEDMode Mode)
+ 	Command[2] = 0x08;
+ 	Command[3] = 0x40 + Mode;
+ 
+-	return SendToEndpointOut (Command, sizeof Command);
++	return SendToEndpointOut (Command, XBOX360_PC_WIRELESS_COMMAND_SIZE);
+ }
+ 
+ boolean CUSBGamePadXbox360PCWirelessDevice::SetRumbleMode (TGamePadRumbleMode Mode)
+@@ -251,5 +256,5 @@ boolean CUSBGamePadXbox360PCWirelessDevice::SetRumbleMode (TGamePadRumbleMode Mo
+ 		return FALSE;
+ 	}
+ 
+-	return SendToEndpointOut (Command, sizeof Command);
++	return SendToEndpointOut (Command, XBOX360_PC_WIRELESS_COMMAND_SIZE);
+ }
+diff --git a/lib/usb/usbgamepadxboxone.cpp b/lib/usb/usbgamepadxboxone.cpp
+index c4504c1c31..45c84bd4ad 100644
+--- a/lib/usb/usbgamepadxboxone.cpp
++++ b/lib/usb/usbgamepadxboxone.cpp
+@@ -27,6 +27,7 @@
+ //
+ #include <circle/usb/usbgamepadxboxone.h>
+ #include <circle/usb/usbhostcontroller.h>
++#include <circle/usb/usbdevice.h>
+ #include <circle/synchronize.h>
+ #include <circle/logger.h>
+ #include <circle/util.h>
+@@ -117,12 +118,43 @@ boolean CUSBGamePadXboxOneDevice::Configure (void)
+ 	}
+ 	m_State.nhats = 0;
+ 
+-	// Send Start controller (with input) command
+-	DMA_BUFFER (u8, command_start, 5) = { 0x05, 0x20, 0x00, 0x01, 0x00 };
+-	if (!SendToEndpointOut (command_start, 5)) {
+-		CLogger::Get ()->Write (FromUSBPadXboxOne, LogError, "command_start failed!");
+-		// That's an unrecoverable error
+-		return FALSE;
++	// MiniDexed: what starts it. Each to all, or to one (vendor << 16 | product)
++	static const struct
++	{
++		u32 nDevice;
++		u8 uchLength;
++		u8 Packet[7];
++	}
++	Start[] =
++	{
++		{ 0,          5, { 0x05, 0x20, 0x00, 0x01, 0x00 } },	// power on
++		{ 0x045E02EA, 5, { 0x05, 0x20, 0x00, 0x0F, 0x06 } },	// a One S, an Elite 2, if
++		{ 0x045E0B00, 5, { 0x05, 0x20, 0x00, 0x0F, 0x06 } },	//   Bluetooth had it last
++		{ 0,          7, { 0x0A, 0x20, 0x00, 0x03, 0x00, 0x01, 0x14 } }, // its light, and
++		{ 0,          6, { 0x06, 0x20, 0x00, 0x02, 0x01, 0x00 } },	 // "it is genuine":
++	};								//   other makers' wait for both
++
++	const TUSBDeviceDescriptor *pDeviceDesc = GetDevice ()->GetDeviceDescriptor ();
++	u32 nDevice = pDeviceDesc != 0 ? pDeviceDesc->idVendor << 16 | pDeviceDesc->idProduct : 0;
++	DMA_BUFFER (u8, Command, sizeof Start[0].Packet);
++	for (unsigned i = 0; i < sizeof Start / sizeof Start[0]; i++)
++	{
++		if (Start[i].nDevice != 0 && Start[i].nDevice != nDevice)
++		{
++			continue;
++		}
++
++		memcpy (Command, Start[i].Packet, Start[i].uchLength);
++		Command[2] = seqNum++;
++		if (!SendToEndpointOut (Command, Start[i].uchLength))
++		{
++			CLogger::Get ()->Write (FromUSBPadXboxOne, LogError, "start command failed!");
++			if (i == 0)
++			{
++				return FALSE;	// That's an unrecoverable error
++			}
++			break;
++		}
+ 	}
+ 
+ 	return StartRequest ();
+@@ -135,9 +167,19 @@ void CUSBGamePadXboxOneDevice::ReportHandler (const u8 *pReport, unsigned report
+ 	if (pReport == nullptr)
+ 		return;
+ 
++	// MiniDexed: the XBox button, pressed (1) or let go (0): in no other report
++	if (reportSize >= 6 && pReport[0] == 0x07) {
++		if (pReport[4] & 3)
++			m_State.buttons |= GamePadButtonXbox;
++		else
++			m_State.buttons &= ~GamePadButtonXbox;
++		if (m_pStatusHandler != nullptr)
++			(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
++	}
++
+ 	// Controller sends this packet when XBox button is pressed, and needs ACK
+ 	// or resends the packet forever
+-	if (reportSize == 6 && pReport[0] == 0x07 && pReport[1] == 0x30) {
++	if (reportSize >= 6 && pReport[0] == 0x07 && pReport[1] == 0x30) {
+ 		DMA_BUFFER (u8, mode_report_ack, 13) = {
+ 			0x01, 0x20, 0x00, 0x09, 0x00, 0x07, 0x20, 0x02,
+ 			0x00, 0x00, 0x00, 0x00, 0x00
+@@ -154,7 +196,8 @@ void CUSBGamePadXboxOneDevice::ReportHandler (const u8 *pReport, unsigned report
+ 	// 0x03, 0x20. We aren't interested in them.
+ 	//
+ 	// XBox One controller has packet size 18, Series X controller has size 48
+-	if (m_pStatusHandler != nullptr && (reportSize == 18 || reportSize == 48) && pReport[0] == 0x20)
++	// (MiniDexed: and 36, 44, 50, 64, by the firmware and the maker: the first 18 are alike)
++	if (m_pStatusHandler != nullptr && reportSize >= sizeof (TXboxOneReport) && pReport[0] == 0x20)
+ 	{
+ 		DecodeReport (pReport);
+ 
+@@ -167,7 +210,7 @@ void CUSBGamePadXboxOneDevice::DecodeReport (const u8 *pReportBuffer)
+ 	const TXboxOneReport *pReport = reinterpret_cast<const TXboxOneReport *> (pReportBuffer);
+ 	//debug_hexdump (pReport, REPORT_SIZE, FromUSBPadXboxOne);
+ 
+-	m_State.buttons = 0;
++	m_State.buttons &= GamePadButtonXbox;		// MiniDexed: (not in this report)
+ 
+ 	if (pReport->start)
+ 		m_State.buttons |= GamePadButtonStart;

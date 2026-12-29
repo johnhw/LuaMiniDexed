@@ -254,7 +254,7 @@ void CBootGuard::HaltHook (void)
 	{
 		return;
 	}
-	disk_write (s_nDrive, (const BYTE *) &ForCard (), s_nSector, 1);
+	(void) disk_write (s_nDrive, (const BYTE *) &ForCard (), s_nSector, 1);	// (the last thing before the restart)
 }
 
 // The record to the file, unless the card is locked: in place (its sectors stay where they are)
@@ -529,7 +529,7 @@ bool CBootGuard::Commit (bool bCleared)
 		return true;
 	}
 
-	f_mkdir (RecordDir);				// (there already: an error, ignored)
+	(void) f_mkdir (RecordDir);				// (there already: an error, ignored)
 	FIL File;
 	if (f_open (&File, RecordFile, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
 	{

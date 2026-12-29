@@ -77,7 +77,10 @@
 	/* on again at Reset All Controllers */				\
 	X (PortaSwitch,	"portamento.switch",	0,	1,	1,	0)	\
 	/* a synth core's own (its coreparams.h) */			\
-	CORE_TG_PARAMETERS (X)
+	CORE_TG_PARAMETERS (X)							\
+	/* the overdrive on the TG's notes together, before the volume (and */ \
+	/* the DX7's filter), in dB (0: off) */				\
+	X (Overdrive,	"overdrive",	0,	60,	0,	1)
 
 enum TTGParam
 {

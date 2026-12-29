@@ -3,7 +3,6 @@
 -- tested on the host (tests/host/eq/). Leaves the EQ as it
 -- was.
 
-local S = require "synth"
 local fx = require "fx"
 -- an effect's parameter: set (if v is given, clamped) and read
 local function fx_param(e)

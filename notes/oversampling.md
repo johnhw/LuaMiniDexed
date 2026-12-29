@@ -1,13 +1,31 @@
 # Oversampling
 
 > **Read it** before you change `engine.oversampling`, the filters that bring the rate down, or the quick path's loops at a high rate.
-> **State:** built (24 December 2026), measured; 1x against 2x and 4x is still to be judged by ear on a Pi.
+> **State:** built (24 December 2026; every other synth core, 28 December), measured; 1x against 2x and 4x is still to be judged by ear on a Pi, and what it costs the other cores there is not measured.
 > **In short:** each TG's sound can be made at 2 to 32 times the audio rate, against FM's aliasing. Only the operators, the drive and the filter run fast: envelopes, LFO and pitch are 1x's exactly. Feedback stays one 48 kHz sample late, or voices would
 > change. At 1x nothing changes, to the bit.
 
 It is brought back down one TG at a time, before the compressors, the mix and the effects. The code is in `Dexed` ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`oversample`): `getSamplesOver`, `notesOver`)
 and the quick path ([`fm_fast.h`](../src/cores/dexed/fm_fast.h)). Tests: [`tests/host/oversample`](../tests/host/oversample/), `test
 quicknotes`.
+
+## Every synth core has it
+
+The DX7's engine does it itself, as below. The others have it from [`tgnotes.h`](../src/audio/tgnotes.h) (`RenderOver`), by the same procedure: the core makes its block at N times the rate,
+its pitch, envelopes, LFOs and routes move once a block as at 1x, and the same filters bring it down ([`halfband.h`](../src/audio/halfband.h), `CDownsample`, which the DX7's engine uses too).
+What a core has to know is in [`api.md`](../src/cores/api.md#oversampling). At the setting's default each sounds as it did, to the bit.
+
+| Core | At | What is beside a high note's harmonics (key 100, to 18 kHz), dB, at 1, 2, 4 ... 32 times |
+|---|---|---|
+| `square` | 1 to 32 | -36, -59, -76, -93, -102, -103 |
+| `retro` | 1 to 32 | -93, -98, -100, -101, -101, -101 (its steps are rounded at any rate: [`engines.md`](engines.md#retro-srccoresretro)) |
+| `sampler` | 1 to 32 | -55, -69, -82, -92, -96, -96 (the built-in font's first preset) |
+| `sid` | 2; 4 from 4 on | -42, -42, -54. At 48 kHz a sample is then five of the chip's cycles, and there have to be whole ones: at 8x its clock would be 17% out. At 96 kHz 2x is the most |
+| `pad` | 2 to 32 | not measured: its harmonics are bands. Its tables are made for 2x, so more only moves the images of reading between their samples further up |
+
+- **The sampler's 64 frames** between two steps of its own envelopes are TinySoundFont's, and at its rate: with N they come N times as often.
+- **A preset with `oversampling`** (the release card's has 2) now costs a TG with the sampler or the square nearly twice what it did; the SID and the pad cost at 2x what they always did.
+- **The stack:** the pad has 64 KB of buffers on it (used in full at 32x alone), of the 128 KB that a core has.
 
 ## What runs at which rate
 
@@ -37,7 +55,7 @@ Measured on one operator at feedback 4 to 7, 55 Hz to 3.5 kHz: every band's harm
 
 ## The way down
 
-Halvings, each an elliptic half-band filter as two chains of allpass sections (`PluginFxDown`;
+Halvings, each an elliptic half-band filter as two chains of allpass sections (`CDownsample`;
 the design and, to the bit, the output of Laurent de Soras's HIIR).
 
 | Halving | Coefficients | What folds onto 0-20 kHz |

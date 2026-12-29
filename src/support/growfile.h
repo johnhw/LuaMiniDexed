@@ -67,7 +67,7 @@ public:
 	// The next nBytes, whole sectors, within GetRoom. (Before the first Sync, within what was laid out: the
 	// start of a file is to be right before the folder says that there is one)
 	bool Write (const void *pData, size_t nBytes);
-	// The file's first StartSectors again, in their order
+	// The file's first StartSectors again
 	bool WriteStart (const void *pData);
 
 	// It ends after nSize bytes, in the last sector written. Closed, also if that fails
@@ -75,7 +75,8 @@ public:
 	FRESULT End (uint64_t nSize);
 	// Closed as it is (the device has gone, or takes no more)
 	void Leave (void);
-	FRESULT Remove (void);		// (closed, whatever it says)
+	// Closed and removed, if it is open. An error: it may be there still
+	FRESULT Remove (void);
 
 	// A file that a power cut left as it was laid out, cut to nSize
 	static FRESULT Cut (const char *pPath, uint64_t nSize);

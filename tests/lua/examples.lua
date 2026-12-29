@@ -7,6 +7,8 @@
 -- stay, and no handler of it may fail. The hash covers each check's name
 -- and whether it passed, so it is the same on any card.
 
+local config = require "config"
+local midi = require "midi"
 local ffi = require "ffi"
 local native = require "native"
 local events = require "events"
@@ -100,7 +102,7 @@ local function left(name)
   end
   for _, a in ipairs(actions.list()) do
     if a:match("^knob_") or a:match("^morph") or a == "vary" or a:match("^scene")
-       or a:match("^song") or a:match("^loop") then n = n + 1 end
+       or a:match("^song") or a:match("^loop") or a == "chance" then n = n + 1 end
   end
   return n
 end
@@ -202,6 +204,114 @@ function M.run(log)
     menu.event("down")
     check("autochord: transposed, Hold off", down(), "")
     scripts.unload("transpose")
+  end)
+
+  each("chords", function()
+    local function set(item, steps)     -- a menu item moved by steps
+      check("chords: menu " .. item, go("/Chords/" .. item), true)
+      for _ = 1, math.abs(steps) do menu.event(steps > 0 and "up" or "down") end
+    end
+    local function chord(note)          -- a key struck: the notes; let go
+      inject(0x90, note, 100)
+      local notes = down()
+      inject(0x80, note, 0)
+      return notes
+    end
+    check("chords: off", chord(60), "60")
+    set("Mode", 1)                      -- Fixed, Major
+    check("chords: major", chord(60), "60 64 67")
+    check("chords: released", down(), "")
+    set("Inversion", 1)
+    check("chords: 1st inversion", chord(60), "64 67 72")
+    set("Inversion", 1)
+    check("chords: 2nd inversion", chord(60), "67 72 76")
+    set("Inversion", -2)
+    set("Chord", 9)                     -- Maj7
+    check("chords: maj7", chord(60), "60 64 67 71")
+    set("Voicing", 1)                   -- Drop 2: the G an octave down
+    check("chords: drop 2", chord(60), "55 60 64 71")
+    set("Voicing", -1)
+    set("Chord", -9)
+    set("Bass", 1)
+    check("chords: bass", chord(60), "48 60 64 67")
+    set("Bass", -1)
+    set("Mode", 1)                      -- Diatonic, C major
+    check("chords: diatonic ii", chord(62), "62 65 69")
+    check("chords: diatonic vii", chord(71), "71 74 77")
+    check("chords: not in the scale: the Chord", chord(70), "70 74 77")
+    set("Size", 1)
+    check("chords: diatonic V7", chord(67), "67 71 74 77")
+    set("Size", -1)
+    set("Key", 2)                       -- D major: the F# is in it
+    check("chords: diatonic in D", chord(66), "66 69 73")
+    set("Key", -2)
+    set("Inversion", 4)                 -- Smooth: after D F# A, C as E G C; F as F A C
+    check("chords: smooth, C", chord(60), "64 67 72")
+    check("chords: smooth, F", chord(65), "65 69 72")
+    check("chords: smooth, C again", chord(60), "64 67 72")
+    inject(0x90, 60, 100)               -- legato: the C both have goes on
+    inject(0x90, 65, 100)
+    inject(0x80, 60, 0)
+    check("chords: smooth legato", down(), "65 69 72")
+    inject(0x80, 65, 0)
+    set("Inversion", -4)
+    set("Strum", 6)                     -- 30 ms, up
+    inject(0x90, 60, 100)
+    check("chords: strum, the first", down(), "60")
+    pump(200)
+    check("chords: strum, all", down(), "60 64 67")
+    inject(0x80, 60, 0)
+    inject(0x90, 60, 100)               -- let go in the strum: none left behind
+    inject(0x80, 60, 0)
+    pump(200)
+    check("chords: strum cut short", down(), "")
+    set("Strum", -6)
+    set("Hold", 1)
+    inject(0x90, 60, 100)
+    inject(0x80, 60, 0)
+    check("chords: hold, kept", down(), "60 64 67")
+    inject(0x90, 62, 100)
+    inject(0x80, 62, 0)
+    check("chords: hold, the next chord", down(), "62 65 69")
+    inject(0x90, 60, 100)               -- a panic on its channel: all gone
+    inject(0xB0, 123, 0)
+    inject(0x80, 60, 0)
+    check("chords: panic", down(), "")
+    inject(0x90, 64, 100)               -- unloaded with a chord kept
+    inject(0x80, 64, 0)
+  end)
+
+  -- What the notes fuzz found with the examples loaded (December 2026)
+  each("arpeggio", function()
+    inject(0x90, 60, 100)               -- a key down before it is on, on channel 1
+    go("/Arpeggio/Mode") menu.event("up")       -- Up
+    inject(0x91, 60, 100)               -- the same note on channel 2: the arpeggio's
+    inject(0x80, 60, 0)                 -- channel 1's let go: it was taken for channel 2's
+    pump(100)
+    check("arpeggio: a note off on another channel", down(), "")
+    inject(0x81, 60, 0)
+    go("/Arpeggio/Mode") menu.event("down")
+  end)
+  each("chords", function()
+    inject(0x90, 60, 100)               -- a key down before it is on, struck again since
+    go("/Chords/Mode") menu.event("up")         -- Fixed, 1st inversion: E G C, not the key's C
+    go("/Chords/Inversion") menu.event("up")
+    inject(0x90, 60, 100)
+    inject(0x80, 60, 0)                 -- one note off: the first strike's note was left on
+    check("chords: a key struck before it was on, and again", down(), "")
+    go("/Chords/Mode") menu.event("down")
+  end)
+  each("autochord", function()          -- two chord scripts: the first takes the key whole
+    go("/Chord") menu.event("up")               -- Major
+    load("chords")
+    go("/Chords/Mode") menu.event("up")         -- Fixed, 1st inversion
+    go("/Chords/Inversion") menu.event("up")
+    inject(0x90, 60, 100)
+    check("autochord, then chords: autochord's", down(), "60 64 67")
+    inject(0x80, 60, 0)
+    check("autochord, then chords: let go", down(), "")
+    scripts.unload("chords")
+    go("/Chord") menu.event("down")
   end)
 
   each("arpeggio", function()
@@ -537,14 +647,116 @@ function M.run(log)
     pump(1000)
     check("looper: plays again", #heard > 0, true)
     pump(2000, nil, function() return down() ~= "" end)
-    inject(0xB1, 123, 0)                        -- another channel's: its notes let go
-    check("looper: others' panic, silent", down(), "")
-    actions.run("loop_stop")
+    inject(0xB1, 123, 0)                        -- another channel's: not for it
+    heard = {}
+    pump(1000)
+    check("looper: another channel's All Notes Off, it goes on", #heard > 0, true)
+    config.set("midi.notes_off_by_device", true)      -- (P24's visitor: nor one of a keyboard that is not in it)
+    midi.input("visitor", 0xB0, 123, 0)
+    heard = {}
+    pump(1000)
+    check("looper: another keyboard's All Notes Off, it goes on", #heard > 0, true)
     inject(0xB0, 123, 0)                        -- All Notes Off: it stops
+    config.set("midi.notes_off_by_device", nil)
     heard = {}
     pump(1000)
     check("looper: a panic stops it", #heard .. " " .. down(), "0 ")
     actions.run("loop_clear")
+    -- two, of 3 and 2 beats: each goes round by itself, and both are kept with the performance
+    local set = function(what) return actions.run("set:script.looper." .. what) end
+    local function record(track, beats, note)
+      set("track=" .. track) set("beats=" .. beats)
+      actions.run("loop")
+      local from = math.ceil(tempo.beat() / 4) * 4
+      pump(3000, nil, function() return tempo.beat() >= from + 0.1 end)
+      inject(0x90, note, 100)
+      pump(50)
+      inject(0x80, note, 0)
+      pump(3000, nil, function() return tempo.beat() >= from + beats + 0.05 end)
+    end
+    record(1, 3, 60)
+    record(2, 2, 64)
+    heard = {}
+    local from = tempo.beat()
+    pump(5000, nil, function() return tempo.beat() >= from + 12 end)
+    local n = {}
+    for _, note in ipairs(heard) do n[note] = (n[note] or 0) + 1 end
+    check("looper: 3 beats and 2, in 12", ("%s %s"):format(n[60], n[64]), "4 6")
+    local kept = performance.capture().scripts.looper.loops
+    check("looper: kept", kept and #kept[1] .. " " .. kept[2][1], "3 2")
+    -- stopped, and all played from their beginnings
+    actions.run("loop_all")
+    check("looper: all stopped", down(), "")
+    heard = {}
+    pump(600)
+    check("looper: all stopped, nothing plays", #heard, 0)
+    actions.run("loop_all")
+    pump(400)
+    table.sort(heard)
+    check("looper: all play, together", table.concat(heard, " "), "60 64")
+    -- Free: the clock starts again from somewhere else, and each goes on as it was
+    local beat, off = tempo.beat, 0
+    tempo.beat = function() return beat() + off end
+    local function offbeats(free)       -- how far 60 comes from where its 3 beats have it, after a jump of 7.3
+      set("free=" .. tostring(free))
+      local at = {}
+      local function wait()
+        heard = {}
+        pump(5000, nil, function() for _, x in ipairs(heard) do if x == 60 then return true end end end)
+        at[#at + 1] = beat()
+        pump(100)
+      end
+      wait()
+      off = off - 7.3
+      wait()
+      local d = (at[2] - at[1]) % 3
+      return math.min(d, 3 - d)
+    end
+    check("looper: Free keeps its place through a jump", offbeats(true) < 0.15, true)
+    check("looper: not free, it goes by the beat", offbeats(false) > 0.5, true)
+    -- a note sounds and the beat jumps: the note ends if its note off was passed over, or is far off now
+    local scriptdata = require "scriptdata"
+    local data = scriptdata.get()
+    local function jumped(by, on, free) -- the notes down before, just after, and on beats later; notes struck
+      scriptdata.set({ looper = { free = free, loops = { { 8, { 0, 67, 100, 1 }, { 4, 67, 0, 1 } } } } })
+      scriptdata.apply()
+      heard = {}
+      actions.run("loop_all")
+      local from = tempo.beat()
+      pump(2000, nil, function() return tempo.beat() >= from + 2 end)
+      wait_ms(30)
+      local before = down()
+      off = off + by
+      from = tempo.beat()
+      pump(20)
+      wait_ms(30)
+      local after = down()
+      pump(2000, nil, function() return tempo.beat() >= from + on end)
+      wait_ms(30)
+      after = ("%s>%s>%s %d"):format(before, after, down(), #heard)
+      actions.run("loop_all")
+      return after
+    end
+    check("looper: a jump over its note off", jumped(4, 1), "67>> 1")
+    check("looper: a jump back", jumped(-4, 1), "67>> 1")
+    check("looper: a jump of its whole length", jumped(8, 2.5), "67>67> 1")
+    check("looper: Free, a jump of any length", jumped(-3, 2.5, true), "67>67> 1")
+    check("looper: no jump", jumped(0, 2.5), "67>67> 1")
+    tempo.beat = beat
+    -- what the performance has is there, stopped, when it comes back
+    scriptdata.set({ looper = { loops = kept } })
+    scriptdata.apply()
+    heard = {}
+    pump(600)
+    check("looper: put back, stopped", #heard, 0)
+    actions.run("loop_all")
+    pump(400)
+    table.sort(heard)
+    check("looper: and played", table.concat(heard, " "), "60 64")
+    scriptdata.set(data)
+    for track = 1, 2 do set("track=" .. track) actions.run("loop_clear") end
+    set("free=false") set("track=1") set("beats=0")
+    check("looper: nothing kept", (performance.capture().scripts.looper or {}).loops, nil)
     -- stopped as it records: the phrase is there, silent
     local said
     local message = menu.message
@@ -658,6 +870,42 @@ function M.run(log)
     menu.event("down")
     check("dx7eg: and back, off", util.same(own().ops, as_it_was.ops), true)
     for tg = 1, 2 do synth.voice_load(tg, synth.voice_bytes(tg)) end
+  end)
+
+  -- chance: a piece's number has its notes again, whoever else draws; Density leaves notes out and changes none
+  each("chance", function()
+    local midi = require "midi"
+    local function play(density)
+      local notes = {}
+      local own = midi.note_on
+      midi.note_on = function(ch, note, vel) notes[#notes + 1] = note return own(ch, note, vel) end
+      for _, what in ipairs { "piece=668", "step=1/4", "density=" .. density } do actions.run("set:script.chance." .. what) end
+      actions.run("chance")
+      pump(9000, nil, function() math.random() return #notes >= 12 end)
+      actions.run("chance")
+      midi.note_on = own
+      return notes
+    end
+    local a, b = play(100), play(100)
+    local some = play(50)
+    check("chance: it plays", #a >= 12 and #b >= 12, true)
+    check("chance: the same piece", table.concat(a, " ", 1, 12), table.concat(b, " ", 1, 12))
+    check("chance: stopped, silent", down(), "")
+    local i = 1
+    for _, note in ipairs(a) do if some[i] == note then i = i + 1 end end
+    check("chance: fewer notes, none another", i > 3, true)
+    -- a DAW stopped, whose clocks go on: the beat stands, and its last notes end
+    config.set("tempo.source", "midi")
+    actions.run("set:script.chance.density=100")
+    local function clock() inject(0xF8) end
+    inject(0xFA)
+    actions.run("chance")
+    check("chance: by a DAW's clock", pump(5000, clock, function() return down() ~= "" end), true)
+    inject(0xFC)
+    pump(2000, clock)
+    check("chance: the DAW stopped, silent", down(), "")
+    actions.run("chance")
+    config.set("tempo.source", nil)
   end)
 
   each("lfos", function()

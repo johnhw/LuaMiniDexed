@@ -41,7 +41,11 @@ function M.run(log)
   local freed, most = passes(Passes, collector.tick)
   log(("%d KB in use; at most %d with garbage; at most %d freed as more was made"):format(start, most, freed))
   check(freed <= 0, "nothing freed where garbage is made", freed)
-  check(most < 1.9 * start, "a cycle is over before LuaJIT begins its own", most)
+  -- (LuaJIT begins its own at its pause, 200%: twice what was in use. A Pi 4 stays well under it; QEMU, slower
+  -- for the 1 ms that a pass may take, came to 1.93 times on 28 December 2026, and its own had not begun)
+  local own = collectgarbage("setpause", 200)
+  collectgarbage("setpause", own)
+  check(most < start * own / 100, "a cycle is over before LuaJIT begins its own", most)
 
   -- nothing is done when there is nothing to do
   collectgarbage()

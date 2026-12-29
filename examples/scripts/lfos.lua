@@ -109,7 +109,7 @@ cfg = performance.script_settings("lfos", {
 apply()                         -- (loaded while a performance that has it on plays)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.settings("LFOs", cfg))
+  menu.add(menus.main, menu.settings("LFOs", cfg))
 end)
 
 return {

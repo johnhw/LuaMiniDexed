@@ -21,6 +21,7 @@ local panels = require "panels"
 local menu = require "menu"
 local menuview = require "menuview"
 local S = require "synth"
+local fx = require "fx"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
@@ -162,8 +163,8 @@ function M.run(log)
     while line("menu", ic):match("^ *\26") do ic = ic + 1 end
     check(attr("menu", ic, sr2) == colours(st.edit_fg, st.edit_bg), "a screen of its own: the edit colours: " .. menu.path() .. " " .. dump("menu"))
     menu.event("back")
-    local effects = menu.menus.effects
-    if effects and effects[1] and menu.go("/Effects/" .. effects[1].name) then
+    local reverb = fx.label("reverb")
+    if menu.go("/Effects/" .. reverb) then
       panels.update(1)
       local er = find("inline", "Type")
       local l = er and pane("inline"):read(1, er, 58) or ""

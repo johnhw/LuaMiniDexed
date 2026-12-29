@@ -1,4 +1,4 @@
--- help.lua: the HDMI screen's help page: the PC keyboard's keys, and how
+-- help.lua: the HDMI screen's help page: the PC keyboard's keys, a game pad's buttons, and how
 -- to get about the menus and the Lua console, over the whole screen
 -- (panels.overlay), until Esc, Enter or F1. While it is shown the keyboard's
 -- keys do nothing else (no notes, no menus, no actions); a knob or
@@ -14,9 +14,9 @@
 --
 -- The action "help" (F1: pckeyboard.Bindings) opens it, or closes it.
 --
--- KEEP THIS UP TO DATE (test menukeys has each key bound named here, but
+-- KEEP THIS UP TO DATE (test menukeys has each key and pad's button bound named here, but
 -- cannot tell if what is said of it is true): the keys here are pckeyboard.lua's, menukeys.lua's,
--- lineedit.lua's and screenconsole.lua's (notes/hdmi.md). Only
+-- lineedit.lua's, screenconsole.lua's and gamepad.lua's (notes/hdmi.md). Only
 -- how to use the screen: nothing of the menus' structure or the Lua API,
 -- which change.
 
@@ -88,6 +88,23 @@ M.Pages = {
     "A name (a performance's, a voice's): type over it; ← →",
     "Home End move, Backspace and Delete delete, Enter",
     "stores it, Esc goes back.",
+    "",
+    "A game pad (its bindings, if they were not changed)",
+    { "D-pad  A  B", "as the arrows, Enter and Esc" },
+    { "Back  -", "to the top of the menus, from anywhere" },
+    { "X", "plays a chord, while held (PlayStation: Square)" },
+    { "Left stick", "bends the pitch; up: the mod wheel" },
+    { "LT RT", "the sustain pedal, the pressure on the keys" },
+    { "LB RB", "the performance before, after" },
+    { "Start  +", "panic: every note off" },
+    { "Y with LB RB", "the TG before, after" },
+    { "Y with LT RT", "the program before, after" },
+    { "Y with D-pad ↑ ↓", "as turned with the switch held" },
+    { "Back with Start", "start again, as at power on" },
+    { "- with +", "the same, on a Switch pad" },
+    { "Guide", "this help" },
+    "Others, or other notes: gamepad.bindings, in the",
+    "settings file.",
   } },
   { "The Lua console", {
     "F12 gives the keyboard to the console (its input row);",

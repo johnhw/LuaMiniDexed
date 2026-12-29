@@ -11,7 +11,7 @@
 --                            no such mode. nil: as boot.mode has it. minutes (1 to
 --                            M.MostMinutes): so long after it has started, that boot
 --                            reboots again by itself, as boot.mode has it.
---                            A recording or performance being saved is waited for,
+--                            A recording, a performance or another file being saved is waited for,
 --                            M.RebootWait at most; asked again meanwhile: at once
 --   card.reboot_asked()      C++ was asked for a reboot (a SysEx, FTP, the reset
 --                            button; the mode is set): the same
@@ -62,10 +62,10 @@ end
 local function saving()
   local record, performance = package.loaded.record, package.loaded.performance
   if type(record) == "table" and record.status().saving then return "a recording" end
-  if type(performance) == "table" and performance.busy() then return "a performance" end
+  if type(performance) == "table" and performance.busy() then return "a file" end
 end
 
--- go() once nothing is being saved. (Sched, fault and the menus are required
+-- go() once nothing is being saved. (Sched, fault and the display are required
 -- where used: they load after this module.)
 local waiting                   -- the task that waits
 local function when_saved(go)
@@ -77,13 +77,15 @@ local function when_saved(go)
   -- (a recording that is written as it is made ends here: it would go on for ever)
   local record = package.loaded.record
   if type(record) == "table" and record.finish then fault.call("card", record.finish) end
+  local asleft = package.loaded.asleft
+  if type(asleft) == "table" and asleft.finish then fault.call("card", asleft.finish) end
   local what = not waiting and look()
   if waiting then sched.cancel(waiting) waiting = nil end
   if not what then goodbye() go() return end
   log("%s is being saved: the reboot waits for it (ask again for one at once)", what)
-  local menu = package.loaded.menu
-  if type(menu) == "table" then
-    fault.call("card", menu.message, "Restart", "Saving first", what, M.ShowTime)
+  local display = package.loaded.display
+  if type(display) == "table" then
+    fault.call("card", display.message, "Restart", "Saving first", what, M.ShowTime)
   end
   local latest = sched.now() + M.RebootWait * 1e6
   waiting = sched.every(100, function()
@@ -120,9 +122,9 @@ end
 
 function M.refusal(path, show)
   if not M.locked() or not M.on_card(path) then return nil end
-  local menu = show and boot_mode() and package.loaded.menu
-  if type(menu) == "table" then         -- (not while it loads)
-    require("fault").call("card", menu.message, "Not saved", "Read-only",
+  local display = show and boot_mode() and package.loaded.display
+  if type(display) == "table" then      -- (not while it loads)
+    require("fault").call("card", display.message, "Not saved", "Read-only",
       "SD card (" .. M.mode() .. ")", M.ShowTime)
   end
   -- (the display may have room for the first words only)

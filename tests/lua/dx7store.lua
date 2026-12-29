@@ -46,7 +46,7 @@ function M.run(log)
   end
 
   -- The description: its defaults are INIT VOICE's, its ranges the engine's
-  local params, by = corespec.params(core.spec.voice)
+  local params = corespec.params(core.spec.voice)
   local init, bad = dx7.fresh(), nil
   local count, bytes = 0, {}
   for _, p in ipairs(params) do

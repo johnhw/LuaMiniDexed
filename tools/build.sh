@@ -1,10 +1,13 @@
 #!/bin/bash
 #
 # Build the kernel for one Raspberry Pi model (src/kernel*.img), circle-stdlib
-# first, from scratch. In a clone on a Linux filesystem, with the model's
-# toolchain on PATH (tools/build-hw-all.sh sees to both).
+# first. In a clone on a Linux filesystem, with the model's toolchain on PATH
+# (tools/build-hw-all.sh sees to both). circle-stdlib, and MiniDexed from clean,
+# only when its options, its commits or our patches changed, or it was last built
+# for another model or for QEMU (circle-build.sh's stamp, as qemu/build.sh does);
+# else MiniDexed is built where it is (minutes saved for each kernel). --full: all again.
 #
-# Usage: RPI=N tools/build.sh      N: 1 to 5
+# Usage: RPI=N tools/build.sh [--full]      N: 1 to 5
 #
 set -e
 set -x
@@ -35,10 +38,15 @@ if [ "${RPI}" == "3" ]; then
     OPTIONS+=(-o USE_SDHOST)
 fi
 
-build_circle -r ${RPI} --prefix "${TOOLCHAIN_PREFIX}" "${OPTIONS[@]}"
+ARGS=(-r "${RPI}" --prefix "${TOOLCHAIN_PREFIX}" "${OPTIONS[@]}")
+FRESH=
+if [ "${1:-}" == "--full" ] || ! circle_is_built "${ARGS[@]}"; then
+    build_circle "${ARGS[@]}"
+    FRESH=1
+fi
 
 # Build MiniDexed
 cd src
-make clean
+[ -n "$FRESH" ] && make clean
 make -j
 ls *.img

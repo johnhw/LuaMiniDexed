@@ -18,6 +18,7 @@
 --                             level_attack or level_release (below)
 --   modmatrix.source_names()  the sources there are, a script's too, but for the CCs
 --                             by number and the game controllers'
+--   modmatrix.uses(name)      whether a route has it for its source, or its by
 --   modmatrix.movable(t)      whether a route can move a target (targets.find's): true,
 --                             or nil and why
 --   modmatrix.route(r)        a route of a script's own; returns it, or nil
@@ -139,8 +140,8 @@ local curves = require "curves"
 local native = require "native"
 local ffi = require "ffi"
 local fault = require "fault"
+local rng = require "rng"
 local sched = require "sched"
-local synth = require "synth"
 local tempo = require "tempo"
 
 local M = {}
@@ -224,6 +225,13 @@ local function now_us()
   return sched.now()
 end
 
+-- (their own: a script's math.randomseed has its numbers to itself)
+local draw
+local function random()
+  draw = draw or rng.new(rng.fresh())
+  return draw()
+end
+
 local function lfo_value(l, now)
   local x
   if l.beats then
@@ -245,10 +253,10 @@ local function lfo_value(l, now)
     -- random points, one a cycle; a Catmull-Rom curve through them
     local p = l.points
     if l.cycle == cycle - 1 then                -- the next cycle: one more point
-      p[1], p[2], p[3], p[4] = p[2], p[3], p[4], math.random() * 2 - 1
+      p[1], p[2], p[3], p[4] = p[2], p[3], p[4], random() * 2 - 1
     elseif l.cycle ~= cycle then                -- the start, or a jump
       p = {}
-      for i = 1, 4 do p[i] = math.random() * 2 - 1 end
+      for i = 1, 4 do p[i] = random() * 2 - 1 end
       l.points = p
     end
     l.cycle = cycle
@@ -259,7 +267,7 @@ local function lfo_value(l, now)
     return v
   end
   if l.cycle ~= cycle then                      -- random: a value per cycle
-    l.cycle, l.value = cycle, math.random() * 2 - 1
+    l.cycle, l.value = cycle, random() * 2 - 1
   end
   return l.value
 end
@@ -951,7 +959,7 @@ function M.set(m)
       end
     end
   end
-  for _, w in ipairs(warnings) do log("%s: ignored", w) end
+  for _, w in ipairs(warnings) do fault.warn("modulation", w .. ": ignored") end
   rebuild()
   return warnings
 end
@@ -1055,6 +1063,15 @@ function M.targets()
     return a[1] < b[1] or (a[1] == b[1] and (a[2] or 0) < (b[2] or 0))
   end)
   return list
+end
+
+-- (no garbage: a stick that moves asks at each step)
+function M.uses(name)
+  for i = 1, #routes do
+    local spec = routes[i].spec
+    if spec.source == name or spec.by == name then return true end
+  end
+  return false
 end
 
 function M.routes()

@@ -75,6 +75,17 @@ class Pi:
 			time.sleep(0.05)
 		return None
 
+	def seen(self, pattern, seconds=60):
+		"""A line that matches, at any time since power on (where the other searches went past it); None: none came"""
+		end = time.time() + seconds
+		while time.time() < end:
+			for line in list(self.lines):
+				m = re.search(pattern, line)
+				if m:
+					return m
+			time.sleep(0.05)
+		return None
+
 	def type(self, line):
 		self.p.stdin.write(line.encode() + b"\n")
 		self.p.stdin.flush()
@@ -316,7 +327,7 @@ def iron():
 			'print("=> " .. tostring(ok and true) .. " " .. tostring(e))')
 	check("iron: a USB drive written", usb_ok == "true nil", usb_ok)
 	# its files are in RAM soon: written there, and never on the card
-	check("iron: the card let go", pi.wait("the SD card is let go", 60) is not None)
+	check("iron: the card let go", pi.seen("the SD card is let go", 60) is not None)	# (on a quick computer, before the USB drive's answer)
 	check("iron: a file written in RAM", write_works(pi) == "true nil")
 	kept = pi.lua('local f = io.open("SD:/written.txt", "rb") print("=> " .. tostring(f and f:read("*a"))) if f then f:close() end')
 	check("iron: and read", kept == "x", kept)

@@ -13,8 +13,7 @@
 --
 -- A TG setting left out has its default (M.tg_schema), as does a TG left
 -- out; a file is saved with only what differs from the defaults. effects
--- lists what differs from the settings (their reverb, delay, chorus,
--- eq, stereo and compressor sections, in the same units: fx.lua) or from
+-- lists what differs from the settings (each effect's section, in the same units: fx.lua) or from
 -- their built-in defaults; what it leaves out is as the settings have it. scripts = { ... } holds
 -- what scripts save with a performance (the performance.save hook). Banks
 -- are directories on the SD card:
@@ -82,6 +81,8 @@ local HostRows = {
   { "volume", "number", 100, min = 0, max = 127 },
   { "pan", "number", 64, min = 0, max = 127, doc = "0 left, 64 centre, 127 right" },
   { "detune", "number", 0, min = -99, max = 99, doc = "cents" },
+  { "overdrive", "number", 0, min = 0, max = 60, doc = "dB of gain into a warm saturation, on the TG's notes together, before its volume (and the DX7's filter); the level is made up again; 0: off" },
+  { "tuning", "string", "", doc = "a Scala scale in SD:/tuning, \"harry7.scl\", and a keyboard mapping after a comma, \"harry7.scl, keys.kbm\"; \"equal\": equal temperament; empty: the setting tuning.scale" },
   { "note_low", "number", 0, min = 0, max = 127, doc = "the lowest note played (0: C-2)" },
   { "note_high", "number", 127, min = 0, max = 127, doc = "the highest (127: G8)" },
   { "note_shift", "number", 0, min = -24, max = 24, doc = "semitones" },

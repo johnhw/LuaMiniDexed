@@ -65,7 +65,7 @@ for i = 2, #arg do
       for _, model in ipairs { 3, 4, 5 } do
         said = {}
         local ok, why = pcall(config.load, arg[1], { Model = model, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true,
-          ThruRoutes = 32, MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16, BlockFrames = 64 })
+          ThruRoutes = 32, MaxEncoders = 16, MaxPanes = 16, BlockFrames = 64 })
         local word = not ok and tostring(why) or told()
         if word then no(("%s: on a Pi %d: %s"):format(where, model, word)) end
       end

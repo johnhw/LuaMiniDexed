@@ -14,7 +14,10 @@
 #include "execmem.h"
 #include "arena.h"
 #include "trace.h"
+#include "host.h"
+#include "nullsoundbasedevice.h"
 #include <circle/bcmframebuffer.h>
+#include <circle/bcmrandom.h>
 #include <circle/dmachannel.h>
 #include <circle/koptions.h>
 #include <circle/logger.h>
@@ -31,6 +34,9 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include <sys/time.h>
+#include <termios.h>
+#include <signal.h>
 #include <string>
 #include <lua.h>
 #include <luajit.h>
@@ -43,6 +49,9 @@ static unsigned s_nPeriodic = 0;
 struct TKTimer { u64 nAt; TKernelTimerHandler *pHandler; void *pParam, *pContext; bool bOn; };
 static TKTimer s_Timers[64];
 static bool s_bInAdvance = false;
+static void Advance (unsigned nUs);
+u64 HostNow (void) { return s_nNow; }
+void HostAdvance (unsigned nUs) { Advance (nUs); }
 
 static void Advance (unsigned nUs)
 {
@@ -54,6 +63,7 @@ static void Advance (unsigned nUs)
 		u64 nNext = (s_nNow / 1000 + 1) * 1000;		// (a step of 1 ms)
 		if (nNext > nEnd) { s_nNow = nEnd; break; }
 		s_nNow = nNext;
+		PanelTick (s_nNow);
 		if (nNext % 10000 == 0)
 		{
 			for (unsigned i = 0; i < s_nPeriodic; i++) (*s_Periodic[i]) ();
@@ -63,6 +73,9 @@ static void Advance (unsigned nUs)
 				(*T.pHandler) ((TKernelTimerHandle) (&T - s_Timers + 1), T.pParam, T.pContext);
 			}
 		}
+		// (the sound device takes what is due each millisecond, as a DAC's DMA would: at the timer's 10 ms, a
+		// queue shorter than that, as the release's settings make it, ran dry each time)
+		if (CNullSoundBaseDevice::s_pThis != 0) CNullSoundBaseDevice::s_pThis->Update ();
 		if (s_pSynth != 0 && s_pSynth->m_pSoundDevice != 0) s_pSynth->ProcessSound ();	// (this core makes it all)
 	}
 	s_bInAdvance = false;
@@ -151,28 +164,95 @@ CKernelOptions *CKernelOptions::Get (void) { return s_pThis; }
 const char *CKernelOptions::GetAppOptionString (const char *p, const char *d) const { return !strcmp (p, "exit") ? "semihost" : Opt (p, d); }
 unsigned CKernelOptions::GetAppOptionDecimal (const char *p, unsigned d) const { const char *e = Opt (p, 0); return e ? atoi (e) : d; }
 
+// The command file "-" (run.sh -I): this terminal or pipe is the console, read as the Pi's serial one is, a key
+// at a time and never waited for; and the clock goes no faster than the wall's. For a person or an agent to use
+// it with no Pi: it plays no sound, and it is no test of speed
+static bool s_bInteractive = false;
+static struct termios s_Tty;
+static bool s_bTtySet = false;
+static void RestoreTty (void) { if (s_bTtySet) tcsetattr (0, TCSANOW, &s_Tty); }
+static void OnSignal (int nSig) { RestoreTty (); signal (nSig, SIG_DFL); raise (nSig); }
+
 class CConsoleFile : public CDevice		// the command file, as if typed
 {
 public:
-	CConsoleFile (const char *p) : m_f (p ? open (p, O_RDONLY) : -1) {}
-	int Read (void *p, size_t n) override { return m_f < 0 ? 0 : read (m_f, p, n); }
+	CConsoleFile (const char *p) : m_f (p ? Open (p) : -1) {}
+	int Read (void *p, size_t n) override
+	{
+		if (m_f < 0) return 0;
+		int r = read (m_f, p, n);
+		return r < 0 && errno == EAGAIN ? 0 : PanelFilter ((char *) p, r);	// (the panel's keys taken out)
+	}
 	int Write (const void *p, size_t n) override { return fwrite (p, 1, n, stdout); }
 	int m_f;
+private:
+	static int Open (const char *p)
+	{
+		if (strcmp (p, "-")) return open (p, O_RDONLY);
+		s_bInteractive = true;
+		setvbuf (stdout, 0, _IONBF, 0);
+		fcntl (0, F_SETFL, fcntl (0, F_GETFL) | O_NONBLOCK);
+		if (tcgetattr (0, &s_Tty) == 0)		// (a key at a time, and no echo: lineedit.lua does both, as on the Pi)
+		{
+			struct termios Raw = s_Tty;
+			Raw.c_lflag &= ~(ICANON | ECHO);
+			Raw.c_cc[VMIN] = 0; Raw.c_cc[VTIME] = 0;
+			s_bTtySet = tcsetattr (0, TCSANOW, &Raw) == 0;
+			atexit (RestoreTty);
+			signal (SIGINT, OnSignal); signal (SIGTERM, OnSignal); signal (SIGHUP, OnSignal);
+		}
+		return 0;
+	}
 };
 
-void HostExit (int nCode) { fflush (0); _exit (nCode); }
+// (interactive: the clock waits for the wall's)
+static u64 s_nPaceStart, s_nWallStart;
+static u64 WallNow (void) { struct timeval tv; gettimeofday (&tv, 0); return (u64) tv.tv_sec * 1000000 + tv.tv_usec; }
+static void KeepPace (void)
+{
+	u64 nWall = WallNow ();
+	if (!s_nWallStart) { s_nWallStart = nWall; s_nPaceStart = s_nNow; return; }
+	u64 nAhead = s_nNow - s_nPaceStart, nPast = nWall - s_nWallStart;
+	if (nAhead > nPast) usleep (nAhead - nPast > 20000 ? 20000 : nAhead - nPast);
+}
+
+// (interactive, and the card read: the clock catches the wall's up. On a Pi time goes on while Lua runs, and the
+// timers, the sound and the tasks with it: the telnet console, which sleeps between its sends, wakes at a read
+// and sends what a long run of Lua logs, where its 16 KB ran over. The tests' runs are not interactive: as before)
+static void CatchUp (void)
+{
+	if (!s_bInteractive || !s_nWallStart || s_bInAdvance) return;
+	u64 nAhead = s_nNow - s_nPaceStart, nPast = WallNow () - s_nWallStart;
+	if (nPast > nAhead) Advance (nPast - nAhead > 100000 ? 100000 : nPast - nAhead);
+}
+
+void HostExit (int nCode) { PanelEnd (); fflush (0); RestoreTty (); _exit (nCode); }
 
 // ---------------------------------------------------- the card: the image, under support/diskio.cpp
+// HOST_CARD_FAIL="R W" in the environment: one read in R, one write in W fails (0: none), from
+// HOST_CARD_FAIL_FROM_MS (default 1500: after the boot) on. Counted, not drawn: a run is the same again
+// (tests/run-fuzz.sh --cardfail; what comes after a failure is what is tested: agents.md)
+static unsigned s_nFailRead, s_nFailWrite;
+static u64 s_nFailFrom = (getenv ("HOST_CARD_FAIL_FROM_MS") ? atoi (getenv ("HOST_CARD_FAIL_FROM_MS")) : 1500) * 1000ULL;
+static bool s_bFailSet = getenv ("HOST_CARD_FAIL") && sscanf (getenv ("HOST_CARD_FAIL"), "%u %u", &s_nFailRead, &s_nFailWrite) >= 1;
+static bool CardFails (unsigned &nCount, unsigned nEvery)
+{
+	return s_bFailSet && nEvery != 0 && s_nNow >= s_nFailFrom && ++nCount % nEvery == 0;
+}
+
 static class CCard : public CDevice
 {
 public:
-	int Read (void *p, size_t n) override { return Done (pread (m_f, p, n, m_nOffset), n); }
-	int Write (const void *p, size_t n) override { return Done (pwrite (m_f, p, n, m_nOffset), n); }
+	// (each waits for the card as the Pi's does, built with NO_BUSY_WAIT: the other tasks run meanwhile, as the
+	// network's. A long run of reads lets the telnet console send the log. With no network there are none)
+	int Read (void *p, size_t n) override { CatchUp (); CScheduler::Get ()->Yield (); return CardFails (m_nReads, s_nFailRead) ? -1 : Done (pread (m_f, p, n, m_nOffset), n); }
+	int Write (const void *p, size_t n) override { CatchUp (); CScheduler::Get ()->Yield (); return CardFails (m_nWrites, s_nFailWrite) ? -1 : Done (pwrite (m_f, p, n, m_nOffset), n); }
 	u64 Seek (u64 n) override { return m_nOffset = n; }
 	u64 GetSize (void) const override { return lseek (m_f, 0, SEEK_END); }
 	int Done (ssize_t r, size_t n) { return r == (ssize_t) n ? (int) n : -1; }
 	int m_f = -1;
 	u64 m_nOffset = 0;
+	unsigned m_nReads = 0, m_nWrites = 0;
 }
 s_Card;
 extern "C" {
@@ -235,9 +315,29 @@ int __wrap_rename (const char *a, const char *b) { errno = Errno (f_rename (a, b
 extern uintptr_t lj_cstack_floor;
 int char2int (char c) { return c; }
 void assertion_failed (const char *p, const char *f, unsigned l) { printf ("assert %s %s:%u\n", p, f, l); HostExit (3); }
+// (a reboot ends the run, as it ends QEMU's test: the stub that nothing stood for returned, from a function that may not)
+// (HOST_REBOOT, the simulated Pi's: it comes back, as a Pi does, on the same card and console. The kept RAM does
+// not: a power cycle's)
+static char **s_argv;
+void reboot (void)
+{
+	printf ("reboot\n");
+	PanelEnd ();
+	fflush (0);
+	if (getenv ("HOST_REBOOT")) { RestoreTty (); execv ("/proc/self/exe", s_argv); }
+	_exit (5);
+}
 }
 
 // ------------------------------------------------------------------- the screen
+// (0, so that a run is the same each time; sim.sh's are new)
+u32 CBcmRandomNumberGenerator::GetNumber (void)
+{
+	u32 n = 0;
+	if (getenv ("HOST_RANDOM")) getentropy (&n, sizeof n);
+	return n;
+}
+
 CBcmFrameBuffer::CBcmFrameBuffer (unsigned w, unsigned h, unsigned d, unsigned, unsigned, unsigned, boolean) : CDisplay (RGB565), m_DMAChannel (0)
 {
 	m_InitTags.SetDepth.nValue = d;
@@ -277,24 +377,7 @@ CHeapAllocator::~CHeapAllocator (void) {}
 void *CHeapAllocator::Allocate (size_t n) { s_nUsed += n; return aligned_alloc (64, (n + 63) & ~63ul); }
 void CHeapAllocator::Free (void *p) { free (p); }
 size_t CHeapAllocator::GetFreeSpace (void) const { return (this == &CMemorySystem::s_pThis->m_HeapLow ? 800ul << 20 : 0) - s_nUsed; }
-// Pins with nothing wired: each reads what it is driven to, or its pull
-static struct { bool bOut, bHigh, bPull; } s_Pin[64];
-static unsigned Level (unsigned n) { return n < 64 && (s_Pin[n].bOut ? s_Pin[n].bHigh : s_Pin[n].bPull); }
-CGPIOPin::CGPIOPin (unsigned n, TGPIOMode m, CGPIOManager *) : m_nPin (n), m_Mode (m), m_nValue (0) { SetMode (m); }
-CGPIOPin::CGPIOPin (void) : m_nPin (63) {}
-CGPIOPin::~CGPIOPin (void) {}
-void CGPIOPin::SetMode (TGPIOMode m, boolean)
-{
-	m_Mode = m;
-	auto &P = s_Pin[m_nPin & 63];
-	P.bOut = m == GPIOModeOutput;
-	if (m == GPIOModeInputPullUp) P.bPull = true;
-	if (m == GPIOModeInputPullDown || m == GPIOModeInput) P.bPull = false;
-}
-void CGPIOPin::SetPullMode (TGPIOPullMode m) { s_Pin[m_nPin & 63].bPull = m == GPIOPullModeUp; }
-void CGPIOPin::Write (unsigned v) { s_Pin[m_nPin & 63].bHigh = v != 0; }
-unsigned CGPIOPin::Read (void) const { return Level (m_nPin); }
-u32 CGPIOPin::ReadAll (void) { u32 n = 0; for (unsigned i = 0; i < 28; i++) n |= Level (i) << i; return n; }
+// (the pins, the I2C bus and its display: panel.cpp)
 
 // ------------------------------------------------------------------ the little kernel
 static char s_Machine[4096];
@@ -303,12 +386,15 @@ static CConfig *s_pConfig;
 static CScreenConsole *s_pScreen;
 int main (int argc, char **argv)
 {
+	s_argv = argv;
 	setvbuf (stdout, 0, _IOLBF, 0);
 	if (argc < 3 || (s_Card.m_f = open (argv[1], O_RDWR)) < 0) return 2;
 	new CDeviceNameService;
 	CDeviceNameService::Get ()->AddDevice ("emmc1", &s_Card, TRUE);
 	static FATFS Volume;
 	if (f_mount (&Volume, "SD:", 1) != FR_OK) { printf ("no card\n"); return 2; }
+	bool bPanel = PanelStart ();		// (before the console: its keys)
+	bool bNet = NetStart ();
 	CConsoleFile Console (argv[2]);
 	new CTimer (0);
 	CMemorySystem::s_pThis = (CMemorySystem *) calloc (1, sizeof (CMemorySystem));
@@ -318,12 +404,15 @@ int main (int argc, char **argv)
 	static CLogger Logger (getenv ("LOGLEVEL") ? atoi (getenv ("LOGLEVEL")) : 3, CTimer::Get ());
 	Logger.Initialize (&Console);
 	Logger.Write ("logger", LogNotice, "Circle (host) started");
+	if (bPanel) Logger.Write ("host", LogNotice, "the panel: knobs, a display on I2C (Ctrl-T: its keys)");
+	if (bNet) Logger.Write ("host", LogNotice, "the network: this computer's (%s)", getenv ("HOST_NET"));
+	if (unsigned nTrace = CKernelOptions::Get ()->GetAppOptionDecimal ("trace", 0)) md_trace_set_mask (nTrace);	// (as kernel.cpp: run.sh -a trace=4, the display)
 	s_pScreen = new CScreenConsole;
 	s_pScreen->AttachLogger (&Logger);
 	s_pConfig = new CConfig ("minidexed.lua");
+	char Here; lj_cstack_floor = (uintptr_t) &Here - 96 * 1024;	// (the Pi's stack is 128 KB. Not the engine's: a reset kept it)
 	s_pLua = new CLuaEngine;
 	if (!s_pLua->Initialize ()) return 2;
-	char Here; lj_cstack_floor = (uintptr_t) &Here - 96 * 1024;	// (the Pi's stack is 128 KB)
 	CLuaAPI::SetEngine (s_pLua);
 	CLuaAPI::SetConsole (&Console);
 	static md_loop_info Loop;
@@ -340,11 +429,12 @@ int main (int argc, char **argv)
 	CArena::Large ().Setup (malloc (256 << 20), 256 << 20);
 	CLuaEngine::SetMemoryLimit (s_pConfig->GetLuaMemoryLimit ());
 	if (!s_pLua->Start ()) { printf ("Lua did not start\n"); return 2; }
+	if (bPanel) PadCommandAdd (s_pLua);
 	unsigned nPassUs = getenv ("PASS_US") ? atoi (getenv ("PASS_US")) : 200;
 	for (;;)
 	{
 		Loop.passes++;
-		p->Process (false);
+		p->Process (PadPlugged ());
 		p->RecordSlice ();
 		CFileTask::Step ();			// (a task on a Pi)
 		s_pLua->Tick ();
@@ -359,14 +449,15 @@ int main (int argc, char **argv)
 			s_pLua->Restart (R == CLuaEngine::ResetSafe);
 			s_pConfig->Reload (s_pLua);
 			if (!s_pLua->Start ()) { printf ("Lua did not start again\n"); return 2; }
+			if (bPanel) PadCommandAdd (s_pLua);
 		}
 		if (CLuaAPI::USBRequested ()) CLuaAPI::SetUSBStarted (true);
 		s_pScreen->Update ();
 		Advance (nPassUs);
+		if (s_bInteractive) KeepPace ();
 	}
 }
 CMemorySystem *CMemorySystem::Get (void) { return s_pThis; }
-CScheduler *CScheduler::Get (void) { return (CScheduler *) s_Machine; }	// (no tasks here)
 CMachineInfo *CMachineInfo::Get (void) { return (CMachineInfo *) s_Machine; }
 TMachineModel CMachineInfo::GetMachineModel (void) const { return MachineModel3B; }
 const char *CMachineInfo::GetMachineName (void) const { return "Raspberry Pi 3 Model B"; }

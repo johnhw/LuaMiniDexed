@@ -4,7 +4,7 @@
 -- findings are as advice.lua's.
 --
 --   wifi.check_file(text)     what is wrong in a wpa_supplicant.conf (nil: there
---                             is none): { problems = { { text, fix }, ... },
+--                             is none; false: it is, and could not be read): { problems = { { text, fix }, ... },
 --                             names = { the networks' names }, country = "GB",
 --                             unset = true: it is still the release's }. The
 --                             password is never in what it says
@@ -50,6 +50,10 @@ function M.check_file(text)
   if text == nil then
     bad(M.File .. " is not on the SD card", "Copy it from the release's files, or write it again; its name must not end "
       .. "in .txt (Windows hides that).")
+    return result
+  end
+  if text == false then         -- (there, and not read: not "not there")
+    bad(M.File .. " is on the SD card but cannot be read", "The card may be failing: copy its files to another card.")
     return result
   end
   if text:find("^\255\254") or text:find("^\254\255") or text:find("%z") then

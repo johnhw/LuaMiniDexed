@@ -120,6 +120,7 @@ public:
 	virtual void ApplyParam (unsigned nParam, const float *pApplied) = 0;
 	virtual void SetVoices (uint8_t nVoices) = 0;
 	virtual void SetTuning (const int32_t *pLogFreq) = 0;
+	virtual void Retune (void) {}		// the notes that play take it too, if they read it only as they start
 	virtual void SetResponse (unsigned nSource, const uint8_t *pTable) = 0;
 	virtual void SetNoteGain (uint8_t uchKey, float fGain) = 0;
 	virtual void SetNotePitch (uint8_t uchKey, float fSemitones) = 0;

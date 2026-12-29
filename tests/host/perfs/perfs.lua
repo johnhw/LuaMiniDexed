@@ -474,6 +474,74 @@ else
     settle()
   end
 
+  -- What was asked about one performance is not done to another that comes before the answer, or before the
+  -- answer's work (LB, then Overwrite's Yes)
+  do
+    local function text(n) return read(Bank .. n) end
+    local function shown() return table.concat({ menu.shown_text() }, "|") end
+    local function answer(path, late)   -- Yes; late: once the load is over, with other work still to do
+      load(2)
+      S.set(1, "volume", 21)
+      menu.go(path)
+      check(path .. ": asks", shown():find("?", 1, true) ~= nil)
+      key "up"
+      perf.select(3)
+      if late then
+        jobs.write_file("SD:/busy.txt", ("x"):rep(20000))
+        local passes = 0
+        while perf.loading() and passes < 5000 do world.pass() passes = passes + 1 end
+        check(path .. ": loaded, and busy still", perf.busy())
+      end
+      key "select"
+      check(path .. ": said", select(2, menu.message_text()), "Not done")
+      settle()
+      menu.dismiss()
+    end
+    for _, late in ipairs { false, true } do
+      local start, two, three = read("SD:/performance.lua"), text "000002_Two.lua", text "000003_Three.lua"
+      world.write(Bank .. "000003_Three.lua", three .. "-- by hand")
+      answer("/Performance/Save/Overwrite", late)
+      check("overwrite, another loaded: that one's file", text "000003_Three.lua", three .. "-- by hand")
+      check("overwrite, another loaded: its own", text "000002_Two.lua", two)
+      answer("/Performance/Save/Use at start", late)
+      check("use at start, another loaded", read("SD:/performance.lua"), start)
+      check("the other is the one playing", perf.current(), 3)
+    end
+    -- (a new name typed: not given to the next one)
+    load(2)
+    menu.go("/Performance/Save/New")
+    menu.set_text("Mine")
+    local last = perf.last()
+    perf.select(3)
+    key "select"
+    settle()
+    check("save as new, another loaded", perf.last(), last)
+    -- (a voice stored: not the next one's)
+    local store, name, stored = S.store_voice, S.bank_voice_name, 0
+    S.store_voice = function() stored = stored + 1 return true end
+    S.bank_voice_name = function() return "MARIMBA" end
+    load(2)
+    menu.go("/TG1/Edit Voice/Store")
+    key "select"
+    check("store: asks", shown():find("Replace it?", 1, true) ~= nil)
+    key "up"
+    perf.select(3)
+    key "select"
+    settle()
+    S.store_voice, S.bank_voice_name = store, name
+    check("store, another loaded", stored, 0)
+    -- (and with other work to do, it is done)
+    load(2)
+    S.set(1, "volume", 22)
+    menu.go("/Performance/Save/Overwrite")
+    jobs.write_file("SD:/busy.txt", ("x"):rep(20000))
+    key("up", "select")
+    settle()
+    check("overwrite, a file being written", file(Bank .. "000002_Two.lua").tg[1].volume, 22)
+    menu.dismiss()
+    menu.event "home"
+  end
+
   -- What a script keeps, loaded after the performance; one whose handler fails
   do
     load(7)

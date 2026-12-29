@@ -6,7 +6,7 @@
 # Usage: tests/host/races/races-test.sh [SECONDS [SEED]]	(4 s, of a seed of its own)
 #
 . "$(dirname "$0")/../lib.sh"
-need_cores dexed square pad sampler
+need_cores dexed square pad retro sampler
 need_upstream sampler
 need_circle
 python3 "$SRC/cores/sampler/builtin.py" "$OUT/builtin.sf2"
@@ -19,9 +19,9 @@ FLAGS=(-O1 -g -std=c++17 -w -D__circle__ -DRASPPI=4 -fsanitize=thread --param ts
 "$PATCHES" copy circle "$OUT/circle-copy" include
 PIDS=()
 N=0
-for f in "$HERE/races-test.cpp" "$SRC"/core/{synthengine,effects,secondoutput}.cpp "$SRC"/cores/{dexed,square,pad,sampler}/tonegenerator.cpp \
-	 "$SRC/cores/pad/wave.cpp" "$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC/support/arena.cpp" "$DEXED"/*.cpp \
-	 "$SRC"/audio/{curves,effect_*,recorder,venue_eq,eventlog,usbsound,usbaudioformat}.cpp; do
+for f in "$HERE/races-test.cpp" "$SRC"/core/{synthengine,effects,secondoutput}.cpp "$SRC"/cores/{dexed,square,pad,retro,sampler}/tonegenerator.cpp \
+	 "$SRC/cores/pad/wave.cpp" "$SRC/cores/retro/chiposc.cpp" "$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC/support/arena.cpp" "$DEXED"/*.cpp \
+	 "$SRC"/audio/{curves,effect_*,overdrive,recorder,venue_eq,eventlog,usbsound,usbaudioformat}.cpp; do
 	N=$((N + 1))
 	MORE=()
 	case $f in

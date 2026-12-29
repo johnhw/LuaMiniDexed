@@ -467,7 +467,7 @@ function M.start(cfg)
   board, monitor = hardware.board(), hardware.monitor()
   if cfg.network.enabled and cfg.network.type == "wlan" then
     local f = io.open(net.WPAConfig, "rb")
-    local text = f and f:read("*a")
+    local text = f and (f:read("*a") or false)  -- (false: there, and not read)
     if f then f:close() end
     wifi_file = wifi.check_file(text)
   end

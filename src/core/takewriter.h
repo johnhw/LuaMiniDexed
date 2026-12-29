@@ -44,8 +44,8 @@ public:
 	static const int ErrorWrite = -104;	// a write failed
 	static const int ErrorSlow = -105;	// Done: the loop came round first; the file has all up to there
 	static const int ErrorLength = -106;	// Done: WAV's 4 GB; the next frame is another file's
-	static const int ErrorRoom = -(int) FR_DENIED;	// Done: the volume is full; or it was, as it began
-	static const int ErrorUnfinished = -107;	// not begun: the note of one before is there still (BeginMend)
+	static const int ErrorRoom = -(int) FR_DENIED;	// Done: the volume is full
+	static const int ErrorUnmended = -107;	// Failed: the volume has a note of an earlier take that no mend has ended
 
 	static const uint64_t Open = ~0ull;	// (nTo: the end is not known)
 	static const unsigned PieceBytes = 0x10000;	// a write: 5 ms of a card's time. USB sends as much at once
@@ -64,8 +64,8 @@ public:
 	void EndAt (uint64_t nTo);
 	void Abort (void)			{ m_bAbort = true; }	// (its file is removed)
 	// Instead of a take: the file that was being written on this volume ("SD:") when the power went, cut to
-	// what its header says; removed if there is nothing in it. GetPath and GetFrames say which, and how much.
-	// StateNone: there was nothing to mend. StateFailed: the note is there still
+	// what its header says; removed if there is nothing in it. GetPath, GetRate and GetFrames say which, and how much.
+	// StateNone: there is nothing to mend. StateFailed: the card failed, and the note stays for another try
 	int BeginMend (const char *pVolume);
 
 	// The task's: a piece of work. False: nothing to do for a moment. Step in Step (two tasks) does nothing
@@ -76,7 +76,7 @@ public:
 	bool IsRunning (void) const		{ return m_State == StateRunning; }
 	bool IsMend (void) const		{ return m_bMend; }
 	bool IsOnCard (void) const		{ return m_Unfinished[0] == 'S' && m_Unfinished[1] == 'D'; }
-	int GetError (void) const		{ return m_nError; }
+	int GetError (void) const		{ return m_nError; }	// (StateAborted: its file could not be removed)
 	const char *GetPath (void) const	{ return m_Path; }
 	unsigned GetRate (void) const		{ return m_nRate; }
 	uint64_t GetFrom (void) const		{ return m_nFrom; }
@@ -94,9 +94,10 @@ private:
 	bool Header (uint64_t nFrames);
 	bool WritePiece (size_t nFrames);
 	bool Mend (void);
-	int Note (void);
-	void NoteGone (void);
-	bool GiveUp (TState State, int nError);
+	bool EndMend (int r, TState State);
+	int Discard (void);			// its file, then its note; -FRESULT: the file is there still, and the note
+	int MakeNote (void);			// 0, or an error: then there is none of this take's
+	int RemoveNote (void);			// FR_OK, also if there was none
 
 private:
 	CRecorder *m_pRecorder;
@@ -120,7 +121,6 @@ private:
 
 	bool m_bMend;
 	bool m_bInStep;
-	bool m_bNoted;				// (the note there is this file's)
 	enum TPhase { PhaseOpen, PhaseLay, PhaseWrite } m_Phase;
 	bool m_bLaying;				// (from LowBytes up to HighBytes)
 	int m_nError;

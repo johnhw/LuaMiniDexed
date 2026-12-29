@@ -25,7 +25,17 @@ if (. ../../tests/host/luajit.sh) 2>/dev/null; then
 else
 	echo "golden vectors: not checked (no host LuaJIT)"
 fi
-# (EDITOR_ENGINE=warn: only said. tests/test.sh sets it, as who changes a line of C++ may have no Emscripten)
-bash ./engine-built-from.sh || [ "$EDITOR_ENGINE" = warn ] || RESULT=1
+# (EDITOR_ENGINE=warn: only said where there is no Emscripten to make it again, as who changes a line of
+# C++ may have none; light's row sets it. With Emscripten, an engine older than its sources fails: a
+# commit has the engine of its sources. Full's row editor-engine fails either way: a release has it too)
+EMSDK=${EMSDK:-$HOME/build/emsdk}
+can_build() { command -v emcc > /dev/null || [ -f "$EMSDK/emsdk_env.sh" ]; }
+if ! bash ./engine-built-from.sh; then
+	if [ "$EDITOR_ENGINE" = warn ] && ! can_build; then
+		echo "engine: only said, as there is no Emscripten here to make it again"
+	else
+		RESULT=1
+	fi
+fi
 node --test ./*.test.mjs || RESULT=1
 exit $RESULT

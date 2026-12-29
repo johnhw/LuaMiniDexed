@@ -103,7 +103,7 @@ your own beside them.
 ```cpp
 void CToneGenerator::StartNote (unsigned i, bool bIdle)		// a note starts
 void CToneGenerator::ReleaseNote (unsigned i)			// its key and pedals have let it go
-void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)	// add 64 frames of all of them
+void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)	// add 64 frames (or more: oversampled) of all of them
 float CToneGenerator::GetLevel (unsigned i) const		// how loud it is now
 ```
 
@@ -112,11 +112,11 @@ A render is nearly always this:
 ```cpp
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)
 {
-	const float fShared = SharedPitch () + /* your vibrato, in semitones */;
+	const float fShared = SharedPitch ();
 	for (unsigned i = 0; i < MaxVoices; i++)
 	{
 		if (!IsOn (i)) continue;
-		const float fHz = Hz (NotePitch (i, fShared, nFrames));	// with glide, bend, detune, tuning
+		const float fHz = Hz (NotePitch (i, fShared, nFrames) + Vibrato (i));	// with glide, bend, detune, tuning; the wheel
 		// ... add the note to pOut, its gain ramped to m_Note[i].fGain ...
 		if (/* it has died away */) End (i);
 	}
@@ -136,12 +136,12 @@ something (an `expf`, a filter's coefficients) there, and use the result in the 
 
 **Stereo:** `static const unsigned Channels = 2;`, and write the right side at `pOut + nStride`. The TG's pan is then its balance.
 
-**Aliasing:** make the sound at twice the rate and come down with [`halfband.h`](../audio/halfband.h) if the waves need it. A Pi 4 has the time for it.
+**Aliasing:** the user's `engine.oversampling` is there without a line of yours, if you take the rate from `m_fSampleRate` ([`api.md`](api.md#oversampling)). A sound that needs twice the rate always asks for it in its constructor, as the pad does. A Pi 4 has the time for it.
 
 ## What a TG can be told
 
-The host has a set of controls that every keyboard synth may obey. List in `uses` those that work: a control you leave out has no menu, in place of a menu that does nothing. With `CTGNotes` and `NotePitch` all of
-these work without any code, so copy the line from `square`: `pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`.
+The host has a set of controls that every keyboard synth may obey: the bend, glides, mono, detune, tunings, the pedals, each note's own gain and pitch, the overdrive. With `CTGNotes` and `NotePitch` all of them work without any code, and
+there is nothing to say. A synth in which one does not lists those that do in `uses`: the others have no menu, in place of a menu that does nothing.
 
 The mod wheel, foot, breath and pressure each have a range and three switches. `controllers` says what the switches mean in your synth, and `Sourced ()` gives their sum, 0 to 1:
 
@@ -149,7 +149,7 @@ The mod wheel, foot, breath and pressure each have a range and three switches. `
 controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },
 ```
 ```cpp
-const float fVibrato = Sourced (SourcePitch), fBright = Sourced (SourceEGBias);
+const float fPitch = NotePitch (i, fShared, nFrames) + Vibrato (i), fBright = Sourced (SourceEGBias);
 ```
 
 **The modulation matrix, the macros, LFOs and curves are the host's** and move any row with `move`, for the whole TG.
@@ -190,6 +190,8 @@ A Pi 4 has three cores for the sound. A chunk of 128 frames plays for 2667 µs, 
 | the sampler, one region | 2 µs | 0.15% |
 | the pad, stereo, at twice the rate | 4.8 µs | 0.36% |
 | the SID, a chip for each note | 7 to 9 µs | 0.6% |
+
+That is without oversampling: at 2x the DX7 and the sampler take nearly twice as long, and the pad and the SID as long as here, being at 2x already.
 
 So 16 TGs of 32 notes of the DX7 are half of one core, and as many of the SID more than the three that there are ([more numbers](../../notes/engines.md)).
 
@@ -273,8 +275,9 @@ A kernel may have several cores, and each TG its own. You need not do anything f
 |---|---|---|
 | `tools/hear/hear.sh NAME` | 1 s | what it sounds like; silence, clipping, numbers that are none; names that do not match |
 | a host test, `tests/host/run.sh NAME` | seconds | pitch, tunings, clicks, wild values, memory errors |
-| `SYNTH_CORE=NAME tests/run-core.sh` | some minutes | what every core must do, in a kernel, in QEMU |
-| `SYNTH_CORE="dexed NAME" tests/run-core.sh` | some minutes | the same beside another |
+| `SYNTH_CORE=NAME tests/run-core.sh --host` | 10 s | what every core must do, in the kernel on this computer (`--host --san`: its memory checked) |
+| `SYNTH_CORE="dexed NAME" tests/run-core.sh --host` | 10 s | the same beside another |
+| both without `--host` | some minutes | the same in QEMU: the Arm code |
 | the Pi | | the time it takes, and your ears |
 
 **Write the host test early.** [`tests/host/cores/everycore.h`](../../tests/host/cores/everycore.h) checks what is the same for all: that nothing clicks when notes are given up, which are, that the pitch follows every control, and what the keys, the pedals, mono and the controllers do.

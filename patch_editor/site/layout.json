@@ -71,6 +71,7 @@
           "volume",
           { "path": "pan", "format": "pan" },
           "detune",
+          { "path": "overdrive", "label": "Overdrive (dB)" },
           { "row": [ { "path": "reverb_send", "label": "Reverb" }, { "path": "delay_send", "label": "Delay" } ] },
           { "path": "delay_ms", "label": "Delay (ms)" }
         ]
@@ -78,7 +79,6 @@
       {
         "title": "Filter", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
-          { "path": "overdrive", "label": "Overdrive (dB)" },
           { "path": "filter.mode", "label": "Mode" },
           { "row": [ "cutoff", { "path": "resonance", "label": "Res." } ] },
           { "path": "filter.drive", "label": "Drive", "when": { "path": "filter.mode", "not": "classic" } },
@@ -100,6 +100,7 @@
         "items": [
           "channel",
           "device",
+          { "path": "tuning", "label": "Scale (on the Pi)" },
           { "row": [ { "path": "note_low", "label": "Low", "format": "note" }, { "path": "note_high", "label": "High", "format": "note" } ] },
           { "path": "note_shift", "label": "Note shift" },
           { "row": [ { "path": "note_filter.every", "label": "Every", "format": "every" }, { "path": "note_filter.offset", "label": "Offset" } ] },
@@ -186,6 +187,27 @@
           { "path": "reverb.dattorro.tank_modulation", "label": "Tank mod." },
           { "path": "reverb.dattorro.low_cut", "label": "Low cut" },
           { "path": "reverb.dattorro.freeze", "label": "Freeze" }
+        ]
+      },
+      {
+        "title": "Drive", "schema": "effects", "root": "effects", "area": "fx", "stack": "front",
+        "header": "drive.enabled",
+        "items": [
+          { "path": "drive.gain", "label": "Gain" }
+        ]
+      },
+      {
+        "title": "Phaser", "schema": "effects", "root": "effects", "area": "fx", "stack": "front",
+        "header": "phaser.enabled",
+        "items": [
+          { "path": "phaser.type", "label": "Type" },
+          { "row": [ { "path": "phaser.rate", "label": "Rate" }, { "path": "phaser.depth", "label": "Depth" } ] },
+          { "path": "phaser.freq", "label": "Freq", "when": { "path": "phaser.type", "is": "phaser" } },
+          { "path": "phaser.stages", "label": "Stages", "when": { "path": "phaser.type", "is": "phaser" } },
+          { "path": "phaser.delay", "label": "Delay", "when": { "path": "phaser.type", "is": "flanger" } },
+          { "path": "phaser.feedback", "label": "Feedback" },
+          { "path": "phaser.spread", "label": "Spread" },
+          { "path": "phaser.mix", "label": "Mix" }
         ]
       },
       {

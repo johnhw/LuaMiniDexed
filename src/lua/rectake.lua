@@ -42,12 +42,12 @@ M.Restarts = 3                  -- new files for a recording whose card is too s
 M.Unfinished = "recording-unfinished.txt"       -- (C++'s: at the volume's root while one is written there)
 
 local Done, Aborted, Failed = 2, 4, 3           -- md_record_info's save
-local NoRoom, Slow, Length = -7, -105, -106     -- and its save_error, done,
-local Nothing, Unfinished = -100, -107          -- or failed
+local NoRoom, Slow, Length, Unmended = -7, -105, -106, -107     -- and its save_error, done,
+local Nothing = -100                            -- or failed
 M.Errors = {
   [NoRoom] = "no room", [Slow] = "the card is too slow", [-104] = "a write failed (a card or drive taken out)",
   [Nothing] = "nothing recorded", [-101] = "a save is running", [-102] = "a bad name or format", [-103] = "no memory for the save",
-  [Unfinished] = "a recording there that the power cut off is not put right yet",
+  [Unmended] = "a recording that was cut off there is not put right yet (" .. M.Unfinished .. ", at its root)",
 }
 
 local info = ffi.new("md_record_info")
@@ -102,8 +102,7 @@ local function beside(t, from, to, rate)
   done()
 end
 
--- Whether a recording that the power cut off is to be put right there, and its mend has begun. (Looked at each time: the
--- note may be there still after a mend that failed)
+-- A mend begun, if a note there says that there is something to mend
 local function look(volume)
   if card.on_card(volume) and (card.mode() ~= "normal" or native.md_sdram_state() ~= 0) then return false end
   if lfs.absent(volume .. "/" .. M.Unfinished) then return false end
@@ -117,18 +116,15 @@ local function ended(t, frames, last)
   if t.ended then hooks.call({ owner = nil, timed = false }, "record: a take's end", t.ended, t, frames, last) end
 end
 
--- The next that waits, if the writer is free: its path, or nil and why
--- STEPS: 1 a recording that was cut there put right, 2 this one begun, 3 written, 4 its MIDI file and patch; cut after 2: 1 at the next start; retry: 1 once for each recording, else this one is refused
-local function go_on()
+-- The next that waits, if the writer is free: its path, or nil and why. mended: the volume whose mend has just
+-- ended, not looked at again (if it failed, its note is there still, and C++ refuses the take: Unmended)
+-- STEPS: 1 a recording that was cut there put right, 2 this one begun, 3 written, 4 its MIDI file and patch; cut after 2: 1 at the next start; retry: 1 once, else this one is refused
+local function go_on(mended)
   while not now and not mending and waiting[1] do
     local t = waiting[1]
     local s = t.settings
     local base, volume = M.place(s, t.name)
-    -- (first what was cut there. Once for each: if its note is there still, C++ does not begin this one, and says so)
-    if base and s.audio and t.looked ~= volume and look(volume) then
-      t.looked = volume
-      return
-    end
+    if base and volume ~= mended and look(volume) then return end       -- (first: there is one note to a volume)
     table.remove(waiting, 1)
     local why = volume
     if base and t.to and t.to <= t.from then why, t.told = "nothing recorded", false     -- (a stop at once)
@@ -201,8 +197,9 @@ local function written(t, i)
   end
   local last = true
   if i.save == Aborted then
-    log("save %s aborted", t.path)
-    M.say("Record", "Save aborted", "")
+    if code ~= 0 then fault.warn("record", ("%s: aborted, but not removed: %s"):format(t.path, error_text(code)))
+    else log("save %s aborted", t.path) end
+    M.say("Record", "Aborted", code ~= 0 and "The file stays" or "")
   elseif i.save == Done and code == 0 then
     log("saved %s: %s, %.1f MB", t.path, time_text(good, rate), i.save_done / 1048576)
     M.say("Record", "Saved", name)
@@ -212,11 +209,9 @@ local function written(t, i)
     another(t, t.from + good)
   elseif code == Nothing then
     log("%s: nothing recorded, no file", t.path)
-  elseif i.save == Failed and good == 0 then    -- (not begun, or nothing of it is certain)
-    fault.warn("record", ("not recorded: %s: %s"):format(t.path, error_text(code)))
-    M.say("Record", "Not recorded", error_text(code))
   else
-    local text = ("%s ended early: %s. It has %s"):format(t.path, error_text(code), time_text(good, rate))
+    local text = good == 0 and ("%s: not recorded: %s"):format(t.path, error_text(code))
+      or ("%s ended early: %s. It has %s"):format(t.path, error_text(code), time_text(good, rate))
     if code == Slow and i.save == Done and open == t and (t.restarts or 0) < M.Restarts then
       last = false
       local n = another(t, native.md_record_mark())
@@ -224,7 +219,7 @@ local function written(t, i)
       text = text .. ". Another file goes on from now"
     end
     fault.warn("record", text)
-    M.say("Record", last and "Ended early" or "A gap", error_text(code))
+    M.say("Record", last and "Cut short" or "A gap", error_text(code))
   end
   if i.save_clips > 0 then log.warn("%s: %d samples clipped (16-bit)", t.path, i.save_clips) end
   if good > 0 and i.save ~= Aborted then
@@ -238,16 +233,17 @@ end
 function M.poll()
   if not now and not mending and #waiting == 0 then return end
   native.md_record_status(info)
+  local mended
   if mending and info.save ~= 1 then
     if info.take == 2 and info.save == Done then
       local file = ffi.string(native.md_record_save_file())
       fault.warn("record", info.take_good > 0
-        and ("%s: the power went while it was recorded: it has %s"):format(file, time_text(info.take_good, info.take_rate))
-        or ("%s: the power went as it began: removed"):format(file))
+        and ("%s: cut off as it was recorded (the power, or the card): it has %s"):format(file, time_text(info.take_good, info.take_rate))
+        or ("%s: cut off as it began (the power, or the card): removed"):format(file))
     elseif info.take == 2 and info.save == Failed then
       fault.warn("record", ("%s: a recording that the power cut off is not put right: %s"):format(mending, error_text(info.save_error)))
     end
-    mending = nil
+    mended, mending = mending, nil
   end
   local t = now
   if t and not t.path then      -- (record.audio = false: nothing but its end is waited for)
@@ -261,7 +257,7 @@ function M.poll()
     now = nil
     written(t, info)
   end
-  go_on()
+  go_on(mended)
 end
 
 function M.adopt(path)

@@ -22,6 +22,68 @@ mechanisms written again in each module, and the price of the checks. **No featu
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
 a tagged release always has QEMU's whole run, whatever the host kernel said.
 
+## For the user to decide: tests between releases (28 December 2026)
+
+Of what lua-1.7's `full` found, four were days old: the made-up users broken by a rename (184a40ab), two tests never run in QEMU, and the
+kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do not run them, and `full` is for releases only (the rule of
+27 December 2026). Proposed: `full` (or its QEMU rows) also after a day of merges, at night; or the made-up users (1 minute) in medium.
+
+## The menus, from their graph: more to do later (28 December 2026)
+
+Done, as the user decided: every list goes round, undo on the menu knob, a read-only card that says so before the walk. **More of [`ui-graph.md`](ui-graph.md#recommendations)'s recommendations remain,** for later, with their
+figures and reasons there:
+
+- a question before Forget CCs, and before one learnt CC is forgotten (what writes over a file asks, since 29 December);
+- a way back that is seen: a Back row on the LCD's lists, a click on a value that goes back;
+- Filter Pos and Found only when there is something in them, empty banks passed over, Delete not asking about the first performance;
+- the performance kept over the restart that unlocks a read-only card, or a word that it is lost;
+- Home that remembers where one was; Edit Voice in groups;
+- for the tools: an item's record that says that it asks or waits, `menu.state()`.
+
+## From the persona review (29 December 2026)
+
+The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Eighteen more need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
+limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
+could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; [which pads](#game-pads-to-try-on-a-pi)), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
+
+## Sound with only a game pad: what is left (29 December 2026)
+
+A pad plays as it is plugged in ([`design.md`](design.md#decisions-taken), 17); [`P11.S1`](design/scenarios.md#p11s1-sound-with-only-a-game-pad) was played on the simulated Pi. Not yet:
+
+- **With a real pad and a TV:** whether she finds X, whether the message is read on a TV, how the stick bends under a thumb, and whether `gamepad.dead_zone` (0.12) is enough for a worn one.
+- **For the user to decide: the D-pad with no HDMI screen** goes the other way through the lists: up is the knob turned on, which is the next item, further down. On the HDMI screen up goes up.
+  The row: [`priorities.md`](design/priorities.md#worth-doing).
+
+## Game pads to try on a Pi
+
+None was ever tried with a real one; the drivers were read against Linux's and SDL's, and mended ([`circle-usb-pads.diff`](../src/patches/circle-usb-pads.diff)). For each: found (the log's `upad1`), every button by name
+(`lua print(require("gamepad").value(1, "a"))`), both sticks to their ends, pulled out with a button down, and in again after a `reboot` with the pad left in.
+
+- **Xbox 360, wired:** its reports were dropped until 29 December.
+- **Xbox 360's wireless receiver:** a pad switched on after the start, and off with a button down. LED 1 to 4 (`gamepad.led`) blink there where a wired pad's stay lit: left so.
+- **Xbox One, One S, Elite; Series X or S:** the Xbox button; which length its reports have; a One S that was on Bluetooth before.
+- **Another maker's Xbox pad** (PDP, PowerA, Hori, Logitech F310): does it start? Some PowerA want a rumble first, some Hori and PDP one more answer, and some PowerA their sound interface off for the Guide button (Linux's `xpad.c` alone, a pad each): left out.
+- **PS3:** does it start by Circle's one command (0xF4)? Linux and SDL ask for two reports instead (0xF2, 0xF5); USB Host Shield does as Circle. Copies ("ShanWan") may differ.
+- **PS4, both kinds.** Sony's wireless adapter (054c:0ba0) is not taken by the driver: with no pad in it, it may send what reads as a stick held up.
+- **PS5 DualSense:** the names in `M.Maps` (`gamepad.lua`). The DualSense Edge (054c:0df2) is `b1`, `b2`, ...: its descriptor was not found.
+- **Switch Pro:** Plus and Minus; how far the sticks go (the ends are Linux's defaults, 500 to 3500 of 4096; its own are in its flash); an 8BitDo in its Switch mode may hold the main loop 3 s as it is plugged in.
+  Its rumble (`gamepad.rumble`, only by a script) sends an amplitude over what dekuNukem calls safe for the motors, and is not switched on first (subcommand 0x48): read there only, and left. **Look at it before a script rumbles one.**
+
+## The simulator: what is next (29 December 2026)
+
+The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, the network, a game pad and the patch editor's page. The rule for it: no thing of its own to look after, but built on the test framework, used by the tests and tested as an ordinary suite. Next:
+
+1. **The walks with the patch editor, by puppets:** P2.S1, P2.S3, P11.S2 and P8.S1's part were played by hand on 29 December, and what they found is in [`design/priorities.md`](design/priorities.md#worth-doing). No puppet has had the page in its hands
+   yet (`tests/personas/run.py P2 P11`), and no walk was played on the Phone layout (P13.S3). The page in the Docker image: written, on the branch `w-simeditor-docker`, not built.
+2. **A Docker tranche:** written, on the branch `w-testdocker` (`~/build/w-testdocker`), and waiting for a faster network.
+3. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
+   (tried: the dashboard, the menus and the help page can be read). As a `./box tv` for P2, P6, P9, P11, P12, P18 and P21 it is ten lines, with the code page and the highlight to put into words. It shows no picture: colours, fonts, what flickers.
+
+## Found by walking as P24 Harry (28 December 2026)
+
+All that the walks found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen in two more evenings played on the simulated Pi. What was done:
+[`design/scenarios.md`](design/scenarios.md#what-the-walks-found). Not yet: the walks played again as Harry, nor any of it on a Pi. To try there: the lock with real knobs, and a drone retuned as it sounds, by ear.
+
 ## Circle 51 on a Pi: what is left to see
 
 The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) has passed the host tests and QEMU, and on 27 December 2026 the Pi 4 (6a31f2cd): it comes up by `tools/deploy.py try`, with Wi-Fi, telnet and FTP (850 files read whole), the medium tranche's 109 tests and its load. Not yet:
@@ -159,6 +221,14 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 ## Known problems
 
+- **TCP to the kernel in QEMU closes at once** (28 December 2026, while making `docker/mdx`): with the static network of `tests/run-net.sh`,
+  telnet and FTP on, and QEMU's user network forwarding host ports to 21, 23 and 9000-9015, a client's connection is accepted and closed in
+  the same millisecond (`telnet: Client 10.0.2.2 connected`, `disconnected`; `ftpd[1]: Connection closed`), and the client gets no byte, not
+  even the telnet hello: the first `Send` seems to fail. No test talks TCP to QEMU, so it may never have worked (Circle's TCP over QEMU's
+  usb-net and slirp?). With it, `docker/mdx diagnose` and `update` could be tested with no Pi (`mdx sim qemu` would forward the ports).
+- **The made-up users past the full tranche's 200** (`tests/simusers/run.sh 1000`, 27 December 2026, after the harness's two mends of that day): 9 faults of ours, not yet looked at, nor
+  whether they are the harness's: "the file was changed without a yes" (seeds 401, 408, 630, 749, 793, 824, 870: chaos users but one, lcdslip), "Volume knob was switched off unasked" (839),
+  "not working, and not said: Volume knob" (270). `run.sh -v SEED` gives each one's log.
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
@@ -179,9 +249,17 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Raspberry Pi firmware:** only the Pi 4's is new on the release's card (1.4 s off the
   boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
   most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
+- **`debug.profile` repeats an old peak** (read, 29 December 2026): it prints the longest chunk since the start each second, not the last second's, as its text says (`md_audio_chunk_max(0)` never begins anew: [`main.lua`](../src/lua/main.lua)).
+  And [`chunkbench.lua`](../tests/hw/chunkbench.lua) loads voices into whatever synth each TG plays: in a kernel of two, the DX7, unless the TGs are turned to the other first.
+- **Two live pages at once on one MIDI port** take the link's one watch from each other at each renewal (4 s), and each is told its values
+  from the first again: a synth with many values (the SID's 146) never shows the rest. A reloaded page is not that (the old one asks no more);
+  two tabs open are. A watch for each page (the `watcher` it sends) would end it.
 - **Tests that can fail on a busy host:** `debug`, `boot`'s release case, `watchdog`, `record`,
   `screen`, `screenfault`. Run the suite on an idle one. `net` failed once in six runs
   (24 December 2026: the address never shown), not reproduced, not even with every core busy.
+  `usbdrive` failed once in a full tranche (28 December 2026: the three checks after a USB drive pulled out
+  while it records), and passed seven times alone. In the same tranche the patch editor's live page in `remote`
+  failed in two of the six cores' runs, and passed in the others.
 - **QEMU's console** takes 2 KB a command file (Circle's receive ring).
 - **.233's card** has a 256 MB file system with 512-byte clusters, so recordings save slowly.
 
@@ -202,7 +280,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - **An electric piano,** the core `epiano`, cut out of Frodhes ([`synthcores.md`](synthcores.md#the-first-an-electric-piano-after-frodhes)): planned, **not begun, and paused by the user** (27 December 2026). The folders, scripts and tests that it needs are there. It begins with the
   reference renders, then the exact cut, then its cost on a Pi, in a kernel of its own (`SYNTH_CORE=epiano`); report before going on.
 - **After the synth cores' move into their folders** (27 December 2026): the whole QEMU suite, a build for every Pi, and the other cores on a real one. Done so far: the same machine code in QEMU's kernels (the DX7 alone, all five), the tests of what changed, and the DX7's kernel on the Pi 4.
-- **How kernels with several cores are packaged:** not one with every core (the user, 27 December 2026); which, and whether `KERNEL_MAX_SIZE` is raised, later. Until then `releasing.md`'s run with all five has 10 KB to spare.
+- **How kernels with several cores are packaged:** not one with every core (the user, 27 December 2026); which, and whether `KERNEL_MAX_SIZE` is raised, later. That run, with all five, has no room since: 6,420,216 bytes of 6,291,456 on 28 December 2026 (QEMU's kernel, 126 KB over), so the full tranche's `cores` row fails at it until this is decided; each core alone passes.
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
   All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
 
@@ -211,9 +289,21 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - lists in a voice (steps, drawbars), the planned kind `data`;
 - a parameter's name is written three times: in the description, in `VoiceParamName` and as the C++'s own constant.
 
+**What the DX7 has and the others not** (the whole table: [`core-design.md`](core-design.md#what-the-dx7-has-and-the-others); 28 December 2026), not done, with a judgement:
+
+- **The TG's filter for every synth** (cutoff, resonance, three kinds). It would give the square, and any synth with no filter, one for nothing. But the pad, the SID and the sampler have a better one, for each note, and CCs 71 and 74 go to it: a second
+  Cutoff in their menus is a trap. The code is Synth_Dexed's `PluginFx`, on its headers, and would have to come out of it with the DX7's hashes unchanged. Worth it once there are two synths with no filter.
+- **The TG's compressor:** small, but the setting is on by default, as the DX7's files need, and has to be off for the rest: a default for each synth is something new in what files mean. The compressor on the whole mix does most of it.
+- **Which key plays in mono** (last, highest, lowest) as a setting: the DX7 has the highest, the others the last. Easy for the others, a change in `Dexed` for the DX7. Nobody has asked.
+- **Blending two voices** for every synth ([`morph.lua`](../examples/scripts/morph.lua) knows the DX7's bytes only): `S.voice_random` in [`synthcore.lua`](../src/lua/synthcore.lua) does it already between two voices of a described synth, at random. With a place given in place of chance it is a small function for scripts; the script needs a branch for it.
+- **The overdrive oversampled for the others too,** as the DX7's is: it runs at twice the rate inside in any case. Only if somebody hears it.
+
 **Smaller:**
 
+- **The overdrive of the other synths by ear** (the pad and the sampler: how loud it leaves them, as its make-up was measured on DX7 voices), and its time on a Pi (28 December 2026, none answered): on a PC a chunk of 8 notes takes as long as before with it off, and 3 to 6 µs more with it on.
 - **Several synths by ear,** and on another Pi than the 4: not tried.
+- **The core `retro`** ([`engines.md`](engines.md#retro-srccoresretro)), new on 29 December 2026, is a draft until the user has heard it: the 32 voices and a tune are in `~/build/w-retro.sounds` (`list.txt`). To judge: whether they sound like what they are called, how loud they are beside each other, whether `frames` and `bits` are coarse in the right way (a level's step takes 1.3 ms, a chip's
+  is at once), the drums. Before it is no draft: its names and choices looked at once more, as they are promises then. **Its time on a Pi** is not measured (none answered): [`chunkbench.lua`](../tests/hw/chunkbench.lua), and Open Hat with all its notes.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.
 

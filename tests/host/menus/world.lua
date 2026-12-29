@@ -65,7 +65,7 @@ return function(repo, out, card, options)
   local N = { test = setmetatable({}, { __index = function() return function() return 0 end end }), safe = false }
   N.constants = setmetatable({
     ChannelOmni = 16, ChannelDisabled = 17, MaxSysEx = 4104, CurveStep = 0, CurveLinear = 1, CurveCubic = 2,
-    CurveMaxPoints = 32, CurveSlots = 256, FXFlagLog = 2, LogSize = 4096, LongBufferSize = 16384, RecoveryTempSuffix = ".t",
+    CurveMaxPoints = 32, CurveSlots = 256, FXFlagLog = 2, FXFlagWhole = 4, LogSize = 4096, LongBufferSize = 16384, RecoveryTempSuffix = ".t",
     RecoveryOldSuffix = ".o", BoxEvents = 64, BoxLogSize = 1000, MaxPads = 4, PaletteSize = 256, ScreenMaxText = 224,
     ScreenSourceWidth = 12, BlockFrames = 64, DisplayMaxColumns = 40, DisplayMaxRows = 8,
     trace = { synth = 1, midi = 2, lcd = 4, menu = 8, event = 16, display = 32, net = 64, gpio = 128 },
@@ -173,6 +173,7 @@ return function(repo, out, card, options)
   local Effects = dofile(src .. "lua/fxparams.lua")
   function N.md_fx_name(e) return text(Effects[e + 1] and Effects[e + 1].name) end
   function N.md_fx_section(e) return text(Effects[e + 1].section) end
+  function N.md_fx_kind(e) return (Effects[e + 1].routed and 1 or 0) + (Effects[e + 1].insert and 2 or 0) end
   function N.md_fx_param_info(e, p, info)
     local row = Effects[e + 1].params[p + 1]
     if not row then return 0 end
@@ -195,7 +196,7 @@ return function(repo, out, card, options)
 
   local config = require "config"
   local cfg = config.load("/nonexistent", { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true,
-    ThruRoutes = 32, MaxEncoders = 0, MaxRouteSteps = 8, MaxPanes = 16, BlockFrames = 64 })
+    ThruRoutes = 32, MaxEncoders = 0, MaxPanes = 16, BlockFrames = 64 })
   config.current = cfg
   cfg.display.type, cfg.display.welcome, cfg.performance.fade_ms = "hd44780", "", 0
   world.cfg = cfg

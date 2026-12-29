@@ -215,14 +215,8 @@ FRESULT CGrowFile::End (uint64_t nSize)
 	}
 	m_bOpen = false;
 	const FRESULT nClosed = f_close (&m_File);
-	if (r == FR_OK) r = nClosed;
 
-	// (it is there, and so long? Of a folder's sector that FatFs could not write, for whoever came next, only that one
-	// was told)
-	FILINFO Info;
-	if (r == FR_OK) r = f_stat (m_Path, &Info);
-
-	return r == FR_OK && Info.fsize != nSize ? FR_DISK_ERR : r;
+	return r != FR_OK ? r : nClosed;
 }
 
 void CGrowFile::Leave (void)
@@ -240,8 +234,10 @@ FRESULT CGrowFile::Remove (void)
 	{
 		return FR_OK;
 	}
-	Leave ();			// (what is to go need not be whole)
-	return f_unlink (m_Path);
+	Leave ();				// (if that fails, what counts is whether its name goes)
+	const FRESULT r = f_unlink (m_Path);
+
+	return r == FR_NO_FILE ? FR_OK : r;
 }
 
 FRESULT CGrowFile::Cut (const char *pPath, uint64_t nSize)

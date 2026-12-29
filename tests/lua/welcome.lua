@@ -189,6 +189,36 @@ function M.run(log)
   wait(menu.WelcomeQuiet + 10)
   detent()
   check("turn: after a quiet time, acts", menu.current().name ~= item, true)
+
+  -- Any other action is done at once: the volume turned as the first thing after power on, a panic
+  local synth = require "synth"
+  local volume = synth.master_volume()
+  cfg.controls.encoders = { { clock = 10, data = 9, turn = "volume:4" } }
+  cfg.midi.cc = { [ButtonCC] = "action:panic" }
+  ui.configure(cfg)
+  menu.welcome("MiniDexed")
+  detent()
+  check("volume: ended", display.welcome_lines(), nil)
+  check("volume: turned", synth.master_volume(), volume + 4)
+  synth.set_master_volume(volume)
+  menu.dismiss()
+  local panics = 0
+  local function on_panic() panics = panics + 1 end
+  hooks.on("midi.panic", on_panic)
+  menu.welcome("MiniDexed")
+  click()
+  check("panic: ended", display.welcome_lines(), nil)
+  check("panic: done", panics, 1)
+  check("panic: said", (menu.message_text()), "Panic")
+  hooks.off("midi.panic", on_panic)
+  menu.dismiss()
+  cfg.midi.cc = { [ButtonCC] = "action:up" }
+  ui.configure(cfg)
+  menu.event("home")
+  menu.welcome("MiniDexed")
+  click()
+  check("then the menus' own: used up still", menu.current().name, item)
+  wait(menu.WelcomeQuiet + 10)
   ui.configure(config.current)
 
   -- A PC key used up (and its release); one after a quiet time plays
@@ -243,6 +273,25 @@ function M.run(log)
   check("problems: ended", display.welcome_lines(), nil)
   check("problems: shown", take():find("problem", 1, true) ~= nil, true)
   check("problems: no input hook", hooked(), false)
+  -- The network's address, a moment later: once they have been read
+  local netwait, said = menu.NetWait, (menu.message_text())
+  menu.NetWait = 20
+  hooks.run("net.up", "10.0.0.7", "minidexed")
+  check("problems: the address waits", menu.message_text() or "", said)
+  menu.dismiss()
+  wait(30)
+  sched.run()
+  check("problems: then the address", (select(2, menu.message_text())), "10.0.0.7")
+  menu.NetWait = netwait
+  -- No problems: what the item is good for still
+  local problems = fault.problems
+  fault.problems = {}
+  menu.dismiss()
+  menu.go("/Problems")
+  local line1, line2, line3 = menu.shown_text()
+  check("no problems", ("%s|%s|%s"):format(line1, line2, line3), "|No problems|Select: log")
+  fault.problems = problems
+  menu.event("home")
   menu.event("back")                    -- (the message goes)
 
   -- As it was

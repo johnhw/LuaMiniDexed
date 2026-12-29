@@ -27,8 +27,6 @@ namespace square
 {
 
 static const float NoteLevel = 0.12f;		// one note at full velocity (0 dBFS is 1)
-static const float VibratoHz = 5.5f;
-static const float VibratoSemitones = 0.5f;	// at the most
 static const float Silent = 1e-4f;		// an envelope below it has ended
 
 const char *const CToneGenerator::VoiceParamName[ParamCount] =
@@ -38,7 +36,7 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate)
+:	CTGNotes (nMaxNotes, nSampleRate, nOversampling)
 {
 	memset (m_Pulse, 0, sizeof m_Pulse);
 	static const float Any[ParamCount] = { 5, 60, 70, 30, 50 };	// (until Lua gives it a voice)
@@ -120,10 +118,7 @@ void CToneGenerator::RenderNote (unsigned n, float *pBuffer, unsigned nFrames, f
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)
 {
-	// the pitch all the notes share
-	m_nLFO += (uint32_t) (VibratoHz / m_fSampleRate * nFrames * 4294967296.0f);
-	const float fShared = SharedPitch () + Sourced (SourcePitch) * VibratoSemitones
-					     * sinf (m_nLFO * (6.2831853f / 4294967296.0f));
+	const float fShared = SharedPitch () + Vibrato (0);	// (all the notes')
 	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, pOut, nFrames, fShared);
 }
 

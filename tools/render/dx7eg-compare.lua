@@ -89,7 +89,7 @@ local function case(name, r, l, opts)
   local npts_down = #pts
   E.r_key(1, note, vel, 1) E.r_key(2, note, vel, 1)
   local frame, released, rel_pts, rel_at = 0, false, nil, 0
-  local worst, sum, n, worst_t, gains = 0, 0, 0, 0, {}
+  local worst, sum, n, worst_t = 0, 0, 0, 0
   local worst30 = 0
   while frame < total * Rate do
     local ms = frame / Rate * 1000

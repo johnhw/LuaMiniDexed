@@ -71,6 +71,9 @@ The conventions that scripts see (numbering, units, names of settable things) ar
   sees it (`fault.warn`), since no caller is left to tell.
 - Clamp numbers that are out of range (and say so if it matters); refuse things
   of the wrong kind.
+- Bytes from outside (a packet, a file, SysEx) are never read as a `float` or `double` through the FFI unless
+  a NaN among them is caught first: LuaJIT keeps a NaN's payload, and with GC64 its bits are a pointer to it.
+  The next look crashes the kernel (`osc.lua`'s readers: they give `0 / 0` for one).
 - `error` and `assert` only for mistakes in calling code (a callback that is not
   a function), never for data from a file, a setting, MIDI or a script's values.
 - Code that runs on its own — a hook, a task, a tick part, a console command,

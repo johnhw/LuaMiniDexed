@@ -19,10 +19,10 @@
 #     boards        boards/ (the board presets, hwconfig/*.lua)
 #     library       lua/library/ (the example scripts; no Lua modules in
 #                   lua/: they are built into the kernel), pictures/, and
-#                   sysex/voice/ and sysex/library/, the user's
+#                   lua/scripts/, tuning/, sysex/voice/ and sysex/library/, the user's
 #     performances  performance/ (Soundplantage's, from $SOUNDPLANTAGE,
 #                   default ~/build/Soundplantage, cloned there if missing;
-#                   converted to Lua) and its PDFs
+#                   converted to Lua) and its PDFs; and First Light, the start-up one
 #     firmware      firmware/ (the Wi-Fi firmware: downloaded once into
 #                   $HW_CACHE/firmware if HW_CACHE is set, else into DEST)
 #     wifi          wpa_supplicant.conf: the template, to fill in
@@ -133,6 +133,9 @@ if part library; then
 	cp "$CLONE"/examples/scripts/*.lua "$DEST/lua/library/"
 	cp "$CLONE"/examples/pictures/*.lua "$DEST/pictures/"
 	mkdir -p "$DEST/sysex/voice" "$DEST/sysex/library"
+	mkdir -p "$DEST/lua/scripts" "$DEST/tuning"
+	echo "Your scripts (.lua) that are loaded at every start. The examples are in lua/library." > "$DEST/lua/scripts/README.txt"
+	echo "Your Scala files (.scl, .kbm): a TG's menu, Scale, or tuning.scale in minidexed.lua." > "$DEST/tuning/README.txt"
 	echo "Collections of voices, as they come: .syx files, folders, zips. TG menu, Library." > "$DEST/sysex/library/README.txt"
 fi
 if part performances; then
@@ -141,6 +144,9 @@ if part performances; then
 	# (ini files, as older versions read them: converted)
 	python3 "$CLONE/tools/ini2lua.py" performance "$DEST/performance" >/dev/null
 	find "$DEST/performance" -type f -iname '*.ini' -delete
+	# (the start-up performance, to have again once another is used at the start)
+	mkdir -p "$DEST/performance/127_LuaMiniDexed"
+	cp "$CLONE/src/config/performance.lua" "$DEST/performance/127_LuaMiniDexed/000001_First Light.lua"
 fi
 if part firmware; then
 	FW=${HW_CACHE:+$HW_CACHE/firmware}

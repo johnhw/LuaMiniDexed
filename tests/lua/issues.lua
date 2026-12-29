@@ -17,6 +17,7 @@ local midi = require "midi"
 local display = require "display"
 local pckeyboard = require "pckeyboard"
 local actions = require "actions"
+local fault = require "fault"
 local config = require "config"
 
 local M = {}
@@ -185,8 +186,15 @@ function M.run(log)
   kbd(report, 8)
   check("key action", ran, 1)
   check("key note", notes, 1)
-  pckeyboard.Bindings[""][0x52] = saved_action
+  -- (an action that is not there, a script's that has gone say: Problems has it, as a button's)
   actions.register("test_issues", nil, "test")
+  local problems = fault.problem_count
+  report[1] = 0
+  kbd(report, 8)
+  report[1] = 0x52
+  kbd(report, 8)
+  check("key action not there: said", fault.problem_count - problems, 1)
+  pckeyboard.Bindings[""][0x52] = saved_action
 
   -- The MIDI activity mark: the last column of line 1
   local saved_activity = display.midi_activity

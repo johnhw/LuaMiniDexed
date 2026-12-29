@@ -14,6 +14,12 @@
 -- too (up, down, select, ...: actions.lua), through M.menu_event.
 -- Button timeouts are in real time.
 --
+-- The panel locked (the action lock, the main menu's Lock, controls.locked at the start), for a box
+-- among strangers: its knobs, its buttons, MIDI buttons and the menus do nothing but say so, until a knob's
+-- switch or a button of the panel is held for M.UnlockMs. The action panic works still, and all that is MIDI.
+--   M.lock()          true, or nil and why (there is nothing to unlock it with)
+--   M.unlock(), M.locked()
+--
 -- Bad wiring (the setting controls.guard; pinguard.lua has the rest):
 --   M.ChatterPresses, M.ChatterMs   a GPIO button pressed as often as that in that
 --                     time is no hand's: a loose wire. It is off until it has
@@ -49,6 +55,7 @@ local M = {}
 M.ChatterPresses, M.ChatterMs = 20, 1000
 M.QuietMs = 3000
 M.StuckMs = 10000
+M.UnlockMs = 2000
 M.HeldMs = 60000
 M.StormRetryMs, M.StormTries = 10000, 5
 
@@ -82,12 +89,35 @@ local last_step = 0                     -- us (sched.now: it does not wrap)
 local guard = false             -- controls.guard, on a Pi (or a pin forced: a test's)
 
 local menus = nil                       -- menu.lua (M.set_menus)
+local locked = false
+
+local function say(param, value) if menus then menus.message("Panel", param, value) end end
+function M.locked() return locked end
+function M.unlock()
+  if locked then log("unlocked") say("Unlocked", "") end
+  locked = false
+end
+function M.lock()
+  local pin = false
+  for _, b in ipairs(list) do pin = pin or b.pin ~= nil end
+  if not pin then return nil, "no button to unlock it" end
+  locked = true
+  log("locked: held for %g s, a knob or a button unlocks it", M.UnlockMs / 1000)
+  say("Locked", "Hold to unlock")
+  return true
+end
+-- Whether an action is let through; one that is not is told why
+local function let_through(action)
+  if not locked or action == "panic" or action == "unlock" then return true end
+  say("Locked", "Hold to unlock")
+  return false
+end
 
 -- A menu event (menu.lua's M.Events), unless a ui.event hook uses it up
 -- (hooks.lua). None where boot.mode has no menus: a CC of a controller's that
 -- midi.cc gives to them would work them unseen
 function M.menu_event(name)
-  if not config.has("menus") then return end
+  if locked or not config.has("menus") then return end
   if hooks.lists["ui.event"] and hooks.run("ui.event", name) then return end
   if menus and menus.Events[name] then menus.event(name) end
 end
@@ -100,7 +130,8 @@ end
 -- An action of a control, unless a ui.input hook uses it up (hooks.lua):
 -- then a button's press (b) fires nothing more
 local function run(action, steps, b)
-  if hooks.lists["ui.input"] and hooks.run("ui.input", "control") then
+  if not let_through(action) then return false end
+  if hooks.lists["ui.input"] and hooks.run("ui.input", "control", action) then
     if b then buttons.cancel(b) end
     return false
   end
@@ -267,9 +298,13 @@ end
 
 -- A GPIO pin's level as the buttons see it, whatever the pin reads (0
 -- pressed, 1 released; nil: the pin again): for tests, as QEMU has no
--- inputs
+-- inputs. Returns true, or nil and why (not a pin of the header)
 function M.force(pin, level)
+  if type(pin) ~= "number" or pin % 1 ~= 0 or pin < 0 or pin > config.MostPin then
+    return nil, ("GPIO %s: not a pin of the header (0..%d)"):format(tostring(pin), config.MostPin)
+  end
   forced[pin] = level
+  return true
 end
 
 -- Steps every button, at most every M.StepInterval ms
@@ -305,6 +340,10 @@ function M.tick()
       if t1 then fire(b, t1) end
       if t2 then fire(b, t2) end
       if t1 == "press" and guarded(b) then count_press(b, now_ms) end
+      if locked and b.pin and buttons.pressed(b) and now_ms - b.down >= M.UnlockMs then
+        buttons.cancel(b)               -- (nor is it a long press)
+        M.unlock()
+      end
     end
     if list ~= these then break end     -- (the rest are gone: the new list's next tick)
   end
@@ -416,6 +455,10 @@ end
 function M.start(cfg)
   M.configure(cfg)
   events.on("raw", raw)
+  if cfg.controls.locked and not native.safe then
+    local ok, why = M.lock()
+    if not ok then fault.warn(SettingsFile, "controls.locked: " .. why) end
+  end
 end
 
 -- The settings this module applies at once when they change (config.set)

@@ -145,6 +145,10 @@ end
 
 local f32 = ffi.new("union { uint32_t u; float f; }")
 local f64 = ffi.new("union { uint64_t u; double d; }")
+-- (a NaN from outside, with a payload, is not read through f or d: LuaJIT does not make it its own NaN
+-- (lj_cconv.c: "Numbers are NOT canonicalized"), and with GC64 the bits were taken for a pointer:
+-- tonumber or print of it crashed the kernel. The fuzz's OSC packets found it. Lua's own NaN instead)
+local NaN = 0 / 0
 
 local function pad4(n) return n + (4 - n % 4) % 4 end
 
@@ -177,6 +181,7 @@ local Read = {
   f = function(s, i)
     local v = u32(s, i)
     if not v then return nil end
+    if v % 0x80000000 >= 0x7F800001 then return NaN, i + 4 end     -- (exponent all ones, a mantissa)
     f32.u = v
     return tonumber(f32.f), i + 4
   end,
@@ -188,6 +193,8 @@ local Read = {
   d = function(s, i)
     local hi, lo = u32(s, i), u32(s, i + 4)
     if not lo then return nil end
+    local high = hi % 0x80000000                -- (as for f)
+    if high > 0x7FF00000 or high == 0x7FF00000 and lo ~= 0 then return NaN, i + 8 end
     f64.u = ffi.new("uint64_t", hi) * 4294967296ULL + lo
     return tonumber(f64.d), i + 8
   end,
@@ -531,6 +538,11 @@ local function one_of(list)
   end
 end
 
+local function run_action(spec)
+  local ok, why = actions.run(spec)
+  if ok == nil then complain("%s", why) end      -- (false: nothing to do)
+end
+
 local Spaces = {
   midi = one_of(Midi),
   tg = setting,
@@ -544,8 +556,7 @@ local Spaces = {
       if not pressed(msg) then return end
       spec = segs[2] .. (segs[3] and (":" .. table.concat(segs, "/", 3)) or "")
     end
-    local ok, why = actions.run(spec)
-    if ok == nil then complain("%s", why) end    -- (false: nothing to do)
+    run_action(spec)
   end,
   tempo = one_of(Tempo),
   get = function(msg, segs)
@@ -604,7 +615,7 @@ local function control(spec, msg)
       midi_in(0x80 + c, spec.note, 0)
     end
   elseif spec.action then
-    if pressed(msg) then actions.run(spec.action) end
+    if pressed(msg) then run_action(spec.action) end
   else
     return false
   end

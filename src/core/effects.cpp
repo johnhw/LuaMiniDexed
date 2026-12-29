@@ -50,6 +50,8 @@ Effects[CEffects::EffectUnknown] =
 	{ "eq", "eq", true, true, false, CEqualizer::Parameters, CEqualizer::ParameterUnknown },
 	{ "stereo", "stereo", true, true, false, CStereo::Parameters, CStereo::ParameterUnknown },
 	{ "compressor", "compressor", true, true, true, CCompressor::Parameters, CCompressor::ParameterUnknown },
+	{ "drive", "drive", true, true, false, CDrive::Parameters, CDrive::ParameterUnknown },
+	{ "phaser", "phaser", true, true, false, CPhaser::Parameters, CPhaser::ParameterUnknown },
 };
 
 static const char *BusNames[CEffects::BusUnknown] = { "main", "reverb", "delay" };
@@ -77,6 +79,8 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 	m_pEffect[EffectEQ] = new CEqualizer (fSampleRate);
 	m_pEffect[EffectStereo] = new CStereo ();
 	m_pEffect[EffectCompressor] = new CCompressor (fSampleRate);
+	m_pEffect[EffectDrive] = new CDrive (fSampleRate);
+	m_pEffect[EffectPhaser] = new CPhaser (fSampleRate);
 	m_pSend[BusMain] = 0;
 	m_pSend[BusReverb] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
 	m_pSend[BusDelay] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
@@ -129,6 +133,16 @@ const char *CEffects::GetSection (unsigned nEffect)
 	return nEffect < EffectUnknown ? Effects[nEffect].pSection : 0;
 }
 
+bool CEffects::IsRouted (unsigned nEffect)
+{
+	return nEffect < EffectUnknown && Effects[nEffect].bRouted;
+}
+
+bool CEffects::IsInsert (unsigned nEffect)
+{
+	return nEffect < EffectUnknown && Effects[nEffect].bInsert;
+}
+
 const char *CEffects::GetBusName (unsigned nBus)
 {
 	return nBus < BusUnknown ? BusNames[nBus] : 0;
@@ -155,6 +169,10 @@ float CEffects::Clamp (const TEffectParameter *pInfo, float fValue) const
 	if (pInfo->pChoices)
 	{
 		fValue = floorf (fValue + 0.5f);
+	}
+	if (pInfo->nFlags & TEffectParameter::FlagWhole)
+	{
+		fValue = pInfo->fMin + pInfo->fStep * floorf ((fValue - pInfo->fMin) / pInfo->fStep + 0.5f);
 	}
 	return fValue;
 }

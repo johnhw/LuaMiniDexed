@@ -3,10 +3,11 @@ circle-usb-setup: a USB device's set-up is tried again, and has an end
 A device's set-up. One that fails by a transfer is tried again, three times in all (not one that
 refuses, or takes 2 s); a device that does not give its name within a second is not asked for more;
 a hub plugged in later is waited for as long as it says; what a control request did not bring is 0;
-no buffer across 64 KB (xHCI); a pad's longer reports are no error.
+no buffer across 64 KB (xHCI); a pad's longer reports are no error, and a wired Xbox 360 pad's are read.
 
 Why: one bad transfer of some 20 left a device out until it was plugged in again; two devices that
-hang took the start of USB past the hardware watchdog, at every boot.
+hang took the start of USB past the hardware watchdog, at every boot. An Xbox 360 pad was found and
+did nothing: its reports are 20 bytes, and the driver took only the 14 that it knows.
 
 No buffer across 64 KB: xHCI takes none in one piece, and a driver's lies where the heap puts it.
 `CUSBRequest::GetBufferWithin64K` puts one that does so in another place, for every driver, for as long as the request lives.
@@ -246,6 +247,19 @@ index 5244c99079..d7390e5e90 100644
  	{
  		CLogger::Get ()->Write (FromUSBPad, LogError, "Cannot configure HID device");
  
+diff --git a/lib/usb/usbgamepadxbox360.cpp b/lib/usb/usbgamepadxbox360.cpp
+index 2064c369f5..0f25965fdd 100644
+--- a/lib/usb/usbgamepadxbox360.cpp
++++ b/lib/usb/usbgamepadxbox360.cpp
+@@ -101,7 +101,7 @@ boolean CUSBGamePadXbox360Device::Configure (void)
+ void CUSBGamePadXbox360Device::ReportHandler (const u8 *pReport, unsigned nReportSize)
+ {
+ 	if (   pReport != 0
+-	    && nReportSize == REPORT_SIZE
++	    && nReportSize >= REPORT_SIZE	// MiniDexed: 20: more follows that is not used
+ 	    && pReport[0] == (REPORT_HEADER & 0xFF)
+ 	    && pReport[1] == (REPORT_HEADER >> 8)
+ 	    && m_pStatusHandler != 0)
 diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
 index 6c32cf0800..1282dab211 100644
 --- a/lib/usb/usbhiddevice.cpp

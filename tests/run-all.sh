@@ -20,13 +20,13 @@
 #
 . "$(dirname "$0")/lib.sh"
 
-HostSuites="midi parse ui menu run-welcome scripts fault debug"
+HostSuites="midi parse ui menu run-welcome scripts fault debug panel editor"
 if [ "$1" = --host ]; then
 	shift
 	JOBS=$(nproc) MODE=
 	while [ $# -gt 0 ]; do
 		case $1 in
-		-j) JOBS=$2; shift ;;
+		-j) jobs_ok "${2:-}"; JOBS=$2; shift ;;
 		--san) MODE=san ;;
 		--valgrind) MODE=valgrind ;;
 		-*) echo "run-all.sh: --host has no $1" >&2; exit 1 ;;
@@ -36,6 +36,10 @@ if [ "$1" = --host ]; then
 	done
 	H=$TESTS/hostkernel
 	RUNS=$H/out/runs
+	mkdir -p "$H/out"
+	# (one run at a time in a clone: a second's rm -rf took the first's cards from under it)
+	exec 8> "$H/out/runs.lock"
+	flock -n 8 || { echo "run-all.sh: another run-all.sh --host runs in this clone (its lock: $H/out/runs.lock): wait for it" >&2; exit 1; }
 	rm -rf "$RUNS"; mkdir -p "$RUNS"
 	make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"$JOBS" $([ "$MODE" = san ] && echo SAN=1) > "$H/out/build.log" 2>&1 ||
 		{ grep -E "error|undefined" "$H/out/build.log" | head >&2; echo "run-all.sh: the host kernel does not build: $H/out/build.log" >&2; exit 1; }
@@ -47,6 +51,10 @@ if [ "$1" = --host ]; then
 	printf '%s\n' "$@" | xargs -P "$JOBS" -I{} bash -c '
 		"$0" "$1" > "$RUNS/$1.txt" 2>&1 && : || touch "$RUNS/$1.failed"
 		cat "$RUNS/$1.txt"; rm -f "$RUNS/$1/sd.img"' "$TESTS/run-all.sh" {} 2>&1 | grep -v "^PASSED: "
+	XARGS=${PIPESTATUS[1]}
+	# (each that was asked for has ended, passed or failed: else none passed it. xargs' 123 is a test's failure)
+	for name in "$@"; do [ -e "$RUNS/$name.txt" ] || touch "$RUNS/$name.failed"; done
+	case $XARGS in 0|123) ;; *) echo "run-all.sh: xargs ended $XARGS" >&2; touch "$RUNS/xargs.failed" ;; esac
 	# (what a sanitizer or valgrind says fails no test: said here, each place once)
 	if [ -n "$MODE" ]; then
 		grep -ahE -A6 "runtime error: |ERROR: AddressSanitizer|^==[0-9]+== [A-Z]" "$RUNS"/*/*.log | sed -E 's/^==[0-9]+== ?//; s/0x[0-9A-F]+: //' > "$RUNS/memory.txt"
@@ -59,6 +67,7 @@ if [ "$1" = --host ]; then
 	exit 1
 fi
 [ -n "$HOST_CARD" ] && export QOUT=$RUNS/$1 OUT=$RUNS/$1
+[ -n "$HOST_CARD" ] || kernel_fresh
 
 if [ $# -gt 0 ]; then
 	card

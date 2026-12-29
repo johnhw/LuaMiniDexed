@@ -323,7 +323,7 @@ static void Core0 (unsigned nSeed, unsigned nSeconds)
 			CTG *pTG = s_pEngine->GetTG (nTG);
 			if (pTG->GetInfo ()->nVoiceParams > 0) pTG->SetVoiceParam (r (pTG->GetInfo ()->nVoiceParams), r (100));
 			} break;
-		case 14: if (r (4) == 0) s_pEngine->SetCore (nTG, r (4));	break;
+		case 14: if (r (4) == 0) s_pEngine->SetCore (nTG, r (5));	break;
 		case 15: Curves (r, nTG);					break;
 		case 16: case 17: Effects (r);					break;
 		case 18: Dexed (r, nTG);					break;
@@ -331,6 +331,7 @@ static void Core0 (unsigned nSeed, unsigned nSeconds)
 			for (uint8_t &n : Response) n = r (128);
 			s_pEngine->SetResponse (nTG, r (4), r (2) ? Response : 0);
 			if (r (2)) s_pEngine->SetTuneOffset ((int) r (200) - 100);
+			if (r (2)) s_pEngine->GetTG (nTG)->Retune ();
 			break;
 		case 20:
 			s_pEngine->SetFade (r.Part (), r (30));

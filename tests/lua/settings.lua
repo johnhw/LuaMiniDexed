@@ -20,11 +20,6 @@ local performance = require "performance"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
-
 local function settle()
   local limit = N.md_clock_us() + 5000000
   while performance.busy() and N.md_clock_us() < limit do

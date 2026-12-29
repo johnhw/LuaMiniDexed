@@ -1,5 +1,5 @@
--- Test of the TGs' overdrive (the setting overdrive; Synth_Dexed's
--- PluginFxDrive). Run with the console command "test overdrive".
+-- Test of the TGs' overdrive (the setting overdrive; src/audio/overdrive.h,
+-- in Synth_Dexed). Run with the console command "test overdrive".
 --
 --   setting   off by default, kept to 0-60 dB
 --   curve     a curve moves it, and gives the setting back

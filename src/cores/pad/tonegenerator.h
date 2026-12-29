@@ -20,13 +20,12 @@
 //
 // A TG that plays a wave made as PADsynth makes them (wave.h), in stereo: a note reads it at two places,
 // far apart, one for each side. Each note has a filter and an envelope of its own; what else moves
-// it is the host's (notemod.h). All of it is made at twice the audio rate. src/cores/pad/README.md.
+// it is the host's (notemod.h). All of it is made at twice the audio rate at least. src/cores/pad/README.md.
 //
 #ifndef _tonegenerator_h
 #define _tonegenerator_h
 
 #include "tgnotes.h"
-#include "halfband.h"
 
 namespace pad
 {
@@ -50,7 +49,7 @@ public:
 	static const char *const VoiceParamName[ParamCount];
 	static const unsigned Channels = 2;
 
-	// (always made at twice the rate; and only one engine type)
+	// (made at twice the rate at least; and only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
@@ -66,7 +65,6 @@ public:
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void ReleaseNote (unsigned i)	{ m_Pad[i].bReleased = true; }
-	void OnClear (void)		{ for (CHalfBand &rDown : m_Down) rDown.Clear (); }
 	float GetLevel (unsigned i) const;
 
 private:
@@ -102,7 +100,6 @@ private:
 	TPad m_Pad[MaxVoices];
 	uint32_t m_nRandom;
 	float m_fMidNow = 1, m_fSideNow = 1;	// as last rendered
-	CHalfBand m_Down[2];
 };
 
 }

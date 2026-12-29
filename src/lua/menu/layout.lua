@@ -175,6 +175,7 @@ M.Looks = {
   volume = { step = volume_step, format = F.volume },
   pan = { step = volume_step, format = F.pan },
   mono = { format = F.poly_mono }, polyphony = { format = F.polyphony },
+  overdrive = { format = F.db },
   delay_ms = { next = delay_next, format = F.ms_fine },
   note_low = { format = F.note }, note_high = { format = F.note }, note_shift = { format = F.signed },
   ["note_filter.every"] = { format = F.every },
@@ -258,6 +259,7 @@ end
 M.ranges = {}                   -- [a name of Looks] = its p (or false)
 function M.range_of(t)
   local name, L = t.key or t.name, t.core and M.of(t.core) or M
+  if t.kind == "script" then return make_range(L, t, name) or nil end   -- (another once it is loaded again)
   if L.ranges[name] == nil then L.ranges[name] = make_range(L, t, name) end
   return L.ranges[name] or nil
 end
@@ -315,15 +317,32 @@ local function tone()
   return groups
 end
 
--- The effects: each one's parameters, then those whose settings are in its
--- section (the reverb's: Dattorro's)
+-- The effects, in the order of the default route (where the sound goes through them first), then
+-- the rest: each one's parameters, then those whose settings are in its section (the reverb's:
+-- Dattorro's)
+local function in_route_order()
+  local order, seen = {}, {}
+  for _, step in ipairs(fx.DefaultRoute) do
+    local e = fx.by_name[step.effect]
+    if e and not seen[e] then order[#order + 1], seen[e] = e, true end
+  end
+  for _, e in ipairs(fx.effects) do
+    if not seen[e] then order[#order + 1] = e end
+  end
+  return order
+end
+
 local function effects(section)
   local list = {}
-  for _, effect in ipairs(fx.effects) do
+  for _, effect in ipairs(in_route_order()) do
     if effect.section:match("^(.*)%.[%w_]+$") == section then
       -- ("compressor.ratio" is a TG's: targets.lua)
       local menu = { prefix = (effect.name == "compressor" and "master." or "") .. effect.name .. "." }
-      for i, param in ipairs(effect.params) do menu[i] = { fx.label(param.name), param.name } end
+      local when = fx.When[effect.name] or {}
+      for i, param in ipairs(effect.params) do
+        menu[i] = { fx.label(param.name), param.name, when = when[param.name] and { effect.name, when[param.name] } }
+        if menu[i].when then menu.fill = "fx_fill" end
+      end
       for _, other in ipairs(effects(effect.section)) do menu[#menu + 1] = other end
       list[#list + 1] = { fx.label(effect.name), menu = menu }
     end
@@ -350,13 +369,21 @@ end
 --                               description's uses)
 --   several = true              only if there is more than one synth core (cores.lua)
 --   locked = true               only if the SD card is read-only (boot.mode) or goes to RAM (boot.sdram)
+--   writes = true               it writes to the SD card: refused, and marked, in its list while that is
+--                               read-only; where the card is in RAM and stays so, it says till when it lasts
+--   kept = true                 what is changed there is kept on the card by itself: the same is said
+--                               where it cannot be
 --   alone = true                its name alone on line 1
+--   was = "Save as default"     its name before: menu.go, and a goto of the settings, still knows it
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target that does more than step
+--   when = { effect, { choice = value } }   an effect's parameter, shown only while the
+--                               effect's choice has that value (fx.When; its menu's fill is fx_fill)
 -- A menu may have
 --   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu),
 --                               each time it is opened
---   wrap = true                 Down from the first item goes to the last, and back
+--   wrap = false                it stops at its ends: else Down from the first item goes to the
+--                               last, and back
 --   part = "OP%d"               it is one of several alike, its param their number:
 --                               line 1 has this, and press and turn goes from one
 --                               to the next
@@ -364,10 +391,10 @@ M.Menus = {
   root = { { "MiniDexed", menu = "main" } },            -- (where the menus start)
   main = { wrap = true,
     { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
-    { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
+    { "Master Volume", "master_volume", alone = true, kept = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
-    { "Venue EQ", menu = "venue_eq" },
-    { "Problems", "@problems" },
+    { "Venue EQ", menu = "venue_eq", kept = true },
+    { "Problems", "@problems" }, { "Lock", "@lock" },
     { "SD Card", "@card", locked = true },
   },
   tone = tone,
@@ -378,6 +405,7 @@ M.Menus = {
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Synth", "synth", several = true }, { "Volume", "volume" },
     { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
     { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune", uses = "detune" },
+    { "Overdrive", "overdrive", uses = "overdrive" }, { "Scale", "@tuning", uses = "tuning" },
     { "Pitch Bend", menu = "pitch_bend", uses = "pitch_bend" },
     { "Portamento", menu = "portamento", uses = "portamento" },
     { "Poly/Mono", "mono", uses = "mono" }, { "Polyphony", "polyphony" },
@@ -420,19 +448,21 @@ M.Menus = {
 
   venue_eq = { prefix = "venue_eq." },  -- (the output's, for the room: venue.lua)
   macros = { fill = "macros_fill" },    -- (named as the performance has them)
+  scripts = { fill = "scripts_fill" },  -- (the card's, for this performance)
 
   performance = {
-    { "Load", "@performance", "load" }, { "Save", menu = "save" }, { "Delete", "@performance", "delete" },
-    { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel" },
+    { "Load", "@performance", "load" }, { "Save", menu = "save", writes = true },
+    { "Delete", "@performance", "delete", writes = true },
+    { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel", kept = true },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
-    { "Take TGs", menu = "take", multi = true },
+    { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
   },
   take = {                      -- (some of another performance's TGs: menu/take.lua)
     { "From", "@take", "from" }, { "TG", "@take", "tg" }, { "To", "@take", "to" }, { "Take", "@take", "take" },
   },
   save = {
     { "Overwrite", "@save", "overwrite", detail = function() return perfs.name() end },
-    { "New", "@text", "performance_name" }, { "Save as default", "@save", "default" },
+    { "New", "@text", "performance_name" }, { "Use at start", "@save", "default", was = "Save as default" },
     { "Export JSON", "@save", "export" },
   },
   -- (set on every TG at once; named as in the TG's menu)
@@ -446,8 +476,8 @@ M.Menus = {
   },
   midi = {                      -- (a second thru route's: "2.from", "2.to")
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
-    { "Learn CC", "@learn", "learn" }, { "Learn Mode", "@learn", "mode" },
-    { "Learnt CCs", "@learn", "list" }, { "Forget CCs", "@learn", "forget" },
+    { "Learn CC", "@learn", "learn", kept = true }, { "Learn Mode", "@learn", "mode", kept = true },
+    { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
   },
 }
 

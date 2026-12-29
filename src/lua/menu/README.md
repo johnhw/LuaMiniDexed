@@ -10,6 +10,7 @@
   function, `install (H, E)`, which adds its items to `H`, by the names that `layout.lua` uses: each a table that says what the
   item shows and does (`menu.lua`, "What an item is"). `E` is the engine, as far
   as they may use it. The list of them is in `menu.lua`.
+- **[`welcome.lua`](welcome.lua) is what shows as the power comes on,** over the menus: the welcome, the network's address, the boot's problems.
 
 The synth core's own items come from the core ([`src/cores/README.md`](../../cores/README.md)). The menus on the HDMI screen are a second view of the
 same engine ([`notes/hdmi.md`](../../../notes/hdmi.md#the-menus-on-the-screen)). Tests: `menu`, `ui`, and `menuwalk`, which goes through every item there is.

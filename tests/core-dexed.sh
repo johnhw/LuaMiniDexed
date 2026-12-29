@@ -45,7 +45,7 @@ check "dexed: no such parameter, said" "$L" "SAID	level: this synth has no such 
 Own="$REPO/src/cores/dexed/lua/dexed.lua"
 for change in 's/label = "Algorithm"/label = "Routing"/' 's/label = "Algorithm"/lable = "Routing"/'; do
 	card
-	mmd -i "$OUT/sd.img" ::/lua 2> /dev/null
+	mmd -D s -i "$OUT/sd.img" ::/lua 2> /dev/null
 	sed -e "$change" "$Own" > "$D/core.lua"
 	mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/dexed.lua
 	LUA_ERRORS_OK=1 play dxedited <<'EOF2'

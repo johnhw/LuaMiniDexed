@@ -12,8 +12,8 @@
 --                               go back too; else they stay (a slot's)
 --     master_volume = 0-127,
 --     tune_offset = cents,      every TG (tuning.offset)
---     tunings = { [tg] = { [0] = Hz, ..., [127] = Hz } },   TGs not in
---                               equal temperament (tuning.set)
+--     tunings = { [tg] = { [0] = Hz, ..., [127] = Hz } },   TGs that
+--                               tuning.set gave one
 --     settings = { ["midi.program_change"] = false, ... } }   the settings
 --                               changed since boot (config.set); restoring
 --                               sets those and puts the others back as the
@@ -70,7 +70,7 @@ function M.take(o)
     settings = config.changes(),
   }
   for tg = 1, native.md_tg_count() do
-    local t = tuning.custom(tg)
+    local t = tuning.given(tg)          -- (the performance's own are in it)
     if t then
       cp.tunings = cp.tunings or {}
       cp.tunings[tg] = t
@@ -92,7 +92,8 @@ function M.restore(cp, done, before)
   if type(cp.tune_offset) == "number" then tuning.set_offset(cp.tune_offset) end
   local tunings = type(cp.tunings) == "table" and cp.tunings or {}
   for tg = 1, native.md_tg_count() do
-    local ok, why = tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
+    local ok, why = true, nil
+    if type(tunings[tg]) == "table" then ok, why = tuning.set(tg, tunings[tg]) else tuning.clear(tg) end
     if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end
   end
   -- (a copy: scripts keep and change what they are given)

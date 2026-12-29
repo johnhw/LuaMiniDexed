@@ -11,7 +11,9 @@
 --   record.stop([save])        stops recording; once: then saves, if
 --                              record.save_on_stop (save true: saves whatever
 --                              the mode and that say). true, or nil and why
---   record.toggle()            start if not recording, else stop
+--   record.toggle()            stops, if it records; saves what it holds, if that is not saved;
+--                              else starts: pressed again and again, it loses nothing
+--   record.unsaved()           the seconds held that a start, or another mode, would lose; nil: none
 --   record.save([name])        writes what is held (loop: the last
 --                              record.seconds) to a new file, NAME.wav in
 --                              the folder (default: the next free
@@ -85,15 +87,18 @@
 
 local ffi = require "ffi"
 local native = require "native"
+local asleft = require "asleft"
 local card = require "card"
 local config = require "config"
+local display = require "display"
 local hooks = require "hooks"
 local sched = require("sched").own
 local fault = require "fault"
 local lfs = require "lfs"
+local performance = require "performance"
 local util = require "util"
 local log = util.logger("record")
--- Menu is required where used: it requires actions, which requires this.
+-- Menu is required where used: it requires actions, which requires this module.
 
 local M = {}
 
@@ -136,10 +141,9 @@ local function save_error(code)
   return lfs.error_text(-code)
 end
 
--- A line on the display (the menu's message): the save's progress, its end
-local function say(line1, line2, line3, ms)
-  local menu = package.loaded.menu or require "menu"
-  fault.call("record", menu.message, line1, line2, line3 or "", ms)
+-- A message on the display: the save's progress, its end
+local function say(menu, param, value, ms)
+  fault.call("record", display.message, menu, param, value or "", ms)
 end
 
 local function status_now()
@@ -226,7 +230,6 @@ end
 local patch_turn = 0
 local function take_patch(turn, of)     -- (of: a take in the background, whose patch field gets it)
   if not of and turn ~= patch_turn then return end      -- (another has started)
-  local performance = require "performance"
   if performance.loading() then
     sched.after(20, take_patch, turn, of)
     return
@@ -370,6 +373,7 @@ local function take_ended(t, frames, last)
   if last then saved = true end
 end
 
+local ready, start_wanted = false, false       -- the recorder is set up (M.boot); a start came before
 local function start_take()
   if status_now().state ~= 1 and (rectake.busy() or not begin_ring()) then
     return nil, rectake.busy() and "a save is running" or "no memory for recording"
@@ -419,6 +423,11 @@ end
 
 
 function M.start()
+  if not ready then             -- (a script's, as the start-up performance plays: as soon as it can)
+    if config.get("record.mode") == "off" then return nil, "recording is off (record.mode)" end
+    start_wanted = true
+    return true
+  end
   if settings.mode == "off" then return nil, "recording is off (record.mode)" end
   if background then
     if waiting and not rectake.busy() then apply_waiting() end
@@ -464,8 +473,19 @@ end
 function M.toggle()
   if background and settings.mode ~= "loop" then
     if rectake.recording() then return M.stop() end
-  elseif status_now().state == 1 then return M.stop() end
+  else
+    local i = status_now()
+    if i.state == 1 then return M.stop() end
+    if unsaved(i) then return M.save() end
+  end
   return M.start()
+end
+
+function M.unsaved()
+  local i = status_now()
+  -- (a take in the background is on the card already)
+  if settings.mode == "off" or background and settings.mode ~= "loop" or not unsaved(i) then return nil end
+  return M.status().seconds
 end
 
 -- The volume to write to: "SD:" or a USB drive's, mounted
@@ -516,7 +536,7 @@ local function next_name(dir)
     top = 0
     local pattern = "^" .. M.Prefix:gsub("%p", "%%%0") .. "(%d+)%.(%a+)$"
     -- (no folder yet, or a card error: M.save steps past what is there)
-    lfs.each(dir, function(name)
+    local _ = lfs.each(dir, function(name)
       local num, ext = name:match(pattern)
       local n = num and #num <= 9 and tonumber(num)  -- (longer: not one of ours; a double loses count)
       if n and n > top and Extensions[ext:lower()] then top = n end
@@ -716,7 +736,7 @@ function poll()
       if not all then
         fault.warn("record", ("%s: saved, but not its MIDI file or patch"):format(saving_file))
       end
-      say("Record", all and "Saved" or "Only WAV saved", saving_file:match("[^/]*$"), 3000)
+      say("Record", all and "Saved" or "WAV only", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
           i.save_runs == 0 and " (fragmented: written slowly)" or "")
       if i.save_clips > 0 then
@@ -724,8 +744,11 @@ function poll()
       end
     elseif i.save == 4 then
       next_cache[saving_file:match("^(.*)/")] = nil    -- (its number free again)
+      if i.save_error ~= 0 then
+        fault.warn("record", ("%s: aborted, but not removed: %s"):format(saving_file, save_error(i.save_error)))
+      end
       log("save %s aborted: what was recorded is kept", saving_file)
-      say("Record", "Save aborted", "Kept: save again", 3000)
+      say("Record", "Aborted", "Save it again", 3000)      -- (it is kept)
     else
       next_cache[saving_file:match("^(.*)/")] = nil
       fault.warn("record", ("save %s failed: %s"):format(saving_file, save_error(i.save_error)))
@@ -775,34 +798,54 @@ end)
 -- boot: a mode set while running shows it after a reset)
 local Ways = config.row("record.save").choices
 local function time_text(sec) return ("%d:%02d"):format(math.floor(sec / 60), sec % 60) end
+local function save_text(sec) return ("Save %s?"):format(time_text(sec)) end
 hooks.on("menu.build", function(menus)
   local mode = ((config.current or {}).record or {}).mode
   if not mode or mode == "off" then return end
   local menu = require "menu"
   local main = menus.main
   main[#main + 1] = menu.submenu_item("Record", {
+    menu.command_item { name = "Save", run = function()
+      local ok, why = M.save()
+      if not ok then say("Record", "Not saved", why, 3000) end
+    end, live = true, format = function()
+      local sec = M.unsaved()
+      if saving_file or rectake.busy() then return "Saving" end
+      return sec and save_text(sec) or last_file and last_file:match("[^/]*$") or "Nothing held"
+    end },
     menu.command_item { name = "Rec/Stop", run = function()
       local ok, why = M.toggle()
       if not ok then say("Record", "Not done", why, 3000) end
-    end, format = function()
+    end, live = true, format = function()
       local st = M.status()
+      if st.state == "idle" or st.state == "saved" then return "Select: record" end
+      if (st.state == "held" or st.state == "full") and M.unsaved() then return save_text(st.seconds) end
       return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
     end },
+    -- record.mode: from a start to a stop, or always the last record.seconds
+    menu.value_item { name = "Mode", min = 1, max = 2, kept = true,
+      -- (the recorder starts afresh. What was silent all along, under -80 dB, is no loss)
+      ask = function()
+        local sec = status_now().peak > 1e-4 and M.unsaved()
+        return sec and ("Lose %s?"):format(time_text(sec)) or nil
+      end,
+      get = function() return config.current.record.mode == "loop" and 2 or 1 end,
+      set = function(n)
+        local ok, why = asleft.set("record.mode", n == 2 and "loop" or "once")
+        if not ok then say("Record", "Not done", tostring(why), 4000) end
+      end,
+      format = function(n) return n == 2 and "Last " .. time_text(config.current.record.seconds) or "Start to stop" end },
     -- where the next save goes (read only): its file's name
     menu.command_item { name = "File", run = function() end, format = function()
       local st = M.status()
       local f = st.writing or (st.saving and st.saving.file) or st.next_file
       return f and f:match("[^/]*$"):gsub("%.%a+$", "") or "-"
     end },
-    menu.command_item { name = "Save", run = function()
-      local ok, why = M.save()
-      if not ok then say("Record", "Not saved", why, 3000) end
-    end, format = function() return last_file and last_file:match("[^/]*$") or "" end },
     -- record.save: whether the sound waits for a file, or the file for nobody
-    menu.value_item { name = "Saving", min = 1, max = #Ways,
+    menu.value_item { name = "Saving", min = 1, max = #Ways, kept = true,
       get = function() return config.current.record.save == Ways[2] and 2 or 1 end,
       set = function(n)
-        local ok, why = config.set("record.save", Ways[n])
+        local ok, why = asleft.set("record.save", Ways[n])
         if not ok then say("Record", "Not here", tostring(why), 4000) end
       end,
       format = function(n) return n == 2 and "Background" or "Mute, then save" end },
@@ -828,6 +871,12 @@ function M.boot(cfg)
   memory_key, memory_save, waiting, background = nil, nil, nil, false
   saved = true                  -- (nothing held, though a save may still run)
   M.configure(cfg)
+  ready = true
+  if start_wanted then
+    start_wanted = false
+    local ok, why = M.start()
+    if not ok then fault.warn("record", "the start asked for at the start-up: " .. tostring(why)) end
+  end
   sched.every(M.PollMs, function() fault.call("record", poll) end)
   sched.after(M.MendMs, function() rectake.mend("SD:") end)
 end

@@ -298,10 +298,9 @@ elseif arg[2] == "core" then
   end
   file = io.open(folder .. "code.js")
   if file then file:close() io.write('  "code": true,\n') end
-  -- (with banks on the card, how many there are the card says: synthcore.lua)
   package.path = ("%s/src/cores/%s/lua/?.lua;%s"):format(repo, spec.name, package.path)
   local banks = spec.code and require(spec.code).banks
-  io.write(('  "max_bank": %d,\n'):format(spec.max_bank or banks and 1024 or #(spec.banks or {})))
+  io.write(('  "max_bank": %d,\n'):format(require("corespec").max_bank(spec, banks)))
   io.write('  "settings": ', json(describe.settings(spec)), ",\n")
   io.write('  "omit": ', json(omit), ",\n")
   io.write('  "labels": ', json(require("json").object(labels)), ",\n")

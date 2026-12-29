@@ -84,6 +84,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `midi.play(status, d1, d2 [, delay_ms])` | Any message, from its bytes |
 | `midi.input(device, status, d1, d2)`, `midi.input(device, bytes)` | A message through the hooks, as if from `device` |
 | `midi.release(device)` | What came in by `midi.input(device, ...)` and is still held, let go |
+| `midi.release_own()` | Every note and pedal the calling script holds, let go (a stop); as at its unload |
 | `send.midi{ note_on = 64, length = 500 }`, `send.osc("/tg1/cutoff", 70)` | A MIDI message by name, or an OSC one, as if it came in; `send_midi` and `send_osc` in the screen's Lua consoles ([in a line](using_lua.md#midi-and-osc-to-the-synth-in-a-line)) |
 | `midi.send(device, data, n)` | Sends a message out (`"umidi1"`, `"ttyS1"`, ...) |
 | `midi.panic()` | Every TG silent, the effects' tails gone, and the `midi.panic` hooks run: what makes notes stops |
@@ -107,7 +108,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
 | `synth.sound(tg)`, `synth.set_sound(tg, x)` | What a TG plays, as a value (its synth, bank, voice and every edit), and played again, by it or another TG: for an undo, or a copy |
 | `synth.synths()`, `synth.synth(tg)`, `synth.play_synth(tg, name)` | The synths in this kernel (`{ { name = "pad", label = "Pad" }, ... }`); the one a TG plays, by name; another for it ([Other synths](configuring.md#other-synths)). The functions here for voices are then of the synth that the TG plays |
-| `synth.keep_voice(tg)` | The TG's voice into the first free place of the favourites: its bank and number |
+| `synth.keep_voice(tg)`, `synth.store_voice(tg, bank, n)` | The TG's voice into the first free place of the favourites: its bank and number; and into the place you say (of a synth other than the DX7 only bank 128 can be written) |
 | `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` ([`library.lua`](../src/lua/library.lua) has the rest) |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |
@@ -115,7 +116,9 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `expression.poly_pressure(db)` | Poly aftertouch swells each note (`nil`: off) |
 | `response.set(tg, source, curve)`, `response.get(tg, source)` | Velocity and controller curves: `"soft"`, a point table, `{ power = 2 }` |
 | `response.define(name, points, interp)` | A named curve of your own |
-| `tuning.load(scl [, kbm])`, `tuning.set(tg, hz)` | A Scala scale; play it on a TG (`"all"`) |
+| `tuning.load(scl [, kbm])`, `tuning.set(tg, hz)`, `tuning.clear(tg)` | A Scala file's scale, `tuning.load("SD:/tuning/harry7.scl")`; play it on a TG (`"all"`), until the script goes; back to the performance's |
+| `tuning.retune(tg)` | The notes that sound take it too |
+| `rng.new(seed)` | Random numbers of the script's own, the same from the same seed: `r()`, `r(n)`, `r(m, n)`. `math.random` is new at each start (`lua.random_seed`) |
 | `tuning.set_offset(cents)` | Master tune |
 
 ## Voices: `patch`, `waves` and `algorithms`
@@ -159,7 +162,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `performance.current()`, `performance.wanted()`, `performance.name(n)` | Which one; the one asked for last; a name (`performance.name()`: the current one's) |
 | `performance.capture()`, `performance.apply_table(t [, where])` | The current performance as a table; apply one (`where`, from `performance.where()`: go back to its file too) |
 | `performance.peek(n, done)`, `performance.take(peek, { { tg = 2, to = 1 } } [, done])` | Looks into a performance without loading it: `done(peek)`; takes some of its TGs into TGs here |
-| `performance.script_settings(name, rows, apply, changed)` | A script's settings, saved with the performance; `menu.settings(title, cfg)` is a menu made of them, `menu.setting_item(cfg, key)` one item |
+| `performance.script_settings(name, rows, apply, changed)` | A script's settings, saved with the performance; `menu.settings(title, cfg [, items])` is a menu made of them (and of `items` first), `menu.setting_item(cfg, key)` one item; each is the target `script.NAME.KEY` |
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
 | `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |
@@ -174,10 +177,11 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `actions.register(name, fn)` | A new action for buttons, encoders, MIDI buttons and OSC |
 | `actions.run("set:tg2.volume=100")` | Runs any action: `"perf:3"`, `"goto:/TG1/Voice"`, `"panic"` |
 | `menu.target_item(name, path)` | A menu item that edits a target (`"tg{tg}.cutoff"`, `"reverb.size"`, a setting) |
-| `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`) |
+| `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`); `choices = { ... }` in place of `min` and `max`; `ask = fn(v)` gives a question (`"Lose 9:40?"`), or nil, before a value is set that loses something: No first |
+| `menu.add(list, item [, after])` | Puts an item in a menu (`menus.main`), after the item named `after`, else at the end |
 | `menu.command_item { name, run }`, `menu.submenu_item(name, items)` | A command; a submenu |
 | `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |
-| `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up; `""` ends it |
+| `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up if it is the menus'; `""` ends it |
 | `menu.event(name)`, `menu.go(path)`, `menu.current()`, `menu.path()` | Drive the menus from code |
 | `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
 | `console.add(name, fn, usage, description)` | A console command |
@@ -186,7 +190,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 
 | Function | Does |
 |---|---|
-| `record.start()`, `record.stop()`, `record.toggle()` | Records the output to memory (`record.mode` in the settings); a stop in once mode saves too, with `record.save_on_stop` |
+| `record.start()`, `record.stop()`, `record.toggle()` | Records the output to memory (`record.mode` in the settings); a stop in once mode saves too, with `record.save_on_stop`. `toggle` stops, saves what is held and not saved, or starts |
 | `record.save([name])`, `record.abort()` | Saves what is held to a new file (the sound waits meanwhile, but not with `record.save = "background"`); stops a save |
 | `record.status()` | `state`, `mode`, `seconds`, `max_seconds`, `peak`, `clips`, `file` (the last saved), `next_file`... The hook point `record.changed` runs at each change of state |
 | `smfplay.play(path, opts)` | Plays a MIDI file as if it came in; `opts`: `loop`, `tempo`, `tracks`, `device`, `patch`, `record` ([Playing a MIDI file](using_lua.md#playing-a-midi-file)) |
@@ -200,7 +204,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `i2c.write(addr, bytes)`, `i2c.read(addr, n)`, `i2c.write_read(addr, bytes, n)`, `i2c.scan()` | I2C devices on GPIO 2 and 3 |
 | `spi.transfer(bytes, { cs, clock, mode })` | SPI (with `spi.bus = 0` set) |
 | `gamepad.state(n)`, `gamepad.value(n, name)` | Game pad n (1-4) as last read: its buttons held and its axes; one button or axis |
-| `gamepad.set_bindings(t)` | Bindings of the script's own over the settings' (`{ a = "note:60", rb = "cc:64" }`) |
+| `gamepad.set_bindings(t)` | Bindings of the script's own over the settings' (`{ a = "note:60", b = "chord:60+64+67", left_y = "cc:74" }`) |
 | `gamepad.rumble(n, mode)`, `gamepad.led(n, mode)` | A pad's rumble and LEDs, where it has them |
 | `hardware.encoder(slot)`, `hardware.display()`, `hardware.dac()` | Whether an encoder has been used, the display answers on I2C, a DAC answered on I2C: true, false, or nil (none set up, or it cannot be asked), and why |
 

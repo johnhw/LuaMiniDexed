@@ -104,7 +104,7 @@ grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patc
 "$LUAJIT" "$HERE/leave-test.lua" || STATUS=1
 
 need_cores square
-g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport -I"$OUT" -I. \
+g++ -O2 -std=c++14 -Wall -Icores/square "${TGNotes[@]}" \
 	-o "$OUT/cores-test" "$HERE/cores-test.cpp" cores/square/tonegenerator.cpp
 "$OUT/cores-test" || STATUS=1
 # shellcheck disable=SC2046

@@ -199,7 +199,6 @@ bool CConfig::CallLoad (CLuaEngine *pLua, bool bRunning)
 	// the limits of the C++ code the settings meet
 	lua_pushnumber (L, CMIDIDevice::ThruRoutes);	lua_setfield (L, -2, "ThruRoutes");
 	lua_pushnumber (L, CControlEncoder::MaxEncoders); lua_setfield (L, -2, "MaxEncoders");
-	lua_pushnumber (L, CEffects::MaxSteps);		lua_setfield (L, -2, "MaxRouteSteps");
 	lua_pushnumber (L, CScreenConsole::MaxPanes);	lua_setfield (L, -2, "MaxPanes");
 	// the boot-loop guard's safe level (bootguard.h; config.lua applies it)
 	lua_pushnumber (L, CBootGuard::GetLevel ());	lua_setfield (L, -2, "SafeLevel");

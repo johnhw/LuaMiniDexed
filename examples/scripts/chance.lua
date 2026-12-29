@@ -1,0 +1,79 @@
+-- chance.lua: music by chance, that can be had again. It plays notes of a scale at random, on one channel, in
+-- time with the tempo; each piece has a number, and the same number plays the same notes in the same order.
+--
+-- Menu: Chance (at the end of the main menu)
+--   Play      Select: start (from the piece's first note), or stop; the line shows the piece's number
+--   Piece     0: a new one each time it starts; else its number, 1 to 999999 (the one played is said as it starts)
+--   Density   how many of the steps have a note, %
+--   Step      a step's length, in beats
+--   Low, High the lowest and the highest note
+--   Channel   the MIDI channel that it plays on: what the TGs there play
+--
+-- The settings are saved with the performance. The action chance starts and stops it:
+-- controls.buttons = { { pin = 16, click = "chance" } }
+--
+-- Its numbers are its own (rng.lua): nothing else that draws moves them. The notes are every key of its range:
+-- give the TG a tuning (its menu's Scale) for others.
+
+local actions = require "actions"
+local hooks = require "hooks"
+local menu = require "menu"
+local midi = require "midi"
+local performance = require "performance"
+local rng = require "rng"
+local sched = require "sched"
+local tempo = require "tempo"
+
+local cfg = performance.script_settings("chance", {
+  { "piece", "number", 0, min = 0, max = rng.MostSeed, format = function(v) return v == 0 and "New" or tostring(v) end },
+  { "density", "number", 50, min = 1, max = 100 },
+  { "step", "choice", "1/2", choices = { "1/4", "1/2", "1", "2", "4" } },
+  { "low", "number", 48, min = 0, max = 127 },
+  { "high", "number", 72, min = 0, max = 127 },
+  { "channel", "number", 1, min = 1, max = 16 },
+})
+local Beats = { ["1/4"] = 0.25, ["1/2"] = 0.5, ["1"] = 1, ["2"] = 2, ["4"] = 4 }
+
+local task, piece, r            -- while it plays: its task, the piece's number and its numbers
+
+local function stop()
+  if task then task:cancel() end
+  task = nil
+  midi.release_own()
+end
+
+local function step()
+  -- (as many draws each time, whatever is played: Density leaves notes out, and changes no other)
+  local here, place, loud, long = r(100), r(), r(50, 110), r(1, 4)
+  if here > cfg.density then return end
+  local low, high = math.min(cfg.low, cfg.high), math.max(cfg.low, cfg.high)
+  local note = low + math.floor(place * (high - low + 1))
+  local channel = cfg.channel
+  midi.note_on(channel, note, loud)
+  -- (in ms: the beat stands still once a DAW stops)
+  sched.after(tempo.ms(long * Beats[cfg.step] * 0.9), function() midi.note_off(channel, note) end)
+end
+
+local function toggle()
+  if task then
+    stop()
+    menu.message("Chance", "Stopped", "Piece " .. piece)
+    return
+  end
+  piece = cfg.piece ~= 0 and cfg.piece or rng.fresh()
+  r = rng.new(piece)
+  task = tempo.every(Beats[cfg.step], step)
+  menu.message("Chance", "Playing", "Piece " .. piece)
+end
+
+actions.register("chance", toggle)
+hooks.on("midi.panic", function(ch) if ch == nil or ch == cfg.channel then stop() end end)
+
+hooks.on("menu.build", function(menus)
+  menu.add(menus.main, menu.settings("Chance", cfg, {
+    menu.command_item { name = "Play", run = toggle, live = true,
+      format = function() return task and "Stop " .. piece or "Select: play" end },
+  }))
+end)
+
+return { unload = stop }

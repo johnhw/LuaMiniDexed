@@ -46,8 +46,7 @@
 -- (the most TGs: 64, or 1 on a single core), MaxNotes (the most notes a TG
 -- can play: 64), and the sizes of C++'s tables the settings fill:
 -- ThruRoutes (CMIDIDevice::ThruRoutes, midi.thru), MaxEncoders
--- (CControlEncoder::MaxEncoders, controls.encoders), MaxRouteSteps
--- (CEffects::MaxSteps, sound.effects_route), MaxPanes
+-- (CControlEncoder::MaxEncoders, controls.encoders), MaxPanes
 -- (CScreenConsole::MaxPanes, screen.panes), BlockFrames (a TG's block),
 -- SafeLevel (the boot-loop guard's, below). config.platform is the one
 -- the settings were loaded with: other modules read these there
@@ -113,12 +112,18 @@ M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lu
 -- The platform when none was given (tests on the host): a Pi 1's, and C++'s
 -- limits (above) as they are
 local Pi1 = { Model = 1, AllToneGenerators = 1, MaxNotes = 64, MultiCore = false,
-              ThruRoutes = 32, MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16,
+              ThruRoutes = 32, MaxEncoders = 16, MaxPanes = 16,
               BlockFrames = 64 }
 
 -- The platform the checks go by: the one resolved last
 local platform_now = Pi1
 local function limit(name) return platform_now[name] end
+
+-- The longest route: each effect in a route once at most (fxparams.lua: C++'s table)
+local route_steps = 0
+for _, e in ipairs(require "fxparams") do
+  if e.routed then route_steps = route_steps + 1 end
+end
 
 ---------------------------------------------------------------------------
 -- Checking values
@@ -427,7 +432,7 @@ local Kinds = {
     end)
   end, "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)" },
   route = { function (v)          -- fx.route checks the names
-    if type(v) ~= "table" or #v > limit("MaxRouteSteps") then return nil end
+    if type(v) ~= "table" or #v > route_steps then return nil end
     local out = {}
     for i, step in ipairs(v) do
       if type(step) ~= "table" then return nil end
@@ -440,7 +445,7 @@ local Kinds = {
     end
     return out
   end, function()
-    return ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(limit("MaxRouteSteps"))
+    return ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(route_steps)
   end },
   panes = { function (v)          -- screen.layout checks each pane
     if type(v) ~= "table" or #v > limit("MaxPanes") or not util.is_list(v) then return nil end
@@ -464,7 +469,7 @@ local Kinds = {
       if t == false or type(t) == "string" and t ~= "" then return t end
       if type(t) == "table" and #t > 0 then return copy(t) end
     end)
-  end, "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }" },
+  end, "{ control = \"action\", \"note:N\", \"chord:N+N\", \"cc:N\", \"bend\", \"aftertouch\" or false, [\"held+button\"] = ... }" },
   modules = { function (v)
     if type(v) ~= "table" then return nil end
     for k, t in pairs(v) do
@@ -1041,6 +1046,9 @@ end
 --                             boot.mode holds (bootmodes.lua) is refused. One
 --                             set since by anyone else (the menus, the
 --                             console, a CC) stays.
+--   config.start_with(path, value)   as config.set, before the modules take their settings (asleft.lua,
+--                             in main.lua's boot): none is told. True (also where boot.mode holds
+--                             another), or nil and why
 --   config.get(path)          the value in config.current
 --   config.has(capability)    whether boot.mode leaves it on ("scripts": bootmodes.lua)
 --   config.default(path)      the default the schema gives (a copy)
@@ -1276,6 +1284,19 @@ local function assign(path, value, owner, now)
 end
 
 function M.set(path, value) return assign(path, value, hooks.owner_now()) end
+function M.start_with(path, value)
+  local s = M.row(path)
+  if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
+  if held_now[path] ~= nil then return true end
+  local ok, v = accept(s, value)
+  if not ok then return nil, v end
+  over[path] = { { value = v } }
+  if yielding[path] then
+    asked[M.current][path] = copy(v)
+    yield_again()
+  else set(M.current, path, copy(v)) end
+  return true
+end
 function M.set_for_now(path, value) return assign(path, value, nil, true) end
 
 -- A script goes: its handlers, and the settings it set

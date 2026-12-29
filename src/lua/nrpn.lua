@@ -33,7 +33,6 @@ local config = require "config"
 local cores = require "cores"
 local fault = require "fault"
 local native = require "native"
-local synth = require "synth"
 local targets = require "targets"
 local util = require "util"
 
@@ -82,13 +81,13 @@ local function parameter(t, own)
       if t.per_tg then mover(tg, v) else mover(v) end
     end
   end
-  -- a step: 1 of a whole number, a CC's of another; anything else goes to its first or its last
+  -- a step: 1 of a whole number (or its own), a CC's of another; anything else goes to its first or its last
   local function step(tg, up)
     local on = targets.at(t, tg)
     if not on then return end
     local v, d = is_number(on) and on.get and on.get(tg), up and 1 or -1
     if type(v) ~= "number" then move(tg, up and 127 or 0)
-    elseif on.whole then put(tg, on, v + d)
+    elseif on.whole or on.step then put(tg, on, v + d * (on.step or 1))
     else put(tg, on, targets.from_unit(on, clamp(targets.to_unit(on, v, 127) + d, 0, 127), 127)) end
   end
   e.value = own or function(high, low) return low and (high * 128 + low) / 16383 * 127 or high end

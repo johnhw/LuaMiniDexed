@@ -3,7 +3,8 @@
 Everything MiniDexed does that is not audio or a driver is here, built into
 the kernel ([`embed.py`](embed.py)). A file's path is its module's name:
 [`menu/layout.lua`](menu/layout.lua) is `require "menu.layout"`. Each file begins with a summary
-of what it offers. This list is the map.
+of what it offers. This list is the map; which of them need each other, and why, is in
+[`notes/architecture.md`](../../notes/architecture.md#how-the-lua-modules-hang-together).
 
 **Where to make changes** (most need none of these files):
 
@@ -56,6 +57,7 @@ edit).
 | [`lfs`](lfs.lua) | LuaFileSystem's API on the SD card |
 | [`zipfile`](zipfile.lua) | A zip archive's files, listed and read where they are |
 | `buildinfo` **G** | The build: its tag, commit and date ([`tools/buildinfo.py`](../../tools/buildinfo.py)) |
+| [`rng`](rng.lua) | Random numbers: new at each start, or again from a seed; a script's own |
 | [`util`](util.lua) | Small shared helpers: deep copy and equality, ... |
 
 ## The synthesizer
@@ -86,6 +88,7 @@ edit).
 | [`expression`](expression.lua) **S** | Per-note gain and pitch |
 | [`tuning`](tuning.lua) | Microtuning: Scala files, the MIDI Tuning Standard, master tune |
 | [`venue`](venue.lua) | The venue EQ: the output's, for the room, kept by the unit |
+| [`asleft`](asleft.lua) | The box starts as it was left: the settings changed in the menus, and the volume, kept on the card |
 | [`usbsound`](usbsound.lua) | What the USB audio interface does (`sound.also_usb`), or why it is not used, in words |
 | [`sched`](sched.lua) **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | [`tempo`](tempo.lua) **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
@@ -99,7 +102,8 @@ edit).
 | Module | What it does |
 |---|---|
 | [`perffile`](perffile.lua) | Performance files and performance banks (the Pi's format) |
-| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's): one with a mistake is put aside, not written over; written in steps |
+| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's, what was left): one with a mistake is put aside, not written over; written in steps, or at once |
+| [`ownvoices`](ownvoices.lua) | The user's own voices of every synth but the DX7: a bank of them each, `SD:/voices/NAME.lua` |
 | [`kept`](kept.lua) | What a file has that is not understood here, kept for a save to put back |
 | [`tgpresets`](tgpresets.lua) | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | [`remote`](remote.lua) | The synth asked over MIDI: what it has, its values by name, set and watched |
@@ -126,6 +130,7 @@ edit).
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
 | [`menu/unison`](menu/unison.lua) | The menus' unison: a TG and the next ones play its voice, detuned and spread |
+| [`menu/welcome`](menu/welcome.lua) | What shows as the power comes on: the welcome, the network's address, the boot's problems |
 | [`display`](display.lua) **S** | Which display there is, and what it shows |
 | [`pckeyboard`](pckeyboard.lua) | Notes from a USB PC keyboard |
 | [`keycodes`](keycodes.lua) | A PC keyboard's key codes, by name |

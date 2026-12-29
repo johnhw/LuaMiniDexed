@@ -30,7 +30,7 @@ return function(check)
     guard.io.recover = function() return 0 end
     config.File, config.LastGood = file, file .. ".good"
     config.load(file, { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0, MaxEncoders = 16,
-                        ThruRoutes = 32, MaxRouteSteps = 16, MaxPanes = 16, BlockFrames = 64 })
+                        ThruRoutes = 32, MaxPanes = 16, BlockFrames = 64 })
     return config
   end
 
@@ -68,7 +68,7 @@ return function(check)
   -- The pins of what is not in the lists above it: the quad DAC's, and SPI's input, which gives way
   local function used(settings, model)
     local c = config.resolve(settings, { Model = model or 5, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true,
-      MaxEncoders = 16, ThruRoutes = 32, MaxRouteSteps = 16, MaxPanes = 16, BlockFrames = 64 })
+      MaxEncoders = 16, ThruRoutes = 32, MaxPanes = 16, BlockFrames = 64 })
     return config.pins_used, c
   end
   local quad = used { sound = { device = "i2s", quad_dac_8chan = true }, engine = { tone_generators = 8 } }

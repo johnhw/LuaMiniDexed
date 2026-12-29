@@ -74,6 +74,7 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local actions = require "actions"
+local display = require "display"
 local keycodes = require "keycodes"
 local sched = require "sched"
 local fault = require "fault"
@@ -82,7 +83,6 @@ local util = require "util"
 local M = {}
 
 local K = keycodes
-local menu              -- (required when used: the menus require midi, which requires this module)
 
 -- false: the keyboard does nothing here (a script's "keys" hook, hooks.lua,
 -- may still use the reports)
@@ -106,6 +106,7 @@ M.Keys = {
 }
 M.Octave = 2                    -- Z's octave at the start: C2 (MIDI 48)
 M.OctaveMin, M.OctaveMax = -2, 6        -- (C-2 is MIDI 0; ] in octave 6 is 127)
+M.OctaveMs = 1500               -- how long the display says which notes the keys now play
 M.octave = nil                  -- Z's octave now (nil: M.Octave, so that modules = {
                                 -- pckeyboard = { Octave = 3 } } is used: D-L5)
 -- The constants' ranges (main.lua checks modules' values: D-O5)
@@ -216,9 +217,8 @@ local function octave(by)
   M.octave = util.clamp(octave_now() + by, M.OctaveMin, M.OctaveMax)
   local low, top = 12 * (M.octave + 2), 0
   for _, k in pairs(M.Keys) do top = math.max(top, k) end
-  menu = menu or require "menu"
-  menu.message("PC keyboard", "Octave " .. M.octave,
-               util.note_name(math.max(low, 0)) .. "-" .. util.note_name(math.min(low + top, 127)))
+  display.message("Keys", "Octave " .. M.octave,
+                  util.note_name(math.max(low, 0)) .. "-" .. util.note_name(math.min(low + top, 127)), M.OctaveMs)
   return true
 end
 actions.register("octave_up", function() return octave(1) end, false)
@@ -295,7 +295,9 @@ function M.new(emit)
       action = binding(M.Bindings, "", code)
       if not action then note_on(code) end
     end
-    if action then actions.run(action) end
+    if not action then return end
+    local ok, why = actions.run(action)
+    if ok == nil then fault.warn("pckeyboard", why) end   -- (false: nothing to do)
   end
 
   -- A code twice in a report counts once (the later slot is left empty)

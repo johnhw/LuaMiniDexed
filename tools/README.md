@@ -12,6 +12,7 @@ Each script's header says how to use it.
 | [`submod.sh`](submod.sh) | the submodules, at the commits MiniDexed is built with |
 | [`build.sh`](build.sh) | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |
 | [`patches.sh`](patches.sh) | our diffs to Circle, hostap and circle-stdlib: put on, taken out as commits to work on, and written back ([`upstream_patches.md`](../notes/upstream_patches.md#how-they-are-applied)) |
+| [`check-setup.sh`](check-setup.sh) | what this computer lacks for a tranche or a release, and how to get it ([`notes/build.md`](../notes/build.md#one-time-setup)); `tests/test.sh` runs it |
 | [`circle-build.sh`](circle-build.sh) | circle-stdlib's options, its build and its stamp; sourced by [`build.sh`](build.sh), [`qemu/build.sh`](../qemu/build.sh) and [`submod.sh`](submod.sh) |
 | [`clone-built.sh`](clone-built.sh) | a built clone copied in seconds, with nothing built again: one for each agent, or for a suite |
 | [`slot.sh`](slot.sh) | runs a command when one of a few places is free: builds and QEMU of several agents on one computer |
@@ -32,6 +33,7 @@ QEMU's scripts are in [`qemu/`](../qemu/), and the tests' in [`tests/`](../tests
 |---|---|
 | [`lint.sh`](lint.sh) | the C++ looked through by clang-tidy ([`lint.py`](lint.py)) in under a minute, or one file in seconds; then [`audiopath.py`](audiopath.py). What was looked at and is no fault: [`lint-known.txt`](lint-known.txt) |
 | [`shared.py`](shared.py) | what two cores, tasks or interrupts touch, and work that a power cut can end between its steps: every `SHARED:` and `STEPS:` mark in the source, with its guard ([`notes/coding.md`](../notes/coding.md#concurrency)). `--changed` lists those that a change touches, `--check` finds what has no mark |
+| [`uigraph/`](uigraph/README.md) | the menus walked as a graph: what is far, what cannot be taken back, where a control does something else ([`notes/ui-graph.md`](../notes/ui-graph.md)) |
 | [`audiopath.py`](audiopath.py) | the calls followed in the built kernel from where the sound is made: none may allocate, log, wait for a task or touch a file |
 
 The Lua's are the host tests `luasyntax` and `lualint`.
@@ -67,6 +69,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
 | [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua), [`editor-core-vectors.lua`](editor-core-vectors.lua) | the patch editor's schema and its synths' descriptions, and its tests' vectors |
 | [`blend-scale.py`](blend-scale.py) | the blend waves' scale table |
+| [`editor-single.py`](editor-single.py) | the patch editor as one HTML file a page, to open from a disk with no server: in a release's editor zip, and `docker/mdx editor`'s |
 | [`md2html.py`](md2html.py) | the patch editor's Help tab, from [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`gpio-pinmap.py`](gpio-pinmap.py) | the README's pin map |
 | [`ansi2lua.py`](ansi2lua.py), [`ans2png.py`](ans2png.py), [`cp437.py`](cp437.py), [`psf2c.py`](psf2c.py), [`pngfile.py`](pngfile.py) | the HDMI screen's pictures and font |

@@ -11,8 +11,6 @@ end
 
 return {
   name = "pad", label = "Pad", name_size = 20,
-  uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
-    "note_gain", "note_pitch" },
   controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },
   code = "samples",
   voice = {

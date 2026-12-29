@@ -59,7 +59,7 @@ test('a TG that plays another synth is kept as it is', () => {
 
 test('what is not understood is written again, unless it was changed', () => {
 	const file = { format: 'minidexed', kind: 'performance', version: 1, name: 'Newer', sparkle: { a: 1 },
-		effects: { reverb: { size: 0.5, glitter: 3 }, phaser: { depth: [1, 2] } },
+		effects: { reverb: { size: 0.5, glitter: 3 }, shimmer: { depth: [1, 2] } },
 		tg: [{ channel: 1, volume: 200, glow: 5, pan: 'left', filter: { mode: 'comb', shine: 2 },
 			voice_data: { name: 'X', aura: { x: 1 }, ops: [{ wave: 'mywave', myparam: 4, level: 50 }, { level: 60, halo: [1, 2] }, {}, {}, {}, {}] } }] };
 	const read = () => F.read(JSON.stringify(file), 'performance');
@@ -67,7 +67,7 @@ test('what is not understood is written again, unless it was changed', () => {
 	const { value, warnings } = read();
 	assert.ok(warnings.some(w => w.includes('glow')) && warnings.some(w => w.includes('no wave mywave')));
 	const out = text(value), tg = out.tg[0], voice = tg.voice_data;
-	assert.deepEqual([out.sparkle, out.effects.reverb.glitter, out.effects.phaser], [{ a: 1 }, 3, { depth: [1, 2] }]);
+	assert.deepEqual([out.sparkle, out.effects.reverb.glitter, out.effects.shimmer], [{ a: 1 }, 3, { depth: [1, 2] }]);
 	assert.deepEqual([tg.volume, tg.glow, tg.pan, tg.filter.mode, tg.filter.shine], [200, 5, 'left', 'comb', 2]);
 	assert.deepEqual([voice.aura, voice.ops[0].wave, voice.ops[0].myparam, voice.ops[0].level, voice.ops[1].halo], [{ x: 1 }, 'mywave', 4, 50, [1, 2]]);
 	assert.equal(JSON.stringify(out).includes('"kept"'), false);

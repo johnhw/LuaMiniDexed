@@ -34,7 +34,8 @@ modulation matrix (`voice.osc1.width`, `voice.filter.cutoff`).
 ## How it sounds, and what it costs
 
 The chip runs at 960 kHz (a C64's: 985), ten cycles to a sample at 96 kHz, and one filter a TG brings
-that down to 48 ([`audio/halfband.h`](../../audio/halfband.h)). `engine.oversampling` and `engine.type` do nothing here.
+that down to 48 ([`audio/halfband.h`](../../audio/halfband.h)). With `engine.oversampling` at 4 or more it is five cycles at 192 kHz, and what is
+beside a high saw's harmonics is 12 dB lower. More would need fewer cycles than keep the chip's speed. `engine.type` does nothing here.
 What is not modelled: the distortion of the 6581's filter. Times: [`notes/engines.md`](../../../notes/engines.md).
 
 ## Its files

@@ -8,6 +8,18 @@
 The script runs in WSL or Linux with the toolchains [`notes/build.md`](build.md) sets up. The kernels are built in a clone of their own on the Linux
 file system (default `~/build/MiniDexed`).
 
+## 0. To be quick
+
+lua-1.7's checklist took a day on a slow computer, most of it in five runs of `full` (an hour each), each finding the next problem. So:
+
+1. **`tools/check-setup.sh --fetch release` first.** A missing tool fails tests in words that point elsewhere, and a row that fails
+   early (QEMU's kernel) leaves those after it NOT TESTED: the problems behind it are found an hour later.
+2. **`tests/test.sh full` at once,** and the docs, the summary and the record (1.4 to 1.6, 2) while it runs: they need no processor.
+3. **Mend each failure by running it alone,** not the row: the row's log ends with `FAILED: NAME...`; `tests/run-all.sh NAME...` for
+   those in QEMU (after `qemu/build.sh`: the last row leaves no QEMU kernel), `SYNTH_CORE=NAME tests/run-core.sh` for a core, then one
+   `full` for all the mends together. A test that fails once and then passes alone is not therefore flaky: one such was a real bug
+   (a load that no chunk of audio saw left the output silent).
+
 ## 1. Before tagging
 
 All of these must pass on the commit to be released (the head of the branch being released,
@@ -157,6 +169,8 @@ name then gets the commit's hash, for test builds. It works in this order:
      committed [`patch_editor/site`](../patch_editor/site/) (as `site/`), [`serve.py`](../patch_editor/serve.py) (opens it in the browser) and a
      `README.txt` ([`tools/editor-readme.txt`](../tools/editor-readme.txt)). Before the zips, the script checks that
      [`help.html`](../patch_editor/site/help.html) is up to date and the site's files are all there.
+   - `minidexed-editor.html` and `minidexed-live.html`: the editor and its live page in one file each ([`tools/editor-single.py`](../tools/editor-single.py)), out of
+     the zips, as the README and the docs send users to them. Their names have no version: each links to the other.
    - `SHA256SUMS.txt`.
 
 ## 4. Check the package
@@ -164,14 +178,18 @@ name then gets the commit's hash, for test builds. It works in this order:
 1. **Contents:** unzip the zips in a new directory. The image's partition must hold every
    `kernel*.img` (`mdir -i IMG@@1M ::/`). `minidexed.lua` must have what step 3.4 says (the
    script checks the network, the recorder and the board). `wpa_supplicant.conf` must be the template. In
-   the editor zip, `python3 patch_editor/serve.py` must open the editor and play.
+   `minidexed-editor.html`, opened from the disk in Chrome, must play, and its link must open the live page. In
+   the editor zip, `python3 patch_editor/serve.py` must open the editor too.
 2. **Boot:** write the image to a card (or copy the files over FTP) and boot a Pi from it.
    It must show the version, play, and take a module copied from `lua-modules/`.
+3. **The Docker image** ([`docker/README.md`](../docker/README.md)), from the tag: `docker volume rm minidexed-work`, then
+   `docker/mdx --build card --pi 4` and `docker/mdx test light`. The card must boot a Pi 4 and play, and light must pass. The image is
+   second-class: a failure here is mended in `docker/` alone, and does not hold up the release unless the user says so.
 
 ## 5. Publish (when wanted)
 
 1. Run `git push origin main VERSION`.
-2. Make a GitHub release from the tag, with the three zips and `SHA256SUMS.txt` attached and
+2. Make a GitHub release from the tag, with the three zips, the two `.html` files and `SHA256SUMS.txt` attached and
    the first section of [`docs/changes.md`](../docs/changes.md) as its text.
 
 ## 6. After it

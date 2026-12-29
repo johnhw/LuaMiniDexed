@@ -12,6 +12,7 @@ For people who play MiniDexed or write scripts for it. How it is built is in [`n
 | [`using_lua.md`](using_lua.md) | scripts, explained with examples; the table of hook points |
 | [`lua_api.md`](lua_api.md) | the functions scripts use most, at a glance |
 | [`live_coding.md`](live_coding.md) | changing scripts while you play |
+| [`playing_together.md`](playing_together.md) | drones, a tuning for each part, loops that drift, chance; and one box for several players |
 | [`patch_editor.md`](patch_editor.md) | the patch editor; also its Help tab |
 | [`editor_format.md`](editor_format.md) | the patch editor's JSON files |
 | [`changes.md`](changes.md) | what changed, release by release |

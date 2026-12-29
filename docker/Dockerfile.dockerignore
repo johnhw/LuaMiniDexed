@@ -1,0 +1,5 @@
+# The context is the repository's root (docker build -f docker/Dockerfile .): only these go in
+*
+!docker/mdx.py
+!tools/toolchain.sh
+!tools/lint.sh

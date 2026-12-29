@@ -60,6 +60,7 @@
 --   scripts.restore_globals()     Lua's own globals and MiniDexed's as the boot
 --                                 had them (midi.ResetSteps)
 --   scripts.files()               the names of the scripts in M.Dir, sorted
+--   scripts.library()             ... of those in M.LibraryDir
 --   scripts.valid_name(name)      true if name will do for a script (1-32
 --                                 letters, digits, _ and -)
 --   scripts.poll()                undoes the replacements that failed (a
@@ -327,6 +328,8 @@ function M.unload(name)
 end
 
 local function compile(name, source)
+  -- (a file that could not be read gives nil: refused, not an error of load's)
+  if type(source) ~= "string" then return nil, ("%s: no source (%s)"):format(name, type(source)) end
   -- (text only: LuaJIT does not check bytecode, and a corrupt file that
   -- looks like it could crash the Pi)
   local chunk, err = load(source, "@" .. name, "t")
@@ -555,6 +558,16 @@ function M.files()
   end)
   if not ok then fault.warn("scripts", err) end      -- (those read before it are loaded)
   table.sort(names)
+  return names
+end
+
+-- The names of those in M.LibraryDir, sorted
+function M.library()
+  local names = {}
+  for _, path in ipairs(require("filelist").read(M.LibraryDir, ".lua", "scripts")) do
+    local name = path:sub(1, -5)
+    if valid_name(name) then names[#names + 1] = name end
+  end
   return names
 end
 

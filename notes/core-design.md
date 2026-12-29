@@ -10,7 +10,7 @@
 | how one is written, field by field | [`src/cores/`](../src/cores/README.md): a quickstart, a guide, a FAQ and [`api.md`](../src/cores/api.md) |
 | what may never change once it is released, and what a file holds | [`compatibility.md`](compatibility.md) |
 | how the synth is asked over MIDI what it has | [`remote.md`](remote.md) |
-| the SID, the sampler and the pad: their sound, their cost | [`engines.md`](engines.md) |
+| the SID, the sampler, the pad and the old chips: their sound, their cost | [`engines.md`](engines.md) |
 | where a core's files go, and how to bring one in | [`synthcores.md`](synthcores.md) |
 
 ## What is whose
@@ -21,8 +21,9 @@
 | **A core** | how a TG sounds: its voices, its parameters and their ranges, its own filter and compressor, a voice's form, its banks, its SysEx, its voice menus |
 
 - **What every keyboard synth is told is the host's:** notes, pedals, wheels, pressure, pitch bend, portamento, mono, detune, polyphony, tuning, each
-  note's own gain and pitch. A core may leave out what it cannot do.
-- **A TG's own filter, overdrive and compressor go with the core:** a SID has a filter of its own, and Synth_Dexed's run inside its render.
+  note's own gain and pitch, the overdrive. A core may leave out what it cannot do.
+- **A TG's own filter and compressor go with the core:** a SID has a filter of its own, and Synth_Dexed's run inside its render. **The overdrive is every synth's** since 28 December 2026: the setting is the host's, the DX7's engine does it in its
+  render (oversampled, before its filter), and [`tgnotes.h`](../src/audio/tgnotes.h) does it for the others.
 - **A voice is the core's own business.** The host can name it, copy it, put it back, step through banks, and read and set its parameters by path and
   range. It never looks inside.
 - **The names users know do not move:** `synth.voice_get`, `synth.set_wave`, `require "voices"`, a performance file's settings.
@@ -49,6 +50,30 @@ A kernel may have several cores since 26 December 2026. **The rule: whoever has 
   (`bank_name(n)`) takes it last, and may be called without, so scripts of lua-1.6 work.
 - **Not done:** a voice of one core turned into another's, and a core loaded from the card.
 
+## What the DX7 has, and the others
+
+Looked through on 28 December 2026, in the code: what the DX7's core does that is not of FM itself, and whether every other synth has it. **Host:** done once for all, a core writes nothing.
+
+| What | The others |
+|---|---|
+| glides, glissando, their modes; mono and legato; the bend and its steps; detune, tunings; the pedals; polyphony, which note is given up, no click at it; each note's own gain, pitch and pressure; soft layers | host ([`tgnotes.h`](../src/audio/tgnotes.h)). In mono the DX7 plays the highest key held, the others the last struck |
+| oversampling ([`oversampling.md`](oversampling.md)); the way down asleep once a TG is silent | host |
+| **the overdrive** | host, since this review. The DX7's runs at the oversampled rate, before its filter; theirs at the audio rate, after the notes' filters |
+| **Store and Keep: voices of your own on the card** | host, since this review ([`ownvoices.lua`](../src/lua/ownvoices.lua)); before, a voice could be kept in a performance alone |
+| **the wheel's vibrato** | host, since this review (`Vibrato`): each core had written it |
+| the LFO, a pitch envelope, velocity and key scaling, random detune, in time with the tempo | host, for each note ([below](#what-moves-each-note)); the square, the least there is, has none |
+| the wheel, foot, breath and pressure: pitch, amplitude, EG bias | host. What each is there is the core's: the pad, the SID and the sampler have vibrato and cutoff, `retro` vibrato and width. Their tremolo is a route (`lfo1` by `mod_wheel` to `level`), or the matrix's to `volume` |
+| velocity's and the controllers' curves, the matrix, macros, curves at audio rate, CCs, NRPNs, MIDI learn, OSC, undo, copy, Randomize, unison (over TGs), pan, sends, the delay | host |
+| the TG's filter (one for all its notes) | **lacking.** The pad, the SID and the sampler have a filter for each note, which is more; the square and `retro` have none, `retro` on purpose ([`open.md`](open.md#synth-cores)) |
+| the TG's compressor | **lacking** (the same) |
+| `phase`: notes started at zero, for a unison | only the DX7's and the pad's notes start anywhere; the square's, `retro`'s, the SID's and the sampler's always begin at the wave's beginning |
+| the library; voices over SysEx in the DX7's own form; voice edits by its SysEx | the DX7's: it has forty years of files. The others' voices go by [`remote.md`](remote.md), with the performance, and their files are banks |
+| blending two voices ([`morph.lua`](../examples/scripts/morph.lua)) | the DX7's bytes only ([`open.md`](open.md#synth-cores)) |
+| the editor, the live page, asking over MIDI | host, from the description |
+| what every core's test checks | [`everycore.h`](../tests/host/cores/everycore.h), [`core.lua`](../tests/lua/core.lua) |
+
+The other way round, the DX7 has not: a key's own pressure as a source for its note (`expression.poly_pressure` swells it), stereo, a filter for each note.
+
 ## What moves each note
 
 Three of the first four new cores had written an LFO, two of them envelopes beside the amplitude's, each with other shapes and other limits; and the matrix moves a TG, not a note. So the host has them for each note now, since
@@ -60,7 +85,7 @@ Three of the first four new cores had written an LFO, two of them envelopes besi
 - **A core asks for it with one word in a row and one in its class,** and gets a note's parameters as an array, whatever moved them. It does not know what a route is. A core that does not ask has none of it: no parameter, no menu, no time.
 - **The amplitude's envelope stays the core's:** it says when a note is over, and in the SID and the sampler it is the chip's and the font's.
 - **The DX7 has none.** Its envelopes and its LFO are its sound.
-- **The wheel's vibrato** (`controllers`) stays too, by LFO 1: it works with nothing set, as on the DX7.
+- **The wheel's vibrato** (`controllers`) stays too, by LFO 1 (`Vibrato`): it works with nothing set, as on the DX7.
 - **The LFOs keep to one beat** (`CBeat`): the engine takes it on with the sound, and Lua says every 10 ms where the tempo has it. The two are drawn together slowly, so a MIDI clock's jitter does not reach the sound: 0.2% of a cycle, with Lua up to 1 ms wrong.
 - **Not taken:** fixed places for a filter's envelope and a vibrato, each with a knob beside what it moves. They would be more menus for a voice that has none, and the first thing that somebody wants is another target.
 
@@ -92,7 +117,7 @@ record of what was released; the answers over MIDI, and so an editor for a new c
   each voice.
 - **A curve or route sends the value a parameter sounds at,** in its own units, not an offset (CLAP's way). The host's matrix does so for the TG's settings and
   the effects; an offset would have given `voice.width` two ranges, or two names.
-- **`uses` lists what works,** so a control the host gains later is not in an old core's list: its menu is not shown, in place of a menu that does nothing.
+- **`uses` lists what works, and is left out if all does,** as with every core on `tgnotes.h`: what the host gains there is every such core's at once. A core that does the notes itself (the DX7's) lists them, so that one that comes later has no menu, in place of a menu that does nothing.
 - **`controllers` has three fixed names** (`pitch`, `amplitude`, `eg_bias`), and a core says what each is in it. A list of the core's own names would have changed the files.
 - **`move` is a field of each row.** Before, the host had the exceptions by name (`mono`, `polyphony`, `op1.wave`).
 - **A user's `max` is how far the knobs go, not what a voice may hold:** one past it plays and is saved as it is. `synth.params` cannot change a default or a kind, so nothing there can harm

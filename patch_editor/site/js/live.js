@@ -181,7 +181,7 @@ function createLive(synth) {
 	// The bank and the voice of TG t, by name. Another voice ends what can be
 	// undone here (its parameters are another's)
 	function pickers(t, on) {
-		const bankName = `tg${t}.bank`, voiceName = `tg${t}.voice`;
+		const bankName = `tg${t}.bank`, voiceName = `tg${t}.voice`, calledName = `tg${t}.voice_name`;
 		const bank = el('select', 'pick'), voice = el('select', 'pick');
 		bank.setAttribute('aria-label', 'Bank');
 		voice.setAttribute('aria-label', 'Voice');
@@ -201,10 +201,13 @@ function createLive(synth) {
 			bank.replaceChildren(...all.map(([n, name]) => new Option(`${n}  ${name}`, n)));
 			voice.replaceChildren(...voices.flatMap((name, i) => (name || i + 1 === v ? [new Option(`${i + 1}  ${name}`, i + 1)] : [])));
 			bank.value = b;
-			voice.value = v;
+			// (a performance may have a voice of its own, not the bank's of that number: said, and the bank's can be picked)
+			const called = state.get(calledName)?.trim(), own = called !== undefined && called !== voices[v - 1]?.trim();
+			if (own) voice.prepend(new Option(`${called} (the performance's own)`, ''));
+			voice.value = own ? '' : v;
 		};
 		const later = coalesce(show, queueMicrotask);
-		for (const name of [bankName, voiceName]) on.push(state.watch(name, later));
+		for (const name of [bankName, voiceName, calledName]) on.push(state.watch(name, later));
 		bank.addEventListener('change', () => { state.forget(); change(bankName, +bank.value); });
 		voice.addEventListener('change', () => { state.forget(); change(voiceName, +voice.value); });
 		return el('div', 'pickers', bank, voice);

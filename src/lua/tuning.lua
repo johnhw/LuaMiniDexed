@@ -8,8 +8,15 @@
 --   tuning.load(scl_path [, kbm_path])   the same, from files
 --   tuning.set(tg, hz)               plays it on a TG ("all": every TG,
 --                                    active or not); hz nil: equal temperament. true,
---                                    or nil and why
+--                                    or nil and why. A script's goes as the script does
+--   tuning.clear(tg)                 what tuning.set gave it goes: the performance's again, or the settings'
+--   tuning.retune(tg)                the notes that play take the tuning now (tg, or "all")
 --   tuning.get(tg)                   a TG's table (Hz)
+--   tuning.given(tg)                 the table tuning.set gave it (a copy), or nil
+--   tuning.set_own(tg, text)         the TG setting tuning (perffile.lua), a performance's: a scale's file, with a
+--                                    mapping's after a comma ("harry7.scl, keys.kbm": in SD:/tuning unless they
+--                                    have a path), "equal", or "" (the settings'). true, or nil and why
+--   tuning.files()                   the scales in SD:/tuning, by name
 --   tuning.set_offset(cents)         moves every TG, -2400..2400 (a master
 --                                    tune)
 --   tuning.offset()                  the offset now
@@ -20,8 +27,8 @@
 --
 -- A table must be ascending (glissando finds the nearest note in it).
 -- Keys a mapping leaves out ("x", or outside its first..last note) play the
--- next lower mapped key's pitch. New notes use a change; playing notes keep
--- their pitch. The settings (tuning.scale, tuning.keymap, tuning.offset)
+-- next lower mapped key's pitch. New notes use a change; the DX7's playing notes keep
+-- their pitch until tuning.retune (a change of the TG setting does that). The settings (tuning.scale, tuning.keymap, tuning.offset)
 -- are applied at start-up (main.lua); a MIDI System Reset and a full reset go
 -- back to them (before the scripts are loaded again: one that sets a tuning
 -- as it loads has it back).
@@ -38,7 +45,13 @@ local log = util.logger("tuning")
 
 local M = {}
 
-local tables = {}               -- [tg] = { [0..127] = Hz } (nil: equal)
+M.Dir = "SD:/tuning"
+
+-- What a TG plays: what tuning.set gave it, else its own of the performance, else the settings'
+local given = {}                -- [tg] = { hz = table or false (equal), owner = the script's or nil }
+local own = {}                  -- [tg] = { hz = table or false }
+local base = nil                -- the settings' table (nil: equal)
+local tables = {}               -- [tg] = { [0..127] = Hz } as it plays (nil: equal)
 local sent = {}                 -- [tg] = the table as MTS messages made it (nil: none since M.set)
 local cents_offset = 0
 local base_offset = 0           -- the setting (tuning.offset)
@@ -192,6 +205,25 @@ end
 ---------------------------------------------------------------------------
 -- Applying
 
+local function copy_of(t)
+  local copy = {}
+  for n = 0, 127 do copy[n] = t[n] end
+  return copy
+end
+
+local function play(tg)
+  local from = given[tg] or own[tg]
+  local hz
+  if from then hz = from.hz or nil else hz = base end
+  tables[tg] = hz
+  if hz then
+    for n = 0, 127 do hz_buf[n] = hz[n] end
+    native.md_tg_tuning(tg, hz_buf)
+  else
+    native.md_tg_tuning(tg, nil)
+  end
+end
+
 function M.set(tg, hz)
   if hz ~= nil then
     if type(hz) ~= "table" then return nil, "a tuning is a table of 128 frequencies (Hz), [0] to [127]" end
@@ -209,18 +241,53 @@ function M.set(tg, hz)
     return nil, ("TG%s: not a TG"):format(tostring(tg))
   end
   sent[tg] = nil
-  if hz then
-    for n = 0, 127 do hz_buf[n] = hz[n] end
-    native.md_tg_tuning(tg, hz_buf)
-    local copy = {}
-    for n = 0, 127 do copy[n] = hz[n] end
-    tables[tg] = copy
-  else
-    native.md_tg_tuning(tg, nil)
-    tables[tg] = nil
+  given[tg] = { hz = hz and copy_of(hz) or false, owner = hooks.owner_now() }
+  play(tg)
+  return true
+end
+
+function M.clear(tg)
+  for t = tg == "all" and 1 or tg, tg == "all" and native.md_tg_max() or tg do
+    if given[t] then
+      sent[t], given[t] = nil, nil
+      play(t)
+    end
+  end
+end
+
+function M.retune(tg)
+  for t = tg == "all" and 1 or tg, tg == "all" and native.md_tg_count() or tg do native.md_tg_retune(t) end
+end
+
+function M.given(tg)
+  local g = given[tg]
+  return g and (g.hz and copy_of(g.hz) or M.equal()) or nil
+end
+
+local function path_of(name) return name:find("[:/]") and name or M.Dir .. "/" .. name end
+
+function M.set_own(tg, text)
+  local was, hz = own[tg], nil
+  if text == "equal" then hz = false
+  elseif text ~= "" then
+    local scl, kbm = text:match("^%s*([^,]-)%s*,%s*(.-)%s*$")
+    local why
+    hz, why = M.load(path_of(scl or text), kbm and kbm ~= "" and path_of(kbm) or nil)
+    if not hz then
+      own[tg] = nil
+      play(tg)
+      return nil, ("tuning %s: %s"):format(text, tostring(why))
+    end
+  end
+  own[tg] = hz ~= nil and { hz = hz } or nil
+  if was or own[tg] then
+    play(tg)
+    if tg <= native.md_tg_count() then M.retune(tg) end
   end
   return true
 end
+
+function M.files() return require("filelist").read(M.Dir, ".scl", "tuning") end
 
 -- The TG's table (a copy: changing it changes nothing)
 function M.get(tg)
@@ -229,11 +296,7 @@ end
 
 -- The TG's own table (a copy), or nil if it is equal temperament
 function M.custom(tg)
-  local t = tables[tg]
-  if not t then return nil end
-  local copy = {}
-  for n = 0, 127 do copy[n] = t[n] end
-  return copy
+  return tables[tg] and copy_of(tables[tg]) or nil
 end
 
 -- The offset the settings give (actions' tune_reset)
@@ -304,6 +367,7 @@ function M.mts(data, n)
       end
     end
     apply_changes(changes)
+    M.retune("all")             -- (a change in real time: of what sounds too)
     return true
   end
   return false
@@ -328,7 +392,8 @@ local function apply_scale(cfg)
       fault.warn("tuning", tostring(err) .. ": equal temperament")
     end
   end
-  M.set("all", hz)
+  base, given, sent = hz, {}, {}
+  for tg = 1, native.md_tg_max() do play(tg) end
 end
 local function apply_offset(cfg)
   base_offset = cfg.tuning.offset
@@ -343,7 +408,8 @@ end
 config.on_change({ "tuning.scale", "tuning.keymap" }, apply_scale)
 config.on_change("tuning.offset", apply_offset)
 
--- (a script's tuning stays when it is unloaded: only a reset takes it away)
-hooks.on_release("tuning", function() end, function() M.start(config.current) end)
+hooks.on_release("tuning", function(owner)
+  for tg, g in pairs(given) do if g.owner == owner then M.clear(tg) end end
+end, function() M.start(config.current) end)
 
 return M

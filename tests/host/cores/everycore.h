@@ -1,7 +1,7 @@
 // Every core on audio/tgnotes.h, for the cores' own tests:
 //	GivenUp (Make, bSmooth, Check)	what is heard when notes are given up (fewer voices, a
 //					panic) and when a note takes another's place
-//	Obeys (Make, Check)		the pitch, and what moves it: what the description's uses says
+//	Obeys (Make, Check)		the pitch, and what moves it; the overdrive: what the description's uses says
 //	Keys (Make, Check)		the keys, the pedals, mono, each note's own gain, pitch and
 //					pressure, the wheel, foot, breath and pressure
 // Make () gives a new TG, whose notes hold their level and end soon; bSmooth: its sound has no steps
@@ -209,6 +209,70 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 	Do ("the portamento switch off: none", 64, Glide (TGParamPortaSwitch, 0, false, 64));
 	Do ("mono: none between notes apart", 64, Glide (TGParamPortaMode, 0, true, 64));
 	Do ("mono, always: one", 53.85f, Glide (TGParamPortaMode, 1, true, 64));
+
+	// the overdrive: at 0 the sound untouched; else heard on every side, before the volume; off again, and silent after the notes
+	auto Driven = [&] (float fDrive, float fGain, unsigned nThen)
+	{
+		G *p = Make ();
+		Now = TPlaying ();
+		Now.Apply (p);
+		p->SetGain (fGain);
+		std::vector<float> X;
+		float B[2 * Chunk];
+		auto Play = [&] (unsigned n) { for (X.clear (); n > 0; n--) { p->Render (B, Chunk); X.insert (X.end (), B, B + G::Channels * Chunk); } };
+		if (fDrive != 0) Set (p, TGParamOverdrive, fDrive);
+		p->keydown (60, 110); p->keydown (64, 110);
+		Play (100);
+		if (nThen == 0) Play (200);
+		else if (nThen == 1) { Set (p, TGParamOverdrive, 0); Play (200); }
+		else
+		{
+			p->keyup (60); p->keyup (64);
+			unsigned nDown, nPedals;
+			for (unsigned n = 0; n < 4000 && p->GetVoiceCount (nDown, nPedals) != 0; n++) Play (1);
+			Play (750); Play (10);
+		}
+		delete p;
+		return X;
+	};
+	auto Apart = [] (const std::vector<float> &a, const std::vector<float> &b, unsigned nSide, float fTimes, size_t nFrom)
+	{
+		double d = 0, e = 1e-20;
+		for (size_t i = nFrom; i < a.size (); i++)
+			if (i / Chunk % G::Channels == nSide) d += (a[i] * fTimes - b[i]) * (a[i] * fTimes - b[i]), e += b[i] * b[i];
+		return sqrt (d / e);
+	};
+	const auto Plain = Driven (0, 1, 0), Hard = Driven (30, 1, 0), Soft = Driven (30, 0.25f, 0), Off = Driven (30, 1, 1), End = Driven (30, 1, 2);
+	for (unsigned c = 0; c < G::Channels; c++)
+	{
+		Check (Apart (Plain, Hard, c, 1, 0) > 0.1, "the overdrive is heard", c);
+		Check (Apart (Hard, Soft, c, 0.25f, 0) < 1e-4, "it comes before the volume", Apart (Hard, Soft, c, 0.25f, 0));
+		Check (Apart (Off, Plain, c, 1, 10 * G::Channels * Chunk) == 0, "off again, the sound is untouched", Apart (Off, Plain, c, 1, 10 * G::Channels * Chunk));
+	}
+	float fLast = 0;
+	for (float f : End) fLast = fmaxf (fLast, fabsf (f));
+	Check (fLast < 1e-5f, "and it is silent after the notes", fLast);
+
+	// the wheel's vibrato (of a half semitone by the voice's LFO 1, or one of the host's), by its switch
+	auto Wheel = [&] (uint8_t uchWheel, float fSwitch)
+	{
+		G *p = Make ();
+		Now = TPlaying ();
+		Now.Apply (p);
+		Set (p, TGParamMWPitch, fSwitch);
+		for (unsigned n = G::OwnParams; n < G::VoiceParams; n++) if (!strcmp (CNoteMod::Name (n - G::OwnParams), "lfo1.rate")) p->SetVoiceParam (n, 5);
+		for (unsigned n = G::OwnParams; n < G::VoiceParams; n++) if (!strcmp (CNoteMod::Name (n - G::OwnParams), "lfo1.start")) p->SetVoiceParam (n, 1);
+		p->Control (G::ControlModWheel, uchWheel);
+		p->keydown (72, 110);
+		std::vector<float> X;
+		float B[2 * Chunk];
+		for (unsigned n = 0; n < 300; n++) { p->Render (B, Chunk); X.insert (X.end (), B, B + G::Channels * Chunk); }
+		delete p;
+		return X;
+	};
+	const auto Still = Wheel (0, 1), Moved = Wheel (127, 1), Not = Wheel (127, 0);
+	Check (Apart (Still, Moved, 0, 1, 0) > 0.1, "the wheel's vibrato", Apart (Still, Moved, 0, 1, 0));
+	Check (Apart (Still, Not, 0, 1, 0) == 0, "and none with its switch off", Apart (Still, Not, 0, 1, 0));
 
 	// a key's own pressure, where a route takes it (audio/notemod.h): to the fine tuning
 	if (G::VoiceParams == G::OwnParams) return;

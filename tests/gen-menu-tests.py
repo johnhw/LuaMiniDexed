@@ -306,7 +306,11 @@ ev("select")
 c("wait 300")
 leave()
 c("# save: overwrite, then a new one, then delete it")
-enter("Save/Overwrite")
+enter("Save/Overwrite")		# asked first: No
+ev("select")
+ev("select")
+ev("up")			# ... and Yes
+ev("select")
 c("wait 2000")
 ev("up")
 ev("select")
@@ -316,7 +320,9 @@ ev("down")
 ev("select")
 c("wait 2000")
 c("wait 300")
-ev("up")			# save as default
+ev("up")			# use at start
+ev("select")
+ev("up")
 ev("select")
 c("wait 2000")
 ev("down")

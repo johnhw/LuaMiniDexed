@@ -88,20 +88,42 @@ struct TRig
 
 int main (void)
 {
-	// Turned on, turned off, another reverb, a level to 0: nothing clicks
-	static const struct { const char *pSection, *pName; float fFrom, fTo; } Switch[] =
+	// What makes each effect heard while its switches are tried, and what keeps it quiet while
+	// another's are (0 0: as it is, the compressor's, whose "enabled" is what is tried)
+	static const struct { const char *pEffect, *pName; float fOn, fOff; } Heard[] =
 	{
-		{ "reverb", "enabled", 1, 0 }, { "reverb", "type", 0, 1 }, { "reverb", "level", 1, 0 },
-		{ "delay", "enabled", 1, 0 }, { "chorus", "enabled", 1, 0 }, { "chorus", "level", 1, 0 },
-		{ "eq", "enabled", 1, 0 }, { "stereo", "enabled", 1, 0 }, { "compressor", "enabled", 0, 1 },
+		{ "reverb", "level", 1, 1 }, { "delay", "level", 1, 0 }, { "chorus", "level", 1, 0 },
+		{ "eq", "low_gain", 12, 0 }, { "stereo", "width", 0, 1 }, { "compressor", 0, 0, 0 },
+		{ "drive", "gain", 20, 0 }, { "phaser", "mix", 0.5f, 0 },
 	};
+	// Turned on, turned off (each effect in the route), and the other switches: nothing clicks
+	struct TSwitch { const char *pSection, *pName; float fFrom, fTo; };
+	std::vector<TSwitch> Switch;
+	for (unsigned e = 0; e < CEffects::EffectUnknown; e++)
+	{
+		if (!CEffects::IsRouted (e)) continue;
+		bool bHeard = false;
+		for (const auto &h : Heard) bHeard = bHeard || !strcmp (h.pEffect, CEffects::GetName (e));
+		char What[80];
+		snprintf (What, sizeof What, "%s: this test knows how to make it heard (Heard)", CEffects::GetName (e));
+		Check (bHeard, What, e);
+		CEffects Defaults (Rate, Frames);
+		const float fOn = Defaults.GetParameter (e, Defaults.GetParameterCount (e) - 1);	// ("enabled" is last)
+		Switch.push_back ({ CEffects::GetSection (e), "enabled", fOn, 1 - fOn });
+	}
+	for (const TSwitch &r : std::initializer_list<TSwitch> {
+		{ "reverb", "type", 0, 1 }, { "reverb", "level", 1, 0 }, { "chorus", "level", 1, 0 },
+		{ "drive", "gain", 20, 0 }, { "phaser", "type", 0, 1 }, { "phaser", "mix", 0.5f, 0 } })
+	{
+		Switch.push_back (r);
+	}
 	for (const auto &r : Switch)
 	{
 		TRig R;
-		R.Set ("delay", "level", strcmp (r.pSection, "delay") ? 0 : 1);
-		R.Set ("chorus", "level", strcmp (r.pSection, "chorus") ? 0 : 1);
-		R.Set ("eq", "low_gain", strcmp (r.pSection, "eq") ? 0 : 12);
-		R.Set ("stereo", "width", strcmp (r.pSection, "stereo") ? 1 : 0);
+		for (const auto &h : Heard)
+		{
+			if (h.pName) R.Set (h.pEffect, h.pName, strcmp (r.pSection, h.pEffect) ? h.fOff : h.fOn);
+		}
 		R.rE.KeyDown (45, 100, 0);
 		R.rE.SetTGParam (TGParamPan, 20, 0);
 		R.Run (1.5);

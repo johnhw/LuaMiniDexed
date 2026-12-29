@@ -32,7 +32,6 @@ local function run(c, opts)
 end
 
 for _, threshold in ipairs { 0.9, 1.3, 1.6, 1.9 } do            -- (a Pi's is anywhere there)
-  local T = { threshold = threshold }
   local at = (" (threshold %.1f V)"):format(threshold)
   local function new() return circuit.new { threshold = threshold } end
 

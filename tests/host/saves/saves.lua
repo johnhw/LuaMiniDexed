@@ -103,7 +103,7 @@ end
 ---------------------------------------------------------------------------
 -- A voice into a bank, and what else it has into the file beside it
 
-local voices, patch = require "voices", require "patch"
+local voices = require "voices"
 local Dir = "SD:/sysex/voice"
 voices.Dir = Dir
 local function voice(name)

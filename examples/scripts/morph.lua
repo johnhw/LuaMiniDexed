@@ -31,12 +31,12 @@
 -- are both kept, Morph does nothing; Vary works on A alone.
 
 local ffi = require "ffi"
-local bit = require "bit"
 local hooks = require "hooks"
 local menu = require "menu"
 local actions = require "actions"
 local synth = require "synth"
 local voices = require "voices"
+local rng = require "rng"
 local util = require "util"
 local performance = require "performance"
 
@@ -98,19 +98,6 @@ local function name_of(snap)
   return (n:gsub("%z.*", ""):gsub("%s+$", ""))
 end
 
--- A small random number generator of its own (math.random's sequence is
--- the other scripts'): the same seed, the same numbers
-local function rng(seed)
-  local x = (seed * 2654435761) % 4294967296
-  if x == 0 then x = 1 end
-  return function()
-    x = bit.bxor(x, bit.lshift(x, 13))
-    x = bit.bxor(x, bit.rshift(x, 17))
-    x = bit.bxor(x, bit.lshift(x, 5))
-    return (x % 1000003) / 1000003
-  end
-end
-
 local function hex(s) return util.hex(ffi.cast("const uint8_t *", s), #s) end
 local function unhex(h)                         -- (spaces or none)
   if type(h) ~= "string" then return nil end
@@ -134,7 +121,7 @@ local function render()
   local x = (B and cfg.morph or 0) / 100
   local b = B or A
   local av, bv = A.v, b.v
-  local r = rng(cfg.seed)
+  local r = rng.new(cfg.seed)
   local depth = cfg.vary / 100
   for i = 0, VoiceSize - 1 do
     local p, q = av:byte(i + 1), bv:byte(i + 1)
@@ -239,7 +226,7 @@ end)
 -- The menu
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("Morph", {
+  menu.add(menus.main, menu.submenu_item("Morph", {
     menu.setting_item(cfg, "tg"),
     menu.command_item { name = "Keep A", run = function() keep("a") end,
       format = function() return "A: " .. name_of(A) end },

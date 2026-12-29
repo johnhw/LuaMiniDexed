@@ -38,7 +38,7 @@ package.loaded.sched = {
 package.loaded.sched.own = package.loaded.sched
 package.loaded.fault = { call = function(_, fn, ...) return pcall(fn, ...) end }
 package.loaded.net = { goodbye = note "goodbye" }
-package.loaded.menu = { message = function(a, b, c) did[#did + 1] = table.concat({ a, b, c }, " ") end }
+package.loaded.display = { message = function(a, b, c) did[#did + 1] = table.concat({ a, b, c }, " ") end }
 local saving, busy = false, false
 package.loaded.record = { status = function() return { saving = saving } end }
 package.loaded.performance = { busy = function() return busy end }
@@ -76,7 +76,7 @@ run(400)
 check("... only once", done() == "")
 busy = true
 card.reboot_asked()                     -- (C++: over MIDI, FTP, by the button)
-check("a performance too", done() == "Restart Saving first a performance")
+check("a performance too", done() == "Restart Saving first a file")
 card.reboot_asked()
 check("asked again: at once", done() == "goodbye, reboot")
 run(400)

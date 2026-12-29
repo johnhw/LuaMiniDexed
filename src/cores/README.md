@@ -10,6 +10,7 @@ the same for every core. **A core is a folder here:** a class in C++ that makes 
 | `square` | a pulse wave with one envelope: the least that is a whole core ([`square/README.md`](square/README.md)). **Start from this one** |
 | `sid` | the C64's sound chip (reSID), a whole one for each note ([`sid/README.md`](sid/README.md)) |
 | `sampler` | soundfonts from the card, in stereo (TinySoundFont) ([`sampler/README.md`](sampler/README.md)) |
+| `retro` | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps ([`retro/README.md`](retro/README.md)) |
 | `pad` | long, soft waves made from a sampled sound's harmonics, as PADsynth makes them ([`pad/README.md`](pad/README.md)) |
 
 In each: `lua/NAME.lua`, what it is; `tonegenerator.h` and `tonegenerator.cpp`, its sound; `core.mk`, what to compile; perhaps `coreapi.h` and `coreapi.cpp`, functions for its own Lua.

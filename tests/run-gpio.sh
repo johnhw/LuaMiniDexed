@@ -50,7 +50,7 @@ expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || ST
 # shown; goto:PATH actions on MIDI buttons. menu.current() and the TG 1
 # cutoff are printed after each step, and compared with
 # tests/expected/knobs.gz.
-mmd -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
+mmd -D s -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
 mcopy -o -i "$OUT/sd.img" "$REPO/examples/scripts/twoknobs.lua" ::/lua/scripts/twoknobs.lua
 with_settings knobs "$TESTS/cmd/knobs.cmd" -t 60 <<'LUA' || STATUS=1
 controls.midi_channel = 16

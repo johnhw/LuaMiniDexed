@@ -167,6 +167,11 @@ function M.run(log)
   -- a platform with fewer TGs than the model's default: as many as it has
   check("pi4 of 16: default", tgs(nil, nil, { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true }), "16 32 ")
 
+  -- HDMI's sound on a Pi 5: silence, and said (it was a line of the log alone)
+  local hdmi = { sound = { device = "hdmi" } }
+  check("pi5: hdmi", table.concat(select(2, config.resolve(hdmi, { Model = 5 })), "; "), "sound.device: a Pi 5 has no HDMI sound: silent")
+  check("pi4: hdmi", #select(2, config.resolve(hdmi, pi4)), 0)
+
   -- A value of the wrong kind: its default, and a warning; a number out
   -- of range: kept to the range, and a warning
   c, w, e = load([[

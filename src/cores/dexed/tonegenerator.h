@@ -135,6 +135,7 @@ public:
 	}
 	// Each note's log2 (Hz) * (1 << 24), kept by the caller; 0: equal temperament
 	void SetTuning (const int32_t *pLogFreq)	{ Locked ([&] { setTuning (pLogFreq); }); }
+	void Retune (void)				{ Locked ([&] { doRefreshVoice (); }); }
 
 	// Curve targets of its own (CCurves::TargetCore on)
 	static const unsigned CurveTargets = 12;

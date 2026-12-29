@@ -26,6 +26,9 @@
 #                               test must also say PASS; adds to FAILED if it fails.
 #                               Its files are in QOUT
 #   inkernel_names              the in-kernel tests' names (not the helpers)
+#   kernel_fresh                QEMU's kernel (src/kernel8.img) is there and newer than the Lua and
+#                               C++ it holds; else says so and the runner ends (STALE_OK=1: only says)
+#   jobs_ok N                   N is a number of jobs (1 or more); else says so and the runner ends
 #
 # Expected outputs: the expected files were the C++ code's output, frozen
 # when the Lua code matched it and the C++ originals were removed (the
@@ -42,6 +45,20 @@ OUT=${OUT:-$QOUT}
 EXPECTED=$TESTS/expected
 export MTOOLS_SKIP_CHECK=1
 FAILED=()
+
+# (the Lua is inside the kernel: a test of a kernel older than the files tests what they were. agents.md's first trap)
+kernel_fresh() {
+	local k=$REPO/src/kernel8.img newer
+	[ -f "$k" ] || { echo "$(basename "$0"): no QEMU kernel ($k): run qemu/build.sh" >&2; exit 1; }
+	newer=$(cd "$REPO/src" && find lua lua_support cores/*/lua -name '*.lua' -newer "$k" 2>/dev/null | head -3
+		find . cores -maxdepth 2 \( -name '*.cpp' -o -name '*.h' \) -not -path '*/upstream/*' -newer "$k" | head -3)
+	[ -z "$newer" ] && return 0
+	echo "$(basename "$0"): src/kernel8.img is older than $(echo $newer | sed 's|\./||g')...: run qemu/build.sh (the Lua is inside the kernel)" >&2
+	[ -n "${STALE_OK:-}" ] || exit 1
+}
+jobs_ok() {
+	[[ $1 =~ ^[1-9][0-9]*$ ]] || { echo "$(basename "$0"): -j takes a number of jobs, 1 or more, not \"$1\"" >&2; exit 2; }
+}
 
 expect() {
 	local name=$1 file=$2 label=$3
@@ -198,7 +215,8 @@ check_run() {
 			FAILED+=("test $name")
 			return
 		fi
-		if [ -n "$HOST_CARD" ] && [ -n "$(inkernel_arm "$name")" ]; then
+		# (NOT_ARM: tests/hw/run-hw.sh --sim, the host kernel by a Pi's runner)
+		if [ -n "$HOST_CARD$NOT_ARM" ] && [ -n "$(inkernel_arm "$name")" ]; then
 			echo "test $name: passed (its hash is of an Arm's samples or code)"
 			return
 		fi

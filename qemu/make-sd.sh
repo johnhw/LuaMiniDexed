@@ -6,7 +6,7 @@
 # audio hardware), tests/data/performance.lua (the tests' start-up
 # performance; the release's is src/config/performance.lua), the voice bank test cases as
 # sysex/voice and a performance folder.
-# Everything in qemu/extra/ (if it exists) is copied to the root of the image
+# Everything in qemu/extra/ (if it exists; not with SD_EXTRA=0) is copied to the root of the image
 # on top, e.g. qemu/extra/sysex/voice/*.syx or a custom minidexed.lua.
 #
 # Test data: generated config, performance and voice bank test cases
@@ -32,6 +32,7 @@
 #   SD_SOUND   sound.device (default null)
 #   SD_VOICES  test (default): the voice bank test cases are also the banks
 #              in use (SD:/sysex/voice); none: no banks there
+#   SD_EXTRA   0: qemu/extra/ is not copied (tests/test.sh: the tests see the clone's files alone)
 #   SD_LUA     none (default): no copies of the Lua modules on the card, as
 #              a release has none; copies: all of them in SD:/lua/ (from
 #              lua/embed.py --sd, with BUILD and MANIFEST: tests/run-sdlua.sh)
@@ -40,6 +41,9 @@
 # (and sfdisk for SD_PART).
 #
 set -e
+# (no question to answer: mmd asks one of a folder already there, on the terminal itself and unseen, and
+# waits for ever. -D s: it is skipped, and the mmd fails as it does with no terminal)
+exec < /dev/null
 
 QDIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$QDIR/.." && pwd)
@@ -65,7 +69,7 @@ for kv in "$@"; do sets+=(--set "$kv"); done
 python3 "$REPO/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$OUT/minidexed.lua"
 
 mcopy -i "$MT" "$OUT/minidexed.lua" "$REPO/tests/data/performance.lua" ::/
-mmd -i "$MT" ::/sysex ::/sysex/voice ::/performance
+mmd -D s -i "$MT" ::/sysex ::/sysex/voice ::/performance
 # The settings test cases: minidexed.ini cases converted to Lua (the
 # "config" test reads the .lua files)
 rm -rf "$OUT/test" "$OUT/configini" && python3 "$REPO/tests/gen-config-tests.py" "$OUT/configini" >/dev/null
@@ -80,14 +84,20 @@ SOUNDPLANTAGE=$("$REPO/tools/soundplantage.sh") || exit 1
 # converted to Lua once (again when the porting script or perffile.lua
 # changes)
 SP=$QDIR/out/soundplantage
+mkdir -p "$QDIR/out"	# (not $OUT when QOUT is elsewhere: a fresh clone had none)
+# (shared by every card of the clone, made at once by run-all.sh --host and the fuzz: made aside, then put in place, locked)
+exec 7> "$QDIR/out/soundplantage.lock"
+flock 7
 if [ ! -f "$SP/.stamp" ] || [ "$REPO/tools/ini2lua.py" -nt "$SP/.stamp" ] \
    || [ "$REPO/src/lua/perffile.lua" -nt "$SP/.stamp" ]; then
-	rm -rf "$SP" && cp -r "$SOUNDPLANTAGE/performance" "$SP"
-	python3 "$REPO/tools/ini2lua.py" performance "$SP" >/dev/null
-	find "$SP" -type f ! -name '*.lua' -delete
-	touch "$SP/.stamp"
+	rm -rf "$SP.new" && cp -r "$SOUNDPLANTAGE/performance" "$SP.new"
+	python3 "$REPO/tools/ini2lua.py" performance "$SP.new" >/dev/null
+	find "$SP.new" -type f ! -name '*.lua' -delete
+	touch "$SP.new/.stamp"
+	rm -rf "$SP" && mv "$SP.new" "$SP"
 fi
 mcopy -s -i "$MT" "$SP"/* ::/performance/
+exec 7>&-
 # copy_ordered DIR [STRIP]: the generated files in DIR on the card one by
 # one, in DIR/order.txt's order (directory order decides duplicates), and
 # DIR/hidden.txt's hidden; STRIP is taken off the front of each card path
@@ -96,7 +106,7 @@ copy_ordered() {
 	while read -r f; do
 		to=${f#"$strip"}
 		case "$to" in
-		*/) mmd -i "$MT" "::/${to%/}" 2>/dev/null || mdir -i "$MT" "::/${to%/}" >/dev/null ;;	# (or there already)
+		*/) mmd -D s -i "$MT" "::/${to%/}" 2>/dev/null || mdir -i "$MT" "::/${to%/}" >/dev/null ;;	# (or there already)
 		*) mcopy -i "$MT" "$dir/$f" "::/$to" ;;
 		esac
 	done < "$dir/order.txt"
@@ -107,7 +117,7 @@ copy_ordered() {
 copy_ordered "$OUT/perftests"
 # Voice bank test cases, also in their generated order
 rm -rf "$OUT/voicetests" && python3 "$REPO/tests/gen-voice-tests.py" "$OUT/voicetests"
-mmd -i "$MT" ::/test/sysex
+mmd -D s -i "$MT" ::/test/sysex
 copy_ordered "$OUT/voicetests"
 # ... and the same again as the voice banks in use (SD:/sysex/voice), so the
 # MIDI and menu tests select real banks, quirks included
@@ -117,7 +127,7 @@ fi
 # A library of voices, zips and all, for "test library" (not where the menus' is)
 rm -rf "$OUT/library" && python3 "$REPO/tests/host/library/make-files.py" "$OUT/library"
 mcopy -s -i "$MT" "$OUT/library/sysex/library" ::/test/
-mmd -i "$MT" ::/test/cmd
+mmd -D s -i "$MT" ::/test/cmd
 mcopy -i "$MT" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"
 python3 "$REPO/tests/gen-midi-tests.py" "$OUT/midi-body.cmd"
 python3 "$REPO/tests/gen-parse-tests.py" "$OUT/parse-body.cmd"
@@ -127,19 +137,19 @@ mcopy -i "$MT" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" "$OUT/menu-body.cmd" :
 # also what tests/run-sdlua.sh compares with); on the card only with
 # SD_LUA=copies
 rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua")
-mmd -i "$MT" ::/lua
+mmd -D s -i "$MT" ::/lua
 if [ "${SD_LUA:-none}" = copies ]; then
 	mcopy -s -i "$MT" "$OUT"/sdlua/* ::/lua/
 fi
-mmd -i "$MT" ::/lua/tests
+mmd -D s -i "$MT" ::/lua/tests
 mcopy -i "$MT" "$REPO"/tests/lua/*.lua ::/lua/tests/	# require "tests.NAME"
-mmd -i "$MT" ::/examples
+mmd -D s -i "$MT" ::/examples
 mcopy -i "$MT" "$REPO"/examples/scripts/*.lua ::/examples/	# for "test examples"
-mmd -i "$MT" ::/lua/library	# ... and where a release has them (screen.dashboard)
+mmd -D s -i "$MT" ::/lua/library	# ... and where a release has them (screen.dashboard)
 mcopy -i "$MT" "$REPO"/examples/scripts/*.lua ::/lua/library/
-mmd -i "$MT" ::/pictures
+mmd -D s -i "$MT" ::/pictures
 mcopy -i "$MT" "$REPO"/examples/pictures/*.lua ::/pictures/	# screen.picture (test screenlua)
-if [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then
+if [ "${SD_EXTRA:-1}" != 0 ] && [ -d "$QDIR/extra" ] && [ -n "$(ls -A "$QDIR/extra")" ]; then
 	mcopy -o -s -i "$MT" "$QDIR"/extra/* ::/
 fi
 

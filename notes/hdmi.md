@@ -151,7 +151,7 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 ### Keys: the user's decisions
 
 - ↑ ↓ always move the highlight. → ← step a value, or open and go back. What acts at once, with no question and no undo
-  (Save: `menu.acts`), takes an Enter: three → from Performance overwrote a file.
+  (Export JSON: `menu.acts`), takes an Enter, and so does the answer to a question: three → from Performance overwrote a file.
 - Shift is finer, Ctrl is coarser. Alt with ↑ ↓ is the encoder turned with its switch held.
 - Esc and Backspace go back; Delete is the default; Home and End are the ends.
 - Digits never start typing: Enter opens the number field first (`64-12`, `*2`, `+5`). Not a game pad's A, which has no digits
@@ -160,7 +160,7 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 - The keys are tables that a script or the `modules` setting can change.
 
 **Keep the help page true.** Any change to a key ([`pckeyboard.lua`](../src/lua/pckeyboard.lua), [`menukeys.lua`](../src/lua/menukeys.lua),
-[`lineedit.lua`](../src/lua/lineedit.lua), [`screenconsole.lua`](../src/lua/screenconsole.lua)), or to how the menus or console are used, needs the
+[`lineedit.lua`](../src/lua/lineedit.lua), [`screenconsole.lua`](../src/lua/screenconsole.lua)) or a game pad's button ([`gamepad.lua`](../src/lua/gamepad.lua)), or to how the menus or console are used, needs the
 same change in `help.Pages`. It says only how to use the screen, nothing of the menus'
 structure or the Lua API, which change.
 

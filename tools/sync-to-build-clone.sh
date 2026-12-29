@@ -12,11 +12,12 @@
 # has its own, set up with tools/submod.sh. If one is not there, or not at the commit
 # that this tree has, it says what to do and copies nothing.
 #
-# Usage: tools/sync-to-build-clone.sh [DEST]   (default DEST: ~/build/MiniDexed-qemu)
+# Usage: tools/sync-to-build-clone.sh DEST   (e.g. ~/build/MiniDexed-qemu: named, as it overwrites and deletes there)
 #
 set -e
 SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-DST=${1:-$HOME/build/MiniDexed-qemu}
+[ -n "${1:-}" ] || { echo "sync: which clone? tools/sync-to-build-clone.sh DEST (it overwrites and deletes there; notes/build.md)" >&2; exit 2; }
+DST=$1
 # Piped into bash (as below), $0 says nothing: the repo is the current folder
 [ -f "$SRC/tools/sync-to-build-clone.sh" ] && [ -d "$SRC/src/lua" ] ||
 	{ echo "sync: $SRC is not MiniDexed (run it from the repo)" >&2; exit 1; }

@@ -329,7 +329,9 @@ static const uintptr_t CStackReserve = 32 * 1024;
 bool CLuaEngine::Initialize (void)
 {
 	assert (m_pState == 0);
+#ifndef HOST_KERNEL	// (the host kernel's stack is elsewhere: host.cpp sets the floor, once)
 	lj_cstack_floor = MEM_KERNEL_END + CStackReserve;
+#endif
 	lj_stop_c_fn = StopFromC;
 
 	m_pState = luaL_newstate ();

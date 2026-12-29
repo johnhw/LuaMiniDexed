@@ -38,8 +38,9 @@
 -- sound.also_hdmi = nil           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan, nor at a sample rate HDMI has not); nil: when the screen is on
 -- sound.also_usb = false          -- experimental, tried on no hardware yet: the sound to a USB audio interface as well as to the device, resampled to its clock (a class-compliant one, on a Pi 4 or 5, at sound.sample_rate). For USB alone: sound.device = "null" with it
 -- sound.usb_transfer = 1          -- 1 to 3; with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency
--- sound.master_volume = 27        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
--- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
+-- sound.master_volume = 27        -- 0 to 127; the volume that a new card starts with; from then on the Pi starts with the one it was left at (sound.start_limit), until this is changed. The gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
+-- sound.start_limit = 64          -- 0 to 127; the Pi starts with the volume that it was left at, but no louder than this (or than sound.master_volume, if that is more); 0: always with sound.master_volume
+-- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: the default route (docs/configuring.md, Effects)
 
 ---------------------------------------------------------------------------
 -- Synthesizer
@@ -48,7 +49,7 @@
 -- engine.preset = nil           -- a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: "16x32x2x48", "16x32x4x48", "32x32x2x48", "8x16x16x48", "8x32x8x48", "TG16 192kHz", "TG16 48kHz", "TG16 48kHz safe", "TG16 96kHz", "TG32 48kHz", "TG32 96kHz", "TG64 48kHz", "TG64x32 48kHz", "default", "risky", "super-safe"; nil: none
 -- engine.tone_generators = nil  -- 1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on a Pi 1
 -- engine.polyphony = nil        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil or 0: engine.preset's if it has one, else 32 (1536 / TGs above 48 TGs) on a Pi 4 or 5, 16 (128 / TGs above 8 TGs) on a Pi 2 or 3, 8 on a Pi 1
--- engine.oversampling = nil     -- 1 to 32; the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1
+-- engine.oversampling = nil     -- 1 to 32; the TGs' sound, whichever synth they play, made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32 (the pad and the SID: 2 at least; the SID 4 at most at 48 kHz); less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1
 -- engine.cpu_guard = true       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 
 ---------------------------------------------------------------------------
@@ -136,6 +137,26 @@
 -- compressor.enabled = false  -- true: on (off by default)
 
 ---------------------------------------------------------------------------
+-- Overdrive on the whole mix, first (before the chorus, the reverb, the EQ and the compressor): each TG's overdrive, on the TGs' mix; at 0 dB (the default) it is out of the path
+
+-- drive.gain = 0        -- 0 to 60; dB of gain into a warm saturation, the level made up again (as each TG's overdrive, on the whole mix); 0: off
+-- drive.enabled = true  -- false: out of the route
+
+---------------------------------------------------------------------------
+-- Phaser or flanger on the whole mix, after the drive: notches swept up and down, the right channel's ahead of the left's; mix 0 (the default) is off
+
+-- phaser.type = "phaser"  -- phaser: allpass stages, notches spread out; flanger: a short delay, a comb of evenly spaced notches
+-- phaser.rate = 0.3       -- 0.02 to 10; Hz, the sweep
+-- phaser.depth = 0.7      -- 0 to 1; how far it sweeps: the phaser's notches up to three octaves either side of freq, the flanger's delay from 0 to twice delay
+-- phaser.freq = 600       -- 100 to 4000; Hz, the phaser's sweep's middle
+-- phaser.delay = 2.5      -- 0.5 to 10; ms, the flanger's sweep's middle
+-- phaser.stages = 6       -- 2 to 12; the phaser's allpass stages, an even number (half as many notches): 4 is gentle, 12 deep
+-- phaser.feedback = 0.5   -- -0.9 to 0.9; fed back from the output to the input: deeper notches and ringing peaks; negative turns them over
+-- phaser.spread = 90      -- 0 to 180; degrees the right channel's sweep is ahead of the left's (0: both alike)
+-- phaser.mix = 0          -- 0 to 1; how much of it is heard: 0 off, 0.5 the deepest notches, 1 the wet alone (a vibrato)
+-- phaser.enabled = true   -- false: out of the route
+
+---------------------------------------------------------------------------
 -- MIDI
 
 -- midi.baud_rate = 31250                   -- 300 to 3000000; serial MIDI
@@ -144,6 +165,7 @@
 -- midi.thru_ignore_active_sensing = false  -- true: the thru routes leave out active sensing
 -- midi.program_change = true               -- false: ignore program changes
 -- midi.expand_pc_across_banks = true       -- program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)
+-- midi.notes_off_by_device = false         -- true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard, or a drone on a TG whose channel is off; false: of every TG on its channel, and of those whose channel is off
 -- midi.ignore_all_notes_off = false        -- true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not
 -- midi.auto_voice_dump_on_pc = false       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
 -- midi.voice_dump_device = "ttyS1"         -- the device auto_voice_dump_on_pc sends it out of
@@ -225,7 +247,7 @@
 -- display.midi_activity = false     -- the last column of line 1 flashes * for a note, ~ for a CC
 -- display.show_midi_edits = true    -- a voice parameter changed by SysEx (an editor) is shown for a moment
 -- display.show_cc_edits = true      -- a value a CC moves (the CC map, MIDI learn) is shown for a moment
--- display.welcome = "LuaMiniDexed"  -- shown at power on until a control or a PC key is first used (that input does nothing else), each line centred; one line has the IP address put under it once the network is up; \n splits the lines (and leaves the address out); "": none (at the next boot)
+-- display.welcome = "LuaMiniDexed"  -- shown at power on until a control or a PC key is first used (a turn or press for the menus does nothing else), each line centred; one line has the IP address put under it once the network is up; \n splits the lines (and leaves the address out); "": none (at the next boot)
 
 ---------------------------------------------------------------------------
 -- HDMI screen: panes of the log and of scripts' text, at a fixed frame rate (lua/screen.lua)
@@ -290,6 +312,7 @@
 ---------------------------------------------------------------------------
 -- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
 
+-- controls.locked = false         -- true: the panel starts locked, for a box among strangers: its knobs, buttons and menus do nothing until one is held for 2 s (the action lock, and Lock in the main menu, lock it again)
 -- controls.double_click = 400     -- 10 to 5000; ms from the first press in which a second one makes it a double click
 -- controls.long_press = 400       -- 10 to 5000; ms a button is held for a long press
 -- controls.midi_channel = "omni"  -- the channel of midi.cc's actions and buttons
@@ -341,18 +364,19 @@
 -- usb.gadget_name = "MiniDexed"   -- the device's: what its MIDI port is called (letters without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it
 
 ---------------------------------------------------------------------------
--- USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC
+-- USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic, X plays a chord, the left stick bends; each can be bound to an action, notes or a CC
 
--- gamepad.enabled = true    -- the buttons do what they are bound to (false: nothing; the sticks are still mod matrix sources)
--- gamepad.bindings = {}     -- over the default, e.g. { x = "mute", lb = "cc:64", a = "note:60", ["y+start"] = "reset", guide = false }: an action, "note:N", "cc:N" or false; "held+button" with another held
--- gamepad.dead_zone = 0.12  -- 0 to 0.9; of a stick's travel either side of the middle, read as 0
--- gamepad.channel = 1       -- 1 to 16; the channel of the notes and CCs the buttons play
+-- gamepad.enabled = true    -- its controls do what they are bound to (false: nothing; they are still mod matrix sources)
+-- gamepad.bindings = {}     -- over the default, e.g. { x = "mute", lb = "cc:64", a = "note:60", ["y+start"] = "reset", left_y = "cc:74", guide = false }: an action, "note:N", "chord:N+N", "cc:N", "bend", "aftertouch" or false; "held+button" with another held
+-- gamepad.dead_zone = 0.12  -- 0 to 0.9; of a stick's travel either side of the middle, read as 0; a trigger moves nothing before it
+-- gamepad.channel = 1       -- 1 to 16; the channel of what a pad plays
 
 ---------------------------------------------------------------------------
 -- Lua scripts and the watchdog
 
 -- lua.scripts = true                -- load SD:/lua/scripts/*.lua at boot; false: no user scripts
 -- lua.script_sysex = true           -- accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system
+-- lua.random_seed = 0               -- 0 to 999999; what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each
 -- lua.live_reload = true            -- load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)
 -- lua.live_sync = 0                 -- 0 to 64; beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once
 -- lua.script_sysex_network = false  -- also from network MIDI (RTP-MIDI, UDP) and OSC's /midi/raw: anyone on the network could then run code and store it on the card

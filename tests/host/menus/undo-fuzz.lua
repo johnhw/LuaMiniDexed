@@ -13,7 +13,6 @@ local fault = require "fault"
 local menu = require "menu"
 local performance = require "performance"
 local perffile = require "perffile"
-local synth = require "synth"
 
 math.randomseed(seed)
 local random = math.random

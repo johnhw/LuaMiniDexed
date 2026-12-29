@@ -31,8 +31,7 @@ namespace sampler
 // A full sample at full velocity, in the middle, on each side: most fonts' chords are below
 // full scale. (TinySoundFont's pan gives each side 0.71 there)
 static const float NoteLevel = 0.4f * 1.41421356f;
-static const float WheelCents = 50;		// the controllers' vibrato at the most, as the format has it
-static const float WheelCutoff = 6000;		// and what they add to the cutoff: 5 octaves
+static const float WheelCutoff = 6000;		// what the controllers add to the cutoff at the most: 5 octaves
 static const float MostSeconds = 100;		// an envelope's longest part
 
 const char *const CToneGenerator::VoiceParamName[ParamCount] =
@@ -54,12 +53,12 @@ struct CToneGenerator::TVoice
 
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate),
+:	CTGNotes (nMaxNotes, nSampleRate, nOversampling),
 	m_pVoice (new TVoice[SampleVoices])
 {
 	memset (m_pVoice, 0, SampleVoices * sizeof *m_pVoice);
 	for (unsigned n = 0; n < SampleVoices; n++) m_pVoice[n].V.playingPreset = -1;
-	CFont::SetSampleRate (nSampleRate);
+	CFont::SetSampleRate ((unsigned) m_fSampleRate);
 	m_pFont = CFont::Get (0);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
 	Any[ParamWidth] = 100, Any[ParamVelocity] = 99;
@@ -271,9 +270,7 @@ CToneGenerator::TMove CToneGenerator::MoveNote (unsigned i, float fShared, unsig
 	const TNote &rNote = m_Note[i];
 	const float fPlayed = NotePitch (i, -rNote.fOffset, nFrames);		// (its glide and its tuning)
 	const float *p = NoteParams (i);		// (what moves this note alone is in these)
-	const float fWheel = Sourced (SourcePitch);
-	const float fPitch =   100.0f * (rNote.fOffset + fShared) + Limit (p[ParamFine], -2400, 2400)
-			     + (fWheel > 0 ? NoteLFO (i, 0) * fWheel * WheelCents : 0);
+	const float fPitch =   100.0f * (rNote.fOffset + fShared) + Limit (p[ParamFine], -2400, 2400) + 100.0f * Vibrato (i);
 	const float fCutoff = 100.0f * Limit (p[ParamCutoff], -240, 240) + Sourced (SourceEGBias) * WheelCutoff;
 	const float fQ = 10.0f * Limit (p[ParamResonance], 0, 48);
 	const float fVelocity = powf (rNote.uchVelocity * (1.0f / 127.0f), Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f));
@@ -293,7 +290,8 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 	TMove Move[MaxVoices];
 	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) Move[i] = MoveNote (i, fShared, n);
 
-	float Work[2 * BlockFrames] = { 0 };
+	float Work[2 * MaxFrames];
+	memset (Work, 0, 2 * n * sizeof *Work);
 	m_bSounds = false;
 	for (unsigned k = 0; k < SampleVoices; k++)
 	{

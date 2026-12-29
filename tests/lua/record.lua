@@ -14,6 +14,7 @@ local bit = require "bit"
 local native = require "native"
 local record = require "record"
 local config = require "config"
+local fault = require "fault"
 local util = require "util"
 local smfile = require "tests.smf"
 local lfs = require "lfs"
@@ -214,6 +215,20 @@ function M.run(log)
   check("abort: no file", exists(path), false)
   check("abort: the recording kept", math.floor(record.status().seconds * rate + 0.5) == frames, true)
   check("abort: nothing to abort now", select(2, record.abort()), "no save is running")
+
+  -- An abort whose file is not removed: said
+  record.save()
+  record.abort()
+  local problems, status = fault.problem_count, native.md_record_status
+  native.md_record_status = function(i)
+    status(i)
+    if i.save == 4 then i.save_error = -1 end
+  end
+  finish_save()
+  record.poll()
+  native.md_record_status = status
+  check("abort: its file kept: said", fault.problem_count == problems + 1
+    and fault.problems[#fault.problems].text:match("aborted, but not removed") ~= nil, true)
 
   -- A panic aborts a save
   ok, path = record.save()
@@ -716,6 +731,25 @@ function M.run(log)
       if name ~= "." and name ~= ".." then os.remove(Dir .. "/m/" .. name) end
     end
     lfs.rmdir(Dir .. "/m")
+  end
+
+  -- The same button again and again loses nothing: it stops, saves, starts (P6 lost a take of 2:37 so)
+  do
+    record.configure(cfg({ mode = "off" }))     -- (nothing held)
+    record.configure(cfg({ mode = "once", seconds = 2, midi = "off", patch = false }))
+    check("button: starts", record.toggle() and record.status().state, "recording")
+    wait_ms(50)
+    check("button: stops", record.toggle() and record.status().state, "held")
+    local held = record.status().seconds
+    check("button: unsaved", held > 0 and record.unsaved() == held, true)
+    check("button: saves what is held", record.toggle() and record.status().state, "saving")
+    finish_save()
+    record.poll()
+    check("button: saved", record.status().state, "saved")
+    check("button: nothing unsaved", record.unsaved(), nil)
+    check("button: starts again", record.toggle() and record.status().state, "recording")
+    record.stop()
+    record.configure(cfg({ mode = "off" }))
   end
 
   -- Every setting is taken as it is set

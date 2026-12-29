@@ -136,7 +136,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
-| `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `"keyboard"` (a PC keyboard report with a key down) or `"gamepad"` (a game controller's button pressed) | Used up |
+| `ui.input` | `source, action`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `"keyboard"` (a PC keyboard report with a key down) or `"gamepad"` (a game controller's button pressed); `action`: what it is bound to (nil: nothing, or a keyboard) | Used up |
 | `menu.build` | `menus`: the menus were built: add or change items. Adding a handler rebuilds them | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: a screen is about to be shown: set any of `rows[1]` to `rows[#rows]` to a string (1 and 2 are the menu's two lines). `display.redraw()` draws again | |
@@ -293,7 +293,7 @@ midi.tg_device(3, "")                -- TG3: any input (the default)
 
 `events.devices()` lists the input names. Notes played by scripts (`midi.play`) and
 the panic messages (CC 120, 121 and 123, System Reset) reach every TG whatever its
-inputs. A panic CC on any channel also reaches the TGs whose channel is off, which only
+inputs (but with the setting `midi.notes_off_by_device`, CC 123 only those that hear the input it came from). A panic CC on any channel also reaches the TGs whose channel is off, which only
 scripts play. The performance keeps this as `device`, and the TG menu has a Device item.
 
 MIDI waits in a queue of 512 messages until the main loop takes it. If it comes in faster
@@ -311,6 +311,10 @@ d1, d2)` (or `midi.input(device, bytes)` for SysEx) is the other way: the messag
 through the hooks and the device routing as if it had come in from `device`
 (`"virtual"` if nil), for bridges from other protocols and for tests. `midi.note_on` and the others return true, or nil
 and why; a velocity past 127 plays as 127.
+
+MiniDexed keeps a list of the notes each script has on (and its pedals down), by all of these ways, and lets
+them go when the script is unloaded or fails. `midi.release_own()` lets them go now: a looper's Stop, an
+arpeggio turned off, a `midi.panic` handler. A script needs no list of its own for that.
 
 ```lua
 local hooks = require "hooks"
@@ -797,6 +801,9 @@ fx.set("compressor", "enabled", true)  -- the master compressor (off by default)
 fx.set("compressor", "ratio", 4)
 fx.set("stereo", "width", 0.5)     -- the mix narrower (0 mono, 2 twice as wide)
 fx.set("stereo", "position", 0.4)  -- and to the right (-1 .. 1)
+fx.set("drive", "gain", 20)        -- dB: the whole mix overdriven (0: off)
+fx.set("phaser", "type", "flanger")
+fx.set("phaser", "mix", 0.5)       -- 0 off, 0.5 the deepest notches
 print(fx.get("delay", "level"))
 
 for _, e in ipairs(fx.effects) do  -- every effect and parameter
@@ -826,19 +833,13 @@ settings' values plus the performance's, and `fx.overrides()` lists what differs
 
 The *route* says which effects run, in what order, and what feeds each one. Each step
 takes an effect from one bus to another. The buses are `main` (the TG mix), `reverb`
-(each TG's reverb send) and `delay` (each TG's delay send). The chorus, the EQ, the
-stereo field and the compressor change their input in place, so their two buses must be the same. The delay and the reverb add
-their output to their "to" bus at their level. The default:
+(each TG's reverb send) and `delay` (each TG's delay send). Every effect but the delay and the reverb changes its input in place (its `insert`
+in `fx.effects` is true), so its two buses must be the same. The delay and the reverb add
+their output to their "to" bus at their level. `fx.DefaultRoute` is the default (in order:
+[configuring.md](configuring.md#effects), Effects), in the same form:
 
 ```lua
-fx.route {
-  { "chorus", "main", "main" },
-  { "delay", "delay", "main" },
-  { "reverb", "reverb", "main" },
-  { "eq", "main", "main" },
-  { "stereo", "main", "main" },
-  { "compressor", "main", "main" },
-}
+for _, s in ipairs(fx.DefaultRoute) do print(s.effect, s.from, s.to) end
 ```
 
 `fx.route()` with no argument returns the route now. An effect left out does not run. A
@@ -1205,7 +1206,7 @@ local menu = require "menu"
 local amount = 0
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.value_item {
+  menu.add(menus.main, menu.value_item {
     name = "Echo Repeats", min = 0, max = 8,
     get = function() return amount end,
     set = function(v) amount = v end,
@@ -1215,15 +1216,19 @@ end)
 
 `menus` holds every menu: `main`, `tg`, `effects`, `performance`, `midi`,
 `edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
+`menu.add(list, item)` puts an item at the end of a list; `menu.add(menus.main, item, "Performance")`
+puts it after the item of that name (at the end, if there is none).
 Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
+For one of a list, give `choices = { 1, 2, 4, 8 }` in place of `min` and `max`: `get` gives, and `set` and `format`
+take, one of them.
 
 Whatever has a name as a target (`targets.find`: a TG setting, a
 voice parameter, an effect's parameter, a setting) needs no `get` or `set`:
 
 ```lua
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.target_item("Fade", "performance.fade_ms"))
-  table.insert(menus.tg, menu.target_item("Bend", "tg{tg}.pitch_bend.range"))
+  menu.add(menus.main, menu.target_item("Fade", "performance.fade_ms"))
+  menu.add(menus.tg, menu.target_item("Bend", "tg{tg}.pitch_bend.range"))
 end)
 ```
 
@@ -1233,7 +1238,7 @@ target's own; MIDI learn and undo work on it as on the menus' own items.
 `menu.command_item { name = "Store", run = fn, format = fn }` makes an item that runs
 `run()` on Select; `format()` gives the line it shows.
 
-`menu.submenu_item("Echo", { item, ... })` makes a submenu of items. A list with a function `fill` is given
+`menu.submenu_item("Echo", { item, ... })` makes a submenu of items, which goes round at its ends (`wrap = false` in the list: it stops). A list with a function `fill` is given
 its items each time it is opened: `{ fill = function(items) ... end }`.
 
 `menu.message("Echo", "Repeats", "4")` shows a short message over the menus, which go on
@@ -1242,8 +1247,8 @@ ms, or a fourth argument). The HDMI screen's menu panel has it on its last row.
 
 `menu.welcome("Hello\nthere")` shows a welcome, as at power on (the `display.welcome`
 setting): each line centred, held over whatever the menus write until someone turns a
-knob, presses a button or a PC key. That input only ends it (as do those that follow it
-until there has been none for `menu.WelcomeQuiet` ms); `menu.welcome("")` ends it from
+knob, presses a button or a PC key. A PC key, or what the menus would have, only ends it (as do those that follow it
+until there has been none for `menu.WelcomeQuiet` ms); another action is done as well; `menu.welcome("")` ends it from
 code.
 
 The menus themselves are a table, `Menus` in [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua): each menu by its
@@ -1438,23 +1443,23 @@ hooks.on("gamepad", function(n, name, down, state)
 end)
 ```
 
-Return true to use it up. Without that, the button does what it is bound to: the
+Return true to use it up (a stick has no hook: `false` in the bindings frees it). Without that, the button does what it is bound to: the
 settings' `gamepad.bindings` (see [configuring.md](configuring.md#game-controllers)),
 over `gamepad.Bindings`, the defaults. A script can put its own over both, taken away
 when it unloads:
 
 ```lua
 local gamepad = require "gamepad"
-gamepad.set_bindings { a = "note:60", b = "note:62", ["lb+a"] = "note:72", rb = "cc:64" }
+gamepad.set_bindings { a = "note:60", b = "chord:62+65+69", ["lb+a"] = "note:72", right_y = "cc:74", left_x = false }
 ```
 
 `gamepad.state(n)` is pad n's state as last read (every `gamepad.Interval` ms, 10):
 `buttons` (`{ a = true, ... }`: those held), `axes` (`left_x`, `left_y`, `right_x`,
 `right_y` from -1 to 1, right and up positive, 0 within `gamepad.DeadZone` of the
 middle; `lt`, `rt` from 0 to 1), `raw` (each axis from 0 to 1, in the pad's order),
-`known` (a known pad: Xbox 360 and One, PS3, PS4, Switch Pro; a generic HID pad has
-its buttons as `b1`, `b2`, ... and its axes as `axis1`, ...: `gamepad.Maps["vvvv:pppp"]
-= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them),
+`known` (a known pad: Xbox 360, One and Series, PS3, PS4, Switch Pro; a generic HID pad has
+its buttons as `b1`, `b2`, ..., a D-pad as `up`, `down`, `left`, `right`, and its axes as `axis1`, ...: `gamepad.Maps["vvvv:pppp"]
+= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them, as it does a PS5 DualSense's, and the pad then plays as the known ones do),
 `vendor` and `product`. `gamepad.value(n, name)` reads one control, `gamepad.pads()`
 lists the pads there. `gamepad.rumble(n, mode)` (0 off, 1 low, 2 high) and
 `gamepad.led(n, mode)` (0 off, 1 to 10: an Xbox 360 pad's quarter lit, 1 to 4) are
@@ -1484,14 +1489,33 @@ local sched = require "sched"
 local actions = require "actions"
 
 -- An ADS1115 ADC at 0x48: channel 0, a knob, read 50 times a second
-local last = nil
+local last, silent = nil, false
 sched.every(20, function()
   i2c.write(0x48, { 0x01, 0xC3, 0x83 })           -- start a conversion of AIN0
-  local b = i2c.write_read(0x48, { 0x00 }, 2)     -- the last result
-  if not b then return end
-  local v = math.floor(((b[1] * 256 + b[2]) % 32768) / 256)   -- 0-127
+  local b, why = i2c.write_read(0x48, { 0x00 }, 2)        -- the last result
+  if not b then
+    if not silent then print("the ADC at 0x48: " .. tostring(why)) end    -- (once)
+    silent = true
+    return
+  end
+  silent = false
+  local x = b[1] * 256 + b[2]
+  if x >= 32768 then x = 0 end                    -- (a signed number: a little below 0 V)
+  local v = math.floor(x / 256)                   -- 0-127
   if v ~= last then last = v; actions.run("set:tg1.cutoff=" .. math.floor(v * 99 / 127)) end
 end)
+```
+
+**Not over 3.3 V, nor below 0,** on any pin of the Pi or of a chip that has its supply: a synthesizer rack's voltages are far beyond both.
+
+`set:` changes the setting, in steps, and a save keeps where it was. For a voltage that moves a sound, make it a source of the
+[modulation](#modulation) instead: it glides, and the setting stays:
+
+```lua
+local modmatrix = require "modmatrix"
+local level = 0                                    -- 0 to 1: set it where the ADC is read, x / 32767
+modmatrix.source("cv1", function() return level end)
+modmatrix.route { source = "cv1", target = "op2.gain", depth = 12, tg = 1 }
 ```
 
 `i2c.write`, `i2c.read(address, n)` and `i2c.write_read(address, bytes, n)` return nil
@@ -1595,7 +1619,7 @@ end, function(cfg, key)         -- one is changed in the menu
 end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.settings("Echo", cfg))
+  menu.add(menus.main, menu.settings("Echo", cfg))
 end)
 ```
 
@@ -1609,7 +1633,15 @@ defaults, as `scripts = { echo = { repeats = 5 } }`. The settings go when the sc
 - **For the menu** a row may have a `label` (else it is the name: `gate_time` is Gate time), a `step`, and a
   `format = function(value)` that gives the text shown.
 - `menu.setting_item(cfg, "repeats")` is one item, to put among others of your own.
-- `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), for an action or a CC.
+- **Items of your own in the same menu:** `menu.settings("Echo", cfg, { tap_item, "repeats", clear_item })` puts those
+  first, in that order (a row's name is its item), and the settings not named after them.
+- **A knob on a setting:** each is a target, `script.NAME.KEY` (the name given to `script_settings`), as a TG's
+  setting is: `midi.cc[20] = "script.echo.repeats"`, MIDI learn, OSC and the action `set:script.echo.repeats=4` move it,
+  over its range, as its menu item does, and the second function runs. A CC map read before the script loads works
+  once it is loaded. Once the start-up is over (the performance's scripts loaded too), a name in `midi.cc`, `midi.nrpn`
+  or a `set:` action that no script has, spelt wrong say, is a problem in the menu's Problems. No modulation route moves one.
+- **A choice is one of its choices,** never its place in the list: with `choices = { 1, 2, 4, 8 }`, 3 is not a value.
+- `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), from the script's own code.
 - The older form, `{ repeats = { 0, 0, 8 }, dotted = { false } }` (default, least, most), works as before.
   `performance.setting_range(cfg, "repeats")` gives a setting's range and default.
 
@@ -1730,7 +1762,7 @@ A broken script can't take the instrument down:
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one
   that failed part way left the output silent), puts the master volume back to its
-  setting (`sound.master_volume`) and the tuning to its settings (`tuning.scale`,
+  setting (`sound.master_volume`, or as it was left: what the Pi started with) and the tuning to its settings (`tuning.scale`,
   `tuning.keymap`, `tuning.offset`: a tuning sent over MIDI or set by a script goes),
   cancels the scheduled tasks and curves (not
   MiniDexed's own tasks, such as the CPU guard's),
@@ -1768,7 +1800,8 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 | `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`, `reboot lockdown`, `reboot headless-lockdown`: in that [mode](configuring.md#read-only-iron-and-lockdown), for that boot only; with a number after it (`reboot lockdown 5`), only for so many minutes |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes a line to the log |
-| `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one |
+| `perf`, `perf list` | Which performance plays, by number and name; those of the bank |
+| `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one, without a question. Each says how it ended, and a save which file it wrote |
 | `perf export PATH [TG]`, `perf import PATH [TG]`, `perf take N TG>TG` | The patch editor's JSON written and read; TGs of [another performance](configuring.md#where-they-live) taken |
 | `library [read\|find TEXT\|play TG N\|keep TG]` | [The library](configuring.md#the-library) of voices: searches it, plays a voice by the number that `find` gives, keeps a TG's |
 | `ins` | The banks', voices' and performances' names, [for a DAW](configuring.md#where-they-live) |

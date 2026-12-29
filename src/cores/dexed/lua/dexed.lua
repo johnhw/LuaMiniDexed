@@ -15,7 +15,7 @@ return {
   detune_cents = 2,                             -- (a step of the TG's detune: saved ones sound as they did)
   per_bank = 32, max_bank = 16384,              -- (14 bits of bank select, from 1)
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
-    "note_gain", "note_pitch" },
+    "note_gain", "note_pitch", "overdrive" },
   controllers = { pitch = "Pitch", amplitude = "Amplitude", eg_bias = "EG Bias" },
   code = "dx7",
 
@@ -77,8 +77,7 @@ return {
   },
 
   tg = {
-    { "overdrive", "number", 0, min = 0, max = 60, after = "detune", doc = "dB of gain into a warm saturation, on the TG's notes together, before its volume and filter; the level is made up again; 0: off" },
-    { "cutoff", "number", 99, min = 0, max = 99 },
+    { "cutoff", "number", 99, after = "overdrive", min = 0, max = 99 },
     { "resonance", "number", 0, min = 0, max = 99 },
     { "filter.mode", "choice", "classic", choices = { "classic", "svf", "ladder" }, doc = "the filter: \"classic\" (the OB-Xd's 4-pole lowpass, as before), \"svf\" (a state-variable filter whose resonance is held by the level) or \"ladder\" (four poles with a saturator in the resonance loop); cutoff and resonance work alike in each" },
     { "filter.drive", "number", 0, min = 0, max = 99, doc = "svf and ladder: how hard the resonance (svf) or the input (ladder) saturates; 0: linear, but for the top steps of resonance" },

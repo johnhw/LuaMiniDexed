@@ -22,6 +22,12 @@
 --   "venue_eq.low_gain"            the venue EQ's (venue.lua)
 --   "performance.select_channel"   a setting (configschema.lua), as
 --                                  config.set changes it
+--   "script.arpeggio.gate"         a script's setting (performance.script_settings:
+--                                  scriptdata.lua), by the name the script gave its
+--                                  settings, as its menu item sets it. Found again at each
+--                                  use, so a CC map or a learnt CC read before the script
+--                                  loads moves it once the script is there (and does
+--                                  nothing meanwhile). No modulation route moves one
 --
 -- Every name means the same, in the same units, wherever it is used: a
 -- CC, MIDI learn, an action, a curve (curves.lua: the targets with an
@@ -31,14 +37,14 @@
 --
 --   targets.find(path)    a target, or nil and why: { path, name, kind =
 --                         "setting", "control", "engine", "voice",
---                         "effect", "venue", "macro" or "config", tg = n | "all" | nil
+--                         "effect", "venue", "macro", "script" or "config", tg = n | "all" | nil
 --                         (per-TG kinds), row = { name, kind, default,
 --                         min =, max =, choices =, ... } (kinds.lua: what its values
 --                         are; none: a playing control), numbers (true: get
 --                         gives, and set takes, a value's number, a choice's place, and
 --                         not the value as a file has it), min, max (numbers: their range), whole and
 --                         choice (the row says: integers; a switch or one of a
---                         list), curve (the audio-rate form),
+--                         list), step (it has only the values so far apart: the phaser's stages), curve (the audio-rate form),
 --                         fixed (true: a modulation route may not move it),
 --                         part (a parameter of one of several parts alike of the
 --                         voice: { n, label = "OP2", prefix = "op2." }) and key
@@ -56,7 +62,12 @@
 --                         own range (two synths may have one of the same name); t itself, if it is
 --                         the same on all. nil and why, if that synth has none. find gives
 --                         that of the TG its path names, else that of the first synth that has it: ask at
---                         before t.min, t.max, t.whole, t.curve, t.row or t.from_cc are used for a TG
+--                         before t.min, t.max, t.whole, t.curve, t.row or t.from_cc are used for a TG, or
+--                         of a target that was kept: a script's setting has there what the script says now
+--   targets.script_row(path)   the row of a script's setting ("script.NAME.KEY") now; nil if no script has it, or
+--                         it is no such name
+--   targets.missing(path)   for a script's setting ("script.NAME.KEY"), why no script has it now (a
+--                         sentence), else nil: a name spelt wrong in the settings (actions.check)
 --   targets.of_cores(names)   a target that is another on each synth: names[core] = its path there
 --   targets.value(t, tg [, v])   t's value as a file has it ("lowpass", true),
 --                         where get gives a voice's and an effect's as a
@@ -88,9 +99,8 @@
 --                         breath_control, foot_control, aftertouch, refresh
 --   targets.Pedals        the controls that hold notes: { "sustain",
 --                         "sostenuto", "hold" } (released when a TG's
---                         notes must end, or a CC that was one is learnt)
+--                         notes must end, or a CC that was one is learnt); both are synth.lua's
 
-local ffi = require "ffi"
 local native = require "native"
 local channels = require "channels"
 local config = require "config"
@@ -101,28 +111,19 @@ local kinds = require "kinds"
 local perffile = require "perffile"
 local util = require "util"
 local cores = require "cores"
--- Fx, synth, venue and modmatrix are required where used, as they require this module.
+local scriptdata = require "scriptdata"
+local synth = require "synth"
+local fx = require "fx"
+local response = require "response"
+local venue = require "venue"
+-- Modmatrix is required where used, as it requires this module.
 
 local floor = math.floor
 local M = {}
 
--- The control ids, from C++ (CTG::TControl)
-M.Control = {}
-do
-  local i = 0
-  while true do
-    local name = native.md_tg_control_name(i)
-    if name == nil then break end
-    M.Control[ffi.string(name)] = i
-    i = i + 1
-  end
-end
+M.Control, M.Pedals = synth.Control, synth.Pedals
 local C = M.Control
 local md_tg_control = native.md_tg_control
-
-M.Pedals = { "sustain", "sostenuto", "hold" }
-
-local function S() return require "synth" end   -- (synth.lua requires midi.lua, which requires this)
 
 -- x from in_lo..in_hi spread over lo..hi, to the nearest whole number
 -- (a CC's 0-127 to a parameter's range: the ends meet the ends)
@@ -134,10 +135,10 @@ M.spread = spread
 -- The handlers get more arguments than the C functions take (an error for
 -- the FFI): these take just (tg, value)
 local function tgv(name)
-  return function(tg, v) S()[name](tg, v) end
+  return function(tg, v) synth[name](tg, v) end
 end
 local function param(name)              -- an engine parameter (synth.param)
-  return function(tg, v) S().param(tg, name, v) end
+  return function(tg, v) synth.param(tg, name, v) end
 end
 local function control(kind)
   return function(tg, v) md_tg_control(tg, kind, v) end
@@ -167,7 +168,7 @@ M.Controls = {
   ["portamento.switch"] = switch(param "portamento.switch"),
   detune = function(tg, v)      -- 0 is none; 1..127 is -99..99 cents
     local detune = perffile.by_path.detune   -- (its range)
-    S().param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
+    synth.param(tg, "detune", v == 0 and 0 or spread(v, 1, 127, detune.min, detune.max))
   end,
 }
 
@@ -187,14 +188,15 @@ end
 -- The audio-rate form of an engine target (curves.lua, src/audio/curves.h):
 -- { id = , param = , scale = } (the target's own units are the curve's
 -- times scale), or nil. Every engine parameter of a TG (synth.params,
--- core/tgparam.h) has one, in its own units; param is its id. (A voice parameter's is
--- the synth core's: core.voice_target.)
+-- core/tgparam.h) has one, in its own units; param is its id
 local function curve_of(name, scale)
-  local p = S().params[name]
+  local p = synth.params[name]
   if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end
   local id = curves.Targets[name]
   return id and { id = id, scale = scale or 1 }
 end
+-- A voice parameter's, by the engine's number for it (nil: it has none)
+local function voice_curve(n) return n and { id = curves.TargetVoiceParam, param = n, scale = 1 } end
 
 -- The kinds of target, each from the name (after any tgN. or all.):
 -- a target's fields, or nil
@@ -205,16 +207,16 @@ function Kinds.setting(name, core)      -- a TG setting of the performance file
   local row = schema.by_path[name]
   if not row then return nil end
   local numeric = row[2] == "number" or row[2] == "real"
-  local own, fixed = core.setting_moves(name)
+  local own, fixed = core.setting_moves(name, voice_curve)
   return { kind = "setting", row = row, core = schema.mine[name] and core or nil, per_tg = true,
      min = numeric and row.min or nil, max = numeric and row.max or nil,
      -- (polyphony: the engine takes none from a curve, as each change ends notes)
      curve = numeric and name ~= "polyphony" and (own or name == "delay_ms" and curve_of("delay", 0.01) or curve_of(name)) or nil,
      fixed = fixed or nil,
-     get = function(tg) return S().get(tg, name) end,
-     set = function(tg, v) return S().set(tg, name, v) end,
-     move = numeric and function(tg, v) S().move(tg, name, v) end or nil,
-     applied = function(tg) return S().applied(tg, name) end }
+     get = function(tg) return synth.get(tg, name) end,
+     set = function(tg, v) return synth.set(tg, name, v) end,
+     move = numeric and function(tg, v) synth.move(tg, name, v) end or nil,
+     applied = function(tg) return synth.applied(tg, name) end }
 end
 
 -- The targets that are the engine's only (no setting): pitch_bend (the
@@ -237,7 +239,7 @@ function Kinds.engine(name, core)
        set = function(tg, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
         v = clamp(v, -1, 1)
-        S().param(tg, "pitch_bend", floor(v * (v < 0 and 8192 or 8191) + 0.5))
+        synth.param(tg, "pitch_bend", floor(v * (v < 0 and 8192 or 8191) + 0.5))
         return true
        end }
   end
@@ -245,10 +247,10 @@ function Kinds.engine(name, core)
     local row = config.row("sound.master_volume")
     return { kind = "engine", row = row, min = row.min, max = row.max,
        curve = curve_of(name, row.max),
-       get = function() return S().master_volume() end,
+       get = function() return synth.master_volume() end,
        set = function(_, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
-        S().set_master_volume(v)
+        synth.set_master_volume(v)
         return true
        end }
   end
@@ -271,7 +273,7 @@ end
 
 -- A parameter of the TG's voice: a path the core knows (core.voice_target)
 function Kinds.voice(name, core)
-  local t = core.voice_target(name)
+  local t = core.voice_target(name, voice_curve)
   if t then t.core = core end
   return t
 end
@@ -279,11 +281,11 @@ end
 function Kinds.effect(name)             -- an effect's parameter
   -- ("compressor.threshold" is the TGs': the master's by a name of its own)
   local e, p = name:gsub("^master%.compressor%.", "compressor."):match("^([%w_]+)%.(.+)$")
-  local effect, param = require("fx").find(e, p)
+  local effect, param = fx.find(e, p)
   if not param then return nil end
-  local fx = require "fx"
   e, p = effect.name, param.name
   return { kind = "effect", effect = e, param = p, row = param, min = param.min, max = param.max, numbers = true,
+     step = param.whole and param.step or nil,
      curve = { id = curves.TargetFX, arg = effect.id * 256 + param.id, scale = 1 },
      get = function() return fx.get(e, p) end,
      set = function(_, v)
@@ -295,8 +297,7 @@ end
 
 function Kinds.venue(name)              -- the venue EQ's (venue.lua): the unit's, so no performance's route moves it
   local p = name:match("^venue_eq%.([%w_]+)$")
-  local venue = p and require "venue"
-  local param = venue and venue.by[p]
+  local param = p and venue.by[p]
   if not param then return nil end
   return { kind = "venue", param = p, row = param, min = param.min, max = param.max, numbers = true, fixed = true,
      get = function() return venue.get(p) end,
@@ -326,9 +327,71 @@ function Kinds.config(name)             -- a setting (configschema.lua)
      set = function(_, v) return config.set(name, v) end }
 end
 
+-- A script's setting: what is found is looked up again at each use, by the script's name.
+-- Its row and settings now, or nil and why
+local function script_setting(script, key)
+  local cfg, why = scriptdata.find(script)
+  if not cfg then return nil, why end
+  local row = scriptdata.row(cfg, key)
+  if not (row and kinds.ranged(row)) then
+    return nil, ("%s has no setting %s that a knob can move"):format(script, key)
+  end
+  return row, cfg
+end
+local function script_path(path) return path:match("^script%.(.+)%.([%w_]+)$") end
+
+function M.script_row(path)
+  local script, key = script_path(path)
+  if not script then return nil end
+  return (script_setting(script, key))
+end
+
+function M.missing(path)
+  local script, key = script_path(path)
+  if not script then return nil end
+  local row, why = script_setting(script, key)
+  if row then return nil end
+  return why
+end
+
+-- What a target's row says of its values
+local function by_row(t, row)
+  local kind = row and row[2]
+  t.whole = row and kind ~= "real"
+  t.choice = row and (kind == "bool" or kind == "choice" or row.names ~= nil) or nil
+end
+
+function Kinds.script(name)
+  local script, key = script_path(name)
+  if not script then return nil end
+  local function row_now() return script_setting(script, key) end
+  local function renew(t)               -- (the script may have come, gone, or been loaded again: M.at)
+    local row = row_now()
+    if row == t.row then return end
+    local number = row and (row[2] == "number" or row[2] == "real")
+    t.row, t.min, t.max = row, number and row.min or nil, number and row.max or nil
+    by_row(t, row)
+  end
+  return { kind = "script", script = script, renew = renew, fixed = true,
+     get = function()
+      local row, cfg = row_now()
+      if row then return cfg[key] end
+      return nil
+     end,
+     set = function(_, v)
+      local cfg, why = scriptdata.find(script)
+      if not cfg then return nil, why end
+      return scriptdata.put(cfg, key, v)
+     end,
+     from_cc = function(v)
+      local row = row_now()
+      return row and kinds.from_unit(row, v, 127)
+     end }
+end
+
 -- In this order: a name that is both a setting and a control is the setting
 -- (find), the control for a CC (M.cc)
-local Order = { "setting", "control", "engine", "voice", "effect", "venue", "macro", "config" }
+local Order = { "setting", "control", "engine", "voice", "effect", "venue", "macro", "script", "config" }
 
 function M.find(path)
   if type(path) ~= "string" then return nil, "not a name" end
@@ -354,11 +417,10 @@ function M.find(path)
     end
     if here then
       here.path, here.name = path, name
+      if here.renew then here.renew(here) end
       local t, row = here, here.row
       if row then
-        local kind = row[2]
-        t.whole = kind ~= "real"
-        t.choice = kind == "bool" or kind == "choice" or row.names ~= nil or nil
+        by_row(t, row)
         if not t.from_cc and kinds.ranged(row) then t.from_cc = function(v) return M.from_unit(t, v, 127) end end
       end
       if here.per_tg then here.tg = tg end
@@ -377,12 +439,13 @@ function M.find(path)
     found.variants = variants
   end
   if not found then
-    return nil, path .. " is not a TG setting, a control, a voice parameter, an effect's parameter or a setting"
+    return nil, path .. " is not a TG setting, a control, a voice parameter, an effect's parameter, a script's setting or a setting"
   end
   return found
 end
 
 function M.at(t, tg)
+  if t.renew then t.renew(t) end
   if not t.variants or not tg then return t end
   local own = t.variants[cores.of(tg)]
   if own then return own end
@@ -408,7 +471,7 @@ function M.from_file(t, v)
   local row, x = t.row, v
   if t.from_file then x = t.from_file(v)        -- (remote.lua's own: a voice's name, a route)
   elseif row and (t.kind ~= "config" or kinds.check[row[2]])
-     and (row[2] ~= "response" or v == "linear" or require("response").Named[v]) then
+     and (row[2] ~= "response" or v == "linear" or response.Named[v]) then
     if type(v) == "number" and v == v and t.whole and not t.choice then x = util.round(v) end
     x = perffile.check(row, x)
     if t.numbers and x ~= nil then x = kinds.to_number(row, x) end
@@ -437,8 +500,8 @@ end
 -- the engine, scaled from 0-127 to its range; nil: another, as synth.set takes it
 local function setting_cc(t)
   local row = t.row
-  if not S().params[row[1]] then return nil end
-  local set = S().setter(row[1])
+  if not synth.params[row[1]] then return nil end
+  local set = synth.setter(row[1])
   if row.min == 0 and row.max == 127 then return function(tg, v) set(tg, v) end end
   return function(tg, v) set(tg, kinds.to_number(row, kinds.from_unit(row, v, 127))) end
 end

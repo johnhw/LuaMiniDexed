@@ -24,7 +24,7 @@ local voices = require "voices"
 local waves = require "waves"
 -- Tx81z is required where used: the boot does not load it.
 
-local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
+local band, bor, bxor, lshift = bit.band, bit.bor, bit.bxor, bit.lshift
 local VoiceSize, OpSize, ExtSize = voices.VoiceSize, voices.OpSize, voices.ExtSize
 local OpsOn, OpEnable = voices.OpsOn, voices.OpEnable
 local NameOffset, NameSize = voices.NameOffset, voices.NameSize

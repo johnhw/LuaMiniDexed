@@ -153,47 +153,46 @@ static uint32_t Get32 (const uint8_t *p)
 	return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24;
 }
 
-// Where MakeHeader has them: fmt, then fact if the samples are floats
-static const unsigned AtFormat = 12, AtData = CWavSave::HeaderBytes - 8;
-static uint8_t *Fact (uint8_t *pHeader)
-{
-	const uint32_t nFormat = Get32 (pHeader + AtFormat + 4);
-	uint8_t *p = pHeader + AtFormat + 8 + (nFormat <= 40 ? nFormat : 0);
-	return memcmp (p, "fact", 4) == 0 ? p + 8 : 0;
-}
+static const unsigned FormatAt = 12;			// (the chunk "fmt ")
+static const unsigned DataSizeAt = CWavSave::HeaderBytes - 4;
 
-bool CWavSave::ReadHeader (const uint8_t *pHeader, uint64_t nFileBytes, THeader *pInfo)
+bool CWavSave::ReadHeader (const uint8_t *pHeader, THeader *pSays)
 {
-	const unsigned nAlign = pHeader[AtFormat + 20] | pHeader[AtFormat + 21] << 8;
+	const uint8_t *pFormat = pHeader + FormatAt + 8;
+	const uint32_t nFormat = Get32 (pFormat - 4);
 	if (   memcmp (pHeader, "RIFF", 4) != 0 || memcmp (pHeader + 8, "WAVEfmt ", 8) != 0
-	    || memcmp (pHeader + AtData, "data", 4) != 0 || nAlign == 0 || nFileBytes < HeaderBytes)
+	    || memcmp (pHeader + DataSizeAt - 4, "data", 4) != 0
+	    || (nFormat != 16 && nFormat != 18 && nFormat != 40))
 	{
 		return false;
 	}
-	const uint32_t nRIFF = Get32 (pHeader + 4), nData = Get32 (pHeader + AtData + 4);
-	const uint8_t *pFact = Fact (const_cast<uint8_t *> (pHeader));
-	uint64_t n = nData / nAlign;
-	auto Most = [&n] (uint64_t nMost) { if (n > nMost) n = nMost; };
-	Most (nRIFF > AtData ? (nRIFF - AtData) / nAlign : 0);
-	if (pFact != 0) Most (Get32 (pFact));
-	Most ((nFileBytes - HeaderBytes) / nAlign);
-	pInfo->nRate = Get32 (pHeader + AtFormat + 12);
-	pInfo->nAlign = nAlign;
-	pInfo->bEmpty = nData == 0;
-	pInfo->nFrames = n;
-	return true;
+	const unsigned nChannels = Get32 (pFormat) >> 16, nBits = Get32 (pFormat + 12) >> 16;
+	pSays->nRate = Get32 (pFormat + 4);
+	pSays->nFrameBytes = Get32 (pFormat + 12) & 0xFFFF;
+	pSays->nDataBytes = Get32 (pHeader + DataSizeAt);
+
+	return pSays->nFrameBytes != 0 && pSays->nFrameBytes == nChannels * nBits / 8;
 }
 
-bool CWavSave::SetFrames (uint8_t *pHeader, uint64_t nFrames)
+bool CWavSave::SetFrames (uint8_t *pHeader, uint32_t nFrames)
 {
-	const uint32_t nData = (uint32_t) (nFrames * (pHeader[AtFormat + 20] | pHeader[AtFormat + 21] << 8));
-	uint8_t *pFact = Fact (pHeader);
-	const bool bSame =    Get32 (pHeader + 4) == AtData + nData && Get32 (pHeader + AtData + 4) == nData
-			   && (pFact == 0 || Get32 (pFact) == nFrames);
-	Put32 (pHeader + 4, AtData + nData);
-	Put32 (pHeader + AtData + 4, nData);
-	if (pFact != 0) Put32 (pFact, (uint32_t) nFrames);
-	return !bSame;
+	THeader Says;
+	if (!ReadHeader (pHeader, &Says))
+	{
+		return false;
+	}
+	uint8_t Was[HeaderBytes];
+	memcpy (Was, pHeader, HeaderBytes);
+	const uint32_t nDataBytes = nFrames * Says.nFrameBytes;
+	Put32 (pHeader + 4, HeaderBytes - 8 + nDataBytes);
+	uint8_t *pNext = pHeader + FormatAt + 8 + Get32 (pHeader + FormatAt + 4);
+	if (memcmp (pNext, "fact", 4) == 0)
+	{
+		Put32 (pNext + 8, nFrames);
+	}
+	Put32 (pHeader + DataSizeAt, nDataBytes);
+
+	return memcmp (Was, pHeader, HeaderBytes) != 0;
 }
 
 bool CWavSave::Begin (const float *pPiece0, size_t nFrames0, const float *pPiece1, size_t nFrames1,

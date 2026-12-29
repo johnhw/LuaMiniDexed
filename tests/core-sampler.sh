@@ -15,7 +15,7 @@ EOF2
 head -c 300000 "$SF2" > "$D/half.sf2"
 echo "not a soundfont at all" > "$D/text.sf2"
 card
-mmd -i "$OUT/sd.img" ::/soundfonts ::/soundfonts/more
+mmd -D s -i "$OUT/sd.img" ::/soundfonts ::/soundfonts/more
 mcopy -o -i "$OUT/sd.img" "$SF2" "::/soundfonts/Small_Set.sf2"
 mcopy -o -i "$OUT/sd.img" "$SF2" "::/soundfonts/more/again.sf2"
 mcopy -o -i "$OUT/sd.img" "$D/half.sf2" "$D/text.sf2" ::/soundfonts/

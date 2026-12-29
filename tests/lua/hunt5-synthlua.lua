@@ -16,6 +16,8 @@
 --   checkpoint     one asked for while a performance loads has all of it
 --   panic          loading a performance is no MIDI panic (which stops the
 --                  saving of a recording)
+--   fade           a load, or a System Reset, that no chunk of audio saw (the
+--                  gain still 1) fades the output back in: it was left silent
 --   wave           a script's wave loaded again with other harmonics plays them
 --   bank           a bank received is compared with those read, not with
 --                  every file on the card
@@ -37,6 +39,7 @@ local config = require "config"
 local curves = require "curves"
 local datafile = require "datafile"
 local lfs = require "lfs"
+local midi = require "midi"
 local modmatrix = require "modmatrix"
 local perffile = require "perffile"
 local performance = require "performance"
@@ -160,9 +163,8 @@ function M.run(log)
 
   section("wave", function()
     local hooks, waves = require "hooks", require "waves"
-    local id
     local function define(h)
-      hooks.as("hunt5", function() id = assert(waves.define("hunt5", function() return h end)) end)
+      hooks.as("hunt5", function() assert(waves.define("hunt5", function() return h end)) end)
       S.set_wave(1, 2, "hunt5")
       return waves.table_keys()[N.md_tg_op_table_get(1, 2)]
     end
@@ -351,6 +353,27 @@ function M.run(log)
     N.md_midi_panic = panic
     check("panic: loaded", volumes(), 11)
     check("panic: none sent", count, 0)
+  end)
+
+  section("fade", function()
+    local get, set, fade, back = N.md_fade_get, N.md_fade_set, performance.fade_ms, nil
+    N.md_fade_get = function() return 1 end         -- (as the gain is while no chunk has run)
+    N.md_fade_set = function(v, ms) back = v return set(v, ms) end
+    local ok, err = pcall(function()
+      performance.fade_ms = 5
+      performance.program(0)
+      settle()
+      check("fade: back in after a load", back, 1)
+      S.set_fade(0, 0)
+      back = nil
+      for _, step in ipairs(midi.ResetSteps) do
+        if type(step) == "table" and step[1] == "fade" then step[2]() end
+      end
+      check("fade: back in after a System Reset", back, 1)
+    end)
+    N.md_fade_get, N.md_fade_set, performance.fade_ms = get, set, fade
+    S.set_fade(1, 0)
+    assert(ok, err)
   end)
 
   section("reload", function()

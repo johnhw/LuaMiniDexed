@@ -186,6 +186,34 @@ key is struck, and act on the next note. Pitch and level get `move = "note"` at 
 - **One function, `rh_retune`, is after another author's** (genkigenki). The upstream has its own version of it as well (`FR_OWN`). We need neither.
 - **The tables' scripts come along** in `engine/tools/` (some 150 KB with their numbers): they are the tables' source, and step 4 has to change what they write. They need numpy and scipy, so the tables are committed and the build does not run them.
 
+## Sources to come
+
+Read on 28 December 2026, for synths of the second way after the piano. The reports are in `notes-local/synth-sources-2026-12-28/`, not in the repository.
+
+**DaisySP is not taken as a library.** Its best part for a VA is a port of Plaits' oscillator, which lost Plaits' smoothing of the parameters over a block, and has bugs of its own. Its ladder filter is
+slow (each step waits for the last), its `Svf` an old Chamberlin with a ceiling near 16 kHz, and its LGPL modules (a separate repository) are broken at our levels or bring nothing. Take from where DaisySP took.
+
+**Mutable Instruments' `eurorack`, with `stmlib`, is the family to take from** (read at `f4cfa76`, `stmlib` at `d18def8`). By Emilie Gillet. Each module's code is portable C++: VCV Rack builds them all for PCs.
+
+| Module | What it would give | To know before |
+|---|---|---|
+| `stmlib` | shared by all: PolyBLEP, `ParameterInterpolator` (a parameter ramped over a block), a TPT `Svf`, fast approximations | taken a header at a time, with what it includes |
+| Plaits (`dsp/engine`, `dsp/engine2`) | 16 engines: VA, waveshaping, 2-op FM, grain and formant, additive, wavetable, chords, speech, swarm, noise, particle, string, modal, bass drum, snare, hi-hat; then 6 more: VA with a filter, phase distortion, 6-op FM, wave terrain, string machine, chiptune | 48 kHz, blocks of 12; a cap at a quarter of the rate. The 6-op FM reads DX7 voices of 128 bytes: a check of ours, not a synth for us |
+| Braids | Plaits' forerunner: many oscillators, a few with a character Plaits has not | mostly done again, better, in Plaits |
+| Rings | modal and string resonators: plucked, bowed, bells | written for one voice on a 168 MHz processor; few voices on a Pi? |
+| Elements | a whole modelled voice, exciter and resonator | 32 kHz; heavier than Rings |
+| Clouds, Beads, Warps | granular, cross-modulation, a vocoder: effects, not voices | Clouds' and Beads' buffers |
+| Tides, Stages, Marbles | slopes, envelopes, random | modulation, for the host, if at all |
+
+**Licences** (its `README.md`): **MIT for the STM32 modules,** which are all of the above; GPL-3 for the AVR ones (Grids, Edges, Branches), and for the desktop tests in each module's `test/`, which we do not take. Each file is still
+looked at as it is taken. Either goes into a kernel of ours, and an MIT `engine/` stays free outside it.
+
+**Each is one voice** at a fixed rate, with a few macro controls (timbre, morph, harmonics) where a knob or CV went: the steps above still hold, step 3 most of all. Take from the original at a commit, not from a fork (Parasites,
+Audible Instruments, DaisySP), and say so in `PROVENANCE.md`.
+
+**The first VA,** by the DaisySP report: the oscillator of Plaits' `variable_shape_oscillator.h` (shape, pulse width, a band-limited hard sync), with `stmlib`'s `polyblep.h` and `parameter_interpolator.h`, and a TPT filter, ours or `stmlib`'s.
+Its cost, worked out and not measured: 3 to 4.5 us a note for 64 frames on a Pi 4.
+
 ## What is shared by all in a kernel
 
 | Shared | So | Checked by |
