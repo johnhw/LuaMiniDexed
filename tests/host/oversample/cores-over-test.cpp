@@ -42,7 +42,9 @@ static CTG *Make (unsigned nCore, unsigned nTimes, bool bBright)
 		if (Has ("attack") || Has ("decay")) f = 0;
 		else if (Has ("release")) f = bSampler ? 0 : !strcmp (pInfo->pName, "sid") ? 9 : 50;
 		else if (Has ("sustain")) f = !strcmp (pInfo->pName, "sid") ? 15 : 99;
-		else if (!strcmp (q, "osc1.wave")) f = 2;			// (the SID's saw)
+		else if (!strcmp (q, "osc1.wave")) f = !strcmp (pInfo->pName, "sid") ? 2 : 3;	// (each one's saw)
+		else if (!strcmp (q, "osc1.track")) f = 1;
+		else if (!strcmp (q, "osc1.width")) f = 30;
 		else if (!strcmp (q, "width")) f = !strcmp (pInfo->pName, "square") ? 30 : 0;
 		else if (!strcmp (q, "filter.cutoff")) f = bSampler ? 0 : !strcmp (pInfo->pName, "sid") ? 2047 : bBright ? 136 : 80;
 		else if (!strcmp (q, "filter.type")) f = 1;

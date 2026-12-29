@@ -19,14 +19,14 @@ g++ "${HostFlags[@]}" -fsanitize=address,bounds -fno-sanitize-recover=bounds -o 
 # Every other core (cores-over-test.cpp): the same way down, in audio/tgnotes.h
 need_upstream sampler
 need_upstream sid
-need_cores square pad sampler sid
+need_cores square pad sampler sid retro
 python3 "$SRC/cores/sampler/builtin.py" "$OUT/builtin.sf2"
 SHIM=$REPO/patch_editor/wasm/shim
 FLAGS=(-O2 -std=c++17 -w -D__circle__ -DVERSION='"1"' -fsanitize=address,undefined -fno-sanitize-recover=address -fno-sanitize=alignment,shift,signed-integer-overflow
 	-I"$REPO/tests/host/sampler/inc" -I"$SHIM" -include "$SHIM/config_wasm.h" -I"$DEXED" -I"$SRC/audio/dsp/compat"
 	-I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC" -DBUILTIN_FONT="\"$OUT/builtin.sf2\"")
 SID=$SRC/cores/sid/upstream/src
-printf '%s\n' "$HERE/cores-over-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{square,pad,sampler,sid}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
+printf '%s\n' "$HERE/cores-over-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{square,pad,sampler,sid}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" "$SRC"/cores/retro/{tonegenerator,chiposc}.cpp \
 	"$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC"/support/arena.cpp "$SRC"/audio/{curves,overdrive,effect_*}.cpp \
 	"$SID"/{sid,voice,wave,envelope,filter,extfilt,pot,wave6581_*,wave8580_*}.cc |
 	xargs -P 8 -I{} sh -c 'f=$1; o=$2/over-$(echo "$f" | cksum | cut -d" " -f1).o; shift 2; exec "$@" -c -o "$o" "$f"' sh {} "$OUT" g++ "${FLAGS[@]}"
