@@ -14,5 +14,5 @@ OBJS += $(NIMBLE_OBJS) ble/btuart.o ble/blemidi.o ble/bluetooth.o
 DEFINE += -DMINIDEXED_BLE
 BLE_LUA := $(wildcard ble/lua/*.lua)
 # (for these alone: ble/port/ has an assert.h of its own)
-$(NIMBLE_OBJS) $(NIMBLE_OBJS:.o=.d): INCLUDE := -I ble/port -I ble $(addprefix -I $(NIMBLE)/,nimble/include nimble/host/include \
+$(NIMBLE_OBJS) $(NIMBLE_OBJS:.o=.d) $(NIMBLE_OBJS:.o=.command): INCLUDE := -I ble/port -I ble $(addprefix -I $(NIMBLE)/,nimble/include nimble/host/include \
 	nimble/host/services/gap/include nimble/host/services/gatt/include nimble/transport/include porting/nimble/include) $(INCLUDE)
