@@ -165,6 +165,7 @@ What worked, with what each found on 24 December 2026.
 - **A table of who resets what.** Each piece of state against panic, System Reset, performance
   load, script unload, full reset and restart. The empty cells are the bugs (Hold, sostenuto, the
   lower key of a mono TG, half the TG settings after a full reset).
+- **All that is shared, and all that can be cut in between,** is marked: `tools/shared.py` lists it (some 160 lines), with the guard, or what a cut leaves. Try to break each line's promise, on all of its sides.
 - **Two owners of one thing:** a pin, a lock, a global, a file's temporary name, an error stack.
   Search for each and count who writes it.
 - **Limits in combination.** Each setting was checked by itself; the halts came from pairs (a sample

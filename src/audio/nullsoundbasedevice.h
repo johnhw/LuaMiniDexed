@@ -46,6 +46,7 @@ private:
 	unsigned m_nSampleRate;
 	unsigned m_nChunkSize;		// in frames
 	u32 *m_pBuffer;			// m_nChunkSize stereo frames
+	// SHARED: core 0 sets, its timer's interrupt reads; guard: atomic
 	volatile boolean m_bActive;
 	u64 m_nLastTicks;
 	u64 m_nFrameRemainder;		// fractional frames, scaled by 1000000

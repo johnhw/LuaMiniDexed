@@ -771,6 +771,7 @@ void CFTPWorker::Retrieve(const char* pArgs)
 		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
 }
 
+// STEPS: 1 all of it to NAME.md-tmp, 2 its place taken (f_replace); cut after 1: the old file is whole, and the rest is removed at a listing; retry: a new upload
 void CFTPWorker::Store(const char* pArgs)
 {
 	CString Path;

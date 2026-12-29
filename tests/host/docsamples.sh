@@ -18,7 +18,7 @@ trap 'rm -rf "$T"' EXIT
 cat > "$T/docsamples.lua" <<'LUA'
 package.path = "src/lua/?.lua;src/cores/dexed/lua/?.lua;" .. package.path
 local said, bad = {}, 0
-package.preload.lfs = function() return { attributes = function() end, dir = function() return function() end end } end
+package.preload.lfs = function() return { attributes = function() end, absent = function() return true end, dir = function() return function() end end } end
 package.preload.fault = function()
   return { warn = function(where, text) said[#said + 1] = where .. ": " .. tostring(text) end,
            call = function(_, fn, ...) return fn(...) end }

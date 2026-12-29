@@ -27,6 +27,7 @@
 local ffi = require "ffi"
 local native = require "native"
 local fault = require "fault"
+local files = require "files"
 local sched = require("sched").own
 local hooks = require "hooks"
 local config = require "config"
@@ -177,13 +178,17 @@ function M.look()
 end
 
 -- What the last boot left, to the card. why: its reason ("": none, then last_end's word). done(ok, err)
+-- STEPS: 1 the last file put aside, 2 the new one written; cut after 1: the last is in OldFile, this one is lost; retry: none
 function M.save_last(why, word, done)
   local found, build = pcall(require, "buildinfo")      -- (made at build time; that boot's too, most likely)
   local head = ("What came before MiniDexed stopped and started again.\nWhy: %s\nThis build: %s\n"
                 .. "(times: hours, minutes and seconds since that start)\n\n")
                :format(why ~= "" and why or word == "unsaid" and "not known: a hang, or a reset by hand" or word, found and build.describe or "?")
-  local _ = lfs.attributes(M.File) and lfs.replace(M.File, M.OldFile)    -- (if it cannot be: written over)
-  jobs.write_file(M.File, head .. M.text(true), done)
+  local text = head .. M.text(true)
+  jobs.write_file(M.File, function()
+    if files.beside(lfs.attributes, M.File) then files.beside(lfs.replace, M.File, M.OldFile) end
+    return text
+  end, done)
 end
 
 -- What came before the last boot's end, if that was a bad one, to the card (main.lua: once the

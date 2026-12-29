@@ -176,8 +176,8 @@ function M.run(log)
   -- A reboot, and another value, while a write is under way: the later one is there, and never two writes at once
   synth.set_master_volume(63)
   asleft.look() asleft.look()
-  jobs.tick() jobs.tick()
-  check("a write under way", jobs.doing ~= nil and lfs.attributes(asleft.File .. datafile.Tmp) ~= nil, true)
+  jobs.tick()                                   -- (the task has it, and has not put it in place)
+  check("a write under way", jobs.doing ~= nil and kept().left[Volume] ~= 63, true)
   synth.set_master_volume(59)
   asleft.finish()
   while jobs.busy() do jobs.tick() end

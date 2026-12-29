@@ -20,6 +20,7 @@ light  host  0.5  editor      EDITOR_ENGINE=warn patch_editor/tests/run.sh
 medium host  4    host-long   tests/host/run.sh ble-long controls effects encoder extalg fatfs inflate overdrive oversample pad phase reverb sampler sid sound synths tcpip tgqueue tgsafe voiceedit waves wpa xhci
 medium host  2    cores-host  set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh --host || s=1; done; exit $s
 medium host  5    takes-long  tests/host/takes/takes-test.sh long
+medium host  1.5  races-long  tests/host/races/races-test.sh 40
 medium host  4    usb-hours   tests/host/run.sh usbaudio-long
 medium host  1    lint        flock qemu/out/build.lock tools/lint.sh
 medium host  1    fuzz-host   tests/run-fuzz.sh --host --san all 120 7

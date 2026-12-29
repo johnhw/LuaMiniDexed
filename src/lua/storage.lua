@@ -29,6 +29,7 @@ M.Drives = { { device = "umsd1", volume = "USB:" }, { device = "umsd2", volume =
 -- (md_fs_mount: another task, the FTP server's, is in a file there: the next poll tries again)
 local InUse = -16
 
+-- SHARED: the poll mounts and lets go, a recording holds a drive over many passes; guard: one context: the main loop
 local state = {}                -- volume = true (mounted), false (not mountable)
 local why = {}                  -- volume = why it was not mountable
 local held = {}                 -- volume = true while a file is written there

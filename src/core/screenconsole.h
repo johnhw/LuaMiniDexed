@@ -345,13 +345,15 @@ private:
 	bool m_bRunning;
 	bool m_bBooting;			// FadeIn may run: from Start to the boot's splash
 
-	// the log ring: any core writes (PushLine), core 0 reads (DrainLog),
-	// under m_LogLock; m_bTakeLines and m_bHold only change on core 0
+	// SHARED: any core writes the log ring (PushLine), core 0 reads it (DrainLog); guard: lock m_LogLock
 	CSpinLock m_LogLock;
 	TLine m_Log[LogLines];
 	unsigned m_nLogIn, m_nLogOut;		// m_nLogIn - m_nLogOut lines waiting
+
+	// SHARED: core 0 sets them, any core that logs reads them; guard: atomic
 	volatile bool m_bTakeLines;		// from AttachLogger until Stop
 	volatile bool m_bHold;
+
 	bool m_bInPanic;			// (a panic in the panic's drawing)
 	char m_RawLine[MaxText];		// Write: the line so far
 	unsigned m_nRawLength;
@@ -406,10 +408,9 @@ private:
 	bool m_bNeedCopy;			// pixels changed since the last copy out
 	bool m_bScrolled;			// the DMA moved pixels this frame
 
-	// the DMA: the copy out, or this frame's pixel moves, one after
-	// another (the next started from the last one's completion, in its
-	// IRQ). Core 0 sets them up while m_bCopyBusy is false; the IRQ
-	// clears it at the end
+	// the DMA: the copy out, or this frame's pixel moves, one after another (the next is started in the interrupt
+	// that the last one ends in)
+	// SHARED: core 0 sets them up while m_bCopyBusy is false, then the DMA's interrupt has them, till it clears it; guard: flag m_bCopyBusy + irq off
 	TJob m_Jobs[MaxPanes];
 	volatile unsigned m_nJobs, m_nJobNext;
 	volatile bool m_bCopyBusy;

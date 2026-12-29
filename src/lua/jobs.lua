@@ -2,11 +2,10 @@
 -- order they were asked for: a performance loaded or saved (performance.lua), a file
 -- written. So MIDI is handled between the steps (events.drain() comes first in main.tick()).
 --
---   jobs.write_file(path, text [, done])  writes any file, a sector a pass (a card write can
---                                take a long time: one at once could hold up MIDI, or the
---                                watchdog). text: a string, or a function giving it (or nil
---                                and why), run when the write's turn comes, in steps (it may
---                                yield). Returns true
+--   jobs.write_file(path, text [, done])  writes any file, beside the main loop (files.lua: a card
+--                                may pause for seconds in a write). text: a string, or a
+--                                function giving it (or nil and why), run when the write's turn
+--                                comes, in steps (it may yield). Returns true
 --   jobs.write_steps(path, text) the same within a job: true, or nil and why
 --   jobs.pause(name)             a step() for work in many small parts, to be called after each:
 --                                it ends the job's step once that has taken jobs.StepUs
@@ -31,12 +30,11 @@
 local native = require "native"
 local datafile = require "datafile"
 local fault = require "fault"
+local files = require "files"
 local hooks = require "hooks"
 local sched = require "sched"
 
 local M = {}
-
-M.WriteChunk = 512              -- bytes written in a pass (one SD card sector)
 
 M.StepUs = 2000                 -- us of work in a pass, where it can be cut anywhere (jobs.pause)
 
@@ -49,6 +47,7 @@ M.waiting = {}
 M.doing = nil
 M.step_us = {}
 
+-- SHARED: the job that runs, over many passes: what it relies on may be another after each yield; guard: one context: the main loop
 local co = nil                  -- the coroutine of M.doing
 local busy_since = nil          -- when a step first found the card in another task's hands
 local yield = coroutine.yield
@@ -137,28 +136,11 @@ end)
 ---------------------------------------------------------------------------
 -- Files
 
--- Written to path .. datafile.Tmp over several passes, then put in place of
--- the old file in one pass: a reset (or a Lua failure) part way through
--- leaves the old file whole, not cut short
+-- Written to path .. datafile.Tmp, then put in place of the old file: a
+-- power cut part way through leaves the old file whole, not cut short
+-- STEPS: 1 all of it to PATH.md-tmp, by the task, 2 closed, 3 replace; cut after 1: the old one is whole; retry: from 1
 function M.write_steps(path, text)
-  local tmp = path .. datafile.Tmp
-  local f, why = io.open(tmp, "wb")
-  if not f then return nil, why end
-  yield("open")
-  local ok = true
-  for i = 1, #text, M.WriteChunk do
-    ok, why = f:write(text:sub(i, i + M.WriteChunk - 1))
-    if not ok then break end
-    yield("write chunk")
-  end
-  local closed, close_why = f:close()
-  yield("close")                        -- (each of the two writes some sectors, 10 ms)
-  if ok and not closed then ok, why = nil, close_why end
-  if ok then
-    ok, why = datafile.replace(tmp, path)       -- (removes tmp if it fails)
-  end
-  if not ok then os.remove(tmp) end
-  yield("replace")
+  local ok, why = files.beside(datafile.write, path, text)
   if not ok then return nil, why or "cannot be written" end
   return true
 end

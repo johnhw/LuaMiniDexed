@@ -198,6 +198,7 @@ private:
 
 	static const TFTPCommand Commands[];
 	static u8 s_nInstanceCount;
+	// SHARED: FTP's and the recorder's tasks count themselves in and out, the main loop looks; guard: no yield
 	static unsigned s_nWithCard;
 	static u16 s_nPassivePorts;	// used so far (one a transfer)
 };

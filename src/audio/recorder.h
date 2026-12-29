@@ -124,13 +124,11 @@ private:
 	bool m_bLoop;
 	size_t m_nLimit;			// frames: once, the most; loop, the length
 
-	// Shared with the audio core: the main loop sets m_bRun (and clears
-	// m_bAcked) to start or stop; the audio core reads it at each Write,
-	// sets m_bAcked when it has seen a stop, and alone moves m_nTotal and
-	// m_State while recording. Each side's writes go before a
-	// DataMemBarrier, and its reads after one.
+	// SHARED: core 0 sets it, and all above it before it, core 1 reads it at each Write; guard: flag m_bRun
 	volatile bool m_bRun;
+	// SHARED: core 1 says that it has seen a stop, and is in no Write; core 0 clears it to ask; guard: flag m_bAcked
 	volatile bool m_bAcked;
+	// SHARED: core 1's while it records, else core 0's; the samples up to m_nTotal are there; guard: flag m_nTotal
 	volatile TState m_State;
 	volatile uint64_t m_nTotal;		// frames written since Start
 	volatile unsigned m_nClips;
@@ -139,8 +137,7 @@ private:
 	volatile uint64_t m_nClock;		// the audio core's alone: frames through Write
 	volatile uint64_t m_nStartClock;	// the clock at the recording's first frame
 
-	// The last stamp, under a sequence count (odd while it is written: the
-	// reader tries again)
+	// SHARED: core 1 writes the last stamp, core 0 and its interrupts read it, again if the count (odd meanwhile) has moved; guard: flag m_nStampSeq
 	volatile unsigned m_nStampSeq;
 	volatile uint64_t m_nStampClock;
 	volatile unsigned m_nStampMicros;

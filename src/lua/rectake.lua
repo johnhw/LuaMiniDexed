@@ -105,7 +105,7 @@ end
 -- A mend begun, if a note there says that there is something to mend
 local function look(volume)
   if card.on_card(volume) and (card.mode() ~= "normal" or native.md_sdram_state() ~= 0) then return false end
-  if not lfs.attributes(volume .. "/" .. M.Unfinished) then return false end
+  if lfs.absent(volume .. "/" .. M.Unfinished) then return false end
   if native.md_record_mend(volume) ~= 0 then return false end
   mending = volume
   return true
@@ -118,6 +118,7 @@ end
 
 -- The next that waits, if the writer is free: its path, or nil and why. mended: the volume whose mend has just
 -- ended, not looked at again (if it failed, its note is there still, and C++ refuses the take: Unmended)
+-- STEPS: 1 a recording that was cut there put right, 2 this one begun, 3 written, 4 its MIDI file and patch; cut after 2: 1 at the next start; retry: 1 once, else this one is refused
 local function go_on(mended)
   while not now and not mending and waiting[1] do
     local t = waiting[1]

@@ -45,9 +45,11 @@ return function(repo, out, card, options)
     return {
       attributes = function(path, field)
         local kind = kind_of(path)
-        if not kind or field then return kind end
+        if not kind then return nil, "none", 4 end
+        if field then return kind end
         return { mode = kind, attrib = 0, size = 0 }
       end,
+      absent = function(path) return kind_of(path) == nil end,
       mkdir = mkdir, mkdirs = mkdir,
       replace = function(a, b) return rename(real(a), real(b)) end,
       each = function(folder, fn)

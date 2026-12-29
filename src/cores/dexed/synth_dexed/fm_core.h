@@ -167,6 +167,7 @@ class FmCore {
   protected:
     AlignedBuf<int32_t, _N_>buf_[2];
     const static FmAlgorithm algorithms[32];
+    // SHARED: core 0 writes, the rendering cores copy, again if the count (odd meanwhile) has moved; guard: flag ext_ver_
     static ExtAlgorithm ext_[Algorithms - ClassicAlgorithms];  // (set_extended)
     static uint32_t ext_ver_[Algorithms - ClassicAlgorithms];
     static uint8_t ext_heard_[Algorithms - ClassicAlgorithms];  // (the operators heard, a bit each)

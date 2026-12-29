@@ -117,6 +117,7 @@ bool CBlackBox::Damaged (const TBox &rBox)
 }
 
 // The event first, then the count that says it is there
+// STEPS: 1 the event, 2 the count that says it is there; cut after 1: it is not seen, or fails its check; retry: none
 template <unsigned N> void CBlackBox::Put (TRing<N> &rRing, TKind Kind, s32 a, s32 b)
 {
 	const u32 nNow = (u32) (CTimer::GetClockTicks64 () / (CLOCKHZ / 1000));

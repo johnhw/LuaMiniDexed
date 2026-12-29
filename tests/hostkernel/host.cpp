@@ -4,6 +4,7 @@
 #define MAINPROC CirclesMain			// (startup.h: main() is ours here)
 #include "luaapi.h"
 #include "luaengine.h"
+#include "filetask.h"
 #include "minidexed.h"
 #include "screenconsole.h"
 #include "config.h"
@@ -435,6 +436,7 @@ int main (int argc, char **argv)
 		Loop.passes++;
 		p->Process (PadPlugged ());
 		p->RecordSlice ();
+		CFileTask::Step ();			// (a task on a Pi)
 		s_pLua->Tick ();
 		if (s_pLua->HasStopped ()) { printf ("Lua stopped\n"); HostExit (4); }
 		CLuaEngine::TResetRequest R = s_pLua->TakeResetRequest ();

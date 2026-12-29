@@ -1,0 +1,7 @@
+# What two threads touch at once in the test races, and why it is no fault. (A word shared on purpose is not listed
+# here, but is a CShared, src/audio/shared.h, or a volatile.)
+
+# Core 0 asks what the audio core has now: one word of an effect or a TG that only that core changes, for a menu to
+# show. At worst it is a chunk old (effects.h says so)
+race:CSynthEngine::GetCurveTarget
+race:CEffects::GetApplied

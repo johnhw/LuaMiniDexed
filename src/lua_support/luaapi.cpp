@@ -25,6 +25,8 @@
 #include "luaengine.h"
 #include "inflate.h"
 #include "blackbox.h"
+#include "filetask.h"
+#include "filework.h"
 #include "net/ftpworker.h"
 #include "net/telnet.h"
 #include <circle/device.h>
@@ -113,6 +115,20 @@ void CLuaAPI::Register (lua_State *L)
 	lua_setfield (L, -2, "BoxLogSize");
 	lua_pushnumber (L, CLuaEngine::RebootLatestSeconds);	// s; card.lua's RebootWait is within it
 	lua_setfield (L, -2, "RebootLatest");
+	// (md_file_ask's nWork, and the results that are not FatFs's: lua/files.lua)
+	static const struct { const char *pName; int nValue; } FileNames[] =
+	{
+		{"write", CFileWork::WorkWrite}, {"read", CFileWork::WorkRead}, {"list", CFileWork::WorkList},
+		{"stat", CFileWork::WorkStat}, {"mkdir", CFileWork::WorkMakeDir}, {"remove", CFileWork::WorkRemove},
+		{"replace", CFileWork::WorkReplace}, {"Full", -CFileWork::ErrorFull}, {"Large", -CFileWork::ErrorLarge},
+	};
+	lua_newtable (L);
+	for (const auto &F : FileNames)
+	{
+		lua_pushnumber (L, F.nValue);
+		lua_setfield (L, -2, F.pName);
+	}
+	lua_setfield (L, -2, "files");
 	SetConstants (L);
 	lua_setfield (L, -2, "constants");
 
@@ -137,10 +153,12 @@ static const unsigned MaxDeviceName = 32;
 static char s_DeviceNames[MaxDevices][MaxDeviceName];
 static unsigned s_nDevices = 0;
 
+// SHARED: interrupts, tasks and the main loop push, Lua takes; guard: irq off
 static md_event s_EventQueue[EventQueueSize];
 static unsigned s_nEventIn = 0;
 static unsigned s_nEventOut = 0;
 
+// SHARED: as the queue; guard: irq off
 static uint8_t s_LongBuffer[LongBufferSize];
 static unsigned s_nLongIn = 0;
 static unsigned s_nLongOut = 0;
@@ -152,6 +170,7 @@ static unsigned s_nDropped = 0;
 // behind a full queue; or CLuaAPI::TGEndLost): md_ev_pop says it, once the
 // queue is empty, as an event MD_EV_LOST, and Lua lets every note go. Not
 // again within LostEveryUs, as the TGs' queues may be full for a chunk yet.
+// SHARED: as the queue; guard: irq off
 static bool s_bEndLost = false;
 static unsigned s_nLastLost = 0;
 static const unsigned LostEveryUs = 50000;
@@ -406,6 +425,7 @@ void CLuaAPI::ClearQueue (void)
 	LeaveCritical ();
 
 	CloseDirs ();		// (the Lua that listed them is gone)
+	CFileTask::Finish ();	// (and what it was writing is written)
 }
 
 // ---------------------------------------------------------------------------
@@ -507,7 +527,7 @@ int md_con_read (uint8_t *pBuffer, unsigned nSize)
 // ---------------------------------------------------------------------------
 // Tracing
 
-volatile unsigned g_nTraceMask = 0;
+volatile unsigned g_nTraceMask = 0;		// SHARED: core 0 sets it, any core reads; guard: atomic
 
 static const char *TraceCategoryName (unsigned nCategory)
 {
@@ -531,6 +551,7 @@ static const char *TraceCategoryName (unsigned nCategory)
 // image together must fit in KERNEL_MAX_SIZE.
 static const unsigned TraceBufferSize = 262144;		// power of 2
 static const unsigned MaxTraceLine = 200;
+// SHARED: interrupts and the main loop add a line, the main loop writes them out; guard: irq off
 static char *s_TraceBuffer = 0;
 static unsigned s_nTraceIn = 0;
 static unsigned s_nTraceOut = 0;
@@ -666,7 +687,7 @@ void md_exit (int nCode)
 	HostExit (nCode);
 #elif AARCH == 64
 	// SYS_EXIT (0x18) with { ADP_Stopped_ApplicationExit, code }
-	static volatile uint64_t Block[2];
+	static uint64_t Block[2];
 	Block[0] = 0x20026;
 	Block[1] = (uint64_t) nCode;
 	register uint64_t x0 asm ("x0") = 0x18;
@@ -687,7 +708,7 @@ static const unsigned MaxOpenDirs = 8;
 static DIR s_Dirs[MaxOpenDirs];
 static bool s_bDirOpen[MaxOpenDirs];
 
-static void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
+void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
 {
 	pInfo->size = (double) pFileInfo->fsize;
 	pInfo->date = pFileInfo->fdate;
@@ -777,13 +798,22 @@ int md_inflate (void *pOut, unsigned nOutSize, const void *pIn, unsigned nInSize
 	return nResult < 0 ? -1 : (int) nResult;
 }
 
-// Returns 1 and the file's information, or 0 if it does not exist
+// Returns 1 and the file's information, 0 if there is none, or FatFs's error negated: it is not known
 int md_fs_stat (const char *pPath, md_fileinfo *pInfo)
 {
 	FILINFO FileInfo;
-	if (pPath == 0 || pInfo == 0 || f_stat (pPath, &FileInfo) != FR_OK)
+	if (pPath == 0 || pInfo == 0)
 	{
 		return 0;
+	}
+	switch (const FRESULT Result = f_stat (pPath, &FileInfo))
+	{
+	case FR_OK:
+		break;
+	case FR_NO_FILE: case FR_NO_PATH: case FR_INVALID_NAME: case FR_INVALID_DRIVE: case FR_NOT_ENABLED:
+		return 0;
+	default:
+		return -(int) Result;
 	}
 
 	CopyFileInfo (&FileInfo, pInfo);
@@ -813,11 +843,10 @@ int md_fs_replace (const char *pTemp, const char *pPath)
 }
 
 // The files others wrote or deleted, for Lua (lua/live.lua): a queue the
-// FTP server fills. It and the main loop run on core 0, as tasks of
-// Circle's scheduler, which switches only where a task yields: neither
-// does here, so no lock. When it is full, the oldest change goes.
+// FTP server fills. When it is full, the oldest change goes.
 static const unsigned FileChanges = 16;
 static const unsigned FileChangePath = 512;	// (NET-15: 128 lost deep folders' long names)
+// SHARED: FTP's task adds, the main loop takes; guard: no yield
 static struct { char nOp; char Path[FileChangePath]; } s_FileChange[FileChanges];
 static unsigned s_nFileChangeIn = 0, s_nFileChangeOut = 0;
 

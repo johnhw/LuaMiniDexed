@@ -125,10 +125,10 @@ protected:
 	enum TOwn { OwnGain, OwnPitch, OwnPressure, Owns };
 
 	CTGEvents (void)
-	: m_nHead (0),
-	  m_nTail (0),
-	  m_nDone (0),
+	: m_nTail (0),
 	  m_nDropped (0),
+	  m_nHead (0),
+	  m_nDone (0),
 	  m_nPending (0),
 	  m_nFrame (0),
 	  m_nSeq (0),
@@ -502,16 +502,21 @@ private:
 	}
 
 protected:
+	// SHARED: the synth itself: core 0 (its notes at once, questions) and the core that renders it; guard: lock m_SpinLock
 	CSpinLock m_SpinLock;
 
 private:
+	// SHARED: core 0 and its interrupts add, the rendering core takes; guard: flag m_nTail + irq off
 	TEvent m_Queue[QueueSize];
-	volatile unsigned m_nHead;		// written by the rendering core
-	volatile unsigned m_nTail;		// written by core 0
-	volatile unsigned m_nDone;		// queued events applied or dropped (rendering core)
+	volatile unsigned m_nTail;
 	volatile unsigned m_nDropped;
 
-	TEvent m_Pending[MaxPending];		// the rendering core's only
+	// SHARED: the rendering core moves them, core 0 reads what is free and whether any waits; guard: flag m_nHead + flag m_nDone
+	volatile unsigned m_nHead;
+	volatile unsigned m_nDone;		// queued events applied or dropped
+
+	// SHARED: the rendering core's, and core 0's for a question or a note's own gain; guard: lock m_SpinLock
+	TEvent m_Pending[MaxPending];
 	unsigned m_nPending;
 	uint32_t m_nFrame;			// frames rendered
 	uint32_t m_nSeq;
@@ -521,6 +526,7 @@ private:
 		uint32_t nEvent;
 		uint32_t nFrame;
 	};
+	// SHARED: written under the lock, core 0 reads it (tests); guard: flag m_nApplied
 	TApplied m_Applied[AppliedSize];	// GetApplied
 	volatile unsigned m_nApplied;
 };

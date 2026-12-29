@@ -27,12 +27,12 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effect
        $(patsubst %.cpp,%.o,$(wildcard audio/effect_*.cpp)) audio/venue_eq.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o lua_support/synthapi.o \
        lua_support/sysapi.o lua_support/netapi.o lua_support/screenapi.o lua_support/recordapi.o \
-       lua_support/luatest.o \
+       lua_support/fileapi.o lua_support/luatest.o \
        midi/mididevice.o midi/midikeyboard.o midi/serialmididevice.o midi/midiparser.o \
        midi/pckeyboard.o midi/gamepad.o midi/udpmididevice.o \
        net/network.o net/ftpdaemon.o net/ftpworker.o net/applemidi.o net/udpmidi.o \
        net/rtpjournal.o net/telnet.o \
-       support/sha1.o support/bootmark.o support/bootguard.o support/bootmode.o support/keptram.o support/diskio.o support/ramcard.o support/blackbox.o support/gpio.o support/arena.o support/bulkfile.o support/growfile.o \
+       support/sha1.o support/bootmark.o support/bootguard.o support/bootmode.o support/keptram.o support/diskio.o support/ramcard.o support/blackbox.o support/gpio.o support/arena.o support/bulkfile.o support/growfile.o support/filework.o \
        audio/recorder.o audio/eventlog.o audio/wavsave.o core/recording.o core/takewriter.o
 
 INCLUDE += -I core -I audio -I lua_support -I midi -I support -I .

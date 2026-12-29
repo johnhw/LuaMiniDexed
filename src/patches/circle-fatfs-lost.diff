@@ -1,0 +1,70 @@
+circle-fatfs-lost: a sector of the FAT that could not be written is told to the files being written
+
+Why: FatFs has one sector of the FAT or of a folder in memory, and writes it when it needs another. That may be
+for another task's sake, or another file's: if the write failed only that caller was told, and the file whose
+sector it was closed with FR_OK, its clusters or its name not on the card.
+
+What, in FatFs (`ff.c`, `ff.h`): the volume counts the sectors lost so (`FATFS.lost`), a file has the count of its open, and
+`f_sync` and `f_close` of one that was written give `FR_DISK_ERR` if it has moved. Whose sector it was is not known, so a file
+that is whole may be said to have failed: it is saved again. It goes on until the file is closed.
+
+Checked by: `tests/host/fatfs` (an error at each write of a file that grows while another is read, on FAT16, FAT32 and
+exFAT: what is said to be written is there after a mount).
+
+diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
+index 10dc21c511..2920aa4478 100644
+--- a/addon/fatfs/ff.c
++++ b/addon/fatfs/ff.c
+@@ -1076,6 +1076,7 @@ static FRESULT sync_window (	/* Returns FR_OK or FR_DISK_ERR */
+ 			/  writes could then not be read either */
+ 			fs->wflag = 0;
+ 			fs->winsect = (LBA_t)0 - 1;
++			fs->lost++;	/* (whose it was is not known: f_sync says it to each file being written) */
+ 			res = FR_DISK_ERR;
+ 		}
+ 	}
+@@ -4012,6 +4013,9 @@ FRESULT f_open (
+ 			fp->cltbl = 0;		/* Disable fast seek mode */
+ #endif
+ 			fp->obj.id = fs->id;	/* Set current volume mount ID */
++#if !FF_FS_READONLY
++			fp->lost = fs->lost;	/* MiniDexed */
++#endif
+ 			fp->flag = mode;	/* Set file access mode */
+ 			fp->err = 0;		/* Clear error flag */
+ 			fp->sect = 0;		/* Invalidate current data sector */
+@@ -4355,6 +4359,12 @@ FRESULT f_sync (
+ 					fp->flag &= (BYTE)~FA_MODIFIED;
+ 				}
+ 			}
++			/* MiniDexed: a sector of the FAT or of a folder was lost since the open, written perhaps for
++			/  another file's sake, and only that caller was told. f_close is to say it too */
++			if (fp->lost != fs->lost) {
++				fp->flag |= FA_MODIFIED;
++				if (res == FR_OK) res = FR_DISK_ERR;
++			}
+ 		}
+ 	}
+ 
+diff --git a/addon/fatfs/ff.h b/addon/fatfs/ff.h
+index 49d6842ca3..a58eff1632 100644
+--- a/addon/fatfs/ff.h
++++ b/addon/fatfs/ff.h
+@@ -173,6 +173,9 @@ typedef struct {
+ 	DWORD	n_fatent;	/* Number of FAT entries (number of clusters + 2) */
+ 	DWORD	fsize;		/* Number of sectors per FAT */
+ 	LBA_t	winsect;	/* Current sector appearing in the win[] */
++#if !FF_FS_READONLY
++	DWORD	lost;		/* MiniDexed: Number of dirty windows that could not be written */
++#endif
+ 	LBA_t	volbase;	/* Volume base sector */
+ 	LBA_t	fatbase;	/* FAT base sector */
+ 	LBA_t	dirbase;	/* Root directory base sector (FAT12/16) or cluster (FAT32/exFAT) */
+@@ -225,6 +228,7 @@ typedef struct {
+ #if !FF_FS_READONLY
+ 	LBA_t	dir_sect;	/* Sector number containing the directory entry (not used in exFAT) */
+ 	BYTE*	dir_ptr;	/* Pointer to the directory entry in the win[] (not used in exFAT) */
++	DWORD	lost;		/* MiniDexed: fs->lost at the open: if it has moved, the file may be not whole */
+ #endif
+ #if FF_USE_FASTSEEK
+ 	DWORD*	cltbl;		/* Pointer to the cluster link map table (nulled on open; set by application) */

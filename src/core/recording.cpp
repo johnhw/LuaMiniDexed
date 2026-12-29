@@ -232,6 +232,7 @@ int CRecording::BeginTask (void)
 	return 0;
 }
 
+// STEPS: 1 the room, 2 the sound, 3 close: the folder has its size; cut before 3: an empty file, and clusters nobody has; retry: a new save, what was recorded is kept
 bool CRecording::Slice (unsigned nMicros)
 {
 	if (m_Save != SaveRunning)

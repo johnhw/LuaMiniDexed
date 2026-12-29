@@ -16,6 +16,7 @@
 
 local datafile = require "datafile"
 local fault = require "fault"
+local files = require "files"
 local hooks = require "hooks"
 local jobs = require "jobs"
 local lfs = require "lfs"
@@ -33,8 +34,8 @@ function M.load(path)
   aside[path] = nil
   local text, why = datafile.read(path)
   if not text then
-    if not lfs.attributes(path) then return nil end
-    text, why = datafile.read(path)     -- (it is there: once more)
+    if lfs.absent(path) then return nil end
+    text, why = datafile.read(path)     -- (it is there, or the card does not say: once more)
   end
   local t
   if text then t, why = datafile.run(text, path, {}) end
@@ -47,9 +48,15 @@ local waiting = {}              -- [path] = the text to be written, once its job
 local failed = {}               -- [path] = { text, wait (ms), at (us: when it is due again) }
 
 local function put_aside(path)
-  if aside[path] and lfs.attributes(path) then
+  if aside[path] and not lfs.absent(path) then
     local to, n = path .. ".bad", 1
-    while lfs.attributes(to) do n = n + 1 to = path .. ".bad" .. n end
+    while true do
+      local free, unread = lfs.absent(to)
+      if free then break end
+      if unread then return nil, "not written, as it could not be put aside: " .. unread end
+      n = n + 1
+      to = path .. ".bad" .. n
+    end
     local ok, why = lfs.replace(path, to)
     if not ok then return nil, "not written, as it could not be put aside: " .. tostring(why) end
     fault.warn(path:match("[^/]*$"), "it had a mistake: kept as " .. to:match("[^/]*$") .. ", and a new one begun")
@@ -64,13 +71,14 @@ function M.write(path, text)
   return datafile.write(path, text)
 end
 
+-- STEPS: 1 (one with a mistake) put aside as PATH.bad, 2 the new one written; cut after 1: none, and PATH.bad has it all; retry: from 2
 function M.save(path, text)
   local asked, last = waiting[path], failed[path]
   waiting[path], failed[path] = text, nil
   if asked then return end              -- (the job that waits writes this one)
   hooks.as(false, jobs.write_file, path, function()
     text, waiting[path] = waiting[path], nil
-    local ok, why = put_aside(path)
+    local ok, why = files.beside(put_aside, path)
     if not ok then return nil, why end
     return text
   end, function(ok)

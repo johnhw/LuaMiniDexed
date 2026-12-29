@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <math.h>
 #include "dsp/dsp.h"
+#include "shared.h"
 
 // A stereo mixer of NN inputs, mono or stereo: each with a gain and a pan (of a
 // stereo one, the balance), summed into a left and a right buffer of the chunk's
@@ -106,8 +107,10 @@ public:
 	float getPanorama(uint8_t channel, unsigned side) const { return panorama[channel][side]; }	// tests
 
 private:
-	float multiplier[NN];
-	float panorama[NN][2];
+	// SHARED: core 0 sets, and core 1 for a curve; core 1 mixes with them; guard: atomic
+	CShared<float> multiplier[NN];
+	CShared<float> panorama[NN][2];		// (left and right of a change may be a chunk apart)
+
 	float applied[NN][2];	// the gains of the last buffer (ramps)
 	float* sumbufL;
 	float* sumbufR;

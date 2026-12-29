@@ -95,7 +95,7 @@ public:
 
 	// The reset SysEx from a Network device is taken only if
 	// lua.script_sysex_network allows (scripts.lua)
-	static volatile bool s_bNetworkReset;
+	static volatile bool s_bNetworkReset;	// SHARED: Lua sets it, any input reads; guard: atomic
 
 	// Whether SysEx is taken at all (boot.mode; set before a device starts).
 	// If not, it goes nowhere, by a thru route neither: but for the reboot
@@ -166,28 +166,28 @@ private:
 	unsigned m_nEventDevice;	// device id in the Lua event queue
 
 	// Messages waiting to be sent (SendQueued): a ring of [cable, length
-	// low, length high, bytes...]. Send may be called from the USB IRQ as
-	// well as from tasks: hence a ring of fixed size, and the lock at IRQ
-	// level. ProcessSend takes them out (task level).
+	// low, length high, bytes...]
 	static const unsigned SendRingSize = 32768;
+	// SHARED: tasks and USB's interrupt add (Send), a task takes (ProcessSend); guard: lock m_SendLock
 	u8 *m_pSendRing;		// null without SendQueued
 	unsigned m_nSendIn;		// where Send writes next
 	unsigned m_nSendOut;		// where ProcessSend reads next
 	unsigned m_nSendDropped;	// messages that did not fit
+	CSpinLock m_SendLock;
+
 	u8 *m_pSendBuffer;		// the message being sent (ProcessSend)
 	size_t m_nSendLength;		// its length, 0: none
 	size_t m_nSendDone;		// what of it was sent
 	unsigned m_nSendCable;
-	CSpinLock m_SendLock;
 
 	// What the device holds down (TrackHeld), by cable and channel: the
-	// notes (a bit each) and the pedals (Pedals' bits). Written by the
-	// handler (USB: in the IRQ) and ReleaseHeld (with IRQs off).
+	// notes (a bit each) and the pedals (Pedals' bits)
 	static const unsigned MaxCables = 16, Channels = 16;
 	static const u8 Pedals[4];		// CC 64, 66, 67, 69
 	struct TController { u8 uchCC, uchRest; };
 	static const TController Controllers[4];	// CC 1, 2, 4, 11, and their values at rest
 	static const u8 MovedBend = 0x10, MovedPressure = 0x20;
+	// SHARED: the handler writes (USB's: its interrupt), and a task as it lets all go; guard: irq off
 	struct THeld
 	{
 		u32 Notes[MaxCables][Channels][128 / 32];
@@ -199,11 +199,14 @@ private:
 	THeld *m_pHeld;			// null without TrackHeld
 
 	typedef std::unordered_map<std::string, CMIDIDevice *> TDeviceMap;
+	// SHARED: a task adds a network device, USB's interrupt looks one up (thru); guard: irq off
 	static TDeviceMap s_DeviceMap;
+
 
 	static bool s_bSysEx;
 
 	static const unsigned ThruNameSize = 20;
+	// SHARED: Lua sets the routes, USB's interrupt reads them; guard: irq off
 	static char s_ThruFrom[ThruRoutes][ThruNameSize];
 	static char s_ThruTo[ThruRoutes][ThruNameSize];
 	static unsigned s_ThruIgnore[ThruRoutes];

@@ -90,7 +90,7 @@ public:
 private:
 	static void Lock (bool bOn);
 
-	static volatile bool s_bLocked;
+	static volatile bool s_bLocked;	// SHARED: the boot sets it, tasks and a halt on any core read; guard: atomic
 	static TMode s_Mode;
 	static TMode s_Request;
 	static unsigned s_nMinutes;

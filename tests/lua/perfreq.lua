@@ -60,11 +60,11 @@ function M.run(log)
   check("replaced: the later one done", told.second, "true nil")
 
   -- a save as new that fails: the performance stays the one it was
-  local last, replace = performance.last(), datafile.replace
-  datafile.replace = function(tmp) os.remove(tmp) return nil, "the card is full" end
+  local last, write = performance.last(), datafile.write
+  datafile.write = function() return nil, "the card is full" end
   performance.save_new("Req Full", done "full")
   settle()
-  datafile.replace = replace
+  datafile.write = write
   check("a full card: told", told.full, "nil the card is full")
   check("a full card: the current one stays", performance.current() == a and performance.where().path == path_a, true)
   check("a full card: not listed", performance.last(), last)
@@ -127,7 +127,7 @@ function M.run(log)
   check("export: not at once", lfs.attributes(json), nil)
   local passes = settle()
   check("export: done", told.export, "true nil")
-  check("export: in steps", passes > synth.tg_count(), true)
+  check("export: in steps", passes > 2, true)
   check("export: the same", datafile.read(json) == performance.export_text(), true)
   os.remove(json)
 

@@ -81,11 +81,11 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 	m_nSendIn (0),
 	m_nSendOut (0),
 	m_nSendDropped (0),
+	m_SendLock (IRQ_LEVEL),
 	m_pSendBuffer (nullptr),
 	m_nSendLength (0),
 	m_nSendDone (0),
 	m_nSendCable (0),
-	m_SendLock (IRQ_LEVEL),
 	m_pHeld (nullptr)
 {
 	if (nFlags & Bytes)

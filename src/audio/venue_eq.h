@@ -41,7 +41,8 @@ private:
 	CEqualizer m_EQ;			// the audio core's
 	float m_Buffer[2][CConfig::MaxChunkSize];
 
-	CSpinLock m_SpinLock;			// guards what is pending
+	// SHARED: core 0 puts, core 1 takes; guard: lock m_SpinLock
+	CSpinLock m_SpinLock;
 	CMailbox<CEqualizer::ParameterUnknown> m_Pending;
 };
 

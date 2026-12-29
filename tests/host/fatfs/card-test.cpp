@@ -28,8 +28,19 @@ static CDevice s_Device;		// (its place is moved by Seek only, as the drivers ha
 static int s_nFail = 0;			// so many accesses to the card fail
 static const size_t DriverMost = RASPPI == 3 ? 524288 : MaxSize;	// (sdhost.cpp: max_req_size)
 
+// Another task's, while this one waits for the card: a USB drive's sector is read, that has the place of this one in the cache
+static CDevice s_USB;
+static bool s_bMeanwhile = false;
+static unsigned s_nMeanwhile = 0;
+
 int CDevice::Read (void *p, size_t n)
 {
+	if (this == &s_USB) { memset (p, 0x55, n); return n; }
+	if (s_bMeanwhile)
+	{
+		BYTE Sector[512];
+		s_nMeanwhile += disk_read (2, Sector, m_nOffset / 512, 1) == RES_OK;
+	}
 	if (s_nFail > 0) { s_nFail--; return -1; }
 	if (m_nOffset + n > s_nSize || n > DriverMost) return -1;
 	memcpy (p, s_pDisk + m_nOffset, n);
@@ -45,7 +56,7 @@ int CDevice::Write (const void *p, size_t n)
 u64 CDevice::GetSize (void) const	{ return s_nSize; }
 CDevice *CDeviceNameService::GetDevice (const char *pName, int)
 {
-	return !strcmp (pName, "emmc1") ? &s_Device : 0;
+	return !strcmp (pName, "emmc1") ? &s_Device : !strcmp (pName, "umsd1") ? &s_USB : 0;
 }
 
 extern "C"
@@ -182,6 +193,26 @@ int main (void)
 			if (bSynced) Check (bOK, What + ": a file open as a read failed");
 			if (bOK) Check (Get ("SD:long") == Text + Text, What + ": a file said to be written");
 			Check (Save ("SD:long", Text) && Get ("SD:long") == Text, What + ": the next save after an error");
+		}
+
+		// The same, and a USB drive is read as the card is looked at: the card is still the one it was
+		{
+			FIL File;
+			UINT n;
+			disk_initialize (2);
+			Check (f_open (&File, "SD:long", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK, "open");
+			f_write (&File, Text.data (), 4096, &n);
+			f_sync (&File);
+			s_nFail = 1;
+			BYTE Sector[512];
+			Get ("SD:" + Name (1, "nowhere at all"));
+			if (s_nFail) disk_read (0, Sector, 5000, 1);
+			s_nMeanwhile = 0;
+			s_bMeanwhile = true;
+			const bool bOK = f_write (&File, Text.data (), 4096, &n) == FR_OK && n == 4096;
+			s_bMeanwhile = false;
+			Check (s_nMeanwhile > 0, "nothing was read of the USB drive");
+			Check (f_close (&File) == FR_OK && bOK && Get ("SD:long") == Text + Text, What + ": a file open on the card, as a USB drive is read after an error");
 		}
 		f_mount (0, "SD:", 0);
 	}

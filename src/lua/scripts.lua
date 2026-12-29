@@ -166,6 +166,8 @@ local hooks = require "hooks"
 local sched = require "sched"
 local datafile = require "datafile"
 local fault = require "fault"
+local files = require "files"
+local jobs = require "jobs"
 local config = require "config"
 local native = require "native"
 local util = require "util"
@@ -489,11 +491,21 @@ local function bak_of(name)
 end
 
 -- NAME.lua.bak := source, unless it is that already (or the card is read-only: nobody
--- asked for this save, so nothing is said)
+-- asked for this save, so nothing is said). By a job, beside the main loop
+local keeping = {}              -- [name] = the source that is to be written
 local function keep_good(name, source)
-  if card.locked() or datafile.read(bak_of(name)) == source then return end
-  local ok, err = datafile.write(bak_of(name), source)
-  if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
+  if card.locked() then return end
+  keeping[name] = source
+  jobs.add { kind = "write", where = "scripts", fn = function()
+    if keeping[name] ~= source then return true end     -- (another since, or it was deleted)
+    if files.beside(datafile.read, bak_of(name)) ~= source and keeping[name] == source then
+      local ok, err = files.beside(datafile.write, bak_of(name), source)
+      if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
+      if keeping[name] == nil then os.remove(bak_of(name)) end  -- (deleted meanwhile)
+    end
+    if keeping[name] == source then keeping[name] = nil end
+    return true
+  end }
 end
 
 function M.load_file(name, source)
@@ -504,7 +516,7 @@ function M.load_file(name, source)
     ok, err = M.load(name, source, path)
   else
     source, err = datafile.read(path)
-    if not source and not lfs.attributes(path) then return nil, err end    -- not there
+    if not source and lfs.absent(path) then return nil, err end    -- not there
     if source and source ~= "" then
       ok, err = M.load(name, source, path)
     else
@@ -521,7 +533,7 @@ function M.load_file(name, source)
     return true
   end
   if not loaded[name] then
-    local good = datafile.read(bak_of(name))
+    local good = keeping[name] or datafile.read(bak_of(name))
     if good and good ~= source and M.load(name, good, bak_of(name)) then
       log("%s: the last good version (%s) is loaded instead", name, bak_of(name))
       M.errors[name] = tostring(err)    -- (still: the file is broken)
@@ -534,7 +546,7 @@ end
 -- .md-old only (a store cut short: datafile.recover) is put back.
 function M.files()
   local names = {}
-  if not lfs.attributes(M.Dir) then return names end
+  if lfs.absent(M.Dir) then return names end
   local ok, err = lfs.each(M.Dir, function(file)
     local base = datafile.recover_old(M.Dir, file)
     if base then
@@ -581,15 +593,18 @@ end
 
 -- Removes a script from M.Dir (its .bak too) and M.LibraryDir: true if
 -- there was one
+-- STEPS: 1 the script, 2 its last good one; cut after 1: none is loaded; retry: again, and what did not go is said
 function M.delete(name)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
-  M.errors[name] = nil
-  os.remove(bak_of(name))
-  local a = os.remove(path_of(name))
-  local b = os.remove(M.LibraryDir .. "/" .. name .. ".lua")
-  os.remove(path_of(name) .. datafile.Old)      -- (never put back: datafile.recover)
-  os.remove(M.LibraryDir .. "/" .. name .. ".lua" .. datafile.Old)
-  if a or b then return true end
+  M.errors[name], keeping[name] = nil, nil
+  local there = false
+  for _, path in ipairs { path_of(name), M.LibraryDir .. "/" .. name .. ".lua", bak_of(name) } do
+    os.remove(path .. datafile.Old)             -- (first: it would be put back, datafile.recover)
+    local ok, why = os.remove(path)
+    if not ok and not lfs.absent(path) then return nil, ("%s: not removed: %s"):format(path, tostring(why)) end
+    there = there or ok
+  end
+  if there then return true end
   return nil, name .. ": no such script"
 end
 
@@ -718,6 +733,7 @@ local Send, Reply = C.send, C.reply
 M.sysex_enabled = true
 M.sysex_network = false         -- from M.NetworkDevices too
 M.NetworkDevices = { rtp = true, udp = true, osc = true, ble = true }   -- (RTP-MIDI, UDP MIDI, OSC's /midi/raw and Bluetooth: anyone on the network, or near)
+-- STEPS: 1 begin, 2 data by number, 3 end: all there and its sum right, then loaded and stored; cut before 3: nothing has changed; retry: a new begin drops the old
 local transfer = nil    -- { name, size, store, performance, buf, got, seq }
 
 -- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)

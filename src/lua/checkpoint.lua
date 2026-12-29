@@ -47,6 +47,7 @@ local lfs = require "lfs"
 local native = require "native"
 local config = require "config"
 local fault = require "fault"
+local files = require "files"
 local jobs = require "jobs"
 local performance = require "performance"
 local synth = require "synth"
@@ -58,6 +59,7 @@ local M = {}
 M.Dir = "SD:/checkpoints"
 
 local slots = {}                -- [slot] = a checkpoint, as kept
+-- SHARED: a save that waits and a restore asked for meanwhile (2: restored once it is made); guard: one context: the main loop
 local making = {}               -- [slot] = 1: one is being made; 2: and is to be restored then
 
 function M.take(o)
@@ -122,7 +124,7 @@ function M.save(slot)
     local restore = making[slot] == 2
     making[slot] = nil
     if restore then M.restore(cp) end
-    lfs.mkdirs(M.Dir)
+    files.beside(lfs.mkdirs, M.Dir)
     return M.text(cp)
   end, function(ok)
     making[slot] = nil

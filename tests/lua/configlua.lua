@@ -313,6 +313,7 @@ function M.run(log)
   os.remove(config.LastGood)
   c, w, e = load([[ sound.device = "i2s" ]], config.File)
   config.keep()         -- (at once once the boot is over; the boot's after it)
+  require "tests.written"()
   local f = io.open(config.LastGood, "rb")
   check("system: kept", f ~= nil, true)
   if f then f:close() end

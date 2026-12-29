@@ -625,9 +625,9 @@ static void TestMend (const TFormat &F)
 					Check (T.GetError () != 0, Then + ": told");
 					Unmount ();
 					Mount ();
-					// (the note's own removal may have failed when it was gone)
+					// (an error as the note itself was removed, and it has gone: nothing has failed)
 					const bool bNote = Exists (Note);
-					if (!bNote && C.nWant > 0) Agrees (Take, C.nWant, Then + ": and the note has gone");
+					Check (bNote, Then + ": said to have failed, and the note has gone");
 					// Nothing is recorded there before it is mended
 					if (bNote)
 					{

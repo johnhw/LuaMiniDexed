@@ -29,6 +29,7 @@ typedef float V4 __attribute__ ((vector_size (16)));
 // What a step of 1 lacks of one with no sound above the band, and a corner (a slope that is 1 a sample more), at each
 // of Taps samples: [how far after it the first sample is, of a sample's Rows parts]
 static const unsigned Taps = CChipOsc::Taps, Rows = 64;
+// SHARED: core 0 makes it with the first TG, before any core has a TG to render; guard: one context: the constructor, then only read
 static V4 s_Step[Rows + 1][Taps / 4], s_Corner[Rows + 1][Taps / 4];
 
 // A sinc in Kaiser's window. Its cutoff and width are chosen for the least that is heard to fold back below 18 kHz at

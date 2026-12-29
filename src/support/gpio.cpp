@@ -27,6 +27,7 @@
 #include <circle/timer.h>
 #include <circle/synchronize.h>
 
+// SHARED: the main loop's; the MIDI interrupts set the MIDI LED's level; guard: atomic
 static CGPIOPin *s_pPins[CGPIO::MaxPins];
 static bool s_bInput[CGPIO::MaxPins];		// set up as one (Read)
 static bool s_bOutput[CGPIO::MaxPins];
@@ -138,6 +139,7 @@ bool CGPIO::Pull (unsigned nPin, int nPull)
 	return true;
 }
 
+// SHARED: the pin is driven for a moment, with no interrupt in it; guard: irq off
 bool CGPIO::Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels)
 {
 	CGPIOPin *pPin = TestPin (nPin);
@@ -334,6 +336,7 @@ unsigned CGPIO::RecoverI2C (void)
 // ---------------------------------------------------------------------------
 // The Pi's own LEDs
 
+// SHARED: the main loop, and the MIDI interrupts (ShowGreen, SetLED); guard: irq off
 static volatile bool s_bBooting = false;
 static volatile bool s_bGreenMIDI = false;
 static volatile int s_nGreenTaken = -1;
@@ -461,8 +464,8 @@ void CBoardLED::Take (int nLit)
 	LeaveCritical ();
 }
 
-// The MIDI LED: its pin is used from the MIDI interrupt handlers, so it is
-// written directly (not through CGPIO::Write, which may make the pin)
+// The MIDI LED: written directly (not through CGPIO::Write, which may make the pin)
+// SHARED: the main loop sets it up and puts it out, the MIDI interrupts light it; guard: irq off
 static CGPIOPin *volatile s_pLED = 0;
 static volatile unsigned s_nLEDPin = 0;
 static volatile unsigned s_nFlashTicks = 0;

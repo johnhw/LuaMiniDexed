@@ -167,7 +167,7 @@ static void RecordEventHook (void *pParam, unsigned nKind, unsigned nTG, unsigne
 			     unsigned nDelayUs)
 {
 	CRecording *pRec = (CRecording *) pParam;
-	CEventLog *pLog = pRec->GetEventLog ();
+	CEventLog *pLog = pRec->GetEventLog ();	// SHARED: the main loop, and an interrupt (a panic); guard: irq off
 	if (!pLog->IsOn ())
 	{
 		return;
@@ -201,7 +201,7 @@ int md_record_tg_log (int nMode, unsigned nEvents)
 		return 0;
 	}
 	Synth ()->GetEngine ()->SetEventHook (RecordEventHook, pRec);
-	EnterCritical ();
+	EnterCritical ();		// SHARED: as RecordEventHook's; guard: irq off
 	pLog->Start ();
 	LeaveCritical ();
 	return pLog->IsOn () ? 1 : 0;

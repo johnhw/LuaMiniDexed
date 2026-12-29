@@ -121,6 +121,8 @@ end
 function M.recover(path, missing)
   local old = path .. M.Old
   if (not missing and exists(path)) or not exists(old) then return false end
+  local lfs = package.loaded.lfs                -- (not in the host's tools)
+  if lfs and lfs.absent and not lfs.absent(path) then return false end          -- (there, and not to be read)
   return os.rename(old, path) and true or false
 end
 
@@ -161,6 +163,7 @@ end
 
 -- tmp (written whole) in place of path; true, or nil and an error (path
 -- is then as it was, and tmp removed)
+-- STEPS: 1 the new one in the place of the old (f_replace, in one), 2 tmp removed if that failed; cut: the old one or the new; retry: write it again
 function M.replace(tmp, path)
   local lfs = package.loaded.lfs                -- (not in the host's tools: rename replaces there)
   local ok, err = (lfs and lfs.replace or os.rename)(tmp, path)
@@ -171,11 +174,28 @@ function M.replace(tmp, path)
   return true
 end
 
--- Reads a whole file; nil, error if it cannot be read
-function M.read(path)
+-- lfs, if this is within files.beside (a job's: the task does it, and the job yields meanwhile); else nil
+local function beside()
+  local files = package.loaded.files            -- (not in the host's tools)
+  return files and files.is_beside() and package.loaded.lfs or nil
+end
+
+-- Reads a whole file; nil, error if it cannot be read. most (a job's: within files.beside): more bytes
+-- than that are not read; then the third value is files.Large
+function M.read(path, most)
+  local lfs = beside()
+  if lfs then
+    local text, why, code = lfs.read(path, most)
+    if not text and M.recover(path) then text, why, code = lfs.read(path, most) end
+    if not text and lfs.absent(path) then text = lfs.read(path .. M.Old, most) end      -- (as below)
+    if text then return text end
+    return nil, why, code
+  end
   local f, err = io.open(path, "rb")
   if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
-  if not f then f = io.open(path .. M.Old, "rb") end    -- (a read-only card: not put back)
+  -- (a read-only card: not put back. One that cannot be read now is not what it was before)
+  local lfs = package.loaded.lfs
+  if not f and not (lfs and lfs.absent and not lfs.absent(path)) then f = io.open(path .. M.Old, "rb") end
   if not f then return nil, err end
   local text
   text, err = f:read("*a")
@@ -188,8 +208,11 @@ end
 -- M.Tmp, then put in place of the old file (M.replace): a reset part way
 -- through leaves the old file whole, not cut short. ready, if given: a function run once
 -- the new one is whole, before it is put there; nil and why from it: it is not
+-- STEPS: 1 all of it to PATH.md-tmp, 2 ready (), 3 replace; cut after 1: the old one is whole, recover_dir removes the rest; retry: from 1
 function M.write(path, text, ready)
   local tmp = path .. M.Tmp
+  local lfs = not ready and beside()
+  if lfs then return lfs.write(path, tmp, text) end
   local f, err = io.open(tmp, "wb")
   if not f then return nil, err end
   local ok

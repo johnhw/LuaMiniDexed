@@ -429,6 +429,7 @@ def put_whole(ftp, local, rpath):
 	return False
 
 
+# STEPS: 1 the kernel beside the old one, 2 tryboot.txt, 3 a boot of it, once, 4 it answers: it takes the old one's place, 5 a boot; cut after 3: the next boot is the old one's; retry: 4 is read back, and not whole it is said
 def try_kernel(a):
 	new = image_build(a.file)
 	if not new:

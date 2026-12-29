@@ -24,6 +24,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`effect_eq`](effect_eq.h), [`effect_stereo`](effect_stereo.h), [`effect_compressor`](effect_compressor.h) | on the whole mix |
 | [`effect_param`](effect_param.h) | how an effect describes its parameters: name, range, default, unit |
 | [`mailbox`](mailbox.h) | values set on core 0, which the audio core takes at the start of a chunk |
+| [`shared`](shared.h) | a word that two cores share with no lock |
 | [`ramp`](ramp.h) | a gain that moves over a chunk, so that nothing clicks; an effect's input brought in after it is cleared (`CFadeIn`) |
 | [`recorder`](recorder.h) | the output copied to memory; [`wavsave`](wavsave.h) writes it as a WAV, [`eventlog`](eventlog.h) keeps the notes for the MIDI file beside it |
 | [`venue_eq`](venue_eq.h) | the EQ for the room, after the recorder |

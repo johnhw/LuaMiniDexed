@@ -34,13 +34,16 @@ struct TVolume
 	u8 *pBuffer;			// for a transfer that is not word aligned. One a volume, as each has
 	unsigned nBufferSize;		// its own lock: another task may be in a transfer with another
 	bool bNoAhead;			// it failed: a bad sector near by would hold up each read of the good ones
-	volatile bool bProtected;
+	volatile bool bProtected;	// SHARED: the boot sets it, any task that writes reads it; guard: atomic
 	u32 Ahead[AheadSectors * SectorSize / 4];
 };
+// SHARED: the tasks in a volume, each under its own lock; and the drive's removal, in the main loop; guard: volume lock + no yield
 static TVolume s_Volume[FF_VOLUMES];
 
+// SHARED: the tasks in the SD card's volume; guard: volume lock
 static bool s_bCardFailed = false;		// an access to it did (CardChanged)
-static volatile unsigned s_nInCard = 0;		// the tasks in a transfer with it
+
+static volatile unsigned s_nInCard = 0;		// SHARED: the tasks in a transfer with it, counted; guard: no yield
 
 void DiskProtect (unsigned nDrive, bool bOn)
 {
@@ -66,6 +69,7 @@ bool DiskCardBusy (void)
 static const unsigned CacheSectors = 1024;
 
 static u8 *s_pCache = 0;			// their data
+// SHARED: every volume's tasks: another drive's sector may take a place while one waits, so an entry is looked at again after a transfer; guard: no yield
 static struct TCached
 {
 	LBA_t nSector;
@@ -231,9 +235,14 @@ static bool CardChanged (void)
 	static u32 Sector[SectorSize / 4];
 	for (unsigned i = 0; i < CacheSectors; i++)
 	{
-		if (   s_Cached[i].bValid && s_Cached[i].nDrive == CardDrive
-		    && (   !Transfer (CardDrive, false, Sector, s_Cached[i].nSector, 1)
-			|| memcmp (Sector, CacheData (i), SectorSize) != 0))
+		if (!s_Cached[i].bValid || s_Cached[i].nDrive != CardDrive)
+		{
+			continue;
+		}
+		const LBA_t nSector = s_Cached[i].nSector;
+		if (   !Transfer (CardDrive, false, Sector, nSector, 1)
+		    // (as this waited, another drive's sector may have taken its place)
+		    || (CacheFind (CardDrive, nSector) == (int) i && memcmp (Sector, CacheData (i), SectorSize) != 0))
 		{
 			return true;		// (until disk_initialize)
 		}

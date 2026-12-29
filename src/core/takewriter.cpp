@@ -162,6 +162,7 @@ bool CTakeWriter::Step (void)
 	return bMore;
 }
 
+// STEPS: 1 a note names the file, 2 room and a header of 0 frames, 3 sound, 4 now and then the header (its first sector, then the one that has data), 5 its end, 6 the note goes; cut after 2: Mend at the next start; retry: another file, not over a note that is there
 bool CTakeWriter::Work (void)
 {
 	if (m_bAbort)
@@ -392,6 +393,7 @@ int CTakeWriter::Discard (void)
 }
 
 // Never over one that is there: it may be all that says which file an earlier cut left
+// STEPS: 1 made, if there is none, 2 written, 3 closed; cut after 1: a note that names no file, which Mend takes away; retry: a new recording
 int CTakeWriter::MakeNote (void)
 {
 	FIL File;
@@ -424,7 +426,8 @@ int CTakeWriter::MakeNote (void)
 int CTakeWriter::RemoveNote (void)
 {
 	const FRESULT r = f_unlink (m_Unfinished);
-	if (r == FR_OK || r == FR_NO_FILE)
+	FILINFO Info;					// (an error after it has gone is none)
+	if (r == FR_OK || r == FR_NO_FILE || f_stat (m_Unfinished, &Info) == FR_NO_FILE)
 	{
 		return FR_OK;
 	}
@@ -450,6 +453,7 @@ bool CTakeWriter::EndMend (int r, TState State)
 
 // Cut at any point, or failed, it does the same again: the note goes last. The header's data size is the one that
 // counts (its sector is written after the first's, and both after the sound); the others are made to agree with it
+// STEPS: 1 the header's three sizes made one, 2 the file cut to that, 3 the note goes; cut after 1 or 2: again from 1, with the same length; retry: an error keeps the note, for the next start or the next recording there
 bool CTakeWriter::Mend (void)
 {
 	FIL File;

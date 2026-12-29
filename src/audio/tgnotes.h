@@ -101,48 +101,19 @@ public:
 	}
 
 	void SetGain (float fGain)			{ m_fGain = fGain; }
-	void SetTuning (const int32_t *pLogFreq)	{ m_pTuning = pLogFreq; }
+	// (these two and ApplyParam under the lock: a block has all of a change, or none of it)
+	void SetTuning (const int32_t *pLogFreq)	{ this->Locked ([&] { m_pTuning = pLogFreq; }); }
 	void SetResponse (unsigned nSource, const uint8_t *pTable)
 	{
-		if (nSource < Sources) m_pResponse[nSource] = pTable;
+		if (nSource < Sources) this->Locked ([&] { m_pResponse[nSource] = pTable; });
 	}
 
 	// The playing parameters (core/tgparam.h). A core with parameters of its own there
 	// has an ApplyParam too, and calls this one
 	void ApplyParam (unsigned nParam, const float *pApplied)
 	{
-		const float f = pApplied[nParam];
-		switch (nParam)
-		{
-		case TGParamDetune:		m_fDetune = f / 100.0f;		break;
-		case TGParamPitchBend:		m_fBend = f / 8192.0f;		break;
-		case TGParamPitchBendRange:	m_fBendRange = f;		break;
-		case TGParamPitchBendStep:	m_fBendStep = f;		break;
-		case TGParamPortaMode:		m_bGlideAlways = f >= 0.5f;	break;
-		case TGParamPortaGliss:		m_bGlissando = f >= 0.5f;	break;
-		case TGParamPortaTime:		m_fGlideTime = f;		break;
-		case TGParamPortaSwitch:	m_bGlideOn = f >= 0.5f;		break;
-		case TGParamOverdrive:		m_Drive[0].Want = m_Drive[1].Want = f;	break;
-		case TGParamMono:
-			if (m_bMono != (f >= 0.5f)) this->Locked ([&]
-			{
-				m_bMono = f >= 0.5f;		// (its notes end, as the DX7's do)
-				m_nHeld = 0;
-				for (unsigned i = 0; i < nMaxNotes; i++)
-				{
-					m_Note[i].bDown = false;
-					if (m_Note[i].State == NoteOn) Release (i);
-				}
-			});
-			break;
-		default:			// a source's range, then its three switches
-			if (nParam >= TGParamMWRange && nParam < TGParamMWRange + 4 * Sources)
-			{
-				const unsigned n = nParam - TGParamMWRange;
-				m_fSource[n / 4][n % 4] = f;
-			}
-			break;
-		}
+		const float f = ReadShared (pApplied[nParam]);
+		this->Locked ([&] { Playing (nParam, f); });
 	}
 
 	// The most notes at once, whichever they are. Fewer than sound: some are given up (Least)
@@ -481,6 +452,42 @@ protected:
 	}
 
 private:
+	// ApplyParam's, under the lock
+	void Playing (unsigned nParam, float f)
+	{
+		switch (nParam)
+		{
+		case TGParamDetune:		m_fDetune = f / 100.0f;		break;
+		case TGParamPitchBend:		m_fBend = f / 8192.0f;		break;
+		case TGParamPitchBendRange:	m_fBendRange = f;		break;
+		case TGParamPitchBendStep:	m_fBendStep = f;		break;
+		case TGParamPortaMode:		m_bGlideAlways = f >= 0.5f;	break;
+		case TGParamPortaGliss:		m_bGlissando = f >= 0.5f;	break;
+		case TGParamPortaTime:		m_fGlideTime = f;		break;
+		case TGParamPortaSwitch:	m_bGlideOn = f >= 0.5f;		break;
+		case TGParamOverdrive:		m_Drive[0].Want = m_Drive[1].Want = f;	break;
+		case TGParamMono:
+			if (m_bMono != (f >= 0.5f))
+			{
+				m_bMono = f >= 0.5f;		// (its notes end, as the DX7's do)
+				m_nHeld = 0;
+				for (unsigned i = 0; i < nMaxNotes; i++)
+				{
+					m_Note[i].bDown = false;
+					if (m_Note[i].State == NoteOn) Release (i);
+				}
+			}
+			break;
+		default:			// a source's range, then its three switches
+			if (nParam >= TGParamMWRange && nParam < TGParamMWRange + 4 * Sources)
+			{
+				const unsigned n = nParam - TGParamMWRange;
+				m_fSource[n / 4][n % 4] = f;
+			}
+			break;
+		}
+	}
+
 	TCore *Synth (void)	{ return static_cast<TCore *> (this); }
 
 	// A block of nFrames, made at m_nTimes the audio rate, and brought down
@@ -499,7 +506,7 @@ private:
 	{
 		const uint8_t *p = m_pResponse[i];
 		const unsigned n = (m_uchSource[i] > uchOwn ? m_uchSource[i] : uchOwn) & 127;
-		return (p != 0 ? p[n] : n) * (1.0f / 127.0f);
+		return (p != 0 ? ReadShared (p[n]) : n) * (1.0f / 127.0f);	// (the host may write the table meanwhile)
 	}
 
 	static bool IsHeld (const TNote &rN)	{ return rN.State == NoteOn && !rN.bDown; }
@@ -580,7 +587,7 @@ private:
 	float KeyPitch (uint8_t uchKey) const
 	{
 		const int32_t *p = m_pTuning;
-		return p != 0 ? (p[uchKey] / 16777216.0f - 3.0313597f) * 12.0f : (float) uchKey;
+		return p != 0 ? (ReadShared (p[uchKey]) / 16777216.0f - 3.0313597f) * 12.0f : (float) uchKey;
 	}
 	float LogLevel (unsigned i)		// log2: 1 is 6 dB, 0 silent
 	{
@@ -592,8 +599,12 @@ private:
 	bool m_bEnding = false;			// a note is
 	unsigned m_nQuiet = 0;			// blocks with none
 	uint32_t m_nVibrato = 0;		// Vibrato's sine: its place, 5.5 Hz
+
+	// SHARED: core 0 or 1 sets it, the rendering core ramps to it; guard: atomic
 	volatile float m_fGain = 1.0f;
+
 	float m_fGainNow = 0;			// as last rendered
+	// SHARED: core 0 sets, and core 1 for a curve, the rendering core plays by them; guard: lock m_SpinLock
 	const int32_t *m_pTuning = 0;
 	float m_fDetune = 0, m_fBend = 0;	// semitones; the wheel -1..1
 	float m_fBendRange = 2, m_fBendStep = 0;

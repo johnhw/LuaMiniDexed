@@ -78,6 +78,7 @@ bool CBootMode::CanLock (void)
 	return CKeptRAM::IsWhole () || CBootGuard::GetRAMState () != CBootGuard::RAMTriedTwice;
 }
 
+// STEPS: 1 (not known yet whether RAM lives) the trial written down, 2 a reboot, 3 what came of it written, 4 the card locked; cut after 1: the next boot tries once more, then never; retry: twice in all
 void CBootMode::Settle (TMode Configured, unsigned nResetPin, bool bLetGo)
 {
 	if (s_Mode != Unknown)
