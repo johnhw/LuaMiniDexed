@@ -9,7 +9,12 @@ simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what 
                            (turned while pressed), up[:N] down[:N] (the second knob), press2 and hold2 (its switch: a click, a long press),
                            wait:SECONDS, note:NOTE[:SECONDS] (C4, F#3 or a number), and what a keyboard sends:
                            cc:NUMBER:VALUE, program:NUMBER, pedal:down, pedal:up, bend:-100..100, on channel 1, or
-                           what channel:N says for those after it. It ends with how loud it was meanwhile
+                           what channel:N says for those after it.
+                           the game pad's: pad:a[:N] (a b x y up down left right lb rb lt rt l3 r3 back start guide,
+                           N times), pad:+y and pad:-y (the game pad's Y held, and let go), pad:left_x=0.5 (its sticks and triggers:
+                           left_x left_y right_x right_y from -1 to 1, right and up +; lt rt from 0 to 1)
+                           It ends with how loud it was meanwhile
+  ./box pad on | off       the game pad plugged in, or pulled out (it stays as it is through a power cut)
   ./box look               the display as it is now
   ./box hear [SECONDS]     how loud it has been in the last SECONDS (2): never how it sounds
   ./box say "COMMAND"      the console, and its answer                    (if the persona uses the console)
@@ -17,8 +22,8 @@ simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what 
   ./box files [PATH [all]] a folder of the card (and those in it)         (if the persona opens the card's files)
   ./box get PATH / put FILE PATH    a file off the card, or onto it, with the power off
 
-What it cannot do: the HDMI screen, a game pad, USB, a browser, ears. The folder's box.json: repo, port, ways ("console",
-"files", "network"). All that is asked and answered goes to log.txt, which the puppet's own word is held against.
+What it cannot do: the HDMI screen, USB but for the game pad, a browser, ears. The folder's box.json: repo, port, ways ("console",
+"files", "network", "gamepad"). All that is asked and answered goes to log.txt, which the puppet's own word is held against.
 """
 import array, json, math, os, re, signal, subprocess, sys, time
 
@@ -89,7 +94,8 @@ def on(config):
             os.remove(path(f))
     os.mkfifo(path("in"))
     stdin = os.open(path("in"), os.O_RDWR)  # (both ends: it never ends)
-    env = dict(os.environ, SIM_DIR=path("sim"), HOST_PORTS=str(config["port"]))
+    env = dict(os.environ, SIM_DIR=path("sim"), HOST_PORTS=str(config["port"]),
+               HOST_PAD="1" if os.path.exists(path("pad")) else "")
     with open(path("out.txt"), "wb") as out:
         p = subprocess.Popen([config["repo"] + "/tests/hostkernel/sim.sh", "-w", path("sound.wav")], stdin=stdin,
                              stdout=out, stderr=out, start_new_session=True, env=env)
@@ -129,12 +135,33 @@ def note(name):
     return number(str(NOTES[m[1]] + 12 * (int(m[2]) + 1)) if m else name, 0, 127)
 
 
+def pad(words):
+    """The simulator's pad command (tests/hostkernel/usbpad.cpp), and its word if it refuses."""
+    start = len(output())
+    send("pad %s\n" % words)
+    time.sleep(0.15)
+    refused = re.search(r"lua: pad: (.*)", output()[start:])
+    if refused:
+        stop(refused[1])
+
+
+def plug(on):
+    """The game pad in, or out: the file "pad" is there while it is in."""
+    if on:
+        open(path("pad"), "w").close()
+    elif os.path.exists(path("pad")):
+        os.remove(path("pad"))
+    if pid():
+        pad("on" if on else "off")
+    return "The game pad is %s." % ("plugged in" if on else "out")
+
+
 def midi(*message):
     send("midi %02x %02x %02x\n" % message)
 
 
-def do(steps):
-    """The panel's keys, and MIDI (as the console's midi command: the panel's own keys play one octave)."""
+def do(steps, ways):
+    """The panel's keys, the game pad, and MIDI (as the console's midi command: the panel's own keys play one octave)."""
     need_power()
     before, began = len(Frame.findall(output())), os.path.getsize(path("sound.wav"))
     ch = 0
@@ -144,6 +171,11 @@ def do(steps):
             for _ in range(number(rest[0], 1, 200) if rest else 1):
                 send("\x14" + KEYS[what] + "\x14")
                 time.sleep(3.2 if what == "lock" else 1.1 if what in ("hold", "hold2") else 0.4 if what in ("press", "double", "press2") else 0.06)
+        elif what == "pad" and "gamepad" in ways and rest and re.fullmatch(r"[+-]?[a-z][a-z0-9_]*(=-?[0-9.]+)?", rest[0]) and len(rest) < 3:
+            if rest[0] in ("on", "off"):
+                stop("./box pad %s" % rest[0])
+            for _ in range(number(rest[1], 1, 200) if len(rest) > 1 else 1):
+                pad(rest[0])
         elif what == "wait" and len(rest) == 1:
             time.sleep(seconds(rest[0], 300))
         elif what == "channel" and len(rest) == 1:
@@ -231,7 +263,9 @@ def main(a):
     if verb == "off" and not args:
         return off()
     if verb == "do" and args:
-        return do(args)
+        return do(args, ways)
+    if verb == "pad" and args in (["on"], ["off"]) and "gamepad" in ways:
+        return plug(args[0] == "on")
     if verb == "look" and not args:
         return look()
     if verb == "hear" and len(args) < 2:
@@ -253,7 +287,7 @@ def main(a):
             return card("mcopy", "-o", mine(args[0]), "::/" + to)
     lines = __doc__.split("\n\n")[1]
     without = [mark for way, mark in (("console", "uses the console"), ("network", "uses the network"), ("files", "opens the card"),
-                                      ("files", "./box get")) if way not in ways]
+                                      ("files", "./box get"), ("gamepad", "game pad"), ("gamepad", "left_x left_y")) if way not in ways]
     return "\n".join(l for l in lines.splitlines() if not any(mark in l for mark in without))
 
 

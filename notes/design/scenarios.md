@@ -851,7 +851,7 @@ takes a person: the simulator finds where to ask one.
 | P9.S3 | I | yes | |
 | P10.S1 | I | part | a real ADC; control at audio rate |
 | P10.S2 | I | yes | |
-| P11.S1 | I | part | a game pad, the TV |
+| P11.S1 | I | part | the TV's picture and sound (the pad works the menus, which the LCD shows) |
 | P11.S2 | E | part | sound in a browser; whether she likes it |
 | P12.S1 | I | yes | |
 | P12.S2 | I | part | the Pi's real load; crackles |

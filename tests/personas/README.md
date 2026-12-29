@@ -12,13 +12,13 @@ tests/personas/run.py -k chaotic  # other hands (careful, mild, confused, chaoti
 | File | What |
 |---|---|
 | [`run.py`](run.py) | for each persona a reader of the source and a sock puppet, apart, then an agent that compares the two; at the end one list of all findings. Its header has the options. It needs Claude Code (`claude`) on the PATH |
-| [`box.py`](box.py) | what the puppet has in its hands: the simulated Pi ([`sim.sh`](../hostkernel/sim.sh)) with its power, knobs, display, MIDI, console and card, a command at a time |
+| [`box.py`](box.py) | what the puppet has in its hands: the simulated Pi ([`sim.sh`](../hostkernel/sim.sh)) with its power, knobs, display, game pad, MIDI, console and card, a command at a time; the last three, and the pad, only if the persona uses them |
 
 - **What comes of it:** `qemu/out/personas/report.md`, and for each persona its `reader.md`, `puppet.md`, `findings.md`, and `puppet/log.txt`, all that the box was asked and answered.
 - **It passes when all were reviewed,** whatever they found. A report is a claim: check a finding before acting on it. What is to be done goes into [`priorities.md`](../../notes/design/priorities.md), checked, joined and ranked, and from there into [`open.md`](../../notes/open.md).
 - **Keep a copy** of `qemu/out/personas/` elsewhere before a persona is reviewed again: its folder is emptied.
 - **The puppet is kept from the source** by its permissions, not by its word: it can run `./box` and nothing else, and read its own folder alone.
-- **What it does less than the method asks:** each walk is played once, with one kind of hands. There is no HDMI screen, game pad, browser or ear, nor SysEx, a MIDI clock, the look at the wiring, or the boot modes: the host kernel leaves
+- **What it does less than the method asks:** each walk is played once, with one kind of hands. There is no HDMI screen, browser or ear, nor SysEx, a MIDI clock, the look at the wiring, or the boot modes: the host kernel leaves
   them out, and two puppets took `readonly` and `iron` for broken. It says that it is a Pi 3 with 8 TGs, and its card has 256 MB. The check at the next start is the puppet's own, held
   against the box's log by the agent that compares.
 - A new persona or walk needs nothing here: they are read from the notes, whose form the host test `personas` checks.

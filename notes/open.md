@@ -44,7 +44,16 @@ figures and reasons there:
 
 The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Eighteen more need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
 limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
-could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a game pad and a TV (P11), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
+could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; a wired Xbox 360 pad above all: its reports were dropped until 29 December), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
+
+## The simulator: what is next (29 December 2026)
+
+The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, the network and a game pad. The rule for it: no thing of its own to look after, but built on the test framework, used by the tests and tested as an ordinary suite. Next:
+
+1. **The patch editor on it,** through a headless browser: the walks marked E in [`design/scenarios.md`](design/scenarios.md#which-walks-the-simulator-can-run).
+2. **A Docker tranche:** written, on the branch `w-testdocker` (`~/build/w-testdocker`), and waiting for a faster network.
+3. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
+   (tried: the dashboard, the menus and the help page can be read). As a `./box tv` for P2, P6, P9, P11, P12, P18 and P21 it is ten lines, with the code page and the highlight to put into words. It shows no picture: colours, fonts, what flickers.
 
 ## Found by walking as P24 Harry (28 December 2026)
 

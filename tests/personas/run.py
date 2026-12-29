@@ -44,7 +44,7 @@ def personas():
         if not ways:
             sys.exit("personas.md: %s has no row in Who uses which way in" % m[1])
         cells = [c.strip() for c in ways[1].split("|")]
-        found[m[1]] = {"name": m[2], "entry": m[0], "console": bool(cells[5]), "files": bool(cells[6]), "network": bool(cells[7]), "walks": []}
+        found[m[1]] = {"name": m[2], "entry": m[0], "console": bool(cells[5]), "files": bool(cells[6]), "network": bool(cells[7]), "gamepad": bool(cells[2]), "walks": []}
     for m in re.finditer(r"^### ((P\d+)\.S\d+) (.+)\n((?:(?!^##).*\n)*)", walks, re.M):
         part = {k: re.search(r"^- \*\*%s:\*\*((?:(?!^- \*\*).*\n?)*)" % k, m[4], re.M) for k in ("Situation", "Done")}
         if m[2] not in found or m[1] not in table or not all(part.values()):
@@ -102,7 +102,7 @@ def play(p, person, d, a, port):
         to = os.path.join(home, "reading", f)
         os.makedirs(os.path.dirname(to), exist_ok=True)
         (shutil.copytree if os.path.isdir(REPO + "/" + f) else shutil.copy)(REPO + "/" + f, to)
-    ways = [w for w in ("console", "files", "network") if person[w]]
+    ways = [w for w in ("console", "files", "network", "gamepad") if person[w]]
     json.dump({"repo": REPO, "port": port, "ways": ways}, open(home + "/box.json", "w"))
     with open(home + "/box", "w") as f:
         f.write('#!/bin/sh\ncd "$(dirname "$0")" && exec python3 "%s" "$@"\n' % BOX)
@@ -114,7 +114,7 @@ only what they know, and use only what they use. You know nothing of how the box
 %s
 Your hands: %s
 
-The box is simulated: ./box, with no words after it, says what you can do to it (it has no HDMI screen, game pad, browser or
+The box is simulated: ./box, with no words after it, says what you can do to it (it has no HDMI screen, browser or
 sound that you can judge: what needs one, say that you did not play). %s
 
 What you want to do, one after another, each from the state the last left:
