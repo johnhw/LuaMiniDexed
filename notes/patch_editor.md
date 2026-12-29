@@ -116,7 +116,7 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 | a setting added on the Pi | [`tests/host/generated.sh`](../tests/host/generated.sh) fails until the schema is made again |
 | JavaScript drifting from the Lua | [`tests/make-vectors.sh`](../patch_editor/tests/make-vectors.sh), written by [`tools/editor-vectors.lua`](../tools/editor-vectors.lua) from the Pi's modules |
 | another synth's voices, files, sound or panel | [`tests/cores.test.mjs`](../patch_editor/tests/cores.test.mjs), over every synth there is: vectors from the Pi's Lua, and the wasm against the same code built by this computer |
-| the page itself | [`tests/page.test.mjs`](../patch_editor/tests/page.test.mjs), in a headless Chromium where there is one |
+| the page itself | [`tests/page.test.mjs`](../patch_editor/tests/page.test.mjs), in a headless Chromium where there is one; with a Pi (simulated) at the end of its MIDI, [`tests/run-editor.sh`](../tests/run-editor.sh) |
 | a file read differently | the same files through both readers; [`tests/lua/perfjson.lua`](../tests/lua/perfjson.lua) on the Pi's side |
 | the library and the measure of loudness | [`tests/voicelibrary.test.mjs`](../patch_editor/tests/voicelibrary.test.mjs): files and zips made there, a sine of known loudness, volumes that match |
 | the live page and the Pi's answers | [`tests/matrix.test.mjs`](../patch_editor/tests/matrix.test.mjs), [`tests/remote.test.mjs`](../patch_editor/tests/remote.test.mjs) with a small fake Pi; [`tests/live-pi.mjs`](../patch_editor/tests/live-pi.mjs) with a real kernel in QEMU over USB MIDI ([`tests/run-remote.sh`](../tests/run-remote.sh)) |

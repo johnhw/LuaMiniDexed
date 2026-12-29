@@ -25,7 +25,7 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | [`host.cpp`](host.cpp) | what stands for Circle's drivers and for `kernel.cpp`: the clock, the card (an image, through FatFs), a framebuffer, a small main loop |
 | [`stubs.lua`](stubs.lua) | writes a function that returns 0 for each driver's that is still missing. `STUBS=1` in the environment says which are called |
 | [`run.sh`](run.sh) | `qemu/run.sh`'s options, for `tests/run-qemu.sh` |
-| [`panel.cpp`](panel.cpp) | the pins (and their interrupts), the I2C bus with an LCD and an OLED, a UART, the panel's keys, the WAV file |
+| [`panel.cpp`](panel.cpp) | the pins (and their interrupts), the I2C bus with an LCD and an OLED, a UART (and its far end, over UDP), the panel's keys, the WAV file |
 | [`usbpad.cpp`](usbpad.cpp) | a wired Xbox 360 game pad: Circle's driver for it, given its reports; the console command `pad` |
 | [`hostnet.cpp`](hostnet.cpp) | the network: Circle's sockets on this computer's, its tasks on ucontexts |
 | [`host.h`](host.h) | what `host.cpp`, `panel.cpp`, `usbpad.cpp` and `hostnet.cpp` share |
@@ -64,6 +64,12 @@ pad right_y=0.5 lt=1        # a stick (-1 to 1, right and up +), a trigger (0 to
 The names are those of [`gamepad.lua`](../../src/lua/gamepad.lua). It is an Xbox 360 pad's 20-byte reports, read by Circle's own driver and
 [`midi/gamepad.cpp`](../../src/midi/gamepad.cpp); its rumble and its light are said on the terminal. There is one, and of one kind: for a generic pad, or two, a
 test has `md_test_pad_push` ([`tests/lua/gamepad.lua`](../lua/gamepad.lua)). `HOST_PAD=1`: plugged in at the start.
+
+Its **serial MIDI** has another end, both ways, on two UDP ports of 127.0.0.1 (`HOST_MIDI`: 10001 in and 10002 out, a message a datagram), as a
+computer's MIDI interface with both cables: `tools/lua-sysex.py get --port udp:127.0.0.1:10001:10002`, and the **patch editor's page** in a headless
+browser, worked from a script ([`patch_editor/tests/hands.mjs`](../../patch_editor/tests/hands.mjs), by [`tests/personas/box.py`](../personas/box.py)). Not the kernel's own
+UDP MIDI: that sends to the port that it listens on, so the two could not be on one computer, and it takes scripts and performances only if two settings of the card say so.
+The suite [`run-editor.sh`](../run-editor.sh) goes that way, there and back.
 
 It is on the **network** too ([`hostnet.cpp`](hostnet.cpp), `HOST_NET`): Circle's sockets are this computer's, and its tasks
 run on ucontexts, so the kernel's own telnet console, FTP server, mDNS, UDP and RTP MIDI and OSC answer as a Pi's do: telnet

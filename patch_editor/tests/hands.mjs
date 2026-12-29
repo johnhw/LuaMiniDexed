@@ -32,10 +32,10 @@ look ["PART" | all]    the page as it is now; one part of it; all of it
 click "NAME"           a button, a tab, a link, a choice, a line of a list; a dropdown: what it has to choose from
 set "NAME" VALUE       a slider typed into, a choice made, a text written, a box ticked (on, off)
 type TEXT              into what has the focus
-key KEY[:SECONDS]...   z, Ctrl+Z, Enter, Escape, Left...: pressed, or held for so long
+key KEY[:SECONDS]...   z, Ctrl+Z, Enter, Escape, Left...: pressed, or held for so long; +z held down until -z
 drag "NAME" DX [DY]    with the mouse, from its middle, so many pixels right and down
 hover "NAME"           what the page says of it as the mouse rests on it
-note NOTE[:SECONDS]    C4, F#3 or a number: a key of the MIDI keyboard at this computer
+note NOTE[:SECONDS]    C4, F#3 or a number: a key of the MIDI keyboard at this computer; +C4 held down until -C4
 file FILE | none       what to open, once the page has asked for a file
 yes | no               the answer, once the page has asked a question
 hear [SECONDS]         how loud the page's own sound has been in the last SECONDS (2)
@@ -214,13 +214,14 @@ function told({ items, modal }, part = '') {
 	return `${lines(items.filter(frame))}${cards.length ? `\nParts, to look at one by one (look "${cards[0]}"):\n  ${cards.join(', ')}` : ''}`;
 }
 
+const Nothing = '(nothing that can be seen changed)';
 // What of the page is another than it was: or all of it, if that is much
 function changed(was, now) {
 	const before = new Map();
 	for (const i of was.items) before.set(i.join('\n'), (before.get(i.join('\n')) ?? 0) + 1);
 	const fresh = now.items.filter(i => { const k = i.join('\n'), n = before.get(k) ?? 0; before.set(k, n - 1); return n <= 0; });
 	if (was.modal !== now.modal || fresh.length > 40) return told(now);
-	return fresh.length ? `Changed:\n${lines(fresh)}` : '(nothing that can be seen changed)';
+	return fresh.length ? `Changed:\n${lines(fresh)}` : Nothing;
 }
 
 // ------------------------------------------------------------------ MIDI, as it comes off the wire: whole messages
@@ -309,11 +310,9 @@ export async function openHands({ browser, folder, midi }) {
 		return got;
 	}
 	const El = 'simHands.el';
-	const press = async (k, ms = 30) => {
-		await p.ask('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k });
-		await sleep(ms);
-		await p.ask('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined });
-	};
+	const keyDown = k => p.ask('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k });
+	const keyUp = k => p.ask('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined });
+	const press = async (k, ms = 30) => { await keyDown(k); await sleep(ms); await keyUp(k); };
 	const write = async (text, end) => {
 		await p.ask('Input.insertText', { text });
 		if (end) await press(keyOf(end));
@@ -363,6 +362,7 @@ export async function openHands({ browser, folder, midi }) {
 		type: async (...text) => write(text.join(' ')),
 		async key(...keys) {
 			for (const k of keys) {
+				if (/^[+-]./.test(k)) { await (k[0] === '+' ? keyDown : keyUp)(keyOf(k.slice(1))); continue; }
 				const [, name, time] = /^(.+?)(?::([\d.]+))?$/.exec(k);
 				await press(keyOf(name), time === undefined ? 30 : secondsOf(time));
 			}
@@ -373,10 +373,10 @@ export async function openHands({ browser, folder, midi }) {
 			await p.drag(El, +dx, +dy);
 		},
 		async note(text = '') {
-			const [name, time = '0.5'] = text.split(':'), n = noteOf(name), ms = secondsOf(time);
-			await p.eval(`simHands.key([0x90, ${n}, 100])`);
-			await sleep(ms);
-			await p.eval(`simHands.key([0x80, ${n}, 64])`);
+			const held = /^[+-]./.test(text) ? text[0] : '', [name, time = '0.5'] = text.slice(held.length).split(':'), n = noteOf(name), ms = secondsOf(time);
+			if (held !== '-') await p.eval(`simHands.key([0x90, ${n}, 100])`);
+			if (!held) await sleep(ms);
+			if (held !== '+') await p.eval(`simHands.key([0x80, ${n}, 64])`);
 		},
 		async file(name) {
 			if (!wants) throw new Refused('the page has asked for no file');
@@ -449,7 +449,7 @@ export async function openHands({ browser, folder, midi }) {
 		const out = [said, ...alerts];
 		if (asked) out.push(`The page asks: ${asked.message}\n(yes, or no)`);
 		else if (wants) out.push('A window opens: which file? (file FILE, or file none)');
-		else if (!said) out.push(changed(was, now));
+		else if (!said) { const seen = changed(was, now); if (seen !== Nothing || !saved.length) out.push(seen); }
 		if (saved.length) out.push(`The browser saved ${saved.splice(0).join(', ')} in this folder.`);
 		if (!asked && ['key', 'note', 'click', 'type'].includes(what)) {
 			const heard = await loud(Date.now() - from);

@@ -62,6 +62,11 @@ has "the page's own sound, from a MIDI keyboard" "^Meanwhile, the page: sound"
 ed live open live
 ed live click Connect
 has "the live page: connected" "Volume 27 .*DX7"
+ed live look Voice
+has "a voice that is not the bank's of its number" "Voice: E\.PIANO 1 \(the performance's own\)"
+ed live set Voice/Voice "15 BASS 1"
+ed live look Voice
+has "and one that is, picked" "Voice: 15 BASS 1 .*Name: .BASS"
 ed live set "OP2/Output Level" 40
 does live say 'lua print("LIVE", require("targets").find("tg1.op2.level").get(1)); require("targets").find("tg1.op2.level").set(1, 33)'
 has "a value moved there is the Pi's" "LIVE	40$"

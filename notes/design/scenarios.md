@@ -827,9 +827,9 @@ takes a person: the simulator finds where to ask one.
 | P1.S1 | I | part | a USB keyboard found at power-on; "the same sound", by ear |
 | P1.S2 | I | yes | |
 | P1.S3 | I | yes | |
-| P2.S1 | I E | part | the editor and the Pi heard to be the same; an instant switch |
+| P2.S1 | I E | part | the editor and the Pi heard to be the same (each says how loud it is, no more) |
 | P2.S2 | I | part | zipper noise; a knob's feel |
-| P2.S3 | E | part | a real DX7 loading the bank |
+| P2.S3 | E | part | a real DX7 loading the bank (the file can be looked at) |
 | P3.S1 | I | yes | |
 | P3.S2 | I | part | the boot modes: the host kernel leaves them out |
 | P3.S3 | I | part | drift heard against the clock; a dark stage |
@@ -844,7 +844,7 @@ takes a person: the simulator finds where to ask one.
 | P6.S3 | I D | yes | |
 | P7.S1 | D | no | a real build in a clone; the Pi |
 | P7.S2 | D | no | reading is the task; timing on a Pi |
-| P8.S1 | I | part | a real DAW; latency |
+| P8.S1 | I | part | a real DAW; latency (the set-up can be made in the editor and sent) |
 | P8.S2 | I | part | drift on USB, heard over ten minutes |
 | P9.S1 | I | yes | |
 | P9.S2 | I | yes | |
@@ -852,13 +852,13 @@ takes a person: the simulator finds where to ask one.
 | P10.S1 | I | part | a real ADC; control at audio rate |
 | P10.S2 | I | yes | |
 | P11.S1 | I | part | the TV's picture and sound (the pad works the menus, which the LCD shows) |
-| P11.S2 | E | part | sound in a browser; whether she likes it |
+| P11.S2 | E | part | whether she likes what she hears |
 | P12.S1 | I | yes | |
 | P12.S2 | I | part | the Pi's real load; crackles |
 | P12.S3 | I D | part | the kernel's build; a font's memory on a Pi |
 | P13.S1 | I | no | a power bank's sag; a moving train; a drum pad's velocity |
 | P13.S2 | I | yes | |
-| P13.S3 | E | part | a phone's hotspot and screen |
+| P13.S3 | E | part | a phone's hotspot and screen; its browser has a MIDI cable here, which he has not |
 | P14.S1 | I | yes | |
 | P14.S2 | I | part | a DX7's SysEx, as a person sends it |
 | P14.S3 | I | yes | |
@@ -886,6 +886,9 @@ takes a person: the simulator finds where to ask one.
 | P24.S3 | I | yes | |
 | P24.S4 | I | yes | |
 | P24.S5 | I | part | plugs pulled and put back; a room's loudness; the visitor's real clock |
+
+**The patch editor** (E) can be used since 29 December 2026: its own page in a headless Chromium, joined to the box by MIDI both ways
+(`./box editor`: [`tests/personas/`](../../tests/personas/README.md)). A walk with D as well is not given to a puppet.
 
 Of the 62: 3 *today*, 27 *yes*, 27 *part*, 5 *no*.
 

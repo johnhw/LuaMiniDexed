@@ -75,9 +75,10 @@ None was ever tried with a real one; the drivers were read against Linux's and S
 
 ## The simulator: what is next (29 December 2026)
 
-The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, the network and a game pad. The rule for it: no thing of its own to look after, but built on the test framework, used by the tests and tested as an ordinary suite. Next:
+The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, the network, a game pad and the patch editor's page. The rule for it: no thing of its own to look after, but built on the test framework, used by the tests and tested as an ordinary suite. Next:
 
-1. **The patch editor on it,** through a headless browser: the walks marked E in [`design/scenarios.md`](design/scenarios.md#which-walks-the-simulator-can-run).
+1. **The walks with the patch editor, by puppets:** P2.S1, P2.S3, P11.S2 and P8.S1's part were played by hand on 29 December, and what they found is in [`design/priorities.md`](design/priorities.md#worth-doing). No puppet has had the page in its hands
+   yet (`tests/personas/run.py P2 P11`), and no walk was played on the Phone layout (P13.S3). The page in the Docker image: written, on the branch `w-simeditor-docker`, not built.
 2. **A Docker tranche:** written, on the branch `w-testdocker` (`~/build/w-testdocker`), and waiting for a faster network.
 3. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
    (tried: the dashboard, the menus and the help page can be read). As a `./box tv` for P2, P6, P9, P11, P12, P18 and P21 it is ten lines, with the code page and the highlight to put into words. It shows no picture: colours, fonts, what flickers.
