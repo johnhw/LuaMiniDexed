@@ -5,24 +5,26 @@ simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what 
   ./box on                 the power on; then what the display shows
   ./box off                the power cut, as a plug pulled
   ./box do KEY...          the panel, in order: right[:N] left[:N] (the menu knob, N clicks), press, double, hold (its
-                           switch), up[:N] down[:N] (the second knob), press2 (its switch), wait:SECONDS,
-                           note:NOTE[:SECONDS] (C4, F#3 or a number), and what a keyboard sends: cc:NUMBER:VALUE,
-                           program:NUMBER, pedal:down, pedal:up, bend:-100..100
+                           switch), pressright[:N] pressleft[:N] (turned while pressed), up[:N] down[:N] (the second
+                           knob), press2 (its switch), wait:SECONDS, note:NOTE[:SECONDS] (C4, F#3 or a number), and
+                           what a keyboard sends: cc:NUMBER:VALUE, program:NUMBER, pedal:down, pedal:up, bend:-100..100.
+                           It ends with how loud it was meanwhile
   ./box look               the display as it is now
   ./box hear [SECONDS]     how loud it has been in the last SECONDS (2): never how it sounds
   ./box say "COMMAND"      the console, and its answer                    (if the persona uses the console)
+  ./box live FILE.lua      a script sent over the network, as tools/live.py does (if the persona uses the network)
   ./box files [PATH]       a folder of the card                           (if the persona opens the card's files)
   ./box get PATH / put FILE PATH    a file off the card, or onto it, with the power off
 
 What it cannot do: the HDMI screen, a game pad, USB, a browser, ears. The folder's box.json: repo, port, ways ("console",
-"files"). All that is asked and answered goes to log.txt, which the puppet's own word is held against.
+"files", "network"). All that is asked and answered goes to log.txt, which the puppet's own word is held against.
 """
 import array, json, math, os, re, signal, subprocess, sys, time
 
 HERE = os.getcwd()
 NOTES = {n: i for i, n in enumerate("C C# D D# E F F# G G# A A# B".split())}
 KEYS = {"right": "\x1b[C", "left": "\x1b[D", "up": "\x1b[A", "down": "\x1b[B", "press": "\n", "hold": "\x7f",
-        "double": "\t", "press2": " "}
+        "double": "\t", "press2": " ", "pressright": "\x1b[1;2C", "pressleft": "\x1b[1;2D"}
 Frame = re.compile(r"┌─+┐[^\n]*\n(?:│[^\n]*\n)+└─+┘")
 
 
@@ -107,6 +109,12 @@ def number(text, low, high):
     return int(text)
 
 
+def seconds(text, high):
+    if not re.fullmatch(r"\d+(\.\d+)?", text) or float(text) > high:
+        stop('"%s": seconds, from 0 to %d' % (text, high))
+    return float(text)
+
+
 def note(name):
     m = re.fullmatch(r"([A-G]#?)(-?\d)", name.upper())
     return number(str(NOTES[m[1]] + 12 * (int(m[2]) + 1)) if m else name, 0, 127)
@@ -119,7 +127,7 @@ def midi(*message):
 def do(steps):
     """The panel's keys, and MIDI (as the console's midi command: the panel's own keys play one octave)."""
     need_power()
-    before = len(Frame.findall(output()))
+    before, began = len(Frame.findall(output())), os.path.getsize(path("sound.wav"))
     for step in steps:
         what, *rest = step.split(":")
         if what in KEYS and len(rest) < 2:
@@ -127,11 +135,11 @@ def do(steps):
                 send("\x14" + KEYS[what] + "\x14")
                 time.sleep(1.1 if what == "hold" else 0.4 if what in ("press", "double", "press2") else 0.06)
         elif what == "wait" and len(rest) == 1:
-            time.sleep(number(rest[0], 0, 300))
+            time.sleep(seconds(rest[0], 300))
         elif what == "note" and rest:
-            n = note(rest[0])
+            n, length = note(rest[0]), seconds(rest[1], 300) if len(rest) > 1 else 0.5  # (looked at before it sounds)
             midi(0x90, n, 100)
-            time.sleep(number(rest[1], 0, 300) if len(rest) > 1 else 0.5)
+            time.sleep(length)
             midi(0x80, n, 64)
         elif what == "cc" and len(rest) == 2:
             midi(0xB0, number(rest[0], 0, 127), number(rest[1], 0, 127))
@@ -150,14 +158,15 @@ def do(steps):
     frames = Frame.findall(output())[before:]
     seen = [f for i, f in enumerate(frames) if i == 0 or f != frames[i - 1]]
     more = "(%d pictures before these went by)\n" % (len(seen) - 6) if len(seen) > 6 else ""
-    return more + "\n".join(seen[-6:]) if seen else "(the display did not change)\n" + look()
+    return (more + "\n".join(seen[-6:]) if seen else "(the display did not change)\n" + look()) + "\nMeanwhile: " + hear(began=began)
 
 
-def hear(seconds):
+def hear(last=2, began=None):
+    """How loud: the LAST seconds, or since the file had BEGAN bytes."""
     need_power()
-    time.sleep(1.1)  # (the file is written a second at a time)
+    time.sleep(0.1)
     size = max(0, os.path.getsize(path("sound.wav")) - 44)
-    want = min(size, int(seconds) * 48000 * 4) // 4 * 4
+    want = min(size, size + 44 - began if began else int(last * 48000 * 4)) // 4 * 4
     with open(path("sound.wav"), "rb") as f:
         f.seek(44 + size // 4 * 4 - want)
         data = f.read(want)
@@ -166,6 +175,17 @@ def hear(seconds):
     if peak < 4:
         return "Silence."
     return "Sound: at its loudest %.0f dB below full scale." % (-20 * math.log10(min(1, peak / 32768)))
+
+
+def live(config, name):
+    """A script as the persona's own computer sends it."""
+    need_power()
+    try:
+        r = subprocess.run([sys.executable, config["repo"] + "/tools/live.py", "--ip", "127.0.0.1", "--port", str(config["port"] + 21),
+                            "--telnet-port", str(config["port"] + 23), name], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return "(no answer in 30 seconds)"
+    return (r.stdout + r.stderr).strip()
 
 
 def say(command):
@@ -206,9 +226,11 @@ def main(a):
     if verb == "look" and not args:
         return look()
     if verb == "hear" and len(args) < 2:
-        return hear(number(args[0], 1, 600) if args else 2)
+        return hear(seconds(args[0], 600) if args else 2)
     if verb == "say" and args and "console" in ways:
         return say(" ".join(args))
+    if verb == "live" and len(args) == 1 and "network" in ways:
+        return live(config, mine(args[0]))
     if "files" in ways:
         if verb == "files" and len(args) < 2:
             return card("mdir", "-b", "::/" + (args[0].strip("/") if args else ""))
@@ -217,7 +239,8 @@ def main(a):
         if verb == "put" and len(args) == 2:
             return card("mcopy", "-o", mine(args[0]), "::/" + args[1].strip("/"))
     lines = __doc__.split("\n\n")[1]
-    return "\n".join(l for l in lines.splitlines() if not ("(if the persona uses the console" in l and "console" not in ways))
+    without = [w for w in ("console", "network") if w not in ways]
+    return "\n".join(l for l in lines.splitlines() if not any("(if the persona uses the " + w in l for w in without))
 
 
 if __name__ == "__main__":

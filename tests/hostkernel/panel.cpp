@@ -326,7 +326,7 @@ int CSerialDevice::Read (void *p, size_t n)
 // (Help); what they do is a list of pin changes and MIDI messages in time, played as the clock passes
 static const char Help[] =
 	"panel: ← → turn the menu knob   Enter click   Backspace long press   Tab double click\n"
-	"       ↑ ↓ the second knob      Space its click\n"
+	"       ↑ ↓ the second knob      Space its click      Shift and an arrow: turned while pressed\n"
 	"       a w s e d f t g y h u j k notes (z x: an octave down, up)   . half a second's pause\n"
 	"       Ctrl-L the display again   Ctrl-T the console\n";
 struct TKnob { unsigned nClock, nData, nSwitch; };
@@ -339,6 +339,7 @@ static u64 s_nFree = 0;			// (when the last key's changes are done: the next one
 static bool s_bOnPanel = false;
 static int s_nOctave = 5;
 static unsigned s_nEscape = 0;
+static bool s_bShift = false;	// (an arrow with Shift: ESC [ 1 ; 2 C)
 
 static void At (u64 nAt, int nPin, int nLevel, const u8 *pMessage = 0)		// (a message: nPin -1)
 {
@@ -366,6 +367,15 @@ static void Press (unsigned nKnob, unsigned nMs, unsigned nTimes = 1)
 	for (unsigned i = 0; i < nTimes; i++, t += (nMs + 100) * 1000) { At (t, p, 0); At (t + nMs * 1000, p, -1); }
 }
 
+static void PressTurn (unsigned nKnob, int nBy)	// (turned a detent with its switch held)
+{
+	if (nKnob >= s_nKnobs) return;
+	At (Start (), s_Knob[nKnob].nSwitch, 0);
+	s_nFree += 50000;
+	Turn (nKnob, nBy);
+	At (s_nFree + 50000, s_Knob[nKnob].nSwitch, -1);
+}
+
 static void Note (unsigned nSemitone)
 {
 	unsigned n = s_nOctave * 12 + nSemitone;
@@ -377,12 +387,13 @@ static void Note (unsigned nSemitone)
 static void Key (u8 c)
 {
 	static const char Keys[] = "awsedftgyhujk";
-	if (s_nEscape == 1) { s_nEscape = c == '[' || c == 'O' ? 2 : 0; return; }
+	if (s_nEscape == 1) { s_nEscape = c == '[' || c == 'O' ? 2 : 0; s_bShift = false; return; }
 	if (s_nEscape == 2)
 	{
-		s_nEscape = c >= '0' && c <= '9' ? 2 : 0;
-		if (c == 'C' || c == 'D') Turn (0, c == 'C' ? 1 : -1);
-		if (c == 'A' || c == 'B') Turn (1, c == 'A' ? 1 : -1);
+		s_nEscape = (c >= '0' && c <= '9') || c == ';' ? 2 : 0;
+		if (c == ';') s_bShift = true;
+		if (c == 'C' || c == 'D') (s_bShift ? PressTurn : Turn) (0, c == 'C' ? 1 : -1);
+		if (c == 'A' || c == 'B') (s_bShift ? PressTurn : Turn) (1, c == 'A' ? 1 : -1);
 		return;
 	}
 	const char *k = c ? strchr (Keys, c) : 0;

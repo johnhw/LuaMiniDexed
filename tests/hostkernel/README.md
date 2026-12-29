@@ -47,7 +47,7 @@ whole QEMU run. A test that passes here and fails there is a fault of `host.cpp`
 interrupts and pulls the kernel's own encoder and button code reads; an I2C bus with an HD44780 LCD on its backpack and an SSD1306 OLED,
 each decoded from the bytes Circle's driver sends and drawn on the terminal as it changes; a UART for serial MIDI; and the sound, written
 to a WAV file (`-w`; every `sound.device` is the null one here). Ctrl-T goes between the console and the panel's keys (← → turn the menu
-knob, Enter clicks, Backspace is a long press, ↑ ↓ the second knob, `awsedftgyhujk` play notes, `.` waits half a second: keys from a
+knob, Enter clicks, Backspace is a long press, ↑ ↓ the second knob, with Shift each is turned while pressed, `awsedftgyhujk` play notes, `.` waits half a second: keys from a
 file arrive all at once). [`docker/mdx sim`](../../docker/README.md#a-pi-with-no-pi) runs it in the Docker image. The suite
 [`run-panel.sh`](../run-panel.sh) tests the panel, with the other suites.
 

@@ -14,7 +14,8 @@ Usage: tests/personas/run.py [-j JOBS] [-m MODEL] [-k HANDS] [P1 P24 ...]     (d
        tests/personas/run.py --check     only that every persona and walk is read whole from the notes
   -k HANDS   careful, mild (the default), confused, chaotic: how steady the puppets' hands are
 
-Written to qemu/out/personas/: report.md, and a folder for each persona. Exit status 0 if all were reviewed, whatever
+Written to qemu/out/personas/: report.md, and a folder for each persona. The report has all that are there, an earlier
+run's too: it can be done a few at a time. Exit status 0 if all were reviewed, whatever
 they found (that is for a person to weigh); 1 if one was not; 77 if there is no claude to run.
 """
 import argparse, concurrent.futures, json, os, re, shutil, subprocess, sys
@@ -43,7 +44,7 @@ def personas():
         if not ways:
             sys.exit("personas.md: %s has no row in Who uses which way in" % m[1])
         cells = [c.strip() for c in ways[1].split("|")]
-        found[m[1]] = {"name": m[2], "entry": m[0], "console": bool(cells[5]), "files": bool(cells[6]), "walks": []}
+        found[m[1]] = {"name": m[2], "entry": m[0], "console": bool(cells[5]), "files": bool(cells[6]), "network": bool(cells[7]), "walks": []}
     for m in re.finditer(r"^### ((P\d+)\.S\d+) (.+)\n((?:(?!^##).*\n)*)", walks, re.M):
         part = {k: re.search(r"^- \*\*%s:\*\*((?:(?!^- \*\*).*\n?)*)" % k, m[4], re.M) for k in ("Situation", "Done")}
         if m[2] not in found or m[1] not in table or not all(part.values()):
@@ -101,7 +102,7 @@ def play(p, person, d, a, port):
         to = os.path.join(home, "reading", f)
         os.makedirs(os.path.dirname(to), exist_ok=True)
         (shutil.copytree if os.path.isdir(REPO + "/" + f) else shutil.copy)(REPO + "/" + f, to)
-    ways = [w for w in ("console", "files") if person[w]]
+    ways = [w for w in ("console", "files", "network") if person[w]]
     json.dump({"repo": REPO, "port": port, "ways": ways}, open(home + "/box.json", "w"))
     with open(home + "/box", "w") as f:
         f.write('#!/bin/sh\ncd "$(dirname "$0")" && exec python3 "%s" "$@"\n' % BOX)
@@ -196,7 +197,8 @@ def main():
             print("FAILED: " + why if why else jobs[job] + ": reviewed", flush=True)
             if why:
                 failed.append(jobs[job])
-    done = [p for p in who if p not in failed]
+    # (those of an earlier run too, whose findings are still there: so it can be done a few at a time)
+    done = [p for p in people if p not in failed and os.path.exists("%s/%s/findings.md" % (OUT, p))]
     if done:
         files = ["%s/%s/findings.md" % (OUT, p) for p in done]
         text = "" if len(done) < 2 else agent("""These files hold the findings of a UI review of LuaMiniDexed, one for each persona: %s
@@ -210,8 +212,10 @@ Answer in Markdown, with nothing before it: "## The findings together", a table,
             print("FAILED: the findings were not put together (%s/together.log)" % OUT)
         commit = subprocess.run(["git", "-C", REPO, "describe", "--always", "--dirty"], capture_output=True, text=True).stdout.strip()
         with open(OUT + "/report.md", "w") as f:
-            f.write("# The persona review\n\nOf %s, by tests/personas/run.py, with %s hands: %s.%s\n\n" % (
-                commit, a.k, ", ".join(done), " Not reviewed: %s." % ", ".join(failed) if failed else ""))
+            before = [p for p in done if p not in who]
+            f.write("# The persona review\n\nOf %s, by tests/personas/run.py, with %s hands: %s.%s%s\n\n" % (
+                commit, a.k, ", ".join(done), " By an earlier run: %s." % ", ".join(before) if before else "",
+                " Not reviewed: %s." % ", ".join(failed) if failed else ""))
             f.write("\n\n".join(filter(None, [text] + [open(x).read() for x in files])) + "\n")
         print("report: %s/report.md" % OUT)
     return 1 if failed else 0
