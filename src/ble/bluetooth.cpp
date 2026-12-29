@@ -492,8 +492,9 @@ void CBluetooth::Serve (void)
 		if (nNow - nLook > ClockLookMs * 1000)
 		{
 			nLook = nNow;
-			m_Info.clock = CBTUART::GetCoreClock () / 1000;
-			if (m_Info.clock * 50 < nClock * 49 || m_Info.clock * 50 > nClock * 51)
+			const unsigned nNew = CBTUART::GetCoreClock () / 1000;	// (0: the Pi's firmware did not say)
+			m_Info.clock = nNew != 0 ? nNew : m_Info.clock;
+			if (nClock != 0 && (m_Info.clock * 50 < nClock * 49 || m_Info.clock * 50 > nClock * 51))
 			{
 				Fail ("the core's clock went from %u to %u MHz: enable_uart=1 is missing in config.txt",
 				      nClock / 1000, m_Info.clock / 1000);

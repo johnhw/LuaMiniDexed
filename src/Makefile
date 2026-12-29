@@ -57,7 +57,7 @@ endif
 ifeq ($(DSP_BACKEND),portable)
 DEFINE += -DDSP_PORTABLE
 endif
-BUILD_OPTIONS := $(or $(DSP_BACKEND),by-hand) $(if $(filter 1,$(NOLOG)),nolog,log) $(if $(filter 1,$(BLE)),ble)
+BUILD_OPTIONS := $(strip $(or $(DSP_BACKEND),by-hand) $(if $(filter 1,$(NOLOG)),nolog,log) $(if $(filter 1,$(BLE)),ble))
 ifneq ($(shell cat .build-options 2>/dev/null),$(BUILD_OPTIONS))
 $(shell echo $(BUILD_OPTIONS) > .build-options)
 endif
