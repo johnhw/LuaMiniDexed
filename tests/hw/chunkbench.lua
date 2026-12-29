@@ -4,8 +4,8 @@
 -- parts together).
 --
 -- Usage: tools/deploy.py put tests/hw/chunkbench.lua lua/chunkbench.lua, then on the
--- console: lua package.loaded.chunkbench = nil; require "chunkbench"
--- (the CPU guard is stopped: restart afterwards. The notes sound.)
+-- console: lua dofile "SD:/lua/chunkbench.lua"  (a module put after the boot is not found by require)
+-- (the CPU guard is stopped: restart afterwards. The notes sound, and what is set stays set.)
 -- First, to have it otherwise: lua chunkbench = { synth = "pad", notes = 8, set = { overdrive = 24, ["filter.mode"] = "svf" } }
 --   synth: another of the kernel's than the first; notes: the most of each TG; set: settings of every TG;
 --   whole = true: every TG alone, not each voice first
