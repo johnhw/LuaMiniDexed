@@ -38,6 +38,8 @@ each, with its time (`tests/test.sh --list`). No test is in two.
 | `endurance` | for a tagged release, after full | 24 hours | the Pi 4 played for a night and loaded for hours, with files and hostile clients on the network; long fuzz runs here: QEMU's, and on the Pi an hour of MIDI fuzz (`midifuzz.py`) and the notes fuzz's episodes in the night |
 | `ui` | only when the user asks for it | 2 hours and a half | how it is to use: the menus as a graph ([`ui-graph.md`](ui-graph.md)) and the persona review ([`tests/personas`](../tests/personas/README.md)), by agents, at the cost of many tokens |
 
+**A row that hangs is ended,** after three times what the table says, five minutes at the least. A second counts by the share of the computer that the run had (its load, and `JOBS`), so other agents' builds end no sound test, and the clock's time says less than it seems: over its budget on a busy computer is no fault.
+
 - **Light, medium, full, endurance: in this order, always,** and each only when the one before has nothing left to mend: `test.sh full` begins with light and stops at the first tranche with a failure.
   So a slow test never finds what a quick one would have.
 - **`ui` is by itself:** it runs none of the others, and none runs it. Normally `full` has passed first, so that the fuzz has found the UI's plain faults; if not, it says so and goes on.

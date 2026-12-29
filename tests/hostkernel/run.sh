@@ -43,4 +43,4 @@ valgrind)
 esac
 # (interactive: no timeout, which would take the kernel out of the terminal's foreground, and so from its keys)
 [ -n "$INTERACTIVE" ] && exec "${CMD[@]}" "${QOUT:-$HERE/../../qemu/out}/sd.img" -
-timeout -k 5 "$TIMEOUT" "${CMD[@]}" "${QOUT:-$HERE/../../qemu/out}/sd.img" "$INPUT"
+"$HERE/../limit.sh" "$TIMEOUT" "${CMD[@]}" "${QOUT:-$HERE/../../qemu/out}/sd.img" "$INPUT"

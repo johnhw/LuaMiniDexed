@@ -20,8 +20,8 @@ SRC = os.path.join(REPO, "src")
 
 
 def foreign(path):
-	"""Not ours: a library beside src/, or a synth core's submodule"""
-	return path.startswith("../") or re.match(r"cores/(\w+/upstream|dexed/synth_dexed)(/|$)", path)
+	"""Not ours: a library beside src/, or what is in an upstream/ (.gitmodules)"""
+	return path.startswith("../") or re.match(r"((.*/)?upstream|cores/dexed/synth_dexed)(/|$)", path)
 
 
 def database(work, everything):
@@ -31,29 +31,28 @@ def database(work, everything):
 	system = [os.path.realpath(x.strip()) for x in
 		  version.split("search starts here:")[-1].split("End of")[0].splitlines() if x.strip()]
 	files, entries = [], []
-	with open(os.path.join(work, "command")) as f:
-		command, objects = f.read().split("\n")[:2]
-	if "g++" in command:
+	with open(os.path.join(work, "commands")) as f:		# (make compile-commands)
+		commands = dict(line.rstrip("\n").split("\t", 1) for line in f)
+	for name, command in sorted((re.sub(r"\.o$", ".cpp", o), c) for o, c in commands.items()):
+		if not os.path.exists(os.path.join(SRC, name)) or foreign(name) and not everything:
+			continue			# (C and assembler: not looked at)
+		files.append(name)
 		args = shlex.split(command)
-		for name in sorted({re.sub(r"\.o$", ".cpp", o) for o in objects.split()}):
-			if not os.path.exists(os.path.join(SRC, name)) or foreign(name) and not everything:
-				continue			# (C and assembler: not looked at)
-			files.append(name)
-			out, i = ["clang++", "--target=aarch64-none-elf", "-D__builtin_shuffle(a,...)=(a)"], 1	# (GCC's own)
-			while i < len(args):
-				a = args[i]
-				if a == "-I" and foreign(args[i + 1]):		# (a library's headers)
-					out += ["-isystem", args[i + 1]]
-					i += 1
-				elif a == "-isystem" and "/lib/gcc/" in os.path.realpath(args[i + 1]):
-					i += 1			# (GCC's own headers, which this Circle names: as below)
-				elif a not in ("-O3", "-nostdinc"):
-					out.append(a)
+		out, i = ["clang++", "--target=aarch64-none-elf", "-D__builtin_shuffle(a,...)=(a)"], 1	# (GCC's own)
+		while i < len(args):
+			a = args[i]
+			if a == "-I" and foreign(args[i + 1]):		# (a library's headers)
+				out += ["-isystem", args[i + 1]]
 				i += 1
-			for d in system:
-				if "/lib/gcc/" not in d:	# (GCC's own headers: clang has its own)
-					out += ["-isystem", d]
-			entries.append({"directory": SRC, "arguments": out + ["-O2", "-c", name], "file": name})
+			elif a == "-isystem" and "/lib/gcc/" in os.path.realpath(args[i + 1]):
+				i += 1			# (GCC's own headers, which this Circle names: as below)
+			elif a not in ("-O3", "-nostdinc"):
+				out.append(a)
+			i += 1
+		for d in system:
+			if "/lib/gcc/" not in d:	# (GCC's own headers: clang has its own)
+				out += ["-isystem", d]
+		entries.append({"directory": SRC, "arguments": out + ["-O2", "-c", name], "file": name})
 	with open(os.path.join(work, "compile_commands.json"), "w") as f:
 		json.dump(entries, f)
 	return files
@@ -92,7 +91,7 @@ def main():
 			return f"{name}:1:1: error: clang-tidy took over 900 s on it [lint-timeout]"
 		return p.stdout + (p.stderr if p.returncode < 0 or "Error" in p.stderr else "")
 
-	with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+	with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("JOBS") or os.cpu_count())) as pool:
 		text = "\n".join(pool.map(run, files))
 
 	allowed, used, seen, bad, others = known(), set(), set(), 0, 0

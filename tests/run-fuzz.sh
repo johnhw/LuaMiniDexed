@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: none
 #
 # Fuzz in QEMU, from a timed task, then the fuzz's report. Not part of
 # tests/run-all.sh (random, and slow): run one after a change to what it

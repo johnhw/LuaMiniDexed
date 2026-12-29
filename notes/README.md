@@ -50,6 +50,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | recording, USB drives | [`recording.md`](recording.md); [`memory.md`](memory.md) | `record`, `usbdrive`; host `recorder`, `bulkfile`; [`tests/hw/record.sh`](../tests/hw/record.sh) |
 | memory, large blocks | [`memory.md`](memory.md) | `memory`; host `arena` |
 | MIDI over Bluetooth ([`src/ble`](../src/ble/)) | [`src/ble/README.md`](../src/ble/README.md); [`ble.md`](ble.md) | host `ble`, `ble-long`; [`run-bluetooth.sh`](../tests/run-bluetooth.sh) |
+| what only some kernels have: a new part, or how one is built in | [`optional-parts.md`](optional-parts.md) | host `ble`, `cores`, `lualint`; a build with it, and one without |
 | the network, FTP, telnet, OSC, mDNS | [`src/net/README.md`](../src/net/README.md); [`upstream_patches.md`](upstream_patches.md#circle) (Circle); [`testing.md`](testing.md#what-differs-from-qemu) (what differs from QEMU) | `net`, `osc`, `hunt5-net`; host `tcpip`, `net`, `mdns`, `wpa` (Wi-Fi); [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) |
 | Circle, LuaJIT or another submodule | [`upstream_patches.md`](upstream_patches.md): always as a diff | the diff's host test; every model's build; `deploy.py try` |
 | the patch editor, the live page | [`patch_editor.md`](patch_editor.md); [`docs/editor_format.md`](../docs/editor_format.md) | [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh); host `generated` |
@@ -66,6 +67,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`design.md`](design.md) | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | [`core-design.md`](core-design.md) | the synth cores: what is theirs and what the host's, how each TG has one of its own, why a core is described by one file of data; what each core showed, what is left out |
 | [`synthcores.md`](synthcores.md) | where the cores live, all of a synth in one folder; the two ways to bring in another project's synth (submodule and diff, scavenge and wrap); what keeps it tidy; the first by the second way, an electric piano: a plan, not built; the sources to come (DaisySP not; Mutable Instruments' modules and `stmlib`) |
+| [`optional-parts.md`](optional-parts.md) | what only some kernels have (`BLE=1`): the folder, its `feature.mk`, and all that a new one needs |
 | [`compatibility.md`](compatibility.md) | what may never change once it is released: files, names, defaults; what a file holds of a synth; the record of the releases; what other plugin formats teach |
 | [`remote.md`](remote.md) | the synth asked over MIDI for its parameters and values: why it is so, what it takes |
 | [`synth.md`](synth.md) | what the engine has beyond a DX7, and what is not wanted |

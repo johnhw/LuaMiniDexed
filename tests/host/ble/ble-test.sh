@@ -4,7 +4,7 @@
 # a made-up controller with a made-up phone, honest and hostile, under the address and undefined-behaviour sanitizers; and first
 # what the Lua side does (src/ble/lua/bluetooth.lua, bluetooth.lua here).
 #
-# Usage: tests/host/ble/ble-test.sh [LINKS]   (hostile links; default 2000)
+# Usage: tests/host/ble/ble-test.sh [LINKS]   (hostile links; default 300: medium's ble-long has 10,000)
 #
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
@@ -16,7 +16,8 @@ printf '%s\n' '#include <stdint.h>' '#include <stddef.h>' 'typedef uint8_t u8;' 
 	'typedef uint32_t u32;' > "$OUT/circle/types.h"
 FLAGS=(-O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=all -I"$OUT")
 [ -n "$NIMBLE" ] || [ "$(sh "$SRC/cores/apply-patches.sh" ../ble)" = yes ] || { echo "FAILED: the diffs do not go on"; exit 1; }
-source "$SRC/ble/nimble.sh"		# (NIMBLE_INCLUDE and NIMBLE_SOURCES, of $N)
+mapfile -t NIMBLE_SOURCES < <(sh "$SRC/ble/nimble.sh" "$N" sources)
+mapfile -t NIMBLE_INCLUDE < <(sh "$SRC/ble/nimble.sh" "$N" include | sed 's/^/-I/')
 i=0
 for f in "${NIMBLE_SOURCES[@]}" "$SRC/ble/npl.c" "$SRC/ble/service.c"; do
 	# (it copies 0 bytes from NULL here and there: undefined by the letter, harmless)
@@ -25,4 +26,4 @@ done
 g++ -std=gnu++17 "${FLAGS[@]}" -I"$SRC" -I"$SRC/midi" -I"$SRC/ble/port" "${NIMBLE_INCLUDE[@]}" -o "$OUT/ble-test" \
 	"$HERE/ble-test.cpp" "$SRC/ble/h4.cpp" "$SRC/ble/blemidi.cpp" "$SRC/midi/midiparser.cpp" "$OUT"/*.o
 # (what an assert jumps out of is not freed)
-ASAN_OPTIONS=detect_leaks=0 timeout -k 5 300 "$OUT/ble-test" "$@"
+ASAN_OPTIONS=detect_leaks=0 "$REPO/tests/limit.sh" 300 "$OUT/ble-test" "$@"

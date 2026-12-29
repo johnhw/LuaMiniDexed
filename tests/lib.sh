@@ -25,6 +25,9 @@
 #                               tests/expected/test-NAME.gz its hash or its lines "= ..."; a
 #                               test must also say PASS; adds to FAILED if it fails.
 #                               Its files are in QOUT
+#   suites qemu|host            the suites that run-all.sh runs there: every tests/run-NAME.sh, by a line "# Suite: ..."
+#                               at its top: "host too" or "host only" (in the host kernel as well, or alone),
+#                               "none" (it is run by itself: tests/tranches.txt); without the line, QEMU's alone
 #   inkernel_names              the in-kernel tests' names (not the helpers)
 #   kernel_fresh                QEMU's kernel (src/kernel8.img) is there and newer than the Lua and
 #                               C++ it holds; else says so and the runner ends (STALE_OK=1: only says)
@@ -44,13 +47,14 @@ export QOUT=${QOUT:-$REPO/qemu/out}
 OUT=${OUT:-$QOUT}
 EXPECTED=$TESTS/expected
 export MTOOLS_SKIP_CHECK=1
+export BUILD_LIMIT=${BUILD_LIMIT:-60m}	# (a kernel's make: tools/circle-build.sh)
 FAILED=()
 
 # (the Lua is inside the kernel: a test of a kernel older than the files tests what they were. agents.md's first trap)
 kernel_fresh() {
 	local k=$REPO/src/kernel8.img newer
 	[ -f "$k" ] || { echo "$(basename "$0"): no QEMU kernel ($k): run qemu/build.sh" >&2; exit 1; }
-	newer=$(cd "$REPO/src" && find lua lua_support cores/*/lua -name '*.lua' -newer "$k" 2>/dev/null | head -3
+	newer=$(cd "$REPO/src" && find lua lua_support ./*/lua cores/*/lua -name '*.lua' -newer "$k" 2>/dev/null | head -3
 		find . cores -maxdepth 2 \( -name '*.cpp' -o -name '*.h' \) -not -path '*/upstream/*' -newer "$k" | head -3)
 	[ -z "$newer" ] && return 0
 	echo "$(basename "$0"): src/kernel8.img is older than $(echo $newer | sed 's|\./||g')...: run qemu/build.sh (the Lua is inside the kernel)" >&2
@@ -98,6 +102,17 @@ expect() {
 run() {
 	local name=$1; shift
 	"$@" || FAILED+=("$name")
+}
+
+suites() {
+	local f name said
+	for f in "$TESTS"/run-*.sh; do
+		name=$(basename "$f" .sh); name=${name#run-}
+		said=$(sed -n '1,3s/^# Suite: //p' "$f")
+		case $1:$said in qemu:|qemu:"host too"|host:"host too"|host:"host only") ;; *) continue ;; esac
+		[ -f "$TESTS/lua/$name.lua" ] && name=run-$name		# (there is an in-kernel test of that name)
+		echo "$name"
+	done
 }
 
 card() {

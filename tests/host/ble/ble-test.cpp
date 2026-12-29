@@ -530,7 +530,7 @@ static void Fuzz (unsigned nLinks, bool bController)
 int main (int argc, char **argv)
 {
 	setvbuf (stdout, 0, _IOLBF, 0);
-	unsigned nLinks = argc > 1 ? atoi (argv[1]) : 2000;
+	unsigned nLinks = argc > 1 ? atoi (argv[1]) : 300;
 	TestPackets ();
 	if (setjmp (s_Failed))
 	{

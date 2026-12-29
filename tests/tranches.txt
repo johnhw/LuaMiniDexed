@@ -8,7 +8,8 @@
 # A row: tranche, lane, minutes, name, command. Lanes: "host" is this computer; "pi" the Pi 4, at the same time as the
 # host's; "qemu" after the host's, alone, as QEMU under load trips the watchdogs. In a lane one after another; the rest of
 # the lane needs a row whose name ends in "!". "@rest": every test the script has (--list) but those that
-# another row of the same script names, so a new test goes there by itself. What uses src/'s objects takes build.lock: two at
+# another row of the same script names, so a new test goes there by itself. A row is ended after three times its minutes (5 at the
+# least), each second counted by the share of the computer that the run had (test.sh, weigh). What uses src/'s objects takes build.lock: two at
 # once in one clone undid each other for ever.
 
 # After every commit
@@ -17,9 +18,9 @@ light  host  1.5  host        tests/host/run.sh @rest
 light  host  0.5  editor      EDITOR_ENGINE=warn patch_editor/tests/run.sh
 
 # After a run of commits, or a merge
-medium host  4    host-long   tests/host/run.sh ble-long controls effects encoder extalg fatfs inflate overdrive oversample pad phase reverb sampler sid sound synths tcpip tgqueue tgsafe voiceedit waves wpa xhci
+medium host  5    host-long   tests/host/run.sh ble-long controls effects encoder extalg fatfs inflate overdrive oversample pad phase retro reverb sampler sid sound synths tcpip tgqueue tgsafe uigraph voiceedit waves wpa xhci
 medium host  2    cores-host  set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh --host || s=1; done; exit $s
-medium host  5    takes-long  tests/host/takes/takes-test.sh long
+medium host  2    takes-long  tests/host/takes/takes-test.sh long
 medium host  1.5  races-long  tests/host/races/races-test.sh 40
 medium host  4    usb-hours   tests/host/run.sh usbaudio-long
 medium host  1    lint        flock qemu/out/build.lock tools/lint.sh
@@ -44,7 +45,7 @@ full   qemu  40   qemu        tests/run-all.sh
 full   qemu  6    fuzz        qemu/make-sd.sh && for f in "" api ui notes; do tests/run-fuzz.sh $f 60 || exit 1; done
 full   qemu  25   cores       set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh || s=1; done; exit $s
 full   qemu  16   kernels     tools/build-hw-all.sh "$PWD" "5 3 2 1"
-full   qemu  12   bluetooth   git submodule update --init --checkout src/ble/upstream && tests/run-bluetooth.sh
+full   qemu  12   bluetooth   { [ -z "$(BLE=1 tools/submodules.sh --missing)" ] || git submodule update --init --checkout src/ble/upstream; } && tests/run-bluetooth.sh
 full   qemu  8    kernels-ble BLE=1 tools/build-hw-all.sh "$PWD" "4 3"
 full   pi    60   pi-restarts QOUT=$PWD/qemu/out/pi tests/hw/run-hw.sh
 full   pi    4    pi-record   tests/hw/record.sh

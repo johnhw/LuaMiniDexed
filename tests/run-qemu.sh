@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: none
 #
 # Run a console command file in QEMU and collect its trace lines.
 #

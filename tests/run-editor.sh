@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host only
 #
 # The patch editor on the simulated Pi: the page that users get, in a headless Chromium, worked by a person's hands
 # (patch_editor/tests/hands.mjs), and joined to the host kernel's serial MIDI (panel.cpp's HOST_MIDI), by the commands that a sock

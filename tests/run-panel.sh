@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host only
 #
 # The host kernel's panel (tests/hostkernel/panel.cpp, which tests/hostkernel/sim.sh uses): on the test card
 # with the release's knobs and LCD (hwconfig/luaminidexed.lua's), keys that turn the menu knob and click it

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # MIDI dispatch test: runs the MIDI dispatch cases (tests/gen-midi-tests.py,
 # tests/cmd/midi.cmd) in QEMU under several settings (minidexed.lua), and

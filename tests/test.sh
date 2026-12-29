@@ -24,6 +24,7 @@
 #   --fetch-toolchain  first download the Arm GNU toolchain into ~/toolchains if it is missing (about 150 MB)
 #
 #   MINIDEXED_IP       the Pi 4 (FTP and telnet on). Without it, its tests are NOT TESTED
+#   JOBS=N             N builds and tests at once (default: by the processors): on a computer that others use too
 #   TEST_ANYWHERE=1    run in a clone under /mnt/ or Dropbox too (refused: notes/build.md, Where to build)
 #
 # Ctrl-C ends the row that runs (and the Pi's) and the run, as INTERRUPTED. One run at a time in a clone (a lock).
@@ -130,12 +131,12 @@ flock -n 9 || die "another tests/test.sh runs in this clone (its lock: qemu/out/
 # The submodules: one not there is fetched; one at another commit than the tree's is said (a pull that moved it)
 SETUP_LOG=$OUT/setup.log
 : > "$SETUP_LOG"
-if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || git submodule status | grep -q '^-'; then
+if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || [ -n "$(tools/submodules.sh --missing)" ]; then
 	echo "*** Fetching the submodules (its output: $SETUP_LOG)"
 	bash tools/submod.sh >> "$SETUP_LOG" 2>&1 || { tail -5 "$SETUP_LOG" >&2; die "tools/submod.sh failed: $SETUP_LOG"; }
 fi
 # (circle-stdlib is checked out where tools/submod.sh pins it, not at the tree's commit)
-moved=$(git submodule status | sed -n 's/^+[0-9a-f]* \([^ ]*\).*/\1/p' | grep -v '^circle-stdlib$')
+moved=$(tools/submodules.sh --moved | grep -v '^circle-stdlib$')
 [ -n "$moved" ] && echo "test.sh: at another commit than this tree has: $(echo $moved) (tools/submod.sh puts them back)" >&2
 if [ ! -x src/luajit-host/src/luajit ] && [ -z "${LUAJIT:-}" ]; then	# (the rest of the target's build may fail without its toolchain)
 	make -s -C src luajit-host/src/luajit >> "$SETUP_LOG" 2>&1 || echo "test.sh: the host LuaJIT does not build: $SETUP_LOG" >&2
@@ -146,6 +147,7 @@ export SD_EXTRA=0
 [ -d qemu/extra ] && [ -n "$(ls -A qemu/extra)" ] && echo "test.sh: qemu/extra/ is left off the tests' cards"
 [ -n "${SYNTH_CORE:-}" ] && echo "test.sh: SYNTH_CORE=$SYNTH_CORE is unset for the tests"
 unset FREEZE KEEP RUN_OPTS QOUT SYNTH_CORE
+export BUILD_LIMIT=${BUILD_LIMIT:-60m}		# (a kernel's make that hangs: tools/circle-build.sh)
 
 # The files as they are: what passed with them need not be run again
 TREE=$({ git rev-parse HEAD; git diff --ignore-submodules=dirty HEAD; git ls-files -o --exclude-standard -z | xargs -0r sha1sum; } | sha1sum | cut -c1-16)
@@ -164,9 +166,23 @@ pi_up() {
 	return 1
 }
 
+# Ends the row that is process $1 when it has had $2 s, and says so in the file $3. A second counts as much as this run has of
+# the computer: half with twice as many running as there are processors, a quarter with JOBS=2 of 8. So a sound test is not
+# ended because others are busy here; nor does a hung one stay for ever (six times as long: timeout's, below)
+weigh() {
+	local all had=0
+	all=$(nproc --all)
+	while sleep 5; kill -0 "$1" 2>/dev/null; do
+		had=$(awk -v had="$had" -v all="$all" -v mine="$(nproc)" -v jobs="${JOBS:-999}" '{
+			if (jobs < mine) mine = jobs
+			print had + 5 * mine / all * ($1 > all ? all / $1 : 1) }' /proc/loadavg)
+		[ "${had%.*}" -lt "$2" ] || { echo "$had" > "$3"; kill -TERM "$1"; return; }
+	done
+}
+
 # One lane's rows, one after another. A row "NAME!" is one that the rest of its lane needs
 lane() {
-	local tranche=$1 lane=$2 row t l minutes name command status begun off=""
+	local tranche=$1 lane=$2 row t l minutes name command status begun watch off=""
 	for row in "${ROWS[@]}"; do
 		IFS='|' read -r t l minutes name command <<< "$row"
 		[ "$t" = "$tranche" ] && [ "$l" = "$lane" ] || continue
@@ -180,19 +196,25 @@ lane() {
 			echo "$id: NOT TESTED ($off)"; echo "$id" >> "$OUT/untested"; continue
 		fi
 		begun=$SECONDS
-		# (three times what the table says it takes, and never under 5 minutes: then it hangs, and is ended. TERM first:
-		# the Pi's scripts put its card back)
+		# (three times what the table says it takes, and never under 5 minutes, weighed by the load: then it hangs, and is
+		# ended. TERM first: the Pi's scripts put its card back)
 		# (in the background, waited for: timeout runs in a process group of its own, which Ctrl-C does not reach)
 		local limit
 		limit=$(awk -v m="$minutes" 'BEGIN { print int((m * 3 > 5 ? m * 3 : 5) * 60) }')
-		timeout -k 120 "$limit" bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null &
+		rm -f "$OUT/$id.ended"
+		timeout -k 120 $((limit * 6)) bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null &
 		ROW=$!
+		weigh $ROW "$limit" "$OUT/$id.ended" 9>&- > /dev/null 2>&1 &
+		watch=$!
 		wait $ROW
 		status=$?
 		ROW=
-		# (124 from timeout: ended at the limit; a row's own 124 is said as its own)
-		[ $status = 124 ] && [ $((SECONDS - begun)) -ge "$limit" ] &&
-			echo "FAILED: ended: it took three times its $minutes minutes (tests/tranches.txt), or hung" >> "$OUT/$id.log"
+		kill $watch 2>/dev/null
+		# (a row's own 124 is said as its own)
+		if [ -e "$OUT/$id.ended" ] || { [ $status = 124 ] && [ $((SECONDS - begun)) -ge $((limit * 6)) ]; }; then
+			status=124
+			echo "FAILED: ended: it had three times its $minutes minutes (tests/tranches.txt; the load counted), or hung" >> "$OUT/$id.log"
+		fi
 		# (a test skipped, as a submodule is not checked out, is not tested: not passed, nor kept as passed)
 		[ $status = 0 ] && grep -aq "^skipped: \|: skipped (" "$OUT/$id.log" && status=77 &&
 			echo "skipped: $(sed -n 's/^skipped: //p; s/^.*: skipped (\(.*\))$/\1/p' "$OUT/$id.log" | sort -u | head -3 | paste -sd';')" >> "$OUT/$id.log"
@@ -252,7 +274,7 @@ for tranche in $TRANCHES; do
 		echo "test-$tranche FAILED: not run, as something is missing (above): $(echo $own)" >&2
 		exit 1
 	fi
-	echo "test-$tranche passed, in $((took / 60)):$(printf %02d $((took % 60)))$([ $took -gt $((budget * 60)) ] && echo ", OVER its $budget minutes: move something (tests/tranches.txt)")"
+	echo "test-$tranche passed, in $((took / 60)):$(printf %02d $((took % 60)))$([ $took -gt $((budget * 60)) ] && echo ", OVER its $budget minutes: this computer is busy (its load: $(cut -d' ' -f1 /proc/loadavg)), or move something (tests/tranches.txt)")"
 	[ $tranche = "$WANT" ] && break
 done
 if [ -s "$OUT/untested" ]; then

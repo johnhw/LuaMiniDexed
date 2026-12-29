@@ -4,8 +4,8 @@
 # repository records, but for circle-stdlib and its Circle, which are here
 # (a circle-stdlib of its own release may have an older Circle than is wanted).
 # Of theirs only those that are built: not mbed TLS, LVGL, or what is for
-# circle-stdlib's tests. Nor NimBLE, which only a kernel made with BLE=1 has
-# (.gitmodules says so to git as well).
+# circle-stdlib's tests. Nor what only some builds have, unless this is one
+# (.gitmodules, "only"): NimBLE, with BLE=1.
 #
 # Usage: tools/submod.sh
 #   SUBMOD_DEPTH=1   only that many commits of each, where one is not here
@@ -36,7 +36,7 @@ again() {
 
 # The submodules of the repository at $1, as it records them (all, or those named)
 submodules() {
-	again git -C "$1" submodule update --init -f ${SUBMOD_DEPTH:+--depth "$SUBMOD_DEPTH"} -- "${@:2}"
+	again git -C "$1" submodule update --init -f --checkout ${SUBMOD_DEPTH:+--depth "$SUBMOD_DEPTH"} -- "${@:2}"
 }
 
 # The repository at $1 at commit $2
@@ -51,8 +51,8 @@ pin() {
 . tools/circle-build.sh
 [ ! -e circle-stdlib/.git ] || circle_forget
 
-submodules .
-[ "$BLE" != 1 ] || again git submodule update --init -f --checkout ${SUBMOD_DEPTH:+--depth "$SUBMOD_DEPTH"} -- src/ble/upstream
+# shellcheck disable=SC2046
+submodules . $(tools/submodules.sh)
 pin circle-stdlib $CircleStdlib
 submodules circle-stdlib libs/circle libs/circle-newlib
 pin circle-stdlib/libs/circle $Circle

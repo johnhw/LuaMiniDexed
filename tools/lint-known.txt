@@ -12,3 +12,8 @@ support/keptram.cpp | clang-analyzer-optin.core.FixedAddressDereference | pPage-
 cores/pad/wave.cpp | clang-analyzer-core.DivideZero | 512 / nPoints | 128, 256 or 512
 cores/pad/wave.cpp | bugprone-integer-division | nTop / 8 | whole on purpose: a wave's sound would change
 cores/sampler/font.cpp | clang-analyzer-security.PointerSub | BuiltinFontEnd - BuiltinFont | the linker's two ends of one block
+audio/tgfilter.cpp | clang-diagnostic-float-conversion | R = 1 - rReso; | Dexed's: R is whole, and the filter's sound would change
+audio/tgfilter.h | clang-diagnostic-unused-private-field | float rGain; | Dexed's: the class's layout stays as it was
+audio/tgfilter.h | clang-diagnostic-unused-private-field | float pGain; | the same
+audio/tgcompressor.h | clang-diagnostic-float-conversion | setHPFilterCoeff(sample_rate_Hz); | the rate is a whole number
+audio/tgcompressor.h | clang-diagnostic-unused-private-field | float *inputQueueArray_f32[1]; | the library's: the class's layout stays as it was

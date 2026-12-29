@@ -45,12 +45,12 @@ class CScreenConsole;
 
 #include "cores/cores.h"	// (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS)
 
-// Bluetooth (make BLE=1: ble/bleapi.h); a kernel without it has nothing of it, and lua/main.lua says so
-#ifdef MINIDEXED_BLE
-#include "ble/bleapi.h"
+// The optional parts' own (notes/optional-parts.md), in a kernel that has any
+#ifdef FEATURES
+#include "optionalapi.h"
 #else
-#define BLE_TYPES
-#define BLE_FUNCTIONS(X)
+#define FEATURE_TYPES
+#define FEATURE_FUNCTIONS(X)
 #endif
 
 #define LUAAPI_STR_(...)	#__VA_ARGS__
@@ -335,14 +335,14 @@ class CScreenConsole;
 extern "C"
 {
 	LUAAPI_TYPES
-	BLE_TYPES
+	FEATURE_TYPES
 }
 
 // X (return type, name, (parameters))
 // (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS: the synth cores' own, each one's coreapi.h)
 #define LUAAPI_FUNCTIONS(X)						\
 	CORE_FUNCTIONS (X)							\
-	BLE_FUNCTIONS (X)							\
+	FEATURE_FUNCTIONS (X)							\
 	/* Events (luaapi.cpp) */					\
 	X (int, md_ev_pop, (md_event *pEvent))				\
 	X (unsigned, md_ev_read_long, (uint8_t *pBuffer, unsigned nSize)) \

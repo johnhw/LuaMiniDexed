@@ -127,7 +127,7 @@ M.sections = {
 
 -- The settings: { path, kind, default, comment, min = , max = , values =,
 -- choices =, channels =, max_length =, off_below =, strict =, live =, and what
--- depends on others: fix =, init =, unless = }
+-- depends on others: fix =, init =, unless =, needs =, without =, safe = }
 --   path:    where it is in the file and the resolved table (section.name)
 --   kind:    "number" (whole), "real" (decimals allowed): from min to max
 --              (a value out of range is kept to it, with a warning);
@@ -144,6 +144,10 @@ M.sections = {
 --            a table is copied for each load
 --   comment: what it is, for src/config/minidexed.lua (which
 --            tools/ini2lua.py writes from these rows, ranges and all)
+--   needs:   what a boot's mode must have (bootmodes.lua) for it; in one that has not that it is held at
+--            without (nil: false, for a pin none), whatever the file and the board say
+--   safe:    false in a safe boot from this level on: 1, what may have changed since the settings were
+--            good; 2, what could have taken the boot down (config.lua)
 --   values:  the only numbers it may be, of those from min to max
 --   max_length: a string's longest (a longer one is cut, with a warning;
 --            network.hostname: DHCP's limit)
@@ -267,7 +271,7 @@ M.schema = {
 
   { "unit.name",                        "string", "",           "this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname", max_length = 30 },
   { "boot.mode",                        "choice", "normal",     "normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored; lockdown: only MIDI without SysEx (serial and USB), the buttons, encoders and LCD or OLED: no network, HDMI, scripts or other USB devices; headless-lockdown: MIDI in and sound out, and nothing else. To write to the card again: the console's reboot normal, for one boot; from the lockdowns also MIDI, and the reset button held at power on. Try it first: reboot lockdown 5 on the console is that mode for 5 minutes", choices = bootmodes.names() },
-  { "boot.sdram",                       "bool",   false,        "true: the card's files are read into RAM after the start, and the SD card is not used any more: a save is lost at power off, unless sync (the console, an action, the SD Card menu, FTP's SITE SYNC) has written it to the card. Not kernels, firmware and recordings (sdram.lua's LeaveOut). With boot.mode readonly it can be saved to RAM but not synced; iron and the lockdowns always have it" },
+  { "boot.sdram",                       "bool",   false,        "true: the card's files are read into RAM after the start, and the SD card is not used any more: a save is lost at power off, unless sync (the console, an action, the SD Card menu, FTP's SITE SYNC) has written it to the card. Not kernels, firmware and recordings (sdram.lua's LeaveOut). With boot.mode readonly it can be saved to RAM but not synced; iron and the lockdowns always have it", needs = "sdcard", without = true, safe = 1 },
   { "boot.usb_settle",                  "number", 60,           "iron and the lockdowns: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored", min = 5, max = 3600 },
 
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
@@ -320,13 +324,13 @@ M.schema = {
         or platform.Model == 5 and "a Pi 5 has no HDMI sound: not used"
         or not platform.MultiCore and "this Pi has one core: not used"
         or nearest(M.HdmiRates, rate) ~= rate and ("HDMI has no %s Hz: not used"):format(tostring(rate))
-    end },
+    end, needs = "screen" },
   { "sound.also_usb",                   "bool",   false,        "experimental, tried on no hardware yet: the sound to a USB audio interface as well as to the device, resampled to its clock (a class-compliant one, on a Pi 4 or 5, at sound.sample_rate). For USB alone: sound.device = \"null\" with it",
     unless = function(c, platform)
       return platform.Model < 4 and "only a Pi 4 or 5 has it: not used"
         or c.sound.quad_dac_8chan and "quad_dac_8chan has no stereo: not used"
         or c.usb.gadget and "usb.gadget has the USB port: not used"
-    end },
+    end, needs = "usb_other", safe = 1 },
   { "sound.usb_transfer",               "number", 1,            "with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency", min = 1, max = 3 },
   { "sound.master_volume",              "number", 27,           "the volume that a new card starts with; from then on the Pi starts with the one it was left at (sound.start_limit), until this is changed. The gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127, strict = true },
   { "sound.start_limit",                "number", 64,           "the Pi starts with the volume that it was left at, but no louder than this (or than sound.master_volume, if that is more); 0: always with sound.master_volume", min = 0, max = 127, live = true },
@@ -395,7 +399,7 @@ M.schema = {
   { "performance.select_channel",               "channel", "off",       "program changes on this channel select performances; on the other channels (all, if off) they select voices" },
   { "performance.select_to_load",               "bool",   false,        "the menu loads a performance only when it is selected", live = true },
   { "performance.fade_ms",              "real",   20,           "ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on", min = 0, max = 1000 },
-  { "record.mode",                      "choice", "off",        "off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds", choices = { "off", "once", "loop" } },
+  { "record.mode",                      "choice", "off",        "off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds", choices = { "off", "once", "loop" }, needs = "record", without = "off" },
   { "record.seconds",                   "number", 600,          "the longest recording (once; not with record.save = \"background\"), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)", min = 1, max = 10800 },
   { "record.save",                      "choice", "stop",       "stop: the sound is muted while a recording is written, once it has stopped; background: it is written while you play, and nothing waits for it. Once: as it is recorded, so it is as long as the card has room (record.seconds, save_on_stop and abort_on_panic do not matter then); loop: a save writes the last record.seconds, and the next goes on where it ended. From the next recording. Not on a Pi with one core", choices = { "stop", "background" },
     unless = function(c, platform)
@@ -420,7 +424,7 @@ M.schema = {
     -- (none: GPIO 0 was taken, and the screen stayed blank with no word why)
     unless = function(c)
       return c.display.type == "st7789" and c.st7789.data == nil and "an ST7789 needs st7789.data (its D/C pin): no display"
-    end },
+    end, needs = "display", without = "none" },
   { "display.columns",                  "number", nil,          "nil: the display's (config.Displays): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40, init = shown(1), fix = at_most(1) },
   { "display.rows",                     "number", nil,          "nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8, init = shown(2), fix = at_most(2) },
   { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
@@ -428,7 +432,7 @@ M.schema = {
   { "display.show_cc_edits",            "bool",   true,         "a value a CC moves (the CC map, MIDI learn) is shown for a moment" },
   { "display.welcome",                  "string", "LuaMiniDexed",  "shown at power on until a control or a PC key is first used (a turn or press for the menus does nothing else), each line centred; one line has the IP address put under it once the network is up; \\n splits the lines (and leaves the address out); \"\": none (at the next boot)" },
 
-  { "screen.enabled",                   "bool",   true,         "the HDMI screen (1920x1080): the dashboard, or the log without one (screen.dashboard); false: no framebuffer at all, no cost to the sound (at the next boot)" },
+  { "screen.enabled",                   "bool",   true,         "the HDMI screen (1920x1080): the dashboard, or the log without one (screen.dashboard); false: no framebuffer at all, no cost to the sound (at the next boot)", needs = "screen", safe = 2 },
   { "screen.fps",                       "number", 30,           "frames a second the screen is drawn at", min = 1, max = 60 },
   { "screen.budget_us",                 "number", 4000,         "us a frame may spend drawing; what is left waits for the next frame", min = 200, max = 30000 },
   { "screen.margin_x",                  "number", 4,            "columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside", min = 0, max = 40 },
@@ -480,10 +484,10 @@ M.schema = {
   { "controls.midi_channel",            "channel", "omni",      "the channel of midi.cc's actions and buttons" },
   { "controls.midi_notes",              "bool",   false,        "midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs" },
   { "controls.guard",                   "bool",   true,         "bad wiring kept from doing harm: a shorted LED's or display's pin is not driven, a button that chatters or an encoder pin with a signal on it is switched off (each is a problem: the menu's Problems); false: nothing is looked at" },
-  { "controls.encoders",                        "encoders", MENU_ENCODERS, "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: \"full\" (the default); \"half\" for a knob that takes two detents to move one step, \"quarter\" for one that takes four" },
-  { "controls.buttons",                 "buttons", NONE,        "GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long" },
+  { "controls.encoders",                        "encoders", MENU_ENCODERS, "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: \"full\" (the default); \"half\" for a knob that takes two detents to move one step, \"quarter\" for one that takes four", needs = "controls", without = {} },
+  { "controls.buttons",                 "buttons", NONE,        "GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long", needs = "controls", without = {} },
 
-  { "network.enabled",                  "bool",   false,        "the master switch: false, no network at all (the device is not started, nor any service below)" },
+  { "network.enabled",                  "bool",   false,        "the master switch: false, no network at all (the device is not started, nor any service below)", needs = "network", safe = 2 },
   { "network.type",                     "choice", "wlan",       "wlan (Wi-Fi) or ethernet (a cable)", choices = { "wlan", "ethernet" } },
   { "network.hostname",                 "string", HOSTNAME,    "the name on the network (DHCP, mDNS): letters, digits and -", max_length = 30,
     -- a DNS label: DHCP and mDNS take no other (a space or "!" was kept: D-O11)
@@ -503,7 +507,7 @@ M.schema = {
   { "network.default_gateway",          "ip",     nil,        "the router's address: needed only with local_only = false" },
   { "network.dns_server",                       "ip",     nil,        "the DNS server's address" },
   { "network.local_only",               "bool",   true,         "only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too" },
-  { "network.ftp",                      "bool",   false,        "the FTP server (port 21; transfers on ports 9000-9015): the SD card's files, for anyone on the network; SITE REBOOT reboots, SITE REBOOT NORMAL into a boot that can write a read-only card" },
+  { "network.ftp",                      "bool",   false,        "the FTP server (port 21; transfers on ports 9000-9015): the SD card's files, for anyone on the network; SITE REBOOT reboots, SITE REBOOT NORMAL into a boot that can write a read-only card", needs = "ftp" },
   { "network.ftp_user",                 "string", "admin",      "its user name" },
   { "network.ftp_password",             "string", "admin",      "and password (sent in plain text: FTP has no encryption)" },
   { "network.mdns",                     "bool",   true,         "announce the services on (mDNS, as HOSTNAME.local)" },
@@ -520,7 +524,7 @@ M.schema = {
   { "network.udp_midi_port",            "number", 1999,         "its UDP port: received on, and sent to", min = 1, max = 65535 },
   { "network.udp_midi_address",         "ip",     nil,          "where it sends; nil: broadcast, 0.0.0.0: does not send" },
 
-  { "bluetooth.midi",                   "bool",   false,        "experimental, tried on no hardware yet, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md)" },
+  { "bluetooth.midi",                   "bool",   false,        "experimental, tried on no hardware yet, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md)", needs = "network", safe = 1 },
 
   { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), in place of a host for USB keyboards. Not on a Pi 5" },
   { "usb.gadget_pin",                   "pin",    nil,          "with usb.gadget, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode; nil: none" },
@@ -528,18 +532,18 @@ M.schema = {
   { "usb.gadget_product",               "number", 0xF043,       "and its product half (0xF043: MiniDexed): a computer may remember a name by the ID, so change this if a new name does not show", min = 1, max = 0xFFFF },
   { "usb.gadget_maker",                 "string", "probonopd",  "the maker's name it sees (letters without accents)", max_length = 32 },
   { "usb.gadget_name",                  "string", "MiniDexed",  "the device's: what its MIDI port is called (letters without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it", max_length = 32 },
-  { "gamepad.enabled",                  "bool",   true,         "its controls do what they are bound to (false: nothing; they are still mod matrix sources)" },
+  { "gamepad.enabled",                  "bool",   true,         "its controls do what they are bound to (false: nothing; they are still mod matrix sources)", needs = "usb_other" },
   { "gamepad.bindings",                 "pad_bindings", NONE,   "over the default, e.g. { x = \"mute\", lb = \"cc:64\", a = \"note:60\", [\"y+start\"] = \"reset\", left_y = \"cc:74\", guide = false }: an action, \"note:N\", \"chord:N+N\", \"cc:N\", \"bend\", \"aftertouch\" or false; \"held+button\" with another held" },
   { "gamepad.dead_zone",                "real",   0.12,         "of a stick's travel either side of the middle, read as 0; a trigger moves nothing before it", min = 0, max = 0.9 },
   { "gamepad.channel",                  "number", 1,            "the channel of what a pad plays", min = 1, max = 16 },
 
-  { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot; false: no user scripts" },
-  { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system" },
+  { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot; false: no user scripts", needs = "scripts" },
+  { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system", needs = "script_sysex" },
   { "lua.random_seed",                  "number", 0,            "what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each", min = 0, max = 999999 },
-  { "lua.live_reload",                  "bool",   true,         "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)" },
+  { "lua.live_reload",                  "bool",   true,         "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)", needs = "live_reload" },
   { "lua.live_sync",                    "number", 0,            "beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
   { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP) and OSC's /midi/raw: anyone on the network could then run code and store it on the card" },
-  { "lua.restore_modules",              "bool",   false,        "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
+  { "lua.restore_modules",              "bool",   false,        "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)", needs = "restore" },
   { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never; else at least 20", min = 0, max = 10000, off_below = 20 },
   { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s, or a script that has not loaded after 10 s, is stopped whatever this is); else 100 at least", min = 0, max = 10000, off_below = 100 },
   { "lua.watchdog_reboot",              "number", 0,            "s before the system reboots; 0: never", min = 0, max = 3600 },
@@ -550,12 +554,12 @@ M.schema = {
   { "reset_button.hold",                        "number", 3000,         "ms it is held to reset", min = 100, max = 60000 },
   { "reset_button.unlock_hold",         "number", 10000,        "ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never", min = 0, max = 60000 },
 
-  { "midi_led.pin",                     "pin",    nil,          "nil: none. Lit all the while a recording is saved, as notes are not played then" },
+  { "midi_led.pin",                     "pin",    nil,          "nil: none. Lit all the while a recording is saved, as notes are not played then", needs = "leds" },
   { "midi_led.flash",                   "number", 30,           "ms it stays lit after a message", min = 1, max = 1000 },
   { "midi_led.active_low",              "bool",   false,        "lit when the pin is low" },
   { "midi_led.board",                   "bool",   true,         "the Pi's own green LED flashes too; false: it stays dark" },
 
-  { "fault_led.pin",                    "pin",    nil,          "nil: none. Read at boot" },
+  { "fault_led.pin",                    "pin",    nil,          "nil: none. Read at boot", needs = "leds" },
   { "fault_led.hold",                   "number", 2000,         "ms it stays lit after a Lua error; 0: until a reset", min = 0, max = 600000 },
   { "fault_led.active_low",             "bool",   false,        "lit when the pin is low" },
   { "fault_led.board",                  "bool",   true,         "the Pi's own red LED: dark after the boot, blinking for any of these; false: it is left lit. Read at boot" },
@@ -567,11 +571,11 @@ M.schema = {
   { "debug.log",                                "choice", "notice",     "the log lines written: off (none, C++'s neither), error, warning, notice or debug", choices = { "off", "error", "warning", "notice", "debug" } },
   { "debug.midi_dump",                  "bool",   false,        "each MIDI message in the log (not the clock or active sensing)" },
   { "debug.profile",                    "bool",   false,        "the longest audio chunk of each second in the log" },
-  { "debug.demo",                               "bool",   false,        "at boot, play a C major scale until the first note on arrives, to check the sound with nothing plugged in (its scale, channel and step: modules.demo), and look for wiring faults (debug.pinsafe)" },
+  { "debug.demo",                               "bool",   false,        "at boot, play a C major scale until the first note on arrives, to check the sound with nothing plugged in (its scale, channel and step: modules.demo), and look for wiring faults (debug.pinsafe)", needs = "tryout" },
   { "debug.pinsafe",                    "bool",   nil,          "at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on",
     init = function(c) return c.debug.demo or c.debug.walkthrough end,
-    fix = function(v, c) return v or c.debug.walkthrough end },
-  { "debug.walkthrough",                "bool",   false,        "for new hardware: at boot, after pinsafe's look at the wiring, each knob, button, MIDI input, LED, display and the sound tried with you, step by step (docs/wiring.md); it can keep what it finds in this file, and turn itself off" },
+    fix = function(v, c) return v or c.debug.walkthrough end, needs = "tryout" },
+  { "debug.walkthrough",                "bool",   false,        "for new hardware: at boot, after pinsafe's look at the wiring, each knob, button, MIDI input, LED, display and the sound tried with you, step by step (docs/wiring.md); it can keep what it finds in this file, and turn itself off", needs = "tryout" },
   { "modules",                          "modules", NONE,        "e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }" },
 }
 

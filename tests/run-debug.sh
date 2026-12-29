@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # The debug features: the demo mode (debug.demo) and the log level
 # (debug.log, the console's "log").

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: none
 #
 # A synth core (src/cores/README.md) in place of the DX7's, or several in one kernel: builds the QEMU kernel
 # with it, starts it with a performance that is its own (every default) and runs what
@@ -35,11 +36,11 @@ exec 8> "$LOCK"
 flock -n 8 || { echo "run-core.sh: another test has this clone's kernel (its lock: $LOCK): wait for it" >&2; exit 1; }
 if [ -n "$HOST" ]; then
 	OBJECTS=$H/$KIND
-	build() { SYNTH_CORE=$1 make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"$(nproc)" $([ $KIND = san ] && echo SAN=1) > "$OUT/core-build.log" 2>&1; }
+	build() { SYNTH_CORE=$1 make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"${JOBS:-$(nproc)}" $([ $KIND = san ] && echo SAN=1) > "$OUT/core-build.log" 2>&1; }
 else
 	OBJECTS=$REPO/src
 	build() { SYNTH_CORE=$1 "$REPO/qemu/build.sh" > "$OUT/core-build.log" 2>&1; }
-	trap 'build "$WAS" && echo "core: src/kernel8.img has $WAS again" || echo "core: src/kernel8.img is NOT $WAS again: SYNTH_CORE=\"$WAS\" qemu/build.sh"' EXIT
+	trap 'echo "core: src/kernel8.img is made with $WAS again: some minutes, and nothing else in this clone until then"; build "$WAS" && echo "core: src/kernel8.img has $WAS again" || echo "core: src/kernel8.img is NOT $WAS again: SYNTH_CORE=\"$WAS\" qemu/build.sh"' EXIT
 fi
 
 build "$ALL" || { echo "core: $ALL does not build:"; grep -m 10 "error" "$OUT/core-build.log"; exit 1; }

@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Static checks of the C++, which cost the kernel nothing and find what no test happens to run:
-#   - clang-tidy over every file of ours, all the synth cores with them (src/.clang-tidy has the checks): values never set, reads past
+#   - clang-tidy over every file of ours, all the synth cores and what optional parts are here with them (src/.clang-tidy has the checks): values never set, reads past
 #     an array's end, NULLs, loops that cannot end, a wrong format. About a minute;
 #     a file named, some seconds.
 #   - tools/audiopath.py on the last kernel built: nothing on the audio's path allocates, logs or waits.
@@ -10,7 +10,7 @@
 # Usage: tools/lint.sh [--all] [FILE...]   (in a clone that has been built; FILE: src/core/minidexed.cpp, say)
 #        tools/lint.sh --changed           the files that differ from origin/main (and what is not committed)
 #        tools/lint.sh --fetch             gets clang-tidy, into $TOOLCHAIN_DIR (from PyPI, 45 MB)
-#   --all: the synth cores' submodules too (cores/NAME/upstream), and cores/dexed/synth_dexed, which others wrote and we changed: to read, it fails for ours alone
+#   --all: the submodules too (each upstream/), and cores/dexed/synth_dexed, which others wrote and we changed: to read, it fails for ours alone
 # clang-tidy: $CLANG_TIDY, or --fetch's, or the one on PATH (another version finds other things).
 #
 # A finding that was looked at and is no fault goes into tools/lint-known.txt, with why. Else mend it.
@@ -48,7 +48,9 @@ cd "$REPO/src" || exit 1
 WORK=$(mktemp -d)
 # (the cores of the last build are written there: put back as it was, or all is built again)
 cp -p cores/cores.h "$WORK/cores.h" 2>/dev/null
-trap '[ -f "$WORK/cores.h" ] && cp -p "$WORK/cores.h" cores/cores.h; rm -rf "$WORK"' EXIT
+cp -p .build-options "$WORK/options" 2>/dev/null
+trap '[ -f "$WORK/cores.h" ] && cp -p "$WORK/cores.h" cores/cores.h; [ -f "$WORK/options" ] && cp -p "$WORK/options" .build-options
+	rm -rf "$WORK"' EXIT
 
 ALL= FILES=()
 for a in "$@"; do
@@ -66,8 +68,12 @@ for a in "$@"; do
 done
 [ -n "$CHANGED" ] && [ ${#FILES[@]} -eq 0 ] && { echo "lint: no C++ changed"; exit 0; }
 
+# (and each optional part whose submodule is here: .gitmodules, "only")
+while read -r key part; do
+	[ -e "$REPO/$(git config -f "$REPO/.gitmodules" "${key%.only}.path")/.git" ] && export "$part=1"
+done < <(git config -f "$REPO/.gitmodules" --get-regexp '\.only$')
 CORES=$(for c in cores/*/core.mk; do basename "$(dirname "$c")"; done)
-SYNTH_CORE="$(echo $CORES)" make -s compile-command 2>/dev/null | tail -2 > "$WORK/command"
+SYNTH_CORE="$(echo $CORES)" make -s compile-commands 2>/dev/null | grep -P '^\S+\.o\t' > "$WORK/commands"
 python3 "$REPO/tools/lint.py" "$TIDY" "$WORK" "${ALL:-0}" "${FILES[@]}"
 STATUS=$?
 

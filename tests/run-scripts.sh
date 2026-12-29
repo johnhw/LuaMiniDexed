@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # User scripts test (Step 5): uploads examples/scripts/transpose.lua over
 # MIDI SysEx (made by tools/lua-sysex.py) and stores it on the SD card,

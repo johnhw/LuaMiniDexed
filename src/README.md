@@ -12,14 +12,16 @@ All that runs on the Pi. C++ makes the sound and drives the hardware, Lua decide
 | [`lua_support/`](lua_support/) | what runs Lua, and the functions it calls |
 | [`midi/`](midi/) | the MIDI devices, keyboards and game controllers |
 | [`net/`](net/) | the network and its services |
+| [`ble/`](ble/) | MIDI over Bluetooth, an optional part: only in a kernel built with `BLE=1` |
 | [`support/`](support/) | small helpers: memory, files, the boot, GPIO |
 | [`config/`](config/) | the files that go on the SD card |
 | [`patches/`](patches/) | our changes to Circle and LuaJIT, as diffs; the synth cores have theirs in their own folders |
 
 | File | What |
 |---|---|
-| [`Makefile`](Makefile) | the kernel's C++ files, by folder; `SYNTH_CORE`, `NOLOG`, `DSP_BACKEND`; the check that the kernel fits |
+| [`Makefile`](Makefile) | the kernel's C++ files, by folder; `SYNTH_CORE`, the optional parts, `NOLOG`, `DSP_BACKEND`; the check that the kernel fits |
 | [`LuaJIT.mk`](LuaJIT.mk) | LuaJIT for the Pi, and the Lua modules made part of the kernel |
+| [`optionalapi.sh`](optionalapi.sh) | writes `optionalapi.h`, the natives of the optional parts that a kernel has |
 | [`Rules.mk`](Rules.mk) | Circle's rules and libraries |
 | [`config.txt`](config.txt) | the Pi firmware's settings, for the card |
 

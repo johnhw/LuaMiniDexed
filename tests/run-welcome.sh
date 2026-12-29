@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # The welcome at boot (display.welcome, menu.welcome): the test card has none
 # (qemu/make-sd.sh), so this boots once with the default's text, checks that

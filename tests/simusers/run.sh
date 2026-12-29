@@ -36,7 +36,7 @@ if [ -n "$SEED" ]; then
 	"$LUAJIT" "$HERE/walkthrough.lua" "$T/repo" "$T" "$SEED" 1 "$KIND" v
 	exit
 fi
-JOBS=$(nproc); [ "$JOBS" -gt "$COUNT" ] && JOBS=$COUNT
+JOBS=${JOBS:-$(nproc)}; [ "$JOBS" -gt "$COUNT" ] && JOBS=$COUNT
 for ((i = 0; i < JOBS; i++)); do
 	mkdir "$T/$i"
 	from=$((FIRST + COUNT * i / JOBS)) to=$((FIRST + COUNT * (i + 1) / JOBS))

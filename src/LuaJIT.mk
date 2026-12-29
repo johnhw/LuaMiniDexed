@@ -86,7 +86,7 @@ $(LUAJIT_HOST): $(LUAJIT_SRC)/lj_bcdump.h $(LUAJIT_SRC)/luajit_rolling.h
 	@echo "  MAKE  LuaJIT for the host (the modules' bytecode)"
 	@rm -rf $(LUAJIT_HOST_DIR) && mkdir -p $(LUAJIT_HOST_DIR)
 	@cd $(LUAJIT_DIR) && git archive HEAD src dynasm | tar -x -C $(abspath $(LUAJIT_HOST_DIR))
-	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -j8 -C $(LUAJIT_HOST_DIR)/src luajit \
+	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -j$(or $(JOBS),8) -C $(LUAJIT_HOST_DIR)/src luajit \
 		CC=gcc BUILDMODE=static E=@:
 
 # What the kernel has that is made from another file (../tools/generate.lua: the effects' rows for the Lua, the settings'
@@ -97,7 +97,7 @@ generated: $(LUAJIT_HOST)
 .PHONY: generated
 
 # Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua), and the synth
-# cores' (cores/NAME/lua),
+# cores' (cores/NAME/lua) and the optional parts' (NAME/lua),
 # compressed (raw deflate, in luaz/) and inflated when required
 # (support/inflate.c), with each one's bytecode (above), which the kernel
 # loads instead of parsing the source.
@@ -107,8 +107,8 @@ generated: $(LUAJIT_HOST)
 # lua/buildinfo.lua (the version, the commit and its date: tools/buildinfo.py)
 # is made first, at every make, so the wildcard finds it
 BUILDINFO := $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
-LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua))) \
-	$(BLE_LUA)
+LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) \
+	$(foreach p,$(CORES:%=cores/%) $(FEATURES),$(sort $(wildcard $(p)/lua/*.lua)))
 
 # LUA_BYTECODE=0: the sources only (each parsed when required)
 LUA_BYTECODE ?= 1
