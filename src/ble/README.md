@@ -16,7 +16,7 @@ The Pi's own Bluetooth chip, by Apache NimBLE's host (the setting `bluetooth.mid
 | [`service`](service.h) | what the Pi offers: the MIDI service, alone |
 | [`blemidi`](blemidi.h) | MIDI in BLE packets, there and back |
 | [`transport.c`](transport.c) | NimBLE's packets to the chip |
-| [`feature.mk`](feature.mk), [`nimble.sh`](nimble.sh) | which of NimBLE is built: for the kernel, for the host test |
+| [`feature.mk`](feature.mk), [`nimble.sh`](nimble.sh) | how the part is built into a kernel; which of NimBLE is built, for that and for the host test |
 | `upstream/` | NimBLE, a submodule at 1.11.0. Never edited in place |
 | [`patches/`](patches/) | our diff to it, and `series`, their order ([`notes/upstream_patches.md`](../../notes/upstream_patches.md)) |
 

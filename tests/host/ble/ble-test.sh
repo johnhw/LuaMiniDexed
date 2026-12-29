@@ -16,7 +16,8 @@ printf '%s\n' '#include <stdint.h>' '#include <stddef.h>' 'typedef uint8_t u8;' 
 	'typedef uint32_t u32;' > "$OUT/circle/types.h"
 FLAGS=(-O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=all -I"$OUT")
 [ -n "$NIMBLE" ] || [ "$(sh "$SRC/cores/apply-patches.sh" ../ble)" = yes ] || { echo "FAILED: the diffs do not go on"; exit 1; }
-source "$SRC/ble/nimble.sh"		# (NIMBLE_INCLUDE and NIMBLE_SOURCES, of $N)
+mapfile -t NIMBLE_SOURCES < <(sh "$SRC/ble/nimble.sh" "$N" sources)
+mapfile -t NIMBLE_INCLUDE < <(sh "$SRC/ble/nimble.sh" "$N" include | sed 's/^/-I/')
 i=0
 for f in "${NIMBLE_SOURCES[@]}" "$SRC/ble/npl.c" "$SRC/ble/service.c"; do
 	# (it copies 0 bytes from NULL here and there: undefined by the letter, harmless)
