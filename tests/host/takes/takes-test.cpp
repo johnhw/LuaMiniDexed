@@ -149,15 +149,21 @@ static bool Put (const string &Path, const string &Text)
 	return f_close (&File) == FR_OK && bOK;
 }
 
-static string Get (const string &Path)
+// (what it returns is good for three more calls. Kept, as are the journals below: large blocks taken and given back some thousand
+// times were half the test's time, in the kernel, under the sanitizer)
+static const string &Get (const string &Path)
 {
+	static const string None = "none", Unreadable = "unreadable";
+	static string Kept[4];
+	static unsigned nNext = 0;
 	FIL File;
 	UINT n = 0;
-	if (f_open (&File, Path.c_str (), FA_READ) != FR_OK) return "none";
-	string Text (f_size (&File), 0);
+	if (f_open (&File, Path.c_str (), FA_READ) != FR_OK) return None;
+	string &Text = Kept[nNext++ % 4];
+	Text.assign (f_size (&File), 0);
 	bool bOK = f_read (&File, &Text[0], Text.size (), &n) == FR_OK && n == Text.size ();
 	f_close (&File);
-	return bOK ? Text : "unreadable";
+	return bOK ? Text : Unreadable;
 }
 
 static DWORD FreeClusters (void)	// (counted, not remembered)
@@ -208,7 +214,8 @@ static long Plays (const string &Path, uint64_t nFrom, const string &At, uint64_
 	FIL File;
 	UINT n = 0;
 	if (f_open (&File, Path.c_str (), FA_READ) != FR_OK) return -1;
-	string Text (1024, 0);
+	static string Text;			// (kept, as Get's)
+	Text.assign (1024, 0);
 	long nFrames = -1;
 	if (f_read (&File, &Text[0], 1024, &n) == FR_OK && n == 1024 && Text.compare (0, 4, "RIFF") == 0)
 	{
@@ -229,7 +236,7 @@ static long Plays (const string &Path, uint64_t nFrom, const string &At, uint64_
 // The header's sizes: RIFF's, fact's if it has one, data's; the file's: all of so many frames
 static void Agrees (const string &Path, uint64_t nFrames, const string &At)
 {
-	const string Text = Get (Path);
+	const string &Text = Get (Path);
 	if (Text.size () < 1024) { Check (false, At + ": no file"); return; }
 	const unsigned nFrame = (uint8_t) Text[32] | (uint8_t) Text[33] << 8;
 	const size_t nFact = 20 + Ld32 (Text, 16);
@@ -344,7 +351,8 @@ static void TestCuts (const TFormat &F, bool bLong)
 		if (!bLong && !bNear && nCut % 61 != 0) continue;
 		nCuts++;
 		const string At = Name + " cut after " + to_string (nCut);
-		vector<TWritten> Undo1;
+		static vector<TWritten> Undo1, Mend;
+		Undo1.clear ();
 		s_pJournal = &Undo1;
 		Mount ();
 		long nMust = -1;
@@ -362,7 +370,7 @@ static void TestCuts (const TFormat &F, bool bLong)
 		const bool bNote = Exists (Note);
 		Check (Mender.BeginMend ("SD:") == 0, At + ": a mend");
 		Finish (Mender);
-		const vector<TWritten> Mend = Undo1;
+		Mend = Undo1;
 		Check (Mender.GetState () != CTakeWriter::StateFailed, At + ": mended, " + to_string (Mender.GetError ()));
 		Check (!Exists (Note), At + ": the note stays");
 		uint64_t nNow = 0;
@@ -383,7 +391,8 @@ static void TestCuts (const TFormat &F, bool bLong)
 		if (nCuts % 5 == 0)
 		{
 			const string Before = Get (Take);
-			Put ("SD:r/after", string (3 << 20, 'x'));
+			static const string Later (3 << 20, 'x');
+			Put ("SD:r/after", Later);
 			Unmount ();
 			Mount ();
 			Check (Get (Take) == Before, At + ": a later save goes over it");
@@ -588,7 +597,9 @@ static void TestMend (const TFormat &F)
 			CWavSave::MakeHeader (Right, K.nChannels, 48000, K.Format, C.nWant, &B);
 			memcpy (New + 512, Old + 512, 512);
 			for (int i = 0; i < 4; i++) New[1020 + i] = (uint8_t) (C.nSecond >> 8 * i);
-			vector<TWritten> Made, Since;
+			static vector<TWritten> Made, Since;
+			Made.clear ();
+			Since.clear ();
 			s_pJournal = &Made;
 			Mount ();
 			Put (Take, string ((char *) New, 1024) + Sound);
@@ -821,15 +832,20 @@ static void TestLength (void)
 
 int main (int argc, char **argv)
 {
-	const bool bLong = argc > 1 && strcmp (argv[1], "long") == 0;
-	for (const TFormat &F : Formats) TestCuts (F, bLong);
-	TestEnds (Formats[0], bLong);
-	TestEnds (Formats[2], bLong);
-	TestMend (Formats[1]);
-	TestMend (Formats[2]);
-	TestKept (Formats[1]);
-	TestKept (Formats[2]);
-	TestLength ();
-	printf ("%s\n", s_nFailed ? "FAILED" : "passed");
+	const bool bLong = argc > 2 && strcmp (argv[2], "long") == 0;
+	const unsigned nPart = argc > 1 ? atoi (argv[1]) : 0;		// (from 1; takes-test.sh runs them side by side)
+	if (nPart < 1 || nPart > 7) Bad ("which part? 1 to 7");
+	if (nPart <= 4) TestCuts (Formats[nPart - 1], bLong);
+	if (nPart == 5) TestEnds (Formats[0], bLong);
+	if (nPart == 6) TestEnds (Formats[2], bLong);
+	if (nPart == 7)
+	{
+		TestMend (Formats[1]);
+		TestMend (Formats[2]);
+		TestKept (Formats[1]);
+		TestKept (Formats[2]);
+		TestLength ();
+	}
+	if (s_nFailed) printf ("FAILED: part %u\n", nPart);
 	return s_nFailed != 0;
 }
