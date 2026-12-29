@@ -51,7 +51,7 @@ FAILED=()
 kernel_fresh() {
 	local k=$REPO/src/kernel8.img newer
 	[ -f "$k" ] || { echo "$(basename "$0"): no QEMU kernel ($k): run qemu/build.sh" >&2; exit 1; }
-	newer=$(cd "$REPO/src" && find lua lua_support cores/*/lua -name '*.lua' -newer "$k" 2>/dev/null | head -3
+	newer=$(cd "$REPO/src" && find lua lua_support ./*/lua cores/*/lua -name '*.lua' -newer "$k" 2>/dev/null | head -3
 		find . cores -maxdepth 2 \( -name '*.cpp' -o -name '*.h' \) -not -path '*/upstream/*' -newer "$k" | head -3)
 	[ -z "$newer" ] && return 0
 	echo "$(basename "$0"): src/kernel8.img is older than $(echo $newer | sed 's|\./||g')...: run qemu/build.sh (the Lua is inside the kernel)" >&2

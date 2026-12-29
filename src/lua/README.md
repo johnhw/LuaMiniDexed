@@ -44,6 +44,7 @@ edit).
 | [`hooks`](hooks.lua) **S** | Named hook points, each with an ordered list of handlers |
 | [`events`](events.lua) | Takes the input events from C++ and passes them on (MIDI, keys) |
 | [`fault`](fault.lua) | Errors in the built-in code, logged, never fatal |
+| [`features`](features.lua) | The optional parts, each only in a kernel built with it: started, asked for their console commands, told of a reboot |
 | [`filelist`](filelist.lua) | The files of a kind in a folder of the card, for a synth core |
 | [`collector`](collector.lua) | Lua's garbage collected a little in each pass of the main loop, so that no note waits for a whole cycle |
 | [`cpuguard`](cpuguard.lua) | Gives up voices before the audio would break up |

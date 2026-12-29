@@ -52,7 +52,7 @@ LUA
 	"$LUAJIT" "$REPO/tools/corecheck.lua" . "${c#cores/}" || bad "$c: its description"
 done
 # (each module of a kernel's by its name alone, whoever's it is)
-for m in $({ ls lua/*.lua lua/3rdparty/*.lua cores/*/lua/*.lua; } | sed 's|.*/||' | sort | uniq -d); do bad "two Lua modules are $m"; done
+for m in $({ ls lua/*.lua lua/3rdparty/*.lua cores/*/lua/*.lua ./*/lua/*.lua; } | sed 's|.*/||' | sort | uniq -d); do bad "two Lua modules are $m"; done
 # (comments aside: they may take an operator as their example)
 grep -nE "op%d|in_operator|[\"']OP[%\"']|\{op\}" lua/*.lua lua/menu/*.lua | grep -vE "^[^:]*:[0-9]+: *--" && bad "the host knows operators"
 # shellcheck disable=SC2086

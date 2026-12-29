@@ -56,8 +56,7 @@ function M.locked() return native.md_card_locked() == 1 and not M.in_ram() end
 local function goodbye()
   local net = package.loaded.net
   if type(net) == "table" then require("fault").call("net", net.goodbye) end
-  local bluetooth = package.loaded.bluetooth
-  if type(bluetooth) == "table" then require("fault").call("bluetooth", bluetooth.goodbye) end
+  require("features").goodbye()
 end
 
 -- What a reboot would cut off: a recording is in memory only until it is saved

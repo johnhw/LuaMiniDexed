@@ -23,6 +23,13 @@ endif
 $(shell sh cores/cores.sh cores $(CORES) > cores/cores.h.new; \
 	cmp -s cores/cores.h.new cores/cores.h && rm cores/cores.h.new || mv cores/cores.h.new cores/cores.h)
 
+# The optional parts: a folder with a feature.mk, in a kernel only when its name in capitals is 1 (make BLE=1, or in the
+# environment). How one is made: notes/optional-parts.md
+FEATURES := $(strip $(foreach f,$(patsubst %/feature.mk,%,$(wildcard */feature.mk)),\
+	$(if $(filter 1,$($(shell echo $(f) | tr a-z A-Z))),$(f))))
+# (for a feature.mk that is not for every Pi)
+MODEL = $(shell sed -n 's/^RASPPI = //p' $(CIRCLE_STDLIB_DIR)/libs/circle/Config.mk)
+
 # The sources by folder: core/ (start-up, the synth, the UI devices),
 # audio/ (the audio path), lua_support/ (the Lua engine and its natives;
 # the Lua modules are in lua/), midi/ (the MIDI devices), net/ (the network
@@ -59,11 +66,11 @@ endif
 
 # make DSP_BACKEND=portable: the loops over samples in plain C++ on any Pi (audio/dsp/dsp.h), to
 # compare or to find a fault; else those by hand where there are some (a 64-bit Pi)
-# (.build-options holds the last build's, and its NOLOG: every object depends on it, below)
+# (.build-options holds the last build's, its NOLOG and its optional parts: every object depends on it, below)
 ifeq ($(DSP_BACKEND),portable)
 DEFINE += -DDSP_PORTABLE
 endif
-BUILD_OPTIONS := $(strip $(or $(DSP_BACKEND),by-hand) $(if $(filter 1,$(NOLOG)),nolog,log) $(if $(filter 1,$(BLE)),ble))
+BUILD_OPTIONS := $(strip $(or $(DSP_BACKEND),by-hand) $(if $(filter 1,$(NOLOG)),nolog,log) $(FEATURES))
 ifneq ($(shell cat .build-options 2>/dev/null),$(BUILD_OPTIONS))
 $(shell echo $(BUILD_OPTIONS) > .build-options)
 endif
@@ -73,14 +80,13 @@ upstream = $(if $(filter yes,$(shell sh cores/apply-patches.sh $(1))),,\
 	$(error cores/$(1): the diffs do not go on its upstream/ (is the submodule there? tools/submod.sh)))
 
 include $(patsubst %,cores/%/core.mk,$(CORES))
-# make BLE=1 (or in the environment): with MIDI over Bluetooth LE, for a Pi 3 or 4 (ble/README.md). No kernel has it otherwise
-ifeq ($(BLE),1)
-ifneq ($(filter 3 4,$(shell sed -n 's/^RASPPI = //p' $(CIRCLE_STDLIB_DIR)/libs/circle/Config.mk)),)
-include ble/ble.mk
-else
-$(warning BLE=1 is for a Pi 3 or 4: this kernel has no Bluetooth)
+
+include $(FEATURES:%=%/feature.mk)
+ifneq ($(FEATURES),)
+DEFINE += -DFEATURES
+$(shell sh features.sh $(FEATURES) > features.h.new; cmp -s features.h.new features.h && rm features.h.new || mv features.h.new features.h)
 endif
-endif
+
 include ./LuaJIT.mk
 include ./Rules.mk
 
@@ -93,7 +99,7 @@ include ./Rules.mk
 
 # (the include paths and the defines are here and in the cores' core.mk: what is found by __has_include, and with it
 # how a class is laid out, may change with them, which no .d file says)
-$(OBJS) $(OBJS:.o=.d): .build-options Makefile $(patsubst %,cores/%/core.mk,$(CORES))
+$(OBJS) $(OBJS:.o=.d): .build-options Makefile $(patsubst %,cores/%/core.mk,$(CORES)) $(FEATURES:%=%/feature.mk)
 
 # (what is made from another file first: LuaJIT.mk)
 $(OBJS:.o=.d): | generated

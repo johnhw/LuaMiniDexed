@@ -102,7 +102,7 @@ local paths = {}                        -- [module] = its file, or false: none o
 local function path_of(module)
   if paths[module] == nil then
     local path = module:gsub("%.", "/") .. ".lua"
-    local p = io.popen(("ls src/lua/%s src/cores/*/lua/%s %s 2>/dev/null"):format(path, path,
+    local p = io.popen(("ls src/lua/%s src/*/lua/%s src/cores/*/lua/%s %s 2>/dev/null"):format(path, path, path,
       module:match("^tests%.") and "tests/lua/" .. path:sub(7) or ""))
     paths[module] = p:read("*l") or false
     p:close()

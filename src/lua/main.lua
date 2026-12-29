@@ -299,11 +299,7 @@ M.boot = {
     end
     fx.watch()
     require("usbsound").start(config.current)   -- (sound.also_usb)
-    if native.md_ble_start then
-      require("bluetooth").start(config.current)
-    elseif config.current.bluetooth.midi then
-      fault.warn("bluetooth", "not in this kernel: it is an experiment, for who builds one with BLE=1 (docs/configuring.md)")
-    end
+    require("features").start(config.current)
   end },
   { "venue", function() venue.start() end },    -- the EQ for the room (venue.lua)
   { "problems", latest = "PlayingDelay", wait = "ProblemWait", function(cfg)    -- what went wrong, without a serial console
