@@ -4,16 +4,17 @@ simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what 
 
   ./box on                 the power on; then what the display shows
   ./box off                the power cut, as a plug pulled
-  ./box do KEY...          the panel, in order: right[:N] left[:N] (the menu knob, N clicks), press, double, hold (its
-                           switch), pressright[:N] pressleft[:N] (turned while pressed), up[:N] down[:N] (the second
-                           knob), press2 (its switch), wait:SECONDS, note:NOTE[:SECONDS] (C4, F#3 or a number), and
-                           what a keyboard sends: cc:NUMBER:VALUE, program:NUMBER, pedal:down, pedal:up, bend:-100..100.
-                           It ends with how loud it was meanwhile
+  ./box do KEY...          the panel, in order: right[:N] left[:N] (the menu knob, N clicks), press, double, hold, lock
+                           (its switch: a click, two, a long press, three seconds), pressright[:N] pressleft[:N]
+                           (turned while pressed), up[:N] down[:N] (the second knob), press2 (its switch),
+                           wait:SECONDS, note:NOTE[:SECONDS] (C4, F#3 or a number), and what a keyboard sends:
+                           cc:NUMBER:VALUE, program:NUMBER, pedal:down, pedal:up, bend:-100..100, on channel 1, or
+                           what channel:N says for those after it. It ends with how loud it was meanwhile
   ./box look               the display as it is now
   ./box hear [SECONDS]     how loud it has been in the last SECONDS (2): never how it sounds
   ./box say "COMMAND"      the console, and its answer                    (if the persona uses the console)
   ./box live FILE.lua      a script sent over the network, as tools/live.py does (if the persona uses the network)
-  ./box files [PATH]       a folder of the card                           (if the persona opens the card's files)
+  ./box files [PATH [all]] a folder of the card (and those in it)         (if the persona opens the card's files)
   ./box get PATH / put FILE PATH    a file off the card, or onto it, with the power off
 
 What it cannot do: the HDMI screen, a game pad, USB, a browser, ears. The folder's box.json: repo, port, ways ("console",
@@ -24,7 +25,7 @@ import array, json, math, os, re, signal, subprocess, sys, time
 HERE = os.getcwd()
 NOTES = {n: i for i, n in enumerate("C C# D D# E F F# G G# A A# B".split())}
 KEYS = {"right": "\x1b[C", "left": "\x1b[D", "up": "\x1b[A", "down": "\x1b[B", "press": "\n", "hold": "\x7f",
-        "double": "\t", "press2": " ", "pressright": "\x1b[1;2C", "pressleft": "\x1b[1;2D"}
+        "double": "\t", "press2": " ", "lock": "\x0b", "pressright": "\x1b[1;2C", "pressleft": "\x1b[1;2D"}
 Frame = re.compile(r"┌─+┐[^\n]*\n(?:│[^\n]*\n)+└─+┘")
 
 
@@ -72,6 +73,14 @@ def look():
     return frames[-1] if frames else "(the display is dark)"
 
 
+def pictures(before=0):
+    """Those the display went through since it had shown BEFORE of them: the last few, each once."""
+    frames = Frame.findall(output())[before:]
+    seen = [f for i, f in enumerate(frames) if i == 0 or f != frames[i - 1]]
+    more = "(%d pictures before these went by)\n" % (len(seen) - 6) if len(seen) > 6 else ""
+    return more + "\n".join(seen[-6:])
+
+
 def on(config):
     if pid():
         stop("it is on")
@@ -91,7 +100,7 @@ def on(config):
             stop("it does not start:\n" + output()[-1000:])
         time.sleep(0.2)
     time.sleep(3)
-    return look()
+    return pictures() or look()  # (all: a message of the start may have gone by now)
 
 
 def off():
@@ -128,37 +137,37 @@ def do(steps):
     """The panel's keys, and MIDI (as the console's midi command: the panel's own keys play one octave)."""
     need_power()
     before, began = len(Frame.findall(output())), os.path.getsize(path("sound.wav"))
+    ch = 0
     for step in steps:
         what, *rest = step.split(":")
         if what in KEYS and len(rest) < 2:
             for _ in range(number(rest[0], 1, 200) if rest else 1):
                 send("\x14" + KEYS[what] + "\x14")
-                time.sleep(1.1 if what == "hold" else 0.4 if what in ("press", "double", "press2") else 0.06)
+                time.sleep(3.2 if what == "lock" else 1.1 if what == "hold" else 0.4 if what in ("press", "double", "press2") else 0.06)
         elif what == "wait" and len(rest) == 1:
             time.sleep(seconds(rest[0], 300))
+        elif what == "channel" and len(rest) == 1:
+            ch = number(rest[0], 1, 16) - 1
         elif what == "note" and rest:
             n, length = note(rest[0]), seconds(rest[1], 300) if len(rest) > 1 else 0.5  # (looked at before it sounds)
-            midi(0x90, n, 100)
+            midi(0x90 | ch, n, 100)
             time.sleep(length)
-            midi(0x80, n, 64)
+            midi(0x80 | ch, n, 64)
         elif what == "cc" and len(rest) == 2:
-            midi(0xB0, number(rest[0], 0, 127), number(rest[1], 0, 127))
+            midi(0xB0 | ch, number(rest[0], 0, 127), number(rest[1], 0, 127))
         elif what == "program" and len(rest) == 1:
-            send("midi c0 %02x\n" % number(rest[0], 0, 127))
+            send("midi %02x %02x\n" % (0xC0 | ch, number(rest[0], 0, 127)))
         elif what == "pedal" and rest in (["down"], ["up"]):
-            midi(0xB0, 64, 127 if rest[0] == "down" else 0)
+            midi(0xB0 | ch, 64, 127 if rest[0] == "down" else 0)
         elif what == "bend" and len(rest) == 1:
             v = min(16383, 8192 + number(rest[0], -100, 100) * 8192 // 100)
-            midi(0xE0, v & 127, v >> 7)
+            midi(0xE0 | ch, v & 127, v >> 7)
         else:
             stop('what is "%s"? (./box says what there is)' % step)
         time.sleep(0.1)
     time.sleep(0.3)
     # (each picture that the display went through, in order: the last few, as an eye would have them)
-    frames = Frame.findall(output())[before:]
-    seen = [f for i, f in enumerate(frames) if i == 0 or f != frames[i - 1]]
-    more = "(%d pictures before these went by)\n" % (len(seen) - 6) if len(seen) > 6 else ""
-    return (more + "\n".join(seen[-6:]) if seen else "(the display did not change)\n" + look()) + "\nMeanwhile: " + hear(began=began)
+    return (pictures(before) or "(the display did not change)\n" + look()) + "\nMeanwhile: " + hear(began=began)
 
 
 def hear(last=2, began=None):
@@ -232,15 +241,20 @@ def main(a):
     if verb == "live" and len(args) == 1 and "network" in ways:
         return live(config, mine(args[0]))
     if "files" in ways:
-        if verb == "files" and len(args) < 2:
-            return card("mdir", "-b", "::/" + (args[0].strip("/") if args else ""))
+        if verb == "files" and len(args) < 3 and args[1:] in ([], ["all"]):
+            return card("mdir", *["-/"] * (len(args) - 1), "-b", "::/" + (args[0].strip("/") if args else ""))
         if verb == "get" and len(args) == 1:
             return card("mcopy", "-n", "-o", "::/" + args[0].strip("/"), mine(os.path.basename(args[0])))
         if verb == "put" and len(args) == 2:
-            return card("mcopy", "-o", mine(args[0]), "::/" + args[1].strip("/"))
+            to = args[1].strip("/")
+            for i, c in enumerate(to):  # (the folders on the way, as a computer's user makes them)
+                if c == "/":
+                    card("mmd", "-D", "s", "::/" + to[:i])
+            return card("mcopy", "-o", mine(args[0]), "::/" + to)
     lines = __doc__.split("\n\n")[1]
-    without = [w for w in ("console", "network") if w not in ways]
-    return "\n".join(l for l in lines.splitlines() if not any("(if the persona uses the " + w in l for w in without))
+    without = [mark for way, mark in (("console", "uses the console"), ("network", "uses the network"), ("files", "opens the card"),
+                                      ("files", "./box get")) if way not in ways]
+    return "\n".join(l for l in lines.splitlines() if not any(mark in l for mark in without))
 
 
 if __name__ == "__main__":

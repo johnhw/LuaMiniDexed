@@ -25,7 +25,7 @@ OUT = REPO + "/qemu/out/personas"
 BOX = REPO + "/tests/personas/box.py"
 # What each would read, where it is not the README and the users' docs (scenarios.md, Method (b))
 READS = {"P1": [], "P5": ["README.md", "docs/quickstart.md"]}
-GUIDES = {"P7": ["notes/build.md"], "P20": ["src/cores/README.md", "src/cores/quickstart.md", "src/cores/guide.md",
+GUIDES = {"P7": ["notes/build.md"], "P22": ["examples/scripts/README.md"], "P20": ["src/cores/README.md", "src/cores/quickstart.md", "src/cores/guide.md",
                                             "src/cores/faq.md", "src/cores/api.md"]}
 HANDS = {"careful": "You read what is shown and do as you mean to.",
          "mild": "You slip about once in ten acts: a turn too far, a press too soon, a pause.",
@@ -81,8 +81,8 @@ def agent(prompt, cwd, tools, minutes, log, model, allow=()):
 def read_as(p, person, d, a):
     return agent("""You analyse the UI of LuaMiniDexed, a synthesiser on a Raspberry Pi, as one of the people it is for: %s %s.
 Do method (a), "reading the source as them", for each of this persona's walks, as notes/design/scenarios.md says under
-"How the walks are analysed". Read that part (not what follows it, "What the walks found": your reading is to be your own), the persona's
-entry in notes/design/personas.md, and their walks. Then src/lua (src/lua/README.md is its map), the menus and the docs, for what really happens
+"How the walks are analysed". Read that part (not what follows it, "What the walks found": your reading is to be your own: nor
+notes/design/priorities.md; and search src/, docs/ and examples/, not all of notes/), the persona's entry in notes/design/personas.md, and their walks. Then src/lua (src/lua/README.md is its map), the menus and the docs, for what really happens
 at each step. You can only read. Look at what the code does now: do not trust a note that says it.
 Answer with the report alone, in Markdown: for each walk, whether it can be done and how each step goes; the five
 questions; and a table of findings with the fields of "A finding". Cite the file and line, and quote the words shown. Claim only what you
@@ -130,10 +130,14 @@ seems at fault, say so.""" % (
             person["entry"], HANDS[a.k],
             "What you may read is in the folder reading/." if READS.get(p, True) else "You have nothing to read.",
             "\n".join("- **%(id)s %(title)s.** %(situation)s\n  You are done when: %(done)s" % w for w in walks)),
-            home, ["Bash", "Read", "Grep", "Glob"] + (["Write", "Edit"] if ways else []), 40, d + "/puppet.log", a.m,
+            home, ["Bash", "Read", "Grep", "Glob"] + (["Write", "Edit"] if ways else []), 20 + 10 * len(walks), d + "/puppet.log", a.m,
             ["Bash(./box:*)"] + (["Edit(./**)"] if ways else []))
     finally:
         subprocess.run([home + "/box", "off"], stdout=subprocess.DEVNULL)
+        # (what is on the card at the end, into the log, whoever may look: it goes with the card)
+        json.dump({"repo": REPO, "port": port, "ways": ["files"]}, open(home + "/box.json", "w"))
+        for f in ([], ["recordings", "all"]):
+            subprocess.run([home + "/box", "files", *f], stdout=subprocess.DEVNULL)
         for f in ("sound.wav", "sim"):
             subprocess.run(["rm", "-rf", home + "/" + f])
 
@@ -145,11 +149,14 @@ def review(p, person, a, port):
     os.makedirs(d)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         both = {"reader": pool.submit(read_as, p, person, d, a), "puppet": pool.submit(play, p, person, d, a, port)}
-    for name, job in both.items():
-        if job.result() is None:
-            return "%s: the %s did not end (%s/%s.log)" % (p, name, d, name)
-        open("%s/%s.md" % (d, name), "w").write(job.result())
     log = "%s/puppet/log.txt" % d
+    for name, job in both.items():
+        said = job.result()
+        if said is None and name == "puppet" and os.path.exists(log):
+            said = "(the puppet was cut off and wrote no diary: there is only the box's log)"
+        if said is None:
+            return "%s: the %s did not end (%s/%s.log)" % (p, name, d, name)
+        open("%s/%s.md" % (d, name), "w").write(said)
     text = agent("""Two reports on LuaMiniDexed as %s %s, written apart: by a reader of the source (%s/reader.md), and by a sock puppet that
 played the persona in a simulator (%s/puppet.md; all that it did and was shown%s).
 Compare them as notes/design/scenarios.md says under "Comparing the two" and "A finding". The puppet's word is no proof: hold it

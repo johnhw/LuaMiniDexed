@@ -327,6 +327,7 @@ int CSerialDevice::Read (void *p, size_t n)
 static const char Help[] =
 	"panel: ← → turn the menu knob   Enter click   Backspace long press   Tab double click\n"
 	"       ↑ ↓ the second knob      Space its click      Shift and an arrow: turned while pressed\n"
+	"       Ctrl-K the menu knob held for 3 s (the lock)\n"
 	"       a w s e d f t g y h u j k notes (z x: an octave down, up)   . half a second's pause\n"
 	"       Ctrl-L the display again   Ctrl-T the console\n";
 struct TKnob { unsigned nClock, nData, nSwitch; };
@@ -400,6 +401,7 @@ static void Key (u8 c)
 	if (c == 0x1B) s_nEscape = 1;
 	else if (c == '\r' || c == '\n') Press (0, 60);
 	else if (c == 0x7F || c == 0x08) Press (0, 900);
+	else if (c == 0x0B) Press (0, 3000);
 	else if (c == '\t') Press (0, 60, 2);
 	else if (c == ' ') Press (1, 60);
 	else if (c == 'z' && s_nOctave > 0) printf ("panel: octave %d\n", --s_nOctave - 1);

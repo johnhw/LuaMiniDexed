@@ -2,7 +2,7 @@
 
 > **Read it** to test the UI on people, by hand, on paper or in the simulator, and before you analyse it for them;
 > [`personas.md`](personas.md) says who each is.
-> **State:** a draft for the user to review: 62 walks for 24 personas, and how they are analysed. Of these only P24's have been walked.
+> **State:** a draft for the user to review: 62 walks for 24 personas, and how they are analysed. All were reviewed on 29 December 2026, most of them played once.
 > **In short:** each walk has an id (P1.S1), a situation, steps with what the person must see or hear, what can go wrong, and
 > "done", judged at the next start. Analysis asks five questions (ease, access and discovery, controls, dangers,
 > interruptions) two ways apart: the source read as the persona, and a sock-puppet agent that knows only what the persona
@@ -831,7 +831,7 @@ takes a person: the simulator finds where to ask one.
 | P2.S2 | I | part | zipper noise; a knob's feel |
 | P2.S3 | E | part | a real DX7 loading the bank |
 | P3.S1 | I | yes | |
-| P3.S2 | I | yes | |
+| P3.S2 | I | part | the boot modes: the host kernel leaves them out |
 | P3.S3 | I | part | drift heard against the clock; a dark stage |
 | P4.S1 | I | today | a bouncing button |
 | P4.S2 | I | yes | |
@@ -851,7 +851,7 @@ takes a person: the simulator finds where to ask one.
 | P9.S3 | I | yes | |
 | P10.S1 | I | part | a real ADC; control at audio rate |
 | P10.S2 | I | yes | |
-| P11.S1 | I | yes | |
+| P11.S1 | I | part | a game pad, the TV |
 | P11.S2 | E | part | sound in a browser; whether she likes it |
 | P12.S1 | I | yes | |
 | P12.S2 | I | part | the Pi's real load; crackles |
@@ -860,11 +860,11 @@ takes a person: the simulator finds where to ask one.
 | P13.S2 | I | yes | |
 | P13.S3 | E | part | a phone's hotspot and screen |
 | P14.S1 | I | yes | |
-| P14.S2 | I | yes | |
+| P14.S2 | I | part | a DX7's SysEx, as a person sends it |
 | P14.S3 | I | yes | |
 | P15.S1 | I D | yes | |
 | P15.S2 | I | yes | (the puppet needs upstream's menus, as P15 knows them) |
-| P16.S1 | I | yes | |
+| P16.S1 | I | part | the boot modes |
 | P16.S2 | I | part | brightness heard as the level rises |
 | P16.S3 | I | yes | |
 | P17.S1 | I | part | a screen reader on the console's output |
@@ -887,9 +887,41 @@ takes a person: the simulator finds where to ask one.
 | P24.S4 | I | yes | |
 | P24.S5 | I | part | plugs pulled and put back; a room's loudness; the visitor's real clock |
 
-Of the 62: 3 *today*, 31 *yes*, 23 *part*, 5 *no*.
+Of the 62: 3 *today*, 27 *yes*, 27 *part*, 5 *no*.
 
 ## What the walks found
+
+### All of them, 29 December 2026
+
+By [`tests/personas`](../../tests/personas/README.md): each walk read in the source, and played once where the simulator can. What came of it, joined, checked and ranked, is [`priorities.md`](priorities.md). The verdicts are of the two together, held
+against the state after the last start; *read* is by the source alone.
+
+| | Done | Partly | Not | What stood in the way ([`priorities.md`](priorities.md): 1 to 10 are its Do first) |
+|---|---|---|---|---|
+| P1 | S2 | S3 | S1 | the volume is back at 27; no panic (2); the first turn (3) |
+| P2 | S2 | S1 | S3 (read) | the editor makes no bank of 32; "TG" without its number (5) |
+| P3 | S1, by a file | S2 | S3 | the arpeggiator takes every channel; a dropped route is not said (4) |
+| P4 | S2 | S1 | S3 | the sensor example (9); the first press (3) |
+| P5 | S1, S2 | S3 | | no word for sounds; the quick start is not for one who was given a box (9) |
+| P6 | S3, by the docs | S1, S2 | | a take of 2:37 thrown away unnoticed (1); a factory sound written over (7) |
+| P7 | S2 (read) | S1 (read) | | not played. `debug.profile` repeats an old peak: [`open.md`](../open.md#known-problems) |
+| P8 | | S1 | S2 | PCCH forgotten (6); the arpeggiator |
+| P9 | | S1, S2, S3 | | a late error silences; an hour needs two settings known beforehand (9) |
+| P10 | S2 | S1 | | `perf_bank` before `perf` (8); the first press (3) |
+| P11 | | S2 (read) | S1 | nothing plays, and nothing says that a note is awaited |
+| P12 | | S1, S2 | S3 | Ctrl+F searches one list; the way to a kernel of one's own |
+| P13 | | S2 | S3 (read) | the Save line is empty (1); no live page over Wi-Fi. S1: a person on a train |
+| P14 | | S1, S3 | S2 | Store keeps the voice, not the performance; the performances made for it are not named (9) |
+| P15 | S2, mostly | | S1 | the converter was not run; [`ini2lua.py`](../../tools/ini2lua.py) does not say what it left out |
+| P16 | S3, in `normal` | S1, S2 | | no state that comes back and lets work be kept |
+| P17 | S1, by a menu path | | S2 (read) | the console does not say how a save or a load ended (10) |
+| P18 | S2 | S1 | | names by the knob; the volume |
+| P19 | | S1, S2 | | the walkthrough was not played here ([`tests/simusers`](../../tests/simusers/README.md) does); no log after a good start (4) |
+| P20 | | S1, S2 (read) | | not played. `chunkbench.lua` measures the DX7 in a kernel of two synths: [`open.md`](../open.md#known-problems) |
+| P21 | S1, by a workaround | S2 | | settings that cannot be learnt (8); `lua/scripts/` is not there (9) |
+| P22 | | S2 | S1 | PCCH (6); Split twice (8); the set list |
+| P23 | S2, by a workaround | S1 | | an old log (4); silence on a Pi 5's `hdmi` (4) |
+| P24 | S1, S2 (read) | S3, S4, S5 (read) | | better than below. Left: a visitor's All Notes Off (8), a number that brings a piece back, one detent a number |
 
 ### P24, 28 December 2026
 

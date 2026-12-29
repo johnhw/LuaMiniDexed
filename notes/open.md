@@ -40,6 +40,11 @@ figures and reasons there:
 - Home that remembers where one was; Edit Voice in groups;
 - for the tools: an item's record that says that it asks or waits, `menu.state()`.
 
+## From the persona review: ten things to do first (29 December 2026)
+
+For the user to decide, none begun: [`design/priorities.md`](design/priorities.md#do-first), and under it nineteen that need an answer first. The seventh (asking before a save) is in the menus' list above too, and a way back that is seen among the nineteen. To be played before they are mended, as the simulator
+could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a game pad and a TV (P11), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
+
 ## Found by walking as P24 Harry (28 December 2026)
 
 All that the walks found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen in two more evenings played on the simulated Pi. What was done:
@@ -206,6 +211,8 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Raspberry Pi firmware:** only the Pi 4's is new on the release's card (1.4 s off the
   boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
   most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
+- **`debug.profile` repeats an old peak** (read, 29 December 2026): it prints the longest chunk since the start each second, not the last second's, as its text says (`md_audio_chunk_max(0)` never begins anew: [`main.lua`](../src/lua/main.lua)).
+  And [`chunkbench.lua`](../tests/hw/chunkbench.lua) loads voices into whatever synth each TG plays: in a kernel of two, the DX7, unless the TGs are turned to the other first.
 - **Two live pages at once on one MIDI port** take the link's one watch from each other at each renewal (4 s), and each is told its values
   from the first again: a synth with many values (the SID's 146) never shows the rest. A reloaded page is not that (the old one asks no more);
   two tabs open are. A watch for each page (the `watcher` it sends) would end it.
