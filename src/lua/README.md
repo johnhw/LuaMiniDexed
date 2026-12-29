@@ -176,6 +176,7 @@ edit).
 | [`pinsafe/header`](pinsafe/header.lua) | The 40-pin header: which GPIO is on which pin |
 | [`gpio`](gpio.lua) **S** | GPIO pins for scripts: LEDs, relays, buttons of your own |
 | [`segments`](segments.lua) **S** | Auxiliary LED displays, ownership, timing and recovery ([examples](../../docs/segments.md)) |
+| [`segments/wiring`](segments/wiring.lua) | RAM words and bars shared with the host panel |
 | [`segments/board`](segments/board.lua) | HT16K33 layouts and glyphs |
 | [`segments/device`](segments/device.lua) | The image and its transfers |
 | [`segments/format`](segments/format.lua) | Values that fit the available digits |

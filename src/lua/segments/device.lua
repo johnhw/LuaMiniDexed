@@ -11,7 +11,7 @@ D.__index = D
 
 function D.new(layout, s)
   local d = setmetatable({ layout = layout, digits = layout.n, level = s.brightness or 5,
-    point_bit = layout.alpha and 0x4000 or 0x80, chips = {} }, D)
+    point_bit = layout.point, chips = {} }, D)
   for i, a in ipairs(layout.addresses) do d.chips[i] = { address = a } end
   return d:clear()
 end
@@ -53,7 +53,9 @@ end
 function D:colon(on, which)
   local chip = self.chips[which or 1]
   if not self.layout.colon or not chip then return nil, "no such colon" end
-  chip.ram[6] = on and 2 or 0
+  local colon = self.layout.colon
+  local mask, j = on and colon.mask or 0, 2 + 2 * colon.word
+  chip.ram[j], chip.ram[j + 1] = mask % 256, math.floor(mask / 256)
   return self
 end
 

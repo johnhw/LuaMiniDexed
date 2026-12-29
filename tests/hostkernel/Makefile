@@ -76,7 +76,9 @@ $(O)/cores/cores.h: FORCE
 Compile = @mkdir -p $(@D); echo "  CPP   $(@:$(O)/%=%)"; $(CXX) -c -o $@ $<
 $(O)/circle/%.o: $(CIRCLE)/%.cpp ; $(Compile)
 $(O)/host.o: $(HERE)/host.cpp ; $(Compile)
-$(O)/panel.o: $(HERE)/panel.cpp ; $(Compile)
+$(O)/segment-wiring.h: $(HERE)/segment-wiring.lua lua/segments/wiring.lua $(LUAJIT_HOST)
+	@mkdir -p $(@D); $(LUAJIT_HOST) $< > $@.new && mv $@.new $@
+$(O)/panel.o: $(HERE)/panel.cpp $(O)/segment-wiring.h ; $(Compile)
 $(O)/usbpad.o: $(HERE)/usbpad.cpp ; $(Compile)
 $(O)/hostnet.o: $(HERE)/hostnet.cpp ; $(Compile)
 $(O)/%.o: %.cpp ; $(Compile)

@@ -3,6 +3,7 @@
 -- address(es) in reading order. With a map, all digits are on one chip.
 -- valid(list) checks the whole bus assignment before any writes.
 local util = require "util"
+local wiring = require "segments.wiring"
 
 local M = {}
 local modes = { auto = true, name = true, value = true, parameter = true, performance = true,
@@ -19,7 +20,8 @@ function M.layout(s)
   end
   local n, a, alpha = s.digits or 4, s.address or 0x70, s.kind == "alpha"
   if n ~= 2 and n ~= 4 and n ~= 8 then return nil, "expected 2, 4 or 8 digits" end
-  local words = s.map or (alpha and { 0, 1, 2, 3 } or { 0, 1, 3, 4 })
+  local profile = alpha and wiring.alpha or wiring.seven
+  local words = s.map or profile.words
   local pair = n == 8 and not s.map
   local b = pair and (s.second or (type(a) == "number" and a + 1))
   if not integer(a, 0x70, 0x77) or (pair and (not integer(b, 0x70, 0x77) or b == a))
@@ -43,7 +45,8 @@ function M.layout(s)
       or (s.idle_ms and not integer(s.idle_ms, 1, 3600000))
       or (s.dim and not integer(s.dim, 0, 15)) then return nil, "invalid segment display setting" end
   return { n = n, width = pair and 4 or n, words = words, alpha = alpha,
-           colon = not alpha and not s.map and n >= 4,
+           point = profile.masks.P, all = profile.all,
+           colon = not s.map and n >= #words and profile.colon,
            addresses = pair and { a, b } or { a } }
 end
 
@@ -61,20 +64,31 @@ function M.valid(list)
   return true
 end
 
--- A..F clockwise from the top. On the quad alpha the middle bar is
--- split (bits 6,7), then three upper and three lower spokes (8..13).
-local seven = {
-  0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f,
-  0x77,0x7c,0x39,0x5e,0x79,0x71,0x3d,0x76,0x06,0x1e,0x75,0x38,0x37,
-  0x54,0x3f,0x73,0x67,0x50,0x6d,0x78,0x3e,0x3e,0x2a,0x76,0x6e,0x5b,
-  0x40,0x08,0x40,0x52,0x63,0x48,
-}
-local alpha = {
-  0x0c3f,0x06,0xdb,0x8f,0xe6,0xed,0xfd,0x07,0xff,0xef,
-  0xf7,0x128f,0x39,0x120f,0xf9,0x71,0xbd,0xf6,0x1209,0x1e,0x2470,0x38,0x536,
-  0x2136,0x3f,0xf3,0x203f,0x20f3,0xed,0x1201,0x3e,0xc30,0x2836,0x2d00,0x1500,0xc09,
-  0xc0,0x08,0x12c0,0xc00,0x83,0xc8,
-}
+-- Shapes describe visible bars. Convert once, so drawing is a lookup.
+local function glyphs(profile, shapes)
+  local out = {}
+  for shape in shapes:gmatch("%S+") do
+    local mask = 0
+    for bar in shape:gmatch(".") do mask = mask + profile.masks[bar] end
+    out[#out + 1] = mask
+  end
+  return out
+end
+
+local seven = glyphs(wiring.seven, [[
+  ABCDEF BC ABDEG ABCDG BCFG ACDFG ACDEFG ABC ABCDEFG ABCDFG
+  ABCEFG CDEFG ADEF BCDEG ADEFG AEFG ACDEF BCEFG BC
+  BCDE ACEFG DEF ABCEF CEG ABCDEF ABEFG ABCFG EG
+  ACDFG DEFG BCDEF BCDEF BDF BCEFG BCDFG ABDEG
+  G D G BEG ABFG DG
+]])
+local alpha = glyphs(wiring.alpha, [[
+  ABCDEFKL BC ABDEGH ABCDH BCFGH ACDFGH ACDEFGH ABC ABCDEFGH ABCDFGH
+  ABCEFGH ABCDHJM ADEF ABCDJM ADEFGH AEFG ACDEFH BCEFGH ADJM
+  BCDE EFGKN DEF BCEFIK BCEFIN ABCDEF ABEFGH ABCDEFN ABEFGHN
+  ACDFGH AJM BCDEF EFKL BCEFLN IKLN IKM ADKL
+  GH D GHJM KL ABH DGH
+]])
 local index = {}
 local characters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-_+/?="
 for i = 1, #characters do index[characters:sub(i, i)] = i end
