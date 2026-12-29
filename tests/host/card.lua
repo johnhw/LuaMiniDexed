@@ -76,7 +76,7 @@ run(400)
 check("... only once", done() == "")
 busy = true
 card.reboot_asked()                     -- (C++: over MIDI, FTP, by the button)
-check("a performance too", done() == "Restart Saving first a performance")
+check("a performance too", done() == "Restart Saving first a file")
 card.reboot_asked()
 check("asked again: at once", done() == "goodbye, reboot")
 run(400)

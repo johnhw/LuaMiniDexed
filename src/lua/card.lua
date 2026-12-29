@@ -11,7 +11,7 @@
 --                            no such mode. nil: as boot.mode has it. minutes (1 to
 --                            M.MostMinutes): so long after it has started, that boot
 --                            reboots again by itself, as boot.mode has it.
---                            A recording or performance being saved is waited for,
+--                            A recording, a performance or another file being saved is waited for,
 --                            M.RebootWait at most; asked again meanwhile: at once
 --   card.reboot_asked()      C++ was asked for a reboot (a SysEx, FTP, the reset
 --                            button; the mode is set): the same
@@ -62,7 +62,7 @@ end
 local function saving()
   local record, performance = package.loaded.record, package.loaded.performance
   if type(record) == "table" and record.status().saving then return "a recording" end
-  if type(performance) == "table" and performance.busy() then return "a performance" end
+  if type(performance) == "table" and performance.busy() then return "a file" end
 end
 
 -- go() once nothing is being saved. (Sched, fault and the display are required

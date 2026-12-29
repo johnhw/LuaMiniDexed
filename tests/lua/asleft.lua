@@ -140,7 +140,49 @@ function M.run(log)
   check("read-only: not written", kept().left[Volume], 46)
   card.mode = mode
   asleft.finish()
-  check("a reboot: written at once", kept().left[Volume], 60)
+  while jobs.busy() do jobs.tick() end  -- (the reboot waits for it: card.lua)
+  check("a reboot: written", kept().left[Volume], 60)
+
+  -- A write that fails is done again: not at once, but later, or at a reboot
+  local write_steps, retry, tries = jobs.write_steps, ownfile.RetryMs, 0
+  local function fail(yes)
+    jobs.write_steps = yes and function() tries = tries + 1 return nil, "meant" end or write_steps
+  end
+  fail(true)
+  synth.set_master_volume(61)
+  look() look() look()
+  check("a write that fails: not again at once", tries, 1)
+  fail(false)
+  asleft.finish()
+  while jobs.busy() do jobs.tick() end
+  check("a write that failed, then a reboot", kept().left[Volume], 61)
+  ownfile.RetryMs = 0
+  fail(true)
+  synth.set_master_volume(62)
+  look()
+  fail(false)
+  look()
+  check("a write that failed: again later", kept().left[Volume], 62)
+  tries = 0
+  fail(true)
+  ownfile.save("SD:/test-own.txt", "one")       -- (as the venue EQ's and the learnt CCs')
+  while jobs.busy() do jobs.tick() end
+  fail(false)
+  look()
+  check("another's, too", tries .. " " .. tostring(datafile.read("SD:/test-own.txt")), "1 one")
+  os.remove("SD:/test-own.txt")
+  ownfile.RetryMs = retry
+
+  -- A reboot, and another value, while a write is under way: the later one is there, and never two writes at once
+  synth.set_master_volume(63)
+  asleft.look() asleft.look()
+  jobs.tick() jobs.tick()
+  check("a write under way", jobs.doing ~= nil and lfs.attributes(asleft.File .. datafile.Tmp) ~= nil, true)
+  synth.set_master_volume(59)
+  asleft.finish()
+  while jobs.busy() do jobs.tick() end
+  check("a reboot as it is written", kept().left[Volume], 59)
+  check("nothing left of it", lfs.attributes(asleft.File .. datafile.Tmp), nil)
 
   os.remove(asleft.File)
   asleft.File, asleft.SettledMs, asleft.QuietMs = file, settled, quiet

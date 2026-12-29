@@ -5,7 +5,9 @@
 --                              that cannot be read, or is not Lua
 --   ownfile.keep(path)         something in it was left out (an entry that is wrong)
 --   ownfile.save(path, text)   writes it whole, in steps (jobs.lua: 20 ms at once held up notes that
---                              were played meanwhile). One that fails is a Problem
+--                              were played meanwhile). One that fails is a Problem, and is kept for again
+--   ownfile.again([now])       saves again what failed M.RetryMs ago, or more (twice as long after each
+--                              failure; now: all). asleft.lua asks, as nothing sounds and before a reboot
 --   ownfile.write(path, text)  the same at once, for who has to say what came of it: true, or nil and why
 --
 -- A bracket left out by hand must not cost the rest of the file: one that load could not read, or with
@@ -17,8 +19,11 @@ local fault = require "fault"
 local hooks = require "hooks"
 local jobs = require "jobs"
 local lfs = require "lfs"
+local sched = require "sched"
 
 local M = {}
+
+M.RetryMs = 60000
 
 local aside = {}                -- [path] = true: to be put aside before it is written
 
@@ -39,6 +44,7 @@ function M.load(path)
 end
 
 local waiting = {}              -- [path] = the text to be written, once its job begins
+local failed = {}               -- [path] = { text, wait (ms), at (us: when it is due again) }
 
 local function put_aside(path)
   if aside[path] and lfs.attributes(path) then
@@ -59,16 +65,25 @@ function M.write(path, text)
 end
 
 function M.save(path, text)
-  local asked = waiting[path]
-  waiting[path] = text
+  local asked, last = waiting[path], failed[path]
+  waiting[path], failed[path] = text, nil
   if asked then return end              -- (the job that waits writes this one)
   hooks.as(false, jobs.write_file, path, function()
-    local latest = waiting[path]
-    waiting[path] = nil
+    text, waiting[path] = waiting[path], nil
     local ok, why = put_aside(path)
     if not ok then return nil, why end
-    return latest
+    return text
+  end, function(ok)
+    if ok or waiting[path] then return end      -- (a later one comes)
+    local wait = last and last.wait * 2 or M.RetryMs
+    failed[path] = { text = text, wait = wait, at = sched.now() + wait * 1000 }
   end)
+end
+
+function M.again(now)
+  for path, f in pairs(failed) do
+    if now or sched.now() >= f.at then M.save(path, f.text) end
+  end
 end
 
 return M

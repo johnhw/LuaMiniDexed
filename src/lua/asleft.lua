@@ -5,7 +5,7 @@
 --                            settings file's. Not in a safe boot
 --   asleft.set(path, value)  config.set, kept: what a menu does with a setting. "live", "reboot" (that
 --                            is not kept), or nil and why
---   asleft.finish()          what waits to be written is written now (a reboot)
+--   asleft.finish()          what waits to be written is so next (a reboot, which waits for it: card.lua)
 --
 -- The later one counts: beside each value is what the settings file had then. When the file has another by the
 -- next start, somebody has changed it since: the file's counts, and what was left is forgotten.
@@ -16,7 +16,8 @@
 -- a limit of 0 it always starts at sound.master_volume.
 --
 -- The card is written only while no note sounds and none has for M.QuietMs, in steps (ownfile.lua): a card may pause for
--- seconds in a write, and the notes would wait. A power cut leaves the old file or the new. Not in a boot.mode
+-- seconds in a write, and the notes would wait. In such a moment, what could not be written before (any of ownfile.lua's
+-- files) is tried again. A power cut leaves the old file or the new. Not in a boot.mode
 -- but normal: the box starts as it was left before, what the menus change lasts till power off, and they say so.
 
 local card = require "card"
@@ -74,6 +75,14 @@ local function sounding()
   return false
 end
 
+-- What is to be written, and what failed before: if that is due again (now: all of it)
+local function write(now)
+  if card.mode() ~= "normal" then return end
+  if unwritten then ownfile.save(M.File, text()) end
+  unwritten = false
+  ownfile.again(now)
+end
+
 -- Every M.LookMs
 function M.look()
   local now, v = sched.now() / 1000, synth.master_volume()
@@ -81,19 +90,12 @@ function M.look()
   if now - since >= M.SettledMs then keep_volume(v) end
   local loud = sounding()
   if loud then loud_at = now end        -- (also with nothing to write: something may be to, as it ends)
-  if loud or not unwritten or card.mode() ~= "normal" then return end
-  if now - loud_at >= M.QuietMs then
-    unwritten = false
-    ownfile.save(M.File, text())
-  end
+  if not loud and now - loud_at >= M.QuietMs then write() end
 end
 
 function M.finish()
   keep_volume(synth.master_volume())
-  if not unwritten or card.mode() ~= "normal" then return end
-  unwritten = false
-  local ok, why = ownfile.write(M.File, text())
-  if not ok then log.warn("%s: %s", M.File, tostring(why)) end
+  write(true)
 end
 
 function M.start()
