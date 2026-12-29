@@ -19,6 +19,8 @@
 #   SYNTH_CORE (environment) the synth cores, as a build takes them
 #   HOSTCHECK=san (environment) with the sanitizers (run.sh)
 #   HOST_LCD, HOST_I2C, HOST_KNOBS (environment) another board's display and knobs (panel.cpp)
+#   HOST_MIDI=PORT (environment) the serial MIDI's other end, both ways, on UDP ports PORT and PORT + 1 of 127.0.0.1
+#             (panel.cpp): default HOST_PORTS + 1, 10001. tools/lua-sysex.py get --port udp:127.0.0.1:10001:10002
 #   HOST_PAD=1 (environment) a game pad plugged in from the start (usbpad.cpp)
 #
 # To drive it from a script or an agent: a pipe, with \x14 (Ctrl-T) before panel keys and after them, e.g.
@@ -70,6 +72,6 @@ fi
 echo "sim: type console commands (help; synths; menu; pad on). Ctrl-T: the panel's keys. quit, or Ctrl-C, ends it" >&2
 P=${HOST_PORTS:-10000}
 echo "sim: telnet 127.0.0.1 $((P + 23)); FTP on $((P + 21)) (admin, admin)$([ $NET = lan ] && echo ", from this computer's address")" >&2
-[ "$BOARD" = none ] || export HOST_PANEL=1
+[ "$BOARD" = none ] || export HOST_PANEL=1 HOST_MIDI="${HOST_MIDI-$((P + 1))}"
 export HOST_WAV=$WAV QOUT=$DIR HOST_NET=$NET HOST_REBOOT=1 HOST_RANDOM=1
 exec "$HERE/run.sh" -I "$@"

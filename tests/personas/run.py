@@ -44,7 +44,8 @@ def personas():
         if not ways:
             sys.exit("personas.md: %s has no row in Who uses which way in" % m[1])
         cells = [c.strip() for c in ways[1].split("|")]
-        found[m[1]] = {"name": m[2], "entry": m[0], "console": bool(cells[5]), "files": bool(cells[6]), "network": bool(cells[7]), "gamepad": bool(cells[2]), "walks": []}
+        found[m[1]] = {"name": m[2], "entry": m[0], "console": bool(cells[5]), "files": bool(cells[6]), "network": bool(cells[7]), "gamepad": bool(cells[2]),
+                       "editor": bool(cells[3]), "walks": []}
     for m in re.finditer(r"^### ((P\d+)\.S\d+) (.+)\n((?:(?!^##).*\n)*)", walks, re.M):
         part = {k: re.search(r"^- \*\*%s:\*\*((?:(?!^- \*\*).*\n?)*)" % k, m[4], re.M) for k in ("Situation", "Done")}
         if m[2] not in found or m[1] not in table or not all(part.values()):
@@ -91,7 +92,7 @@ read. Few and true findings are better than many. Plain British English.""" % (p
 
 
 def play(p, person, d, a, port):
-    walks = [w for w in person["walks"] if "I" in w["uses"] and w["simulator"] != "no"]
+    walks = [w for w in person["walks"] if ("I" in w["uses"] or w["uses"] == "E") and w["simulator"] != "no"]
     if not walks:
         return "(no walk of this persona's can be played in the simulator)"
     home = d + "/puppet"
@@ -102,7 +103,7 @@ def play(p, person, d, a, port):
         to = os.path.join(home, "reading", f)
         os.makedirs(os.path.dirname(to), exist_ok=True)
         (shutil.copytree if os.path.isdir(REPO + "/" + f) else shutil.copy)(REPO + "/" + f, to)
-    ways = [w for w in ("console", "files", "network", "gamepad") if person[w]]
+    ways = [w for w in ("console", "files", "network", "gamepad", "editor") if person[w]]
     json.dump({"repo": REPO, "port": port, "ways": ways}, open(home + "/box.json", "w"))
     with open(home + "/box", "w") as f:
         f.write('#!/bin/sh\ncd "$(dirname "$0")" && exec python3 "%s" "$@"\n' % BOX)
@@ -114,7 +115,7 @@ only what they know, and use only what they use. You know nothing of how the box
 %s
 Your hands: %s
 
-The box is simulated: ./box, with no words after it, says what you can do to it (it has no HDMI screen, browser or
+The box is simulated: ./box, with no words after it, says what you can do to it (it has no HDMI screen%s or
 sound that you can judge: what needs one, say that you did not play). %s
 
 What you want to do, one after another, each from the state the last left:
@@ -127,13 +128,15 @@ When you have finished, turn the power off, and answer with a diary alone, in Ma
 order, what you saw and heard (the display's own words), where you stopped, hesitated or went wrong and what you believed then, what you
 could not play, and whether you think it is done. Report what happened, not what ought to have. If the simulated box itself
 seems at fault, say so.""" % (
-            person["entry"], HANDS[a.k],
+            person["entry"], HANDS[a.k], "" if person["editor"] else ", browser",
             "What you may read is in the folder reading/." if READS.get(p, True) else "You have nothing to read.",
             "\n".join("- **%(id)s %(title)s.** %(situation)s\n  You are done when: %(done)s" % w for w in walks)),
             home, ["Bash", "Read", "Grep", "Glob"] + (["Write", "Edit"] if ways else []), 20 + 10 * len(walks), d + "/puppet.log", a.m,
             ["Bash(./box:*)"] + (["Edit(./**)"] if ways else []))
     finally:
         subprocess.run([home + "/box", "off"], stdout=subprocess.DEVNULL)
+        if person["editor"]:
+            subprocess.run([home + "/box", "editor", "quit"], stdout=subprocess.DEVNULL)
         # (what is on the card at the end, into the log, whoever may look: it goes with the card)
         json.dump({"repo": REPO, "port": port, "ways": ["files"]}, open(home + "/box.json", "w"))
         for f in ([], ["recordings", "all"]):

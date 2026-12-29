@@ -19,13 +19,16 @@ simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what 
   ./box hear [SECONDS]     how loud it has been in the last SECONDS (2): never how it sounds
   ./box say "COMMAND"      the console, and its answer                    (if the persona uses the console)
   ./box live FILE.lua      a script sent over the network, as tools/live.py does (if the persona uses the network)
+  ./box editor COMMAND     the patch editor's page in the browser of your computer, which the box is joined to by a MIDI interface with
+                           both cables: ./box editor alone says the commands (if the persona has the patch editor)
   ./box files [PATH [all]] a folder of the card (and those in it)         (if the persona opens the card's files)
   ./box get PATH / put FILE PATH    a file off the card, or onto it, with the power off
 
-What it cannot do: the HDMI screen, USB but for the game pad, a browser, ears. The folder's box.json: repo, port, ways ("console",
-"files", "network", "gamepad"). All that is asked and answered goes to log.txt, which the puppet's own word is held against.
+What it cannot do: the HDMI screen, USB but for the game pad, ears. The folder's box.json: repo, port, ways ("console",
+"files", "network", "gamepad", "editor"). The browser (patch_editor/tests/hands.mjs) stays as it is through a power cut; ./box editor quit
+ends it. All that is asked and answered goes to log.txt, which the puppet's own word is held against.
 """
-import array, json, math, os, re, signal, subprocess, sys, time
+import array, json, math, os, re, signal, socket, subprocess, sys, time
 
 HERE = os.getcwd()
 NOTES = {n: i for i, n in enumerate("C C# D D# E F F# G G# A A# B".split())}
@@ -229,6 +232,37 @@ def live(config, name):
     return (r.stdout + r.stderr).strip()
 
 
+def editor(config, words):
+    """A command to the hands on the patch editor's page (patch_editor/tests/hands.mjs), which the first "open" starts."""
+    hands = config["repo"] + "/patch_editor/tests/hands.mjs"
+    if not words:
+        return re.search(r"Verbs = `([^`]*)`", open(hands, encoding="utf-8").read())[1]
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(120)
+    os.chdir(HERE)  # (a socket's path is short)
+    try:
+        s.connect("editor.sock")
+    except OSError:
+        if words[0] != "open":
+            return "The browser is closed." if words[0] == "quit" else stop("the page is not open (./box editor open)")
+        with open("editor.txt", "wb") as out:
+            p = subprocess.Popen(["node", hands, HERE, str(config["port"] + 1)], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        for end in range(300):
+            try:
+                s.connect("editor.sock")
+                break
+            except OSError:
+                if p.poll() is not None or end == 299:
+                    stop("the browser does not start: " + open("editor.txt").read()[-1000:])
+                time.sleep(0.1)
+    s.sendall(json.dumps(words).encode() + b"\n")
+    got = json.loads(b"".join(iter(lambda: s.recv(65536), b"")) or b'{"said": "the browser ended"}')
+    if got.get("errors"):  # (no person sees them: whoever reads the log does)
+        with open("log.txt", "a") as log:
+            log.write("(the page's errors: %s)\n" % "; ".join(got["errors"]))
+    return got.get("said", "The browser is closed.")
+
+
 def say(command):
     need_power()
     start = len(output())
@@ -274,6 +308,8 @@ def main(a):
         return say(" ".join(args))
     if verb == "live" and len(args) == 1 and "network" in ways:
         return live(config, mine(args[0]))
+    if verb == "editor" and "editor" in ways:
+        return editor(config, args)
     if "files" in ways:
         if verb == "files" and len(args) < 3 and args[1:] in ([], ["all"]):
             return card("mdir", *["-/"] * (len(args) - 1), "-b", "::/" + (args[0].strip("/") if args else ""))
@@ -287,7 +323,8 @@ def main(a):
             return card("mcopy", "-o", mine(args[0]), "::/" + to)
     lines = __doc__.split("\n\n")[1]
     without = [mark for way, mark in (("console", "uses the console"), ("network", "uses the network"), ("files", "opens the card"),
-                                      ("files", "./box get"), ("gamepad", "game pad"), ("gamepad", "left_x left_y")) if way not in ways]
+                                      ("files", "./box get"), ("gamepad", "game pad"), ("gamepad", "left_x left_y"),
+                                      ("editor", "patch editor"), ("editor", "both cables")) if way not in ways]
     return "\n".join(l for l in lines.splitlines() if not any(mark in l for mark in without))
 
 

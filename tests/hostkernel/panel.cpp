@@ -11,9 +11,16 @@
 //                  (hwconfig/luaminidexed.lua); the first is the menu's
 //   HOST_I2C       what is on the bus: default "lcd:27 oled:3c" (hex addresses)
 //   HOST_LCD       the LCD's columns and rows: default 16x2
+//   HOST_MIDI      a UDP port of 127.0.0.1 that is the far end of the serial MIDI, as a MIDI interface with both cables
+//                  has it: a datagram there is MIDI in, and MIDI out goes to the port after it. For a program that has
+//                  MIDI: tools/lua-sysex.py --port udp:127.0.0.1:PORT:PORT+1, the patch editor (patch_editor/tests/hands.mjs)
 //   HOST_WAV       a file for the sound (16 bits, stereo, the rate set): sound.device is the null one here
 //
 // Licence: GPL 3, as MiniDexed. Ours.
+// (this computer's sockets first, as in hostnet.cpp)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include "host.h"
 #include <circle/gpiopin.h>
 #include <circle/i2cmaster.h>
@@ -303,18 +310,40 @@ int CI2CMaster::WriteReadRepeatedStart (u8 a, const void *pWrite, unsigned nWrit
 	return r < 0 ? r : Read (a, pRead, nRead);
 }
 
-// ------------------------------------------------------------- the UART: serial MIDI's, which the keyboard's notes come in on
+// ------------------------------------------------------------- the UART: serial MIDI's, which the keyboard's notes and HOST_MIDI's come in on
 // (no panel: it does not start, as the stub that it stands for)
-static u8 s_UART[256];
+static u8 s_UART[4096];
 static unsigned s_nUART = 0;
+static int s_nWire = -1;		// (HOST_MIDI's socket)
+static sockaddr_in s_WireOut = {};
+static void WireStart (unsigned nPort)
+{
+	sockaddr_in In = {};
+	In.sin_family = AF_INET; In.sin_addr.s_addr = htonl (INADDR_LOOPBACK); In.sin_port = htons (nPort);
+	s_WireOut = In; s_WireOut.sin_port = htons (nPort + 1);
+	s_nWire = socket (AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+	if (bind (s_nWire, (sockaddr *) &In, sizeof In) == 0) return;
+	printf ("panel: port %u is another program's: no MIDI over it (another simulated Pi? HOST_PORTS)\n", nPort);
+	close (s_nWire);
+	s_nWire = -1;
+}
 CSerialDevice::CSerialDevice (CInterruptSystem *, boolean, unsigned) : m_nOptions (0) {}
 CSerialDevice::~CSerialDevice (void) {}
 boolean CSerialDevice::Initialize (unsigned, unsigned, unsigned, TParity) { return s_bPanel; }
 unsigned CSerialDevice::GetOptions (void) const { return m_nOptions; }
 void CSerialDevice::SetOptions (unsigned n) { m_nOptions = n; }
-int CSerialDevice::Write (const void *, size_t n) { return n; }		// (MIDI out, thru: to nothing)
+int CSerialDevice::Write (const void *p, size_t n)		// (MIDI out, thru: to nothing, if nobody listens)
+{
+	if (s_nWire >= 0) sendto (s_nWire, p, n, 0, (sockaddr *) &s_WireOut, sizeof s_WireOut);
+	return n;
+}
 int CSerialDevice::Read (void *p, size_t n)
 {
+	if (s_nUART == 0 && s_nWire >= 0)	// (whole messages, never one in another)
+	{
+		ssize_t r = recv (s_nWire, s_UART, sizeof s_UART, 0);
+		if (r > 0) s_nUART = r;
+	}
 	if (n > s_nUART) n = s_nUART;
 	memcpy (p, s_UART, n);
 	memmove (s_UART, s_UART + n, s_nUART -= n);
@@ -468,6 +497,7 @@ bool PanelStart (void)
 		if (!strcmp (Kind, "lcd")) { s_LCD.bThere = true; s_uchLCD = a; }
 		if (!strcmp (Kind, "oled")) { s_OLED.bThere = true; s_uchOLED = a; }
 	}
+	if ((p = getenv ("HOST_MIDI")) && atoi (p) > 0) WireStart (atoi (p));
 	s_LCD.nColumns = 16; s_LCD.nRows = 2;
 	if ((p = getenv ("HOST_LCD"))) sscanf (p, "%ux%u", &s_LCD.nColumns, &s_LCD.nRows);
 	if (s_LCD.nColumns < 8 || s_LCD.nColumns > 40) s_LCD.nColumns = 16;
