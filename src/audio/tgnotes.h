@@ -25,6 +25,7 @@
 #include "halfband.h"
 #include "overdrive.h"
 #include "tgtone.h"
+#include "notemod.h"
 #include <stdio.h>
 #include <type_traits>
 
@@ -62,17 +63,18 @@
 // have no filter and no compressor says so twice: bTone false, and tone = false in its description.
 //
 // With bNoteMod the voice has envelopes, LFOs and routes for each note too (notemod.h), and
-// RenderBlock reads a note's parameters from NoteParams (i).
-template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes, bool bNoteMod = false, bool bTone = true>
-class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CNoteMod::Params : 0)>
+// RenderBlock reads a note's parameters from NoteParams (i). With CDX7Notes for CMod these are a DX7's (dx7notes.h).
+template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes, bool bNoteMod = false, bool bTone = true, class CMod = CNoteMod>
+class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CMod::Params : 0)>
 {
-	typedef CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CNoteMod::Params : 0)> CBase;
+	typedef CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CMod::Params : 0)> CBase;
 	friend CTGEvents<TCore, nBlockFrames>;
 
 public:
 	static const unsigned MaxVoices = nMaxNotes;
 	static const unsigned OwnParams = nVoiceParams;
 	static const bool HasTone = bTone;
+	static const char *GetModName (unsigned n)	{ return CMod::Name (n); }	// (its parameters after the core's own)
 	// The most frames that RenderBlock is given
 	static const unsigned MaxFrames = nBlockFrames * CDownsample::Most;
 
@@ -300,7 +302,7 @@ protected:
 	{
 		if (!bNoteMod || !m_Mod.IsUsed ()) return this->m_fParam;
 		const TNote &rN = m_Note[i];
-		CNoteMod::TPlayed Played = { rN.State != NoteOn, rN.uchVelocity * (1.0f / 127.0f), rN.fPitch, { 0 } };
+		typename CMod::TPlayed Played = { rN.State != NoteOn, rN.uchVelocity * (1.0f / 127.0f), rN.fPitch, { 0 } };
 		for (unsigned n = 0; n < Sources; n++) Played.fController[n] = Controller (n, n == 3 ? rN.uchPressure : 0);
 		memcpy (m_fNoteParam, this->m_fParam, sizeof m_fNoteParam);
 		m_Mod.Add (m_NoteMod[i], Played, m_fNoteParam);
@@ -311,14 +313,18 @@ protected:
 	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (this->m_fParam[n], fMin, fMax); }
 
 	// The vibrato that the wheel, foot, breath and pressure ask for (SourcePitch), in semitones, half a one at the
-	// most: once a block for note i, with its pitch. By the voice's LFO 1; without notemod.h, by a sine that all share
-	float Vibrato (unsigned i) const
+	// most: once a block for note i, with its pitch. By the voice's LFO 1; without notemod.h, by a sine that all share.
+	// With dx7notes.h, all that the voice's pitch envelope and LFO 1 do
+	float Vibrato (unsigned i)
 	{
 		const float f = Sourced (SourcePitch);
-		return f > 0 ? (bNoteMod ? NoteLFO (i, 0) : sinf (m_nVibrato * (6.2831853f / 4294967296.0f))) * f * 0.5f : 0;
+		if (bNoteMod) return m_Mod.Vibrato (m_NoteMod[i], f);
+		return f > 0 ? sinf (m_nVibrato * (6.2831853f / 4294967296.0f)) * f * 0.5f : 0;
 	}
-	// Where the voice's LFO n (from 0) is in note i, -1 to 1
-	float NoteLFO (unsigned i, unsigned n) const	{ return m_Mod.GetLFO (m_NoteMod[bNoteMod ? i : 0], n); }
+	// With dx7notes.h alone: note i's level by its envelope, key and velocity, about 1 at the most, once a block; and
+	// whether it is silent for good, and so to End
+	float EnvelopeLevel (unsigned i)	{ return m_Mod.Level (m_NoteMod[i], Sourced (SourceAmplitude)); }
+	bool IsNoteOver (unsigned i) const	{ return m_Mod.IsOver (m_NoteMod[i]); }
 
 	static float Hz (float fPitch)	{ return 8.1757989f * exp2f (fPitch * (1.0f / 12.0f)); }
 
@@ -570,10 +576,15 @@ private:
 		if (bLegato) return;
 		const bool bIdle = rN.State == NoteOff;
 		rN.State = NoteOn;
-		if (bNoteMod) m_Mod.Start (m_NoteMod[i], bIdle);
+		if (bNoteMod) m_Mod.Start (m_NoteMod[i], bIdle, rN.uchKey, rN.uchVelocity);
 		Synth ()->StartNote (i, bIdle);
 	}
-	void Release (unsigned i)	{ m_Note[i].State = NoteReleased; Synth ()->ReleaseNote (i); }
+	void Release (unsigned i)
+	{
+		m_Note[i].State = NoteReleased;
+		if (bNoteMod) m_Mod.Release (m_NoteMod[i]);
+		Synth ()->ReleaseNote (i);
+	}
 	void Stop (unsigned i)			// (one block more, to nothing)
 	{
 		TNote &rN = m_Note[i];
@@ -640,8 +651,8 @@ private:
 	COverdrive m_Drive[2];
 	typename std::conditional<bTone, CTGTone, CNoTone>::type m_Tone;	// the filter, the compressor
 
-	CNoteMod m_Mod;
-	CNoteMod::TNote m_NoteMod[bNoteMod ? nMaxNotes : 1];
+	CMod m_Mod;
+	typename CMod::TNote m_NoteMod[bNoteMod ? nMaxNotes : 1];
 	float m_fNoteParam[nVoiceParams > 0 ? nVoiceParams : 1];
 };
 

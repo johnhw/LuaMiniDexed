@@ -22,6 +22,8 @@
 --   "venue_eq.low_gain"            the venue EQ's (venue.lua)
 --   "performance.select_channel"   a setting (configschema.lua), as
 --                                  config.set changes it
+--   "-cutoff"                      any of these for a CC (midi.cc, a synth's own CCs), the
+--                                  other way round: 0 is the most
 --   "script.arpeggio.gate"         a script's setting (performance.script_settings:
 --                                  scriptdata.lua), by the name the script gave its
 --                                  settings, as its menu item sets it. Found again at each
@@ -395,6 +397,13 @@ local Order = { "setting", "control", "engine", "voice", "effect", "venue", "mac
 
 function M.find(path)
   if type(path) ~= "string" then return nil, "not a name" end
+  if path:sub(1, 1) == "-" then         -- (the other way round, for a CC)
+    local t, why = M.find(path:sub(2))
+    if not t then return nil, why end
+    t.path, t.turned = path, true
+    for _, x in pairs(t.variants or {}) do x.turned = true end
+    return t
+  end
   local tg, name = path:match("^tg(%d+)%.(.+)$")
   if tg then
     tg = tonumber(tg)
@@ -515,6 +524,7 @@ function M.position(t)
   if not ok or v == nil then return nil end
   local x = M.to_unit(t, v, 127)
   if not x then return nil end
+  if t.turned then x = 127 - x end
   x = floor(x + 0.5)
   return x < 0 and 0 or x > 127 and 127 or x
 end
@@ -527,12 +537,13 @@ function M.cc(t)
   if not t.per_tg then
     local from, set = t.from_cc, t.set
     if not from then return nil end
-    return function(v) set(nil, from(v)) end
+    return t.turned and function(v) set(nil, from(127 - v)) end or function(v) set(nil, from(v)) end
   end
   local function setter(x)
     local set = x.control or (x.kind == "setting" and setting_cc(x))
-    if set or not x.from_cc then return set end
-    return function(tg, v) x.set(tg, x.from_cc(v)) end
+    if not set and x.from_cc then set = function(tg, v) x.set(tg, x.from_cc(v)) end end
+    if not set or not x.turned then return set end
+    return function(tg, v, ...) set(tg, 127 - v, ...) end
   end
   local set
   if t.variants then                    -- (as it is on the TG, and none where its synth has none)

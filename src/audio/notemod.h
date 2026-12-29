@@ -228,7 +228,7 @@ public:
 		Place ();
 	}
 	// A note starts; bIdle: it was silent
-	void Start (TNote &rN, bool bIdle)
+	void Start (TNote &rN, bool bIdle, uint8_t = 0, uint8_t = 0)	// (its key and velocity: dx7notes.h's)
 	{
 		for (TEnvelope &rEG : rN.EG) rEG.Start (bIdle);
 		for (unsigned n = 0; n < LFOs; n++)
@@ -241,6 +241,8 @@ public:
 		rN.fRandom = Signed (Random ());
 	}
 
+	void Release (TNote &) const	{}		// (it is told with each block)
+
 	bool IsUsed (void) const	{ return m_nActive > 0; }
 	// A note's block: what the routes add to its parameters, in pParam. Once a block, as the
 	// envelopes go on
@@ -249,17 +251,10 @@ public:
 		float S[Sources];
 		for (unsigned n = 0; n < EGs; n++) if (m_nUsed & 1 << (SourceEG + n)) S[SourceEG + n] = rN.EG[n].Move (m_Times[n], rPlayed.bReleased);
 		for (unsigned n = 0; n < LFOs; n++) if (m_nUsed & 1 << (SourceLFO + n)) S[SourceLFO + n] = GetLFO (rN, n);
-		S[SourceOff] = 1;			// (by nothing: all of it)
-		S[SourceVelocity] = rPlayed.fVelocity;
-		S[SourceKey] = (rPlayed.fPitch - 60) * (1.0f / 60.0f);
-		S[SourceRandom] = rN.fRandom;
-		for (unsigned n = 0; n < 4; n++) S[SourceControllers + n] = rPlayed.fController[n];
-		for (unsigned n = 0; n < m_nActive; n++)
-		{
-			const TRoute &r = m_Active[n];
-			pParam[r.nTarget - 1] += S[r.uchSource] * S[r.uchBy] * r.fDepth;
-		}
+		AddRoutes (S, rN, rPlayed, pParam);
 	}
+	// The wheel's vibrato (fWheel: 0 to 1), by LFO 1: a half semitone at the most
+	float Vibrato (const TNote &rN, float fWheel) const	{ return fWheel > 0 ? GetLFO (rN, 0) * fWheel * 0.5f : 0; }
 	// Where an LFO is in a note, -1 to 1
 	float GetLFO (const TNote &rN, unsigned n) const
 	{
@@ -285,6 +280,24 @@ public:
 		return fIn < 1 ? y * fIn : y;
 	}
 
+protected:
+	static float Within (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
+	static unsigned Whole (float f, unsigned nMost)		{ return (unsigned) (Within (f, 0, nMost) + 0.5f); }
+	bool IsSource (unsigned n) const	{ return m_nUsed & 1 << n; }	// (of a route that does something)
+	// S has the envelopes' and the LFOs'; the others are put in here
+	void AddRoutes (float *S, const TNote &rN, const TPlayed &rPlayed, float *pParam) const
+	{
+		S[SourceOff] = 1;			// (by nothing: all of it)
+		S[SourceVelocity] = rPlayed.fVelocity;
+		S[SourceKey] = (rPlayed.fPitch - 60) * (1.0f / 60.0f);
+		S[SourceRandom] = rN.fRandom;
+		for (unsigned n = 0; n < 4; n++) S[SourceControllers + n] = rPlayed.fController[n];
+		for (unsigned n = 0; n < m_nActive; n++)
+		{
+			const TRoute &r = m_Active[n];
+			pParam[r.nTarget - 1] += S[r.uchSource] * S[r.uchBy] * r.fDepth;
+		}
+	}
 private:
 	enum { ShapeSine, ShapeTriangle, ShapeSaw, ShapeSquare, ShapeRandom, ShapeSmooth, Shapes };
 	enum { StartFree, StartKey, StartTogether };
@@ -301,8 +314,6 @@ private:
 		}
 	}
 
-	static float Within (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
-	static unsigned Whole (float f, unsigned nMost)		{ return (unsigned) (Within (f, 0, nMost) + 0.5f); }
 	static float Signed (uint32_t n)			{ return (int32_t) n * (1.0f / 2147483648.0f); }
 	uint32_t Random (void)
 	{

@@ -96,6 +96,7 @@ M.looks = {
     return (not path or path == "") and "None" or title(path)
   end },
   ["wave.root"] = { format = function(v) return v == 0 and "Found" or require("util").note_name(v) end },
+  ["env.breakpoint"] = { format = function(v) return require("util").note_name(v + 21) end },   -- (0: A-1, as the DX7 has it)
 }
 
 return M

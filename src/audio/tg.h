@@ -21,7 +21,6 @@
 #ifndef _tg_h
 #define _tg_h
 
-#include "notemod.h"
 #include <stdint.h>
 
 class CTG;
@@ -42,18 +41,12 @@ struct TCoreInfo
 	unsigned nChannels;			// 1, or 2: left and right
 	bool bTone;				// it has the TG's filter and compressor
 	unsigned nVoiceParams;
-	unsigned nOwnParams;			// of those, the core's: then the host's (notemod.h)
-	const char *const *pVoiceParamName;	// [nOwnParams]
+	const char *(*GetParamName) (unsigned n);	// 0: there is no such parameter
 	unsigned nCurveTargets;
 	const TCurveTarget *pCurveTarget;	// [nCurveTargets]
 	CTG *(*pCreate) (unsigned nSampleRate, unsigned nOversampling, unsigned nTG, unsigned nType);
 	// FinishChunk, for four TGs of the core (the same frames)
 	void (*pFinishFour) (CTG *const pTG[4], float *const pBuffer[4], unsigned nFrames);
-
-	const char *GetParamName (unsigned n) const		// 0: there is no such parameter
-	{
-		return n >= nVoiceParams ? 0 : n < nOwnParams ? pVoiceParamName[n] : CNoteMod::Name (n - nOwnParams);
-	}
 };
 
 class CTG
@@ -164,7 +157,7 @@ template <class TCore> void FinishFourTGs (CTG *const pTG[4], float *const pBuff
 	const TCoreInfo Info =									\
 	{											\
 		#name, CToneGenerator::MaxVoices, CToneGenerator::Channels, CToneGenerator::HasTone, \
-		CToneGenerator::VoiceParams, CToneGenerator::OwnParams, CToneGenerator::VoiceParamName, \
+		CToneGenerator::VoiceParams, CToneGenerator::GetParamName,			\
 		CToneGenerator::CurveTargets, CToneGenerator::CurveTarget,			\
 		CreateTG<CToneGenerator>, FinishFourTGs<CToneGenerator>				\
 	};

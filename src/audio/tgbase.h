@@ -50,6 +50,11 @@ public:
 	// Whether it has the TG's filter and compressor of core/tgparam.h: as its description says (tone)
 	static const bool HasTone = false;
 	static constexpr const char *const *VoiceParamName = nullptr;
+	static const char *GetModName (unsigned)		{ return 0; }	// (the host's own)
+	static const char *GetParamName (unsigned n)	// 0: there is no such parameter
+	{
+		return n >= nVoiceParams ? 0 : n < TCore::OwnParams ? TCore::VoiceParamName[n] : TCore::GetModName (n - TCore::OwnParams);
+	}
 
 	// Core 0: a whole voice, VoiceParams values, at once: no note is rendered with
 	// half of it. And one parameter

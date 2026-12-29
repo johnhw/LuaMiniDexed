@@ -26,6 +26,7 @@
 #include "mididevice.h"
 #include "midiparser.h"
 #include "effect_param.h"
+#include "notemod.h"
 #include "encoder.h"
 #include "gamepad.h"
 #include <string.h>

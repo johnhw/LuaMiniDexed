@@ -286,9 +286,13 @@ int main (int argc, char **argv)
 		return 0;
 	}
 
-	V[ParamAttack] = 0, V[ParamSustain] = 99, V[ParamRelease] = 20, V[ParamWidth] = 100, V[ParamCutoff] = 135;
-	// (the host's, for each note: notemod.h. [n * 4 + field]: envelopes, LFOs, routes)
-	float *const pEG = V + ParamCount, *const pLFO = pEG + 4 * CNoteMod::EGs, *const pRoute = pLFO + 4 * CNoteMod::LFOs;
+	V[ParamWidth] = 100, V[ParamCutoff] = 135;
+	// (the host's, for each note: dx7notes.h)
+	auto Named = [] (const char *pName) { unsigned n = 0; while (strcmp (Info.GetParamName (n), pName)) n++; return n; };
+	CDX7Notes::Init (V + ParamCount);
+	const unsigned ParamVelocity = Named ("env.velocity_sens"), ParamRate = Named ("env.rate1"), ParamLevel4 = Named ("env.level4");
+	const unsigned ParamRoute = Named ("route1.source");
+	float *const pEG = V + Named ("eg1.rate1"), *const pRoute = V + ParamRoute;
 	auto Route = [&] (unsigned nSource, unsigned nBy, unsigned nTarget, float fDepth)
 	{
 		pRoute[0] = nSource, pRoute[1] = nBy, pRoute[2] = nTarget + 1, pRoute[3] = fDepth;
@@ -496,7 +500,7 @@ int main (int argc, char **argv)
 		Check (fMost < 2.2 * fJump, "no click as the wave changes: the largest step against before", fMost / fJump);
 		Check (Decibels (fLeast / fWas) > -14, "nor a gap, dB", Decibels (fLeast / fWas));
 		// Two octaves up in half a second, by an envelope
-		Route (CNoteMod::SourceEG, 0, ParamCoarse, 24), pEG[0] = 60, pEG[2] = 99;
+		Route (CNoteMod::SourceEG, 0, ParamCoarse, 24), pEG[0] = 40, pEG[4] = pEG[5] = pEG[6] = 99;
 		rTG.ClearSound ();
 		rTG.LoadVoiceParams (V);
 		rTG.keydown (50, 127, 0);
@@ -550,8 +554,8 @@ int main (int argc, char **argv)
 		// Whatever a file or a curve gives
 		for (float w : { -1e30f, 1e30f, 1e9f, -1.0f })
 		{
-			for (unsigned n = 0; n < CNoteMod::Params; n++) rTG.SetVoiceParam (ParamCount + n, w);
-			for (unsigned n = 0; n < CNoteMod::Routes; n++) rTG.SetVoiceParam (ParamCount + 16 + 4 * n, 1 + n), rTG.SetVoiceParam (ParamCount + 18 + 4 * n, 1 + n);
+			for (unsigned n = ParamCount; n < CToneGenerator::VoiceParams; n++) rTG.SetVoiceParam (n, w);
+			for (unsigned n = 0; n < CNoteMod::Routes; n++) rTG.SetVoiceParam (ParamRoute + 4 * n, 1 + n), rTG.SetVoiceParam (ParamRoute + 2 + 4 * n, 1 + n);
 			Play (rTG, X, 1280);			// (it stops at what is no number)
 		}
 		pRoute[0] = 0;
@@ -644,6 +648,58 @@ int main (int argc, char **argv)
 		Check (rTG.GetVoiceCount (a, b) == 0 && RMS (X.L, X.L.size () - 4800) < 1e-6, "all end", rTG.GetVoiceCount (a, b));
 	}
 
+	// A last level above 0: a note let go sounds on, as on the DX7; and all that must end it does, without a click
+	{
+		CToneGenerator &rNew = *new CToneGenerator (32, 48000);
+		float U[CToneGenerator::VoiceParams];
+		memcpy (U, V, sizeof U);
+		U[ParamWave] = nSaw, U[ParamLevel4] = 90;
+		unsigned a, b;
+		auto Hang = [&] (unsigned nNotes)
+		{
+			rNew.LoadVoiceParams (U);
+			TStereo X;
+			for (unsigned n = 0; n < nNotes; n++) rNew.keydown (40 + n, 100, 0);
+			Play (rNew, X, 4800);
+			for (unsigned n = 0; n < nNotes; n++) rNew.keyup (40 + n, 0);
+			Play (rNew, X, 96000);
+			return rNew.GetVoiceCount (a, b) == nNotes && RMS (X.L, 90000) > 1e-3;
+		};
+		auto Quiet = [&] (unsigned nFrames)
+		{
+			TStereo X;
+			Play (rNew, X, nFrames + 9600);
+			return rNew.GetVoiceCount (a, b) == 0 && RMS (X.L, nFrames) == 0;
+		};
+		Check (Hang (4), "a last level: let go, they sound on", rNew.GetVoiceCount (a, b));
+		rNew.Control (CToneGenerator::ControlNotesOff, 0);
+		TStereo X;
+		Play (rNew, X, 9600);
+		Check (rNew.GetVoiceCount (a, b) == 4, "all notes off lets the keys go, no more", rNew.GetVoiceCount (a, b));
+		rNew.Control (CToneGenerator::ControlPanic, 0);
+		Check (Quiet (4800), "a panic (All Sound Off) ends them");
+		Check (Hang (4), "again");
+		for (int k = 0; k < 32; k++) rNew.keydown (60 + k, 100, 0);
+		Play (rNew, X, 4800);
+		uint8_t State[128] = { 0 };
+		rNew.GetNotes (State, 0);
+		Check (rNew.GetVoiceCount (a, b) == 32 && !State[40] && !State[41] && !State[42] && !State[43], "32 new keys take their places", rNew.GetVoiceCount (a, b));
+		rNew.Control (CToneGenerator::ControlPanic, 0);
+		Check (Quiet (4800) && Hang (4), "again");
+		rNew.SetVoices (2);
+		Play (rNew, X, 4800);
+		Check (rNew.GetVoiceCount (a, b) == 2, "fewer voices: two are left", rNew.GetVoiceCount (a, b));
+		rNew.SetVoices (32);
+		U[ParamLevel4] = 0;
+		rNew.LoadVoiceParams (U);
+		Check (Quiet (48000), "another voice, with none: they end");
+		U[ParamLevel4] = 90;
+		Check (Hang (2), "again");
+		rNew.ClearSound ();
+		Check (Quiet (0), "the TG on another synth, and back: silence");
+		delete &rNew;
+	}
+
 	// A note stopped before any of it is played: nothing left of it, whatever its memory had. And one held
 	// that has died away is over
 	{
@@ -653,7 +709,7 @@ int main (int argc, char **argv)
 		CToneGenerator &rNew = *new (p) CToneGenerator (32, 48000, 1, 1);
 		float U[CToneGenerator::VoiceParams];
 		memcpy (U, V, sizeof U);
-		U[ParamWave] = nSaw, U[ParamFilterType] = 2, U[ParamCutoff] = 80, U[ParamSustain] = 0, U[ParamDecay] = 30;
+		U[ParamWave] = nSaw, U[ParamFilterType] = 2, U[ParamCutoff] = 80, U[ParamRate + 1] = 80, U[ParamRate + 5] = U[ParamRate + 6] = 0;
 		rNew.LoadVoiceParams (U);
 		rNew.keydown (60, 100, 0);
 		rNew.Control (CToneGenerator::ControlPanic, 0);
@@ -732,11 +788,11 @@ int main (int argc, char **argv)
 				if (c % 7 == 0) rNew.SetVoiceParam (ParamFilterType, Random (5));
 				if (c % 5 == 0) rNew.SetVoiceParam (ParamCutoff, Random (136));
 				if (c % 5 == 1) rNew.SetVoiceParam (ParamResonance, Random (100));
-				if (c % 11 == 0) rNew.SetVoiceParam (ParamCount + 4 * CNoteMod::EGs + 1, Random (30));
+				if (c % 11 == 0) rNew.SetVoiceParam (Named ("lfo1.speed"), Random (99));
 				if (c % 11 == 1) for (unsigned i = 0; i < 4; i++)		// (LFO 1 to the cutoff, all the way)
 				{
 					const float Route[] = { CNoteMod::SourceLFO, 0, ParamCutoff + 1, 135 };
-					rNew.SetVoiceParam (ParamCount + 4 * (CNoteMod::EGs + CNoteMod::LFOs) + i, Route[i]);
+					rNew.SetVoiceParam (ParamRoute + i, Route[i]);
 				}
 				if (c % 20 == 0) rNew.keydown (24 + Random (80), 1 + Random (127), 0);
 				if (c % 31 == 0) rNew.keyup (24 + Random (80), 0);
@@ -753,7 +809,7 @@ int main (int argc, char **argv)
 	for (unsigned i = 0; i < 4000; i++)
 	{
 		static const float Wild[] = { 0, 1, -1, 50, 99, 1e9f, -1e9f, 127, 0.5f, 135 };
-		if (Random (3) == 0) rTG.SetVoiceParam (Random (ParamCount), Wild[Random (10)]);
+		if (Random (3) == 0) rTG.SetVoiceParam (Random (ParamRoute), Wild[Random (10)]);
 		if (Random (4) == 0) rTG.keydown (Random (128), 1 + Random (127), 0);
 		if (Random (4) == 0) rTG.keyup (Random (128), 0);
 		if (Random (400) == 0) rTG.Control (Random (CToneGenerator::ControlUnknown), Random (128));
@@ -772,7 +828,6 @@ int main (int argc, char **argv)
 		CToneGenerator *p = new CToneGenerator (32, 48000);
 		for (unsigned i = 0; i < CToneGenerator::VoiceParams; i++) p->SetVoiceParam (i, V[i]);
 		p->SetVoiceParam (ParamWave, nSaw);
-		p->SetVoiceParam (ParamRelease, 5);
 		p->SetVoiceParam (ParamFilterType, 1);
 		p->SetVoiceParam (ParamCutoff, 60);
 		return p;

@@ -26,6 +26,7 @@
 #define _tonegenerator_h
 
 #include "tgnotes.h"
+#include "dx7notes.h"
 
 namespace pad
 {
@@ -37,13 +38,13 @@ class CWave;
 enum TPadParam
 {
 	ParamWave,
-	ParamLevel, ParamWidth, ParamCoarse, ParamFine, ParamVelocity,
-	ParamAttack, ParamDecay, ParamSustain, ParamRelease,
+	ParamLevel, ParamWidth, ParamCoarse, ParamFine,
 	ParamFilterType, ParamCutoff, ParamResonance, ParamTrack, ParamFilterVelocity,
 	ParamCount
 };
 
-class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true>
+// (its envelopes, their scaling and LFO 1 are a DX7 operator's: dx7notes.h)
+class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true, true, CDX7Notes>
 {
 public:
 	static const char *const VoiceParamName[ParamCount];
@@ -64,7 +65,6 @@ public:
 	void OnVoiceParam (unsigned n, float fValue);
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
-	void ReleaseNote (unsigned i)	{ m_Pad[i].bReleased = true; }
 	float GetLevel (unsigned i) const;
 
 private:
@@ -78,10 +78,8 @@ private:
 	typedef float V4 __attribute__ ((vector_size (16)));
 	struct TPad
 	{
-		bool bReleased = false;
 		TSource Source[2];		// what it plays; what it came from
 		float fFade;			// from the one to the other: 1, it is there
-		TEnvelope Env;
 		float fVelocity;
 		float fPitch;			// as last rendered, semitones
 		float fGainNow;
@@ -96,7 +94,6 @@ private:
 	void RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float fShared);
 
 	const CWave *m_pWave;
-	TEnvelopeTimes m_Times;
 	TPad m_Pad[MaxVoices];
 	uint32_t m_nRandom;
 	float m_fMidNow = 1, m_fSideNow = 1;	// as last rendered

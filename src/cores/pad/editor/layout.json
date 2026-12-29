@@ -3,8 +3,7 @@
 	"groups": [
 		{ "group": "", "part": "sound", "items": [
 			"level", "width",
-			{ "row": ["coarse", "fine"] },
-			"velocity" ] },
+			{ "row": ["coarse", "fine"] } ] },
 		{ "group": "wave", "part": "sound", "items": [
 			{ "path": "wave.file", "when": { "path": "wave.file", "not": "" } },
 			{ "path": "wave.shape", "when": { "path": "wave.file", "is": "" } },
@@ -19,7 +18,17 @@
 			"filter.resonance",
 			"filter.track",
 			"filter.velocity" ] },
-		{ "group": "env", "title": "Amplitude envelope", "part": "envelopes" },
+		{ "group": "env", "title": "Amplitude envelope", "part": "envelopes", "items": [
+			{ "envelope": "env" },
+			"env.velocity_sens",
+			{ "row": ["env.rate_scaling", "env.amp_mod_sens"] } ] },
+		{ "group": "env", "title": "Level by key", "part": "envelopes", "items": [
+			{ "scaling": "env" },
+			"env.output_level",
+			"env.breakpoint",
+			{ "row": ["env.left_curve", "env.right_curve"] },
+			{ "row": ["env.left_depth", "env.right_depth"] } ] },
+		{ "group": "pitch_eg", "part": "envelopes" },
 		{ "group": "eg1", "part": "envelopes" },
 		{ "group": "eg2", "part": "envelopes" },
 		{ "group": "lfo1", "part": "movement" },

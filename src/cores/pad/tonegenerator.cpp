@@ -30,11 +30,10 @@
 namespace pad
 {
 
-static const float NoteLevel = 0.36f;		// a table's full scale: a note's mean is then about -24 dB
+static const float NoteLevel = 0.283f;		// a table's full scale: a note's mean is then about -24 dB
 static const float WheelCutoff = 48;		// what the controllers add to the cutoff at the most, semitones
 static const float FadeSeconds = 0.06f;		// from one wave, or table, to the next
 static const float QuickSeconds = 0.004f;	// from a table that the pitch has left behind
-static const float Silent = 5e-5f;
 // Numbers done at once: NEON's on every Pi but the first
 typedef float V4 __attribute__ ((vector_size (16)));
 typedef int32_t I4 __attribute__ ((vector_size (16)));
@@ -63,8 +62,7 @@ enum { FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, FilterTypes 
 const char *const CToneGenerator::VoiceParamName[ParamCount] =
 {
 	"wave.file",
-	"level", "width", "coarse", "fine", "velocity",
-	"env.attack", "env.decay", "env.sustain", "env.release",
+	"level", "width", "coarse", "fine",
 	"filter.type", "filter.cutoff", "filter.resonance", "filter.track", "filter.velocity",
 };
 
@@ -76,8 +74,8 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	CWave::SetRate (2.0f * nSampleRate);		// (the tables are made for that, whatever the oversampling)
 	m_pWave = CWave::Get (0);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamWidth] = 100, Any[ParamVelocity] = 50, Any[ParamAttack] = 40, Any[ParamSustain] = 99, Any[ParamRelease] = 55;
-	Any[ParamCutoff] = 135;
+	Any[ParamWidth] = 100, Any[ParamCutoff] = 135;
+	CDX7Notes::Init (Any + ParamCount);
 	LoadVoiceParams (Any);
 }
 
@@ -110,11 +108,6 @@ void CToneGenerator::ClearWaves (void)
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
 	if (n == ParamWave) m_pWave = CWave::Get ((unsigned) Param (ParamWave, 0, CWave::MaxWaves));
-	else if (n >= ParamAttack && n <= ParamRelease)
-	{
-		m_Times.Set (n - ParamAttack, fValue, GetBlockRate ());
-		if (n == ParamSustain) m_Times.fSustain *= m_Times.fSustain;
-	}
 }
 
 void CToneGenerator::SetPhases (TSource &rSource)
@@ -130,9 +123,7 @@ void CToneGenerator::SetPhases (TSource &rSource)
 void CToneGenerator::StartNote (unsigned i, bool bIdle)
 {
 	TPad &rPad = m_Pad[i];
-	const float f = m_Note[i].uchVelocity * (1.0f / 127.0f);
-	rPad.fVelocity = f;
-	rPad.bReleased = false;
+	rPad.fVelocity = m_Note[i].uchVelocity * (1.0f / 127.0f);
 	if (bIdle)
 	{
 		rPad.Source[0].pWave = rPad.Source[1].pWave = 0;
@@ -141,7 +132,6 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 		rPad.bFilter = false;
 		SetPhases (rPad.Source[0]);
 	}
-	rPad.Env.Start (bIdle);
 }
 
 float CToneGenerator::GetLevel (unsigned i) const
@@ -326,10 +316,8 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 		+ (rPad.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff,
 		Limit (p[ParamResonance], 0, 99));
 
-	const float fEnv = rPad.Env.Move (m_Times, rPad.bReleased);
-	const float fVelocity = powf (rPad.fVelocity, Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f));
 	const float fLevel = exp2f (Limit (p[ParamLevel], -96, 24) * (1 / 6.0206f));
-	const float fGain = NoteLevel * fEnv * fVelocity * fLevel * rNote.fGain;
+	const float fGain = NoteLevel * EnvelopeLevel (i) * fLevel * rNote.fGain;
 	const float fStep = (fGain - rPad.fGainNow) * (1.0f / 32768.0f) / nFrames;
 	float f = rPad.fGainNow * (1.0f / 32768.0f);
 	for (unsigned k = 0; k < nFrames; k++)
@@ -338,7 +326,7 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 		pWork[k] += Sound[k] * f;
 	}
 	rPad.fGainNow = fGain;
-	if (!rPad.Env.bAttack && fEnv < Silent) End (i);	// (let go, or it has died away)
+	if (IsNoteOver (i)) End (i);
 }
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)

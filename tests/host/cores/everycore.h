@@ -289,8 +289,9 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 		Now = TPlaying ();
 		Now.Apply (p);
 		Set (p, TGParamMWPitch, fSwitch);
-		for (unsigned n = G::OwnParams; n < G::VoiceParams; n++) if (!strcmp (CNoteMod::Name (n - G::OwnParams), "lfo1.rate")) p->SetVoiceParam (n, 5);
-		for (unsigned n = G::OwnParams; n < G::VoiceParams; n++) if (!strcmp (CNoteMod::Name (n - G::OwnParams), "lfo1.start")) p->SetVoiceParam (n, 1);
+		static const struct { const char *pName; float f; } LFO[] =		// (the host's; or the DX7's: dx7notes.h)
+			{ { "lfo1.rate", 5 }, { "lfo1.start", 1 }, { "lfo1.speed", 30 }, { "lfo1.pitch_mod_sens", 1 } };
+		for (unsigned n = 0; n < G::VoiceParams; n++) for (const auto &r : LFO) if (!strcmp (G::GetParamName (n), r.pName)) p->SetVoiceParam (n, r.f);
 		p->Control (G::ControlModWheel, uchWheel);
 		p->keydown (72, 110);
 		std::vector<float> X;
@@ -310,7 +311,7 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 		auto Param = [&] (const char *pName, float f)
 		{
 			for (unsigned n = 0; n < G::VoiceParams; n++)
-				if (!strcmp (n < G::OwnParams ? G::VoiceParamName[n] : CNoteMod::Name (n - G::OwnParams), pName)) p->SetVoiceParam (n, n < G::OwnParams ? 0 : f);
+				if (!strcmp (G::GetParamName (n), pName)) p->SetVoiceParam (n, n < G::OwnParams ? 0 : f);
 		};
 		unsigned nFine = 0;
 		while (strcmp (G::VoiceParamName[nFine], "fine")) nFine++;

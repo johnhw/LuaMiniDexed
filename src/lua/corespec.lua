@@ -59,7 +59,7 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
   uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table",
   live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number",
-  detune_cents = "number", editor = "boolean", tone = "boolean" }
+  detune_cents = "number", editor = "boolean", tone = "boolean", envelopes = "string" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
@@ -127,7 +127,7 @@ function M.complete(spec)
   local moved = {}
   for _, p in ipairs((M.params(spec.voice))) do if p.row.move == "note" then moved[#moved + 1] = p end end
   if #moved > 0 then
-    for _, group in ipairs(notemod.rows(moved)) do spec.voice[#spec.voice + 1] = group end
+    for _, group in ipairs(notemod.rows(moved, spec.envelopes)) do spec.voice[#spec.voice + 1] = group end
   end
   return spec
 end
@@ -282,6 +282,8 @@ function M.check(spec)
       if p.row.move == "note" then bad(tostring(p.path), "only a voice's parameter moves for each note") end
     end
   end
+  if spec.envelopes and spec.envelopes ~= "dx7" then bad("envelopes", '"dx7", or none') end
+  if spec.envelopes and not moved then bad("envelopes", 'only with a row of move = "note"') end
   if #errors > 0 then return errors end
   M.complete(spec)
 
@@ -330,6 +332,7 @@ function M.check(spec)
   end
 
   for cc, target in pairs(spec.cc or {}) do
+    target = type(target) == "string" and target:gsub("^%-", "") or target      -- ("-voice.rate": the other way round)
     local path = type(target) == "string" and target:match("^voice%.(.+)$")
     if not whole(cc) or cc < 0 or cc > 119 then bad("cc " .. tostring(cc), "a CC is 0 to 119") end
     if not (path and by[path] or spec.bare and seen[target] or tone.setting(spec, target)) then bad("cc " .. tostring(cc), "no parameter " .. tostring(target)) end

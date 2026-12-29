@@ -21,6 +21,7 @@
 #include "common.h"
 #include "trace.h"
 #include "ramp.h"
+#include "notemod.h"
 #include "dsp/dsp.h"
 #include <string.h>
 #include <stdio.h>

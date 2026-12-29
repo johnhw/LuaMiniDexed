@@ -19,6 +19,7 @@
 #include <string>
 #include <thread>
 #include "synthengine.h"
+#include "notemod.h"
 #include "recorder.h"
 #include "venue_eq.h"
 #include "eventlog.h"
