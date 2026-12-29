@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # Transport parsing test: runs the parsing cases (tests/gen-parse-tests.py,
 # tests/cmd/parse.cmd) in QEMU, with MIDI thru from two devices, and

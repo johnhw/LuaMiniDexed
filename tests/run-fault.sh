@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # Fault injection test (Step 8): breaks parts of the built-in Lua code at
 # run time (console "lua" commands) and checks that the instrument goes on:

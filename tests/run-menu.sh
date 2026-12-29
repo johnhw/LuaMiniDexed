@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # Menu test: runs the menu cases (menu-body.cmd, written by
 # tests/gen-menu-tests.py into the SD image by qemu/make-sd.sh;

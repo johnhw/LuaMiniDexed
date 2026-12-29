@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: none
 #
 # MIDI over Bluetooth LE (bluetooth.midi; notes/ble.md), the whole kernel with a made-up chip and phone at the end of its
 # mini UART (tests/fakebluetooth.py). Builds the QEMU kernel with BLE=1, and at the end the usual one again. The chip gets

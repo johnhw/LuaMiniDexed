@@ -25,7 +25,7 @@ As it is in `src/ble/`, for a part called `NAME`:
 1. **The Lua side** is a row of [`features.lua`](../src/lua/features.lua), and a module with any of `start(cfg)` (the boot, once the sound runs), `goodbye()` (before a reboot) and `console(commands)` (its commands). `start` looks at the setting: off is off, with nothing begun.
 2. **Its settings** are rows of the [schema](../src/lua/configschema.lua) in every kernel, off by default, so that a file that has them is read everywhere. The row also says whether a lockdown and a safe boot turn it off (`needs`, `safe`). A kernel without the part says so, in the words of its row in `features.lua`.
 3. **A submodule** gets `update = none` and `only = NAME` in [`.gitmodules`](../.gitmodules). Then `NAME=1 tools/submod.sh` fetches it, and no other clone or CI job does.
-4. **Tests:** the host's, which are skipped without the submodule. The whole kernel's builds with `NAME=1` and puts the usual kernel back: a row of the full tranche ([`tests/tranches.txt`](../tests/tranches.txt)), as is the build for the models it is for.
+4. **Tests:** the host's, which are skipped without the submodule. The whole kernel's builds with `NAME=1` and puts the usual kernel back (`# Suite: none` at its top): a row of the full tranche ([`tests/tranches.txt`](../tests/tranches.txt)), as is the build for the models it is for.
 5. **It runs beside the sound.** A fault ends the part, with a word in Problems, and never the synth. What two contexts touch is marked ([`coding.md`](coding.md#concurrency)).
 
 `tools/lint.sh` looks at each part whose submodule is here, whatever is set. A build with other parts than the last compiles all of `src/` again (`.build-options`).

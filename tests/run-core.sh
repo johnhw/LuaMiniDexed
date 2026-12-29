@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: none
 #
 # A synth core (src/cores/README.md) in place of the DX7's, or several in one kernel: builds the QEMU kernel
 # with it, starts it with a performance that is its own (every default) and runs what

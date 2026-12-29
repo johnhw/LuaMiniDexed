@@ -25,6 +25,9 @@
 #                               tests/expected/test-NAME.gz its hash or its lines "= ..."; a
 #                               test must also say PASS; adds to FAILED if it fails.
 #                               Its files are in QOUT
+#   suites qemu|host            the suites that run-all.sh runs there: every tests/run-NAME.sh, by a line "# Suite: ..."
+#                               at its top: "host too" or "host only" (in the host kernel as well, or alone),
+#                               "none" (it is run by itself: tests/tranches.txt); without the line, QEMU's alone
 #   inkernel_names              the in-kernel tests' names (not the helpers)
 #   kernel_fresh                QEMU's kernel (src/kernel8.img) is there and newer than the Lua and
 #                               C++ it holds; else says so and the runner ends (STALE_OK=1: only says)
@@ -99,6 +102,17 @@ expect() {
 run() {
 	local name=$1; shift
 	"$@" || FAILED+=("$name")
+}
+
+suites() {
+	local f name said
+	for f in "$TESTS"/run-*.sh; do
+		name=$(basename "$f" .sh); name=${name#run-}
+		said=$(sed -n '1,3s/^# Suite: //p' "$f")
+		case $1:$said in qemu:|qemu:"host too"|host:"host too"|host:"host only") ;; *) continue ;; esac
+		[ -f "$TESTS/lua/$name.lua" ] && name=run-$name		# (there is an in-kernel test of that name)
+		echo "$name"
+	done
 }
 
 card() {

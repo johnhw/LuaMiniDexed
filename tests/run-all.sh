@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: none
 #
 # The QEMU regression set (when to run what: notes/testing.md): the smoke
 # and queue tests, the in-kernel tests (tests/lua/*.lua) and the suites.
@@ -14,13 +15,12 @@
 #        tests/run-all.sh --host [--san | --valgrind] [-j N] [NAME...]
 #   On this computer, in the host kernel (tests/hostkernel; made first if it is not up to date), N at a
 #   time (default: a job for each processor): the same tests, runner and expected output. With no NAME: smoke, queue, the in-kernel
-#   tests and the suites that need nothing of QEMU's (HostSuites): about a minute.
+#   tests and the suites that need nothing of QEMU's ("Suite: host", tests/lib.sh): about a minute.
 #   --san: with the address and undefined-behaviour sanitizers. --valgrind: under valgrind, which also finds
 #   memory read before it is written: slow, for a release.
 #
 . "$(dirname "$0")/lib.sh"
 
-HostSuites="midi parse ui menu run-welcome scripts fault debug panel editor"
 if [ "$1" = --host ]; then
 	shift
 	JOBS=${JOBS:-$(nproc)} MODE=
@@ -46,7 +46,7 @@ if [ "$1" = --host ]; then
 	QOUT=$RUNS/card "$REPO/qemu/make-sd.sh" >/dev/null || exit 1
 	export HOST_CARD=$RUNS/card RUNNER=$H/run.sh HOSTCHECK=$MODE RUNS
 	# shellcheck disable=SC2086
-	[ $# -gt 0 ] || set -- $HostSuites smoke queue $(inkernel_names)
+	[ $# -gt 0 ] || set -- $(suites host) smoke queue $(inkernel_names)
 	# (a folder and a card for each; what a run says is shown as it ends)
 	printf '%s\n' "$@" | xargs -P "$JOBS" -I{} bash -c '
 		"$0" "$1" > "$RUNS/$1.txt" 2>&1 && : || touch "$RUNS/$1.failed"
@@ -96,27 +96,10 @@ for name in $(inkernel_names); do
 	check_run "$name"
 done
 
-run midi "$TESTS/run-midi.sh"
-run parse "$TESTS/run-parse.sh"
-run ui "$TESTS/run-ui.sh"
-run menu "$TESTS/run-menu.sh"
-run welcome "$TESTS/run-welcome.sh"
-run boot "$TESTS/run-boot.sh"
-run net "$TESTS/run-net.sh"
-run scripts "$TESTS/run-scripts.sh"
-run fault "$TESTS/run-fault.sh"
-run watchdog "$TESTS/run-watchdog.sh"
-run screenfault "$TESTS/run-screenfault.sh"
-run sdlua "$TESTS/run-sdlua.sh"
-run gpio "$TESTS/run-gpio.sh"
-run pinsafe "$TESTS/run-pinsafe.sh"
-run debug "$TESTS/run-debug.sh"
-run bootguard "$TESTS/run-bootguard.sh"
-run readonly "$TESTS/run-readonly.sh"
-run memory "$TESTS/run-memory.sh"
-run usbdrive "$TESTS/run-usbdrive.sh"
-run usbmidi "$TESTS/run-usbmidi.sh"
-run remote "$TESTS/run-remote.sh"
+for name in $(suites qemu); do
+	card			# (a suite may leave the card as it set it)
+	run "$name" "$TESTS/run-${name#run-}.sh"
+done
 
 if [ ${#FAILED[@]} -eq 0 ]; then
 	echo "ALL PASSED"

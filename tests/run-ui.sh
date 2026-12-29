@@ -1,4 +1,5 @@
 #!/bin/bash
+# Suite: host too
 #
 # UI input test: runs the UI input cases (tests/cmd/ui-body.cmd: MIDI
 # buttons as CCs and notes, the menu encoder and its switch; tests/cmd/ui.cmd)
