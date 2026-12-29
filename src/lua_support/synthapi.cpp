@@ -337,9 +337,9 @@ void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 	}
 }
 
-int md_tg_param_info (unsigned nParam, md_param_info *pInfo)
+int md_tg_param_info (unsigned nCore, unsigned nParam, md_param_info *pInfo)
 {
-	if (nParam >= TGParamCount || pInfo == 0)
+	if (nParam >= TGParamCount || CSynthEngine::GetCoreInfo (nCore - 1) == 0 || pInfo == 0)
 	{
 		return 0;
 	}
@@ -347,7 +347,7 @@ int md_tg_param_info (unsigned nParam, md_param_info *pInfo)
 	pInfo->name = Info.pName;
 	pInfo->min = Info.nMin;
 	pInfo->max = Info.nMax;
-	pInfo->def = Info.nDefault;
+	pInfo->def = CSynthEngine::GetTGDefault (nParam, nCore - 1);
 	pInfo->setting = Info.bSetting;
 	return 1;
 }

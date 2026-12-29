@@ -13,7 +13,6 @@ template <class TCore> static void SetTone (TCore &rTG)
 #undef TG_PARAM_INFO
 	float P[TGParamCount];
 	for (unsigned i = 0; i < TGParamCount; i++) P[i] = Info[i].nDefault;
-	P[TGParamCompressor] = 0;
 	char Text[500] = "";
 	if (getenv ("TONE")) strncpy (Text, getenv ("TONE"), sizeof Text - 1);
 	for (char *p = strtok (Text, " "); p != 0; p = strtok (0, " "))

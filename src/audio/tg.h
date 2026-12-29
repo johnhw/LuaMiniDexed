@@ -40,6 +40,7 @@ struct TCoreInfo
 	unsigned nMaxVoices;			// the most notes of a TG
 	unsigned nChannels;			// 1, or 2: left and right
 	bool bTone;				// it has the TG's filter and compressor
+	int (*GetTGDefault) (unsigned nParam, int nDefault);	// what a TG parameter is with it at first; nDefault: tgparam.h's
 	unsigned nVoiceParams;
 	const char *(*GetParamName) (unsigned n);	// 0: there is no such parameter
 	unsigned nCurveTargets;
@@ -157,6 +158,7 @@ template <class TCore> void FinishFourTGs (CTG *const pTG[4], float *const pBuff
 	const TCoreInfo Info =									\
 	{											\
 		#name, CToneGenerator::MaxVoices, CToneGenerator::Channels, CToneGenerator::HasTone, \
+		CToneGenerator::GetTGDefault,							\
 		CToneGenerator::VoiceParams, CToneGenerator::GetParamName,			\
 		CToneGenerator::CurveTargets, CToneGenerator::CurveTarget,			\
 		CreateTG<CToneGenerator>, FinishFourTGs<CToneGenerator>				\

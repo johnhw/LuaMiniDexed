@@ -179,7 +179,7 @@ end
 local changed = M.parameter_changed
 
 -- The engine's TG parameters (core/tgparam.h, in its order): [name] = {
--- id, min, max, default, setting }. A setting is kept in tgs[tg], under its name (delay's,
+-- id, min, max, default (the first synth's), setting }. A setting is kept in tgs[tg], under its name (delay's,
 -- in hundredths of a ms, is delay_ms); a controller (expression, pitch_bend) is not.
 M.params = {}
 local setters = {}              -- [name] = fn(tg, value)
@@ -187,7 +187,7 @@ do
   local info = ffi.new("md_param_info")
   local set = native.md_tg_param
   local id = 0
-  while native.md_tg_param_info(id, info) ~= 0 do
+  while native.md_tg_param_info(1, id, info) ~= 0 do
     local p, name = id, ffi.string(info.name)
     local lo, hi = info.min, info.max
     local path = name == "delay" and "delay_ms" or name
@@ -367,10 +367,9 @@ function M.set_sound(tg, x)
   return true
 end
 
--- The compressor that a core's TG has when nobody has said (tone.lua: on for the first, off for the others); of a core
--- with none, what the first has: the state is as the last left it
-local function compressor_default(c)
-  local row = perf.schemas[c].by_path["compressor.enabled"]
+-- What path is on a TG of core c when nobody has said; of a core without it, the first's: the state is as the last left it
+local function default_of(c, path)
+  local row = perf.schemas[c].by_path[path] or perf.schemas[cores.first].by_path[path]
   return row and row[3]
 end
 
@@ -386,10 +385,12 @@ function M.play_synth(tg, name)
     put_sound(tg, x)
     return nil, why
   end
-  -- (the filter goes with the TG; the compressor does too if it has been changed, else it is the new one's)
-  local before, now = compressor_default(was), compressor_default(c)
-  if before == nil then before = compressor_default(cores.first) end
-  if now ~= nil and s["compressor.enabled"] == before then set_compressor(tg, now) end
+  -- (the filter and the compressor go with the TG; but what the two synths begin with otherwise, the compressor's
+  -- switch, is the new one's if nobody has changed it)
+  for _, row in ipairs(perf.schemas[c]) do
+    local path, before = row[1], default_of(was, row[1])
+    if row.tone and before ~= nil and row[3] ~= before and s[path] == before then M.set(tg, path, row[3]) end
+  end
   sounds[tg] = sounds[tg] or {}
   sounds[tg][was] = x
   -- (what the file had for this one while another played is no more what plays)
@@ -701,15 +702,20 @@ end)
 -- what the engine takes, and the setting's must be in it (checked here,
 -- once).
 
-for _, row in ipairs(perf.tg_schema) do
-  local info = M.params[row[1]]
-  if info then
-    local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
-    local def = perf.to_number(row, row[3])
-    -- (the compressor's switch: the first synth's default, which M.boot gives the engine)
-    assert(info.min == lo and hi == info.max and (def == info.default or row[1] == "compressor.enabled"),
-      ("perffile.lua: %s: range %s..%s, default %s; the engine's %d..%d, %d (core/tgparam.h)")
-      :format(row[1], tostring(lo), tostring(hi), tostring(def), info.min, info.max, info.default))
+do
+  local info = ffi.new("md_param_info")
+  for i, core in ipairs(cores.list) do
+    for _, row in ipairs(perf.schemas[core]) do
+      local p = M.params[row[1]]
+      if p then
+        native.md_tg_param_info(i, p.id, info)
+        local lo, hi = row.min or 0, row.max or (row.choices and #row.choices - 1) or 1
+        local def = perf.to_number(row, row[3])
+        assert(info.min == lo and hi == info.max and def == info.def,
+          ("%s: %s: range %s..%s, default %s; the engine's %d..%d, %d (core/tgparam.h; the core's GetTGDefault)")
+          :format(core.Name, row[1], tostring(lo), tostring(hi), tostring(def), info.min, info.max, info.def))
+      end
+    end
   end
 end
 

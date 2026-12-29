@@ -243,8 +243,14 @@ function M.check(spec)
   for k, v in pairs(spec) do
     if Planned[k] then bad(k, "the host does nothing with it yet")
     elseif not Fields[k] then bad(tostring(k), "not a field of a description")
-    elseif type(v) ~= Fields[k] then bad(k, "a " .. Fields[k]) end
+    elseif type(v) ~= Fields[k] and not (k == "tone" and type(v) == "table") then bad(k, "a " .. Fields[k]) end
   end
+  local others = type(spec.tone) == "table" and copy(spec.tone) or {}           -- (its filter and compressor that begin otherwise)
+  for _, row in ipairs(next(others) and tone.rows {} or {}) do
+    if others[row[1]] ~= nil and not M.fits(row, others[row[1]]) then bad("tone", row[1] .. ": not a value of it") end
+    others[row[1]] = nil
+  end
+  for path in pairs(others) do bad("tone", "no setting " .. tostring(path)) end
   for _, k in ipairs { "name", "name_size", "voice" } do
     if spec[k] == nil then bad(k, "missing") end
   end
@@ -368,6 +374,10 @@ function M.unlike(spec, own)
     if spec[field] ~= own[field] then no("%s: another", field) end
   end
   if tone.has(spec) ~= tone.has(own) then no("tone: another") end        -- (files have its settings)
+  local theirs = tone.rows(spec)
+  for i, row in ipairs(tone.has(spec) == tone.has(own) and tone.rows(own) or {}) do
+    if theirs[i][3] ~= row[3] then no("%s: another default", row[1]) end
+  end
   for _, field in ipairs { "voice", "tg", "live" } do
     local list, by = M.params(spec[field] or {})
     local own_list, own_by = M.params(own[field] or {})

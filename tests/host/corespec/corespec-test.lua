@@ -86,6 +86,8 @@ local Mistakes = {
   { "a CC turned round, to nothing", "cc 74", function(s) s.cc[74] = "-voice.cutof" end },
   { "envelopes that there are not", "envelopes", function(s) s.voice[1].move, s.envelopes = "note", "dx9" end },
   { "envelopes, and nothing that moves for each note", "envelopes", function(s) s.envelopes = "dx7" end },
+  { "a tone setting that there is not", "tone", function(s) s.tone = { ["compressor.enbled"] = true } end },
+  { "a tone setting's value", "tone", function(s) s.tone = { cutoff = 200 } end },
   { "a control the host has not", "uses", function(s) s.uses[1] = "bend" end },
   { "a factory voice's misspelling", "osc1.wdith", function(s) s.banks[1].voices[1].osc1.wdith = 3 end },
   { "a bank that is no table", "bank 2", function(s) s.banks[2] = 5 end },
@@ -200,6 +202,7 @@ do
     { "one of a group's", "osc2.level: another default", function(s) s.voice[4][2].each[2] = 3 end },
     { "another kind", "tone: another kind", function(s) s.voice[3][2], s.voice[3][3] = "number", 0 end },
     { "a TG's setting", "chip: other choices", function(s) s.tg[1].choices = { "8580", "6581" } end },
+    { "a TG's filter that begins otherwise", "cutoff: another default", function(s) s.tone = { cutoff = 50 } end },
     { "another synth's", "it is the synth square's", function(s) s.name = "square" end },
   } do
     local found = unlike(t[3])

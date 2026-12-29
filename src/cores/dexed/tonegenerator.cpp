@@ -43,6 +43,11 @@ unsigned CToneGenerator::TargetBits (const float *pApplied, unsigned nPitch) con
 	       | (ReadShared (pApplied[nPitch + 2]) >= 0.5f ? 4 : 0);
 }
 
+int CToneGenerator::GetTGDefault (unsigned nParam, int nDefault)
+{
+	return nParam == TGParamCompressor ? 1 : nDefault;
+}
+
 void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
 {
 	Locked ([&] { Apply (nParam, pApplied); });

@@ -17,6 +17,7 @@ return {
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
     "note_gain", "note_pitch", "overdrive" },
   controllers = { pitch = "Pitch", amplitude = "Amplitude", eg_bias = "EG Bias" },
+  tone = { ["compressor.enabled"] = true },     -- (a file that does not say has it on, since lua-1.0)
   code = "dx7",
 
   voice = {

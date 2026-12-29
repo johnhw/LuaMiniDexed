@@ -44,7 +44,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
 | `code` | the name of a module in the core's `lua/`, for what is not data (below) |
 | `draft` | `true`: on trial. Files of it are promised nothing |
-| `tone` | `false`: a TG that plays it has no filter and compressor. Left out, it has those that every TG has, [below](#filter-and-compressor) |
+| `tone` | `false`: a TG that plays it has no filter and compressor. Left out, it has those that every TG has, [below](#filter-and-compressor). `{ ["compressor.enabled"] = true }`: it has them, and these settings begin otherwise; `GetTGDefault` in the class says the same (the kernel compares them as it starts) |
 | `editor` | `false`: the patch editor's page does not offer this synth, and keeps its TGs as a file has them. Left out, it does, with nothing more written ([`notes/editor-cores.md`](../../notes/editor-cores.md)) |
 | `bare` | `true`: its names have no `voice.` or `NAME.` before them, and its TG settings are among the host's, each a TG parameter of the C++'s ([`coreparams.h`](dexed/coreparams.h)). Only the DX7's, as lua-1.6's files have them: the check refuses another |
 

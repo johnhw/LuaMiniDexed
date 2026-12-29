@@ -26,7 +26,8 @@
 // with no row of its name is bound by hand in lua/synth.lua. The range is
 // what the engine takes and the default the TG's state until Lua sets it
 // (CSynthEngine applies every default at its start): a setting's row in
-// perffile.lua has the same range and default (synth.lua checks at boot).
+// perffile.lua has the same range and default (synth.lua checks at boot). A synth core
+// that begins with another default says so in its class (GetTGDefault, audio/tgbase.h).
 //
 // X (Id, name, min, max, default, setting)
 //   setting	1: a setting (synth.lua keeps it, the menus show it);
@@ -90,7 +91,7 @@
 	/* the compressor (the master's, audio/effect_compressor.h, has the */ \
 	/* same in finer steps): dB before it, the threshold in dBFS, the ratio */ \
 	/* (1: none), the attack and release in ms */			\
-	X (Compressor,	"compressor.enabled", 0,	1,	1,	1)	\
+	X (Compressor,	"compressor.enabled", 0,	1,	0,	1)	\
 	X (CompressorPreGain,	"compressor.pre_gain",	-24,	24,	0,	1) \
 	X (CompressorThreshold,	"compressor.threshold",	-60,	0,	-20,	1) \
 	X (CompressorRatio,	"compressor.ratio",	1,	20,	5,	1)	\

@@ -108,10 +108,12 @@ return function(repo, out, card, options)
   function N.md_tg_count() return options.tgs end
   function N.md_tg_max() return 16 end
   function N.md_tg_voices() return 16 end
-  function N.md_tg_param_info(i, info)
+  function N.md_tg_param_info(core, i, info)
     local row = api.params[i + 1]
     if not row then return 0 end
     info.name, info.min, info.max, info.def, info.setting = text(row[1]), row[2], row[3], row[4], row[5]
+    local tone = require(cores[core]).tone     -- (GetTGDefault)
+    if type(tone) == "table" and tone[row[1]] ~= nil then info.def = tone[row[1]] and 1 or 0 end
     return 1
   end
   local controls = { "sustain", "sostenuto", "hold", "panic", "notes_off", "mod_wheel", "breath_control", "foot_control",

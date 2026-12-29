@@ -474,9 +474,9 @@ extern "C"
 	/* values 0..127 for its values (copied); NULL: none (lua/response.lua) */ \
 	X (void, md_tg_response, (unsigned nTG, unsigned nSource, const uint8_t *pTable)) \
 	/* The TG parameters (core/tgparam.h): md_tg_param sets one (clamped); */ \
-	/* info: 0 if there is no parameter nParam */ \
+	/* info: 0 if there is no parameter nParam; its default is core nCore's (from 1) */ \
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
-	X (int, md_tg_param_info, (unsigned nParam, md_param_info *pInfo)) \
+	X (int, md_tg_param_info, (unsigned nCore, unsigned nParam, md_param_info *pInfo)) \
 	X (void, md_tg_midi_channel, (unsigned nTG, int nValue)) \
 	/* Notes outside nLow..nHigh are not played; nShift moves the rest */ \
 	X (void, md_tg_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)) \

@@ -3,6 +3,7 @@
 -- description says tone = false (the C++'s: audio/tgtone.h). Data only, and the menus. It needs no kernel.
 --
 --   tone.has(spec)         whether a core has them
+--                          (tone = { ["compressor.enabled"] = true }: it has, and these begin otherwise)
 --   tone.rows(spec)        its settings of a TG that they are (none: an empty list): rows as perffile.lua's,
 --                          with after (the setting that they come after there) and tone = true
 --   tone.Names             the names that they have in a file: { cutoff = true, filter = true, ... }
@@ -29,7 +30,7 @@ local Rows = {
     { "filter.poles", "number", 4, min = 1, max = 4, doc = "ladder: its slope, 6 dB an octave a pole" },
   },
   { after = "delay_ms",
-    { "compressor.enabled", "bool", true, doc = "the TG's compressor (Synth_Dexed's): on or off (an older file's compressor = true or false is read as this)" },
+    { "compressor.enabled", "bool", false, doc = "the TG's compressor (Synth_Dexed's): on or off (an older file's compressor = true or false is read as this)" },
     { "compressor.pre_gain", "number", 0, min = -24, max = 24, doc = "dB before it" },
     { "compressor.threshold", "number", -20, min = -60, max = 0, doc = "dBFS: compression starts above it" },
     { "compressor.ratio", "number", 5, min = 1, max = 20, doc = "dB in for each dB out above the threshold (1: none)" },
@@ -51,9 +52,7 @@ function M.rows(spec)
     for _, row in ipairs(rows) do
       local r = { after = rows.after, tone = true }
       for k, v in pairs(row) do r[k] = v end
-      -- (the DX7's files that do not say have it on, since lua-1.0; those of any other core are of before
-      -- it had one, or say)
-      if row[1] == "compressor.enabled" then r[3] = spec.bare == true end
+      if type(spec.tone) == "table" and spec.tone[row[1]] ~= nil then r[3] = spec.tone[row[1]] end
       list[#list + 1] = r
     end
   end

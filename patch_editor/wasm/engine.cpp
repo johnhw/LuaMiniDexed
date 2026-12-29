@@ -40,7 +40,7 @@ int ed_init (unsigned nRate, unsigned nTGs, unsigned nPolyphony, unsigned nEngin
 	{
 		for (unsigned p = 0; p < TGParamCount; p++)
 		{
-			s_pEngine->SetTGParam (p, TGParamInfo[p].nDefault, nTG);
+			s_pEngine->SetTGParam (p, CSynthEngine::GetTGDefault (p), nTG);
 		}
 	}
 	s_pEngine->GetEffects ()->SetDefaultRoute ();
@@ -128,7 +128,7 @@ const char *ed_tg_param_name (unsigned nParam)
 
 EMSCRIPTEN_KEEPALIVE int ed_tg_param_min (unsigned nParam) { return TGParamInfo[nParam].nMin; }
 EMSCRIPTEN_KEEPALIVE int ed_tg_param_max (unsigned nParam) { return TGParamInfo[nParam].nMax; }
-EMSCRIPTEN_KEEPALIVE int ed_tg_param_default (unsigned nParam) { return TGParamInfo[nParam].nDefault; }
+EMSCRIPTEN_KEEPALIVE int ed_tg_param_default (unsigned nParam) { return CSynthEngine::GetTGDefault (nParam); }
 
 EMSCRIPTEN_KEEPALIVE
 void ed_tg_param (unsigned nTG, unsigned nParam, int nValue)

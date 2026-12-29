@@ -130,10 +130,12 @@ return function(repo, out, files, cores, task)
   N.md_tg_core_set = function() return world.no_memory and 0 or 1 end
   N.md_tg_count = function() return world.tgs end
   N.md_tg_max = function() return world.tgs end
-  N.md_tg_param_info = function(i, p)
+  N.md_tg_param_info = function(core, i, p)
     local r = api.params[i + 1]
     if not r then return 0 end
     p.name, p.min, p.max, p.def, p.setting = text(r[1]), r[2], r[3], r[4], r[5]
+    local tone = require(cores[core]).tone     -- (GetTGDefault)
+    if type(tone) == "table" and tone[r[1]] ~= nil then p.def = tone[r[1]] and 1 or 0 end
     return 1
   end
   local controls = { "sustain", "sostenuto", "hold", "panic", "notes_off", "mod_wheel", "breath_control", "foot_control",

@@ -64,8 +64,8 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	{
 		for (unsigned p = 0; p < TGParamCount; p++)
 		{
-			m_nTGParam[i][p] = TGParamInfo[p].nDefault;
-			m_fTGApplied[i][p] = TGParamInfo[p].nDefault;
+			m_nTGParam[i][p] = GetTGDefault (p);
+			m_fTGApplied[i][p] = GetTGDefault (p);
 		}
 		m_bTuned[i] = false;
 		m_nNoteLimitLow[i] = 0;
@@ -105,7 +105,7 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	{
 		for (unsigned p = 0; p < TGParamCount; p++)
 		{
-			ApplyTGParam (p, nTG, (float) TGParamInfo[p].nDefault);
+			ApplyTGParam (p, nTG, (float) GetTGDefault (p));
 		}
 	}
 }
@@ -117,6 +117,11 @@ const TCoreInfo *CSynthEngine::GetCoreInfo (unsigned nCore)
 #undef CORE_INFO
 	static_assert (sizeof Cores / sizeof *Cores <= MaxCores, "MaxCores");
 	return nCore < sizeof Cores / sizeof *Cores ? Cores[nCore] : 0;
+}
+
+int CSynthEngine::GetTGDefault (unsigned nParam, unsigned nCore)
+{
+	return (*GetCoreInfo (nCore)->GetTGDefault) (nParam, TGParamInfo[nParam].nDefault);
 }
 
 // A TG's synth of a core, made if it has not had one (md_tg_core_set sees that there is memory: a

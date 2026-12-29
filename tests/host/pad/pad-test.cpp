@@ -751,7 +751,6 @@ int main (int argc, char **argv)
 	{
 		float P[TGParamCount];
 		for (unsigned i = 0; i < TGParamCount; i++) P[i] = TGParamInfo[i].nDefault;
-		P[TGParamCompressor] = 0;
 		auto Loud = [&] (float fVolume, float fDrive, bool bComp)
 		{
 			CToneGenerator &rNew = *new CToneGenerator (32, 48000);

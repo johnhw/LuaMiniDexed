@@ -20,7 +20,6 @@ struct TPlaying
 		TG_PARAMETERS (DEFAULT)
 #undef DEFAULT
 	};
-	TPlaying (void)						{ f[TGParamCompressor] = 0; }	// (as Lua has it for these)
 	void Apply (CToneGenerator *p) const			{ for (unsigned i = 0; i < TGParamCount; i++) p->ApplyParam (i, f); }
 	void Set (CToneGenerator *p, unsigned n, float fValue)	{ f[n] = fValue; p->ApplyParam (n, f); }
 };

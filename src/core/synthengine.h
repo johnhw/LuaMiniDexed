@@ -65,6 +65,8 @@ public:
 
 	// The synth cores there are, in the build's order; 0: past the last
 	static const TCoreInfo *GetCoreInfo (unsigned nCore);
+	// What a TG parameter is at first on a TG that plays core nCore
+	static int GetTGDefault (unsigned nParam, unsigned nCore = 0);
 	// Which of them a TG plays: at first, the first. Another is given what the TG has, its
 	// parameters, tuning, responses and controllers; its voice is the caller's to give. The
 	// notes of the one before end. False: no such TG or core, or no memory
