@@ -265,7 +265,9 @@ hooks.on("tick", function()
   local beat = tempo.beat()
   local step = beat - (last_beat or beat)
   last_beat = beat
+  local still = not tempo.moving()      -- (its MIDI clock went with no Stop, a cable pulled out: no note off comes)
   for _, L in ipairs(loops) do
+    if still and next(L.sounding) then release(L) end
     -- (Free: a jump of the beat moves them all with it)
     if cfg.free and (step < 0 or step > 1) and (L.state == "playing" or L.state == "overdub") then L.start = L.start + step end
     run(L, beat)

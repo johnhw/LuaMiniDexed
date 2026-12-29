@@ -74,11 +74,12 @@ local function when_saved(go)
     local ok, what = fault.call("card", saving)
     return ok and what
   end
-  -- (a recording that is written as it is made ends here: it would go on for ever)
-  local record = package.loaded.record
-  if type(record) == "table" and record.finish then fault.call("card", record.finish) end
-  local asleft = package.loaded.asleft
-  if type(asleft) == "table" and asleft.finish then fault.call("card", asleft.finish) end
+  -- (a recording that is written as it is made ends here: it would go on for ever. And what is saved
+  -- a while after its last change is so now)
+  for _, name in ipairs { "record", "venue", "asleft" } do
+    local module = package.loaded[name]
+    if type(module) == "table" and module.finish then fault.call("card", module.finish) end
+  end
   local what = not waiting and look()
   if waiting then sched.cancel(waiting) waiting = nil end
   if not what then goodbye() go() return end

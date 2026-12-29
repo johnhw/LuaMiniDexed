@@ -65,6 +65,13 @@ local function changed()
   synth.parameter_changed()
 end
 
+-- What waits to be saved is so next (a reboot, which waits for it: card.lua)
+function M.finish()
+  if not saving then return end
+  saving:cancel()
+  save()
+end
+
 function M.get(name) return values[name] end
 
 function M.set(name, v)
