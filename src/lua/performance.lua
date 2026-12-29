@@ -25,7 +25,7 @@
 --                                run as its turn comes, while all is still as it was (it may
 --                                yield): what an undo of the load needs is taken there
 --                                (where() and capture()). apply_table takes one too
---   performance.bank_asked()     the bank asked for and not listed yet, or nil
+--   performance.bank_asked()     the bank asked for last, if it waits to be listed; else nil
 --   performance.bank_select(b [, done])  list bank b (from 1), with no load; performance.first([done [,
 --                                before]]): and then load its first performance
 --   performance.reload([done])          load the current one's file again, as saved last
@@ -289,12 +289,12 @@ local function request(kind, arg, done, before, first)
   return true
 end
 
--- The bank that a request has asked for and that is not listed yet, by itself or with its performance; nil: none
+-- The bank that the latest request for one waits to list, by itself or with its performance; nil: none waits
 function M.bank_asked()
   for i = #jobs.waiting, 0, -1 do
     local job = i > 0 and jobs.waiting[i] or jobs.doing
     local bank = job and (job.kind == "bank" and job.arg or job.kind == "select" and job.arg.bank)
-    if bank and bank ~= st.bank then return bank end
+    if bank then return bank end
   end
 end
 

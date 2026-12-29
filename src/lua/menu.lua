@@ -1272,7 +1272,8 @@ local function save_over(question, whole)
       local function back() handle(Back) end
       ask(it, question, whole:format(perfs.name()), function()
         back()
-        show_done(it.name, "Saved", perfs.name(), function(done) return perfs.save_as(it.param == "default", done) end)
+        local start = it.param == "default"
+        show_done(start and "At start" or it.name, "Saved", perfs.name(), function(done) return perfs.save_as(start, done) end)
       end, back)
     end,
   }
