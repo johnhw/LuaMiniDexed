@@ -367,6 +367,13 @@ function M.set_sound(tg, x)
   return true
 end
 
+-- The compressor that a core's TG has when nobody has said (tone.lua: on for the first, off for the others); of a core
+-- with none, what the first has: the state is as the last left it
+local function compressor_default(c)
+  local row = perf.schemas[c].by_path["compressor.enabled"]
+  return row and row[3]
+end
+
 function M.play_synth(tg, name)
   local c, s = cores.by[name], state(tg)
   if not c then return nil, ("no synth %s in this kernel"):format(tostring(name)) end
@@ -379,6 +386,10 @@ function M.play_synth(tg, name)
     put_sound(tg, x)
     return nil, why
   end
+  -- (the filter goes with the TG; the compressor does too if it has been changed, else it is the new one's)
+  local before, now = compressor_default(was), compressor_default(c)
+  if before == nil then before = compressor_default(cores.first) end
+  if now ~= nil and s["compressor.enabled"] == before then set_compressor(tg, now) end
   sounds[tg] = sounds[tg] or {}
   sounds[tg][was] = x
   -- (what the file had for this one while another played is no more what plays)

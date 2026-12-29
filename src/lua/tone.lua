@@ -12,7 +12,8 @@
 -- In a file the DX7's are beside the host's settings, where lua-1.6 has them; another core's are in its
 -- own table: core = { pad = { cutoff = 60 } }. So neither is ever taken for the other's (synthcore.lua).
 -- Everywhere else, in a menu, a CC, a route, a script, OSC, they are "cutoff" on each, and a TG that goes
--- from one synth to the other keeps them, as it keeps its volume. (A filter of the voice's own, each
+-- from one synth to the other keeps them, as it keeps its volume; the compressor's switch, if nobody has
+-- turned it, goes to what the new one has (on for the DX7, off for the others). (A filter of the voice's own, each
 -- note's, is another thing: "voice.filter.cutoff".)
 
 local M = {}

@@ -75,11 +75,18 @@ export function setTree(state, path, value) {
 	if (b === 'none') state.set(path, undefined);
 }
 
+// The compressor that a synth's TG has when nobody has said (tone.lua): on for the DX7, off for the others
+const Compressor = 'compressor.enabled';
+const compressorOf = core => (!core || core.first ? true : core.tone.get(Compressor)?.default);
+
 export function changeSynth(state, t, from, to, voice) {
 	const root = `tg.${t}`, had = state.get(`${root}.sounds.${to.Name}`);
 	state.begin(`synth: TG ${t + 1}, ${to.Label}`);
 	if (from) state.set(`${root}.sounds.${from.Name}`, plain(state.get(`${root}.voice_data`)));
 	state.set(`${root}.synth`, to.first ? undefined : to.Name);
+	// (its switch, if nobody has turned it, is the new synth's; one with no compressor leaves it)
+	const on = state.get(`${root}.${Compressor}`), next = compressorOf(to);
+	if (given(on) && given(next) && on === (compressorOf(from) ?? true)) state.set(`${root}.${Compressor}`, next);
 	setTree(state, `${root}.voice_data`, plain(had ?? voice));
 	state.end();
 }

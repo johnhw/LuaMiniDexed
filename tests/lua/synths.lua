@@ -126,6 +126,12 @@ function M.run(log)
     local rows, mine = perffile.schemas[c], perffile.schemas[first].by_path
     if rows.by_path.cutoff and mine.cutoff then
       S.play_synth(at, first.Name)
+      -- (the compressor, never turned: on for the first, off for the others; turned, it goes with the TG)
+      S.set(at, "compressor.enabled", true)
+      S.play_synth(at, c.Name)
+      check(S.get(at, "compressor.enabled") == false, c.Name .. ": the compressor is off")
+      S.play_synth(at, first.Name)
+      check(S.get(at, "compressor.enabled") == true, "and on, on the first")
       for _, set in ipairs { { "cutoff", 5 }, { "filter.mode", "ladder" }, { "overdrive", 3 }, { "compressor.enabled", false } } do S.set(at, set[1], set[2]) end
       S.play_synth(at, c.Name)
       check(S.get(at, "cutoff") == 5 and S.get(at, "filter.mode") == "ladder" and S.get(at, "overdrive") == 3 and S.get(at, "compressor.enabled") == false,
@@ -145,7 +151,8 @@ function M.run(log)
       check(shut > 0 and shut < 0.5 * open, "and heard", shut, open)
       local file = perffile.run(perffile.serialize((perffile.parse(P.capture(), count)), count), "x.lua").tg[at]
       local own = file.core and file.core[c.Name] or {}
-      check(file.cutoff == nil and own.overdrive == 3 and own.filter.mode == "ladder", "saved in its own table")
+      check(file.cutoff == nil and own.filter.mode == "ladder", "saved in its own table")
+      check(file.overdrive == 3 and own.overdrive == nil, "but the overdrive, which is beside the volume")
       S.play_synth(at, first.Name)
       check(S.get(at, "cutoff") == 99 and S.get(at, "overdrive") == 3, "and back")
       S.play_synth(at, c.Name)

@@ -314,6 +314,20 @@ test('a synth left and come back to has the voice that it had', () => {
 	}
 });
 
+test('the compressor is on for the DX7 and off for the others, until it is turned', () => {
+	for (const core of others.filter(c => c.tone.has('compressor.enabled'))) {
+		const state = createState(demo()), path = 'tg.0.compressor.enabled';
+		state.set(path, true);
+		changeSynth(state, 0, DX7, core, core.initVoice());
+		assert.equal(state.get(path), false);
+		changeSynth(state, 0, core, DX7, DX7.initVoice());
+		assert.equal(state.get(path), true);
+		state.set(path, false);
+		changeSynth(state, 0, DX7, core, core.initVoice());
+		assert.equal(state.get(path), false);
+	}
+});
+
 // ---- the panel
 
 test('the panel has every parameter once, and no setting that the synth does nothing by', () => {
