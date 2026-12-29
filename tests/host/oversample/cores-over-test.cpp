@@ -39,7 +39,10 @@ static CTG *Make (unsigned nCore, unsigned nTimes, bool bBright)
 		auto Has = [q] (const char *pPart) { return strstr (q, pPart) != 0; };
 		if (Has ("lfo") || Has ("eg") || Has ("route")) continue;		// (the host's: none)
 		float f = 0;
-		if (Has ("attack") || Has ("decay")) f = 0;
+		if (Has ("env.rate4")) f = 60;				// (a DX7's envelope: on at once, off soon)
+		else if (Has ("env.level4")) f = 0;
+		else if (Has ("env.rate") || Has ("env.level") || Has ("env.output_level")) f = 99;
+		else if (Has ("attack") || Has ("decay")) f = 0;
 		else if (Has ("release")) f = bSampler ? 0 : !strcmp (pInfo->pName, "sid") ? 9 : 50;
 		else if (Has ("sustain")) f = !strcmp (pInfo->pName, "sid") ? 15 : 99;
 		else if (!strcmp (q, "osc1.wave")) f = !strcmp (pInfo->pName, "sid") ? 2 : 3;	// (each one's saw)

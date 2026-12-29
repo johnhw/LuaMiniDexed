@@ -83,6 +83,9 @@ local Mistakes = {
   { "a path with capitals", "Tone", function(s) s.voice[3][1] = "Tone" end },
   { "a switch at audio rate", "osc.sync", function(s) s.voice[4][3].move = "audio" end },
   { "a CC to nothing", "cc 74", function(s) s.cc[74] = "voice.cutof" end },
+  { "a CC turned round, to nothing", "cc 74", function(s) s.cc[74] = "-voice.cutof" end },
+  { "envelopes that there are not", "envelopes", function(s) s.voice[1].move, s.envelopes = "note", "dx9" end },
+  { "envelopes, and nothing that moves for each note", "envelopes", function(s) s.envelopes = "dx7" end },
   { "a control the host has not", "uses", function(s) s.uses[1] = "bend" end },
   { "a factory voice's misspelling", "osc1.wdith", function(s) s.banks[1].voices[1].osc1.wdith = 3 end },
   { "a bank that is no table", "bank 2", function(s) s.banks[2] = 5 end },
@@ -133,6 +136,21 @@ do
   s.tg, s.controllers = { { "chip", "choice", "6581", choices = { "6581", "8580" } } }, { pitch = "Vibrato" }
   local names = corespec.names(s)
   check(#corespec.check(s) == 0 and #names == 13 and names[13] == "chip", "a TG's setting", corespec.check(s))
+end
+
+-- A DX7's envelopes for each note (envelopes = "dx7"), and a voice with the others'
+do
+  local s = sid()
+  s.voice[1].move, s.envelopes, s.cc[74] = "note", "dx7", "-voice.cutoff"
+  check(#corespec.check(s) == 0, "a DX7's envelopes, and a CC turned round", corespec.check(s))
+  local _, by = corespec.params(s.voice)
+  check(by["env.rate4"] and by["env.left_curve"] and by["pitch_eg.level4"] and by["eg2.level3"] and by["lfo1.speed"]
+        and by["lfo2.rate"] and by["route8.depth"] and not by["eg1.attack"] and not by["lfo1.rate"], "their parameters")
+  local old = { name = "Old", cutoff = 7, env = { attack = 30, sustain = 80 }, eg1 = { decay = 5 }, lfo1 = { rate = 2 } }
+  local told = {}
+  local o = corespec.read_voice(s, old, told)
+  check(o and o.values.cutoff == 7 and o.values["env.rate1"] == by["env.rate1"].row[3], "a voice of the other kind loads", told)
+  check(#told == 4 and table.concat(told, "; "):find("attack", 1, true), "and says each field that it drops", told)
 end
 
 -- A group with no count: its name has no number

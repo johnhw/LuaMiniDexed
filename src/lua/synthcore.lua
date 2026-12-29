@@ -792,6 +792,7 @@ function Core.new(name, number_of)
           if row.count then
             local label = group_label(row)
             group.part = label:find("%d", 1, true) and label or label:gsub("%%", "%%%%") .. " %d"
+          elseif row.titled then group.part = group_label(row):gsub("%%", "%%%%")
           end
           add(group, row)
           if #group > 0 then

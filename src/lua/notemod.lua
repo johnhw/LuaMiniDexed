@@ -62,7 +62,7 @@ local function stages(rates, levels, more)
   return rows
 end
 local function group(name, label, rows, count)
-  rows.group, rows.label, rows.count = name, label, count
+  rows.group, rows.label, rows.count, rows.titled = name, label, count, not count or nil   -- (several have a "Rate 1")
   return rows
 end
 local function dx7()
@@ -82,7 +82,7 @@ local function dx7()
     group("pitch_eg", "Pitch EG", stages({ 99, 99, 99, 99 }, { 50, 50, 50, 50 }, {
       { "range", "choice", 8, choices = { 8, 2, 1, 0.5 }, label = "Range", doc = "octaves, from level 0 to 99; 50 is none" } })),
     group("eg", "EG", stages({ 99, 70, 57, 59 }, { 99, 25, 0, 0 }), M.EGs),
-    { group = "lfo1", label = "LFO 1",
+    { group = "lfo1", label = "LFO 1", titled = true,
       { "wave", "choice", "triangle", choices = { "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }, label = "Wave" },
       { "speed", "number", 30, min = 0, max = 99, label = "Speed", move = "audio" },
       { "delay", "number", 0, min = 0, max = 99, label = "Delay" },
@@ -90,7 +90,7 @@ local function dx7()
       { "pitch_depth", "number", 0, min = 0, max = 99, label = "PMD", move = "audio" },
       { "amp_depth", "number", 0, min = 0, max = 99, label = "AMD", move = "audio" },
       { "pitch_mod_sens", "number", 1, min = 0, max = 7, label = "P Mod Sens.", doc = "how far LFO 1 moves the pitch, by its depth or by the wheel" } },
-    { group = "lfo2", label = "LFO 2", lfo_rows() },
+    { group = "lfo2", label = "LFO 2", titled = true, lfo_rows() },
   }
 end
 

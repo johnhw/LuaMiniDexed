@@ -37,6 +37,12 @@ static void Voice (CSynthEngine &rE, unsigned nTG)
 	for (unsigned n = 0; n < pInfo->nVoiceParams; n++)
 	{
 		const char *p = pInfo->GetParamName (n);
+		if (!strncmp (p, "env.rate", 8) || !strncmp (p, "env.level", 9) || !strcmp (p, "env.output_level") || !strncmp (p, "pitch_eg.", 9))
+		{
+			// (a DX7's envelopes: on at once, off soon, the pitch as it is)
+			pTG->SetVoiceParam (n, p[0] == 'p' ? strstr (p, "level") ? 50 : 99 : !strcmp (p, "env.level4") ? 0 : !strcmp (p, "env.rate4") ? 60 : 99);
+			continue;
+		}
 		pTG->SetVoiceParam (n, strstr (p, "attack") ? 0 : strstr (p, "release") ? 40 : strstr (p, "cutoff") ? 100
 			: strstr (p, "sustain") || strstr (p, "width") ? 60 : 0);
 	}
