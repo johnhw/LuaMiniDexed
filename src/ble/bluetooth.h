@@ -62,7 +62,8 @@ private:
 	CBluetooth (CMiniDexed *pSynthesizer);
 
 	void Steps (void);
-	bool Fail (const char *pFormat, ...);	// the reason, if there is none yet; false
+	bool Fail (const char *pFormat, ...)	// the reason, if there is none yet; false
+		__attribute__ ((format (printf, 2, 3)));
 	void Silence (void);
 	bool Command (u16 nOpcode, const u8 *pParams = 0, unsigned nParams = 0, unsigned nTimeoutMs = 1000);
 	bool Reset (void);
