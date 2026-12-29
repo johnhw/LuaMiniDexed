@@ -1324,7 +1324,7 @@ The other settings of MIDI (program changes, All Notes Off, voice dumps, what th
 With `bluetooth.midi = true` a tablet, a phone or a computer finds the Pi by its `network.hostname` and plays it without a cable (MIDI over
 Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clock as any other.
 
-1. **The kernel:** `BLE=1 tools/submod.sh`, then `BLE=1 tools/build-hw-all.sh "$PWD" 4` (or 3).
+1. **The kernel,** built with `BLE=1` ([how](../src/ble/README.md)).
 2. **`enable_uart=1` in `config.txt`,** under `[all]`. It holds a clock still by which the Pi talks to its Bluetooth chip. That this is enough on a Pi 4 is not seen yet.
    Serial MIDI stays on its pins.
 3. **The chip's firmware** in `firmware/` on the card, under the chip's name: `BCM4345C0.hcd` for a Pi 3 A+, 3 B+ and 4, `BCM4345C5.hcd` for a Pi 400, `BCM43430A1.hcd` for a Pi 3 B. They are in Raspberry Pi's
