@@ -84,7 +84,7 @@ include $(patsubst %,cores/%/core.mk,$(CORES))
 include $(FEATURES:%=%/feature.mk)
 ifneq ($(FEATURES),)
 DEFINE += -DFEATURES
-$(shell sh features.sh $(FEATURES) > features.h.new; cmp -s features.h.new features.h && rm features.h.new || mv features.h.new features.h)
+$(shell sh optionalapi.sh $(FEATURES) > optionalapi.h.new; cmp -s optionalapi.h.new optionalapi.h && rm optionalapi.h.new || mv optionalapi.h.new optionalapi.h)
 endif
 
 include ./LuaJIT.mk

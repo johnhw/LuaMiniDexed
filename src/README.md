@@ -21,7 +21,7 @@ All that runs on the Pi. C++ makes the sound and drives the hardware, Lua decide
 |---|---|
 | [`Makefile`](Makefile) | the kernel's C++ files, by folder; `SYNTH_CORE`, the optional parts, `NOLOG`, `DSP_BACKEND`; the check that the kernel fits |
 | [`LuaJIT.mk`](LuaJIT.mk) | LuaJIT for the Pi, and the Lua modules made part of the kernel |
-| [`features.sh`](features.sh) | writes `features.h`, the natives of the optional parts that a kernel has |
+| [`optionalapi.sh`](optionalapi.sh) | writes `optionalapi.h`, the natives of the optional parts that a kernel has |
 | [`Rules.mk`](Rules.mk) | Circle's rules and libraries |
 | [`config.txt`](config.txt) | the Pi firmware's settings, for the card |
 

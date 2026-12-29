@@ -47,7 +47,7 @@ class CScreenConsole;
 
 // The optional parts' own (notes/optional-parts.md), in a kernel that has any
 #ifdef FEATURES
-#include "features.h"
+#include "optionalapi.h"
 #else
 #define FEATURE_TYPES
 #define FEATURE_FUNCTIONS(X)
