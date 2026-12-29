@@ -226,6 +226,10 @@ function M.run(log)
   -- Curve targets: an effect parameter by its path, in its units
   fx.set("eq", "low_gain", 4.5)
   check("curve setting", f3(curves.setting("eq.low_gain")), "4.500")
+  -- (for a moment, as the audio core has taken it and not yet given it to the effect, it is the last one: a chunk at most)
+  local native = require "native"
+  local by = native.md_clock_us() + 20000
+  while f3(curves.applied("eq.low_gain")) ~= "4.500" and native.md_clock_us() < by do end
   check("curve applied", f3(curves.applied("eq.low_gain")), "4.500")
   check("curve: reverb level", f3(curves.setting("reverb.level")), f3(require("fx").get("reverb", "level")))
   check("curve: unknown", curves.play { target = "eq.mid9_gain", points = { { 0, 1 } } }, nil)

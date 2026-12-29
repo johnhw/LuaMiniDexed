@@ -25,6 +25,12 @@ box() { timeout 150 python3 "$TESTS/personas/box.py" "$@" > "$OUT/editor-$NAME.t
 does() { NAME=$1; shift; box "$@"; }
 ed() { does "$1" editor "${@:2}"; }
 has() { check "$1" "$OUT/editor-$NAME.txt" "$2"; }
+# shows NAME PART PATTERN: the part is looked at until the Pi has told the page this, a minute at most (it tells the
+# values one after the other, and on a busy computer that takes a while); has then says if it did
+shows() {
+	local end=$((SECONDS + 60))
+	while ed "$1" look "$2"; ! grep -Eq "$3" "$OUT/editor-$1.txt" && [ $SECONDS -lt $end ]; do sleep 1; done
+}
 # (the kernel's own words where run-all.sh looks for the sanitizers')
 trap 'NAME=end; box editor quit; box off; cp out.txt "$OUT/editor.log"; rm -rf sim sound.wav' EXIT
 
@@ -63,15 +69,15 @@ has "the page's own sound, from a MIDI keyboard" "^Meanwhile, the page: sound"
 ed live open live
 ed live click Connect
 has "the live page: connected" "Volume 27 .*DX7"
-ed live look Voice
+shows live Voice "Voice: E\.PIANO 1 "
 has "a voice that is not the bank's of its number" "Voice: E\.PIANO 1 \(the performance's own\)"
 ed live set Voice/Voice "15 BASS 1"
-ed live look Voice
+shows live Voice "Name: .BASS"
 has "and one that is, picked" "Voice: 15 BASS 1 .*Name: .BASS"
 ed live set "OP2/Output Level" 40
 does live say 'lua print("LIVE", require("targets").find("tg1.op2.level").get(1)); require("targets").find("tg1.op2.level").set(1, 33)'
 has "a value moved there is the Pi's" "LIVE	40$"
-ed live look OP2
+shows live OP2 "^  Output Level 33 "
 has "one moved on the Pi is the page's" "^  Output Level 33 "
 
 if grep -aE "tg\.[0-9]|\(the page's errors|it failed" "$BOX/log.txt"; then echo "editor: FAILED: a path inside, or an error in the page (above)"; STATUS=1; fi
