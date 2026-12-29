@@ -46,15 +46,28 @@ function M.run(log)
   check("nothing changed: nothing written", lfs.attributes(asleft.File), nil)
 
   -- The volume
-  synth.set_master_volume(50)
+  local function wait_until(done)
+    local t = N.md_clock_us()
+    while not done() and N.md_clock_us() - t < 500000 do end
+  end
+  local function sounds() return synth.voice_count(1) > 0 end
+  local function silent() return not sounds() end
   synth.note_on(1, 60, 100)
-  local t = N.md_clock_us()
-  while synth.voice_count(1) == 0 and N.md_clock_us() - t < 500000 do end
+  wait_until(sounds)
+  look()                                -- (nothing to write yet, but played on)
+  require("midi").panic()
+  wait_until(silent)
+  synth.set_master_volume(50)
+  asleft.QuietMs = 300
+  look()
+  check("played until just now: not written", lfs.attributes(asleft.File), nil)
+  asleft.QuietMs = 0
+  synth.note_on(1, 60, 100)
+  wait_until(sounds)
   look()
   check("a note sounds: not written", lfs.attributes(asleft.File), nil)
   require("midi").panic()
-  t = N.md_clock_us()
-  while synth.voice_count(1) > 0 and N.md_clock_us() - t < 500000 do end
+  wait_until(silent)
   look()
   check("the volume: written", kept().left[Volume], 50)
   check("the volume: what the settings had", kept().instead_of[Volume], given)

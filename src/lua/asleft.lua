@@ -79,9 +79,10 @@ function M.look()
   local now, v = sched.now() / 1000, synth.master_volume()
   if v ~= seen then seen, since = v, now end
   if now - since >= M.SettledMs then keep_volume(v) end
-  if not unwritten or card.mode() ~= "normal" then return end
-  if sounding() then loud_at = now
-  elseif now - loud_at >= M.QuietMs then
+  local loud = sounding()
+  if loud then loud_at = now end        -- (also with nothing to write: something may be to, as it ends)
+  if loud or not unwritten or card.mode() ~= "normal" then return end
+  if now - loud_at >= M.QuietMs then
     unwritten = false
     ownfile.save(M.File, text())
   end
