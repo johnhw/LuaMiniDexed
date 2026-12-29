@@ -27,10 +27,14 @@ simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what 
 What it cannot do: the HDMI screen, USB but for the game pad, ears. The folder's box.json: repo, port, ways ("console",
 "files", "network", "gamepad", "editor"). The browser (patch_editor/tests/hands.mjs) stays as it is through a power cut; ./box editor quit
 ends it. All that is asked and answered goes to log.txt, which the puppet's own word is held against.
+
+By hand, or from a script: tests/personas/box.py -i FOLDER [PORT]: the box and all the ways, in FOLDER (kept, with its card; made if it is not
+there), switched on; then a command a line, without ./box ("do right press", "editor open", "?" for them all), until "quit" or the end.
 """
-import array, json, math, os, re, signal, socket, subprocess, sys, time
+import array, json, math, os, re, shlex, signal, socket, subprocess, sys, time
 
 HERE = os.getcwd()
+WAYS = ["console", "files", "network", "gamepad", "editor"]
 NOTES = {n: i for i, n in enumerate("C C# D D# E F F# G G# A A# B".split())}
 KEYS = {"right": "\x1b[C", "left": "\x1b[D", "up": "\x1b[A", "down": "\x1b[B", "press": "\n", "hold": "\x7f",
         "double": "\t", "press2": " ", "hold2": "p", "lock": "\x0b", "pressright": "\x1b[1;2C", "pressleft": "\x1b[1;2D"}
@@ -328,14 +332,41 @@ def main(a):
     return "\n".join(l for l in lines.splitlines() if not any(mark in l for mark in without))
 
 
-if __name__ == "__main__":
+def command(words):
+    """One, its answer printed, and both in the log."""
     answer = None
     try:
-        answer = main(sys.argv[1:])
-        print(answer)
+        answer = main(words)
+        print(answer, flush=True)
     except SystemExit as e:
         answer = str(e)
         raise
     finally:
         with open(path("log.txt"), "a") as log:
-            log.write("%s $ box %s\n%s\n\n" % (time.strftime("%H:%M:%S"), " ".join(sys.argv[1:]), answer))
+            log.write("%s $ box %s\n%s\n\n" % (time.strftime("%H:%M:%S"), " ".join(words), answer))
+
+
+def by_hand(folder, port="20000"):
+    global HERE
+    os.makedirs(os.path.join(folder, "sim"), exist_ok=True)
+    os.chdir(folder)
+    HERE = os.getcwd()
+    json.dump({"repo": os.path.realpath(__file__).rsplit("/", 3)[0], "port": int(port), "ways": WAYS}, open(path("box.json"), "w"))
+    line = "on"
+    try:
+        while line and line.strip() != "quit":
+            try:
+                if line.strip():
+                    command(shlex.split(line))
+            except (SystemExit, ValueError) as e:  # (refused, or a quote not closed: said, and the next)
+                print(e, flush=True)
+            if sys.stdin.isatty():
+                print("box> ", end="", flush=True)
+            line = sys.stdin.readline()
+    finally:
+        editor({"repo": ""}, ["quit"])
+        off()
+
+
+if __name__ == "__main__":
+    by_hand(*sys.argv[2:4]) if sys.argv[1:2] == ["-i"] and len(sys.argv) > 2 else command(sys.argv[1:])

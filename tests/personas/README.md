@@ -17,7 +17,8 @@ tests/personas/run.py -k chaotic  # other hands (careful, mild, confused, chaoti
 - **What comes of it:** `qemu/out/personas/report.md`, and for each persona its `reader.md`, `puppet.md`, `findings.md`, and `puppet/log.txt`, all that the box was asked and answered.
 - **The patch editor** is the page that users get, kept open in a headless Chromium by [`hands.mjs`](../../patch_editor/tests/hands.mjs): `./box editor open`, then `look`, `click`, `set`, `key`, `note`, `file`, `hear`...
   (`./box editor` lists them; `+z` holds a key while something else is clicked). What it says is what can be seen; the answer to an act is what changed. What the page saves is in the puppet's folder, and what it
-  opens comes from there. It has a MIDI cable to the box, both ways, and a MIDI keyboard. With no Chromium, `open` says so. By hand: a folder with a `box.json`, as [`run-editor.sh`](../run-editor.sh) makes it.
+  opens comes from there. It has a MIDI cable to the box, both ways, and a MIDI keyboard. With no Chromium, `open` says so.
+- **The same box by hand,** or from a script: `tests/personas/box.py -i FOLDER`, then a command a line (`do right press`, `editor open`; `?` says them all) until `quit`.
 - **It passes when all were reviewed,** whatever they found. A report is a claim: check a finding before acting on it. What is to be done goes into [`priorities.md`](../../notes/design/priorities.md), checked, joined and ranked, and from there into [`open.md`](../../notes/open.md).
 - **Keep a copy** of `qemu/out/personas/` elsewhere before a persona is reviewed again: its folder is emptied.
 - **The puppet is kept from the source** by its permissions, not by its word: it can run `./box` and nothing else, and read its own folder alone.

@@ -74,8 +74,13 @@ ed live look OP2
 has "one moved on the Pi is the page's" "^  Output Level 33 "
 
 if grep -aE "tg\.[0-9]|\(the page's errors|it failed" "$BOX/log.txt"; then echo "editor: FAILED: a path inside, or an error in the page (above)"; STATUS=1; fi
+NAME=lines; box editor quit; box off
 echo '{ "repo": "", "port": 0, "ways": [] }' > box.json
 does without editor open
 grep -qi "editor" "$OUT/editor-without.txt" && { echo "editor: FAILED: a persona that has not the editor is told of it"; STATUS=1; }
-echo "{ \"repo\": \"$REPO\", \"port\": 0, \"ways\": [\"editor\"] }" > box.json	# (for the end)
+# (a command a line, as docker/mdx sim --editor has it)
+NAME=lines
+printf 'look\neditor open\nnonsense "\ndo right\nquit\n' | box -i "$BOX" $((30000 + 4 * ($$ % 7000)))
+has "commands from a pipe: the page" "^  \|TG 1 · E\.PIANO 1, shown\|"
+has "  and the box after it" "^Meanwhile: "
 exit $STATUS
