@@ -421,7 +421,7 @@ M.schema = {
   { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
   { "display.show_midi_edits",          "bool",   true,         "a voice parameter changed by SysEx (an editor) is shown for a moment" },
   { "display.show_cc_edits",            "bool",   true,         "a value a CC moves (the CC map, MIDI learn) is shown for a moment" },
-  { "display.welcome",                  "string", "LuaMiniDexed",  "shown at power on until a control or a PC key is first used (that input does nothing else), each line centred; one line has the IP address put under it once the network is up; \\n splits the lines (and leaves the address out); \"\": none (at the next boot)" },
+  { "display.welcome",                  "string", "LuaMiniDexed",  "shown at power on until a control or a PC key is first used (a turn or press for the menus does nothing else), each line centred; one line has the IP address put under it once the network is up; \\n splits the lines (and leaves the address out); \"\": none (at the next boot)" },
 
   { "screen.enabled",                   "bool",   true,         "the HDMI screen (1920x1080): the dashboard, or the log without one (screen.dashboard); false: no framebuffer at all, no cost to the sound (at the next boot)" },
   { "screen.fps",                       "number", 30,           "frames a second the screen is drawn at", min = 1, max = 60 },

@@ -326,7 +326,7 @@ int CSerialDevice::Read (void *p, size_t n)
 // (Help); what they do is a list of pin changes and MIDI messages in time, played as the clock passes
 static const char Help[] =
 	"panel: ← → turn the menu knob   Enter click   Backspace long press   Tab double click\n"
-	"       ↑ ↓ the second knob      Space its click      Shift and an arrow: turned while pressed\n"
+	"       ↑ ↓ the second knob      Space its click, p its long press   Shift and an arrow: turned while pressed\n"
 	"       Ctrl-K the menu knob held for 3 s (the lock)\n"
 	"       a w s e d f t g y h u j k notes (z x: an octave down, up)   . half a second's pause\n"
 	"       Ctrl-L the display again   Ctrl-T the console\n";
@@ -404,6 +404,7 @@ static void Key (u8 c)
 	else if (c == 0x0B) Press (0, 3000);
 	else if (c == '\t') Press (0, 60, 2);
 	else if (c == ' ') Press (1, 60);
+	else if (c == 'p') Press (1, 900);
 	else if (c == 'z' && s_nOctave > 0) printf ("panel: octave %d\n", --s_nOctave - 1);
 	else if (c == 'x' && s_nOctave < 9) printf ("panel: octave %d\n", ++s_nOctave - 1);
 	else if (c == 0x0C) s_LCD.bDirty = s_OLED.bDirty = true;

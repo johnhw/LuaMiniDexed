@@ -568,8 +568,9 @@ display has: 40x4 on an HD44780, the size above on an SSD1306. With one row, onl
 second of the menus' two lines shows: the value.
 
 `display.welcome` is shown at power on (and after a full reset), each line centred, until
-the first knob turn, button press or PC key; that input only clears it (it does nothing
-else), and the menus show as they are by then. The HDMI screen's menu panel shows it
+the first knob turn, button press or PC key, and the menus show as they are by then. A turn or a press
+that is the menus', or a PC key, only clears it (you could not see what it did); the volume, mute, a panic or any other
+[action](#controls) is done too. The HDMI screen's menu panel shows it
 too. With no display and no menu panel on the HDMI screen nobody sees it, and the first
 input acts as ever. A one-line welcome gets the Pi's IP address on its second line once
 the network is up (with `network.enabled`); a welcome of two lines (with a `\n`) is all
@@ -1045,7 +1046,8 @@ midi.cc[20] = { click = "mute", long_press = "panic" }
 ```
 
 Each button goes from its pin to ground, and so does an encoder's switch. **The menu knob, held down for two
-minutes, restarts the Pi** (as it comes: `hold = "reboot", hold_time = 120000`). An encoder that takes two clicks of the knob to move
+minutes, restarts the Pi** (as it comes: `hold = "reboot", hold_time = 120000`). **A long press of the volume knob is a panic:** a note
+that hangs, an arpeggio or a loop stops (`long_press = "panic"`; on a [board](#board-presets) with a Back button and no volume knob, a long press of Back). An encoder that takes two clicks of the knob to move
 one step needs `resolution = "half"`; one that takes four, `"quarter"`. Encoders and buttons are lists: `controls.encoders = { ... }`
 replaces the whole list, the menu knob too, so give all you have.
 
@@ -1069,7 +1071,7 @@ The actions:
 |---|---|
 | Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
-| Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` (mute and the volume say what they did; turned up, a muted sound is heard) |
+| Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` (every note off; mute, a panic and the volume say what they did; turned up, a muted sound is heard) |
 | The panel | `lock` `unlock`: its knobs, buttons and menus do nothing but `panic`; one held for two seconds unlocks it too |
 | Voices | `voice_keep`: the voice of the TG whose menus are open (else TG 1) into the [favourites](#the-library); `voice_keep:N`: TG N's |
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |

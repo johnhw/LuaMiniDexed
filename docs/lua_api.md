@@ -181,7 +181,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `menu.add(list, item [, after])` | Puts an item in a menu (`menus.main`), after the item named `after`, else at the end |
 | `menu.command_item { name, run }`, `menu.submenu_item(name, items)` | A command; a submenu |
 | `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |
-| `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up; `""` ends it |
+| `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up if it is the menus'; `""` ends it |
 | `menu.event(name)`, `menu.go(path)`, `menu.current()`, `menu.path()` | Drive the menus from code |
 | `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
 | `console.add(name, fn, usage, description)` | A console command |

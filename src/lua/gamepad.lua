@@ -172,12 +172,12 @@ end
 
 -- A button pressed: the key it is, or what it is bound to
 local function press(n, name, down)
-  if hooks.run("ui.input", "gamepad") then return end
+  local what = binding(name, down)
+  if hooks.run("ui.input", "gamepad", what or nil) then return end
   local code = M.MenuKeys[name]
   local used, again
   if code then used, again = pckeyboard.offer(code, 0, true) end
   if not used then
-    local what = binding(name, down)
     if what == nil or what == false then return end
     if type(what) == "string" then
       local note = what:match("^note:(%d+)$")

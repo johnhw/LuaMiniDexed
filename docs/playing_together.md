@@ -85,7 +85,7 @@ tempo.source = "internal"               -- nobody's clock takes the tempo
 
    All Sound Off (CC 120) and System Reset still silence everyone: a panic has to work.
 3. **Lock the panel:** the main menu's **Lock**, the action `lock`, or `controls.locked = true` to start so. The knobs, buttons and menus then only say
-   *Locked*. **Hold any knob or button for two seconds** to open them. A button with the action `panic` works all the time.
+   *Locked*. **Hold any knob or button for two seconds** to open them. A panic works all the time: a button with that action, or a long press of the volume knob (so open the panel with the menu knob, if nothing is to stop).
 4. **The volume knob** says what it does: its click mutes, and turned up it is heard again.
 5. **Begin and end in silence:** load the performance before the guests come. At the end turn the volume down, then mute.
 

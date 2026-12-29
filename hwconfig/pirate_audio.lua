@@ -15,5 +15,5 @@ controls.buttons = {
   { pin = 5, click = "down" },
   { pin = 6, click = "select" },
   { pin = 16, click = "up" },
-  { pin = 24, click = "back", double_click = "home" },
+  { pin = 24, click = "back", double_click = "home", long_press = "panic" },
 }

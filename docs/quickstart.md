@@ -68,7 +68,7 @@ That's it: the card is complete. (balenaEtcher works too.)
    wheel, the sustain pedal and aftertouch.
 
 **It starts quiet on purpose,** so it doesn't blast your ears: the master
-volume is 27 of 127. Turn it up in the menus (Master Volume), or on your
+volume is 27 of 127. Turn it up with the volume knob, in the menus (Master Volume), or on your
 amplifier. With neither a display nor an HDMI monitor, set it on the card: put it
 in your computer, open `minidexed.lua` in a text editor, and add the line
 `sound.master_volume = 64` at the end.
@@ -89,6 +89,8 @@ With a display and a knob:
 | Long press | Back |
 | Double click | Back to the top |
 | Turn while pressed | In a TG's menus, go to the same item of the next TG (an operator's: of the next operator). In Performance → Load, change bank |
+| **The other knob:** turn, click | The volume; mute, and heard again |
+| **The other knob:** long press | **Panic: every note off.** For a note that hangs, or a loop that will not stop |
 | Turn while pressed, in a list | To the left: undo the last change made in the menus, wherever it was; to the right: make it again. The display says which it was |
 
 The top menu starts with Tone, which has a menu per TG (its voice, volume,
@@ -254,8 +256,9 @@ knob, buttons and displays.
   Imager can write a card that updates it (**Misc utility images**, Bootloader).
 - **No sound:** check `sound.device` in `minidexed.lua` (above). On HDMI, the TV
   or monitor must play sound.
-- **Notes stuck, or things gone strange:** send All Notes Off from your
-  keyboard (often a "panic" button), or switch off and on again.
+- **Notes stuck, or things gone strange:** a long press of the volume knob (or of a
+  Back button) stops every note. From a keyboard, send All Sound Off (CC 120; often a "panic" button): All Notes Off leaves
+  the notes that a pedal holds. Else switch off and on again.
 - **A mistake in a file** (a setting, a performance, a script): MiniDexed
   leaves it out and carries on. A few seconds after it starts, the display
   says how many problems there were. **Problems**, near the end of

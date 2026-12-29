@@ -128,6 +128,7 @@ edit).
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
 | [`menu/unison`](menu/unison.lua) | The menus' unison: a TG and the next ones play its voice, detuned and spread |
+| [`menu/welcome`](menu/welcome.lua) | What shows as the power comes on: the welcome, the network's address, the boot's problems |
 | [`display`](display.lua) **S** | Which display there is, and what it shows |
 | [`pckeyboard`](pckeyboard.lua) | Notes from a USB PC keyboard |
 | [`keycodes`](keycodes.lua) | A PC keyboard's key codes, by name |

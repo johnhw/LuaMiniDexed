@@ -131,7 +131,7 @@ end
 -- then a button's press (b) fires nothing more
 local function run(action, steps, b)
   if not let_through(action) then return false end
-  if hooks.lists["ui.input"] and hooks.run("ui.input", "control") then
+  if hooks.lists["ui.input"] and hooks.run("ui.input", "control", action) then
     if b then buttons.cancel(b) end
     return false
   end

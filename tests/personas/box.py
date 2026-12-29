@@ -6,7 +6,7 @@ simulated Pi (tests/hostkernel/sim.sh) kept running between commands, with what 
   ./box off                the power cut, as a plug pulled
   ./box do KEY...          the panel, in order: right[:N] left[:N] (the menu knob, N clicks), press, double, hold, lock
                            (its switch: a click, two, a long press, three seconds), pressright[:N] pressleft[:N]
-                           (turned while pressed), up[:N] down[:N] (the second knob), press2 (its switch),
+                           (turned while pressed), up[:N] down[:N] (the second knob), press2 and hold2 (its switch: a click, a long press),
                            wait:SECONDS, note:NOTE[:SECONDS] (C4, F#3 or a number), and what a keyboard sends:
                            cc:NUMBER:VALUE, program:NUMBER, pedal:down, pedal:up, bend:-100..100, on channel 1, or
                            what channel:N says for those after it. It ends with how loud it was meanwhile
@@ -25,7 +25,7 @@ import array, json, math, os, re, signal, subprocess, sys, time
 HERE = os.getcwd()
 NOTES = {n: i for i, n in enumerate("C C# D D# E F F# G G# A A# B".split())}
 KEYS = {"right": "\x1b[C", "left": "\x1b[D", "up": "\x1b[A", "down": "\x1b[B", "press": "\n", "hold": "\x7f",
-        "double": "\t", "press2": " ", "lock": "\x0b", "pressright": "\x1b[1;2C", "pressleft": "\x1b[1;2D"}
+        "double": "\t", "press2": " ", "hold2": "p", "lock": "\x0b", "pressright": "\x1b[1;2C", "pressleft": "\x1b[1;2D"}
 Frame = re.compile(r"┌─+┐[^\n]*\n(?:│[^\n]*\n)+└─+┘")
 
 
@@ -143,7 +143,7 @@ def do(steps):
         if what in KEYS and len(rest) < 2:
             for _ in range(number(rest[0], 1, 200) if rest else 1):
                 send("\x14" + KEYS[what] + "\x14")
-                time.sleep(3.2 if what == "lock" else 1.1 if what == "hold" else 0.4 if what in ("press", "double", "press2") else 0.06)
+                time.sleep(3.2 if what == "lock" else 1.1 if what in ("hold", "hold2") else 0.4 if what in ("press", "double", "press2") else 0.06)
         elif what == "wait" and len(rest) == 1:
             time.sleep(seconds(rest[0], 300))
         elif what == "channel" and len(rest) == 1:

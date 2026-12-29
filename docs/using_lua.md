@@ -136,7 +136,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
-| `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `"keyboard"` (a PC keyboard report with a key down) or `"gamepad"` (a game controller's button pressed) | Used up |
+| `ui.input` | `source, action`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `"keyboard"` (a PC keyboard report with a key down) or `"gamepad"` (a game controller's button pressed); `action`: what it is bound to (nil: nothing, or a keyboard) | Used up |
 | `menu.build` | `menus`: the menus were built: add or change items. Adding a handler rebuilds them | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: a screen is about to be shown: set any of `rows[1]` to `rows[#rows]` to a string (1 and 2 are the menu's two lines). `display.redraw()` draws again | |
@@ -1247,8 +1247,8 @@ ms, or a fourth argument). The HDMI screen's menu panel has it on its last row.
 
 `menu.welcome("Hello\nthere")` shows a welcome, as at power on (the `display.welcome`
 setting): each line centred, held over whatever the menus write until someone turns a
-knob, presses a button or a PC key. That input only ends it (as do those that follow it
-until there has been none for `menu.WelcomeQuiet` ms); `menu.welcome("")` ends it from
+knob, presses a button or a PC key. A PC key, or what the menus would have, only ends it (as do those that follow it
+until there has been none for `menu.WelcomeQuiet` ms); another action is done as well; `menu.welcome("")` ends it from
 code.
 
 The menus themselves are a table, `Menus` in [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua): each menu by its

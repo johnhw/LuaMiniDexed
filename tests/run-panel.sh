@@ -3,7 +3,7 @@
 # The host kernel's panel (tests/hostkernel/panel.cpp, which tests/hostkernel/sim.sh uses): on the test card
 # with the release's knobs and LCD (hwconfig/luaminidexed.lua's), keys that turn the menu knob and click it
 # reach the menu through the encoder's interrupts and the button's pin; the LCD, decoded from the bytes its
-# driver sends on I2C, is drawn; a note from the keyboard comes in on serial MIDI and is heard in the WAV file.
+# driver sends on I2C, is drawn; a long press of the volume knob is a panic; a note from the keyboard comes in on serial MIDI and is heard in the WAV file.
 # The host kernel's only (tests/run-all.sh --host panel): QEMU has no panel.
 #
 # Usage: tests/run-all.sh --host panel
@@ -13,14 +13,15 @@
 
 STATUS=0
 card
-HOST_PANEL=1 HOST_WAV=$OUT/panel.wav RUN_OPTS="-a trace=2" with_settings panel "$TESTS/cmd/panel.cmd" <<'SETTINGS' || STATUS=1
+HOST_PANEL=1 HOST_WAV=$OUT/panel.wav RUN_OPTS="-a trace=2" with_settings panel "$TESTS/cmd/panel.cmd" <<SETTINGS || STATUS=1
 display.type = "hd44780"
 hd44780.i2c_address = 0x27
-controls.encoders = { { clock = 5, data = 6, switch = 13, turn = "menu", click = "select", double_click = "home", long_press = "back" }, { clock = 12, data = 16, switch = 26, turn = "volume:4", click = "mute" } }
+$(grep '^controls.encoders' "$REPO/hwconfig/luaminidexed.lua")
 SETTINGS
 LOG=$OUT/panel.log
 check "the menu, by the knob" "$LOG" "panel-check menu Effects\|\|[A-Z][a-z]"
 check "the LCD, drawn" "$LOG" "^│         Effects│$"
+check "a long press of the volume knob: a panic" "$LOG" "^│ All notes off  │$"
 check "the note, on serial MIDI" "$LOG" "trace: midi ttyS1 0 90 3C 64"
 if python3 -c "
 import array, sys, wave
