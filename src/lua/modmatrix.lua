@@ -18,6 +18,7 @@
 --                             level_attack or level_release (below)
 --   modmatrix.source_names()  the sources there are, a script's too, but for the CCs
 --                             by number and the game controllers'
+--   modmatrix.uses(name)      whether a route has it for its source, or its by
 --   modmatrix.movable(t)      whether a route can move a target (targets.find's): true,
 --                             or nil and why
 --   modmatrix.route(r)        a route of a script's own; returns it, or nil
@@ -1062,6 +1063,15 @@ function M.targets()
     return a[1] < b[1] or (a[1] == b[1] and (a[2] or 0) < (b[2] or 0))
   end)
   return list
+end
+
+-- (no garbage: a stick that moves asks at each step)
+function M.uses(name)
+  for i = 1, #routes do
+    local spec = routes[i].spec
+    if spec.source == name or spec.by == name then return true end
+  end
+  return false
 end
 
 function M.routes()

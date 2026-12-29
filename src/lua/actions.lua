@@ -44,7 +44,7 @@
 --                                voice_keep:N: TG N) kept in the favourites, in their first
 --                                free place (synth.keep_voice)
 --   select, back, home, up, down, press_up, press_down, program_up,
---   program_down, bank_up, bank_down, tg_up, tg_down
+--   program_down, perf_up, perf_down, bank_up, bank_down, tg_up, tg_down
 --                                the menu events (menu.lua)
 --   menu, menu_press             encoder: up or down, a step each (press_:
 --                                as turned with the switch held: shortcuts)
@@ -118,7 +118,7 @@ local targets = require "targets"
 local record = require "record"
 local sdram = require "sdram"
 -- Checkpoint and smfplay are required where used, as the boot does not load
--- them; menu, midi and ui too, as they require this module.
+-- them; menu, midi, ui and gamepad too, as they require this module.
 
 local M = {}
 
@@ -137,7 +137,7 @@ end
 
 -- The menu events, each an action of its name (menu.lua's events too)
 M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
-     "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
+     "program_up", "program_down", "perf_up", "perf_down", "bank_up", "bank_down", "tg_up", "tg_down" }
 
 local builtin                   -- name -> fn (below)
 
@@ -201,7 +201,9 @@ function M.check(cfg)
   end
   for name, t in pairs(cfg.gamepad.bindings or {}) do
     for _, one in ipairs(type(t) == "table" and t or { t or nil }) do
-      if not (one:match("^note:") or one:match("^cc:")) then look("gamepad.bindings." .. name, one) end
+      local plays, why = require("gamepad").midi(one)
+      if why then warn(("gamepad.bindings.%s: %s"):format(name, why))
+      elseif not plays then look("gamepad.bindings." .. name, one) end
     end
   end
 end

@@ -266,10 +266,11 @@ function M.run(log)
     end
     check("help: Z's note", said(Z), true)
     check("help: Q's note", said(K.letter "Q"), true)
-    -- a game pad's: each bound is in a row of its own words, and each word there is a button bound
+    -- a game pad's: each bound is in a row of its own words, and each word there is a button bound.
+    -- (Two held: "Y with LB RB" has Y with each; "Back with Start" is said once, whichever is held first)
     local function button(name)
       return (name:gsub("^up$", "D-pad"):gsub("^down$", "D-pad"):gsub("^left$", "D-pad"):gsub("^right$", "D-pad")
-              :gsub("^plus$", "+"):gsub("^minus$", "-"):gsub("^[ablr][bt]?$", string.upper)
+              :gsub("^left_[xy]$", "Left stick"):gsub("^plus$", "+"):gsub("^minus$", "-"):gsub("^[ablrx][bt]?$", string.upper)
               :gsub("^%l", string.upper))
     end
     local bound, words = {}, { with = true, ["↑"] = true, ["↓"] = true }
@@ -277,19 +278,20 @@ function M.run(log)
       local held, with = name:match("^(%w+)%+(%w+)$")
       local want = held and button(held) .. " with " .. button(with) or button(name)
       for word in want:gmatch "%S+" do words[word] = true end
-      bound[want] = false
+      if not (held and bound[button(with) .. " with " .. button(held)] ~= nil) then bound[want] = false end
     end
     local from, extra = false, {}
     for _, line in ipairs(help.Pages[2][2]) do
       if type(line) == "string" then from = from or line:find("^A game pad") ~= nil
       elseif from then
-        for want in pairs(bound) do
-          if want:find " with " and line[1]:find(want, 1, true) then bound[want] = true end
-        end
-        for word in line[1]:gmatch "%S+" do
-          if not line[1]:find " with " and bound[word] ~= nil then bound[word] = true end
+        local held, rest = line[1]:match "^(%S+) with (.*)$"
+        for word in (rest or line[1]):gmatch "%S+" do
+          for _, want in ipairs { held and held .. " with " .. word or word, held and word .. " with " .. held or word } do
+            if bound[want] ~= nil then bound[want] = true end
+          end
           if not words[word] then extra[#extra + 1] = word end
         end
+        if bound[line[1]] ~= nil then bound[line[1]] = true end
       end
     end
     missing = {}

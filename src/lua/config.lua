@@ -469,7 +469,7 @@ local Kinds = {
       if t == false or type(t) == "string" and t ~= "" then return t end
       if type(t) == "table" and #t > 0 then return copy(t) end
     end)
-  end, "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }" },
+  end, "{ control = \"action\", \"note:N\", \"chord:N+N\", \"cc:N\", \"bend\", \"aftertouch\" or false, [\"held+button\"] = ... }" },
   modules = { function (v)
     if type(v) ~= "table" then return nil end
     for k, t in pairs(v) do

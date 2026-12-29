@@ -1331,7 +1331,14 @@ end
 
 -- A performance loaded from the menus: one step to undo
 local function load_perf(id)
-  load_step(function(done, before) return perfs.select(id, done, before) end)
+  local from = perfs.current()
+  load_step(function(done, before)
+    return perfs.select(id, function(ok, why)
+      -- (one that cannot be loaded: a step up or down goes on from it, not to it again)
+      s.broken = not ok and why ~= perfs.Replaced and { id = id, from = from } or nil
+      done(ok, why)
+    end, before)
+  end)
 end
 
 -- Load and Delete (its param): turn through the bank's performances. Load loads each
@@ -1836,7 +1843,7 @@ H.card = { own = true,
 }
 
 ---------------------------------------------------------------------------
--- Program, bank and TG up/down (buttons)
+-- Program, performance (the next and its name, whatever is shown), bank and TG up/down (buttons)
 
 -- The TG whose menus are open (at any depth: a TG's list shown too), or nil
 local function list_tg()
@@ -1851,10 +1858,13 @@ local function perf_select_channel_on()
 end
 
 local function pgm_up_down(event)
-  if perf_select_channel_on() then
+  local perf = event == "perf_up" or event == "perf_down"
+  if perf or perf_select_channel_on() then
     local value = perfs.wanted()
-    value = next_valid(value, value, perfs.last(), event == PgmUp, perfs.valid)
+    if s.broken and s.broken.from == value then value = s.broken.id end
+    value = next_valid(value, value, perfs.last(), event == PgmUp or event == "perf_up", perfs.valid)
     s.selected_perf = value
+    if perf then M.message("Performance", pad3(value), perfs.name(value), nil, true) end
     load_perf(value)
   else
     local tg = list_tg() or 1
@@ -1980,7 +1990,7 @@ function handle(event)
   elseif event == Home then
     home()
     handle(Update)
-  elseif event == PgmUp or event == PgmDown then
+  elseif event == PgmUp or event == PgmDown or event == "perf_up" or event == "perf_down" then
     pgm_up_down(event)
   elseif event == BankUp or event == BankDown then
     bank_up_down(event)

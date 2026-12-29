@@ -413,14 +413,14 @@ USB.
 
 ## gamepad
 
-USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC.
+USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic, X plays a chord, the left stick bends; each can be bound to an action, notes or a CC.
 
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
-| `gamepad.enabled` | `true` | `true` or `false` | the buttons do what they are bound to (false: nothing; the sticks are still mod matrix sources) |
-| `gamepad.bindings` | `{}` |  | over the default, e.g. { x = "mute", lb = "cc:64", a = "note:60", ["y+start"] = "reset", guide = false }: an action, "note:N", "cc:N" or false; "held+button" with another held |
-| `gamepad.dead_zone` | `0.12` | 0 to 0.9 | of a stick's travel either side of the middle, read as 0 |
-| `gamepad.channel` | `1` | 1 to 16 | the channel of the notes and CCs the buttons play |
+| `gamepad.enabled` | `true` | `true` or `false` | its controls do what they are bound to (false: nothing; they are still mod matrix sources) |
+| `gamepad.bindings` | `{}` |  | over the default, e.g. { x = "mute", lb = "cc:64", a = "note:60", ["y+start"] = "reset", left_y = "cc:74", guide = false }: an action, "note:N", "chord:N+N", "cc:N", "bend", "aftertouch" or false; "held+button" with another held |
+| `gamepad.dead_zone` | `0.12` | 0 to 0.9 | of a stick's travel either side of the middle, read as 0; a trigger moves nothing before it |
+| `gamepad.channel` | `1` | 1 to 16 | the channel of what a pad plays |
 
 ## lua
 
