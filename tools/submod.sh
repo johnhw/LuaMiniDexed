@@ -4,11 +4,13 @@
 # repository records, but for circle-stdlib and its Circle, which are here
 # (a circle-stdlib of its own release may have an older Circle than is wanted).
 # Of theirs only those that are built: not mbed TLS, LVGL, or what is for
-# circle-stdlib's tests.
+# circle-stdlib's tests. Nor NimBLE, which only a kernel made with BLE=1 has
+# (.gitmodules says so to git as well).
 #
 # Usage: tools/submod.sh
 #   SUBMOD_DEPTH=1   only that many commits of each, where one is not here
 #                    yet (a CI's machine: quicker, and less to go wrong)
+#   BLE=1            NimBLE too, for Bluetooth (src/ble/README.md)
 #
 # Each commit is given whole and fetched by itself, so a shallow clone
 # without its tag or branch does too. What a server refuses or cuts off is
@@ -50,6 +52,7 @@ pin() {
 [ ! -e circle-stdlib/.git ] || circle_forget
 
 submodules .
+[ "$BLE" != 1 ] || again git submodule update --init -f --checkout ${SUBMOD_DEPTH:+--depth "$SUBMOD_DEPTH"} -- src/ble/upstream
 pin circle-stdlib $CircleStdlib
 submodules circle-stdlib libs/circle libs/circle-newlib
 pin circle-stdlib/libs/circle $Circle

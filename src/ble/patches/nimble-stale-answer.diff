@@ -1,0 +1,38 @@
+An answer to an HCI command that nobody waited for is let go
+
+What came as an answer when no command was under way (noise on the serial line, or the answer to a command given up after
+its 2 s) stayed for the next one: that one failed, and in some orders the host read through a null pointer. Now a command
+begins with none, and so does a host that is made anew. Found by the host test ble (a controller that sends anything),
+which fails without it.
+
+diff --git a/nimble/host/src/ble_hs_hci.c b/nimble/host/src/ble_hs_hci.c
+index 65fc58d0..864e0ea4 100644
+--- a/nimble/host/src/ble_hs_hci.c
++++ b/nimble/host/src/ble_hs_hci.c
+@@ -314,7 +314,16 @@ ble_hs_hci_cmd_tx(uint16_t opcode, const void *cmd, uint8_t cmd_len,
+     int rc;
+ 
+     ble_hs_hci_lock();
+-    BLE_HS_DBG_ASSERT(ble_hs_hci_ack == NULL);
++
++    /* An answer that nobody waited for (late, or noise on the line) is not
++     * this command's. */
++    while (ble_npl_sem_get_count(&ble_hs_hci_sem) > 0) {
++        ble_npl_sem_pend(&ble_hs_hci_sem, 0);
++    }
++    if (ble_hs_hci_ack != NULL) {
++        ble_transport_free((uint8_t *) ble_hs_hci_ack);
++        ble_hs_hci_ack = NULL;
++    }
+ 
+     rc = ble_hs_hci_cmd_send_buf(opcode, cmd, cmd_len);
+     if (rc != 0) {
+@@ -668,6 +677,8 @@ ble_hs_hci_init(void)
+ {
+     int rc;
+ 
++    ble_hs_hci_ack = NULL;      /* (one of before belongs to no pool now) */
++
+     rc = ble_npl_sem_init(&ble_hs_hci_sem, 0);
+     BLE_HS_DBG_ASSERT_EVAL(rc == 0);
+ 

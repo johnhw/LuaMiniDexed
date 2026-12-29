@@ -8,6 +8,7 @@
 # else MiniDexed is built where it is (minutes saved for each kernel). --full: all again.
 #
 # Usage: RPI=N tools/build.sh [--full]      N: 1 to 5
+#   BLE=1  with MIDI over Bluetooth LE, on a Pi 3 or 4 (src/ble/README.md)
 #
 set -e
 set -x

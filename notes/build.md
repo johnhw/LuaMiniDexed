@@ -198,6 +198,7 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 | `-a OPTS` | add OPTS to the kernel command line, e.g. `trace=64` |
 | `-n FWD` | a USB network device, with host forwards FWD (`none` for none) |
 | `-u IMG` | a USB drive of the raw image IMG |
+| `-b SOCK` | the mini UART, which goes to the Bluetooth chip, on the unix socket SOCK ([`tests/fakebluetooth.py`](../tests/fakebluetooth.py)); a kernel of `BLE=1 qemu/build.sh` |
 | `-k SOCK` | a USB device whose far end listens on the unix socket SOCK ([`tests/usbmididev.py`](../tests/usbmididev.py)) |
 
   Without `-t`, the serial port and QEMU monitor share the terminal:

@@ -11,3 +11,7 @@
 [submodule "TinySoundFont"]
 	path = src/cores/sampler/upstream
 	url = https://github.com/schellingb/TinySoundFont.git
+[submodule "NimBLE"]
+	path = src/ble/upstream
+	url = https://github.com/apache/mynewt-nimble.git
+	update = none

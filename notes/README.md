@@ -49,6 +49,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | the wiring's protection and its faults found ([`pinguard`](../src/lua/pinguard.lua), [`pinsafe`](../src/lua/pinsafe.lua)) | [`design.md`](design.md#bad-wiring) (Bad wiring); [`docs/wiring.md`](../docs/wiring.md) | `pinguard`, `run-pinsafe`; host `pinsafe`, `encoder` |
 | recording, USB drives | [`recording.md`](recording.md); [`memory.md`](memory.md) | `record`, `usbdrive`; host `recorder`, `bulkfile`; [`tests/hw/record.sh`](../tests/hw/record.sh) |
 | memory, large blocks | [`memory.md`](memory.md) | `memory`; host `arena` |
+| MIDI over Bluetooth ([`src/ble`](../src/ble/)) | [`src/ble/README.md`](../src/ble/README.md); [`ble.md`](ble.md) | host `ble`, `ble-long`; [`run-bluetooth.sh`](../tests/run-bluetooth.sh) |
 | the network, FTP, telnet, OSC, mDNS | [`src/net/README.md`](../src/net/README.md); [`upstream_patches.md`](upstream_patches.md#circle) (Circle); [`testing.md`](testing.md#what-differs-from-qemu) (what differs from QEMU) | `net`, `osc`, `hunt5-net`; host `tcpip`, `net`, `mdns`, `wpa` (Wi-Fi); [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) |
 | Circle, LuaJIT or another submodule | [`upstream_patches.md`](upstream_patches.md): always as a diff | the diff's host test; every model's build; `deploy.py try` |
 | the patch editor, the live page | [`patch_editor.md`](patch_editor.md); [`docs/editor_format.md`](../docs/editor_format.md) | [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh); host `generated` |
@@ -74,6 +75,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`oversampling.md`](oversampling.md) | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | [`hdmi.md`](hdmi.md) | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
 | [`usb-audio.md`](usb-audio.md) | sound to a USB audio interface (experimental): how it is built, what was tested, and what to do on the day that a real one is plugged in |
+| [`ble.md`](ble.md) | MIDI over Bluetooth LE (experimental, in no usual kernel): how it is built, what it is worth to a player, why no console, and the trial on a real Pi |
 | [`recording.md`](recording.md) | recording to RAM, the fast save, the files beside it |
 | [`background-saving.md`](background-saving.md) | recordings written while they are played (`record.save = "background"`): why a task, the order of the writes, how each ends |
 | [`patch_editor.md`](patch_editor.md) | the editor in the browser, and how it is kept in step with the Pi |

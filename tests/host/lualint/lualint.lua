@@ -10,7 +10,7 @@
 --
 --   global    a name that no local, and no global of Lua's or ours, has: a misspelling, or a local function
 --             used above its definition. And any global set
---   native    a name md_... that src/lua_support/luaapi.h and the cores do not have
+--   native    a name md_... that src/lua_support/luaapi.h, the cores and src/ble do not have
 --   member    MODULE.name where the module's own code never has that word
 --   field     a field that a C type (ffi.new, or what a native returns) does not have
 --   format    ("..."):format(...) and log(...), log.warn(...), log.error(...) with a string of its own: as many
@@ -50,7 +50,7 @@ end
 local natives = {}                      -- [name] = true, or { result, how many arguments }: a row of luaapi.h
 local types = {}                        -- [a C struct] = its fields
 do
-  local p = io.popen("ls src/lua_support/*.h src/cores/*/*.h src/core/screeninfo.h")
+  local p = io.popen("ls src/lua_support/*.h src/cores/*/*.h src/ble/*.h src/core/screeninfo.h")
   for path in p:lines() do
     local text = read(path)
     for name in text:gmatch("%f[%w_]md_[%w_]+") do natives[name] = natives[name] or true end

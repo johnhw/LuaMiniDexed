@@ -94,7 +94,7 @@ for name, v in pairs(schema) do M[name] = v end         -- (schema, sections, Ha
 
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
-M.SafeOffFirst = { "sound.also_usb", "boot.sdram" }     -- a safe boot's off (level 1 and up)
+M.SafeOffFirst = { "sound.also_usb", "boot.sdram", "bluetooth.midi" }     -- a safe boot's off (level 1 and up)
 M.SafeOff = { "network.enabled", "screen.enabled" }     -- ... from level 2
 M.current = nil                 -- set when M.File is loaded
 

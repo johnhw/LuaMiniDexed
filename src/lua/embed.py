@@ -49,6 +49,8 @@ def module_name(path):
     name = path
     if name.startswith("cores/"):       # (a synth core's: cores/NAME/lua/voices.lua is "voices")
         name = name.split("/", 2)[2]
+    elif name.startswith("ble/"):       # (Bluetooth's, with BLE=1: ble/lua/bluetooth.lua)
+        name = name.split("/", 1)[1]
     for prefix in ("lua/3rdparty/", "lua/"):
         if name.startswith(prefix):
             name = name[len(prefix):]

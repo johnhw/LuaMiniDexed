@@ -113,6 +113,7 @@ M.sections = {
   { "st7789", "ST7789 colour display on SPI (display.type = \"st7789\")" },
   { "controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ \"perf:2\", \"set:reverb.level=0.6\" })" },
   { "network", "Network" },
+  { "bluetooth", "Bluetooth" },
   { "usb", "USB" },
   { "gamepad", "USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic, X plays a chord, the left stick bends; each can be bound to an action, notes or a CC" },
   { "lua", "Lua scripts and the watchdog" },
@@ -518,6 +519,8 @@ M.schema = {
   { "network.udp_midi",                 "bool",   false,        "MIDI over UDP" },
   { "network.udp_midi_port",            "number", 1999,         "its UDP port: received on, and sent to", min = 1, max = 65535 },
   { "network.udp_midi_address",         "ip",     nil,          "where it sends; nil: broadcast, 0.0.0.0: does not send" },
+
+  { "bluetooth.midi",                   "bool",   false,        "experimental, tried on no hardware yet, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md)" },
 
   { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), in place of a host for USB keyboards. Not on a Pi 5" },
   { "usb.gadget_pin",                   "pin",    nil,          "with usb.gadget, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode; nil: none" },

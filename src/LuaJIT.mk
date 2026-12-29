@@ -107,7 +107,8 @@ generated: $(LUAJIT_HOST)
 # lua/buildinfo.lua (the version, the commit and its date: tools/buildinfo.py)
 # is made first, at every make, so the wildcard finds it
 BUILDINFO := $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
-LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
+LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua))) \
+	$(BLE_LUA)
 
 # LUA_BYTECODE=0: the sources only (each parsed when required)
 LUA_BYTECODE ?= 1

@@ -732,7 +732,7 @@ local Send, Reply = C.send, C.reply
 
 M.sysex_enabled = true
 M.sysex_network = false         -- from M.NetworkDevices too
-M.NetworkDevices = { rtp = true, udp = true, osc = true }   -- (RTP-MIDI, UDP MIDI and OSC's /midi/raw: anyone on the network)
+M.NetworkDevices = { rtp = true, udp = true, osc = true, ble = true }   -- (RTP-MIDI, UDP MIDI, OSC's /midi/raw and Bluetooth: anyone on the network, or near)
 -- STEPS: 1 begin, 2 data by number, 3 end: all there and its sum right, then loaded and stored; cut before 3: nothing has changed; retry: a new begin drops the old
 local transfer = nil    -- { name, size, store, performance, buf, got, seq }
 

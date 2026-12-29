@@ -988,4 +988,6 @@ function M.poll()
   end
 end
 
+if native.md_ble_start then require("bluetooth").console(commands) end        -- (a kernel made with BLE=1)
+
 return M

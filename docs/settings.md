@@ -6,7 +6,7 @@ What `minidexed.lua` may have: each setting, its default and what it may be. `fa
 setting with no default takes a [board's](configuring.md#board-presets) away. How to use them, with examples, is in
 [Configuring](configuring.md). A nil below means that the file does not set it.
 
-**In this page:** [board](#board), [unit](#unit), [boot](#boot), [sound](#sound), [engine](#engine), [synth](#synth), [reverb](#reverb), [delay](#delay), [chorus](#chorus), [eq](#eq), [stereo](#stereo), [compressor](#compressor), [drive](#drive), [phaser](#phaser), [midi](#midi), [tempo](#tempo), [performance](#performance), [record](#record), [display](#display), [screen](#screen), [hd44780](#hd44780), [ssd1306](#ssd1306), [spi](#spi), [st7789](#st7789), [controls](#controls), [network](#network), [usb](#usb), [gamepad](#gamepad), [lua](#lua), [reset_button](#reset_button), [midi_led](#midi_led), [fault_led](#fault_led), [tuning](#tuning), [debug](#debug), [modules](#modules).
+**In this page:** [board](#board), [unit](#unit), [boot](#boot), [sound](#sound), [engine](#engine), [synth](#synth), [reverb](#reverb), [delay](#delay), [chorus](#chorus), [eq](#eq), [stereo](#stereo), [compressor](#compressor), [drive](#drive), [phaser](#phaser), [midi](#midi), [tempo](#tempo), [performance](#performance), [record](#record), [display](#display), [screen](#screen), [hd44780](#hd44780), [ssd1306](#ssd1306), [spi](#spi), [st7789](#st7789), [controls](#controls), [network](#network), [bluetooth](#bluetooth), [usb](#usb), [gamepad](#gamepad), [lua](#lua), [reset_button](#reset_button), [midi_led](#midi_led), [fault_led](#fault_led), [tuning](#tuning), [debug](#debug), [modules](#modules).
 
 ## board
 
@@ -397,6 +397,14 @@ Network.
 | `network.udp_midi` | `false` | `true` or `false` | MIDI over UDP |
 | `network.udp_midi_port` | `1999` | 1 to 65535 | its UDP port: received on, and sent to |
 | `network.udp_midi_address` | not set | `"a.b.c.d"` | where it sends; nil: broadcast, 0.0.0.0: does not send |
+
+## bluetooth
+
+Bluetooth.
+
+| Setting | Default | It may be | What it is |
+|---|---|---|---|
+| `bluetooth.midi` | `false` | `true` or `false` | experimental, tried on no hardware yet, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md) |
 
 ## usb
 
