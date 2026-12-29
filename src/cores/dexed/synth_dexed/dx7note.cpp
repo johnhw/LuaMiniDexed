@@ -23,6 +23,7 @@
 #include "exp2.h"
 #include "controllers.h"
 #include "dx7note.h"
+#include "../../../audio/dx7tables.h"	// MiniDexed
 #include "porta.h"
 //#include <cmath>
 
@@ -191,76 +192,7 @@ static int32_t osc_freq(const NoteFreq &note, int mode, int coarse, int fine, in
   return logfreq;
 }
 
-const uint8_t velocity_data[64] = {
-  0, 70, 86, 97, 106, 114, 121, 126, 132, 138, 142, 148, 152, 156, 160, 163,
-  166, 170, 173, 174, 178, 181, 184, 186, 189, 190, 194, 196, 198, 200, 202,
-  205, 206, 209, 211, 214, 216, 218, 220, 222, 224, 225, 227, 229, 230, 232,
-  233, 235, 237, 238, 240, 241, 242, 243, 244, 246, 246, 248, 249, 250, 251,
-  252, 253, 254
-};
-
-// See "velocity" section of notes. Returns velocity delta in microsteps.
-int ScaleVelocity(int velocity, int sensitivity) {
-  int clamped_vel = std::max(0, std::min(127, velocity));
-  int vel_value = velocity_data[clamped_vel >> 1] - 239;
-  int scaled_vel = ((sensitivity * vel_value + 7) >> 3) << 4;
-  return scaled_vel;
-}
-
-int ScaleRate(int midinote, int sensitivity) {
-  int x = std::min(31, std::max(0, midinote / 3 - 7));
-  int qratedelta = (sensitivity * x) >> 3;
-#ifdef SUPER_PRECISE
-  int rem = x & 7;
-  if (sensitivity == 3 && rem == 3) {
-    qratedelta -= 1;
-  } else if (sensitivity == 7 && rem > 0 && rem < 4) {
-    qratedelta += 1;
-  }
-#endif
-  return qratedelta;
-}
-
-const uint8_t exp_scale_data[] = {
-  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 14, 16, 19, 23, 27, 33, 39, 47, 56, 66,
-  80, 94, 110, 126, 142, 158, 174, 190, 206, 222, 238, 250
-};
-
-int ScaleCurve(int group, int depth, int curve) {
-  int scale;
-  if (curve == 0 || curve == 3) {
-    // linear
-    scale = (group * depth * 329) >> 12;
-  } else {
-    // exponential
-    int n_scale_data = sizeof(exp_scale_data);
-    int raw_exp = exp_scale_data[std::min(group, n_scale_data - 1)];
-    scale = (raw_exp * depth * 329) >> 15;
-  }
-  if (curve < 2) {
-    scale = -scale;
-  }
-  return scale;
-}
-
-int ScaleLevel(int midinote, int break_pt, int left_depth, int right_depth,
-               int left_curve, int right_curve) {
-  int offset = midinote - break_pt - 17;
-  if (offset >= 0) {
-    return ScaleCurve((offset + 1) / 3, right_depth, right_curve);
-  } else {
-    return ScaleCurve(-(offset - 1) / 3, left_depth, left_curve);
-  }
-}
-
-static const uint8_t pitchmodsenstab[] = {
-  0, 10, 20, 33, 55, 92, 153, 255
-};
-
-// 0, 66, 109, 255
-static const uint32_t ampmodsenstab[] = {
-  0, 4342338, 7171437, 16777216
-};
+// (the scaling by key and velocity, the tables of sensitivity: audio/dx7tables.h: MiniDexed)
 
 // MiniDexed: the key curves (dx7_key_curve_set), every TG's
 // SHARED: core 0 writes in place, the rendering cores read: a note may have a part of both; guard: atomic
