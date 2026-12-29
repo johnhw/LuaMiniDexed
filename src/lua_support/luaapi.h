@@ -137,7 +137,9 @@ class CScreenConsole;
 					/* it has no end), 2: md_record_mend */ \
 		double take_from;	/* the take's first frame, */	\
 		double take_frames;	/* how many are written, */	\
-		double take_good;	/* and how many its file plays */ \
+		double take_good;	/* and how many its file plays, */ \
+		uint32_t take_rate;	/* at this rate: a mended file's own */ \
+					/* (0: there is none) */	\
 	} md_record_info;						\
 									\
 	/* What a TG was given, kept while recording (md_record_tg_log_read, */ \
@@ -407,6 +409,9 @@ extern "C"
 	/* The panics (CMiniDexed::Panic): FF, or CC 120, 121 or 123 */	\
 	X (void, md_midi_panic, (const uint8_t *pMessage, unsigned nLength)) \
 	X (void, md_midi_ignore_all_notes_off, (int bIgnore))		\
+	/* md_midi_panic leaves All Notes Off alone for a TG that */ \
+	/* hears some inputs only (midi.notes_off_by_device): Lua's */ \
+	X (void, md_tg_notes_off_apart, (unsigned nTG, int bApart))	\
 	/* The notes and pedals this input holds let go, and what it moved */ \
 	/* at rest, as when it is unplugged (its link is down): 0: no such */ \
 	/* device */							\
@@ -446,7 +451,7 @@ extern "C"
 	X (void, md_tg_note_gain, (unsigned nTG, int nNote, float fGain)) \
 	X (void, md_tg_note_pitch, (unsigned nTG, int nNote, float fSemitones)) \
 	/* The beat, for a voice's LFOs that keep to it (audio/notemod.h, CBeat): the tempo, */ \
-	/* and where it is, if nFollow; else it runs on (lua/notemod.lua) */ \
+	/* and where it is, if nFollow; else it runs on (lua/tempo.lua) */ \
 	X (void, md_beat, (float fBPM, double fBeats, int nFollow)) \
 	/* How hard its key is pressed, 0..127: for a voice's routes (audio/notemod.h) */ \
 	X (void, md_tg_note_pressure, (unsigned nTG, int nNote, unsigned nValue)) \
@@ -463,16 +468,21 @@ extern "C"
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents) */ \
 	X (void, md_tg_tuning, (unsigned nTG, const double *pHz)) \
+	/* The notes that play take the TG's tuning and the offset as they are now (the DX7's have theirs from the key down) */ \
+	X (void, md_tg_retune, (unsigned nTG)) \
 	X (void, md_tune_offset, (float fCents)) \
 	/* The master volume: 0..1 (squared for loudness) */ \
 	X (void, md_master_volume, (float fVolume)) \
 	/* The effects (core/effects.h): each effect's name and settings */ \
-	/* section, its parameters by number (0 if none), set (clamped) in */ \
+	/* section, its kind (md_fx_kind: 1 in the route, 2 an insert, */ \
+	/* which goes from a bus to the same bus), its parameters by number */ \
+	/* (0 if none), set (clamped) in */ \
 	/* their own units; the buses; the route as (effect, from, */ \
 	/* to) triples, returning 0 if it is wrong (then nothing changes); */ \
 	/* md_fx_route_get returns the steps (writing up to nMax) */ \
 	X (const char *, md_fx_name, (unsigned nEffect)) \
 	X (const char *, md_fx_section, (unsigned nEffect)) \
+	X (int, md_fx_kind, (unsigned nEffect)) \
 	X (int, md_fx_param_info, (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)) \
 	X (void, md_fx_set, (unsigned nEffect, unsigned nParam, float fValue)) \
 	/* The tempo the delay's synced times are at (beats a minute) */ \
@@ -778,7 +788,8 @@ extern "C"
 	/* recorder, a loop, goes on and nothing is muted; frames as */ \
 	/* md_record_info's total counts them. 0, or an error as for */ \
 	/* md_record_save; how it goes: md_record_info. Done with a save_error: */ \
-	/* it ended early, -7 no room, -105 too slow, -106 4 GB. */ \
+	/* it ended early, -7 no room, -105 too slow, -106 4 GB. Aborted with */ \
+	/* one (md_record_save's too): its file could not be removed. */ \
 	/* md_record_mark: total, where a take begins; its peak and clips from 0 */ \
 	X (int, md_record_take, (const char *pPath, int b16, const char *pDescription, const char *pReference, \
 				 double fFrom, double fTo)) \
@@ -786,7 +797,9 @@ extern "C"
 	X (double, md_record_mark, (void)) \
 	/* The take that was being written on a volume ("SD:") as the power */ \
 	/* went is cut to the sound it has, by the same task: save 2, and */ \
-	/* save_file, take_good and rate say of what. 0 if there was none */ \
+	/* save_file, take_good and take_rate say of what; 0 if there was none, */ \
+	/* 3 if the card failed (a new take there is refused till one is done: */ \
+	/* save_error -107). 0 once it has begun, or an error */ \
 	X (int, md_record_mend, (const char *pVolume)) \
 	/* The file being saved, or mended last ("" if none is) */ \
 	X (const char *, md_record_save_file, (void)) \

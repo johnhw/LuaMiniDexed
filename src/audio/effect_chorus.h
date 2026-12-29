@@ -34,6 +34,7 @@
 
 #include "effect_param.h"
 #include "delayline.h"
+#include "ramp.h"
 
 // X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
 #define CHORUS_PARAMETERS(X)								\
@@ -84,7 +85,7 @@ private:
 	float m_fLFOStep;		// 2 sin (pi f / fs)
 	float m_fLevel;
 	float m_fLevelApplied;	// ramps to m_fLevel over a block
-	bool m_bFresh;		// cleared: the lines' input comes in over a block
+	CFadeIn m_Fresh;	// cleared: the lines' input comes in
 
 	// The LFO, in quadrature
 	float m_fSin;

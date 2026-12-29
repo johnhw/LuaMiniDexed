@@ -33,11 +33,11 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `name`, `label` | its folder's name, which files have, so it can never change; and what people read, in the menus: short |
 | `name_size` | the longest name of a voice |
 | `voice` | the parameters of a voice: rows, below |
-| `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank, which has room for so many whatever it holds. The first of the first bank is what a TG has that has just been given this synth. Left out if `code` has them all |
+| `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank, which has room for so many whatever it holds. Bank 128 is every synth's, for the user's own voices: Store and Keep write it to `SD:/voices/NAME.lua` ([`ownvoices.lua`](../lua/ownvoices.lua)), in this same form. The first of the first bank is what a TG has that has just been given this synth. Left out if `code` has them all |
 | `detune_cents` | the cents that a step of the TG setting `detune` is, if not 1 (the DX7: 2). RPN 0:1 (fine tuning) allows for it |
 | `per_bank`, `max_bank` | with banks from `code`: a bank's voices (128) and the highest bank (1024), if not these |
 | `cc` | what a CC does on a TG that plays this synth, unless the user maps it in `midi.cc`: `{ [74] = "voice.cutoff" }` |
-| `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`). The menus of the others are not shown |
+| `uses` | the host's controls that it obeys, if not all of them (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`, `overdrive`). The menus of the others are not shown. A core on `CTGNotes` obeys all, and leaves it out |
 | `controllers` | what the mod wheel, foot, breath and pressure may move: `{ pitch = "Vibrato", eg_bias = "Cutoff" }`, any of `pitch`, `amplitude` and `eg_bias` (the switches lua-1.6's files have) and what it is in this core. Left out: they move nothing by themselves (the modulation matrix has them for every core), and their menus are not shown |
 | `tg` | settings of a TG that stay whatever its voice: rows as a voice's, `move` too, with a plain name (`chip`), no group and no `init`; no strings yet. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
 | `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
@@ -124,23 +124,33 @@ which tells the host of the class ([`audio/tg.h`](../audio/tg.h): `TCoreInfo`). 
 
 **Derive from `CTGNotes<CToneGenerator, BlockFrames, VoiceParams, MaxVoices>`** ([`audio/tgnotes.h`](../audio/tgnotes.h)), as all here but the
 DX7's do, also if the notes share one sound (an organ's wheels: they are then what `RenderBlock` adds up). It has which
-note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the controllers, the frame
+note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the controllers, the TG's overdrive, the frame
 of `Render`, and all that the host asks about notes. The core has these, public, called under the lock:
 
 | Member | What it does |
 |---|---|
 | `OnVoiceParam (n, value)` | below |
-| `RenderBlock (out, stride, frames)` | adds a block, `BlockFrames` long at the most, to `out`, which is silent; the right side of a stereo core at `out + stride`. It goes through the notes, i from 0 to `MaxVoices`, with `IsOn (i)`, and says `End (i)` once one is silent |
+| `RenderBlock (out, stride, frames)` | adds a block, `BlockFrames` long at the most (times the [oversampling](#oversampling)), to `out`, which is silent; the right side of a stereo core at `out + stride`. It goes through the notes, i from 0 to `MaxVoices`, with `IsOn (i)`, and says `End (i)` once one is silent |
 | `StartNote (i, idle)` | note i starts; `idle` false: it still sounds, and goes on from there |
 | `GetLevel (i)` | how loud it is now, 1 the most |
 | `ReleaseNote (i)`, `StopNote (i)` | if it is to know that a note is let go, or given up |
 | `OnClear ()` | if it has more to forget than its notes, which have all ended: a filter after them |
+| `IsSounding ()` | if it may sound with no note there (the sampler's voices that fade): that it does |
 
 As it renders it reads what a note is, `m_Note[i]`: `uchKey`, `uchVelocity`, `State` (`NoteReleased`: let go), and `fGain`, **to which it ramps the note over
 the block**: then nothing clicks, as a note given up (a panic, fewer voices) has a gain of 0 for one block more, and is ended. `NotePitch (i, SharedPitch (),
-frames)` is its pitch in semitones with all that moves it, `Hz ()` that in Hz, `Sourced (SourcePitch)` what the wheel, foot, breath and pressure ask of `controllers`, 0 to 1,
+frames)` is its pitch in semitones with all that moves it, `Hz ()` that in Hz, `Sourced (SourcePitch)` what the wheel, foot, breath and pressure ask of `controllers`, 0 to 1, `Vibrato (i)` the vibrato that comes of it, in semitones, to be added to the pitch,
 `IsQuiet (blocks)` true once nothing has sounded for so long. `ForEach (fn)` goes through every TG there is, for a native: which has this file?
-One that makes its sound at twice the rate has [`audio/halfband.h`](../audio/halfband.h) to come down.
+
+### Oversampling
+
+`engine.oversampling` is `CTGNotes`' work, and is every core's by itself: the constructor hands on the sample rate and the oversampling that it is given, and
+`m_fSampleRate` is then the rate that `RenderBlock` makes its sound at, 1 to 32 times the audio's. So:
+
+- **Use `m_fSampleRate` for whatever goes by the sample,** and never the constructor's number. `frames` is at that rate too, and `NotePitch` takes it.
+- **What moves once a block** (an envelope, a filter's coefficients) goes on doing so, as often as with none: `GetBlockRate ()` is how many blocks there are a second.
+- **A work buffer has room for `MaxFrames`** (2048), not `BlockFrames`. They are on the stack, 128 KB in all: a few, and clear only the `frames` that are used.
+- **A core that is no good at the audio rate** gives `CTGNotes` a higher number than it was given (the pad: 2 at least); one that cannot go so far, a lower one (the SID).
 
 ### What moves each note
 
@@ -155,7 +165,7 @@ One without the other stops the core's host test, by the names (`corecheck`).
 |---|---|
 | `NoteParams (i)` | a `const float *`: the core's own parameters by number, as note i has them for this block. Once a block for each note that sounds, after `NotePitch`; good until the next call. With no route it is `m_fParam` itself |
 | `m_fParam[n]` | what parameter n sounds at for the whole TG, as `OnVoiceParam` was told: for what is not a note's. (Every core has this) |
-| `NoteLFO (i, n)` | where LFO n (from 0) is in note i, -1 to 1: for the vibrato of `controllers` |
+| `NoteLFO (i, n)` | where LFO n (from 0) is in note i, -1 to 1 |
 | `VoiceParams`, `OwnParams` | all the parameters, the host's 50 among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
 | `TEnvelope`, `TEnvelopeTimes` | the envelope itself ([`audio/notemod.h`](../audio/notemod.h)), for a core's own amplitude |
 
@@ -200,7 +210,8 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 
 The patch editor makes a panel for the core, its files and its sound, from the description and the C++ ([`notes/editor-cores.md`](../../notes/editor-cores.md)). By shape, a group of
 `attack`, `decay`, `sustain` and `release` is an envelope to drag, one of a `shape` and a `rate` an LFO, drawn, and numbered groups of `source`, `target` and `depth` a list of routes. So a
-core needs none of this. It may have two files in `editor/`; after a change to one, or to the description, `luajit tools/generate.lua`, and [`patch_editor/wasm/build.sh`](../../patch_editor/wasm/build.sh) after one to the C++.
+core needs none of this. It may have two files in `editor/`; after a change to one, or to the description, `luajit tools/generate.lua` and [`patch_editor/tests/make-vectors.sh`](../../patch_editor/tests/make-vectors.sh), and [`patch_editor/wasm/build.sh`](../../patch_editor/wasm/build.sh) after one to the C++, that one
+before the vectors. What the three write is committed.
 
 **`layout.json`: the order** ([`pad/editor/layout.json`](pad/editor/layout.json)). What it leaves out comes after, so a new parameter is always there.
 

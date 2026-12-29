@@ -3,7 +3,7 @@
 -- with the sound it had; TGs that name the same share it (synthcore.lua; why it is so:
 -- notes/core-design.md, "What takes long is prepared first").
 --
---   local p = prepare.new(what, kind, ready)
+--   local p = prepare.new(what, kind, ready, say)
 --     what     a name for messages ("Soundfont")
 --     kind     the core's functions (its module code, lists.NAME):
 --                open(name)  -> n, a number for it (from 1); or nil, why, and true if it is
@@ -12,6 +12,7 @@
 --                close(n)    -> true: it is gone; false: a note still sounds with it
 --                keep        ms one that nobody wants is kept, if not M.Keep
 --     ready    fn(tg): what that TG wants is ready, or there is no getting it
+--     say      fn(line 1, 2, 3, ms): how far a load is, for the display
 --   p.want(key, tg, name)  -> n if it is ready, 0 if it cannot be had; nil: ready(tg) comes
 --                     later. key: who wants it, one name at a time. "" is no name: 0
 --   p.tick()          one step
@@ -39,7 +40,7 @@ function M.result(n, why)
   return nil, require("ffi").string(why()), n == -2
 end
 
-function M.new(what, kind, ready)
+function M.new(what, kind, ready, say)
   local P = {}
   local items, wanted = {}, {}          -- [name] = { name, state, n, since, done, why }; [key] = { tg, name }
   local loading
@@ -104,7 +105,7 @@ function M.new(what, kind, ready)
   local function show(it)
     if now() - it.shown < M.ShowAfter then return end
     it.shown = now()
-    require("menu").message(what, shown_name(it), ("%d%%"):format(it.done * 100), 2 * M.ShowAfter)
+    say(what, shown_name(it), ("%d%%"):format(it.done * 100), 2 * M.ShowAfter)
   end
 
   function P.tick()

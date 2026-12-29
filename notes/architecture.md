@@ -139,3 +139,24 @@ What to read in it:
 
 A change to what a note does is most often in [`midi.lua`](../src/lua/midi.lua) or a script's hook. One in [`tgevents.h`](../src/audio/tgevents.h) or in
 the sharing out of the TGs concerns every synth core, and needs the Pi: QEMU does not show its timing.
+
+## How the Lua modules hang together
+
+Below, each module needs only what is under it: [`util.lua`](../src/lua/util.lua), [`fault.lua`](../src/lua/fault.lua), [`hooks.lua`](../src/lua/hooks.lua),
+[`sched.lua`](../src/lua/sched.lua) and [`kinds.lua`](../src/lua/kinds.lua); the synth cores ([`cores.lua`](../src/lua/cores.lua)); the settings
+([`config.lua`](../src/lua/config.lua)), whose schema asks the cores; the display ([`display.lua`](../src/lua/display.lua)). The host test `lualint` says if one
+of these comes to need the synth, however indirectly. (Two small rings are in it: the settings and what looks at the pins at power on, which runs between two readings of
+them; a performance's file as Lua and as JSON. And what a core adds to the synth, as the DX7's `dx7voice.lua` does, runs when the synth asks for it, and may use what is above.) On top are the screen's panels, the consoles and [`main.lua`](../src/lua/main.lua), which nothing below asks for but `pinsafe.lua`: whether the start is over.
+
+**Between them is a knot** of 27 modules that need each other in a ring: the TGs, MIDI, the targets and the modulation, performances and scripts, the menus,
+the controls and the recorder. It was 44, with a second of 10 (the consoles and the panels), until 28 December 2026. What went was functions in the wrong
+module: a message is the display's and not the menus', the beat is told to the engine by `tempo.lua`, and a core is given what it used to fetch from above. That made the code
+no shorter (31,480 lines without comments, before and after). What is left is one program in 27 files, and each knows of the others for a reason:
+
+- A target is a TG's setting, a macro or a curve, and each of these is asked for by a target's name.
+- A CC moves a TG, and a TG that changes its channel lets go of MIDI's pedals.
+- A performance loads its scripts, and a script that is loaded gets what the performance has for it.
+- A button runs an action, and an action opens a menu, turns the volume or starts the recorder; the Record menu is the recorder's own.
+
+To cut these would take a layer of names or events between them, which hides a need and does not end it. So a module there may require another. Where that goes round,
+the one that is asked later requires it inside the function, and says so ([`coding.md`](coding.md#layout), Layout). A module below the knot may not.

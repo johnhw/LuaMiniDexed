@@ -26,6 +26,7 @@ local S = require "synth"
 local midi = require "midi"
 local fault = require "fault"
 local sched = require "sched"
+local fuzzlib = require "tests.fuzzlib"
 local config = require "config"
 local screen = require "screen"
 local panels = require "panels"
@@ -59,6 +60,7 @@ local Unsafe = { [0x2E] = true, [0x33] = true, [0x2F] = true, [0x30] = true, [0x
 local stats = { reports = 0, notes = 0, layouts = 0, ticks = 0, slowest = 0, emitted = 0 }
 local slow = {}
 local task, stop_at, memory0, faults0, slow_ms
+local finished                  -- the task came to its end
 local report = ffi.new("uint8_t[8]")
 local down = {}                 -- codes held now
 local kbd
@@ -226,9 +228,24 @@ local function one()
   else churn() end
 end
 
-function M.start(seconds, seed, per_tick)
-  r = math.random
-  math.randomseed(seed or 1)
+-- What it makes go wrong on purpose, as run-fuzz.sh finds it in the log (plain text): the hostile panel's sources and widgets
+M.Expected = { "panels hostile " }
+
+-- The failures that count: the errors caught but the hostile panel's, and what was thrown
+local function failures() return (stats.thrown or 0) + fuzzlib.faults() end
+
+local steps, run                -- fuzzlib's: each step from a seed of its own
+
+-- Steps played again, as the report gives them (a test of a failure)
+function M.replay(list) run:replay(list) end
+
+-- verbose: a step number, from which each is logged (true: from the first)
+function M.start(seconds, seed, per_tick, verbose)
+  steps = fuzzlib.steps(seed or 1)
+  r = steps.r
+  run = fuzzlib.runner("fuzzui", steps, one, failures)
+  fuzzlib.meant(M.Expected)
+  run.verbose = verbose == true and 1 or verbose
   kbd = pckeyboard.new(function() stats.emitted = stats.emitted + 1 end)
   collectgarbage()
   memory0 = collectgarbage("count")
@@ -240,10 +257,11 @@ function M.start(seconds, seed, per_tick)
   -- host, QEMU's, would stop the menu now and then)
   slow_ms, panels.SlowMs = panels.SlowMs, 1000
   stop_at = sched.now() + (seconds or 60) * 1e6
-  task = sched.every(5, function()
-    if sched.now() >= stop_at then return false end
+  finished = false
+  task = sched.own.every(5, function()       -- (own: a System Reset, from a fuzz beside it, does not cancel it)
+    if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
-    for _ = 1, per_tick or 3 do one() end
+    run:tick(per_tick or 3)
     stats.slowest = math.max(stats.slowest, fault.clock() - t0)
     stats.ticks = stats.ticks + 1
   end)
@@ -267,10 +285,15 @@ function M.report(log)
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
-  need(sched.now() >= stop_at, "the task still running")
+  local why = run:report(log)    -- (first: what it watched, and a failure made short)
+  need(why == nil, why)
+  need(stats.ticks < 1000 or stats.reports > 0 and stats.notes > 0 and stats.layouts > 0, "a kind of step never played")
+  -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
+  local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
+  need(finished, "the task " .. state)
   log(("fuzzui: %d ticks, %d reports, %d notes, %d layout changes; slowest tick %d us; task %s")
     :format(stats.ticks, stats.reports, stats.notes, stats.layouts, stats.slowest,
-      sched.now() >= stop_at and "done" or "still running"))
+      state))
   local info = ffi.new("md_loop_info")
   N.md_loop_stats(info, 0)
   local screen_info = ffi.new("md_screen_info")
@@ -278,14 +301,10 @@ function M.report(log)
   log(("fuzzui: main loop: %d passes, longest %d us (synth %d, Lua %d, screen %d)")
     :format(info.passes, info.pass_worst, info.synth_worst, info.lua_worst, screen_info.worst_us))
   -- (the hostile panel's sources and widgets fail on purpose: counted apart)
-  local faults, on_purpose = 0, 0
-  for where, n in pairs(fault.counts) do
-    if tostring(where):find("^panels hostile ") then on_purpose = on_purpose + n
-    else faults = faults + n end
-    log(("fuzzui: errors at %s: %d"):format(where, n))
-  end
-  log(("fuzzui: errors caught: %d (before: %d; the hostile panel's: %d)")
-    :format(faults, faults0, on_purpose))
+  for where, n in pairs(fault.counts) do log(("fuzzui: errors at %s: %d"):format(where, n)) end
+  local faults = fuzzlib.faults()
+  log(("fuzzui: errors caught: %d (before: %d; made on purpose: %d)")
+    :format(faults, faults0, fuzzlib.meant_count()))
   need(faults == 0, "errors caught")
   for what, n in pairs(stats.throws or {}) do log(("fuzzui: thrown %dx: %s"):format(n, what)) end
   log(("fuzzui: thrown: %d"):format(stats.thrown or 0))
@@ -315,6 +334,11 @@ function M.report(log)
   for i = #down, 1, -1 do down[i] = nil end
   send(0)
   if not scripts.is_loaded("hdmilayout") then load_example("hdmilayout") end
+  local ui = require "ui"
+  if ui.locked() then                   -- (Lock is an item of the menus: the keys do nothing till it is opened)
+    log("fuzzui: the panel was locked")
+    ui.unlock()
+  end
   for _ = 1, 8 do press(K.Escape) end
   if screenconsole.viewing() then press(K.F11) end
   if screenconsole.focused() then press(K.F12) end

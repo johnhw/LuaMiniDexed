@@ -9,6 +9,8 @@ kernel*.map
 *.img
 __pycache__/
 /sdcard/
+/patch_editor/out/
+/mdx-out/
 /sdcard-*
 
 # Releases (tools/package-release.sh)

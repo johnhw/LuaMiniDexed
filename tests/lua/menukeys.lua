@@ -11,13 +11,11 @@
 --   4. The number field: typed and drawn, set by Enter, refused in red,
 --      left by Esc; it takes every key, so no note plays.
 --   5. Ctrl with a letter plays nothing; the parser (menukeys.parse).
---   6. The help page names every key bound, and the notes of Z and Q.
+--   6. The help page names every key bound, and the notes of Z and Q; and every button of a game pad.
 -- Also: without a view the keypad's Enter selects; the field is edited at
 -- its cursor (lineedit.lua) and held to menukeys.TypedMax.
 -- The hash covers each check's name and result.
 
-local N = require "native"
-local T = N.test
 local ffi = require "ffi"
 local screen = require "screen"
 local panels = require "panels"
@@ -25,9 +23,9 @@ local menu = require "menu"
 local view = require "menuview"
 local keys = require "menukeys"
 local pckeyboard = require "pckeyboard"
-local config = require "config"
 local S = require "synth"
 local keycodes = require "keycodes"
+local gamepad = require "gamepad"
 local help = require "help"
 local util = require "util"
 local screentest = require "tests.screentest"
@@ -102,7 +100,9 @@ function M.run(log)
     menu.go("/TG1/Pitch Bend/Bend Step")
     menu.event("back")
     check("the last: down to Back", key(Down) and view.on_back(menu.list()), true)
-    check("on Back: down stays", key(Down) and view.on_back(menu.list()), true)
+    check("on Back: down is the first item", key(Down) and not view.on_back(menu.list())
+          and menu.current().name, "Bend Range")
+    check("up from the first: Back", key(Up) and view.on_back(menu.list()), true)
     check("up: the last again", key(Up) and not view.on_back(menu.list())
           and menu.current().name, "Bend Step")
     key(Down)
@@ -266,6 +266,39 @@ function M.run(log)
     end
     check("help: Z's note", said(Z), true)
     check("help: Q's note", said(K.letter "Q"), true)
+    -- a game pad's: each bound is in a row of its own words, and each word there is a button bound.
+    -- (Two held: "Y with LB RB" has Y with each; "Back with Start" is said once, whichever is held first)
+    local function button(name)
+      return (name:gsub("^up$", "D-pad"):gsub("^down$", "D-pad"):gsub("^left$", "D-pad"):gsub("^right$", "D-pad")
+              :gsub("^left_[xy]$", "Left stick"):gsub("^plus$", "+"):gsub("^minus$", "-"):gsub("^[ablrx][bt]?$", string.upper)
+              :gsub("^%l", string.upper))
+    end
+    local bound, words = {}, { with = true, ["↑"] = true, ["↓"] = true }
+    for name in pairs(gamepad.Bindings) do
+      local held, with = name:match("^(%w+)%+(%w+)$")
+      local want = held and button(held) .. " with " .. button(with) or button(name)
+      for word in want:gmatch "%S+" do words[word] = true end
+      if not (held and bound[button(with) .. " with " .. button(held)] ~= nil) then bound[want] = false end
+    end
+    local from, extra = false, {}
+    for _, line in ipairs(help.Pages[2][2]) do
+      if type(line) == "string" then from = from or line:find("^A game pad") ~= nil
+      elseif from then
+        local held, rest = line[1]:match "^(%S+) with (.*)$"
+        for word in (rest or line[1]):gmatch "%S+" do
+          for _, want in ipairs { held and held .. " with " .. word or word, held and word .. " with " .. held or word } do
+            if bound[want] ~= nil then bound[want] = true end
+          end
+          if not words[word] then extra[#extra + 1] = word end
+        end
+        if bound[line[1]] ~= nil then bound[line[1]] = true end
+      end
+    end
+    missing = {}
+    for want, there in pairs(bound) do if not there then missing[#missing + 1] = want end end
+    table.sort(missing)
+    check("help: every button of a pad", table.concat(missing, " "), "")
+    check("help: and no other", table.concat(extra, " "), "")
 
     panels.stop()
     check("stopped: no view", view.views, 0)

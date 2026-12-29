@@ -4,7 +4,8 @@
 --
 -- Episodes. In each, MIDI from two inputs with things changed under the held keys (channels, mono, polyphony,
 -- key ranges and fades, transposition, the input a TG plays from, voices, performances, delays, glides,
--- resets of the controllers). A model keeps what is held: each key down and each pedal down, by input and channel.
+-- resets of the controllers), and in half of them the example scripts that play notes, loaded and unloaded (transpose, autochord,
+-- chords, arpeggio, with their settings drawn). A model keeps what is held: each key down and each pedal down, by input and channel.
 -- Then all of it is let go, as a player's hands would, with no panic: no key may be down, and no
 -- voice held, on any TG.
 --
@@ -23,11 +24,14 @@ local sched = require "sched"
 local fault = require "fault"
 local events = require "events"
 local performance = require "performance"
+local scripts = require "scripts"
+local scriptdata = require "scriptdata"
 
 local M = {}
 
 M.Forget = nil
 M.Settle = 60           -- ms after all is let go (a TG's delay is up to 50), before the look
+M.ScriptSettle = 600    -- ms, with an example script loaded: an arpeggio's last note sounds its gate (a step at 120 bpm: 500)
 
 local R = math.random
 local function pick(t) return t[R(#t)] end
@@ -66,7 +70,41 @@ local Do = {
     performance.apply_table { tg = { { channel = a, voice = voice }, { channel = b }, { channel = c }, { channel = 3 } } }
   end,
   pause = function() end,       -- (the next steps in another pass)
+  script = function(name, settings) end,        -- (below: Examples)
+  unload = function(name) if scripts.is_loaded(name) then scripts.unload(name) end end,
 }
+
+-- The example scripts that play notes, loaded in an episode with settings drawn (the most of each:
+-- a choice by its place, 0 its default) from SD:/examples (none there, as on a Pi: not loaded).
+-- Their Hold stays off: it keeps notes on by design. (Not the looper: its loop plays on)
+M.ExamplesDir = "SD:/examples"
+local Examples = {
+  { "transpose", {} },
+  { "autochord", { { "chord", 9 } } },
+  { "chords", { { "mode", 3 }, { "chord", 30 }, { "key", 12 }, { "scale", 8 }, { "size", 3 }, { "inversion", 5 },
+                { "voicing", 4 }, { "bass", 3 }, { "strum", 120 }, { "strum_dir", 3 } } },
+  { "arpeggio", { { "mode", 6 }, { "steps", 4 }, { "octaves", 4 }, { "gate", 100 } } },
+}
+local sources = {}              -- [name] = its text, or false (read once)
+local function source(name)
+  if sources[name] == nil then
+    local f = io.open(M.ExamplesDir .. "/" .. name .. ".lua", "rb")
+    sources[name] = f and f:read("*a") or false
+    if f then f:close() end
+  end
+  return sources[name]
+end
+function Do.script(name, settings)
+  local text = source(name)
+  if not text then return end
+  local data = scriptdata.get()
+  data[name] = settings
+  settings.hold = false
+  scripts.load(name, text)      -- (one loaded already is replaced)
+end
+local function unload_examples()
+  for _, e in ipairs(Examples) do Do.unload(e[1]) end
+end
 
 -- What is drawn: { how often, a function that gives the step }
 local Draw = {
@@ -103,6 +141,16 @@ local function drawn(seed, most)
       if x <= 0 then list[i] = d[2]() break end
     end
   end
+  -- (the example scripts drawn after the rest, so that a seed's other steps are as they were)
+  if R(2) == 1 then
+    for _ = 1, R(3) do
+      local e = Examples[R(#Examples)]
+      local step = { "script", e[1], {} }
+      for _, s in ipairs(e[2]) do step[3][s[1]] = R(0, s[2]) end
+      if R(4) == 1 then step = { "unload", e[1] } end
+      table.insert(list, R(#list + 1), step)
+    end
+  end
   return list
 end
 
@@ -132,6 +180,7 @@ end
 
 -- What hangs after them, or nil
 function M.play(list)
+  unload_examples()
   keys, pedals = {}, {}
   midi.panic()
   performance.apply_table { tg = { { channel = 1 }, { channel = 2 }, { channel = "omni" }, { channel = 3 } } }
@@ -147,7 +196,9 @@ function M.play(list)
     if not (M.Forget and n % M.Forget == 0) then send(k[1], 0x80 + k[2], k[3], 0) end
   end
   for _, p in pairs(pedals) do send(p[1], 0xB0 + p[2], p[3], 0) end
-  wait(M.Settle)
+  local scripted = false
+  for _, e in ipairs(Examples) do scripted = scripted or scripts.is_loaded(e[1]) end
+  wait(scripted and M.ScriptSettle or M.Settle)
   return held()
 end
 
@@ -166,10 +217,20 @@ local function shortened(list)
   return list
 end
 
+local function value_text(v)
+  if type(v) == "string" then return ("%q"):format(v) end
+  if type(v) ~= "table" then return tostring(v) end
+  local keys, out = {}, {}
+  for k in pairs(v) do keys[#keys + 1] = k end
+  table.sort(keys)
+  for _, k in ipairs(keys) do out[#out + 1] = k .. " = " .. value_text(v[k]) end
+  return "{ " .. table.concat(out, ", ") .. " }"
+end
+
 local function step_text(step)
   local out = {}
   for i = 1, 5 do
-    if step[i] ~= nil then out[#out + 1] = type(step[i]) == "string" and ("%q"):format(step[i]) or tostring(step[i]) end
+    if step[i] ~= nil then out[#out + 1] = value_text(step[i]) end
   end
   return "{ " .. table.concat(out, ", ") .. " },"
 end
@@ -195,6 +256,7 @@ function M.start(seconds, seed, steps)
       end
       seed = seed + 1
     end
+    unload_examples()
     midi.panic()
     stats.running = false
     return false                -- (the task ends)

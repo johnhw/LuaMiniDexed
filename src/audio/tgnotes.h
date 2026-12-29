@@ -22,6 +22,8 @@
 
 #include "tgbase.h"
 #include "tgparam.h"
+#include "halfband.h"
+#include "overdrive.h"
 #include <stdio.h>
 
 // What a synth core whose TG plays a number of notes, each by itself, may derive its
@@ -32,14 +34,15 @@
 //
 //	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)
 //							adds the notes to pOut, which is silent, a block
-//							of BlockFrames at the most; if it is stereo, the
-//							right side at pOut + nStride
+//							of BlockFrames at the most, times the oversampling;
+//							if it is stereo, the right side at pOut + nStride
 //	void StartNote (unsigned i, bool bIdle)		note i starts (bIdle: it was silent)
 //	float GetLevel (unsigned i)			how loud it is now, 1 the most
 //	void ReleaseNote (unsigned i)			if it is to know: its key and pedals let it go
 //	void StopNote (unsigned i)			the same: it is given up (below)
 //	void OnClear (void)				if it has more than its notes to forget, a filter
 //							after them: every note has ended (ClearSound)
+//	bool IsSounding (void)				if it may sound with no note there: it does
 //
 // each called under the lock, and public. RenderBlock goes through the notes with IsOn (i),
 // reads m_Note[i], and says End (i) once one is silent.
@@ -47,8 +50,12 @@
 // **Nothing clicks, if the core ramps each note over its block to m_Note[i].fGain.** A note given up
 // (a panic, fewer voices) has a gain of 0 and one block more, NoteEnding, and is then ended here.
 //
-// It says uses = { "pitch_bend", "portamento", "mono", "detune",
-// "tuning", "sustain", "sostenuto", "hold", "note_gain", "note_pitch" } in its description.
+// **Oversampling (engine.oversampling) is done here,** as the DX7's is: a core makes its sound at m_fSampleRate, which is
+// that many times the audio rate, and this brings it down (halfband.h). What moves once a block goes on doing so, as often
+// as with none (GetBlockRate). A core that needs at least twice the rate, or can do no more than some, gives the
+// constructor another number than it was given.
+//
+// **The TG's overdrive is done here too,** on all of its notes together, before the volume.
 //
 // With bNoteMod the voice has envelopes, LFOs and routes for each note too (notemod.h), and
 // RenderBlock reads a note's parameters from NoteParams (i).
@@ -61,6 +68,8 @@ class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? 
 public:
 	static const unsigned MaxVoices = nMaxNotes;
 	static const unsigned OwnParams = nVoiceParams;
+	// The most frames that RenderBlock is given
+	static const unsigned MaxFrames = nBlockFrames * CDownsample::Most;
 
 	bool Render (float *pBuffer, unsigned nFrames)
 	{
@@ -72,13 +81,20 @@ public:
 		{
 			for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += nBlockFrames)
 			{
-				Synth ()->RenderBlock (pBuffer + nPos, nFrames, nEnd - nPos < nBlockFrames ? nEnd - nPos : nBlockFrames);
+				const unsigned n = nEnd - nPos < nBlockFrames ? nEnd - nPos : nBlockFrames;
+				m_nVibrato += (uint32_t) (5.5f / m_fSampleRate * (n * m_nTimes) * 4294967296.0f);
+				if (m_nTimes == 1) Synth ()->RenderBlock (pBuffer + nPos, nFrames, n);
+				else RenderOver (pBuffer + nPos, nFrames, n);
 				if (bNoteMod) m_Mod.Step ();
 				if (!m_bEnding) continue;
 				m_bEnding = false;
 				for (unsigned i = 0; i < nMaxNotes; i++) if (m_Note[i].State == NoteEnding) End (i);
 			}
 		});
+		for (unsigned c = 0; c < TCore::Channels; c++)
+		{
+			if (m_Drive[c].active ()) m_Drive[c].process (pBuffer + c * nFrames, nFrames);
+		}
 		this->m_SpinLock.Release ();
 		ApplyGain (pBuffer, nFrames);
 		return false;
@@ -106,6 +122,7 @@ public:
 		case TGParamPortaGliss:		m_bGlissando = f >= 0.5f;	break;
 		case TGParamPortaTime:		m_fGlideTime = f;		break;
 		case TGParamPortaSwitch:	m_bGlideOn = f >= 0.5f;		break;
+		case TGParamOverdrive:		m_Drive[0].Want = m_Drive[1].Want = f;	break;
 		case TGParamMono:
 			if (m_bMono != (f >= 0.5f)) this->Locked ([&]
 			{
@@ -199,6 +216,8 @@ public:
 		this->Locked ([&]
 		{
 			for (unsigned i = 0; i < nMaxNotes; i++) End (i);
+			for (CDownsample &rDown : m_Down) rDown.Clear ();
+			for (COverdrive &rDrive : m_Drive) rDrive.stop ();
 			Synth ()->OnClear ();
 		});
 	}
@@ -206,17 +225,20 @@ public:
 	void ReleaseNote (unsigned i) {}
 	void StopNote (unsigned i) {}
 	void OnClear (void) {}
+	bool IsSounding (void) { return false; }
 
 	// How much the sources move the pitch, in 1/127ths, as the DX7's
 	unsigned GetModulation (void) const	{ return (unsigned) (Sourced (SourcePitch) * 127.0f + 0.5f) << 16; }
 
 protected:
-	// The most notes and the sample rate, as the constructor has them
-	CTGNotes (unsigned nNotes, unsigned nSampleRate)
-	:	m_fSampleRate ((float) nSampleRate),
+	// The most notes, the audio rate and the oversampling, as the constructor has them
+	CTGNotes (unsigned nNotes, unsigned nSampleRate, unsigned nOversampling)
+	:	m_nTimes (CDownsample::Times (nOversampling)),
+		m_fSampleRate ((float) nSampleRate * m_nTimes),
 		m_nVoices (nNotes < 1 ? 1 : nNotes < nMaxNotes ? nNotes : nMaxNotes),
 		m_Mod (nVoiceParams, nBlockFrames, nSampleRate)
 	{
+		for (COverdrive &rDrive : m_Drive) rDrive.init (nSampleRate);
 	}
 	void OnNoteMod (unsigned n, float fValue)	{ m_Mod.Set (n, fValue); }
 	friend CBase;
@@ -251,10 +273,14 @@ protected:
 	bool IsOn (unsigned i) const	{ return m_Note[i].State != NoteOff; }
 	void End (unsigned i)		{ m_Note[i].State = NoteOff; m_Note[i].bDown = false; }
 
+	// How many blocks there are a second (an envelope that moves once in each)
+	float GetBlockRate (void) const	{ return m_fSampleRate / (m_nTimes * nBlockFrames); }
+
 	// Whether no note has sounded for so many blocks before this one (what the core has after the
-	// notes, a filter, is quiet by then): once a block
+	// notes, a filter, is quiet by then): once a block. (Not with oversampling: this class asks then)
 	bool IsQuiet (unsigned nBlocks)
 	{
+		if (Synth ()->IsSounding ()) { m_nQuiet = 0; return false; }
 		for (unsigned i = 0; i < nMaxNotes; i++) if (IsOn (i)) { m_nQuiet = 0; return false; }
 		if (m_nQuiet >= nBlocks) return true;
 		m_nQuiet++;
@@ -305,6 +331,13 @@ protected:
 	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
 	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (this->m_fParam[n], fMin, fMax); }
 
+	// The vibrato that the wheel, foot, breath and pressure ask for (SourcePitch), in semitones, half a one at the
+	// most: once a block for note i, with its pitch. By the voice's LFO 1; without notemod.h, by a sine that all share
+	float Vibrato (unsigned i) const
+	{
+		const float f = Sourced (SourcePitch);
+		return f > 0 ? (bNoteMod ? NoteLFO (i, 0) : sinf (m_nVibrato * (6.2831853f / 4294967296.0f))) * f * 0.5f : 0;
+	}
 	// Where the voice's LFO n (from 0) is in note i, -1 to 1
 	float NoteLFO (unsigned i, unsigned n) const	{ return m_Mod.GetLFO (m_NoteMod[bNoteMod ? i : 0], n); }
 
@@ -337,7 +370,8 @@ protected:
 		m_fGainNow = fTo;
 	}
 
-	const float m_fSampleRate;
+	const unsigned m_nTimes;		// oversampling: 1, 2, 4 ... 32
+	const float m_fSampleRate;		// RenderBlock's: the audio rate, so many times
 	unsigned m_nVoices;			// the most now
 
 	// CTGEvents'
@@ -449,6 +483,17 @@ protected:
 private:
 	TCore *Synth (void)	{ return static_cast<TCore *> (this); }
 
+	// A block of nFrames, made at m_nTimes the audio rate, and brought down
+	void RenderOver (float *pOut, unsigned nStride, unsigned nFrames)
+	{
+		if (IsQuiet (16)) return;		// (what the filters down still had is out)
+		const unsigned nWork = nFrames * m_nTimes;
+		float Work[TCore::Channels * MaxFrames] __attribute__ ((aligned (16)));
+		memset (Work, 0, TCore::Channels * nWork * sizeof *Work);
+		Synth ()->RenderBlock (Work, nWork, nWork);
+		for (unsigned c = 0; c < TCore::Channels; c++) m_Down[c].Process (Work + c * nWork, pOut + c * nStride, nFrames, m_nTimes);
+	}
+
 	// A controller, 0 to 1, by its response; or uchOwn, if that is more
 	float Controller (unsigned i, uint8_t uchOwn = 0) const
 	{
@@ -546,6 +591,7 @@ private:
 	uint32_t m_nAge = 0;
 	bool m_bEnding = false;			// a note is
 	unsigned m_nQuiet = 0;			// blocks with none
+	uint32_t m_nVibrato = 0;		// Vibrato's sine: its place, 5.5 Hz
 	volatile float m_fGain = 1.0f;
 	float m_fGainNow = 0;			// as last rendered
 	const int32_t *m_pTuning = 0;
@@ -566,6 +612,9 @@ private:
 	uint8_t m_uchSource[Sources] = { 0, 0, 0, 0 };
 	const uint8_t *m_pResponse[Sources] = { 0, 0, 0, 0 };
 	float m_fSource[Sources][4] = { { 0 } };
+
+	CDownsample m_Down[2];			// left, right
+	COverdrive m_Drive[2];
 
 	CNoteMod m_Mod;
 	CNoteMod::TNote m_NoteMod[bNoteMod ? nMaxNotes : 1];

@@ -13,7 +13,6 @@ end
 local perf = require "perffile"
 local perfjson = require "perfjson"
 local util = require "util"
-local log = require "util".logger
 local failed, count = 0, 0
 local function check(what, ok, more)
   count = count + 1

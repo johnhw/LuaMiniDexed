@@ -17,7 +17,6 @@
 -- The hash covers each check's name and result.
 
 local N = require "native"
-local T = N.test
 local ffi = require "ffi"
 local screen = require "screen"
 local panels = require "panels"
@@ -34,7 +33,7 @@ local screentest = require "tests.screentest"
 local M = {}
 
 local K = keycodes
-local Right, Left, Down, Up = K.Right, K.Left, K.Down, K.Up
+local Right, Left, Down = K.Right, K.Left, K.Down
 local Enter, Esc, Backspace = K.Enter, K.Escape, K.Backspace
 local Home, Delete, End = K.Home, K.Delete, K.End
 local F, Z = K.letter "F", K.letter "Z"

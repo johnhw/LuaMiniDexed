@@ -52,10 +52,10 @@ CoreCpp := $(filter-out %/fm_fast_loops.o,$(OBJS))
 Own := $(filter-out core/kernel.cpp core/main.cpp lua_support/execmem.cpp,\
 	$(wildcard core/*.cpp audio/*.cpp lua_support/*.cpp midi/*.cpp net/*.cpp support/*.cpp))
 Circle := $(addprefix lib/,string ptrlist ptrarray ptrlistfiq device devicenameservice nulldevice time logger numberpool \
-	writebuffer sound/soundbasedevice net/ipaddress display classallocator chargenerator font8x16 font6x7 font8x8 font8x10 \
+	writebuffer usb/usbgamepad usb/usbgamepadxbox360 sound/soundbasedevice net/ipaddress net/netconfig net/netsocket display classallocator chargenerator font8x16 font6x7 font8x8 font8x10 \
 	font8x12 font8x14 font12x22) $(addprefix addon/display/,hd44780device chardevice ssd1306device st7789device st7789display)
 Objects := $(Own:%.cpp=$(O)/%.o) $(CoreCpp:%=$(O)/%) $(Circle:%=$(O)/circle/%.o) \
-	$(O)/circle/ff.o $(O)/circle/ffunicode.o $(O)/support/inflate.o $(O)/host.o $(O)/luamodules.o
+	$(O)/circle/ff.o $(O)/circle/ffunicode.o $(O)/support/inflate.o $(O)/host.o $(O)/panel.o $(O)/usbpad.o $(O)/hostnet.o $(O)/luamodules.o
 
 # The heap's block sizes are the build's (tools/circle-build.sh)
 HeapSizes := $(shell sed -n 's/.*\(HEAP_BLOCK_BUCKET_SIZES=[0-9A-Fa-fx,]*\).*/\1/p' ../tools/circle-build.sh | head -1)
@@ -76,8 +76,13 @@ $(O)/cores/cores.h: FORCE
 Compile = @mkdir -p $(@D); echo "  CPP   $(@:$(O)/%=%)"; $(CXX) -c -o $@ $<
 $(O)/circle/%.o: $(CIRCLE)/%.cpp ; $(Compile)
 $(O)/host.o: $(HERE)/host.cpp ; $(Compile)
+$(O)/panel.o: $(HERE)/panel.cpp ; $(Compile)
+$(O)/usbpad.o: $(HERE)/usbpad.cpp ; $(Compile)
+$(O)/hostnet.o: $(HERE)/hostnet.cpp ; $(Compile)
 $(O)/%.o: %.cpp ; $(Compile)
 $(O)/%.o: %.cc ; $(Compile)
+$(O)/%.o: %.S $(filter cores/%,$(EXTRACLEAN))		# (and what a core.mk makes for one)
+	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
 $(O)/support/inflate.o: support/inflate.c
 	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
 $(O)/circle/%.o: $(CIRCLE)/addon/fatfs/%.c
@@ -88,7 +93,8 @@ $(CIRCLE)/addon/fatfs/ff.c $(CIRCLE)/addon/fatfs/ffunicode.c: $(CIRCLE)/.done
 # The Lua modules, as LuaJIT.mk makes them for a 64-bit Pi
 $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
 Modules := $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
-$(O)/luamodules.S: $(Modules) $(LUAJIT_HOST) lua/embed.py
+# (cores.h: other cores have other modules, none of them newer)
+$(O)/luamodules.S: $(Modules) $(O)/cores/cores.h $(LUAJIT_HOST) lua/embed.py
 	@mkdir -p $(@D); python3 lua/embed.py $@ $(O)/luaz --bytecode $(LUAJIT_HOST) X $(Modules); touch $@
 $(O)/luamodules.o: $(O)/luamodules.S
 	@gcc -c -o $@ $<
@@ -105,5 +111,4 @@ $(O)/hostkernel: $(Objects) $(HERE)/stubs.lua
 
 FORCE:
 .PHONY: all FORCE generated
-.SECONDARY:
 -include $(Objects:.o=.d)

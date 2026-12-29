@@ -123,6 +123,11 @@ void md_midi_panic (const uint8_t *pMessage, unsigned nLength)
 	if (s_pSynth != 0 && pMessage != 0) s_pSynth->Panic (pMessage, nLength);
 }
 
+void md_tg_notes_off_apart (unsigned nTG, int bApart)
+{
+	if (s_pSynth != 0 && ToIndex (nTG)) s_pSynth->SetNotesOffApart (nTG, bApart != 0);
+}
+
 void md_midi_ignore_all_notes_off (int bIgnore)
 {
 	if (s_pSynth != 0) s_pSynth->SetIgnoreAllNotesOff (bIgnore != 0);
@@ -167,6 +172,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagLog", TEffectParameter::FlagLog},
+		{"FXFlagWhole", TEffectParameter::FlagWhole},
 		{"CurveMaxPoints", CCurves::MaxPoints}, {"CurveSlots", CCurves::MaxCurves},
 		{"BlockFrames", CTG::BlockFrames},	// (a TG renders whole blocks)
 		{"MaxPads", CGamePad::MaxPads},
@@ -234,6 +240,11 @@ const char *md_fx_name (unsigned nEffect)
 const char *md_fx_section (unsigned nEffect)
 {
 	return CEffects::GetSection (nEffect);
+}
+
+int md_fx_kind (unsigned nEffect)
+{
+	return (CEffects::IsRouted (nEffect) ? 1 : 0) | (CEffects::IsInsert (nEffect) ? 2 : 0);
 }
 
 int md_fx_param_info (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)
@@ -373,6 +384,11 @@ int md_mute_get (void)
 void md_tg_tuning (unsigned nTG, const double *pHz)
 {
 	if (ToIndex (nTG, CConfig::AllToneGenerators)) s_pEngine->SetTuning (nTG, pHz);
+}
+
+void md_tg_retune (unsigned nTG)
+{
+	if (ToIndex (nTG)) s_pEngine->GetTG (nTG)->Retune ();
 }
 
 void md_tune_offset (float fCents)

@@ -112,10 +112,11 @@ the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
 
 ## The TG overdrive
 
-`overdrive`, 0-60 dB: `PluginFxDrive` ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`overdrive`)), on the TG's notes
+`overdrive`, 0-60 dB: `COverdrive` ([`overdrive.h`](../src/audio/overdrive.h), in the host's, which the drive on the whole mix has too; [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`overdrive`)), on the TG's notes
 together, before the volume and the filter. Tests: [`tests/host/overdrive`](../tests/host/overdrive/), `test overdrive`.
 The user chose the sound by ear from three (24 December 2026; the prototype and the samples
 are in `~/build/overdrive`): the warm one, voiced; and then, playing it, 60 dB for 40.
+**Every other synth core has it** from [`tgnotes.h`](../src/audio/tgnotes.h), on what is brought down to the audio rate, one for each side of a stereo one; off, it is one test a chunk.
 
 In order: a DC filter (FM makes offsets, which the gain would lean on); the lows below
 120 Hz eased; the gain; the curve; the highs eased (a lowpass from 16 kHz down to 6); the
@@ -157,9 +158,10 @@ waveshaping: `pdsaw` and its like, `wsodd`, `wseven`, `wstilt`, `wtscan` (§2.7)
 Not the synth, but a controller for it. `upad1`-`upad4` are Circle's devices. The status
 callback, in the USB interrupt, copies each state into a snapshot, and [`gamepad.lua`](../src/lua/gamepad.lua) polls
 that. The hook `gamepad` sees every change first; then the settings' or the performance's
-bindings; then the default (the D-pad and buttons work the menus, Start is panic). The
-sticks and triggers are matrix sources (`pad1.left_x`). Wired pads only: Circle has no
-Bluetooth HID and no Xbox wireless. QEMU cannot plug one in, so the test injects states.
+bindings; then the default (the D-pad and buttons work the menus, Start is panic, X a chord, the stick and the triggers what a player's left hand and foot do: [`design.md`](design.md#decisions-taken), 17). The
+sticks and triggers are matrix sources (`pad1_left_x`). No Bluetooth: Circle has no HID over it. A PS5 DualSense has no driver: it comes as any HID pad, and `M.Maps` names
+its buttons. The drivers were read against Linux's and SDL's ([`circle-usb-pads.diff`](../src/patches/circle-usb-pads.diff)); each pad's reports, from those documents, are played in
+[`tests/host/xhci/pad-test.cpp`](../tests/host/xhci/pad-test.cpp). QEMU cannot plug one in, so the test injects states; the simulated Pi has one (console: `pad on`), through Circle's Xbox 360 driver.
 
 ## Not wanted
 

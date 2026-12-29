@@ -11,6 +11,7 @@
 ## Before the first edit
 
 1. Read [`claude.md`](../claude.md), [`coding.md`](coding.md), and the index's row for your change.
+   On a computer new to you, or new: `tools/check-setup.sh` first ([`build.md`](build.md#one-time-setup)); a test that fails for want of a tool says so in other words.
 2. Find where the code runs. **Lua** ([`src/lua/`](../src/lua/)) decides; **C++** makes sound and drives hardware;
    a **synth core** (a folder in [`src/cores/`](../src/cores/)) is reached only through `require "cores"` and
    `CToneGenerator`. If a user might want to change it, it belongs in Lua.
@@ -48,6 +49,9 @@ tests/test.sh                                    # light: 5 minutes. Mend what i
 tests/test.sh medium                             # as the last of a run of commits, or after a merge: 15 minutes more, with the Pi
 ```
 
+After a **new feature** (not a review, a fix or a refactoring), before it is reported done: the review of what was
+awkward in making it, [`feature-review.md`](feature-review.md), in the same report.
+
 - **To see it work,** not only pass: `qemu/run.sh -t 30`, the console's `lua CODE`,
   [`qemu/screenshot.sh`](../qemu/screenshot.sh) for the screen (show the user the picture after a change to it),
   [`tools/render/`](../tools/render/) for a sound without a Pi.
@@ -84,7 +88,8 @@ was there two or three times (Save over an unreadable performance, then the same
 
 - **The Lua is inside the kernel.** After an edit in [`src/lua/`](../src/lua/) run [`qemu/build.sh`](../qemu/build.sh);
   [`qemu/make-sd.sh`](../qemu/make-sd.sh) alone tests the old code. This is the commonest mistake of all. ([`tests/lua/`](../tests/lua/) is
-  on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.)
+  on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.) `run-all.sh` refuses a
+  QEMU kernel older than the Lua or C++ it holds, and names what is newer (`STALE_OK=1`: it only says so); `--host` builds its own.
 - **A generated file nobody made again.** After a change to the effects' or the settings' tables, or a merge: [`tools/generate.lua`](../tools/generate.lua), and
   [`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh) after one to the engine. Read the diff: a generator that no longer understood its source once left two settings out without a word.
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
@@ -92,6 +97,8 @@ was there two or three times (Save over an unreadable performance, then the same
 - **`try` tells builds apart by `git describe`,** which it reads from the image: commit before building, or it refuses.
 - **The wrong synth core.** `make` builds `dexed` unless `SYNTH_CORE` says otherwise;
   the first line of `src/cores/cores.h` names those of the last build. The DX7's tests fail on another core.
+- **After the full tranche, no QEMU kernel:** its last row builds the Pi kernels in the same clone, and `src/kernel8.img` goes. A QEMU test run
+  alone then says "QEMU printed nothing": `qemu/build.sh` first.
 - **A build of old objects:** after a header is moved or deleted, `make` stops at a stale `.d` file
   naming it. Delete the `.d` and `.o` files that do, not the tree.
 
@@ -149,6 +156,8 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
   true in Lua.
 - **`local function` before its use,** or it is a global that is nil, found only when that path
   runs.
+- **200 locals at the top of a file are the most,** and `menu.lua` is at it: one more, and the kernel says that "built-in module 'actions' is corrupt". `loadfile` says the
+  true reason; a new part goes in a module of its own ([`src/lua/menu/`](../src/lua/menu/README.md)).
 - **An empty table is `[]` or `{}` in JSON:** say which (`json.object`).
 - **`tostring(1.0)` is `1`,** and a whole float sent by OSC is an int (`osc.float`).
 - **A 64-bit value from a native is cdata:** `tonumber` it before arithmetic, `string.format` or use

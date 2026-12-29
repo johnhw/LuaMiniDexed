@@ -100,25 +100,25 @@ int main() {
 	for (int lg = 1; lg <= 5; lg++) {
 		const double high = Rate << lg;
 		auto through = [&](double f) {
-			PluginFxDown down;
+			CDownsample down;
 			const int n = 64 * 40;
 			Sound out(n), work(64 << lg);
 			double phase = 0;
 			for (int i = 0; i < n; i += 64) {
 				for (float &w : work) { w = sin(2 * M_PI * phase); phase += f / high; phase -= floor(phase); }
-				down.process(&work[0], &out[i], 64, lg);
+				down.Process(&work[0], &out[i], 64, 1 << lg);
 			}
 			double e = 0, m = 0;
 			for (int i = n / 2; i < n; i++) { e += out[i] * out[i]; m = std::max(m, (double) fabsf(out[i])); }
 			return std::make_pair(sqrt(2 * e / (n / 2)), m);
 		};
 		for (double f : { 500.0, 5000.0, 12000.0, 19900.0 }) pass = std::max(pass, fabs(dB(level([&] {
-			PluginFxDown down;
+			CDownsample down;
 			Sound out(4800 / 64 * 64), work(64 << lg);
 			double phase = 0;
 			for (size_t i = 0; i < out.size(); i += 64) {
 				for (float &w : work) { w = sin(2 * M_PI * phase); phase += f / high; phase -= floor(phase); }
-				down.process(&work[0], &out[i], 64, lg);
+				down.Process(&work[0], &out[i], 64, 1 << lg);
 			}
 			return out;
 		}(), f, 1600, 2880))));

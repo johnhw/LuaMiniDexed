@@ -94,7 +94,7 @@ mdeltree -i "$OUT/sd.img" ::/sysex ::/performance
 cat > "$OUT/bootguard-boot.cmd" <<'EOF2'
 lua if require("ffi").string(require("native").md_boot_reason()) ~= "" then print("RESTARTED", require("native").md_boot_level(), require("native").test.md_test_boot_unfinished()) require("console").execute("quit 0") end
 EOF2
-mmd -i "$OUT/sd.img" ::/test 2>/dev/null
+mmd -D s -i "$OUT/sd.img" ::/test 2>/dev/null
 mcopy -o -i "$OUT/sd.img" "$OUT/bootguard-boot.cmd" ::/test/boot.cmd
 for _ in 1 2 3; do printf "lua require('main').loop.ticks = 'x'\nwait 50\n"; done > "$OUT/bootguard-lua.cmd"
 LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 90 "$OUT/bootguard-lua.cmd" >/dev/null || STATUS=1

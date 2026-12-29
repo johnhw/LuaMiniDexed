@@ -71,7 +71,7 @@ end
 
 local function choose(n)
   if #songs == 0 then
-    menu.message("Set List", "No songs", Path)
+    menu.message("Set List", "Empty", Path)
     return
   end
   n = math.max(1, math.min(n, #songs))
@@ -83,7 +83,7 @@ local function choose(n)
       return
     end
   elseif not performance.valid(s.perf) then
-    menu.message("Set List", "No performance", tostring(s.perf))
+    menu.message("Set List", "Missing", tostring(s.perf))
     return
   end
   performance.select(s.perf, nil, nil, s.bank)
@@ -120,7 +120,7 @@ actions.register("song_prev", function() step(-1) end)
 actions.register("song", function(n) choose(math.floor(n or 1)) end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.value_item {
+  menu.add(menus.main, menu.value_item {
     name = "Set List", min = 0, max = 999,
     get = function() return pos end,
     set = function(v)

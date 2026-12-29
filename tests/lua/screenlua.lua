@@ -23,7 +23,6 @@
 --      pixels as they were).
 -- The hash covers the cells after each part, and the pixels once.
 
-local ffi = require "ffi"
 local N = require "native"
 local T = N.test
 local screen = require "screen"

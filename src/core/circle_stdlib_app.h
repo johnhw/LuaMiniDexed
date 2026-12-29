@@ -193,7 +193,7 @@ public:
                         mLogger.Write (GetKernelName (), Sync == CRAMCard::Finished ? LogNotice : LogWarning,
                                        "A sync to the SD card was cut: %s", Sync == CRAMCard::Finished
                                        ? "finished" : "it could not be finished, so the card is read-only");
-                        f_mount (&mFileSystem, "SD:", 1);
+                        (void) f_mount (&mFileSystem, "SD:", 1);        // (it was mounted a moment ago)
                 }
                 CEMMCDevice::SetReadOnly (CBootMode::IsLocked ());
 

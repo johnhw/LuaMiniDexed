@@ -51,7 +51,7 @@ export function completeSchema(raw, engine) {
 	};
 }
 
-const FlagLog = 2;			// (audio/effect_param.h: steps multiply)
+const FlagLog = 2, FlagWhole = 4;	// (audio/effect_param.h: steps multiply; whole steps only)
 // floats from C++, as its tables wrote them (0.95f is 0.949999988)
 const tidy = x => +x.toPrecision(7);
 
@@ -76,6 +76,7 @@ function effectFields(M) {
 				const unit = str(M._ed_fx_param_unit(e, p));
 				if (unit) f.unit = unit;
 				if (M._ed_fx_param_flags(e, p) & FlagLog) f.log = true;
+				if (M._ed_fx_param_flags(e, p) & FlagWhole) f.whole = true;
 			}
 			fields.push(f);
 		}
@@ -92,6 +93,7 @@ export function fxNumber(f, v) {
 	}
 	if (typeof v !== 'number' || Number.isNaN(v)) return null;
 	v = clamp(v, f.min, f.max);
+	if (f.whole) return f.min + f.step * Math.floor((v - f.min) / f.step + 0.5);
 	return names ? Math.floor(v + 0.5) : v;
 }
 export const fxValue = (f, n) => (f.type === 'bool' ? n >= 0.5 : f.choices ? f.choices[n] : n);

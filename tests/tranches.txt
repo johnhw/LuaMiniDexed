@@ -3,6 +3,7 @@
 # budget light 5
 # budget medium 15
 # budget full 120
+# budget ui 150
 #
 # A row: tranche, lane, minutes, name, command. Lanes: "host" is this computer; "pi" the Pi 4, at the same time as the
 # host's; "qemu" after the host's, alone, as QEMU under load trips the watchdogs. In a lane one after another; the rest of
@@ -13,13 +14,18 @@
 # After every commit
 light  host  1.5  kernel      tests/run-all.sh --host --san
 light  host  1.5  host        tests/host/run.sh @rest
-light  host  0.5  editor      patch_editor/tests/run.sh
+light  host  0.5  editor      EDITOR_ENGINE=warn patch_editor/tests/run.sh
 
 # After a run of commits, or a merge
 medium host  4    host-long   tests/host/run.sh ble-long controls effects encoder extalg fatfs inflate overdrive oversample pad phase reverb sampler sid sound synths tcpip tgqueue tgsafe voiceedit waves wpa xhci
+medium host  2    cores-host  set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh --host || s=1; done; exit $s
 medium host  5    takes-long  tests/host/takes/takes-test.sh long
 medium host  4    usb-hours   tests/host/run.sh usbaudio-long
 medium host  1    lint        flock qemu/out/build.lock tools/lint.sh
+medium host  1    fuzz-host   tests/run-fuzz.sh --host --san all 120 7
+medium host  1    fuzz-cardfail tests/run-fuzz.sh --host --san --cardfail "50 10" all 120 11
+medium host  1    fuzz-together tests/run-fuzz.sh --host --san fuzz+api+ui 60 7
+medium host  6    pi-sim      QOUT=$PWD/qemu/out/sim OUT=$PWD/qemu/out/sim/hw HOSTCHECK=san tests/hw/run-hw.sh --sim --one-boot
 medium pi    4    pi-kernel!  flock qemu/out/build.lock tools/build-hw-all.sh "$PWD" 4 && python3 tools/deploy.py try --no-lua
 medium pi    0.1  pi-synth    tests/hw/synthbench.sh
 medium pi    2    pi-load     tests/hw/load.sh
@@ -27,11 +33,15 @@ medium pi    6    pi-tests    QOUT=$PWD/qemu/out/pi tests/hw/run-hw.sh --one-boo
 
 # For a release: all the rest
 full   host  10   valgrind    tests/run-all.sh --host --valgrind
+full   host  0.1  editor-engine patch_editor/tests/engine-built-from.sh
 full   host  1    simusers    tests/simusers/run.sh 200
+full   host  15   fuzz-host-long tests/run-fuzz.sh --host --san --seeds 3 all 3000 random
+full   host  5    fuzz-cardfail-long tests/run-fuzz.sh --host --san --cardfail "20 5" all 1200 random
+full   host  12   fuzz-together-long tests/run-fuzz.sh --host --san fuzz+api+ui 1200 random
 full   qemu  3    qemu-kernel! qemu/build.sh
 full   qemu  40   qemu        tests/run-all.sh
 full   qemu  6    fuzz        qemu/make-sd.sh && for f in "" api ui notes; do tests/run-fuzz.sh $f 60 || exit 1; done
-full   qemu  25   cores       s=0; for c in dexed square sid sampler pad "dexed pad sid sampler square"; do SYNTH_CORE=$c tests/run-core.sh || s=1; done; exit $s
+full   qemu  25   cores       set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh || s=1; done; exit $s
 full   qemu  16   kernels     tools/build-hw-all.sh "$PWD" "5 3 2 1"
 full   qemu  12   bluetooth   git submodule update --init --checkout src/ble/upstream && tests/run-bluetooth.sh
 full   qemu  8    kernels-ble BLE=1 tools/build-hw-all.sh "$PWD" "4 3"
@@ -45,4 +55,10 @@ endurance qemu 200 fuzz-long  { qemu/build.sh && qemu/make-sd.sh; } || exit 1; s
 endurance pi  65  pi-tables   tests/hw/load.sh -T -s 60
 endurance pi  125 pi-soak-long tests/hw/load.sh -s 120
 endurance pi  60  pi-storm-long tests/hw/netstorm.py 3600 2
+endurance pi  62  pi-midifuzz tests/hw/midifuzz.py -t 3600 -s $RANDOM
 endurance pi  725 pi-night    tests/hw/endurance.py -f 12
+
+# When asked for, by itself: how it is to use. Each row leaves a report to read ("report: FILE"). A new test of the UI
+# that takes agents, or a person to weigh what it says, goes here; one that passes or fails goes into light or medium
+ui     host  3    uigraph-all tools/uigraph/uigraph.sh -a > qemu/out/uigraph.txt && echo "report: $PWD/qemu/out/uigraph.txt"
+ui     host  140  personas    tests/personas/run.py

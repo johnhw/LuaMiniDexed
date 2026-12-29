@@ -41,4 +41,26 @@ static inline void ScaleRamp (float *pBuffer, unsigned nFrames, float fFrom, flo
 	}
 }
 
+// After an effect is cleared, its input comes in over Frames frames: its lines and
+// filters start from silence, and a sound arriving at once would click (a flanger's
+// or a chorus's delay brings it in a step). Clear(); Gain(i) for the block's frame i;
+// Done(n) after the block
+class CFadeIn
+{
+public:
+	static const unsigned Frames = 256;
+
+	CFadeIn (void) : m_nDone (0) {}
+	void Clear (void) { m_nDone = 0; }
+	float Gain (unsigned nFrame) const
+	{
+		const unsigned n = m_nDone + nFrame + 1;
+		return n >= Frames ? 1.0f : (float) n / Frames;
+	}
+	void Done (unsigned nFrames) { m_nDone = m_nDone + nFrames < Frames ? m_nDone + nFrames : Frames; }
+
+private:
+	unsigned m_nDone;		// frames since the clear, up to Frames
+};
+
 #endif

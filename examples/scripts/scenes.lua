@@ -181,7 +181,7 @@ end)
 -- The menu
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("Scenes", {
+  menu.add(menus.main, menu.submenu_item("Scenes", {
     menu.value_item { name = "Scene", min = 1, max = Count,
       get = function() return scene end,
       set = function(v) scene = v end,

@@ -10,7 +10,6 @@
 
 local N = require "native"
 local synth = require "synth"
-local midi = require "midi"
 local targets = require "targets"
 local hooks = require "hooks"
 local expression = require "expression"

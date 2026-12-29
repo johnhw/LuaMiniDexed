@@ -186,6 +186,13 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_Device =   strcmp (pDeviceName, "i2s") == 0 ? DeviceI2S
 		   : strcmp (pDeviceName, "hdmi") == 0 ? DeviceHDMI
 		   : strcmp (pDeviceName, "null") == 0 ? DeviceNull : DevicePWM;
+#ifdef HOST_KERNEL
+	if (m_Device != DeviceNull)		// (no sound hardware there: tests/hostkernel/panel.cpp writes what it plays)
+	{
+		LOGNOTE ("host: sound.device %s is the null device here", pDeviceName);
+		m_Device = DeviceNull;
+	}
+#endif
 	if (m_Device == DeviceI2S)
 	{
 		LOGNOTE ("I2S mode");
@@ -534,7 +541,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 				// it, but the default performance is all Omni: a DAW's
 				// panic did nothing). midi.ignore_all_notes_off for a
 				// device that sends it when it should not
-			if (!m_bIgnoreAllNotesOff)
+			if (!m_bIgnoreAllNotesOff && !m_bNotesOffApart[nTG])
 			{
 				m_Engine.SetTGControl (nTG, CTG::ControlNotesOff, 0);
 			}

@@ -6,7 +6,7 @@ reachable, which are binding.
 
 | Files | How they are run |
 |---|---|
-| [`run-hw.sh`](run-hw.sh) | the in-kernel tests ([`tests/lua/`](../lua/)) on the Pi, against QEMU's results; [`run.sh`](run.sh) runs one command file there, in place of QEMU's script. [`known.txt`](known.txt): the tests that differ on the Pi, and why |
+| [`run-hw.sh`](run-hw.sh) | the in-kernel tests ([`tests/lua/`](../lua/)) on the Pi, against QEMU's results; [`run.sh`](run.sh) runs one command file there, in place of QEMU's script. [`known.txt`](known.txt): the tests that differ on the Pi, and why. `--sim`: on the simulated Pi ([`tests/hostkernel/sim.sh`](../hostkernel/README.md#a-pi-with-no-pi)) over its network, with no Pi: the runner and its tools tried |
 | [`synthbench.sh`](synthbench.sh) with [`synthbench.lua`](synthbench.lua) | the engine's sound, to the bit, and its speed: a second |
 | [`load.sh`](load.sh) with [`load.lua`](load.lua), [`record.sh`](record.sh), [`wavedemo.sh`](wavedemo.sh) with [`wavedemo.lua`](wavedemo.lua) | from a computer: they put what they need on the card, and put the card back after |
 | [`endurance.py`](endurance.py) with [`endurance.lua`](endurance.lua) | from a computer, for hours: it plays, counts and judges, and puts all back |

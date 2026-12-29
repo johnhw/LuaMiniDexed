@@ -20,8 +20,12 @@
 # modmatrix, opstore, extsysex and smoke would differ from QEMU). The
 # card's performance.lua is put back at the end with its minidexed.lua.
 #
-# Usage: tests/hw/run-hw.sh [--no-upload] [--one-boot] [NAME...]   (default: all; e.g.
+# Usage: tests/hw/run-hw.sh [--no-upload] [--one-boot] [--sim] [NAME...]   (default: all; e.g.
 #        smoke jit)      --list: their names
+#   --sim        not a Pi: the simulated one (tests/hostkernel/sim.sh, with no panel, on a card as the test
+#                Pi's: QEMU's, its network on), on this
+#                computer, over its telnet and FTP: this runner and its tools tried, with no Pi. HOSTCHECK=san: with
+#                the sanitizers
 #   A test in tests/hw/known.txt is known not to match, for the reason there: said, and no failure.
 #   --no-upload  the tests, examples and performance as the card has them
 #   --one-boot   the Pi restarts once, not before each test: Lua alone starts again (run.sh). Minutes, not an hour
@@ -38,21 +42,55 @@ HwOut=$OUT			# (as it was set: tests/lib.sh gives it the suite's)
 . "$HERE/../lib.sh"
 [ "$1" = --list ] && { echo smoke queue $(inkernel_names); exit; }
 OUT=$HwOut
+# (--sim: the simulated Pi's address and ports, before lib.sh asks for them. Not those of a simulated Pi that
+# someone uses, 10023 and 10021: HOST_PORTS)
+case " $* " in *" --sim "*) export MINIDEXED_IP=127.0.0.1 MINIDEXED_SERIAL=tcp:127.0.0.1:20023 HOST_PORTS=20000 ;; esac
 . "$HERE/lib.sh"
 unset FREEZE
 export RUNNER=$HERE/run.sh
 export MINIDEXED_SERIAL=${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}
 
-UPLOAD=1 ONE_BOOT=
+UPLOAD=1 ONE_BOOT= SIM=
 while :; do
 	case $1 in
 	--no-upload) UPLOAD= ;;
 	--one-boot) ONE_BOOT=1 ;;
+	--sim) SIM=1 ;;
 	*) break ;;
 	esac
 	shift
 done
 export ONE_BOOT
+stop_sim() { :; }
+if [ -n "$SIM" ]; then
+	DEPLOY="$DEPLOY --port 20021" NOT_ARM=1
+	mkdir -p "$OUT"
+	# (its card is the test Pi's, as tools/make-hw-sd.sh's: QEMU's, qemu/make-sd.sh, here with its network on)
+	SimDir=$REPO/tests/hostkernel/out/sim-hw
+	# (and any of this clone's left from a run cut short: it would hold the ports, and answer for the new one)
+	stop_sim() {
+		# (its group may be gone: set -e would end the run here, in silence)
+		if [ -s "$OUT/sim.pid" ]; then kill -- -"$(cat "$OUT/sim.pid")" 2>/dev/null || true; fi
+		rm -f "$OUT/sim.pid"
+		pkill -f -- "^[^ ]*/hostkernel $SimDir/" 2>/dev/null || true
+	}
+	stop_sim
+	QOUT=$SimDir/card "$REPO/qemu/make-sd.sh" network.enabled=true 'network.type="ethernet"' network.ftp=true \
+		network.telnet=true > "$OUT/sim.log" 2>&1 || { tail "$OUT/sim.log" >&2; exit 1; }
+	# (a session of its own, its group's number written down by itself: setsid may fork, and $! is then not it)
+	SIM_DIR=$SimDir setsid bash -c 'echo $$ > "$1"; sleep 100000 | "$0" -c "$2" -b none' \
+		"$REPO/tests/hostkernel/sim.sh" "$OUT/sim.pid" "$SimDir/card/sd.img" < /dev/null >> "$OUT/sim.log" 2>&1 &
+	trap stop_sim EXIT
+	for try in $(seq 121); do		# (the first time: the kernel and its card made)
+		[ "$try" -le 120 ] || { echo "run-hw.sh: the simulated Pi did not answer on $MINIDEXED_SERIAL in 2 minutes ($OUT/sim.log)" >&2; exit 1; }
+		# (the console answers before net.lua has started FTP, which the card's files go by)
+		python3 "$REPO/tools/hwconsole.py" send -t 2 -u "lua: up" "echo up" >/dev/null 2>&1 &&
+			python3 -c 'import socket; socket.create_connection(("127.0.0.1", 20021), 2).close()' 2>/dev/null && break
+		[ ! -s "$OUT/sim.pid" ] || kill -0 "$(cat "$OUT/sim.pid")" 2>/dev/null || { tail -20 "$OUT/sim.log" >&2; echo "run-hw.sh: the simulated Pi did not start ($OUT/sim.log)" >&2; exit 1; }
+		sleep 1
+	done
+	echo "run-hw.sh: the simulated Pi (tests/hostkernel/sim.sh), its log $OUT/sim.log"
+fi
 NAMES=("$@")
 [ ${#NAMES[@]} -gt 0 ] || NAMES=($(for n in smoke queue $(inkernel_names); do [ -n "$ONE_BOOT" ] && grep -q "^$n boot " "$HERE/known.txt" || echo "$n"; done))
 
@@ -60,7 +98,9 @@ NAMES=("$@")
 if [ -z "$ANY_BUILD" ]; then
 	runs=$(python3 "$REPO/tools/hwconsole.py" -p "$MINIDEXED_SERIAL" send -t 5 -u "lua: BUILD=" 'lua print("BUILD=" .. require("buildinfo").sha)' 2>/dev/null | sed -n 's/.*lua: BUILD=\([0-9a-f]*\).*/\1/p')
 	head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null)
-	if [ -n "$runs" ] && [ "$runs" != "$head" ]; then
+	# (no answer: nothing after would run either; said now, not as each test's failure)
+	[ -n "$runs" ] || { echo "run-hw.sh: the Pi did not say which kernel it runs (no answer at $MINIDEXED_SERIAL in 5 s): is it on? (ANY_BUILD=1: do not ask)" >&2; exit 1; }
+	if [ "$runs" != "$head" ]; then
 		echo "run-hw.sh: the Pi runs a kernel of ${runs:0:8}, and these tests are of ${head:0:8}: put this tree's on (tools/deploy.py try), or ANY_BUILD=1" >&2
 		exit 1
 	fi
@@ -81,7 +121,10 @@ debug = debug or {}; debug.log = "debug"; debug.demo = false
 display = display or {}; display.type = "hd44780"; display.welcome = ""
 screen = screen or {}; screen.splash = ""; screen.splash_white_ms = 0; screen.dashboard = ""
 network = network or {}; network.osc = false
+-- (what the tests leave the box at is not to be there after them: asleft.lua)
+modules = modules or {}; modules.asleft = { File = "SD:/test-as-left.lua" }
 SETTINGS
+$DEPLOY rm test-as-left.lua >/dev/null 2>&1 || true
 rm -f "$OUT/card-performance.lua"
 if [ -n "$UPLOAD" ]; then
 	# (none: none is put back)
@@ -103,6 +146,7 @@ restore() {
 				$DEPLOY rm performance.lua >/dev/null 2>&1 ||
 					echo "run-hw.sh: RESTORE FAILED: delete SD:/performance.lua (the tests'; the card had none)" >&2
 			fi
+			$DEPLOY rm test-as-left.lua >/dev/null 2>&1 || true
 			python3 "$REPO/tools/hwconsole.py" send -t 1 reboot >/dev/null 2>&1 || true
 			echo "run-hw.sh: the card's settings are back; the Pi reboots with them"
 			return
@@ -113,7 +157,7 @@ restore() {
 	[ -f "$OUT/card-performance.lua" ] &&
 		echo "run-hw.sh: and $OUT/card-performance.lua.keep as SD:/performance.lua" >&2
 }
-trap restore EXIT
+trap 'restore; stop_sim' EXIT
 if [ -n "$UPLOAD" ]; then
 	$DEPLOY put-dir "$TESTS/lua" lua/tests >/dev/null || exit 1
 	$DEPLOY put-dir "$REPO/examples/scripts" examples >/dev/null || exit 1

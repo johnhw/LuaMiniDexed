@@ -132,15 +132,20 @@ function M.run(log)
     end
   end
 
-  -- An effect's parameter (fx.lua): its value, step and default
+  -- An effect's parameter (fx.lua): its value, step and default; the menu's first effect, whichever
+  -- it is (by its label)
   local effects = menu.menus.effects
   local effect = effects and effects[1]
-  if effect then
+  local fname
+  for _, e in ipairs(fx.effects) do
+    if effect and fx.label(e.name) == effect.name then fname = e.name end
+  end
+  check("the effects menu's first is an effect", fname ~= nil, true)
+  if effect and fname then
     menu.go("/Effects/" .. effect.name)
     local first = effect.menu[1]
     local fv = menu.value_at(1)
-    local fname = fx.effects[1].name
-    local pname = fx.effects[1].params[1].name
+    local pname = fx.by_name[fname].params[1].name
     check("value_at fx", fv and fv.value, fx.get(fname, pname))
     local before = fx.get(fname, pname)
     menu.go("/Effects/" .. effect.name .. "/" .. first.name)
@@ -150,9 +155,30 @@ function M.run(log)
     menu.set_value(fmax)
     check("fx set_value", fx.get(fname, pname), fmax)
     keys.set_default()
-    check("fx default", fx.get(fname, pname), fx.effects[1].params[1].default)
+    check("fx default", fx.get(fname, pname), fx.by_name[fname].params[1].default)
     fx.set(fname, pname, before)
   end
+
+  -- An effect's menu has what its type uses (fx.When): the phaser's freq, the flanger's delay
+  local function items(path)
+    menu.go(path)                       -- (opened, as by a knob: its fill runs)
+    local names = {}
+    for _, e in ipairs(menu.menus.effects) do
+      if e.name == fx.label("phaser") then
+        for _, it in ipairs(e.menu) do names[#names + 1] = it.name end
+      end
+    end
+    return table.concat(names, ",")
+  end
+  local phaser = "/Effects/" .. fx.label("phaser")
+  local type_before = fx.value("phaser", "type")
+  fx.set("phaser", "type", "phaser")
+  local as_phaser = items(phaser)
+  fx.set("phaser", "type", "flanger")
+  local as_flanger = items(phaser)
+  fx.set("phaser", "type", type_before)
+  check("the phaser's menu", as_phaser, "Type,Rate,Depth,Freq,Stages,Feedback,Spread,Mix,Enabled")
+  check("the flanger's menu", as_flanger, "Type,Rate,Depth,Delay,Feedback,Spread,Mix,Enabled")
 
   -- A voice parameter counts as a voice table does
   menu.go("/TG1/Edit Voice/Algorithm")

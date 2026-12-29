@@ -47,6 +47,7 @@ import { pickFile, isJSON, bankName, fileIO } from './files.js';
 import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
+import { luaName } from './names.js';
 import { endRun, slider } from './ui/slider.js';
 import { piProtocol } from './topi.js';
 import { midiHeader } from './ui/midiheader.js';
@@ -803,7 +804,9 @@ const refresh = () => {
 	phone.undo.disabled = undo.disabled = !state.canUndo();
 	phone.redo.disabled = redo.disabled = !state.canRedo();
 	const last = state.history().at(-1);
-	say(last ? (last.changes.length === 1 ? last.changes[0].path : last.label) : '', true);
+	// (a step of one value: which, by the name that its tooltip has. The path counts TGs and operators from 0)
+	const path = last?.changes.length === 1 ? last.changes[0].path : null;
+	say(path ? luaName(path) ?? path.split('.').at(-1) : last?.label ?? '', true);
 };
 state.watch('#history', refresh);
 // (a run of steps still open, ended first: it is what undo takes back)

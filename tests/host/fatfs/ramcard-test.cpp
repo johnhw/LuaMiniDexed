@@ -639,6 +639,20 @@ int main (void)
 				});
 				*pData ^= 0x40;
 				Check (!memcmp (&Cut[0], s_pDisk, s_nSize), "a damaged journal: nothing is written, and it stays");
+				// (its name, all but the magic: the version, where it is, its check)
+				for (const size_t nAt : { 4, 8, 12, 16, 100, 504, 511 })
+				{
+					const string What = "a journal's name damaged at " + to_string (nAt);
+					s_pDisk[nJournal + nAt] ^= 0x40;
+					Run ([&]
+					{
+						f_mount (&s_FS, "SD:", 1);
+						Check (CRAMCard::Finish () == CRAMCard::Unfinished && CRAMCard::IsUnfinished (), What + " is told");
+						Check (Load () != 0, What + ": the card is not used from RAM");
+					});
+					s_pDisk[nJournal + nAt] ^= 0x40;
+					Check (!memcmp (&Cut[0], s_pDisk, s_nSize), What + ": nothing is written, and it stays");
+				}
 				for (int nFail = 0; S->nHash != 0 && nFail < 500; nFail += 1 + rand () % 5)
 				{
 					Run ([&]

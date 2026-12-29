@@ -96,6 +96,7 @@ public:
 	// applies it again, which heals that; the panic's job is to silence.
 	void Panic (const u8 *pMessage, size_t nLength);
 	void SetIgnoreAllNotesOff (bool bIgnore) { m_bIgnoreAllNotesOff = bIgnore; }
+	void SetNotesOffApart (unsigned nTG, bool bApart) { m_bNotesOffApart[nTG] = bApart; }	// (Lua gives it that TG)
 	// The longest audio chunk so far, in microseconds; the time it may take
 	// is ChunkSize / 2 frames. nMode 1: start again; 2: instead the longest
 	// since the last such call, started again (the CPU guard's own)
@@ -197,6 +198,7 @@ private:
 
 	u8 m_uchMIDIChannel[CConfig::AllToneGenerators];	// for the panics
 	bool m_bIgnoreAllNotesOff;
+	bool m_bNotesOffApart[CConfig::AllToneGenerators] = { false };
 
 	CUserInterface m_UI;
 

@@ -16,6 +16,10 @@
 --              md_screen_layout, md_screen_log_colours) any numbers, and
 --              NULL for their pointers; screen.lua's own errors
 --              ("screen: ...", a bad argument) are not throws
+--   scripts    scripts made at random (fzg1..3): hooks and tasks that throw, return
+--              odd values, change the message, unload their script, start tasks,
+--              send MIDI; loaded, replaced, unloaded, and MIDI played through them.
+--              Their own errors are as meant: the rest must still be right
 --   sysex      the script SysEx protocol (scripts.lua), through midi.input:
 --              uploads of scripts and performances with a step damaged,
 --              GET and READ (what comes back must be the performance's
@@ -34,6 +38,7 @@ local ffi = require "ffi"
 local S = require "synth"
 local fault = require "fault"
 local sched = require "sched"
+local fuzzlib = require "tests.fuzzlib"
 local config = require "config"
 local screentest = require "tests.screentest"
 
@@ -77,9 +82,11 @@ local Addresses = { "/midi/note", "/midi/note_off", "/midi/cc", "/midi/program",
   "/get/param/reverb/size", "/ping", "/", "/tg", "/tg/1", "/get", "/action/no_such" }
 
 local stats = { console = 0, config = 0, targets = 0, osc = 0, voices = 0, json = 0, sysex = 0,
-                screen = 0, screen_refused = 0, ticks = 0 }
+                screen = 0, scripts = 0, screen_refused = 0, ticks = 0 }
 local throws = {}               -- ["where: message"] = count
+local nthrows = 0               -- all of them
 local task, memory0, faults0, stop_at, paths, perf_text
+local finished                  -- the task came to its end
 
 local slow = {}                 -- [what] = the longest it took, us
 
@@ -92,6 +99,7 @@ local function try(where, fn, ...)
   if not ok then
     local key = where .. ": " .. tostring(err):gsub("\n.*", "")
     throws[key] = (throws[key] or 0) + 1
+    nthrows = nthrows + 1
   end
 end
 
@@ -120,9 +128,9 @@ local function random_bytes(n, max)
 end
 
 local Do = {}
-M.verbose = false               -- each call logged before it is made (to find a hang)
-local function say(...)
-  if M.verbose then print("fuzzapi: do " .. table.concat({ ... }, " ")) end
+local steps, run                -- fuzzlib's: each step from a seed of its own
+local function say(...)         -- (each call logged before it is made, from run.verbose's step: to find a hang)
+  if run.verbose and steps.count >= run.verbose then print("fuzzapi: do " .. table.concat({ ... }, " ")) end
 end
 
 function Do.console()
@@ -389,6 +397,15 @@ local function sx(...) require("midi").input("virtual", Head .. table.concat({ .
 local Sources = { "local n = 0\n", "error('fuzz')\n", "local = 1\n", "return 1\n",
   "local hooks = require 'hooks'\nhooks.on('midi.note_on', function() end)\n" }
 local FuzzNames = { "fzs1", "fzs2", "fzs3" }
+local GenNames = { "fzg1", "fzg2", "fzg3" }     -- (scripts made at random: Do.scripts)
+local made_loads = 0                            -- how many of them were loaded
+-- Could a made script have had its midi.out hook since the GET began (and used up the answer)?
+local function meddled(get)
+  for _, name in ipairs(GenNames) do
+    if require("scripts").is_loaded(name) then return true end
+  end
+  return get.made or made_loads ~= get.loads
+end
 
 local sent = nil                -- what midi.out saw on "virtual", while capturing
 local getting = nil             -- the GET on its way: { hook, left = how many more times to look }
@@ -397,7 +414,6 @@ local function capture(device, data, n)
 end
 
 local function upload(command, flags, name, source)
-  local steps = { "begin", "data", "end" }
   local spoil = r(1, 3) == 1 and pick({ "seq", "drop", "dup", "hash", "size", "cut", "noend",
     "twice", "nobegin" }) or nil
   local size = #source + (spoil == "size" and r(-3, 3) or 0)
@@ -435,7 +451,10 @@ function Do.sysex()
   elseif x == 3 and not getting then    -- GET: answered some passes later (made in steps)
     local hooks = require "hooks"
     sent = {}
-    getting = { hook = hooks.on("midi.out", capture), left = 40 }
+    -- (globals: a System Reset makes a new table, and drops the GET; OSC's /midi/raw sends one)
+    getting = { hook = hooks.on("midi.out", capture), left = 40, globals = require("scripts").globals,
+                loads = made_loads }
+    getting.made = meddled(getting)
     sx("\x08\x00")
   elseif x == 3 then            -- its answer, then every READ: the text must come back
     local head                  -- (among the answers to what was sent since)
@@ -465,11 +484,13 @@ function Do.sysex()
         seq = seq + 1
       end
       local got = table.concat(pieces)
-      if #got ~= size or fnv(got) ~= hash then error(("GET gave %d bytes, not the %d it said, or others"):format(#got, size)) end
+      local reset = require("scripts").globals ~= getting.globals       -- (the GET dropped: refused)
+        or meddled(getting)
+      if not reset and (#got ~= size or fnv(got) ~= hash) then error(("GET gave %d bytes, not the %d it said, or others"):format(#got, size)) end
       sent = {}
       sx("\x09", num(seq + r(0, 3), 2)) -- past the end: refused
-      if sent[1] and sent[1]:byte(5) == 0x7E then error("READ past the end answered") end
-    elseif not head then
+      if sent[1] and sent[1]:byte(5) == 0x7E and not meddled(getting) then error("READ past the end answered") end
+    elseif not head and not meddled(getting) then
       error("GET not answered")
     end                         -- (else refused: a performance was loading)
     require("hooks").off("midi.out", getting.hook)
@@ -478,15 +499,79 @@ function Do.sysex()
     sx(string.char(4, r(0, 1)), pick(FuzzNames))
   elseif x == 5 then            -- READ, at random
     sx("\x09", num(r(0, 16383), 2))
-  else                          -- anything after the header
-    require("midi").input("virtual", Head .. random_bytes(r(0, 40), r(1, 2) == 1 and 127 or 255)
-      .. (r(1, 2) == 1 and "\xF7" or ""))
+  else                          -- anything after the header (but a reboot: not sent, above)
+    local body = random_bytes(r(0, 40), r(1, 2) == 1 and 127 or 255) .. (r(1, 2) == 1 and "\xF7" or "")
+    if body == string.char(require("scripts").Commands.reboot, 0xF7) then body = "\xF7" end
+    require("midi").input("virtual", Head .. body)
   end
   return nil, x
 end
 
+-- Scripts made of parts: a hook's or a task's body, each a line or two (NAME: the script's)
+local Points = { "midi.note_on", "midi.note_off", "midi.cc", "midi.pitch_bend", "midi.program", "midi.panic",
+  "midi.out", "tick", "ui.event", "osc.message", "performance.applied", "menu.build", "screen.layout" }
+local Bodies = {
+  "error('gen')", "error({})", "error(nil)", "return true", "return false", "return 0/0", "return {}",
+  "if type(msg) == 'table' and msg.data then msg.data[1] = %d end",
+  "if type(msg) == 'table' and msg.data then msg.data[2] = %d end",
+  "if type(msg) == 'table' then msg.data = nil end", "if type(msg) == 'table' then msg.status = %d end",
+  "require('scripts').unload(NAME)", "require('hooks').off(POINT, me)",
+  "require('midi').note_on(%d, %d, 100)", "require('midi').note_off(%d, %d)", "require('midi').panic()",
+  "require('sched').after(%d, function() error('later') end)",
+  "require('sched').every(%d, function() n = n + 1 if n > 50 then return false end end)",
+  "local t = {} for i = 1, 2000 do t[i] = { i } end", "collectgarbage('step')",
+  "require('performance').set_setting(1, 'transpose', %d)",
+}
+local Numbers = { 0, 1, 16, 60, 127, 128, -1, 255, 1e9 }
+
+local function generated(name)
+  local lines = { "local n = 0", ("local NAME = %q"):format(name) }
+  local function body()        -- (in a block of its own: a return before other parts compiled not at all)
+    local b = pick(Bodies):gsub("%%d", function() return tostring(pick(Numbers)) end)
+    return "do " .. b .. " end"
+  end
+  for _ = 1, r(1, 4) do
+    local point = pick(Points)
+    local parts = {}
+    for k = 1, r(1, 3) do parts[k] = body() end
+    lines[#lines + 1] = ("do local POINT = %q local me me = require('hooks').on(POINT, function(ch, a, b, msg) %s end%s) end")
+      :format(point, table.concat(parts, " "), r(1, 3) == 1 and (", { order = %d }"):format(r(-5, 20)) or "")
+  end
+  if r(1, 3) == 1 then lines[#lines + 1] = ("require('sched').every(%d, function() %s end)"):format(r(1, 50), body()) end
+  if r(1, 4) == 1 then lines[#lines + 1] = ("return { unload = function() %s end }"):format(body())
+  elseif r(1, 8) == 1 then lines[#lines + 1] = body() end
+  return table.concat(lines, "\n") .. "\n"
+end
+
+function Do.scripts()
+  local scripts = require "scripts"
+  local name = pick(GenNames)
+  local x = r(1, 4)
+  say("scripts", name, x)
+  if x == 1 then scripts.unload(name)
+  else
+    made_loads = made_loads + 1
+    scripts.load(name, generated(name))
+    local midi = require "midi"
+    for _ = 1, r(1, 6) do
+      local ch, note = r(0, 15), r(0, 127)
+      midi.input("virtual", string.char(0x90 + ch, note, r(1, 127)))
+      if r(1, 4) == 1 then midi.input("virtual", string.char(0xB0 + ch, r(0, 127), r(0, 127))) end
+      midi.input("virtual", string.char(0x80 + ch, note, 0))
+    end
+  end
+end
+
+-- The faults that count: not the made scripts' own, whose place or text names them (fuzzlib.meant:
+-- a message a hook broke is reported at the MIDI point, the hook named in the text)
+local function our_faults() return fuzzlib.faults() end
+
+local function unload_generated()
+  for _, name in ipairs(GenNames) do require("scripts").unload(name) end
+end
+
 local Kinds = { "console", "config", "config", "targets", "targets", "osc", "osc", "voices",
-  "voices", "json", "sysex", "sysex", "screen", "screen" }
+  "voices", "json", "sysex", "sysex", "screen", "screen", "scripts", "scripts" }
 
 local function one()
   local kind = pick(Kinds)
@@ -494,10 +579,22 @@ local function one()
   stats[kind] = stats[kind] + 1
 end
 
+-- What it makes go wrong on purpose, as run-fuzz.sh finds it in the log (plain text): set's error for a
+-- value that is not Lua, as typed ("value:1:"); mod's for an expression of words; the scripts it uploads
+M.Expected = { "value:1:", "mod:1:", "fzs1", "fzs2", "fzs3", "fzg1", "fzg2", "fzg3" }
+
+-- The failures that count: the errors caught, and what was thrown
+local function failures() return our_faults() + nthrows end
+
+-- Steps played again, as the report gives them (a test of a failure)
+function M.replay(list) run:replay(list) end
+
+-- verbose: a step number, from which each is logged (true: from the first)
 function M.start(seconds, seed, per_tick, verbose)
-  M.verbose = verbose
-  r = math.random
-  math.randomseed(seed or 1)
+  steps = fuzzlib.steps(seed or 1)
+  r = steps.r
+  run = fuzzlib.runner("fuzzapi", steps, one, failures)
+  run.verbose = verbose == true and 1 or verbose
   paths = {}
   for _, s in ipairs(config.schema) do
     -- not the Lua watchdog's, the network's or the log's (the run needs
@@ -512,10 +609,13 @@ function M.start(seconds, seed, per_tick, verbose)
   memory0 = collectgarbage("count")
   faults0 = 0
   for _, n in pairs(fault.counts) do faults0 = faults0 + n end
+  fuzzlib.meant(M.Expected)
   stop_at = sched.now() + (seconds or 60) * 1e6
-  task = sched.every(5, function()
-    if sched.now() >= stop_at then return false end
-    for _ = 1, per_tick or 2 do one() end
+  finished = false
+  -- (its own task: a System Reset, which OSC's /midi/raw can send, does not stop it, and is fuzzed too)
+  task = sched.own.every(5, function()
+    if sched.now() >= stop_at then finished = true unload_generated() return false end
+    run:tick(per_tick or 2)
     stats.ticks = stats.ticks + 1
   end)
 end
@@ -530,10 +630,17 @@ function M.report(log)
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
-  need(sched.now() >= stop_at, "the task still running")
-  log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d, sysex %d, screen %d (%d refused); task %s")
+  local why = run:report(log)    -- (first: what it watched, and a failure made short)
+  need(why == nil, why)
+  for _, kind in ipairs(Kinds) do
+    need(stats.ticks < 1000 or stats[kind] > 0, "no " .. kind .. " step played")
+  end
+  -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
+  local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
+  need(finished, "the task " .. state)
+  log(("fuzzapi: %d ticks; console %d, config %d, targets %d, osc %d, voices %d, json %d, sysex %d, screen %d (%d refused), scripts %d; task %s")
     :format(stats.ticks, stats.console, stats.config, stats.targets, stats.osc, stats.voices,
-      stats.json, stats.sysex, stats.screen, stats.screen_refused, sched.now() >= stop_at and "done" or "still running"))
+      stats.json, stats.sysex, stats.screen, stats.screen_refused, stats.scripts, state))
   for _, name in ipairs(FuzzNames) do   -- the scripts the SysEx fuzz loaded or stored
     require("scripts").unload(name)
     require("scripts").delete(name)
@@ -549,11 +656,10 @@ function M.report(log)
   for what in pairs(slow) do kinds[#kinds + 1] = what end
   table.sort(kinds, function(a, b) return slow[a] > slow[b] end)
   for i = 1, math.min(10, #kinds) do log(("fuzzapi: slowest %s: %d us"):format(kinds[i], slow[kinds[i]])) end
-  local faults = 0
-  for where, count in pairs(fault.counts) do
-    faults = faults + count
-    log(("fuzzapi: errors at %s: %d"):format(where, count))
-  end
+  unload_generated()
+  local faults = our_faults()
+  for where, count in pairs(fault.counts) do log(("fuzzapi: errors at %s: %d"):format(where, count)) end
+  log(("fuzzapi: of them made on purpose: %d"):format(fuzzlib.meant_count()))
   log(("fuzzapi: errors caught: %d (before: %d)"):format(faults, faults0))
   need(faults == 0, "errors caught")
   for _, s in ipairs(config.schema) do config.set(s[1], nil) end

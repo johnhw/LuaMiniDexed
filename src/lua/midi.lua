@@ -30,6 +30,10 @@
 --                                  from device, with the hooks (below)
 --   midi.release(device)           what came in by midi.input(device, ...), not from a script, and is
 --                                  still held, let go: for a bridge that has lost its other end (osc.lua)
+--   midi.release_own()             what the script calling it holds (its notes still on and pedals down, by
+--                                  midi.play, note_on, input or synth.note_on), let go now, as at its
+--                                  unload: true, or nil and why (not called as a script). A looper's stop
+--                                  or an arpeggio's end needs no list of its own of what sounds
 --   midi.panic()                   the panic: every TG silent, its controllers and the matrix's at
 --                                  rest, the effects' tails gone, and what makes notes told (the
 --                                  midi.panic hooks: an arpeggio, a file being played). A
@@ -179,6 +183,8 @@ local function configure_rest(cfg)
   settings.rx_program_change = cfg.midi.program_change
   settings.program_out = cfg.midi.program_out
   settings.ignore_all_notes_off = cfg.midi.ignore_all_notes_off
+  settings.notes_off_by_device = cfg.midi.notes_off_by_device
+  M.devices_changed()
   native.md_midi_ignore_all_notes_off(settings.ignore_all_notes_off and 1 or 0)
   settings.dump = cfg.debug.midi_dump
   M.set_cc(cfg.midi.cc)
@@ -608,8 +614,27 @@ function M.tg_device_text(tg) return S.get(tg, "device") or "" end
 
 -- A panic message to the TGs (CMiniDexed::Panic, which has the same rule of which TG hears it), and the
 -- effects' tails with it, but for All Notes Off
-local function silence(data, n)
+--
+-- midi.notes_off_by_device: an All Notes Off is not for a TG that hears other inputs only, or none (its channel is
+-- off: a script's drone). C++ then leaves to this what is for those (own_notes_off)
+local function own_notes_off()
+  for tg = 1, md_tg_count() do
+    local apart = settings.notes_off_by_device and (tg_devices[tg] or tg_channel(tg) == Disabled)
+    native.md_tg_notes_off_apart(tg, apart and 1 or 0)
+  end
+end
+M.devices_changed = own_notes_off       -- (synth.lua's)
+local function silence(data, n, device)
   native.md_midi_panic(data, n)
+  if n == 3 and data[1] == 123 and settings.notes_off_by_device and not settings.ignore_all_notes_off then
+    for tg = 1, md_tg_count() do
+      local only, own = tg_devices[tg], tg_channel(tg)
+      if (only or own == Disabled) and (own == band(data[0], 15) + 1 or own == Omni or own == Disabled)
+         and (device == nil or device == "script" or only and only[device]) then
+        native.md_tg_control(tg, targets.Control.notes_off, 0)
+      end
+    end
+  end
   local ch = band(data[0], 15) + 1
   if n == 1 then held.forget() end
   if n > 1 and data[1] ~= 120 then return end
@@ -626,7 +651,7 @@ local function base(device, data, n, cable)
 
   local kind, ch = rshift(status, 4), band(status, 15) + 1
   if kind == ControlChange and n >= 3 and PanicCC[data[1]] then -- (played: midi.play)
-    return silence(data, 3)
+    return silence(data, 3, device)
   end
 
   if status == SysEx then
@@ -762,10 +787,10 @@ M.ResetSteps = {
     if S.muted() then S.mute(false) end
   end },
   { "fade", function()          -- a performance load's fade out, left by
-    if native.md_fade_get() < 1 then native.md_fade_set(1, 0) end    -- one that failed: heard again
+    if S.faded() then S.set_fade(1, 0) end    -- one that failed: heard again
   end },
   { "master volume", function() -- moved (a CC 7, OSC, a script): the
-    S.set_master_volume(config.get("sound.master_volume"))   -- setting
+    S.set_master_volume(config.get("sound.master_volume"))   -- setting (as this start had it: asleft.lua)
   end },
   "modules",            -- each module's reset (hooks.on_release): the
         -- scheduler's tasks, curves, routes, ...
@@ -809,7 +834,7 @@ local function panic(device, data, n)
   -- (a device's was applied as it arrived, before the messages ahead of
   -- it that Lua had not yet played: again here, in order, or a note on
   -- just before an All Notes Off, a DAW's stop, played after it and hung)
-  silence(data, n)
+  silence(data, n, device)
   if status == SystemReset or data[1] ~= 121 then stop_demo() end   -- (not Reset All Controllers)
   -- (the modulation's own copies of the controllers C++ put to rest)
   if status == SystemReset or data[1] == 121 then
@@ -870,7 +895,9 @@ M.length = length
 -- the message first; its note off will not be changed. The message plays as
 -- it came if no other handler is left to change that; else a note on is
 -- not played (true: it would hang if the one that failed changed it).
-local function repair(point, data, n, o0, o1, o2, failed)
+-- list: the point's handlers as the message came (hooks makes a new list for a
+-- change), named in the report: one that unloaded its script is gone after.
+local function repair(point, data, n, o0, o1, o2, failed, list)
   if data[0] == o0 and (n < 2 or data[1] == o1) and (n < 3 or data[2] == o2) then
     return
   end
@@ -889,7 +916,7 @@ local function repair(point, data, n, o0, o1, o2, failed)
     return
   end
   local owners = {}
-  for _, e in ipairs(hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
+  for _, e in ipairs(list or hook_lists[point] or {}) do owners[#owners + 1] = hooks.describe(e) end
   fault.report(point, ("a hook (%s) left %02X %02X %02X, not a message: played as it came")
          :format(table.concat(owners, ", "), data[0], n > 1 and data[1] or 0,
            n > 2 and data[2] or 0))
@@ -910,13 +937,15 @@ local function message(device, data, n, cable)
   if n >= 1 and n <= 3 then             -- (SysEx: as the hooks leave it)
     local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0
     local errors = hooks.errors
-    if hook_lists["midi.in"] then
+    local in_list = hook_lists["midi.in"]
+    if in_list then
       if run("midi.in", device, data, n, cable) then return end
-      if repair("midi.in", data, n, o0, o1, o2, hooks.errors ~= errors) then return end
+      if repair("midi.in", data, n, o0, o1, o2, hooks.errors ~= errors, in_list) then return end
     end
+    local list = hook_lists[TypePoints[rshift(data[0], 4)]]     -- (as midi.in left it: typed's)
     local point = typed(device, data, n, cable)
     if point == true then return end
-    if point and repair(point, data, n, o0, o1, o2, hooks.errors ~= errors) then return end
+    if point and repair(point, data, n, o0, o1, o2, hooks.errors ~= errors, list) then return end
   else
     if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
     if n >= 1 and typed(device, data, n, cable) == true then return end
@@ -1125,6 +1154,13 @@ end
 function M.release(device)
   if inputs[device] then let_go(inputs[device]) end
 end
+
+function M.release_own()
+  local owner = hooks.current
+  if not owner then return nil, "midi.release_own: not called as a script" end
+  let_go(owner)
+  return true
+end
 function M.input(device, status, d1, d2)
   device = device or "virtual"
   if type(status) == "string" then
@@ -1198,7 +1234,7 @@ end
 local on_change = config.on_change
 on_change("midi.thru", configure_thru)
 on_change({ "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing" }, configure_thru_ignore)
-on_change({ "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led",
+on_change({ "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "midi.notes_off_by_device", "debug.midi_dump", "midi_led",
       "midi.cc" }, configure_rest)      -- (midi.cc: the TGs' CCs; ui.lua: the MIDI buttons)
 
 return M

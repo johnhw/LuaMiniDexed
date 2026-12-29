@@ -85,8 +85,11 @@ def main():
 			files = names
 
 	def run(name):
-		p = subprocess.run([tidy, "-p", work, "--config-file=" + os.path.join(SRC, ".clang-tidy"), "--quiet",
-				    "--header-filter=.*", name], cwd=SRC, capture_output=True, text=True, timeout=900)
+		try:
+			p = subprocess.run([tidy, "-p", work, "--config-file=" + os.path.join(SRC, ".clang-tidy"), "--quiet",
+					    "--header-filter=.*", name], cwd=SRC, capture_output=True, text=True, timeout=900)
+		except subprocess.TimeoutExpired:	# (as a warning of its own: the run fails, naming the file)
+			return f"{name}:1:1: error: clang-tidy took over 900 s on it [lint-timeout]"
 		return p.stdout + (p.stderr if p.returncode < 0 or "Error" in p.stderr else "")
 
 	with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:

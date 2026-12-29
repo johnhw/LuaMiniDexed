@@ -4,7 +4,6 @@
 -- only if it fails; the hash covers every check's name and result. Leaves
 -- the delay as it was.
 
-local S = require "synth"
 local fx = require "fx"
 -- an effect's parameter: set (if v is given, clamped) and read
 local function fx_param(e)

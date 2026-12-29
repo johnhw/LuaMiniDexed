@@ -5,6 +5,8 @@
 --   scriptdata.settings(name, rows, apply, changed), .range(cfg, key), .put(cfg, key, v)
 --                                performance.script_settings, setting_range, set_setting (below)
 --   scriptdata.rows(cfg), .row(cfg, key)   the rows, for a menu made of them
+--   scriptdata.find(name)        the settings that the script registered under name (the last made), or
+--                                nil and why: what the target "script.NAME.KEY" moves (targets.lua)
 --   scriptdata.set(data)         a performance's data, as its file has it (nil: none)
 --   scriptdata.get()             the same: what the scripts were given, or as saved since
 --   scriptdata.gather(p)         what a save of the performance p writes: a new table. What a
@@ -43,12 +45,15 @@ function M.get() return data end
 -- a System Reset. A save writes those that differ from their defaults, beside
 -- anything the script's own performance.save handler puts in extra.spread.
 -- As the script loads, cfg has the current performance's values; apply is not run then.
--- changed(cfg, name), if given, runs after one is set by a menu (menu.setting_item) or
--- performance.set_setting(cfg, name, value). It goes when the script is unloaded.
+-- changed(cfg, name), if given, runs after one is set by a menu (menu.setting_item),
+-- performance.set_setting(cfg, name, value) or the setting's target ("script.NAME.KEY": a CC, MIDI
+-- learn, OSC, set:PATH). It runs as the script's own (one that fails is not run again).
+-- It goes when the script is unloaded.
 --
 -- { copies = { 0, 0, 63 }, hold = { false } } is read too, as scripts up to lua-1.6 have it: a default,
--- min and max (whole: whole numbers only), or a switch. And in a performance a choice may be its place,
--- a switch 0 or 1, as such scripts saved them.
+-- min and max (whole: whole numbers only), or a switch; and in a performance a switch may be 0 or 1, as
+-- such scripts saved them. A choice is one of its choices (a name in any case), never its place: with
+-- choices { 1, 2, 4, 8 }, 3 is not one, and is not the third.
 local settings = {}             -- { name, rows, cfg, apply, changed, owner } each
 local of = setmetatable({}, { __mode = "k" })   -- [cfg] = its entry in settings
 
@@ -72,11 +77,11 @@ end
 local function valid(row, v)
   local kind = row[2]
   if kind == "data" then return type(v) == "table" and util.copy(v) or nil end
-  if kind == "choice" then              -- (its name, in any case; or its place)
+  if kind == "choice" then              -- (its name, in any case)
     for _, c in ipairs(row.choices) do
       if v == c or type(v) == "string" and tostring(c):lower() == v:lower() then return c end
     end
-    return row.choices[v]
+    return nil
   end
   if type(v) == "number" and v == v and math.abs(v) < math.huge then
     if kind == "number" then v = util.round(v) elseif kind == "bool" then return v ~= 0 end
@@ -126,7 +131,13 @@ function M.settings(name, spec, apply, changed)
   return s.cfg
 end
 
+-- The name of cfg's setting key as a target (targets.lua): "script.NAME.KEY"
+function M.path(cfg, key)
+  return of[cfg] and ("script.%s.%s"):format(of[cfg].name, key)
+end
+
 -- The rows of cfg (of M.settings), or nil and why
+
 function M.rows(cfg)
   if not of[cfg] then return nil, "not a script's settings" end
   return of[cfg].rows
@@ -152,8 +163,18 @@ function M.put(cfg, key, v)
   local value = valid(row, v)
   if value == nil then return nil, ("%s: %s is not %s"):format(key, tostring(v), kinds.expect(row) or "a table") end
   cfg[key] = value
-  if of[cfg].changed then of[cfg].changed(cfg, key) end
+  local s = of[cfg]
+  if s.changed and not hooks.call(s, "settings of " .. s.name, s.changed, cfg, key) then
+    s.changed = nil                     -- (failed: not run again)
+  end
   return true
+end
+
+function M.find(name)
+  for i = #settings, 1, -1 do
+    if settings[i].name == name then return settings[i].cfg end
+  end
+  return nil, tostring(name) .. ": no script's settings of that name (is the script loaded?)"
 end
 
 hooks.on_release("scriptdata", function(owner)

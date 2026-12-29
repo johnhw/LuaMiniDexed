@@ -64,7 +64,7 @@ struct TEnvelope
 };
 
 // The beat, for the LFOs that keep to it: one for every TG. The engine takes it on a chunk at a time, and Lua
-// says what it is (lua/notemod.lua): where they differ by a little it is drawn after, so that it is as
+// says what it is (lua/tempo.lua): where they differ by a little it is drawn after, so that it is as
 // smooth as the sound; by more (a song started, moved), it is there at once.
 class CBeat
 {

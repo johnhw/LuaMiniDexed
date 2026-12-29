@@ -15,14 +15,16 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`notemod`](notemod.h) | envelopes, LFOs and routes that move the parameters of each note by itself, for a core that asks ([`cores/api.md`](../cores/api.md#what-moves-each-note)) |
 | [`tgnotes`](tgnotes.h) | the same with notes: which voice a key takes, pedals, mono, glides, tunings. Not the DX7's, whose engine has its own |
 | [`beats`](beats.h) | the notes that the delay and the LFOs may be in time with |
-| [`halfband`](halfband.h) | from twice the rate down to it, for a core that wants that, and up again |
+| [`overdrive`](overdrive.h) (`.cpp`) | one channel of the overdrive: each TG's in the DX7's engine, and the drive on the whole mix |
+| [`halfband`](halfband.h) | the way down from an oversampled TG, 2 to 32 times the rate, every core's (`tgnotes.h` and the DX7's engine use it); and from twice the rate and up again, for the plate |
 | [`effect_mixer`](effect_mixer.hpp) | the TGs summed by gain and pan; also the sends |
 | [`effect_platervbstereo`](effect_platervbstereo.h) and [`effect_plate`](effect_plate.h), which runs it at any rate, [`effect_dattorro`](effect_dattorro.h) | the two reverbs; [`effect_reverb`](effect_reverb.h) is the one that the route has, which plays either |
+| [`effect_drive`](effect_drive.h), [`effect_phaser`](effect_phaser.h) | the overdrive and the phaser or flanger, first on the mix |
 | [`effect_delay`](effect_delay.h), [`effect_chorus`](effect_chorus.h) | the delay and the chorus; the line of samples that these and others read is [`delayline`](delayline.h) |
 | [`effect_eq`](effect_eq.h), [`effect_stereo`](effect_stereo.h), [`effect_compressor`](effect_compressor.h) | on the whole mix |
 | [`effect_param`](effect_param.h) | how an effect describes its parameters: name, range, default, unit |
 | [`mailbox`](mailbox.h) | values set on core 0, which the audio core takes at the start of a chunk |
-| [`ramp`](ramp.h) | a gain that moves over a chunk, so that nothing clicks |
+| [`ramp`](ramp.h) | a gain that moves over a chunk, so that nothing clicks; an effect's input brought in after it is cleared (`CFadeIn`) |
 | [`recorder`](recorder.h) | the output copied to memory; [`wavsave`](wavsave.h) writes it as a WAV, [`eventlog`](eventlog.h) keeps the notes for the MIDI file beside it |
 | [`venue_eq`](venue_eq.h) | the EQ for the room, after the recorder |
 | [`nullsoundbasedevice`](nullsoundbasedevice.h) | a sound device that plays nothing, for QEMU |
@@ -40,3 +42,30 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
   ([`patch_editor/wasm/`](../../patch_editor/wasm/)), in the host tests and in [`tools/render/`](../../tools/render/).
 - The host tests measure the sound of each effect ([`tests/README.md`](../../tests/README.md#host-tests)). Costs are in [`notes/performance.md`](../../notes/performance.md), recording in
   [`notes/recording.md`](../../notes/recording.md).
+
+## Adding an effect
+
+What one more effect on the route takes, with [`effect_phaser`](effect_phaser.h) as the example. The lists of effects elsewhere
+(menus, settings, the patch editor's engine, the tests' lists) are made from these steps, and need no edit.
+
+1. **The class:** `effect_NAME.h` and `.cpp` here (the kernel's Makefile takes every `effect_*.cpp`). An insert (`CInsert`) changes
+   a bus in place; a return (`CReturn`) adds what it makes to another, as the reverb and the delay. Its parameters are the rows of
+   its table (`EFFECT_ROW`, [`effect_param.h`](effect_param.h)), each with its range, default and a line saying what it does.
+   - `IsOff` when it changes nothing, so that the route skips it; `IsSet` when its settings would change the sound.
+   - `Clear` empties its lines and filters; bring the input in again with a `CFadeIn` ([`ramp`](ramp.h)), and glide the
+     parameters that move a delay or a filter, so that nothing clicks.
+   - A parameter that changes what the effect is (a type) goes by `IsChanging`: the route fades it out, clears it, and in again.
+2. **The route:** in [`effects.h`](../core/effects.h), its header included and `EffectNAME` before `EffectUnknown`; in
+   [`effects.cpp`](../core/effects.cpp), its row of the table (name, its settings' section, whether it is on the route and
+   changes a bus in place) and its constructor.
+3. **Lua:** its place in [`fx.lua`](../lua/fx.lua)'s `DefaultRoute`, where the sound goes through it (the Effects menu has that
+   order, and the route's length follows); `fx.When` for a parameter that does something only with one type; its section in
+   [`configschema.lua`](../lua/configschema.lua). Then [`tools/generate.lua`](../../tools/generate.lua) (the settings, `fxparams`,
+   the docs' tables).
+4. **The patch editor:** its panel in [`layout.json`](../../patch_editor/site/layout.json) (`when`, as `fx.When`), and the engine
+   built again ([`wasm/build.sh`](../../patch_editor/wasm/build.sh)): light fails while it is older than its sources.
+5. **Tests:** its row in [`effects-test.cpp`](../../tests/host/effects/effects-test.cpp)'s `Heard` (a setting it is heard with;
+   the test fails for an effect that has none), and a host test of its own sound in `tests/host/NAME/`, with its row in
+   [`tests/README.md`](../../tests/README.md#host-tests).
+6. **Docs:** its section in [`docs/configuring.md`](../../docs/configuring.md#effects), and a line in
+   [`docs/changes.md`](../../docs/changes.md). A new effect is a feature: review it as [`notes/feature-review.md`](../../notes/feature-review.md) says.

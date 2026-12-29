@@ -41,7 +41,7 @@ local function problem(out, columns, menu, value, down, up)
   if out:sub(1, #Head) ~= Head then return "no home" end
   local line1 = out:sub(#Head + 1, #Head + columns)
   if #line1 ~= columns then return "line 1 short" end
-  if #menu <= columns and line1:sub(columns - #menu + 1) ~= menu then
+  if #menu <= math.min(columns, display.ShortTitle) and line1:sub(columns - #menu + 1) ~= menu then
     return "menu not at the right"
   end
   local rest = out:sub(#Head + columns + 1)
@@ -78,6 +78,25 @@ function M.run(log)
     end
   end
   log(("%d cases, %d failed"):format(cases, failed))
+
+  -- Where there is no room for both: the text before the title, but the TG's number whole; the MIDI mark in
+  -- the last column, or between the two if they need that
+  local activity = display.midi_activity
+  for _, c in ipairs {
+    { true, "TG1", "001:001", "001:001     TG1 " },
+    { true, "TG16", "Osc Key Sync", "Osc Key Syn TG16" },
+    { true, "TG1", "Osc Key Sync", "Osc Key Sync TG1" },
+    { false, "TG1", "Osc Key Sync", "Osc Key Sync TG1" },
+    { true, "Use at start", "Saved", "Saved Use at sta" },
+    { true, "Dattorro", "In diffusion 1", "In diffusion 1  " },
+    { true, "", "Sixteen columns.", "Sixteen columns." },
+    { true, "Dattorro", "Low cut", "Low cut Dattorro" },
+  } do
+    display.midi_activity = c[1]
+    local got = display.lines(16, c[2], c[3], "", false, false)
+    if got ~= c[4] then failed = failed + 1 log(("FAILED %s, %s: %q"):format(c[2], c[3], got)) end
+  end
+  display.midi_activity = activity
 
   local ok = M.run_update(log, h)
   log("hash " .. h:hex())

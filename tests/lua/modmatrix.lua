@@ -30,11 +30,11 @@ local M = {}
 function M.run(log)
   local h = hash.new()
   local failed = 0
-  local function check(cond, what)
+  local function check(cond, what, got)
     h:add(what .. "=" .. tostring(cond and true or false))
     if not cond then
       failed = failed + 1
-      log("FAILED " .. what)
+      log("FAILED " .. what .. (got ~= nil and ": " .. tostring(got) or ""))
     end
   end
   local function near(a, b) return a and b and math.abs(a - b) < 1e-3 end

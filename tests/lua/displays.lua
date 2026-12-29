@@ -10,6 +10,7 @@ local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
 local display = require "display"
+local menu = require "menu"
 local checks = require "tests.hash"
 
 local M = {}
@@ -86,6 +87,21 @@ function M.run(log)
   check("restored", cfg.display.type .. " " .. size() .. " " .. cfg.ssd1306.height, "hd44780 16x2 32")
   check("restored: open", (display.open(cfg)), true)
   check("restored: columns", display.columns(), 16)
+
+  -- Of another width: the menus write anew by themselves (not in the hash)
+  assert(menu.go("/TG1/Volume"))
+  menu.tick()
+  for _, columns in ipairs { 20, 16 } do
+    display.set_size(columns, 2)
+    menu.tick()
+    local bar = select(3, menu.shown_text())
+    if #bar ~= columns - 2 then
+      failed = failed + 1
+      log(("FAILED %d columns: a bar of %d"):format(columns, #bar))
+    end
+  end
+  display.set_size(nil)
+  menu.go("/")
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

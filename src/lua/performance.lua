@@ -25,6 +25,7 @@
 --                                run as its turn comes, while all is still as it was (it may
 --                                yield): what an undo of the load needs is taken there
 --                                (where() and capture()). apply_table takes one too
+--   performance.bank_asked()     the bank asked for last, if it waits to be listed; else nil
 --   performance.bank_select(b [, done])  list bank b (from 1), with no load; performance.first([done [,
 --                                before]]): and then load its first performance
 --   performance.reload([done])          load the current one's file again, as saved last
@@ -272,7 +273,7 @@ local ensure_playable
 -- every TG was still off)
 local function failed()
   startup = false
-  native.md_fade_set(1, M.fade_ms)
+  S.set_fade(1, M.fade_ms)
   ensure_playable()
 end
 
@@ -288,10 +289,18 @@ local function request(kind, arg, done, before, first)
   return true
 end
 
+-- The bank that the latest request for one waits to list, by itself or with its performance; nil: none waits
+function M.bank_asked()
+  for i = #jobs.waiting, 0, -1 do
+    local job = i > 0 and jobs.waiting[i] or jobs.doing
+    local bank = job and (job.kind == "bank" and job.arg or job.kind == "select" and job.arg.bank)
+    if bank then return bank end
+  end
+end
+
 function M.select(id, done, before, bank)
   if id then strace("perf_set id=%u", id) end
-  local asked = jobs.asked("bank")
-  return request("select", { id = id, bank = bank or asked and asked.arg }, done, before)
+  return request("select", { id = id, bank = bank or M.bank_asked() }, done, before)
 end
 
 function M.bank_select(b, done)
@@ -390,7 +399,7 @@ function M.program(pgm)
   strace("program_perf pgm=%u", pgm)
   if st.select_channel ~= Disabled then
     -- (a bank just chosen is listed in a later pass: do_select looks there)
-    if jobs.asked("list") or jobs.asked("bank") or valid(pgm + 1) then M.select(pgm + 1) end
+    if jobs.asked("list") or M.bank_asked() or valid(pgm + 1) then M.select(pgm + 1) end
     S.parameter_changed()
   end
 end
@@ -425,7 +434,7 @@ end
 local function quiet()
   local ms = booted and M.fade_ms or 0          -- (at the boot nothing sounds yet)
   if ms > 0 then
-    native.md_fade_set(0, ms)
+    S.set_fade(0, ms)
     -- if the audio is not running, the fade does not move: not for ever
     local now = sched.now
     local limit = now() + (2 * ms + 50) * 1000
@@ -570,6 +579,11 @@ end
 -- only if its file's could not be used, or it is the voice of a bank that is not there:
 -- then all are as that file has them, while the voice in its place is not touched
 --   others: those settings, { path, the file's value, the one taken } each, or nil
+-- Whether TG t plays its bank's voice: tg (perf.parse's form) has none of its own
+local function from_bank(t, tg)
+  return util.same(tg.voice_data, perf.row(t, "voice_data")[3])
+end
+
 local function keep_tg(t, tg, others)
   if not others and not tg.kept and not tg.voice_kept then return S.keep(t) end
   local lists = { settings = util.copy(tg.kept), voice = util.copy(tg.voice_kept) or {} }
@@ -585,7 +599,7 @@ local function keep_tg(t, tg, others)
     end
     if entry then entry.used = got end
     if of_voice then lists.voice.tg = list else lists.settings = list end
-    if path == "bank" and util.same(tg.voice_data, perf.row(t, "voice_data")[3]) and not lists.voice.whole then
+    if path == "bank" and from_bank(t, tg) and not lists.voice.whole then
       lists.voice.whole = {}
       for name in pairs(cores.of(t).VoiceKeys) do lists.voice.whole[name] = tg[name] end
     end
@@ -633,8 +647,9 @@ end
 
 -- A TG's settings (perf.parse's form) into the synthesizer. One that cannot
 -- be set is said; a bank not on the card is bank 1 (not the bank of the
--- performance before, so that a file always sounds the same)
-local function apply_tg(t, tg)
+-- performance before, so that a file always sounds the same). If the file has the voice itself, it sounds as it
+-- was saved: most name a bank of their maker's card. That is no problem, a line of the log (missing: it goes in there)
+local function apply_tg(t, tg, missing)
   local playing = t <= native.md_tg_count()
   local others
   -- (the synth first: what the rest are is its)
@@ -649,6 +664,10 @@ local function apply_tg(t, tg)
     if path == "bank" then
       S.bank_select(t, 1)
       why = why .. ": bank 1 is used"
+      if not from_bank(t, tg) then
+        if missing then missing[#missing + 1] = ("TG%d %s"):format(t, tostring(tg.bank)) end
+        return
+      end
     end
     fault.warn("performance", ("TG%d: %s"):format(t, why))
   end)
@@ -677,10 +696,12 @@ end
 -- this Pi's count play nothing: a save has them from the file)
 local function apply(p)
   quiet()
+  local missing = {}
   for t = 1, native.md_tg_count() do
-    apply_tg(t, p.tg[t])
+    apply_tg(t, p.tg[t], missing)
     yield("apply TG")
   end
+  if missing[1] then log("voice banks that are not on the card, the voices from the file: %s", table.concat(missing, ", ")) end
 
   root_kept = p.kept
   for _, section in ipairs(M.Sections) do
@@ -688,7 +709,7 @@ local function apply(p)
   end
   -- back in if faded at all (performance.fade_ms set to 0 while it
   -- loaded left it silent)
-  if native.md_fade_get() < 1 then native.md_fade_set(1, M.fade_ms) end
+  if S.faded() then S.set_fade(1, M.fade_ms) end
   S.display_changed()
   if not booted then
     booted = true

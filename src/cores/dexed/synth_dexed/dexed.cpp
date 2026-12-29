@@ -431,7 +431,7 @@ void Dexed::clearSound(void)
   fx_drive.stop();
   fx.clearAll();
   fx_nl.reset();
-  fx_down.clear();
+  fx_down.Clear();
 #if !defined(TEENSYDUINO)
   compressor->resetStates();
 #endif
@@ -670,7 +670,7 @@ void Dexed::getSamplesOver(float *buffer, uint16_t n_samples)
     notesOver(work);
     smoothCut(work, _N_ * over, _N_ * over);
     effects(work, _N_ * over);
-    fx_down.process(work, buffer + i, _N_, lg_over);
+    fx_down.Process(work, buffer + i, _N_, over);
   }
 #ifndef TEENSYDUINO
   if (use_compressor == true && !defer_compressor)
@@ -1206,6 +1206,11 @@ void Dexed::setNoteRefreshMode(bool mode) {
 void Dexed::pedalUp(ProcessorVoice &v)
 {
   if (v.keydown || v.sostenuted)
+    return;
+  // MiniDexed: a voice not sounding has nothing to let go. One that SetVoices
+  // fades out is held as by sostenuto, and may never have played: its note
+  // was never set up (the sanitizers saw keyup read it: host fuzz, notes)
+  if (!v.live)
     return;
   if (sustain)
     v.sustained = true;

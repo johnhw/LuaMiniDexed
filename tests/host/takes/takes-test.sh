@@ -24,7 +24,7 @@ EOF
 gcc -O2 -w -c "$OUT/fatfs/ffunicode.c" -o "$OUT/ffunicode.o"
 San=(-fsanitize=address,undefined -fno-sanitize-recover=undefined)
 gcc -O2 -w -fsanitize=address -c "$OUT/fatfs/ff.c" -o "$OUT/ff.o"
-g++ -O2 -g -std=c++14 -Wall -Wno-misleading-indentation "${San[@]}" -I"$OUT" -I"$SRC/core" -I"$SRC/support" -I"$SRC/audio" -o "$OUT/takes-test" \
+g++ -O2 -g -std=c++14 -Wall -Wno-misleading-indentation "${San[@]}" -Wl,--wrap=f_unlink -I"$OUT" -I"$SRC/core" -I"$SRC/support" -I"$SRC/audio" -o "$OUT/takes-test" \
 	"$HERE/takes-test.cpp" "$SRC/core/takewriter.cpp" "$SRC/support/growfile.cpp" "$SRC/audio/recorder.cpp" \
 	"$SRC/audio/wavsave.cpp" "$OUT/ff.o" "$OUT/ffunicode.o"
 "$OUT/takes-test" "$@"

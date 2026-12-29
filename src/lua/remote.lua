@@ -60,6 +60,7 @@
 --   remote.ask(device, cable, number, text)   a request (scripts.lua): nil, or a status
 --                             of scripts.Status by its name if it is not taken ("ok": it is, and
 --                             answered later: a watch of thousands of values)
+--   remote.look_again()       what is watched is looked up again (a TG plays another synth)
 --   remote.reset()            every watch ended
 
 local ffi = require "ffi"
@@ -74,7 +75,6 @@ local layout = require "menu.layout"
 local menu = require "menu"
 local midi = require "midi"
 local modmatrix = require "modmatrix"
-local native = require "native"
 local perf = require "perffile"
 local performance = require "performance"
 local response = require "response"
@@ -407,7 +407,7 @@ end
 -- What is watched: values looked at in turn, and told if they are not as last told
 
 local watches = {}                      -- [link's key] = a watch
-local prepare, others                   -- (below)
+local prepare, looked_up                -- (below)
 local task                              -- sched's, while there is one
 
 -- What a value last told looked like (its text, its range), as one text
@@ -458,12 +458,9 @@ local function step()
     return false                        -- (sched: no more)
   end
   if performance.busy() then return end -- (told as it is, once it is loaded)
-  if others then
-    others = false
-    for key, w in pairs(watches) do
-      if not w.preparing then
-        prepare(w, function(found) if not found and watches[key] == w then watches[key] = nil end end)
-      end
+  for key, w in pairs(watches) do
+    if w.stale and not w.preparing then
+      prepare(w, function(found, why) looked_up(w, found, why) end)
     end
   end
   local now = sched.now()
@@ -537,15 +534,33 @@ local function begin(w, step)
   return w.index, why
 end
 
--- begin, in the passes that it takes: then done(its result). A small one is done at once
+-- begin, in the passes that it takes: then done(its result). A small one is done at once. w.stale: a TG got another
+-- synth since it was begun, so what is watched may be another's: begun again
 function prepare(w, done)
-  w.index = nil
+  w.index, w.stale = nil, false
   w.preparing = select(2, hooks.as(false, sched.work, function(step) return begin(w, step) end, function(ok, found, why)
     w.preparing = nil
+    if w.stale then return prepare(w, done) end
     if not ok then fault.report("watch", found) end
     done(ok and found, ok and why or "failed")
   end))
   w.preparing:go()
+end
+
+-- The answer to a watch's request: it goes on from now
+local function go_on(w)
+  w.ends = sched.now() + w.seconds * 1e6
+  if #w.paths == 0 then watches[w.link.key] = nil end
+  return { watching = #w.paths }
+end
+
+-- A watch's values are known (prepare's result), the first time or again: the requests that came meanwhile are answered
+function looked_up(w, found, why)
+  if not found then watches[w.link.key] = nil end
+  if #w.asking == 0 then return end
+  local a = found and go_on(w) or { error = why }
+  for _, n in ipairs(w.asking) do say(w.link, n, a) end
+  w.asking = {}
 end
 
 local function drop(key)
@@ -554,7 +569,8 @@ local function drop(key)
   watches[key] = nil
 end
 -- (a TG plays another synth: what all that begins with "tg2." is, is another)
-cores.on_change(function() others = next(watches) ~= nil end)
+function M.look_again() for _, w in pairs(watches) do w.stale = true end end
+cores.on_change(M.look_again)
 
 local Requests = {}
 
@@ -562,36 +578,30 @@ function Requests.watch(link, number, request, text)
   if type(request.watch) ~= "table" then return { error = "watch: a list of names" } end
   local seconds = util.clamp(tonumber(request.seconds) or 10, 1, 60)
   local w = watches[link.key]
-  local function answer()
-    w.ends = sched.now() + seconds * 1e6
-    if #w.paths == 0 then watches[link.key] = nil end
-    return { watching = #w.paths }
-  end
   if w and w.request == text then
     w.number = number
-    if not w.preparing then return answer() end
-    w.numbers[#w.numbers + 1] = number  -- (answered with the first)
+    if not w.preparing then return go_on(w) end
+    w.asking[#w.asking + 1] = number    -- (answered once its values are known)
     return nil, "ok"
   end
   w = { link = link, request = text, asked = request.watch, text = request.text == true, next = 0,
-        number = number, numbers = { number } }
+        number = number, seconds = seconds, asking = {} }     -- (asking: requests to be answered)
   local before = watches[link.key]
   local later, a = false, nil
   prepare(w, function(found, why)
+    if later then return looked_up(w, found, why) end
     if found then
       if before and before.preparing then before.preparing:cancel() end
       watches[link.key] = w
-      a = answer()
+      a = go_on(w)
     else
-      if watches[link.key] == w then watches[link.key] = nil end
       a = { error = why }
     end
-    if later then for _, n in ipairs(w.numbers) do say(link, n, a) end end
   end)
   if w.preparing then                   -- (its values are known in some passes: then the answer)
     drop(link.key)
     watches[link.key] = w
-    later = true
+    w.asking, later = { number }, true
   end
   if watches[link.key] and not task then
     -- (MiniDexed's own, though a script's message asked for it)

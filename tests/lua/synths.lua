@@ -124,7 +124,7 @@ function M.run(log)
   local function number_of(c)
     for _, row in ipairs(c.spec.voice) do
       for _, r in ipairs(row.group and row or { row }) do
-        if r[2] == "number" and r.move == "audio" then
+        if r[2] == "number" and (r.move == "audio" or r.move == "note") then
           return "voice." .. (row.group and row.group .. (row.count and "1" or "") .. "." or "") .. r[1], r
         end
       end

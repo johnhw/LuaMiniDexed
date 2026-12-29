@@ -10,9 +10,11 @@
 --                                         last "fuzz: verdict PASS" or
 --                                         "fuzz: verdict FAIL (why)"
 --
--- Not sent: System Reset and the reset, reboot and checkpoint actions
--- (they cancel the timed task, or restart), and SysEx that writes to the
--- card (bank dumps). The menus may save and delete performances: the card
+-- The keys also go anywhere in the menus now and then (menu.go), and the MIDI
+-- has NRPNs and RPNs (tests/run-fuzz.sh --coverage showed them unreached).
+-- System Reset is sent now and then (its task is sched.own's: it goes on). Not
+-- sent: the reset, reboot and checkpoint actions (Lua or the kernel starts
+-- again), and SysEx that writes to the card (bank dumps). The menus may save and delete performances: the card
 -- is the test card.
 
 local N = require "native"
@@ -21,6 +23,7 @@ local midi = require "midi"
 local actions = require "actions"
 local fault = require "fault"
 local sched = require "sched"
+local fuzzlib = require "tests.fuzzlib"
 
 local M = {}
 
@@ -32,9 +35,10 @@ local Actions = { "mute", "mute", "volume_up", "volume_down", "tune_up", "tune_d
       "perf:1", "perf:2", "perf:999", "perf_bank:1", "set:tg1.volume+5", "set:tg2.cutoff=10",
       "set:reverb.level=0.4", "set:no.such=1", { "mute", "mute" }, "no_such_action" }
 
-local stats = { keys = 0, midi = 0, actions = 0, slowest = 0, ticks = 0 }
+local stats = { keys = 0, midi = 0, actions = 0, resets = 0, slowest = 0, ticks = 0 }
 local slow = {}                 -- [what] = the longest it took, us
 local task, r, memory0, faults0, stop_at
+local finished                  -- the task came to its end
 
 local function pick(list) return list[r(1, #list)] end
 
@@ -45,17 +49,49 @@ local function timed(what, fn, ...)
   if us > (slow[what] or 0) then slow[what] = us end
 end
 
+-- A place anywhere in the menus, drawn by walking the tree (menu.menus): random keys seldom get deep
+-- (tests/run-fuzz.sh --coverage found Library, Notes, Take, Text and Unison never opened)
+local function anywhere()
+  local menu = require "menu"
+  local m, names = menu.menus and menu.menus.main, {}
+  for _ = 1, r(1, 6) do
+    if type(m) ~= "table" or #m == 0 then break end
+    local it = m[r(1, #m)]
+    if type(it) ~= "table" or type(it.name) ~= "string" then break end
+    names[#names + 1] = it.name
+    m = it.menu
+  end
+  return "/" .. table.concat(names, "/")
+end
+
 local function one()
   local x = r(1, 100)
-  if x <= 45 then
+  if x <= 6 then
+    local path = anywhere()
+    timed("go", function() require("menu").go(path) end)
+    for _ = 1, r(0, 4) do require("ui").menu_event(pick(Keys)) end    -- (and about there)
+    stats.keys = stats.keys + 1
+  elseif x <= 45 then
     local key = pick(Keys)
     timed("key " .. key, require("ui").menu_event, key)
     stats.keys = stats.keys + 1
+  elseif x <= 90 and r(1, 400) == 1 then  -- System Reset: what the scripts made goes, and the notes
+    timed("system reset", midi.input, nil, 0xFF)
+    stats.resets = stats.resets + 1
   elseif x <= 90 then
     local ch = r(0, 15)
     local y = r(1, 10)
     if y <= 4 then midi.input(nil, 0x90 + ch, r(0, 127), r(0, 127))
     elseif y <= 6 then midi.input(nil, 0x80 + ch, r(0, 127), r(0, 127))
+    elseif y == 7 and r(1, 4) == 1 then        -- an NRPN or RPN: random CCs seldom make one
+      local nrpn = r(1, 2) == 1
+      -- (mostly those it knows: the RPNs MIDI defines, the NRPNs of midi.nrpn as start set it)
+      local num = r(1, 4) == 1 and { r(0, 127), r(0, 127) }
+                  or nrpn and pick({ { 1, 20 }, { 1, 21 }, { 2, 0 } }) or pick({ { 0, 0 }, { 0, 1 }, { 0, 2 }, { 127, 127 } })
+      midi.input(nil, 0xB0 + ch, nrpn and 99 or 101, num[1])
+      midi.input(nil, 0xB0 + ch, nrpn and 98 or 100, num[2])
+      midi.input(nil, 0xB0 + ch, pick({ 6, 38, 96, 97 }), r(0, 127))
+      if r(1, 2) == 1 then midi.input(nil, 0xB0 + ch, 38, r(0, 127)) end
     elseif y == 7 then
       local cc = r(0, 127)
       midi.input(nil, 0xB0 + ch, cc, r(0, 127))
@@ -77,19 +113,36 @@ local function one()
   end
 end
 
-function M.start(seconds, seed, per_tick)
-  r = math.random
-  math.randomseed(seed or 1)
+-- What it makes go wrong on purpose, as run-fuzz.sh finds it in the log (plain text): none
+M.Expected = {}
+
+-- The failures that count: the errors caught
+local function failures() return fuzzlib.faults() end
+
+local steps, run                -- fuzzlib's: each step from a seed of its own
+
+-- Steps played again, as the report gives them (a test of a failure)
+function M.replay(list) run:replay(list) end
+
+-- verbose: a step number, from which each is logged (true: from the first)
+function M.start(seconds, seed, per_tick, verbose)
+  steps = fuzzlib.steps(seed or 1)
+  r = steps.r
+  run = fuzzlib.runner("fuzz", steps, one, failures)
+  fuzzlib.meant(M.Expected)
+  run.verbose = verbose == true and 1 or verbose
   collectgarbage()
   memory0 = collectgarbage("count")
   faults0 = 0
   for _, n in pairs(fault.counts) do faults0 = faults0 + n end
   stop_at = sched.now() + (seconds or 60) * 1e6
+  finished = false
   require("config").set("performance.select_to_load", r(0, 1) == 1)
-  task = sched.every(5, function()
-    if sched.now() >= stop_at then return false end
+  require("config").set("midi.nrpn", { ["1:20"] = "cutoff", ["1:21"] = "reverb.level", ["2:0"] = "volume" })
+  task = sched.own.every(5, function()       -- (own: a System Reset does not cancel it)
+    if sched.now() >= stop_at then finished = true return false end
     local t0 = fault.clock()
-    for _ = 1, per_tick or 3 do one() end
+    run:tick(per_tick or 3)
     stats.slowest = math.max(stats.slowest, fault.clock() - t0)
     stats.ticks = stats.ticks + 1
   end)
@@ -105,16 +158,20 @@ function M.report(log)
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end
-  need(sched.now() >= stop_at, "the task still running")
-  log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions; slowest tick %d us; task %s")
-    :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.slowest,
-      sched.now() >= stop_at and "done" or "still running"))
-  local faults = 0
-  for where, n in pairs(fault.counts) do
-    faults = faults + n
-    log(("fuzz: errors at %s: %d"):format(where, n))
-  end
-  log(("fuzz: errors caught: %d (before: %d)"):format(faults, faults0))
+  local why = run:report(log)    -- (first: what it watched, and a failure made short)
+  require("config").set("midi.nrpn", nil)       -- (as start set it)
+  need(why == nil, why)
+  need(stats.ticks < 1000 or stats.keys > 0 and stats.midi > 0 and stats.actions > 0, "a kind of step never played")
+  -- (done: it came to its end; one that was cancelled, by a System Reset say, played on no more)
+  local state = finished and "done" or sched.now() >= stop_at and "cancelled before its end" or "still running"
+  need(finished, "the task " .. state)
+  log(("fuzz: %d ticks, %d keys, %d MIDI, %d actions, %d System Resets; slowest tick %d us; task %s")
+    :format(stats.ticks, stats.keys, stats.midi, stats.actions, stats.resets, stats.slowest,
+      state))
+  for where, n in pairs(fault.counts) do log(("fuzz: errors at %s: %d"):format(where, n)) end
+  local faults = fuzzlib.faults()
+  log(("fuzz: errors caught: %d (before: %d; made on purpose, by a fuzz beside it: %d)")
+    :format(faults, faults0, fuzzlib.meant_count()))
   need(faults == 0, "errors caught")
   local kinds = {}
   for what in pairs(slow) do kinds[#kinds + 1] = what end

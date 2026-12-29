@@ -24,6 +24,11 @@ Checks: >
   -bugprone-unchecked-string-to-number-conversion,
   -bugprone-unhandled-code-paths,
   misc-redundant-expression
+CheckOptions:
+  # What the card answers is looked at, or (void) says that it need not be (f_close and f_closedir: after a read, nothing
+  # hangs on it; after a write, see to it by hand). A recording's file that could not be removed went unsaid so
+  bugprone-unused-return-value.CheckedFunctions: '^::f_(open|read|write|lseek|truncate|sync|expand|unlink|rename|replace|mkdir|mount|opendir|readdir)$;^::disk_(read|write|ioctl)$'
+  bugprone-unused-return-value.AllowCastToVoid: true
 ExtraArgs:
   - -Wall
   - -Wextra

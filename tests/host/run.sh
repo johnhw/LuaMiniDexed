@@ -22,7 +22,10 @@ done
 name() { case $1 in "$HOST"/*/*) basename "$(dirname "$1")" ;; *) basename "$1" .sh ;; esac; }
 
 JOBS=$((($(nproc) + 1) / 2))
-[ "$1" = -j ] && JOBS=$2 && shift 2
+if [ "$1" = -j ]; then
+	[[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "run.sh: -j takes a number of jobs, 1 or more, not \"${2:-}\"" >&2; exit 2; }
+	JOBS=$2 && shift 2
+fi
 if [ "$1" = --list ]; then
 	for t in "${TESTS[@]}"; do name "$t"; done
 	exit
@@ -48,7 +51,11 @@ one() {
 }
 export -f one name; export HOST DIR
 printf '%s\n' "${TESTS[@]}" | xargs -P "$JOBS" -I{} bash -c 'one "$1"' - {}
+XARGS=$?
 ended() { (cd "$DIR" && for f in *."$1"; do [ -e "$f" ] && basename "$f" ".$1"; done); }
 mapfile -t PASSED < <(ended passed); mapfile -t SKIPPED < <(ended skipped); mapfile -t FAILED < <(ended failed)
 echo "host tests: ${#PASSED[@]} passed, ${#SKIPPED[@]} skipped${SKIPPED:+ (${SKIPPED[*]})}, ${#FAILED[@]} failed${FAILED:+ (${FAILED[*]})}"
+# (each asked for has ended one way or the other: else xargs did not run them all, and that is no pass)
+ENDED=$((${#PASSED[@]} + ${#SKIPPED[@]} + ${#FAILED[@]}))
+[ $ENDED -eq ${#TESTS[@]} ] || { echo "host tests: $ENDED of ${#TESTS[@]} ended (xargs: $XARGS)" >&2; exit 1; }
 [ ${#FAILED[@]} -eq 0 ]

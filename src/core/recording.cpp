@@ -244,8 +244,7 @@ bool CRecording::Slice (unsigned nMicros)
 		DataMemBarrier ();
 		if (m_bAbort)
 		{
-			m_File.Abort ();
-			EndSave (SaveAborted, 0);
+			EndSave (SaveAborted, -(int) m_File.Abort ());
 
 			return false;
 		}

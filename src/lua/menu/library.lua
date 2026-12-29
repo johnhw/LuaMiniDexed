@@ -69,7 +69,7 @@ function M.install(H, E)
     return ok
   end
 
-  local function keep(tg) actions.run("voice_keep:" .. tg) end
+  local function keep(tg) local _ = actions.run("voice_keep:" .. tg) end        -- (it says itself what came of it)
 
   -- A list to choose from (menu.choices): ids, by name (and where: the file); moved to, each is heard
   local function to_choose(title, ids, current, where)
@@ -166,7 +166,7 @@ function M.install(H, E)
       m[1] = { name = "Find", handler = H.menu, param = 0, menu = {
         { name = "Text", handler = H.text, param = "library_find" },
         { name = "Found", handler = H.library_voice, param = "found" } } }
-      m[2] = { name = "Keep", handler = H.keep }
+      m[2] = { name = "Keep", handler = H.keep, writes = true }
     end
     -- (a folder and a file, or a zip, may be of one name; menu.go goes by names, and so does undo)
     local taken = {}

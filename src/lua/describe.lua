@@ -15,7 +15,7 @@ local spec_of = require "corespec"
 local M = {}
 
 -- What a core must obey (its description's uses) for a TG's setting to do something
-local Needs = { detune = "detune", pitch_bend = "pitch_bend", portamento = "portamento", mono = "mono" }
+local Needs = { detune = "detune", pitch_bend = "pitch_bend", portamento = "portamento", mono = "mono", overdrive = "overdrive" }
 local Controllers = {}
 for _, name in ipairs(perf.Controllers) do Controllers[name], Controllers["response." .. name] = true, true end
 
@@ -28,8 +28,7 @@ function M.obeyed(spec, name)
   end
   local need = Needs[name] or Needs[group]
   if not need then return true end
-  for _, use in ipairs(spec.uses or {}) do if use == need then return true end end
-  return false
+  return spec_of.obeys(spec, need)
 end
 
 local source_names = {}

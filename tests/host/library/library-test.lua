@@ -67,7 +67,6 @@ package.preload.sched = function()
   end } }
 end
 package.preload.trace = function() return { write = function() end, enabled = function() return false end } end
-local quiet = {}
 package.preload.config = function() return { current = { midi = { headerless_sysex_voices = false } } } end
 local real_print = print
 print = function() end

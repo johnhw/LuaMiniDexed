@@ -4,8 +4,70 @@ The newest first. What LuaMiniDexed does as a whole is in the
 [README](../README.md); where it differs from the original MiniDexed is
 [there too](../README.md#coming-from-minidexed).
 
-## After lua-1.6 (not released yet)
+## lua-1.7 (since lua-1.6)
 
+**If you are upgrading:**
+
+- **The network:** the Pi answers only its own network. A computer on another subnet (a second router, a VPN) no longer reaches it: set `network.local_only = false` for that ([configuring.md](configuring.md#network)). A second program on the same computer is refused an RTP-MIDI session while the first has it.
+- **Your settings file counts over a board's,** also where it gives the default: with `board = ...`, a `display.type`, `sound.device` or pin that you set is used now. A file of an earlier release, which lists every setting, works as before; one written by hand may now turn off what the board turned on.
+- **Copies of modules on the card** that you never edited are no longer used once the kernel is updated: the built-in ones are. One you edited is used, as before. `BUILD` and `MANIFEST` need not be copied any more.
+- **Knobs and CCs:** a choice under a CC (an LFO's wave, a reverb's type) has equal parts of its travel, so a knob learnt for one may switch a little earlier or later. A TG's note filter now holds for `synth.note_on` too.
+- **The plate reverb at 88.2 kHz and up** is as long and as bright as at 48 kHz: a performance set by ear there should be set again.
+- **Panic** (a button, a game controller's Start, OSC), All Sound Off and System Reset also stop a latched arpeggio, a MIDI file being played and the effects' tails.
+- **Safe boots:** two crashes, early or late, make a safe boot, and the last good settings are those that ran for 10 minutes, not one.
+- **Scripts:** a module that a script requires is its own copy, and goes with it: to share one between scripts, require it in `startup.lua` too. GPIO pins are 0 to 27. `midi.note_on`, `midi.note_off` and `midi.control` hold their values to 0-127, and return true, or nil and why.
+- **The Pi's green LED** shows MIDI coming in, not the SD card's work (`midi_led.board` turns it off). **`midi.baud_rate`** is 3,000,000 at most, and an odd one is moved to the nearest there is.
+- **The box starts at the volume it was left at,** no louder than half way (`sound.start_limit = 64`), where it always started at 27. `sound.start_limit = 0` has the old way:
+  always at `sound.master_volume` ([The volume](configuring.md#the-volume)).
+- **A game pad's LB and RB** are the performance before and after, and its LT and RT the sustain pedal and aftertouch: what they did (the TG, the program) is there with Y held. X plays a chord, and
+  the left stick bends. To have the old ones: `gamepad.bindings = { lb = "tg_down", rb = "tg_up", lt = "program_down", rt = "program_up", x = false, left_x = false, left_y = false }`. A control that a
+  performance's modulation uses plays nothing there, so that sounds as before. A trigger bound to a CC follows how far it is pulled, where it gave 127 at once.
+- **PCCH, Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
+  `minidexed.lua` afterwards, that counts.
+
+**What is new:**
+
+- **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty
+  place is stored in at once. The card has its first sound, First Light, in bank 127 too.
+- **One press loses no recording.** Rec/Stop (and `record_toggle` on a button) pressed on a recording that is held and not saved saves it, where it
+  threw it away; Mode asks before it lets one go; Save comes first in the Record menu, and says how much there is.
+- **A long press of the volume knob is a panic:** a note that hangs, an arpeggio or a loop stops, and the display says so. On a ready-made board with a
+  Back button and no volume knob, a long press of Back. (On the release's card and `board = "luaminidexed"`; with `controls.encoders` of your
+  own, add `long_press = "panic"`.)
+- **The first turn of the volume knob after power on turns the volume,** and a panic or mute is done: the welcome on the display used them up. A turn or a
+  press for the menus still only clears it.
+- **Problems says what is one.** A performance that names a voice bank you have not, with the voices in its file (nearly all of the card's), is none any more.
+  HDMI as the sound of a Pi 5, which is silent, is one, and so is a modulation route that cannot be. The Pi's network address waits until they have been read.
+  With none, Select writes the log to the card.
+- **Titles that fit 16 columns, with the MIDI mark on:** the TG's number is always there (it was `TG` on every one), and what a line says counts more than
+  the name of its menu. **Save as default is now "Use at start"**, and says "Saved" (a `goto:` with the old name still works).
+- **Small faults put right:** Split on a second TG at the same key layers it with the first, where it left it that one key; `{ "perf_bank:5", "perf:3" }` on one button loads the
+  third of bank 5, not of the bank before; a script's settings in the menus can be learnt, and Learn CC no longer learns the item shown before one that cannot be; with
+  `midi.notes_off_by_device`, a visitor's All Notes Off leaves a drone on a TG whose channel is off, and the looper's loops, alone;
+  a DAW that jumps to another place in the song leaves no note of the looper's on.
+- **The console says what it did:** `perf` names the performance that plays, `perf list` those of the bank; a load and a save say how they ended, and which file was
+  written; `set` says that it holds till power off.
+- **Two effects on the whole mix:** the **drive** (`drive.gain`, 0 to 60 dB), each TG's overdrive on the TGs' mix, first in the route, so the reverb, the EQ and the compressor come after it; and a **phaser or flanger** (`phaser.type`), after it: notches swept up and down, the two channels apart, with feedback (`phaser.mix = 0.5` turns it on). Both are off by default, so no performance sounds different. A route of your own (`sound.effects_route`) has neither until you add them ([configuring.md](configuring.md#effects)).
+- **A tuning for each TG** (Scale in its menu; `tuning` in a performance), saved with the performance. A script's tuning goes when the script does. The real-time MIDI tuning message moves the notes that sound.
+- **Several players at one box** ([playing_together.md](playing_together.md)): the panel can be locked (Lock, the action `lock`, `controls.locked`); `midi.notes_off_by_device` keeps one keyboard's All Notes Off to its own TGs.
+- **Random is random:** the arpeggiator's Random, Randomize and scripts' `math.random` are new at each start; they were the same every time. `lua.random_seed` has them again.
+- **Mute and the volume say what they did** on the display, and the volume turned up is heard again.
+- **The looper** has four tracks, each as long as you like in beats, saved with the performance, and only its own channels' All Notes Off stops it; a new example, `chance`. **Performance > Scripts** turns the card's scripts on for a performance; **Record > Mode**.
+- **Short messages fit a display of 16 columns:** some were cut in the middle of a word (`Not writ SD Card`, `Mu Master Volume`).
+- **A PC keyboard's key or an `osc.map` control whose action cannot run** (a script's that has gone, a name spelt wrong) says so, as a button does.
+- **A game pad plays as it is plugged in:** X a chord, LB and RB the next sound, the left stick the pitch bend and the mod wheel, the triggers sustain and aftertouch
+  ([Play with a game pad](quickstart.md#play-with-a-game-pad)). Its sticks and triggers can be bound to CCs, and a button to a chord. The actions `perf_up` and `perf_down` do as RB and LB, for any button.
+- **Game pads,** put right from what is published of them, not yet tried with real ones: a wired Xbox 360 pad was found and did nothing; an Xbox One pad's Xbox button did nothing, nor did a
+  whole Series pad with some firmware; a Switch Pro's Plus and Minus were changed over, and are Start and Back now. New: other makers' Xbox pads, a PS5 DualSense, the D-pad of any USB pad
+  ([which pads](configuring.md#game-controllers)). On the HDMI screen's menus, Back goes home from
+  anywhere: on a value, it set that to its least, a volume to 0. The help page (Guide) says what the pad's buttons do.
+- **Every list of the menus goes round at its ends,** as the top menu did: one step back from the first item is the last, so nothing is more than half a list
+  away. Values still stop at their ends.
+- **Undo on the menu knob:** press and turn it in a list, left to undo the last change made in the menus, right to make it again; the display says which it was
+  ([quick start](quickstart.md#3-find-your-way-round)). Pressed and turned on a value it goes to the next TG's, as before.
+- **A read-only card says so before the walk, not at its end:** Save, Delete, Store and Keep are marked in their lists and do not open; Venue EQ and the
+  learnt CCs say that a change lasts till the power goes, where they said nothing, or "Done".
+- **A performance bank chosen over MIDI** is where the menus' next step goes from, also when it is the one they were on before: that step did nothing.
 - **Recording in the background** (`record.save = "background"`, or Saving in the Record menu): a recording is written to the card or a USB drive while you play, with no mute and as long as there is room, and a loop is saved while it goes on. If the power goes, all but the last ten seconds are there. The way it was, `"stop"`, stays the default. Not on a Pi 1 or Zero; on a Pi 3 or Zero 2 nobody has tried it yet ([configuring.md](configuring.md#recording-in-the-background)).
 - **MIDI over Bluetooth, for who builds a kernel with it** (`bluetooth.midi`): an experiment that is in no release and has met no real chip yet ([configuring.md](configuring.md#midi-over-bluetooth)).
 - **On a Pi 3 and Zero 2** the notes no longer wait for the SD card while a file is copied over FTP: its driver gives way now, as the other Pis' does.
@@ -19,6 +81,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The settings file on the card is short to read:** each default is a comment, and only what this card sets is not. The release's hardware is the line `board = "luaminidexed"`: change that one line for another board.
 - **A setting changed while it plays** (`set` on the console, a CC, a script) is held to what the settings file's is: a host name with a space, more notes than there are. `config.get` and a checkpoint showed values that could not be.
 - **A script's settings make their own menu:** `performance.script_settings` takes rows, as the settings file's (a choice by name, a switch, a table), and `menu.settings` the menu items ([using_lua.md](using_lua.md#saving-a-scripts-settings-in-the-performance)). The older form works as before, and performances saved with it load.
+- **Scripts add to the menus and controls with less of their own:** a script's setting is a target, `script.NAME.KEY`, so a CC, MIDI learn, OSC and `set:` move it with no action written for it (`midi.cc[20] = "script.arpeggio.gate"`); `menu.settings` takes the script's own items too, in the order given; `menu.add` puts an item after another by its name; `menu.value_item` takes a list of `choices`; and `midi.release_own()` lets go of every note a script holds, for a stop ([using_lua.md](using_lua.md#saving-a-scripts-settings-in-the-performance)). The looper's Bars is saved with the performance now.
 - **Every setting is documented** in one list, with its default and range: [settings.md](settings.md). 27 had been left out.
 - **The Pi's own LEDs say something.** Both are lit while it starts, then dark. The green one flashes when MIDI comes in; the red one blinks at a fault. The green one no longer shows the SD card's work ([configuring.md](configuring.md#the-pis-own-leds); `midi_led.board` and `fault_led.board` turn it off).
 - **Help with the wiring.** With the demo on (`debug.demo`), MiniDexed looks for wiring faults as it starts, and says what to do about each: on the LCD, on the HDMI screen, in the log and in `WIRING-REPORT.txt` on the card. It finds swapped and loose wires, a display at another address or on other pins, a knob that is not where the settings have it (and uses both where they are, for the time being), mistakes in `wpa_supplicant.conf`, a refused password, a router that gives no address, a monitor it cannot see, and a weak power supply ([wiring.md](wiring.md)).
@@ -76,10 +139,12 @@ The newest first. What LuaMiniDexed does as a whole is in the
     writes over what the other kept: the one that is behind says **Not saved**;
   - Import takes a `.syx` file of several single voices, or of several banks, as one bank;
   - Compare plays a voice as it was before your edits, at the same loudness ([The patch editor](patch_editor.md#the-library)).
-- **A synth for each TG** (a kernel to build: the releases have the DX7 alone): one performance may have a DX7, a SID, a SoundFont and a pad side by side, each chosen in its TG's menu ([configuring.md](configuring.md#other-synths)).
+  - It is one file to download and open, `minidexed-editor.html` (1.2 MB), with no installation and no server; its live page is `minidexed-live.html`.
+- **A synth for each TG** (a kernel to build: the releases have the DX7 alone): one performance may have a DX7, a SID, a SoundFont and a pad side by side, each chosen in its TG's menu ([configuring.md](configuring.md#other-synths)). Each has the TG's overdrive, as the DX7 has, and a bank for your own voices: Store and Keep in the voice editor write it to the card.
 - **In those other synths each note has envelopes and LFOs of its own,** and eight routes from them, from velocity, the key, the wheel or that key's own pressure to its pitch, filter and level. The LFOs can keep to the tempo ([configuring.md](configuring.md#what-moves-each-note)).
 - **The modulation matrix moves four times as many targets smoothly:** 256, enough for eight parameters of 32 TGs. Past 64 they did not move.
 - **A venue EQ:** an equalizer for the room, after everything else, which belongs to the unit: no performance changes or saves it, and recordings are without it ([configuring.md](configuring.md#the-venue-eq)).
+- **A chord player** ([`examples/scripts/chords.lua`](../examples/scripts/chords.lua), menu: Chords): each key plays one of thirty chords, or the chord its degree has in a key and scale; in any inversion, or Smooth, the one nearest the chord before; voiced close, drop 2, drop 3 or open, with a bass note, struck at once or strummed; Hold. `autochord.lua` stays as the simple example.
 - **An example script for controllers with LED rings or motor faders** ([`examples/scripts/feedback.lua`](../examples/scripts/feedback.lua)): values that change elsewhere are sent back to the knobs that have them.
 - **A Lua console over the whole HDMI screen** (F11, and F11 again for the dashboard): only what you type and what it prints, no log. Tab completes names in both of the screen's consoles, the synth's settings and OSC addresses too, and shows what a function takes. `send_midi{note_on=64}` and `send_osc("/tg1/cutoff", 70)` play the synth from there ([configuring.md](configuring.md#hdmi-screen)).
 - **A crash leaves word.** After a crash or a hang, the next start writes `minidexed-crash.log` to the card: what went wrong before it, with times, and the end of the log. Sound that comes late and input that is lost are in Problems now, and each problem says when it came ([configuring.md](configuring.md#after-a-crash)).
@@ -96,6 +161,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **GPIO pins in scripts** are those of the header, 0 to 27. The others are the Pi's own: writing to one could take the SD card or the sound away.
 - **SH1106 displays:** the 1.3 inch OLEDs that look like an SSD1306 and show it shifted, with `ssd1306.controller = "sh1106"` (tried on a simulated one only).
 - **An instrument list for DAWs:** the console's `ins` writes the banks, voices and performances by name (`.ins`: Cakewalk, REAPER).
+- **A synth for old game sounds,** in a kernel to build: pulse, triangle and saw, each with a width that can be moved, and three kinds of noise, two at a time, with sync and ring modulation; as coarse in level and in time as the chips of the 1980s, or smooth; and next to no aliasing. 32 voices, from leads and basses to drums, a coin and a zap ([src/cores/retro](../src/cores/retro/README.md)). It is a draft: its voices may still change.
 - **A synth for pads,** in a kernel to build: it takes the harmonics of a WAV file on the card, or of a shape, and makes a long, soft, moving wave of them ([src/cores/pad](../src/cores/pad/README.md)).
 - **A smaller kernel,** by a fifth (1 MB): ARM's signal processing library, of which little was used, gave way to a few loops of our own. Mixing 32 TGs takes a little less time.
 - **Large collections of voice banks:** choosing a bank from the list on the screen, or opening the live page, could hold up the notes for seconds with a thousand banks.
@@ -145,7 +211,10 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - on a Pi 1 or Zero a save dropped all TGs but the first;
   - Delete could name one performance and delete another, after a turn to a bank whose first one is broken.
 - **A performance that does not load** says so on the display, and the knob goes on past it.
+- **A performance loaded while the sound was held up** (no audio for the length of its fade) no longer leaves the output silent until the next load; nor does a System Reset then.
 - **A TG file** (`perf import FILE TG` on the console) changes that TG alone: the others play on.
+- **A DX7 TG's polyphony made smaller while the sostenuto pedal is down,** with the pedal let go at that moment, no longer works on voices that never played (what their memory held was read).
+- **The console's `pin` and `encoder`** refuse a pin or slot that is not one, and an encoder count over 1000 (one held the main loop for minutes).
 - **More that a save keeps:** a script's wave when its script is loaded, or goes, after the performance; a section of the file that is not a table; a performance with `ops_on` or script data that cannot be written could not be saved at all. Undoing Take TGs takes back the scripts it brought.
 - **From the Pi to the editor and back** keeps the effects as `minidexed.lua` sets them: they were left out, and the editor put its own defaults.
 - **In a kernel with several synths,** a TG's synth changed after a load had the DX7's cutoff or a SID's chip of the performance before; and a TG whose synth there was no memory for lost its sound with the next save.
@@ -164,7 +233,12 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - `spread`: Copies turned down gives the TGs their own sound back, a copy can be of any synth, and what you changed in a copy is there after a load. Detune and Width no longer copy the voice again: turn Copies for that;
   - `morph`: A and B of a performance saved with lua-1.5 are read again, and a key curve switches half-way instead of passing through the curves between;
   - `looper`: a DAW's Start while it records begins the recording again from its first beat (it had no end), and `loop_stop` ends a recording;
-  - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded.
+  - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded;
+  - `arpeggio`: a key let go on one channel no longer takes the same note held on another, which then hung; and a key struck before it was on and again since is let go;
+  - `autochord`: with another chord script loaded after it (`chords`), the other's notes no longer hang (it takes a key's note on as it takes its note off), and with Chord Off it leaves the keys to it; a key struck before it was on and again since is let go.
+- **An OSC packet could crash MiniDexed:** a float or double argument whose bits are a NaN with a payload was taken by LuaJIT for a pointer, and the next look at it crashed the kernel. It is read as an ordinary NaN now (which `/tempo/bpm` and the rest refuse). Found by the API fuzz, now that its seeds replay.
+- **A script's hook that breaks a MIDI message** (a velocity of 200) is named in the problem it makes, also when it unloaded its script meanwhile: the report named the other scripts' hooks.
+- **A failing SD card:** a script whose file could not be read is refused with a word, where it failed inside Lua; a `startup.lua` that cannot be read is said to be so, not run as empty; and the network check says `wpa_supplicant.conf` cannot be read, not that it is not on the card.
 - **The system underneath is newer** (Circle 51.1.1). Wi-Fi joins some routers that it refused before, and a transfer over a bad
   Wi-Fi goes on where packets are lost.
 

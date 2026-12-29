@@ -20,7 +20,7 @@ PIDS=()
 N=0
 for f in "$HERE/synths-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{dexed,square,pad,sampler}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
 	 "$SRC"/cores/sampler/{font.cpp,builtin.S} \
-	 "$SRC/support/arena.cpp" "$DEXED"/*.cpp \
+	 "$SRC/support/arena.cpp" "${Dexed[@]}" \
 	 "$SRC"/audio/{curves,effect_*}.cpp; do
 	N=$((N + 1))
 	g++ "${FLAGS[@]}" -fno-access-control -c -o "$OUT/$N.o" "$f" & PIDS+=($!)

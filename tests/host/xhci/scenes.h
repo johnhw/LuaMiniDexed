@@ -1,4 +1,4 @@
-// What plug-test.cpp and audio-test.cpp share: a scene is a process of its own, and one that halts, or takes over a minute,
+// What plug-test.cpp, pad-test.cpp and audio-test.cpp share: a scene is a process of its own, and one that halts, or takes over a minute,
 // fails.
 #pragma once
 #include "devices.h"
@@ -6,7 +6,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-static int s_nFailed = 0;		// in a scene's process
+inline int s_nFailed = 0;		// in a scene's process
 #define CHECK(c, ...) do { if (!(c)) { s_nFailed++; printf ("%s: ", #c); printf (__VA_ARGS__); printf ("\n"); } } while (0)
 
 // Nothing plugged in: the hub's slot and its request are left, and nothing else

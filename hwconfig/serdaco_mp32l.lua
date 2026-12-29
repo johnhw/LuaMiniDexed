@@ -13,7 +13,7 @@ ssd1306.rotate = true
 controls.encoders = {}
 controls.buttons = {
   { pin = 17, click = "down" },
-  { pin = 22, click = "back" },
+  { pin = 22, click = "back", long_press = "panic" },
   { pin = 23, click = "select", long_press = "home" },
   { pin = 27, click = "up" },
 }

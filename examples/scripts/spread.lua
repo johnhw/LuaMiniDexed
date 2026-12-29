@@ -105,5 +105,5 @@ end)
 loaded()
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.settings("Spread", cfg))
+  menu.add(menus.main, menu.settings("Spread", cfg))
 end)

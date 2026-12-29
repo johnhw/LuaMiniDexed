@@ -11,15 +11,11 @@
 set -e
 NAME=$1
 WAV=$(realpath -m "${2:-$NAME.wav}")
-HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../.." && pwd)
+. "$(dirname "$0")/../../tests/host/lib.sh"
 [ -n "$NAME" ] && [ -f "$REPO/src/cores/$NAME/core.mk" ] || { sed -n '3,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 1; }
 . "$REPO/tests/host/luajit.sh"
-OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
-cd "$REPO/src"
-mkdir "$OUT/cores"
-sh cores/cores.sh cores "$NAME" > "$OUT/cores/cores.h"
+cd "$SRC"
+need_cores "$NAME"
 SOURCES=$(ls cores/"$NAME"/*.cpp | grep -v 'coreapi\.cpp$')
 for f in cores/"$NAME"/engine/*.c cores/"$NAME"/engine/*.cpp; do
 	[ -f "$f" ] || continue
@@ -28,8 +24,7 @@ for f in cores/"$NAME"/engine/*.c cores/"$NAME"/engine/*.cpp; do
 	SOURCES="$SOURCES $OUT/$(basename "$f").o"
 done
 # shellcheck disable=SC2086
-g++ -O2 -std=c++14 -Wall -DCORE="$NAME" -I"$REPO/tests/host/tgqueue/inc" -Icores/"$NAME" -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport \
-	-I"$OUT" -I. -o "$OUT/hear" "$HERE/hear.cpp" $SOURCES
+g++ -O2 -std=c++14 -Wall -DCORE="$NAME" -Icores/"$NAME" "${TGNotes[@]}" -o "$OUT/hear" "$HERE/hear.cpp" $SOURCES
 # shellcheck disable=SC2046
 "$LUAJIT" "$REPO/tools/corecheck.lua" . "$NAME" $("$OUT/hear" names)
 "$LUAJIT" - "$NAME" "$("$OUT/hear" names)" <<'LUA' | "$OUT/hear" "$WAV"

@@ -1,9 +1,9 @@
 # The patch editor for every synth: the plan
 
 > **Read it** before you give a synth core an editor, or change what the page makes of a description. The editor as a whole: [`patch_editor.md`](patch_editor.md).
-> **State:** built for all four: `square`, `pad`, `sid` and `sampler`. Files dropped on the page are for later.
+> **State:** built, for every synth with a description. Files dropped on the page are for later.
 > **In short:** a synth's editor is made of its description in `src/cores/NAME/lua/`; only what a description cannot say, and an order of its own, are files in its `editor/`. No file outside its folder names it. If a core needs a line elsewhere, the framework is wrong, not the core.
-> Every synth with a description is there; a TG of one that is not is kept as files have it, silent. Each test is a loop over the synths there are.
+> A TG of one that is not is kept as files have it, silent. Each test is a loop over the synths there are.
 
 [What is built](#what-is-built) says how it came out. The rest is the plan as it was written on 27 December 2026, from reading; what is guessed is said.
 

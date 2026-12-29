@@ -9,19 +9,42 @@
 #
 # Usage: SYNTH_CORE=NAME tests/run-core.sh   (default: square)
 #        SYNTH_CORE="dexed pad sid" tests/run-core.sh
+#        SYNTH_CORE=NAME tests/run-core.sh --host [--san]
+#   On this computer, in the host kernel (tests/hostkernel), in seconds: all but the DX7's code looked for in the
+#   kernel and what is asked over USB (run-remote.sh). --san: with the address and undefined-behaviour sanitizers.
 #
-. "$(dirname "$0")/lib.sh"
+HERE=$(cd "$(dirname "$0")" && pwd)
+H=$HERE/hostkernel/out HOST=
+if [ "$1" = --host ]; then
+	HOST=1 KIND=plain
+	[ "$2" = --san ] && { KIND=san; export HOSTCHECK=san; }
+	export QOUT=$H/core RUNNER=$HERE/hostkernel/run.sh
+	mkdir -p "$QOUT"
+fi
+. "$HERE/lib.sh"
 ALL=${SYNTH_CORE:-square}
 CORE=${ALL%% *}			# (the first: the DX7's, if it is among them)
 case " $ALL " in *" dexed "*) CORE=dexed ;; esac
 WAS=$(sed -n '1s|^// ||p' "$REPO/src/cores/cores.h" 2>/dev/null)
 WAS=${WAS:-dexed}
-build() { SYNTH_CORE=$1 "$REPO/qemu/build.sh" > "$OUT/core-build.log" 2>&1; }
-trap 'build "$WAS" || echo "core: the $WAS kernel was not built again (qemu/build.sh)"' EXIT
+# One at a time in a clone: a second built its kernel under the first, and took its card. (The host's lock is
+# run-all.sh --host's too, which has the same kernel, and makes its own again)
+LOCK=$QOUT/core.lock
+[ -z "$HOST" ] || LOCK=$H/runs.lock
+exec 8> "$LOCK"
+flock -n 8 || { echo "run-core.sh: another test has this clone's kernel (its lock: $LOCK): wait for it" >&2; exit 1; }
+if [ -n "$HOST" ]; then
+	OBJECTS=$H/$KIND
+	build() { SYNTH_CORE=$1 make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"$(nproc)" $([ $KIND = san ] && echo SAN=1) > "$OUT/core-build.log" 2>&1; }
+else
+	OBJECTS=$REPO/src
+	build() { SYNTH_CORE=$1 "$REPO/qemu/build.sh" > "$OUT/core-build.log" 2>&1; }
+	trap 'build "$WAS" && echo "core: src/kernel8.img has $WAS again" || echo "core: src/kernel8.img is NOT $WAS again: SYNTH_CORE=\"$WAS\" qemu/build.sh"' EXIT
+fi
 
 build "$ALL" || { echo "core: $ALL does not build:"; grep -m 10 "error" "$OUT/core-build.log"; exit 1; }
 STATUS=0
-if [ "$CORE" != "$ALL" ]; then
+if [ "$CORE" != "$ALL" ] && [ -z "$HOST" ]; then
 	(. "$REPO/tools/toolchain.sh" && use_toolchain aarch64-none-elf && "$REPO/tools/corecode.sh" clash "$REPO/src/cores" aarch64-none-elf-nm) &&
 		echo "core: $ALL: no two define the same: as expected" || STATUS=1
 fi
@@ -55,6 +78,7 @@ wait 300
 midi 90 45 64
 wait 200
 lua print("CORERESET", (require("synth").voice_count(1)))
+lua local s, own = require "synth", require("cores").first.OwnBank print("COREOWN", not own or s.bank_voice_name(own, 1) == "Kept one" and s.set(1, "bank", own) == true)
 quit 0
 EOF
 "$TESTS/run-qemu.sh" -t 170 "$OUT/core.cmd" > "$OUT/core-run.log" 2>&1 || { STATUS=1; tail -5 "$OUT/core-run.log"; }
@@ -62,9 +86,11 @@ LOG=$OUT/core.log
 grep -a "test core: FAILED\|test remote: FAILED" "$LOG"
 check "$CORE: it starts" "$LOG" "CORE	$CORE	Default"
 if [ "$CORE" != dexed ] && [ "$CORE" = "$ALL" ]; then
-	n=$(grep -ciE "synth_dexed|cores/dexed|Dx7Note|FmCore|FmOpKernel" "$REPO/src/kernel8.map")
-	[ "$n" = 0 ] && echo "core: $CORE: nothing of Synth_Dexed in the kernel: as expected" ||
-		{ echo "core: $CORE: nothing of Synth_Dexed in the kernel: FAILED ($n lines of kernel8.map)"; STATUS=1; }
+	if [ -z "$HOST" ]; then
+		n=$(grep -ciE "synth_dexed|cores/dexed|Dx7Note|FmCore|FmOpKernel" "$REPO/src/kernel8.map")
+		[ "$n" = 0 ] && echo "core: $CORE: nothing of Synth_Dexed in the kernel: as expected" ||
+			{ echo "core: $CORE: nothing of Synth_Dexed in the kernel: FAILED ($n lines of kernel8.map)"; STATUS=1; }
+	fi
 	grep -a "is not a TG setting" "$LOG" && { echo "core: $CORE: the default CCs: FAILED"; STATUS=1; }
 fi
 check "$CORE: what every core must do" "$LOG" "test core: PASS"
@@ -74,6 +100,7 @@ check "$CORE: a performance saved" "$LOG" "CORESAVE	true"
 check "$CORE: and loaded" "$LOG" "CORELOAD	true"
 check "$CORE: synth.dump" "$LOG" "COREDUMP	true"
 check "$CORE: after a full reset" "$LOG" "CORERESET	1"
+check "$CORE: the user's own voices after it" "$LOG" "COREOWN	true"
 if [ "$CORE" != "$ALL" ]; then	# (its own, without a card of the DX7's CCs)
 	card
 	[ "$CORE" = dexed ] || mcopy -o -i "$OUT/sd.img" "$OUT/core-minidexed.lua" ::/minidexed.lua
@@ -123,7 +150,7 @@ EOF
 	exit $STATUS
 fi
 # (asked by programs on this computer, the patch editor's live page among them)
-"$TESTS/run-remote.sh" || STATUS=1
+[ -n "$HOST" ] || "$TESTS/run-remote.sh" || STATUS=1
 # shellcheck disable=SC1090
 [ -f "$TESTS/core-$CORE.sh" ] && . "$TESTS/core-$CORE.sh"
 card

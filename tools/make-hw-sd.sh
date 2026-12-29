@@ -25,7 +25,7 @@
 # outside the repository: never commit it.
 #
 # Usage: tools/make-hw-sd.sh [-c CLONE] [-t] [-s SIZE] [key=value ...]
-#   -c CLONE  the hardware build clone (default ~/build/MiniDexed)
+#   -c CLONE  the clone whose kernels and boot files go on it (default: this one; another only when named)
 #   -t        the QEMU test voice banks instead of getsysex.sh's
 #   -s SIZE   the image size (default 256M)
 #   key=value more settings, as qemu/make-sd.sh takes them (e.g.
@@ -34,7 +34,7 @@
 set -e
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-CLONE=$HOME/build/MiniDexed
+CLONE=$REPO
 VOICES=none
 SIZE=256M
 while getopts "c:ts:" opt; do

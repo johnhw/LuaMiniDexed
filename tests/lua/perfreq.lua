@@ -185,7 +185,7 @@ function M.run(log)
   check("rows: saved by name, the data as it was", kept.mode .. " " .. kept.steps[1], "Down 7")
   performance.apply_table { scripts = { t_rows = { mode = 2, hold = 1, steps = "none" } } }
   settle()
-  check("rows: a choice and a switch as scripts of lua-1.6 saved them", rows(), "Up true 50 0")
+  check("rows: a switch as 0 or 1; a choice's place is not one of it", rows(), "Off true 50 0")
   performance.apply_table { scripts = { t_rows = { mode = "DOWN", steps = { 1, 2 } } } }
   settle()
   check("rows: read again", rows(), "Down false 50 2")
@@ -237,6 +237,48 @@ function M.run(log)
   settle()
   check("a missing bank: bank 1", synth.get(1, "bank"), 1)
   check("a missing bank: said", fault.problem_count - n0, 1)
+  -- ... but with the voice in the file, as most performances have it: it plays as it was saved, no problem
+  synth.voice_random(1)
+  local own = synth.voice_hash(1)
+  local whole = performance.capture()
+  whole.tg[1].bank = missing
+  n0 = fault.problem_count
+  performance.apply_table(whole)
+  settle()
+  check("a missing bank, its voice there: the voice", synth.voice_hash(1), own)
+  check("a missing bank, its voice there: no problem", fault.problem_count - n0, 0)
+  -- a route that cannot be is dropped: a problem, not a line of the log alone
+  whole.tg[1].bank = 1
+  whole.mod = { routes = { { source = "mod_wheel", target = "cutof", amount = 1 } } }
+  performance.apply_table(whole)
+  settle()
+  check("a route dropped: said", fault.problem_count - n0, 1)
+  check("a route dropped: which", fault.problems[#fault.problems].text:match("^routes%[1%]") ~= nil, true)
+
+  -- the console says what plays, by name, and how a load and a save ended (P17's display)
+  do
+    local hooks, console = require "hooks", require "console"
+    local said = {}
+    local function hear(text) said[#said + 1] = text end
+    hooks.on("print", hear, { owner = false })
+    local function ask(line)
+      said = {}
+      console.execute(line)
+      settle()
+      return table.concat(said, "|")
+    end
+    local now = performance.where()
+    local name = performance.name()
+    local where = ("%d %s, of bank %d "):format(now.id, name, now.bank)
+    check("console: perf", ask("perf"):find("performance " .. where, 1, true) ~= nil, true)
+    check("console: perf list", ask("perf list"):find(("%d %s"):format(now.id, performance.name(now.id)), 1, true) ~= nil, true)
+    check("console: perf load", ask("perf load " .. now.id):find("perf: loaded: " .. now.id .. " ", 1, true) ~= nil, true)
+    check("console: perf load, one that is not there", ask("perf load 9999"):find("perf: not loaded: no performance 9999", 1, true) ~= nil, true)
+    check("console: perf save", ask("perf save"):find("perf: saved: " .. now.id .. " ", 1, true) ~= nil and said[#said]:find("(SD:/", 1, true) ~= nil, true)
+    check("console: set", ask("set midi.program_change false"):find("applied, till power off", 1, true) ~= nil, true)
+    console.execute("set midi.program_change default")
+    hooks.off("print", hear)
+  end
 
   -- a voice on a wave that a script the performance loads defines
   lfs.mkdirs(scripts.LibraryDir)

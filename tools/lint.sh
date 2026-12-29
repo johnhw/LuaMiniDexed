@@ -56,6 +56,9 @@ for a in "$@"; do
 	--all) ALL=1 ;;
 	--changed)
 		CHANGED=1
+		# (no origin/main, a clone of a clone: "no C++ changed" would be untrue)
+		git -C "$REPO" rev-parse -q --verify origin/main >/dev/null ||
+			{ echo "lint: --changed compares with origin/main, which this clone has not: name the files, or no --changed" >&2; exit 2; }
 		while read -r f; do FILES+=("$f"); done < <(cd "$REPO" && { git diff --name-only origin/main -- src; git ls-files -o --exclude-standard src; } |
 			grep '\.\(cpp\|h\)$' | sort -u) ;;
 	*) FILES+=("$a") ;;

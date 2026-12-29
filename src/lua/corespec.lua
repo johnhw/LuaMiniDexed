@@ -22,6 +22,7 @@
 --   corespec.configure(spec, user)   the user's own ways with the parameters (the setting
 --                                synth.params), put in the rows; what was refused, a list
 --   corespec.configurable(spec)  the rows by the names they have there
+--   corespec.obeys(spec, name)   whether it obeys a control of the host's (Uses)
 --   corespec.own(row, field)     a field of a row: the user's, else the description's
 --
 -- A voice here is { name, values = { [path] = v }, rest = what was not understood }: it
@@ -38,6 +39,12 @@ local notemod = require "notemod"
 local M = {}
 
 M.MostVoices = 128              -- a bank's (a program change's numbers)
+-- The number of the bank of the user's own voices (ownvoices.lua), which no other has: CC 0 at 0 and CC 32 at 127
+M.OwnBank = 128
+-- The highest bank a synth may have. on_card: its code finds some on the card, and how many there are that says
+function M.max_bank(spec, on_card)
+  return spec.max_bank or on_card and 1024 or math.max(M.OwnBank, #(spec.banks or {}))
+end
 
 local copy, same = util.copy, util.same
 
@@ -63,7 +70,13 @@ local Moves = { note = 1, audio = 1, step = 1, no = 1 }
 -- table of its own in a file (bare). A closed list: files have them
 local Bare = { dexed = true }
 M.Uses = { pitch_bend = 1, portamento = 1, mono = 1, detune = 1, tuning = 1, sustain = 1, sostenuto = 1,
-  hold = 1, note_gain = 1, note_pitch = 1 }
+  hold = 1, note_gain = 1, note_pitch = 1, overdrive = 1 }
+-- (a core on audio/tgnotes.h obeys them all, and says nothing)
+function M.obeys(spec, name)
+  if not spec.uses then return M.Uses[name] ~= nil end
+  for _, use in ipairs(spec.uses) do if use == name then return true end end
+  return false
+end
 -- What a controller (the mod wheel, foot, breath, pressure) may move: each has a switch for
 -- it, by the name lua-1.6 has. A core says which it obeys, and what it is there
 M.Moved = { "pitch", "amplitude", "eg_bias" }

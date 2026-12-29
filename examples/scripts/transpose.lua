@@ -33,7 +33,7 @@ hooks.on("midi.note_off", function(ch, note, _, msg)
 end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.value_item {
+  menu.add(menus.main, menu.value_item {
     name = "Transpose", min = -24, max = 24,
     get = function() return transpose end,
     set = function(v) transpose = v end,

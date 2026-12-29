@@ -200,6 +200,7 @@ M.boot = {
     M.set_constants(cfg.modules)
     config.on_change("modules", function(c) M.set_constants(c.modules) end)
   end },
+  { "as-left", function() require("asleft").start() end },      -- the volume, and what the menus set, as the box was left
   { "display", function(cfg)    -- (at power on it is there already: display.boot)
     display.start(cfg)
   end },
@@ -422,9 +423,11 @@ local function run_startup()
   -- (one look on the card: one that is not there takes ms to look for)
   local f = io.open(M.StartupFile, "rb")
   if not f then return end
-  local text = f:read("*a")
+  local text, why = f:read("*a")
   f:close()
-  text = (text or ""):gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
+  -- (there and not read is not empty: said, as a broken one is)
+  if not text then fault.report("startup.lua", "cannot be read: " .. tostring(why)) return end
+  text = text:gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
   local chunk, err = load(text, "@" .. M.StartupFile, "t")    -- (no bytecode: see scripts.lua)
   if not chunk then fault.report("startup.lua", err) return end   -- it is there, but broken
   log("Running %s", M.StartupFile)
@@ -436,6 +439,7 @@ function M.start()
   local cfg = config.current or config.resolve({})
   local mark = native.md_boot_mark
   mark("lua main")
+  fault.call("rng", require("rng").start, cfg)  -- (before startup.lua, which may draw)
   run_startup()
   for _, step in ipairs(M.boot) do
     if step.latest then once_playing(step, cfg) else fault.call("boot " .. step[1], step[2], cfg) end
@@ -455,6 +459,17 @@ local last_end = 0
 function M.reset_loop()
   loop.ticks, loop.max_gap, loop.max_tick, loop.long_gaps = 0, 0, 0, 0
 end
+
+console.add("latency", function(args)
+  if args[1] == "reset" then
+    midi.reset_latency()
+    M.reset_loop()
+    return
+  end
+  log("latency: %s", midi.latency_report())
+  log("main loop: %d ticks, longest gap %d us (%d over %g ms), longest tick %d us",
+      loop.ticks, loop.max_gap, loop.long_gaps, M.LongGap, loop.max_tick)
+end, "[reset]", "note latency of the notes Lua played")
 
 local call = fault.call
 

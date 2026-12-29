@@ -194,7 +194,7 @@ function D.api(M, host)
     return dx7.raw(voice_of(tg), path)
   end
   function M.voice_set(tg, path, value)
-    local op, name = M.voice_field(path)
+    local op = M.voice_field(path)
     if not op then return nil, tostring(path) .. " is not a voice parameter" end
     if not state(tg) then return nil, ("TG%s is not playing"):format(tostring(tg)) end
     local v = voice_of(tg)

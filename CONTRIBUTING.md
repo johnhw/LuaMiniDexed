@@ -3,10 +3,14 @@
 Pull requests are welcome, under rules that are not the usual ones. They are strict: one that does not
 follow them is sent back, or closed, without its code being looked at.
 
-This is about LuaMiniDexed, <https://github.com/johnhw/MiniDexed>. The original
+This is about LuaMiniDexed, <https://github.com/johnhw/LuaMiniDexed>. The original
 [MiniDexed](https://github.com/probonopd/MiniDexed) has its own rules.
 
 ## The AI policy
+
+**If you have no AI, or do not want to use one, [open an issue](https://github.com/johnhw/LuaMiniDexed/issues) and not a pull request.** The rules below are for
+pull requests alone. An issue needs no AI and no form: say in your own words what goes wrong (what you did, what happened, which
+Pi and which release) or what you would like. If you have written a patch, you may link to it or put it in the issue: then the maintainer may take it up.
 
 1. **Every pull request must use AI.** An agent has written the change, or has reviewed it (rule 5). It
    also fills in the form.
@@ -70,7 +74,7 @@ there for a person; `gh pr create --body` does not, so start from the file:
 ```
 cp .github/pull_request_template.md /tmp/pr.md        # fill it in
 tools/pr-form.py /tmp/pr.md                           # is it complete? then show it to your person
-gh pr create -R johnhw/MiniDexed --base main --title "..." --body-file /tmp/pr.md
+gh pr create -R johnhw/LuaMiniDexed --base main --title "..." --body-file /tmp/pr.md
 ```
 
 [`tools/pr-form.py`](tools/pr-form.py) is what GitHub runs on each pull request too: one whose form is not complete

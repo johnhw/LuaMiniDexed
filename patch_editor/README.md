@@ -10,6 +10,7 @@ a synth as it plays. The user's guide is [`docs/patch_editor.md`](../docs/patch_
 | [`wasm/`](wasm/README.md) | makes the sound engine for the browser, from `src/` |
 | [`tests/`](tests/README.md) | the tests, which need no browser |
 | [`serve.py`](serve.py) | serves `site/` on this computer and opens it |
+| `out/` (not committed) | the editor and the live page in one file each, to open with no server: [`tools/editor-single.py`](../tools/editor-single.py) makes them from `site/` as it is, packed, each time that [`wasm/build.sh`](wasm/build.sh) or [`tools/generate.lua`](../tools/generate.lua) has run; a release's editor zip has them |
 
 There is no framework and no build step for the pages: edit a file and reload.
 
@@ -27,7 +28,7 @@ There is no framework and no build step for the pages: edit a file and reload.
 | [`topi.js`](site/js/topi.js), [`remote.js`](site/js/remote.js), [`names.js`](site/js/names.js) | the Pi over MIDI: performances sent and fetched, values asked and set, their names there |
 | [`files.js`](site/js/files.js), [`perffile.js`](site/js/perffile.js), [`kept.js`](site/js/kept.js), [`library.js`](site/js/library.js), [`voicelibrary.js`](site/js/voicelibrary.js), [`loudness.js`](site/js/loudness.js) | files in and out, and what of them is not understood, what a pick replaced, a library of voices, loudness matched |
 | [`css/`](site/css/) | the look: [`theme.css`](site/css/theme.css) and [`themes.css`](site/css/themes.css) (colours, sizes), [`layout.css`](site/css/layout.css) and [`phone.css`](site/css/phone.css) (what goes where), [`controls.css`](site/css/controls.css), [`envelope.css`](site/css/envelope.css), [`widgets.css`](site/css/widgets.css), [`live.css`](site/css/live.css) |
-| [`fonts/`](site/fonts/) | [`Inter.woff2`](site/fonts/Inter.woff2) and [`Comfortaa.ttf`](site/fonts/Comfortaa.ttf), with their licences ([`Inter-OFL.txt`](site/fonts/Inter-OFL.txt), [`OFL.txt`](site/fonts/OFL.txt)) |
+| [`fonts/`](site/fonts/) | [`Inter.woff2`](site/fonts/Inter.woff2) and [`Comfortaa.woff2`](site/fonts/Comfortaa.woff2), with their licences ([`Inter-OFL.txt`](site/fonts/Inter-OFL.txt), [`OFL.txt`](site/fonts/OFL.txt)) |
 | [`layout.json`](site/layout.json) | which tab and group each value is in, written by hand |
 | [`demo/performance.json`](site/demo/performance.json) | what a new visitor sees and hears |
 
@@ -40,8 +41,8 @@ There is no framework and no build step for the pages: edit a file and reload.
 | [`help.html`](site/help.html) | [`tools/md2html.py`](../tools/md2html.py) | [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`engine.wasm`](site/engine.wasm), [`engine.mjs`](site/engine.mjs) | [`wasm/build.sh`](wasm/build.sh) | the sound code in `src/` |
 
-They are committed, and tests fail when one is older than what it comes from: [`engine-built-from.sh`](tests/engine-built-from.sh) says so of the engine (only a warning in
-[`tests/test.sh`](../tests/test.sh) and CI, as not everyone has Emscripten). Make it again after a change to the sound, and commit it.
+They are committed, and tests fail when one is older than what it comes from: [`engine-built-from.sh`](tests/engine-built-from.sh) says so of the engine (in
+[`tests/test.sh`](../tests/test.sh)'s light tranche and CI, a failure only where there is Emscripten to make it again; elsewhere a warning). Make it again after a change to the sound, and commit it.
 
 A new module gets its preload link in `index.html` or `live.html` (a test checks). What the Pi does in Lua is written again here in
 JavaScript, and held to the Pi's by golden vectors: change both.

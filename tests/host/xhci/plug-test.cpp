@@ -288,6 +288,24 @@ static void LongReports (int, int, int)
 	CHECK (a->m_nReports * 100 > nSent * 90, "%u of %u reports", a->m_nReports, nSent);
 }
 
+// A wired Xbox 360 pad: 20 bytes a report, of which Circle knows 14 (they were taken for another report, and none came through)
+static void Xbox360 (int, int, int)
+{
+	CApp *a = Begin ();
+	TDevice *d = NewPad (PadReport (), 20, 0x045E, 0x028E, 0xFF);
+	unsigned nSent = 0;
+	auto Report = d->Endpoint[0x81].Transfer;
+	d->Endpoint[0x81].Transfer = [&, Report] (u8 *p, int n)
+	{
+		int r = Report (p, n);
+		if (r == 20) { p[0] = 0; p[1] = 20; nSent++; }		// (its header: a report of the controls, its length)
+		return r;
+	};
+	Plug (a->m_pHub, 1, d);
+	a->Run (2000);
+	CHECK (nSent > 50 && a->m_nReports * 100 > nSent * 90, "%u of %u reports", a->m_nReports, nSent);
+}
+
 // A keyboard with a drive in it, an FTP program reading the drive, and transfers of
 // both failing: two tasks want its endpoint 0
 static void TwoTasks (int nSeed, int, int)
@@ -388,6 +406,8 @@ static void Adapter (int nSeed, int bAcross64K, int)
 
 // ---- the scenes
 
+void PadScenes (std::vector<TRun> &Runs);	// (pad-test.cpp)
+
 int main (int argc, char **argv)
 {
 	std::vector<TRun> Runs;
@@ -411,7 +431,9 @@ int main (int argc, char **argv)
 	Runs.push_back ({ "a key held", KeyHeld, 0, 0, 0 });
 	Runs.push_back ({ "Guide held", GuideHeld, 0, 0, 0 });
 	Runs.push_back ({ "long reports", LongReports, 0, 0, 0 });
+	Runs.push_back ({ "an Xbox 360 pad", Xbox360, 0, 0, 0 });
 	Runs.push_back ({ "buffers across 64 KB", Across64K, 0, 0, 0 });
+	PadScenes (Runs);
 	for (int i = 1; i <= 3; i++) Runs.push_back ({ "a network adapter", Adapter, i, i == 1, 0 });
 
 	return RunScenes (Runs, argc, argv);

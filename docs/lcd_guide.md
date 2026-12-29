@@ -3,7 +3,7 @@
 Have this beside you, on a phone or on paper, while MiniDexed tries your new build with you. The display has room for a few
 words only: find them here for the rest. You need no monitor, keyboard or network.
 
-On a phone: `github.com/johnhw/MiniDexed`, then `docs`, `lcd_guide.md`.
+On a phone: `github.com/johnhw/LuaMiniDexed`, then `docs`, `lcd_guide.md`.
 
 ## Start
 

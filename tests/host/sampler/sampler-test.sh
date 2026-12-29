@@ -22,13 +22,12 @@ python3 cores/sampler/builtin.py "$OUT/builtin.sf2"
 python3 cores/sampler/builtin.py "$OUT/again.sf2"
 cmp "$OUT/builtin.sf2" "$OUT/again.sf2" || { echo "FAILED: builtin.py: not the same twice"; exit 1; }
 need_cores sampler
-INC="-I$HERE/inc -I$REPO/tests/host/tgqueue/inc -Icores/sampler -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
 SAN="-fsanitize=undefined,address -fno-sanitize-recover=all"
 [ -z "$RENDER" ] || SAN=
 # (upstream's is not held to the sanitisers: it is what we compare with)
 # shellcheck disable=SC2086
-g++ -O2 -std=c++14 -w -c $INC -o "$OUT/upstream.o" "$HERE/upstream.cpp" &&
-g++ -O2 -std=c++14 -Wall -Wno-comment $SAN $INC -DBUILTIN_FONT="\"$OUT/builtin.sf2\"" -o "$OUT/sampler-test" \
+g++ -O2 -std=c++14 -w -c -I"$HERE/inc" -I"$OUT" -o "$OUT/upstream.o" "$HERE/upstream.cpp" &&
+g++ -O2 -std=c++14 -Wall -Wno-comment $SAN -I"$HERE/inc" -Icores/sampler "${TGNotes[@]}" -DBUILTIN_FONT="\"$OUT/builtin.sf2\"" -o "$OUT/sampler-test" \
 	"$HERE/sampler-test.cpp" cores/sampler/tonegenerator.cpp cores/sampler/font.cpp cores/sampler/builtin.S \
 	support/arena.cpp "$OUT/upstream.o" || exit 1
 NAMES=$("$OUT/sampler-test" names)

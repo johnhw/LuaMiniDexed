@@ -252,15 +252,16 @@ function M.run(log)
   -- Settings that name an action that is not there
   local fault = require "fault"
   local warn, said = fault.warn, {}
-  fault.warn = function(_, text) said[#said + 1] = text:match("^(.-): no action") end
+  fault.warn = function(_, text) said[#said + 1] = text:match("^(.-): no action") or text end
   actions.check({ midi = { cc = { [20] = "cutoff", [21] = "action:mute", [22] = "action:nosuch", [23] = { click = "gone" } } },
     controls = { buttons = { { pin = 5, click = "mute", hold = { "panic", "nosuch:3" } } },
                  encoders = { { turn = "volume:4", press_turn = "menu_press", click = "select" } } },
-    gamepad = { bindings = { x = "nosuch", a = "note:60", b = "cc:64", y = false, lb = { "mute", "home" } } } })
+    gamepad = { bindings = { x = "nosuch", a = "note:60", b = "cc:64", y = false, lb = { "mute", "home" },
+                             left_x = "bend", rt = "aftertouch", rb = "chord:60+64", lt = "chord:60+200" } } })
   fault.warn = warn
   table.sort(said)
   check("actions that are not there", table.concat(said, " "),
-        "controls.buttons[1].hold gamepad.bindings.x midi.cc[22] midi.cc[23].click")
+        "controls.buttons[1].hold gamepad.bindings.lt: not a chord: chord:60+200 gamepad.bindings.x midi.cc[22] midi.cc[23].click")
 
   return check.done()
 end

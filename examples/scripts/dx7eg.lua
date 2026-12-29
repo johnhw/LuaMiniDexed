@@ -551,7 +551,7 @@ local function item(name, key, min_, max_, format)
 end
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("DX7 EG", {
+  menu.add(menus.main, menu.submenu_item("DX7 EG", {
     item("TG", "tg", 1, synth.tg_count(), function(v) return "TG" .. v end),
     item("Voices", "voices", 1, 8),
     menu.value_item {

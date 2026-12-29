@@ -62,7 +62,7 @@ return function(repo, out, files, cores)
     return ffi.cast("const char *", strings[s])
   end
   local constants = { ChannelOmni = 16, ChannelDisabled = 17, MaxSysEx = 4104, CurveStep = 0, CurveLinear = 1,
-    CurveCubic = 2, CurveMaxPoints = 32, CurveSlots = 256, FXFlagLog = 2, LogSize = 4096, LongBufferSize = 16384, MaxPads = 4,
+    CurveCubic = 2, CurveMaxPoints = 32, CurveSlots = 256, FXFlagLog = 2, FXFlagWhole = 4, LogSize = 4096, LongBufferSize = 16384, MaxPads = 4,
     PaletteSize = 256, ScreenMaxText = 224, ScreenSourceWidth = 12, BlockFrames = 64, DisplayMaxColumns = 40,
     DisplayMaxRows = 8, trace = { synth = 1, midi = 2, lcd = 4, menu = 8, event = 16, display = 32, net = 64, gpio = 128 } }
   local N = { constants = setmetatable(constants, { __index = function() return 16 end }), safe = false,
@@ -116,6 +116,7 @@ return function(repo, out, files, cores)
   local effects = dofile(src .. "lua/fxparams.lua")
   N.md_fx_name = function(e) return effects[e + 1] and text(effects[e + 1].name) or nil end
   N.md_fx_section = function(e) return text(effects[e + 1].section) end
+  N.md_fx_kind = function(e) return (effects[e + 1].routed and 1 or 0) + (effects[e + 1].insert and 2 or 0) end
   N.md_fx_param_info = function(e, p, i)
     local r = effects[e + 1].params[p + 1]
     if not r then return 0 end
@@ -209,7 +210,7 @@ return function(repo, out, files, cores)
   N.restarted = false
   local config = require "config"
   local platform = { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true, SafeLevel = 0, ThruRoutes = 32,
-                     MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16, BlockFrames = 64 }
+                     MaxEncoders = 16, MaxPanes = 16, BlockFrames = 64 }
   local cfg = config.resolve({}, platform)
   cfg.display.type, cfg.display.welcome, cfg.controls.encoders = "hd44780", "", {}
   config.current, config.loaded, config.platform = cfg, cfg, platform

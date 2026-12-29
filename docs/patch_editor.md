@@ -12,19 +12,20 @@ To change the Pi's sound itself as it plays, open the [live page](#the-live-page
 
 ## Starting
 
-The editor is in each release's `MiniDexed-VERSION-editor.zip` (and in the
-files zip), as the folder `patch_editor`. A browser can't open it straight
-from the disk, so it comes with a small launcher. With Python 3 installed,
-run:
+The editor is one file, **`minidexed-editor.html`**, a download of its own in each
+release (from lua-1.7 on). Open it in Chrome or Edge, from the disk: a double click will do. It
+needs no installation, no server and no network. Its Live page is
+`minidexed-live.html`: put it in the same folder, as each links to the other. Both are also in the
+release's `MiniDexed-VERSION-editor.zip` and in the files zip, in the folder `patch_editor`.
+
+**As a site,** for a web server of your own or to change the editor: the folder
+`site` in those zips, [`patch_editor/site`](../patch_editor/site/) in MiniDexed's source, is the same
+editor in its separate files. A browser can't open those straight from the disk, so
+they come with a small launcher, for Python 3 (Ctrl-C stops it):
 
 ```
 python3 patch_editor/serve.py
 ```
-
-It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops
-it. On Windows, double-clicking [`serve.py`](../patch_editor/serve.py) works too. Any other web server
-will do: serve the folder [`patch_editor/site`](../patch_editor/site/). The same works in
-MiniDexed's source.
 
 The first time, it opens a demo performance: E.PIANO 1 on all eight TGs,
 in unison (detuned between -6 and +6 cents), with no effects. After
@@ -82,10 +83,10 @@ playing keeps it awake.
   TX81Z's frequencies, EG shift, and the key curve (the editor plays every
   curve flat: the Pi's scripts define them). The **On** switch in an operator's
   title turns it off and on.
-- **Output:** volume, pan (0 is left, 127 right), detune, the reverb and
+- **Output:** volume, pan (0 is left, 127 right), detune, the TG's overdrive
+  (0 to 60 dB, before the volume and the filter; 0 is off), the reverb and
   delay sends, and a delay of the whole TG.
-- **Filter:** the TG's overdrive (0 to 60 dB, before the volume and the
-  filter; 0 is off), and its filter: its mode (classic, svf or ladder;
+- **Filter:** the TG's filter: its mode (classic, svf or ladder;
   classic at cutoff 99 is no filter at all),
   cutoff and resonance, and what the mode has: the drive (svf and ladder), the
   output (svf: lowpass, bandpass, highpass or notch) and the poles
@@ -121,13 +122,13 @@ Phone for a phone or a window as narrow, Wide where all of it fits (about
 ### Other synths
 
 **Synth**, at the top of a TG's tab, chooses what the TG plays: the DX7, **Pulse wave (square)**, a plain pulse wave with one
-envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64's sound chip, a whole one for each note, or **Sampler**, a player of SoundFonts. Each TG has its own, so one performance can have several.
+envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64's sound chip, a whole one for each note, **Retro**, the sounds of old home computers and consoles, or **Sampler**, a player of SoundFonts. Each TG has its own, so one performance can have several.
 
 - The voice you leave stays with the TG: choose the DX7 again, and it is back with its edits. Undo takes the choice back too.
 - The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those
   that it does nothing by. In an **envelope**, drag A, D and R along for how long the attack, decay and release take, and S, or D, up and down for the
   sustain. The drawing shows no times: a longer stage is a higher value.
-- **The Pad, the SID and the Sampler** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
+- **The Pad, the SID, Retro and the Sampler** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
   **Add a route**, then choose the source, what it moves (→) and how far, in that thing's own units. A second source (×) scales it: vibrato as far as the mod wheel is up,
   say. Each envelope and LFO says in its title what it moves. × at the right takes a route out ([What moves each note](configuring.md#what-moves-each-note)).
 - **A change in the Pad's Wave** makes the wave anew, which is heard about half a second after the slider rests; until then the old one plays. If it takes longer the title says how far it is.
@@ -135,6 +136,9 @@ envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64
 - **The SID's waves** are buttons: triangle, saw and pulse, any of them together as the chip has them, or noise alone; none is silent, but still
   synchronizes and rings the next oscillator. **Width** is the pulse's. **Chip**, over the filter, is the TG's own, not the voice's: it stays as you pick others.
   The curve is the filter as it is set, on that chip; what a route moves is not in it.
+- **Retro** has two oscillators, each a pulse, a triangle, a saw or one of three noises: **noise** without a pitch, **metal** and **buzz** in tune. **Width** is the pulse's, and
+  leans a triangle or thickens a saw. **Osc 1 to 2** is what the first does to the second: sync, ring or gate. **Bits** is how coarse the steps are (4, as most chips had; 0 is smooth),
+  **Frames** how many times a second the envelopes and LFOs move it (50 or 60, as a game did; 0 is smooth).
 - **The Sampler** plays the soundfont that is in the Pi's kernel, half a megabyte, fetched when a TG first plays it: until it is here the TG is silent, and **Soundfont** says how far it is. **Preset** is counted from 1, as program changes are; one
   that the font has not plays the nearest below it. The filter and **The font's envelope** add to what the font has: 0 is as it was made, and 10 steps of a time are twice as long.
 - **A soundfont on the Pi's card** keeps its name, bank and preset, and the page says that it is not here: the built-in font plays in its place. A file that names a bank of the card's plays a built-in voice, and has its bank still
@@ -148,7 +152,9 @@ envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64
 
 **Match levels** sets the TGs' volumes so that they are as loud as each other ([Levels](#levels-and-comparing)).
 
-The performance's tempo, and the effects: **Reverb** (plate or
+The performance's tempo, and the effects: **Drive** (the whole mix
+overdriven), **Phaser** (or flanger: the settings of the type chosen
+appear), **Reverb** (plate or
 Dattorro; Dattorro's own settings appear when it is chosen), **Delay**,
 **Chorus**, **EQ**, **Stereo** (the whole mix's width and position) and
 **Compressor** (on the whole mix, last; off until switched on; the same

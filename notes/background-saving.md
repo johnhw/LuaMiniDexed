@@ -29,11 +29,13 @@
 
 ## The order of the writes
 
-1. A note, `recording-unfinished.txt` at the volume's root, names the file.
+1. A note, `recording-unfinished.txt` at the volume's root, names the file. No take without it, and it is never written over one that is there.
 2. The header, saying 0, is written before the folder has a size for the file: old sound on the card, with its own header, is never taken for this.
 3. The folder has a size before anything is written there; the header says how much is sound: after 1, 2, 4 and 8 s, then every 10.
 4. At the end the header, then the folder's size, then the clusters behind it are freed (`f_shorten`; FatFs's own `f_truncate` frees first, and a cut then left a file longer than its chain).
-5. The note goes. If it is there at a start, or as a drive is plugged in, the file is cut to what its header says (`md_record_mend`).
+5. The note goes; after an abort, or with nothing recorded, only once the file has gone: if the card does not remove it, the note stays and it is said. If it is there at a start, as a drive is plugged in, or before the next take, the file is mended (`md_record_mend`): cut to the whole frames that its header's data size says, and
+   the header's other sizes (RIFF's, `fact`'s: in its other sector, which a cut can leave newer) made to agree. The note goes last, so a mend that is cut, or whose card fails, is done again. Until one has
+   ended, a new take on that volume is refused (`save_error` -107).
 
 A cut can leave clusters that no name has: one while more is laid out, up to 16 MB in the few writes at the very end. `chkdsk` finds them.
 
@@ -46,7 +48,7 @@ A cut can leave clusters that no name has: one while more is laid out, up to 16 
 | 4 GB | complete; the next has the next sample | the log |
 | the loop came round first | complete; another from now, at most three times | Problems, with the cause |
 | a write fails, a drive goes | what its last header said | Problems, with its length |
-| an abort (a loop's save only) | removed; the loop still holds it for a while | the display |
+| an abort (a loop's save only) | removed; the loop still holds it for a while | the display; Problems if the file could not be removed |
 
 A panic does nothing to it. Nowhere to write (no drive, a read-only card, a card in RAM): the start is refused, with the reason.
 

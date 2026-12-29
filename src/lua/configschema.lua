@@ -99,6 +99,8 @@ M.sections = {
   { "eq", "Equalizer on the whole mix, after the effects: a low shelf, three peaks, a high shelf; a band at 0 dB is off, and all at 0 dB take the EQ out of the path" },
   { "stereo", "The stereo field of the whole mix, after the EQ: its width and its position; at width 1 and position 0 (the default) it is out of the path" },
   { "compressor", "Compressor on the whole mix, last (before sound.master_volume): the TGs' compressor's settings (each TG has its own, compressor in its performance settings), the channels linked; off until enabled" },
+  { "drive", "Overdrive on the whole mix, first (before the chorus, the reverb, the EQ and the compressor): each TG's overdrive, on the TGs' mix; at 0 dB (the default) it is out of the path" },
+  { "phaser", "Phaser or flanger on the whole mix, after the drive: notches swept up and down, the right channel's ahead of the left's; mix 0 (the default) is off" },
   { "midi", "MIDI" },
   { "tempo", "Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm" },
   { "performance", "Performances" },
@@ -113,7 +115,7 @@ M.sections = {
   { "network", "Network" },
   { "bluetooth", "Bluetooth" },
   { "usb", "USB" },
-  { "gamepad", "USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC" },
+  { "gamepad", "USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic, X plays a chord, the left stick bends; each can be bound to an action, notes or a CC" },
   { "lua", "Lua scripts and the watchdog" },
   { "reset_button", "Reset button: held, it resets the system in safe mode; held on while the SD card is read-only (boot.mode), it reboots so that it can be written" },
   { "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
@@ -269,7 +271,10 @@ M.schema = {
   { "boot.usb_settle",                  "number", 60,           "iron and the lockdowns: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored", min = 5, max = 3600 },
 
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
-  { "sound.device",                     "choice", "pwm",        "pwm (the headphone jack), i2s (a DAC board), hdmi (not on a Pi 5), or null (none: for a USB interface alone, or tests)", choices = { "pwm", "i2s", "hdmi", "null" } },
+  { "sound.device",                     "choice", "pwm",        "pwm (the headphone jack), i2s (a DAC board), hdmi (not on a Pi 5), or null (none: for a USB interface alone, or tests)", choices = { "pwm", "i2s", "hdmi", "null" },
+    fix = function(v, _, platform)
+      return v, v == "hdmi" and platform.Model == 5 and "a Pi 5 has no HDMI sound: silent" or nil
+    end },
   { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000 (the nearest is used), a DAC on a Pi 5 the same but for 24000", min = 22050, max = 192000,
     init = function() return M.SampleRate end,
     -- (another halted the kernel with HDMI, at each boot, and gave no sound with a Pi 5's I2S)
@@ -323,8 +328,9 @@ M.schema = {
         or c.usb.gadget and "usb.gadget has the USB port: not used"
     end },
   { "sound.usb_transfer",               "number", 1,            "with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency", min = 1, max = 3 },
-  { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127, strict = true },
-  { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
+  { "sound.master_volume",              "number", 27,           "the volume that a new card starts with; from then on the Pi starts with the one it was left at (sound.start_limit), until this is changed. The gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127, strict = true },
+  { "sound.start_limit",                "number", 64,           "the Pi starts with the volume that it was left at, but no louder than this (or than sound.master_volume, if that is more); 0: always with sound.master_volume", min = 0, max = 127, live = true },
+  { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: the default route (docs/configuring.md, Effects)" },
 
   { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl; mki and opl play the operator waves W1-W8 only, the others as a sine", choices = { "msfa", "mki", "opl" } },
   { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },
@@ -353,7 +359,7 @@ M.schema = {
       if v <= most then return v end
       return most, ("%s is more than %d: %d"):format(tostring(v), most, most)
     end },
-  { "engine.oversampling",              "number", nil,          "the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32,
+  { "engine.oversampling",              "number", nil,          "the TGs' sound, whichever synth they play, made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32 (the pad and the SID: 2 at least; the SID 4 at most at 48 kHz); less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32,
     init = function() return 1 end,
     fix = function(v)
       local power = 1
@@ -372,6 +378,7 @@ M.schema = {
   { "midi.thru_ignore_active_sensing",  "bool",   false,        "true: the thru routes leave out active sensing" },
   { "midi.program_change",              "bool",   true,         "false: ignore program changes" },
   { "midi.expand_pc_across_banks",      "bool",   true,         "program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)" },
+  { "midi.notes_off_by_device",                 "bool",   false,        "true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard, or a drone on a TG whose channel is off; false: of every TG on its channel, and of those whose channel is off" },
   { "midi.ignore_all_notes_off",                "bool",   false,        "true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not" },
   { "midi.auto_voice_dump_on_pc",               "bool",   false,        "a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel" },
   { "midi.voice_dump_device",           "string", "ttyS1",      "the device auto_voice_dump_on_pc sends it out of" },
@@ -419,7 +426,7 @@ M.schema = {
   { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
   { "display.show_midi_edits",          "bool",   true,         "a voice parameter changed by SysEx (an editor) is shown for a moment" },
   { "display.show_cc_edits",            "bool",   true,         "a value a CC moves (the CC map, MIDI learn) is shown for a moment" },
-  { "display.welcome",                  "string", "LuaMiniDexed",  "shown at power on until a control or a PC key is first used (that input does nothing else), each line centred; one line has the IP address put under it once the network is up; \\n splits the lines (and leaves the address out); \"\": none (at the next boot)" },
+  { "display.welcome",                  "string", "LuaMiniDexed",  "shown at power on until a control or a PC key is first used (a turn or press for the menus does nothing else), each line centred; one line has the IP address put under it once the network is up; \\n splits the lines (and leaves the address out); \"\": none (at the next boot)" },
 
   { "screen.enabled",                   "bool",   true,         "the HDMI screen (1920x1080): the dashboard, or the log without one (screen.dashboard); false: no framebuffer at all, no cost to the sound (at the next boot)" },
   { "screen.fps",                       "number", 30,           "frames a second the screen is drawn at", min = 1, max = 60 },
@@ -467,6 +474,7 @@ M.schema = {
   { "st7789.rotation",                  "choice", 0,            "degrees: 0, 90, 180 or 270", choices = { 0, 90, 180, 270 } },
   { "st7789.small_font",                        "bool",   false,        "twice as many letters a line" },
 
+  { "controls.locked",                  "bool",   false,        "true: the panel starts locked, for a box among strangers: its knobs, buttons and menus do nothing until one is held for 2 s (the action lock, and Lock in the main menu, lock it again)" },
   { "controls.double_click",            "number", 400,          "ms from the first press in which a second one makes it a double click", min = 10, max = 5000 },
   { "controls.long_press",              "number", 400,          "ms a button is held for a long press", min = 10, max = 5000 },
   { "controls.midi_channel",            "channel", "omni",      "the channel of midi.cc's actions and buttons" },
@@ -520,13 +528,14 @@ M.schema = {
   { "usb.gadget_product",               "number", 0xF043,       "and its product half (0xF043: MiniDexed): a computer may remember a name by the ID, so change this if a new name does not show", min = 1, max = 0xFFFF },
   { "usb.gadget_maker",                 "string", "probonopd",  "the maker's name it sees (letters without accents)", max_length = 32 },
   { "usb.gadget_name",                  "string", "MiniDexed",  "the device's: what its MIDI port is called (letters without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it", max_length = 32 },
-  { "gamepad.enabled",                  "bool",   true,         "the buttons do what they are bound to (false: nothing; the sticks are still mod matrix sources)" },
-  { "gamepad.bindings",                 "pad_bindings", NONE,   "over the default, e.g. { x = \"mute\", lb = \"cc:64\", a = \"note:60\", [\"y+start\"] = \"reset\", guide = false }: an action, \"note:N\", \"cc:N\" or false; \"held+button\" with another held" },
-  { "gamepad.dead_zone",                "real",   0.12,         "of a stick's travel either side of the middle, read as 0", min = 0, max = 0.9 },
-  { "gamepad.channel",                  "number", 1,            "the channel of the notes and CCs the buttons play", min = 1, max = 16 },
+  { "gamepad.enabled",                  "bool",   true,         "its controls do what they are bound to (false: nothing; they are still mod matrix sources)" },
+  { "gamepad.bindings",                 "pad_bindings", NONE,   "over the default, e.g. { x = \"mute\", lb = \"cc:64\", a = \"note:60\", [\"y+start\"] = \"reset\", left_y = \"cc:74\", guide = false }: an action, \"note:N\", \"chord:N+N\", \"cc:N\", \"bend\", \"aftertouch\" or false; \"held+button\" with another held" },
+  { "gamepad.dead_zone",                "real",   0.12,         "of a stick's travel either side of the middle, read as 0; a trigger moves nothing before it", min = 0, max = 0.9 },
+  { "gamepad.channel",                  "number", 1,            "the channel of what a pad plays", min = 1, max = 16 },
 
   { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot; false: no user scripts" },
   { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system" },
+  { "lua.random_seed",                  "number", 0,            "what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each", min = 0, max = 999999 },
   { "lua.live_reload",                  "bool",   true,         "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)" },
   { "lua.live_sync",                    "number", 0,            "beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
   { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP) and OSC's /midi/raw: anyone on the network could then run code and store it on the card" },

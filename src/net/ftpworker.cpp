@@ -816,7 +816,7 @@ void CFTPWorker::Store(const char* pArgs)
 	if (!SendStatus(TFTPStatus::FileStatusOk, "Command OK."))
 	{
 		f_close(&File);
-		f_unlink(PartPath);
+		(void) f_unlink(PartPath);
 		return;
 	}
 
@@ -824,7 +824,7 @@ void CFTPWorker::Store(const char* pArgs)
 	if (pDataSocket == nullptr)
 	{
 		f_close(&File);
-		f_unlink(PartPath);
+		(void) f_unlink(PartPath);
 		return;
 	}
 
@@ -933,7 +933,7 @@ void CFTPWorker::Store(const char* pArgs)
 			bSuccess = false;
 		}
 		if (!bSuccess)
-			f_unlink(PartPath);
+			(void) f_unlink(PartPath);
 	}
 
 	if (bSuccess)

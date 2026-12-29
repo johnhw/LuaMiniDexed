@@ -10,5 +10,5 @@
 . "$(dirname "$0")/../lib.sh"
 need_cores dexed
 
-g++ -I"$HERE/inc" "${HostFlags[@]}" -I"$SRC/cores/dexed" -I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC" -o "$OUT/tgqueue-test" "$HERE/tgqueue-test.cpp" "$DEXED"/*.cpp -pthread
+g++ -I"$HERE/inc" "${HostFlags[@]}" -I"$SRC/cores/dexed" -I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC" -o "$OUT/tgqueue-test" "$HERE/tgqueue-test.cpp" "${Dexed[@]}" -pthread
 "$OUT/tgqueue-test"

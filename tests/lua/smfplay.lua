@@ -27,11 +27,6 @@ local smfplay = require "smfplay"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = native.md_clock_us()
-  while native.md_clock_us() - t < ms * 1000 do end
-end
-
 -- Runs the scheduler (the main loop's part) until cond() or ms have passed
 local function run_until(ms, cond)
   local t = native.md_clock_us()
@@ -88,7 +83,7 @@ function M.run(log)
       { 0, "\240\4\125\1\2\247" } },
   })
   local song, why = smfplay.read(a)
-  check("read: format 1", song and song.format, 1)
+  check("read: format 1", song and song.format or why, 1)
   check("read: beats", song and song.beats, true)
   local ev = song and song.tracks[2].events or {}
   local l = {}

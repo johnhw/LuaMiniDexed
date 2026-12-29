@@ -32,17 +32,19 @@
 -- Built in (amount: its default):
 --   mute, mute_on, mute_off      the output (a full reset or System Reset
 --                                unmutes)
---   volume_up, volume_down (synth.VolumeStep)   master volume, of 127
+--   volume_up, volume_down (synth.VolumeStep)   master volume, of 127; up unmutes
 --   volume (1)                   encoder: steps x amount
 --   tune_up, tune_down (1)       tune offset (every TG), cents
 --   tune (1)                     encoder: steps x amount cents
 --   tune_reset                   back to the tuning.offset setting
+--   lock, unlock                 the panel's knobs, buttons and menus do nothing (but panic), until one is
+--                                held for 2 s (ui.lua)
 --   panic                        every TG silent (as System Reset), the demo stopped
 --   voice_keep                   the voice of the TG whose menus are open (else TG 1;
 --                                voice_keep:N: TG N) kept in the favourites, in their first
 --                                free place (synth.keep_voice)
 --   select, back, home, up, down, press_up, press_down, program_up,
---   program_down, bank_up, bank_down, tg_up, tg_down
+--   program_down, perf_up, perf_down, bank_up, bank_down, tg_up, tg_down
 --                                the menu events (menu.lua)
 --   menu, menu_press             encoder: up or down, a step each (press_:
 --                                as turned with the switch held: shortcuts)
@@ -69,7 +71,8 @@
 --   record_start, record_stop, record_toggle, record_save, record_abort
 --                                recording the output (record.lua): a
 --                                stop in once mode saves too
---                                (record.save_on_stop)
+--                                (record.save_on_stop); a toggle stops, saves what
+--                                is held and unsaved, or starts
 --   play_recording               play the last recording's MIDI file
 --                                (its .mid) into the TGs as they are now,
 --                                or stop it (smfplay.lua)
@@ -80,7 +83,7 @@
 --   goto:PATH                    show a menu item: PATH by its names, as
 --                                menu.go takes it ("goto:/TG1/Voice";
 --                                spaces are fine: "/TG1/Note Limits")
---   perf:N                       select performance N of the bank
+--   perf:N                       select performance N of the bank (after perf_bank:N, of that)
 --   perf_bank:N                  select performance bank N, and its first
 --                                performance
 --   perf_reload                  load the current performance again, as it
@@ -113,8 +116,9 @@ local learn = require "learn"
 local performance = require "performance"
 local targets = require "targets"
 local record = require "record"
+local sdram = require "sdram"
 -- Checkpoint and smfplay are required where used, as the boot does not load
--- them; menu, midi and ui too, as they require this module.
+-- them; menu, midi, ui and gamepad too, as they require this module.
 
 local M = {}
 
@@ -133,7 +137,7 @@ end
 
 -- The menu events, each an action of its name (menu.lua's events too)
 M.MenuEvents = { "select", "back", "home", "up", "down", "press_up", "press_down",
-     "program_up", "program_down", "bank_up", "bank_down", "tg_up", "tg_down" }
+     "program_up", "program_down", "perf_up", "perf_down", "bank_up", "bank_down", "tg_up", "tg_down" }
 
 local builtin                   -- name -> fn (below)
 
@@ -159,15 +163,22 @@ function M.list()
   return names
 end
 
--- What the settings cfg bind to an action that is not there, each a problem: once the
+-- What the settings cfg bind to an action that is not there, or to a script's setting
+-- ("script.NAME.KEY", by a CC, an NRPN or set:PATH) that no script has, each a problem: once the
 -- start-up performance plays, whose scripts add some (without scripts, not looked at)
 function M.check(cfg)
   if native.safe or not config.has("scripts") then return end
+  local function setting(where, path)
+    local why = targets.missing(path)
+    if why then warn(("%s: \"%s\" moves nothing: %s"):format(where, path, why)) end
+  end
   local function look(where, spec)
     for _, one in ipairs(type(spec) == "table" and spec or { spec }) do
-      local name = M.parse(one)
+      local name, _, arg = M.parse(one)
       if not (name and list[name]) then
         warn(("%s: no action \"%s\" (yet: a script may add it)"):format(where, tostring(one)))
+      elseif name == "set" and arg then
+        setting(where, arg:match("^([%w_.]+)[=+%-]") or arg)
       end
     end
   end
@@ -182,11 +193,17 @@ function M.check(cfg)
   for cc, t in pairs(cfg.midi.cc or {}) do
     local where = ("midi.cc[%d]"):format(cc)
     if type(t) == "table" then control(where, t)
-    elseif t:match("^action:") then look(where, t:match("^action:%s*(.*)$")) end
+    elseif t:match("^action:") then look(where, t:match("^action:%s*(.*)$"))
+    else setting(where, t) end
+  end
+  for key, t in pairs(cfg.midi.nrpn or {}) do
+    if type(t) == "string" then setting(("midi.nrpn[%s]"):format(tostring(key)), t) end
   end
   for name, t in pairs(cfg.gamepad.bindings or {}) do
     for _, one in ipairs(type(t) == "table" and t or { t or nil }) do
-      if not (one:match("^note:") or one:match("^cc:")) then look("gamepad.bindings." .. name, one) end
+      local plays, why = require("gamepad").midi(one)
+      if why then warn(("gamepad.bindings.%s: %s"):format(name, why))
+      elseif not plays then look("gamepad.bindings." .. name, one) end
     end
   end
 end
@@ -216,9 +233,17 @@ end
 ---------------------------------------------------------------------------
 -- The built-in actions
 
+-- (a message a key does not only end: the volume is turned as the menus are used)
+local function tell(menu, param, value) require("menu").message(menu, param, value, nil, true) end
 local function volume(delta)
   synth.set_master_volume(synth.master_volume() + delta)
+  if delta > 0 and synth.muted() then synth.mute(false) end     -- (turned up to be heard)
   synth.parameter_changed()     -- (the Master Volume screen's value)
+  tell("Volume", synth.muted() and "Muted" or "", tostring(synth.master_volume()))
+end
+local function mute(on)
+  synth.mute(on)
+  tell("Sound", on and "Muted" or "On", on and "" or "Volume " .. synth.master_volume())
 end
 
 local function tune(cents)
@@ -295,7 +320,8 @@ function M.set(path, value, step)
 end
 
 local function select_performance(n)
-  if n and performance.valid(n) then performance.select(n)
+  -- (a bank asked for just before, perf_bank:5: the number is one of its, which is listed as it loads)
+  if n and (performance.bank_asked() or performance.valid(n)) then performance.select(n)
   else warn(("perf: %s is not a performance of the bank"):format(tostring(n))) end
 end
 
@@ -321,16 +347,22 @@ local function undo_action(what)        -- (says why not)
 end
 local function record_action(what)
   local ok, why = record[what]()
-  local said = RecordSaid[what] or (record.status().state == "recording" and "Recording" or "Stopped")
-  local note = not ok and why or ""
+  local state = record.status().state
+  local said = RecordSaid[what] or state == "recording" and "Recording" or state == "saving" and "Saving" or "Stopped"
+  local note = not ok and why or what == "toggle" and record.unsaved() and said == "Stopped" and "Again: save it" or ""
   if said == "Recording" and not record.next_file() then note = "No drive to save to" end
   require("menu").message("Record", ok and said or "Not done", note)
 end
 
 builtin = {
-  mute = function() synth.mute(not synth.muted()) end,
-  mute_on = function() synth.mute(true) end,
-  mute_off = function() synth.mute(false) end,
+  mute = function() mute(not synth.muted()) end,
+  mute_on = function() mute(true) end,
+  mute_off = function() mute(false) end,
+  lock = function()
+    local ok, why = require("ui").lock()
+    if not ok then tell("Lock", "Not done", why) end
+  end,
+  unlock = function() require("ui").unlock() end,
   volume_up = function(a) volume(a or synth.VolumeStep) end,
   volume_down = function(a) volume(-(a or synth.VolumeStep)) end,
   volume = function(a, steps) volume((steps or 1) * (a or 1)) end,
@@ -347,7 +379,10 @@ builtin = {
     menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Error",
                  bank and ("%03d:%03d %s"):format(bank, voice, synth.voice_name(tg)) or tostring(voice))
   end,
-  panic = function() require("midi").panic() end,
+  panic = function()
+    require("midi").panic()
+    tell("Panic", "", "All notes off")
+  end,
   menu = menu_steps("up", "down"),
   menu_press = menu_steps("press_up", "press_down"),
   reset = function() native.md_system_reset(0) end,
@@ -371,7 +406,7 @@ builtin = {
   end,
   learn = function()
     local t = learn.current()
-    if not t then return end
+    if not t then return tell("Learn", "", "Edit one first") end
     learn.arm()
     require("menu").message("", "Move a control", t.name)
   end,
@@ -401,8 +436,8 @@ builtin = {
     menu.message("Play", ok and "Playing" or "Not played", ok and mid:match("[^/]*$") or why)
   end,
   sync = function()
-    local ok, why = require("sdram").sync()
-    if not ok then require("menu").message("SD Card", "Not written", why, card.ShowTime) end
+    local ok, why = sdram.sync()
+    if not ok then require("menu").message("SD", "Not written", why, card.ShowTime) end
   end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
     logging.save(nil, function(ok, why)

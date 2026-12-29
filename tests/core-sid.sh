@@ -96,7 +96,7 @@ older = re.sub(r'(,\s*)?filter = \{ *\}', '', older).replace('target = "filter.c
 write("older", older)
 write("label", own.replace('label = "Cutoff", step = 16, move = "note" },\n      { "resonance"', 'label = "Brightness", step = 16, move = "note" },\n      { "resonance"'))
 EOF2
-mmd -i "$OUT/sd.img" ::/lua 2> /dev/null
+mmd -D s -i "$OUT/sd.img" ::/lua 2> /dev/null
 while IFS=: read -r name said; do
 	mcopy -o -i "$OUT/sd.img" "$D/$name.lua" ::/lua/sid.lua
 	LUA_ERRORS_OK=1 play "$name" <<'EOF2'

@@ -8,5 +8,5 @@
 #
 . "$(dirname "$0")/../lib.sh"
 
-g++ "${HostFlags[@]}" -o "$OUT/voiceedit-test" "$HERE/voiceedit-test.cpp" "$DEXED"/*.cpp
+g++ "${HostFlags[@]}" -o "$OUT/voiceedit-test" "$HERE/voiceedit-test.cpp" "${Dexed[@]}"
 "$OUT/voiceedit-test"

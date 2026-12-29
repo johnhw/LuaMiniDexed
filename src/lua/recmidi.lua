@@ -55,6 +55,8 @@ local ffi = require "ffi"
 local native = require "native"
 local bit = require "bit"
 local held = require "held"
+local synth = require "synth"
+-- Midi is required where used: it requires this module, through others.
 local band, rshift = bit.band, bit.rshift
 local floor = math.floor
 
@@ -138,8 +140,7 @@ end
 local Kind = { key_up = 0, key_down = 1, control = 2, param = 3 }
 
 local function attach(on)
-  local midi = package.loaded.midi or require "midi"
-  midi.capture = on and capture or nil
+  require("midi").capture = on and capture or nil
 end
 
 function M.start(is_loop, keep_in, keep_out)
@@ -252,13 +253,11 @@ end
 -- What the TGs were given, in [from, to): a list for each TG (1..count) of
 -- { frame, k (the order given), bytes }, in order of time
 local function tg_lists(from, to, count)
-  local targets = require "targets"
-  local synth = require "synth"
   local cc_of, by_id = {
     sustain = 64, sostenuto = 66, hold = 69, mod_wheel = 1, breath_control = 2,
     foot_control = 4, notes_off = 123, panic = 120,
   }, {}
-  for name, id in pairs(targets.Control) do by_id[id] = name end
+  for name, id in pairs(synth.Control) do by_id[id] = name end
   local params = {}
   for name, cc in pairs({ volume = 7, expression = 11, pan = 10 }) do
     if synth.params[name] then params[synth.params[name].id] = cc end

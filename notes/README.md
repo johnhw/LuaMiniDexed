@@ -20,6 +20,7 @@ Then, as it applies:
 - **Before you touch the Pi:** [its rules](testing.md#rules-so-that-the-pi-stays-reachable).
 - **Sending a pull request?** [`CONTRIBUTING.md`](../CONTRIBUTING.md): the AI policy, and the form. **Reviewing one?** [`pr-review.md`](pr-review.md).
 - **Looking for something to do?** [`open.md`](open.md).
+- **The Docker image** ([`docker/README.md`](../docker/README.md)): for other developers and users, not ours to work in. Checked once a release.
 
 ## By what you are changing
 
@@ -38,12 +39,13 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | a setting | [`coding.md`](coding.md#settings) (Settings); [`docs/configuring.md`](../docs/configuring.md); [`docs/settings.md`](../docs/settings.md) is made from the schema | [`tools/generate.lua`](../tools/generate.lua); `config`, `configlua`; host `generated`, `doclists` |
 | what a performance file holds | [`coding.md`](coding.md#settings) (Settings: what never changes); [`compatibility.md`](compatibility.md) | `perffile`, `perflua`, `perfjson`, `hunt5-files`, `hunt5-synthlua`; host `kept`, `released`, `generated` |
 | hooks, scripts, actions: what scripts use | [`design.md`](design.md) ([Scripts and hooks](design.md#scripts-and-hooks), [Conventions](design.md#conventions-scripts-side)); [`docs/lua_api.md`](../docs/lua_api.md) | `hooks`, `examples`, `scripts`, `actions`, `hunt`, `hunt2`, `hunt3`; host `hooks`, `doclists` |
-| a synth core, or the seam | [`src/cores/guide.md`](../src/cores/guide.md), [`api.md`](../src/cores/api.md); [`core-design.md`](core-design.md) for the reasons; [`engines.md`](engines.md) (SID, sampler, pad); a new one, or where one lives: [`synthcores.md`](synthcores.md) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
+| a synth core, or the seam | [`src/cores/guide.md`](../src/cores/guide.md), [`api.md`](../src/cores/api.md); [`core-design.md`](core-design.md) for the reasons; [`engines.md`](engines.md) (SID, sampler, pad, retro); a new one, or where one lives: [`synthcores.md`](synthcores.md) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
 | the DX7's engine | [`performance.md`](performance.md#the-rule-the-users-22-december-2026) (the rule); [`synth.md`](synth.md); [`waves.md`](waves.md), [`oversampling.md`](oversampling.md); [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (what is ours in the engine) | the engine's host tests; [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) on the Pi, before and after |
 | effects, the mixer | [`design.md`](design.md#the-split) (The split); [`coding.md`](coding.md#concurrency) (Concurrency) | `fx` and the effect's own test; its host test |
 | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)) | its header; [`performance.md`](performance.md#the-loops-over-samples-25-december-2026) (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
 | the HDMI screen, panels, themes | [`hdmi.md`](hdmi.md) | `screen`, `panels`, `layouts`, `dashboard`, `themes`, `screenfault`, `hunt5-screenui`; a picture: [`qemu/screenshot.sh`](../qemu/screenshot.sh) |
 | the menus, displays, encoders, buttons | [`hdmi.md`](hdmi.md#the-menus-on-the-screen) (The menus) for the screen's; [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua) | `menu`, `ui`, `gpio`, `menuwalk`, `display`, `hunt5-screenui` |
+| the menus' structure, or what a control does in them | [`ui-graph.md`](ui-graph.md); [`design/`](design/README.md) for whom | [`tools/uigraph/uigraph.sh`](../tools/uigraph/uigraph.sh), with the change (`-c`) and without; host `uigraph`, `menus` |
 | the wiring's protection and its faults found ([`pinguard`](../src/lua/pinguard.lua), [`pinsafe`](../src/lua/pinsafe.lua)) | [`design.md`](design.md#bad-wiring) (Bad wiring); [`docs/wiring.md`](../docs/wiring.md) | `pinguard`, `run-pinsafe`; host `pinsafe`, `encoder` |
 | recording, USB drives | [`recording.md`](recording.md); [`memory.md`](memory.md) | `record`, `usbdrive`; host `recorder`, `bulkfile`; [`tests/hw/record.sh`](../tests/hw/record.sh) |
 | memory, large blocks | [`memory.md`](memory.md) | `memory`; host `arena` |
@@ -60,15 +62,15 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | Note | What |
 |---|---|
 | [`philosophy.md`](philosophy.md) | what the project values, and why: for deciding what no rule covers |
-| [`architecture.md`](architecture.md) | diagrams: the parts and what goes between them, and the way of a note |
+| [`architecture.md`](architecture.md) | diagrams: the parts and what goes between them, and the way of a note; which Lua modules need each other, and why |
 | [`design.md`](design.md) | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | [`core-design.md`](core-design.md) | the synth cores: what is theirs and what the host's, how each TG has one of its own, why a core is described by one file of data; what each core showed, what is left out |
-| [`synthcores.md`](synthcores.md) | where the cores live, all of a synth in one folder; the two ways to bring in another project's synth (submodule and diff, scavenge and wrap); what keeps it tidy; the first by the second way, an electric piano: a plan, not built |
+| [`synthcores.md`](synthcores.md) | where the cores live, all of a synth in one folder; the two ways to bring in another project's synth (submodule and diff, scavenge and wrap); what keeps it tidy; the first by the second way, an electric piano: a plan, not built; the sources to come (DaisySP not; Mutable Instruments' modules and `stmlib`) |
 | [`compatibility.md`](compatibility.md) | what may never change once it is released: files, names, defaults; what a file holds of a synth; the record of the releases; what other plugin formats teach |
 | [`remote.md`](remote.md) | the synth asked over MIDI for its parameters and values: why it is so, what it takes |
 | [`synth.md`](synth.md) | what the engine has beyond a DX7, and what is not wanted |
 | [`memory.md`](memory.md) | the memory in two parts, for large blocks and for the rest; what happens when one is full |
-| [`engines.md`](engines.md) | the synth cores `sid` (reSID), `sampler` (TinySoundFont) and `pad` (PADsynth): why those, what they cost, how a font loads and a wave is made, what a damaged file does |
+| [`engines.md`](engines.md) | the synth cores `sid` (reSID), `sampler` (TinySoundFont), `pad` (PADsynth) and `retro` (old chips): why those, what they cost, how a font loads and a wave is made, what a damaged file does |
 | [`waves.md`](waves.md) | the operator waves and TX81Z features (the code cites its section numbers: do not renumber) |
 | [`oversampling.md`](oversampling.md) | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | [`hdmi.md`](hdmi.md) | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
@@ -89,9 +91,11 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`build.md`](build.md) | building for QEMU and every Pi, refreshing a Pi, debugging |
 | [`testing.md`](testing.md) | what to test when, and the rules for the real Pi |
 | [`performance.md`](performance.md) | the speed rule, the tools, every measurement |
+| [`feature-review.md`](feature-review.md) | after a new feature: what was awkward in making it (repetition, bureaucracy, workarounds, doc gaps, traps), reported and then fixed |
 | [`code-review.md`](code-review.md) | what a review looks for and how one is run |
 | [`pr-review.md`](pr-review.md) | how a pull request is reviewed: the form, spam, whether it belongs, every note, robustness, the tests |
 | [`simulated-users.md`](simulated-users.md) | thousands of made-up users, careful to hostile, played on the host ([`tests/simusers`](../tests/simusers/) for the walkthrough): how, what to count, the traps |
+| [`ui-graph.md`](ui-graph.md) | the menus as a graph of states and actions, walked by [`tools/uigraph`](../tools/uigraph/README.md): the model, the measures (after Thimbleby), what they found, what to change, what they leave out |
 | [`bug-hunt.md`](bug-hunt.md) | how a bug hunt is run, what finds bugs and what misleads |
 | [`releasing.md`](releasing.md) | the release checklist |
 
@@ -114,6 +118,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`patch_editor/README.md`](../patch_editor/README.md) | the patch editor's files |
 | [`docs/`](../docs/) | the user's side: [`configuring.md`](../docs/configuring.md) (settings), [`using_lua.md`](../docs/using_lua.md) and [`lua_api.md`](../docs/lua_api.md) (scripts), [`live_coding.md`](../docs/live_coding.md), [`patch_editor.md`](../docs/patch_editor.md), [`editor_format.md`](../docs/editor_format.md), [`quickstart.md`](../docs/quickstart.md), [`changes.md`](../docs/changes.md) (what each release brought) |
 | [`hdmi-layout/`](hdmi-layout/) | the user's sketch of the dashboard |
+| [`design/`](design/README.md) | the people it is for: [`personas.md`](design/personas.md), 24 of them, and [`scenarios.md`](design/scenarios.md), their walks step by step and how they are analysed, to design and test the UI by; [`priorities.md`](design/priorities.md), what to change first for them (drafts) |
 
 ## Keeping them neat
 

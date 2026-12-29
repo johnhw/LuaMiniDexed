@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
-import { completeSchema } from '../site/js/schema.js';
+import { completeSchema, fxNumber } from '../site/js/schema.js';
 
 const read = f => JSON.parse(readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8'));
 const raw = read('schema.json'), layout = read('layout.json');
@@ -20,6 +20,10 @@ test('the effects are the engine\'s, valued as a performance file has them', () 
 	assert.equal(fx.get('delay.feedback').max, 0.95);		// (tidied: 0.949999988 in C++)
 	assert.equal(fx.get('delay.time_left').log, true);
 	assert.equal(fx.get('delay.time_left').unit, 'ms');
+	// (as the Pi's fx.lua has them: whole steps for this one alone)
+	const stages = [7, 6.9, 2.9, 99].map(v => fxNumber(fx.get('phaser.stages'), v));
+	assert.deepEqual(stages, [8, 6, 2, 12]);
+	assert.equal(fxNumber(fx.get('phaser.depth'), 0.33), 0.33);
 	assert.equal(fx.get('reverb.dattorro.freeze').type, 'bool');
 	for (const f of fx.values())
 		if (f.type === 'number') assert.ok(f.default >= f.min && f.default <= f.max, f.path);

@@ -1,8 +1,8 @@
-# Three engines: a SID, a sampler and pads
+# The engines: a SID, a sampler, pads and old chips
 
-> **Read it** before you change the core `sid`, `sampler` or `pad`, pick an engine for a new one, or ask what a note of theirs costs. How they are used is in [their READMEs](../src/cores/README.md).
-> **State:** all three are built, measured on a Pi 4 and heard. What is not done is said in each part.
-> **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth.
+> **Read it** before you change the core `sid`, `sampler`, `pad` or `retro`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
+> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) is built, timed on a PC alone, not heard yet.
+> **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
 > A DX7 note takes 1.2 us a block, a sampler's voice 2, a pad's note 5, a SID's 7 to 9. Files are read 16 KB a pass, since notes wait for the main loop.
 
 [`core-design.md`](core-design.md#what-each-core-showed) has what each showed of the form of a core.
@@ -118,3 +118,51 @@ So about 640 notes fit. The compiler turned four 16-bit samples into floats one 
 NEON's own words (`Four`). On ARM a note is as on a PC within 3 millionths.
 
 **Not done:** the noise between a sound's harmonics; how a sound changes along the file (one place of it is taken); an oscillator beside the wave.
+
+## Retro: `src/cores/retro`
+
+The user asked for a second retro machine with no chipset in particular: the common waves with a width, noise, no filter, little aliasing, envelopes for the volume and the pitch, no arpeggios. What the chips do, and what of it became a parameter:
+
+| Chips | What they do | Here |
+|---|---|---|
+| AY-3-8910, YM2149 | squares, noise, both in one voice, 16 levels; the envelope as a wave, for basses | two oscillators; `bits`; a triangle of width 1 or 99, and `gate` |
+| the NES's 2A03 | pulses of 12.5, 25, 50%; a triangle in 16 steps; noise, long and short; sweeps; all of it moved 60 times a second | `width`, `bits`, noise and metal, a route to `coarse`, `frames` |
+| the Game Boy's | the same, and a wave of 32 steps | a saw or a triangle with `bits`, two of them |
+| SN76489 | squares; a periodic noise, which is a pulse of 1/16 | a width of 6 |
+| POKEY, TIA | short loops of noise as tones; one voice cut by another | buzz, metal; `ring` |
+| beepers, the PC's speaker | on or off | `bits` at 1; `ring` of two pulses is their XOR |
+| Namco's, Konami's wavetables | any 32 steps | not these: two waves and `bits` come near many |
+
+**Few parameters:** 23, where the SID has 41. The chips' sweeps, volume envelopes and vibrato are the host's envelopes, LFOs and routes, the coin's jump too (`frames`). **`bits` and `frames` are two,** not one "crunch": the NES's triangle is in steps and is not moved, and a 1-bit beeper glides. Keys, the bend and glides do not wait for a frame: a player hears 20 ms.
+**A saw's width** is the distance of a second saw: a pulse is the difference of two saws so far apart, this is their sum, so it moves as PWM does. A bent or a cut saw was the other choice: the one hardly moves the sound, the other is louder and softer more than anything. **Not taken:** a third oscillator (that is another TG), samples (DPCM), any chip's own table of volumes.
+
+**How it is made.** Between two events (a step, a corner, the other oscillator's cycle, a noise's bit) the wave is a straight line, drawn as it is. Each event has its time, a fraction of a sample, and gets there what a step or a corner with nothing above the band differs by from a plain one: 16 samples from a table (4 KB for each kind, 64 places between two
+samples, a line between). The square's polyBLEP is the same with 2 samples. As it is linear in phase, all comes 8 samples late (0.17 ms); minBLEP would not, but bends the wave's shape, and has no such simple corner. What is beside the harmonics up to 18 kHz, at 48 kHz, in dB:
+
+| | key 45 | key 76 | key 100 |
+|---|---|---|---|
+| a pulse of 30% (at key 100 the square: -36, at 2x -59, at 4x -76, at 8x -90) | -93 | -92 | -90 |
+| a pulse of 1% | -91 | -80 | -74 |
+| triangle, saw, any width, any bits | -92 | -92 | -83 to -93 |
+| sync, ring, gate | -92 | -92 | -88 to -93 |
+| noise in sync | -92 | -87 | -75 |
+| the width moved all the way, twice a second (key 88) | | | -86 to -90 |
+
+- **Flat to 18 kHz** (-0.2 dB there, -1.4 at 20); what folds onto 18 kHz comes through 75 dB down.
+- So oversampling gains nothing that is heard: at 2x it is -98 (the test voice of [`oversampling.md`](oversampling.md#every-synth-core-has-it)), and works as with every core.
+- **A stair whose own steps begin above the band is drawn smooth:** what it would add is not there anyway, and it costs 32 events a cycle.
+- **The width moves in a line over a block,** no faster than 0.4 of the wave's own speed, so an edge is met once a cycle. A saw's second one passes the first at 50%, where its place jumps from the cycle's end to its beginning: that is an event too. Without it there were clicks at -58 dB, which the test found.
+- **Pitch** within 0.001 cent: an event's time is a `double`, and the phase is set exactly at each.
+
+**What it costs,** on a PC (one core, a note and a block of 64 frames; no Pi answered on 29 December 2026):
+
+| | at 1x | at 2x |
+|---|---|---|
+| `square` | 0.15 us | 0.29 |
+| `retro`: a pulse, a saw | 0.10 | 0.15 |
+| two oscillators; sync; a 4-bit triangle | 0.18 to 0.3 | 0.26 to 0.46 |
+| two noises, high (Open Hat) | 1.5 | 1.7 |
+| the most that a voice can ask for (two high metals, rung) | 4.5 | |
+| `pad`; `sid`; `sampler` | 1.0; 3.2; 0.4 to 0.8 | 1.0; 3.2; 0.8 to 1.6 |
+
+It goes by the events: a low note has few. A noise may have several steps a sample, so it has a loop of its own (three times as quick), and 128,000 steps a second at the most, whatever the rate: metal goes an octave down above B5. By the other cores' times on a Pi 4, a usual note should take some 0.3 to 1 us there: reckoned, not measured.

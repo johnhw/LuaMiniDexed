@@ -126,7 +126,12 @@ static void TestVolume (const char *pName, BYTE Format, DWORD nCluster)
 		// aborted part way
 		Check (F.Open ("SD:a.wav", nSize) == FR_OK, "opened again");
 		Check (Reserve (F, 5, 0) == 0 && F.GetReserved () > 0, "part way");
-		F.Abort ();
+		f_chmod ("SD:a.wav", AM_RDO, AM_RDO);
+		Check (F.Abort () == FR_DENIED, "aborted, and not removed: said");
+		f_chmod ("SD:a.wav", 0, AM_RDO);
+		Check (f_unlink ("SD:a.wav") == FR_OK, "it was there still");
+		Check (F.Open ("SD:a.wav", nSize) == FR_OK && Reserve (F, 5, 0) == 0, "part way again");
+		Check (F.Abort () == FR_OK, "aborted");
 		Check (Free () == nBefore, "aborted part way: every cluster back");
 		FILINFO Info;
 		Check (f_stat ("SD:a.wav", &Info) == FR_NO_FILE, "aborted: no file");

@@ -1,0 +1,97 @@
+# What to change first, from the persona review
+
+> **Read it** before you choose what to do next for the people of [`personas.md`](personas.md), and before you add what one of them asked for: it may be under [Not to be done](#not-to-be-done).
+> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Under [Worth doing](#worth-doing) is what is for the user to decide.
+> **In short:** the features are there. What failed was telling: a box that forgot without a word, said "Saved" where it did not fit, warned of what is no fault, and wrote over work at one press.
+> That is mended; what is left needs an answer first, or is not to be done, and why.
+
+**Parts:** [The causes](#the-causes) · [Done](#done) · [Worth doing](#worth-doing) · [Not to be done](#not-to-be-done) · [How far to trust it](#how-far-to-trust-it)
+
+A walk's number (P5.S2) is in [`scenarios.md`](scenarios.md). *Played*: seen on the simulated Pi, by the review or after it. *Read*: from the source. Cost: small is up to two hours, medium up to a day.
+
+## The causes
+
+Some 300 findings, and most came from six causes, as they were then:
+
+1. **What the box forgets, it does not say.** The volume, PCCH, Clock and the Record menu's Mode and Saving last until power off; a TG's settings until another load; the venue EQ and learnt CCs for ever. One menu, three rules,
+   and none is shown (P1, P5, P6, P8, P9, P11, P13, P16, P17, P18, P22, P24).
+2. **The display's words were made for more than 16 columns.** The title pushes out what matters: "Saved", the TG's number, "15:00" (P1, P2, P5, P6, P8, P13, P14, P16, P22).
+3. **One press writes over or throws away,** where Delete asks (P1, P2, P5, P6, P9, P13, P14, P16, P17, P18).
+4. **Problems cries wolf, and is talked over.** The card's own performances raise warnings about nothing, while real faults go to the log only (P1, P3, P4, P5, P10, P11, P12, P15, P17, P18, P19, P21, P23).
+5. **The first steps have no answer,** where the least expert are: the first turn does nothing, a press on Load does nothing, a hanging note has no way out (P1, P3, P4, P5, P10, P11, P18, P22).
+6. **The docs know, but not on the page that is open.** One who was given a box reads how to write a card; a live coder is not told how to keep the hour (P4, P5, P8, P9, P10, P14, P15, P16, P17, P20, P21, P23).
+
+## Done
+
+On 29 December 2026, by the numbers that [`scenarios.md`](scenarios.md#what-the-walks-found) and others use. The reasons that are not in the code are here.
+
+| | What is so now | Where |
+|---|---|---|
+| **1** | One press loses no recording: Rec/Stop saves what is held, Mode asks, Save is first and says how much there is | [`record.lua`](../../src/lua/record.lua) |
+| **2** | A long press of the volume knob is a panic, or of Back on a board with no volume knob. A locked panel obeys it too: so it is opened with the menu knob, if nothing is to stop | [`hwconfig/`](../../hwconfig/README.md) |
+| **3** | The welcome uses up the menus' turns and presses only | [`menu/welcome.lua`](../../src/lua/menu/welcome.lua) |
+| **4** | A bank that is not on the card is no problem if the voice is in the file; HDMI on a Pi 5 and a dropped route are; the address waits | `performance.lua`, `modmatrix.lua` |
+| **5** | What a line says counts more than its menu's title, but for a TG's; the MIDI mark goes between them. *Use at start*. `menuwalk` looks at every item at 16 columns | [`display.lua`](../../src/lua/display.lua) `M.lines` |
+| **6** | What the menus set for the box, and **the volume**, are as they were left. Of that and the settings file, the later counts | [`asleft.lua`](../../src/lua/asleft.lua), [`design.md`](../design.md#decisions-taken) |
+| **7** | Overwrite, Use at start and Store ask, No first; First Light is in bank 127 as well. *Forget CCs* does not ask: nobody met it | [`ui-graph.md`](../ui-graph.md#recommendations) |
+| **8** | Split layers, `perf` after `perf_bank`, scripts' settings learnt, nothing learnt under another's name, a drone and loops left alone by a visitor | tests `menuundo`, `uiapi`, `players`, `examples` |
+| **9** | The two folders, and the docs' lines. One left out on purpose: the README does not name the other synths yet (the user) | `docs/` |
+| **10** | `perf` and `perf list` (apart, as 122 names are long to have read out), how a load and a save ended, "till power off" | [`console.lua`](../../src/lua/console.lua) |
+| **later** | A game pad plays with no set-up (P11): X a chord, LB and RB the sound before and after, and the display says so. By the pad alone the first sound is one press after it is plugged in, the tenth sound 19 | [`gamepad.lua`](../../src/lua/gamepad.lua), [`design.md`](../design.md#decisions-taken) 17 |
+
+## Worth doing
+
+Each with the question to be answered first.
+
+| What | Who | The question |
+|---|---|---|
+| **A program change that changes the sound says so.** It gives every TG on its channel a new voice, unasked and without a word; a layered piano becomes one voice | P1, P18, P22, P3 (in `iron`); played by P3, else read | the default stays, as P8 and P22 need it. A message, and a step of undo: does either cost a note's time? |
+| **A name that says something.** New offers `Perf000123`, one letter a click; six people kept it | P5, P6, P8, P14, P16, P18, P22 | TG 1's voice name, as the one offered? Or empty? |
+| **An answer to a press on Load.** It does nothing: P1 took his piano for chosen, P11 did not know if it had loaded | P1, P5, P11, P18 | "Loaded: play", or a way to Use at start? One of them, not both |
+| **A word for sounds at the top.** "Tone" comes first and leads to TGs; whole sounds are under Performance | P5, P11, P16, P18 | Performance first in the list? It moves what P14 and P15 know by hand; a second item "Sounds" is one idea twice |
+| **The arpeggiator on one channel, and on when it is On.** It takes the notes of all channels, bass and drums too, and starts with Mode at Off | P3, P6, P8; read and played | a Channel in the example alone, or in the scripts' `script_settings` for all? And Up, not Off, for a performance that has no such setting yet |
+| **After a MIDI Stop with no clock,** `auto` goes to the internal tempo in half a second, and keys that are down play on | P3, P8; read | what do real sequencers send? Try one before changing |
+| **A script that fails late** leaves its part silent, and `script status` still says "loaded" | P9 (−70 dB on her stream), P4, P21, P24; played | the last good one again, at any time? A loop of failures must end somewhere. The status and the display can say it at once |
+| **The set list** keeps its place over a restart, follows a program change, and takes the performance that plays from its menu | P22, P1; read | the first two are plain. Is the third a script's work, or is a file enough? |
+| **A learnt knob that jumps** (`midi.learn_pickup` is off, and in no menu) | P2 (47 to 78 at a touch), P3; played | on by default for a new card? Endless encoders do not care |
+| **A way back that is seen,** on the knob | P1, P5, P16, P18 | as [`ui-graph.md`](../ui-graph.md#recommendations) has it: a Back row, or a click on a value |
+| **A program change for the performance that plays** loads it again, and edits not saved are gone; a DAW may send one at each Play (not tried) | P8, P22, P3; read | ignore it if it is loaded already, or is it someone's way back to the saved sound? |
+| **Loops with a Device.** A TG that is given a Device no longer plays the looper's notes, and the page advises both | P24; read | does a loop go to the TGs that heard the keys? Till then a line in [`playing_together.md`](../../docs/playing_together.md) |
+| **What is saved beside a recording** is the performance as the loop began, not as it is at Save | P6, P13, P16; read | both files, or the later one? And that save is not mended after a power cut, as a background one is |
+| **A state that comes back, and work that is kept** | P16, P19; read | `readonly` refuses New and Keep. A mode that locks only the start-up performance and the settings, or an example `startup.lua` that takes Overwrite, Use at start and the SD Card item out of the menus? The second is no new mode |
+| **The D-pad with no HDMI screen** turns as a knob does: up is the next item, down the one before, the other way round than on the HDMI menus | P5, P11; played | on a value up is more, and right. Turn it round in lists only, for a PC keyboard's arrows too? |
+| **The editor makes a bank of 32,** and says that a TG's filter and an operator that is off are lost in it | P2, P14; read, and played on the page (29 December): it asks about a wave, and says nothing of those two | the list to fill: the library's? The words first |
+| **Something to hear before having one.** The editor online has one performance, E.PIANO 1 on all eight TGs, and one bank: "tries several performances" cannot be done | P11, P6; played on the page | the card's performances in it as JSON: how many, and how much larger may the one file (1.2 MB) be? |
+| **A performance sent from the editor keeps its name, and says where it was saved.** Sent, "Beat One" is "Default" when it is got back. Saved, the page says "as a new performance", not that it is number 123 of bank 1, which a program change needs. The box's display says nothing of either | P2, P8; played on the page | the name on the box is that of the file that Save writes over: a performance with a name and no file, what does Save do with it? The number can go into the answer to the last message |
+| **Ctrl+F through all menus** | P12, P6; read | what does it show for a setting that is only in the file? |
+| **Moving from upstream:** [`ini2lua.py`](../../tools/ini2lua.py) says on the terminal what it left out, and that pan and sends differ | P15, P23; read | convert pan and sends too? By ear, with a real old card |
+
+## Not to be done
+
+| Asked for | Why not |
+|---|---|
+| A Help item on the LCD (P5) | sixteen columns are no manual. The quick start's line, and a card in the seller's box |
+| A dashboard in very large text (P18) | first a person before a real TV; a script can lay one out |
+| Favourites for whole sounds, Rename, tags (P18, P5) | a bank is a list of favourites; one's own files are renamed on a computer |
+| A tone, clicks or MIDI back that says which performance plays (P17) | a script's work, on `performance.applied`: a good example if he asks |
+| A bench mode for the walkthrough, serial numbers in its reports (P19) | one builder. The report's name for the box is a line, when next in there |
+| A screen for "now playing" that a knock cannot change (P22) | there is the lock, and `performance.select_to_load` |
+| A menu that makes modulation routes (P3) | deep, and on 16 columns bad. The editor and the file have it |
+| Bigger steps when the knob is turned fast (P16) | a second meaning for the same turn, and a jump too far on stage. An operator is silenced by its Enable |
+| The live page over Wi-Fi without MIDI (P13) | a second link is a second thing to keep. OSC is there; a line in [`patch_editor.md`](../../docs/patch_editor.md) |
+| All TGs → Low and High; Performance → New from nothing (P22) | Split does the first; "INIT-Multitim." is the second, once it is named |
+| The DX7's function changes over SysEx (P14) | real, but one person with one panel. A word in the docs that they are passed over |
+| Init Voice, carriers marked, operators' labels (P16) | the patch editor shows them. INIT VOICE is in [`open.md`](../open.md#synth-cores) already |
+| Kernels with more synths in the release (P6, P8, P12) | undecided for its own reasons ([`open.md`](../open.md#synth-cores)); this review only counts three who ask |
+| The recorder writing as it plays, by default (P13) | most have mains power, and it fills the card. It is two items in the Record menu, and they stay as set (6) |
+| A mode louder than a warning when a preset is too much for the Pi (P12) | the guard acts, and he likes to find out. That it took notes could be a Problem, when next in there |
+
+## How far to trust it
+
+- **How it was made:** by [`tests/personas/run.py`](../../tests/personas/README.md), for 24 people on 29 December 2026, at 11d2fb54: a reader of the source and a puppet at the simulated Pi, apart, then one that compared them. The raw
+  reports are in `notes-local/persona-review-2026-12-29/`, not in git. They are claims. What is Done was read again in the source and played before it was mended, and what it changed of the walks of P1, P2, P6, P8, P13, P17 and P22 after, by hand on the simulated box. Of Worth doing, the cause was read again, not each detail.
+- **Once each, with mild hands,** and no person. Harry's puppet was cut off before its diary: his row is from the reader and the box's log. What it says of discovery is an agent's idea of a person: P5's puppet found the volume in 44 s, a real David may not.
+- **What the simulator could not play:** HDMI and the TV, a game pad and the patch editor (it has both since), a real MIDI clock or DAW, SysEx from a DX7, the boot modes (`readonly`, `iron`: its kernel leaves them out, which made two puppets think that they
+  do not work), the look at the wiring, a Pi 5's or a Pi 4's speed, sound by ear. So P7, P11, P13.S1, P13.S3, P19.S1 and P20 rest on the source alone, or nearly.
+- **The box's own faults that misled a puppet** were found, kept out of this list and mended: silence after a load (it listened too late), a note left on, "no message at the start" (it showed the last picture only).
+- **The menus' graph** (`uigraph.sh -a`): 12.1 actions to an item on average, no trap, as before; the three places that wrote over unasked are gone. The rest of the list no graph can see.

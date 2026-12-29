@@ -28,9 +28,10 @@ to run on a computer (tools/, for Python 3): live.py for live coding,
 lua-sysex.py for scripts and settings over MIDI, deploy.py for files over the
 network, and more. "python3 tools/live.py --help" says how each is used.
 
-The patch editor (patch_editor/, in the files zip and the editor zip) edits
-whole performances in a web browser, with the Pi's own sound engine. Run
-"python3 patch_editor/serve.py" to open it; its Help tab explains the rest.
+The patch editor edits whole performances in a web browser, with the Pi's own
+sound engine. Open minidexed-editor.html in Chrome or Edge: it is a download of
+its own in the release, and in patch_editor/ in the files zip and the editor
+zip. Its Help tab explains the rest.
 
 
 1. Make the SD card

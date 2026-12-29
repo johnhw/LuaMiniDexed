@@ -15,19 +15,24 @@
 --                                      (logarithmically for a log one):
 --                                      a CC (midi.cc) or MIDI learn
 --   fx.value("reverb", "type")         as a file has it: "plate", true, 0.3
---   fx.effects, fx.find(e, p)          the effects: { name, section, params,
+--   fx.effects, fx.find(e, p)          the effects: { name, section, routed (in the
+--                                      route), insert (from a bus to the same bus), params,
 --                                      by = { [name] = param } }; a param:
 --                                      { name, min, max, default, step, unit,
---                                      choices, log, switch }, and a row of
+--                                      choices, log, switch, whole (it has the menu's steps
+--                                      only: the phaser's stages) }, and a row of
 --                                      kinds.lua's: { name, kind, default as a file has it }
+--   fx.When[effect][param]             { choice = value }: the parameter does something only
+--                                      while the effect's choice has that value (the
+--                                      phaser's freq: while its type is "phaser"); the menus
+--                                      show it only then
 --   fx.label(name)                     a name as the menus show it
 --                                      ("high_damp": "High damp"; M.Labels)
 --   fx.text(param, v)                  a value as the menus show it
 --   fx.step(param, v, up)              the next value up or down
 --
--- The settings (config's reverb, reverb.dattorro, delay, chorus, eq,
--- stereo and compressor
--- sections) are the defaults; a performance overrides what it lists:
+-- The settings (each effect's section of config's: reverb, reverb.dattorro, delay
+-- and so on) are the defaults; a performance overrides what it lists:
 --
 --   effects = { reverb = { size = 0.8, dattorro = { predelay = 20 } },
 --               delay = { level = 0.3 } }
@@ -47,13 +52,10 @@
 -- (effects.h). The settings set it at the start (sound.effects_route), and
 -- Lua at any time (a script may offer it in a menu):
 --
---   fx.route {
---       { effect = "chorus", from = "main", to = "main" },
---       { effect = "delay", from = "delay", to = "main" },
+--   fx.route {                         as fx.DefaultRoute is:
+--       { effect = "drive", from = "main", to = "main" },
 --       { effect = "reverb", from = "reverb", to = "main" },
---       { effect = "eq", from = "main", to = "main" },
---       { effect = "stereo", from = "main", to = "main" },
---       { effect = "compressor", from = "main", to = "main" },
+--       ...
 --   }
 --   fx.route()              the route now, in that form
 --   fx.DefaultRoute         the route without sound.effects_route
@@ -72,9 +74,15 @@ local log = util.logger("fx")
 
 local M = {}
 
-local FlagLog = native.constants.FXFlagLog           -- (audio/effect_param.h)
+local FlagLog, FlagWhole = native.constants.FXFlagLog, native.constants.FXFlagWhole   -- (audio/effect_param.h)
+
+M.When = {
+  phaser = { freq = { type = "phaser" }, stages = { type = "phaser" }, delay = { type = "flanger" } },
+}
 
 M.DefaultRoute = {
+  { effect = "drive", from = "main", to = "main" },
+  { effect = "phaser", from = "main", to = "main" },
   { effect = "chorus", from = "main", to = "main" },
   { effect = "delay", from = "delay", to = "main" },
   { effect = "reverb", from = "reverb", to = "main" },
@@ -82,8 +90,6 @@ M.DefaultRoute = {
   { effect = "stereo", from = "main", to = "main" },
   { effect = "compressor", from = "main", to = "main" },
 }
-M.MaxRouteSteps = config.platform.MaxRouteSteps      -- (CEffects::MaxSteps)
-M.Fixed = { MaxRouteSteps = true }      -- (modules may not set it: main.set_constants)
 
 -- floats from C++, as the tables wrote them (0.95f is 0.949999988)
 local function tidy(x)
@@ -111,14 +117,15 @@ do
     local name = native.md_fx_name(e)
     if name == nil then break end
     local effect = { id = e, name = ffi.string(name),
-         section = ffi.string(native.md_fx_section(e)), params = {}, by = {} }
+         section = ffi.string(native.md_fx_section(e)), params = {}, by = {},
+         routed = bit.band(native.md_fx_kind(e), 1) ~= 0, insert = bit.band(native.md_fx_kind(e), 2) ~= 0 }
     local p = 0
     while native.md_fx_param_info(e, p, info) ~= 0 do
       local param = {
         id = p, name = ffi.string(info.name),
         min = tidy(info.min), max = tidy(info.max), default = tidy(info.def),
         step = tidy(info.step), unit = ffi.string(info.unit),
-        log = bit.band(info.flags, FlagLog) ~= 0,
+        log = bit.band(info.flags, FlagLog) ~= 0, whole = bit.band(info.flags, FlagWhole) ~= 0,
       }
       if info.choices ~= nil then
         param.choices = split(ffi.string(info.choices))
@@ -154,12 +161,18 @@ function M.find(e, p)
   return effect, effect and effect.by[p]
 end
 
+-- The nearest value that param has (of one with whole steps, as C++ takes it: CEffects::Clamp)
+local function on_step(param, v)
+  if not param.whole then return v end
+  return param.min + param.step * math.floor((v - param.min) / param.step + 0.5)
+end
+
 -- A value given for param, a file's or its number, as its number (nil: not one)
 function M.to_number(param, v)
   if type(v) == "string" and param.switch then v = ({ off = false, on = true })[v:lower()] end
   v = kinds.taken(param, v)
   if v == nil then return nil end
-  return kinds.to_number(param, v)
+  return on_step(param, kinds.to_number(param, v))
 end
 
 local function near(a, b)               -- (floats: equal to a part in 10^9)
@@ -242,7 +255,7 @@ function M.apply(over)
         local given = t[param.name]
         v = M.to_number(param, given)
         if v == nil then bad[#bad + 1] = effect.section .. "." .. param.name end
-        if v == nil or type(given) == "number" and not near(v, given) then
+        if v == nil or type(given) == "number" and not near(v, on_step(param, given)) then
           kept = keep.add(kept, util.keys_of(effect.section .. "." .. param.name), given)
         end
       end
@@ -342,6 +355,12 @@ function M.setting(e, p)
   return settings[e][p]
 end
 
+-- The longest route: each effect once at most
+M.MaxRouteSteps = 0
+for _, e in ipairs(M.effects) do
+  if e.routed then M.MaxRouteSteps = M.MaxRouteSteps + 1 end
+end
+M.Fixed = { MaxRouteSteps = true }      -- (modules may not set it: main.set_constants)
 local route_buf = ffi.new("uint8_t[?]", 3 * M.MaxRouteSteps)
 
 -- Sets the route (steps: { { effect = , from = , to = }, ... }) and
@@ -371,11 +390,18 @@ function M.route(steps)
       for b = 0, #M.bus_names do names[#names + 1] = M.bus_names[b] end
       return nil, ("step %d: { effect = , from = , to = } or { effect, from, to } (buses: %s)"):format(i, table.concat(names, ", "))
     end
+    if not effect.routed then return nil, ("step %d: %s is not in a route (it goes with another)"):format(i, effect.name) end
+    if effect.insert and from ~= to then
+      return nil, ("step %d: %s changes a bus in place: from a bus to the same bus"):format(i, effect.name)
+    end
+    for j = 1, i - 1 do
+      if route_buf[3 * (j - 1)] == effect.id then return nil, ("step %d: %s is in the route already"):format(i, effect.name) end
+    end
     route_buf[3 * (i - 1)], route_buf[3 * (i - 1) + 1], route_buf[3 * (i - 1) + 2] =
       effect.id, from, to
   end
   if native.md_fx_route_set(route_buf, #steps) == 0 then
-    return nil, "not a route: each effect once (not dattorro), and the chorus, the eq, the stereo and the compressor from a bus to the same bus"
+    return nil, "not a route (core/effects.h)"
   end
   return true
 end
@@ -419,7 +445,12 @@ end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
-on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor" }, function(cfg)
+local sections, seen = {}, {}           -- (each effect's top section: reverb.dattorro is reverb's)
+for _, e in ipairs(M.effects) do
+  local top = e.section:match("^[^.]+")
+  if not seen[top] then sections[#sections + 1], seen[top] = top, true end
+end
+on_change(sections, function(cfg)
   local over = own()            -- the performance's own values stay (not what a save writes:
                                 -- a value that is the setting's is to follow it)
   M.configure(cfg)
@@ -431,23 +462,7 @@ on_change("sound.effects_route", function(cfg) apply_route(cfg) end)
 ---------------------------------------------------------------------------
 -- How the menus show and step the parameters
 
--- Labels that would not fit a menu line (14 characters on a 16-column
--- display): [name] = label; others are the name in words
-M.Labels = {
-  input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
-  modulation_rate = "Mod rate", modulation = "Mod depth",
-  tank_modulation = "Tank mod",
-}
-for _, n in ipairs { "1/16", "1/8", "1/4", "1/2" } do   -- (the delay's notes)
-  M.Labels[n .. "t"], M.Labels[n .. "d"] = n .. " triplet", n .. " dotted"
-end
-
--- "high_damp" as a menu shows it: "High damp"; "eq" and "q" in capitals
-function M.label(name)
-  if M.Labels[name] then return M.Labels[name] end
-  name = name:gsub("_", " "):gsub("^eq$", "EQ"):gsub(" q$", " Q")
-  return (name:gsub("%a", string.upper, 1))
-end
+M.Labels, M.label = kinds.Labels, kinds.label
 
 -- A value as the display shows it: a choice's name, else the number (as
 -- many places as the step has; log steps: 3 figures) and the unit

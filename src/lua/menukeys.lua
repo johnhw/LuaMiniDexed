@@ -6,7 +6,7 @@
 -- The keys (M.Keys: [code] = what it does). The screen shows the list
 -- the menus are in, and its highlight; every list but the top one ends
 -- with a Back row (the screen's only: not the LCD's).
---   ↑ ↓           the highlight up, down: always (on to the Back row)
+--   ↑ ↓           the highlight up, down: always (on to the Back row, and round)
 --   → ←           a value highlighted (a number, a switch, a choice, a
 --                 voice, a performance...): a step up, down (Shift: by 1
 --                 where the step is larger, as Volume's 8; Ctrl: 10
@@ -55,7 +55,8 @@
 --
 --   menukeys.key(code, mods [, pad])   true if the key was used (code: a USB HID
 --           key code, keycodes.lua; mods: the report's modifier bits; pad: true
---           from a game pad, whose Enter opens no field to type in)
+--           from a game pad, whose Enter opens no field to type in, and whose Home
+--           (Back) is the Home menu from anywhere)
 --   menukeys.repeats(code)   true if the key repeats while it is held, in
 --           what is shown now (pckeyboard.lua asks before it hands the
 --           key over, as the key may change what is shown)
@@ -408,16 +409,21 @@ local function move(n, mods)
   if band(mods, Alt + Shift) ~= 0 then
     local _, _, r = highlighted()
     if r and not open() then return true end
+    if not open_now() then return true end      -- (in a list that is undo, for a knob: here Ctrl+Z is)
     return event(n > 0 and "press_up" or "press_down")
   end
-  if on_back then
-    if n > 0 then view.back = { items = menu.list().items, at = menu.list().highlight } end
-    view.poke()                         -- (up: the last item again)
+  if on_back then                       -- (between the last item and, as the list goes round, the first)
+    local l = menu.list()
+    if l.highlight == l.shown[n > 0 and 1 or #l.shown] then view.poke() return true end
+    if l.round then return event(n > 0 and "up" or "down") end
+    if n > 0 then view.back = { items = l.items, at = l.highlight } end
+    view.poke()
     return true
   end
   to_list()
   local l = menu.list()
-  if n > 0 and l.highlight == l.shown[#l.shown] and view.has_back(l) then
+  if view.has_back(l) and (n > 0 and l.highlight == l.shown[#l.shown]
+                           or n < 0 and l.round and l.highlight == l.shown[1]) then
     view.back = { items = l.items, at = l.highlight }
     view.poke()
     return true
@@ -524,6 +530,11 @@ function M.key(code, mods, pad)
   if view.views == 0 then
     view.field, view.picker, view.back = nil, nil, nil
     return false
+  end
+  if pad and code == Home then  -- (a pad's Back: from anywhere. Not a value's least, as the keyboard's: a volume went to 0)
+    view.field, view.picker, view.back = nil, nil, nil
+    view.poke()
+    return event("home")
   end
   if view.picker and picker_key(code, mods) then return true end
   if code == M.SearchKey and band(mods, Ctrl) ~= 0 then       -- (never a note)
