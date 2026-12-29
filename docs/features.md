@@ -57,6 +57,14 @@ The number of TGs and notes you can play together depends on the Pi and audio se
 
 ## Connect and control it
 
+```mermaid
+flowchart LR
+    Midi["MIDI keyboard or sequencer"] -->|"USB MIDI or DIN via a MIDI interface"| Pi["LuaMiniDexed<br/>Raspberry Pi"]
+    Local["Computer keyboard or gamepad"] -->|"USB"| Pi
+    Panel["Panel knobs and buttons"] -->|"GPIO"| Pi
+    Computer["Computer or tablet"] <-->|"Wi-Fi or Ethernet<br/>Network MIDI, OSC or file transfer"| Pi
+```
+
 | From | What you can do |
 |---|---|
 | **MIDI keyboard, sequencer or DAW** | Play over USB or a wired DIN MIDI interface, or use RTP-MIDI/AppleMIDI or UDP MIDI on the network. Route or forward messages with MIDI thru. Use bank and program changes to select sounds, or SysEx to send voices and edit parameters. Export a bank and program name list for compatible DAWs. [MIDI](configuring.md#midi) · [SysEx](configuring.md#sysex) |
@@ -76,12 +84,7 @@ Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom buil
 | **A headless sound module** | Play and recall sounds over MIDI without a display. Add controls or a screen when you want them. [Without a display](quickstart.md#without-a-display) |
 | **An audio connection to an amp, mixer or monitor** | Choose an I²S DAC, the headphone socket or HDMI audio, depending on your Pi. USB audio output is experimental. Check the model-specific options before choosing hardware. [Other sound outputs](quickstart.md#other-sound-outputs) · [USB audio](configuring.md#a-usb-audio-interface) |
 
-<details>
-<summary>See the HDMI dashboard</summary>
-
 ![Dashboard showing the menu, audio levels, tone generators, notes, recording status and logs](images/dashboard.png)
-
-</details>
 
 ## Edit in a browser
 
@@ -89,12 +92,7 @@ Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom buil
 - **Work with your files.** Browse and audition SysEx banks and ZIP libraries, open performance files and export your work. Download the standalone HTML editor for offline use in Chrome or Edge. [Starting the editor](patch_editor.md#starting) · [Editor files](patch_editor.md#files)
 - **Work with a Pi.** Transfer whole performances over MIDI or by file. Open the separate Live page to edit the instrument's sound while it plays. [To and from the Pi](patch_editor.md#to-and-from-the-pi) · [Live page](patch_editor.md#the-live-page)
 
-<details>
-<summary>See the patch editor</summary>
-
 ![Patch editor showing a tone generator's operators, envelopes and performance controls](images/patch_editor.png)
-
-</details>
 
 ## Record and play back
 
