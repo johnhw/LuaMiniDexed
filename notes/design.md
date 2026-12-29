@@ -250,6 +250,12 @@ what a file means) is Lua's.
 
 ## Bad wiring
 
+**Auxiliary LED displays** (`display.segments`) reserve I2C even without a DAC or main
+display. Pinguard recovers the bus. Pinsafe checks each configured address separately.
+An address alone cannot identify an HT16K33. The walkthrough asks before sending any
+commands to a candidate. These displays follow the menus through Lua records, so a
+script can replace their view without changing the main display. [Guide](../docs/segments.md).
+
 A new user's hardware is wired by hand, and some of it wrongly. Two modules, apart on purpose:
 
 - **[`pinguard`](../src/lua/pinguard.lua) protects, always, for everyone** (`controls.guard`). It does as little as it can: each check is for

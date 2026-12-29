@@ -6,6 +6,8 @@
 --
 --   steps.build(env)         the list for walk.new. env, what they reach the Pi through:
 --     get(path)              a setting, as asked for now
+--     segment_addresses()    the addresses that answered in the survey
+--     segment_test(i, on)    start or end the segment pattern on display i
 --     set(path, value)       set, and to be kept if the user says so at the end:
 --                            "live", "reboot", or nil and why not
 --     set_for_now(path, value)   set as the walkthrough ends, and never kept
@@ -633,6 +635,71 @@ local function keep_step(env)
   return s
 end
 
+-- An address is not proof of a display. Only "yes" allows the first
+-- write. Until the pattern is confirmed, stopping restores the old list.
+local function segment_step(env, address, index)
+  local path = "display.segments"
+  local title = ("LED 0x%02X"):format(address)
+  local step = { title = title, asks = true, optional = true }
+  function step:start()
+    self.old, self.keep = env.get(path), false
+    self.index, self.alpha, self.level, self.digits = index, false, 5, 4
+    if index then self.ok = env.segment_test(index, true) end
+  end
+  function step:text()
+    if not self.index then return "Is this an HT16K33 display? Yes starts the test." end
+    if index and not self.ok then return "Display could not start. Check the wiring report." end
+    if index then return "All segments, then digits in order from 1?" end
+    return ("%d %s, brightness %d. All segments, then %s? Again changes the setting."):format(
+      self.digits, self.alpha and "alphanumeric" or "seven-segment", self.level,
+      ("1234"):sub(1, self.digits))
+  end
+  function step:brief()
+    if not self.index then return { title, "HT16K33?" } end
+    if index then return { title, "Digits in turn?" } end
+    return { ("%d %s %d"):format(self.digits, self.alpha and "alpha" or "7-seg", self.level),
+             "Digits in turn?" }
+  end
+  function step:preview()
+    local list = util.copy(self.old or {})
+    self.index = index or #list + 1
+    list[self.index] = { address = address, kind = self.alpha and "alpha" or "seven",
+                          brightness = self.level, digits = self.digits }
+    if not env.set(path, list) or not env.segment_test(self.index, true) then
+      self.index = nil
+      env.set(path, self.old)
+      return false
+    end
+    return true
+  end
+  function step:yes()
+    if index and not self.ok then return false end
+    if not self.index then
+      self:preview()
+      return false
+    end
+    self.keep = true
+    return "Display checked"
+  end
+  function step:again()
+    if not self.index then return end
+    if index then self.ok = env.segment_test(index, true) return end
+    self.alpha = not self.alpha
+    if not self.alpha then
+      self.digits = self.digits == 2 and 4 or 2
+      if self.digits == 4 then self.level = self.level == 5 and 12 or self.level == 12 and 1 or 5 end
+    end
+    self:preview()
+  end
+  function step:finish()
+    if self.index then
+      env.segment_test(self.index, false)
+      if not index and not self.keep then env.set(path, self.old) end
+    end
+  end
+  return step
+end
+
 function M.build(env)
   local list = {}
   local function add(step) list[#list + 1] = step end
@@ -646,6 +713,20 @@ function M.build(env)
   if env.get("midi_led.pin") then add(led_step(env, "midi_led", "MIDI LED")) end
   if env.get("fault_led.pin") then add(led_step(env, "fault_led", "Fault LED")) end
   if not has_controls then add(display_step(env)) end
+  if env.segment_addresses then
+    local used = {}
+    for i, s in ipairs(env.get("display.segments") or {}) do
+      local layout = require("segments.board").layout(s)
+      for _, a in ipairs(layout.addresses) do used[a] = true end
+      add(segment_step(env, layout.addresses[1], i))
+    end
+    for _, a in ipairs(env.segment_addresses()) do
+      if a >= 0x70 and a <= 0x77 and not used[a] and a ~= env.get("sound.dac_i2c_address")
+          and a ~= env.get("hd44780.i2c_address") and a ~= env.get("ssd1306.i2c_address") then
+        add(segment_step(env, a))
+      end
+    end
+  end
   add(sound_step(env))
   add(keep_step(env))
   return list

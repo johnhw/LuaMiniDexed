@@ -86,6 +86,7 @@ Fix what is at the top first. **Switch off before you touch a wire.** When all i
 
 | Of | It finds |
 |---|---|
+| [Segment displays](segments.md) | each configured HT16K33 address, including both halves of an eight, checked for a reply, swaps, misplaced wires and conflicts with the LCD or DAC. The walkthrough asks before trying any unconfigured backpack. |
 | A display on I2C | one that the settings do not have, or have at another address; an OLED where an LCD is set up or the other way round; SDA and SCL swapped; the display on other pins; a line held to ground |
 | The I2C bus | a bus that cannot work: it is then left alone at once, so that nothing waits for it |
 | An LCD on GPIO pins | a data wire that is loose, a pin that is shorted, no power |

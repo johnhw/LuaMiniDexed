@@ -203,6 +203,12 @@ M.boot = {
   { "as-left", function() require("asleft").start() end },      -- the volume, and what the menus set, as the box was left
   { "display", function(cfg)    -- (at power on it is there already: display.boot)
     display.start(cfg)
+    local function auxiliary(c)
+      if c.display.segments or package.loaded.segments then require("segments").start(c) end
+    end
+    config.on_change({ "display.segments", "display.type", "hd44780.i2c_address",
+      "ssd1306.i2c_address" }, auxiliary)
+    auxiliary(cfg)
   end },
   -- HDMI: the rate, the log's colours, the layout (the splash came before:
   -- screen.boot_splash)

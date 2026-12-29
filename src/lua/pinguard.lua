@@ -137,6 +137,8 @@ function M.boot(cfg)
         or "it is not used until the next start"))
     end
   end
+  -- Includes display.segments even with no main display or I2S DAC.
+  -- The address survey belongs to pinsafe. Here only recover the bus.
   if config.pins_used[2] == "I2C" and config.pins_used[3] == "I2C" then
     local was = M.io.recover()
     if bit.band(was, 12) ~= 0 then

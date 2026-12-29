@@ -268,6 +268,7 @@ Display: which one, its size in characters, what it shows; its own settings are 
 
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
+| `display.segments` | not set |  | auxiliary HT16K33 displays in reading order (docs/segments.md), e.g. { { address = 0x70, digits = 4 } } |
 | `display.type` | `"none"` | `"none"`, `"hd44780"`, `"ssd1306"`, `"st7789"` | none, hd44780, ssd1306 or st7789 |
 | `display.columns` | not set | 1 to 40 | nil: the display's (config.Displays): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font) |
 | `display.rows` | not set | 1 to 8 | nil: 2 (an SSD1306: a row per 16 pixels) |

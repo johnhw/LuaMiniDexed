@@ -287,7 +287,7 @@ local function encoder(e) return by_fields(M.EncoderFields, e) end
 -- it can show (nil: its own). As asked for, for each resolved
 -- settings table ([settings] = { [path] = value }), so that they come back
 -- when what took their place goes.
-local Yielding = { "display.type", "display.columns", "display.rows", "reset_button.pin", "midi_led.pin", "fault_led.pin",
+local Yielding = { "display.segments", "display.type", "display.columns", "display.rows", "reset_button.pin", "midi_led.pin", "fault_led.pin",
                    "controls.encoders", "controls.buttons" }
 local yielding = {}
 for _, path in ipairs(Yielding) do yielding[path] = true end
@@ -356,7 +356,11 @@ local function controls_pins(c, warnings, fixed_by)
   -- (I2C's pins are taken with any I2S DAC, though many have no I2C: a reset button there, as a Pi's
   -- usual one on pin 3, is only warned of. An LED on a pin that is shorted is not driven,
   -- pinguard.lua's word on it given already; the button is an input)
-  for _, g in ipairs { { "reset_button", shares = "I2C", input = true }, { "midi_led", shares = "I2C" },
+  -- A segment backpack actually drives the bus. Neither a reset on SCL
+  -- nor an LED output may share its lines, even with a DAC also present.
+  local shares = "I2C"
+  if c.display.segments and c.display.segments[1] then shares = nil end
+  for _, g in ipairs { { "reset_button", shares = shares, input = true }, { "midi_led", shares = shares },
                        { "fault_led", else_what = "no fault LED" } } do
     local setting, name = c[g[1]], g[1] .. ".pin"
     local pin = setting.pin
@@ -456,6 +460,9 @@ local Kinds = {
   end, function()
     return ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(route_steps)
   end },
+  segments = { function (v)
+    if require("segments.board").valid(v) then return v end
+  end, "a list of HT16K33 displays with distinct addresses (docs/segments.md)" },
   panes = { function (v)          -- screen.layout checks each pane
     if type(v) ~= "table" or #v > limit("MaxPanes") or not util.is_list(v) then return nil end
     for _, p in ipairs(v) do

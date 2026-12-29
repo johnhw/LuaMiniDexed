@@ -88,6 +88,12 @@ local env = {}
 local function kind_of(device) return device:find("^umidi") and "usb" or device == "ttyS1" and "serial" or nil end
 
 env.get = config.asked
+function env.segment_addresses()
+  local result = shared.result()
+  local bus = result and result.i2c
+  return bus and not bus.faulty and bus.found or {}
+end
+function env.segment_test(i, on) return require("segments").test(i, on) end
 function env.set(path, value)
   shared.kept[path] = true
   local was = config.asked(path)

@@ -370,8 +370,11 @@ local function set_over(w)
   hooks.run("menu.shown", M.shown_text())
 end
 
-function M.message(menu, param, value, ms, passive)
-  set_over { menu, param, value, time = sched.now() + ms * 1000, passive = passive }
+-- The structured value behind an external edit, only while its message is up.
+function M.edit() return over and over.edit end
+
+function M.message(menu, param, value, ms, passive, edit)
+  set_over { menu, param, value, time = sched.now() + ms * 1000, passive = passive, edit = edit }
 end
 
 function M.dismiss()

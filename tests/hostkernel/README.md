@@ -25,7 +25,7 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | [`host.cpp`](host.cpp) | what stands for Circle's drivers and for `kernel.cpp`: the clock, the card (an image, through FatFs), a framebuffer, a small main loop |
 | [`stubs.lua`](stubs.lua) | writes a function that returns 0 for each driver's that is still missing. `STUBS=1` in the environment says which are called |
 | [`run.sh`](run.sh) | `qemu/run.sh`'s options, for `tests/run-qemu.sh` |
-| [`panel.cpp`](panel.cpp) | the pins (and their interrupts), the I2C bus with an LCD and an OLED, a UART (and its far end, over UDP), the panel's keys, the WAV file |
+| [`panel.cpp`](panel.cpp) | the pins (and their interrupts), the I2C bus with an LCD, an OLED and HT16K33 displays, a UART (and its far end, over UDP), the panel's keys, the WAV file |
 | [`usbpad.cpp`](usbpad.cpp) | a wired Xbox 360 game pad: Circle's driver for it, given its reports; the console command `pad` |
 | [`hostnet.cpp`](hostnet.cpp) | the network: Circle's sockets on this computer's, its tasks on ucontexts |
 | [`host.h`](host.h) | what `host.cpp`, `panel.cpp`, `usbpad.cpp` and `hostnet.cpp` share |
@@ -51,6 +51,13 @@ to a WAV file (`-w`; every `sound.device` is the null one here). Ctrl-T goes bet
 knob, Enter clicks, Backspace is a long press, ↑ ↓ the second knob (Space its click, `p` its long press), with Shift each is turned while pressed, `awsedftgyhujk` play notes, `.` waits half a second: keys from a
 file arrive all at once). [`docker/mdx sim`](../../docker/README.md#a-pi-with-no-pi) runs it in the Docker image. The suite
 [`run-panel.sh`](../run-panel.sh) tests the panel, with the other suites.
+
+**Segment displays.** Set `HOST_I2C="lcd:27 seven:70 alpha:71"` to fit a seven-segment and
+a 14-segment HT16K33 board beside the LCD ([example](../../docs/segments.md)).
+Each address 70–77 (hex) has its own oscillator, display enable, brightness, pointer
+and 16 bytes of RAM. The terminal shows the brightness number and draws four positions
+from the segment bits, including custom glyphs. It does not simulate electrical faults,
+blink timing, key scanning or light levels. The panel suite reads back the RAM too.
 
 A **game pad** can be plugged in with it ([`usbpad.cpp`](usbpad.cpp)), worked by a command of the simulator's console, which a pipe, telnet and a test's `.cmd` file have too:
 

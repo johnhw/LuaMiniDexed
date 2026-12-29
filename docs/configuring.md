@@ -549,6 +549,9 @@ so a DC offset does not count as level. It is always on.
 
 ### Displays
 
+For auxiliary LED displays, see [segment displays](segments.md). A four-digit HT16K33 at
+0x70 needs just `display.segments = { {} }`. It can work alongside any main display.
+
 `display.type` picks the display (there is none by default); the section of
 that type holds its own settings:
 
@@ -1962,7 +1965,7 @@ These apply at once:
 - `tempo`, `tuning`, `controls`, `gamepad`, `midi_led`, `performance`, `record`
   and `modules`;
 - `display.midi_activity`, `display.show_midi_edits` and `display.show_cc_edits`;
-- which display there is: `display.type`, `display.columns`, `display.rows`, `hd44780`, `ssd1306`
+- which display there is: `display.segments`, `display.type`, `display.columns`, `display.rows`, `hd44780`, `ssd1306`
   and `st7789`. It starts again half a second after the last change, so a type and its
   pins can be set one by one. If it cannot be started, Problems says why;
 - `screen.dashboard`, `screen.fps`, `screen.budget_us`, `screen.margin_x`,
