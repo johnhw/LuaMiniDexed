@@ -165,7 +165,7 @@
 -- midi.thru_ignore_active_sensing = false  -- true: the thru routes leave out active sensing
 -- midi.program_change = true               -- false: ignore program changes
 -- midi.expand_pc_across_banks = true       -- program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)
--- midi.notes_off_by_device = false         -- true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard; false: of every TG on its channel
+-- midi.notes_off_by_device = false         -- true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard, or a drone on a TG whose channel is off; false: of every TG on its channel, and of those whose channel is off
 -- midi.ignore_all_notes_off = false        -- true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not
 -- midi.auto_voice_dump_on_pc = false       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
 -- midi.voice_dump_device = "ttyS1"         -- the device auto_voice_dump_on_pc sends it out of

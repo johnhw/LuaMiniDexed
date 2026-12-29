@@ -135,7 +135,7 @@
 	{"path": "midi.thru_ignore_active_sensing", "kind": "bool", "default": false, "comment": "true: the thru routes leave out active sensing"},
 	{"path": "midi.program_change", "kind": "bool", "default": true, "comment": "false: ignore program changes"},
 	{"path": "midi.expand_pc_across_banks", "kind": "bool", "default": true, "comment": "program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)"},
-	{"path": "midi.notes_off_by_device", "kind": "bool", "default": false, "comment": "true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard; false: of every TG on its channel"},
+	{"path": "midi.notes_off_by_device", "kind": "bool", "default": false, "comment": "true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard, or a drone on a TG whose channel is off; false: of every TG on its channel, and of those whose channel is off"},
 	{"path": "midi.ignore_all_notes_off", "kind": "bool", "default": false, "comment": "true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not"},
 	{"path": "midi.auto_voice_dump_on_pc", "kind": "bool", "default": false, "comment": "a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel"},
 	{"path": "midi.voice_dump_device", "kind": "string", "default": "ttyS1", "comment": "the device auto_voice_dump_on_pc sends it out of"},

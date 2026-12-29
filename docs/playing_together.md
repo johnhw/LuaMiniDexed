@@ -35,7 +35,7 @@ hooks.on("performance.applied", function()
 end)
 ```
 
-An All Notes Off ends it, until the performance is loaded again.
+An All Notes Off ends it, until the performance is loaded again; with `midi.notes_off_by_device` ([below](#several-people-at-one-box)), and TG 8's channel off, a keyboard's does not.
 
 ## An hour, recorded
 
@@ -78,7 +78,7 @@ print(r(1, 6), r(1, 6), r())    -- a die, twice; and a number from 0 to 1
 2. **What one player sends should stay theirs:**
 
 ```lua
-midi.notes_off_by_device = true         -- a keyboard's All Notes Off ends only the notes of the TGs that hear it
+midi.notes_off_by_device = true         -- a keyboard's All Notes Off ends only the notes of the TGs that hear it, and the loops it played in
 midi.program_change = false             -- no keyboard changes a voice or the performance
 tempo.source = "internal"               -- nobody's clock takes the tempo
 ```

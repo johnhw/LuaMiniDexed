@@ -38,6 +38,9 @@ The newest first. What LuaMiniDexed does as a whole is in the
   With none, Select writes the log to the card.
 - **Titles that fit 16 columns, with the MIDI mark on:** the TG's number is always there (it was `TG` on every one), and what a line says counts more than
   the name of its menu. **Save as default is now "Use at start"**, and says "Saved" (a `goto:` with the old name still works).
+- **Small faults put right:** Split on a second TG at the same key layers it with the first, where it left it that one key; `{ "perf_bank:5", "perf:3" }` on one button loads the
+  third of bank 5, not of the bank before; a script's settings in the menus can be learnt, and Learn CC no longer learns the item shown before one that cannot be; with
+  `midi.notes_off_by_device`, a visitor's All Notes Off leaves a drone on a TG whose channel is off, and the looper's loops, alone.
 - **Two effects on the whole mix:** the **drive** (`drive.gain`, 0 to 60 dB), each TG's overdrive on the TGs' mix, first in the route, so the reverb, the EQ and the compressor come after it; and a **phaser or flanger** (`phaser.type`), after it: notches swept up and down, the two channels apart, with feedback (`phaser.mix = 0.5` turns it on). Both are off by default, so no performance sounds different. A route of your own (`sound.effects_route`) has neither until you add them ([configuring.md](configuring.md#effects)).
 - **A tuning for each TG** (Scale in its menu; `tuning` in a performance), saved with the performance. A script's tuning goes when the script does. The real-time MIDI tuning message moves the notes that sound.
 - **Several players at one box** ([playing_together.md](playing_together.md)): the panel can be locked (Lock, the action `lock`, `controls.locked`); `midi.notes_off_by_device` keeps one keyboard's All Notes Off to its own TGs.

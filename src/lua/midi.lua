@@ -615,11 +615,12 @@ function M.tg_device_text(tg) return S.get(tg, "device") or "" end
 -- A panic message to the TGs (CMiniDexed::Panic, which has the same rule of which TG hears it), and the
 -- effects' tails with it, but for All Notes Off
 --
--- midi.notes_off_by_device: an All Notes Off is not for a TG that hears other inputs only. C++ then leaves
--- to this what is for those with inputs of their own (own_notes_off)
+-- midi.notes_off_by_device: an All Notes Off is not for a TG that hears other inputs only, or none (its channel is
+-- off: a script's drone). C++ then leaves to this what is for those (own_notes_off)
 local function own_notes_off()
   for tg = 1, md_tg_count() do
-    native.md_tg_notes_off_apart(tg, settings.notes_off_by_device and tg_devices[tg] and 1 or 0)
+    local apart = settings.notes_off_by_device and (tg_devices[tg] or tg_channel(tg) == Disabled)
+    native.md_tg_notes_off_apart(tg, apart and 1 or 0)
   end
 end
 M.devices_changed = own_notes_off       -- (synth.lua's)
@@ -628,8 +629,8 @@ local function silence(data, n, device)
   if n == 3 and data[1] == 123 and settings.notes_off_by_device and not settings.ignore_all_notes_off then
     for tg = 1, md_tg_count() do
       local only, own = tg_devices[tg], tg_channel(tg)
-      if only and (own == band(data[0], 15) + 1 or own == Omni or own == Disabled)
-         and (device == nil or device == "script" or only[device]) then
+      if (only or own == Disabled) and (own == band(data[0], 15) + 1 or own == Omni or own == Disabled)
+         and (device == nil or device == "script" or only and only[device]) then
         native.md_tg_control(tg, targets.Control.notes_off, 0)
       end
     end

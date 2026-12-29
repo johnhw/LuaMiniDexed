@@ -577,7 +577,7 @@ end
 --     undo = fn(it, up, tg) -> fn() -> changing's kind, capture, apply, or nil:
 --           for a change of more than the value (or its p.undo, such a fn)
 --     path = fn(it, up, tg) -> its target's path (targets.lua) and where that is
---           ("TG1 OP2"), for MIDI learn
+--           ("TG1 OP2"), for MIDI learn. aside = true: none, and what was shown before may be learnt still
 --     choices = fn(it, up, tg) -> names to choose from (M.choices), if they are not its
 --           steps' names (a voice of the bank, a performance), or nil
 --   what the events do (it is shown again after each):
@@ -651,6 +651,8 @@ local function show()
     local label = p.label or it.name
     local path, where = V.path(it, up, tg)
     learn.target { path = path, name = where ~= "" and where .. " " .. label or label }
+  elseif not V.own and not V.aside then
+    learn.target(nil)                   -- (not one a control can learn: nor the one shown before it, under its name)
   end
   local part = part_menu()
   local title = r.title or it.alone and it.name or part and part.part:format(up) or tg and "TG" .. tg or parent_name()
@@ -975,6 +977,7 @@ end
 --                     min = -24, max = 24, step = 1, default = v,
 --                     format = fn(v) }
 -- kept = true: what it sets stays on the card (a read-only one: the menus say that it does not).
+-- path = "script.NAME.KEY": the target it is (targets.lua), for MIDI learn.
 -- ask = fn(v) -> text or nil: asked before v is set, if what is lost by it cannot be had back
 -- ("Lose 9:40?"; "What an item is", above).
 -- or, for one of a list, choices = { 1, 2, 4, 8 } in place of min, max and step: get
@@ -993,7 +996,7 @@ local function choice_item(spec)
            default = spec.default ~= nil and place(spec.default) or nil,
            get = function() return place(get()) end,
            set = function(i) set(choices[i]) end,
-           ask = spec.ask and function(i) return spec.ask(choices[i]) end, kept = spec.kept,
+           path = spec.path, ask = spec.ask and function(i) return spec.ask(choices[i]) end, kept = spec.kept,
            format = function(i) return format(choices[i]) end }
 end
 function M.value_item(spec)
@@ -1015,6 +1018,7 @@ function M.value_item(spec)
       return r
     end,
     set = function() return set end,
+    path = spec.path and function() return spec.path, "" end,
     ask = spec.ask and function(_, v) return as_owner(owner, spec.ask, v) end,
   } }
 end
@@ -1093,7 +1097,7 @@ function M.setting_item(cfg, key)
   assert(kind ~= "data" and kind ~= "string", key .. ": not for a menu item")
   if kind == "bool" then choices = { false, true } elseif kind == "channel" then choices = channels.All end
   return M.value_item {
-    name = row.label or (key:gsub("_", " "):gsub("^%l", string.upper)),
+    name = row.label or (key:gsub("_", " "):gsub("^%l", string.upper)), path = scriptdata.path(cfg, key),
     choices = choices, min = row.min, max = row.max, step = row.step, default = row[3],
     format = function(v)
       if row.format then return row.format(v) end
@@ -1725,7 +1729,7 @@ H.learn = { by = {
     select = function() if learn.current() then learn.arm() end end,
   },
   -- learn mode, On or Off (Select flips it): then each parameter shown learns the control moved
-  mode = {
+  mode = { aside = true,
     get = function(r)
       local v = learn.mode() and 1 or 0
       r.p, r.value, r.text = LearnModeP, v, F.on_off(v)

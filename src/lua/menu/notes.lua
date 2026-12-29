@@ -79,7 +79,8 @@ function M.install(H, E)
       elseif l.param == "high" then
         set_limits(tg, math.min(key, st.note_low), key)
       else
-        set_limits(tg, key, math.max(key, st.note_high))
+        -- (one that ended below the key, as the split of another TG there left it, plays to the top again)
+        set_limits(tg, key, st.note_high < key and 127 or st.note_high)
         local ch = S.channel(tg)
         for t = 1, s.tgs do
           local o = S.tg_state(t)

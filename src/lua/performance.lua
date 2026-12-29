@@ -25,6 +25,7 @@
 --                                run as its turn comes, while all is still as it was (it may
 --                                yield): what an undo of the load needs is taken there
 --                                (where() and capture()). apply_table takes one too
+--   performance.bank_asked()     the bank asked for and not listed yet, or nil
 --   performance.bank_select(b [, done])  list bank b (from 1), with no load; performance.first([done [,
 --                                before]]): and then load its first performance
 --   performance.reload([done])          load the current one's file again, as saved last
@@ -288,10 +289,18 @@ local function request(kind, arg, done, before, first)
   return true
 end
 
+-- The bank that a request has asked for and that is not listed yet, by itself or with its performance; nil: none
+function M.bank_asked()
+  for i = #jobs.waiting, 0, -1 do
+    local job = i > 0 and jobs.waiting[i] or jobs.doing
+    local bank = job and (job.kind == "bank" and job.arg or job.kind == "select" and job.arg.bank)
+    if bank and bank ~= st.bank then return bank end
+  end
+end
+
 function M.select(id, done, before, bank)
   if id then strace("perf_set id=%u", id) end
-  local asked = jobs.asked("bank")
-  return request("select", { id = id, bank = bank or asked and asked.arg }, done, before)
+  return request("select", { id = id, bank = bank or M.bank_asked() }, done, before)
 end
 
 function M.bank_select(b, done)
@@ -390,7 +399,7 @@ function M.program(pgm)
   strace("program_perf pgm=%u", pgm)
   if st.select_channel ~= Disabled then
     -- (a bank just chosen is listed in a later pass: do_select looks there)
-    if jobs.asked("list") or jobs.asked("bank") or valid(pgm + 1) then M.select(pgm + 1) end
+    if jobs.asked("list") or M.bank_asked() or valid(pgm + 1) then M.select(pgm + 1) end
     S.parameter_changed()
   end
 end

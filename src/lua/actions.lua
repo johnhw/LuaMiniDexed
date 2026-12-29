@@ -83,7 +83,7 @@
 --   goto:PATH                    show a menu item: PATH by its names, as
 --                                menu.go takes it ("goto:/TG1/Voice";
 --                                spaces are fine: "/TG1/Note Limits")
---   perf:N                       select performance N of the bank
+--   perf:N                       select performance N of the bank (after perf_bank:N, of that)
 --   perf_bank:N                  select performance bank N, and its first
 --                                performance
 --   perf_reload                  load the current performance again, as it
@@ -318,7 +318,8 @@ function M.set(path, value, step)
 end
 
 local function select_performance(n)
-  if n and performance.valid(n) then performance.select(n)
+  -- (a bank asked for just before, perf_bank:5: the number is one of its, which is listed as it loads)
+  if n and (performance.bank_asked() or performance.valid(n)) then performance.select(n)
   else warn(("perf: %s is not a performance of the bank"):format(tostring(n))) end
 end
 
@@ -403,7 +404,7 @@ builtin = {
   end,
   learn = function()
     local t = learn.current()
-    if not t then return end
+    if not t then return tell("Learn", "", "Edit one first") end
     learn.arm()
     require("menu").message("", "Move a control", t.name)
   end,

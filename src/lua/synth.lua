@@ -277,6 +277,7 @@ local function set_channel(tg, ch)
   if s then
     if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
     s.channel = ch
+    midi().devices_changed()
     changed()
   end
 end

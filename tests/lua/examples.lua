@@ -7,6 +7,8 @@
 -- stay, and no handler of it may fail. The hash covers each check's name
 -- and whether it passed, so it is the same on any card.
 
+local config = require "config"
+local midi = require "midi"
 local ffi = require "ffi"
 local native = require "native"
 local events = require "events"
@@ -649,7 +651,13 @@ function M.run(log)
     heard = {}
     pump(1000)
     check("looper: another channel's All Notes Off, it goes on", #heard > 0, true)
+    config.set("midi.notes_off_by_device", true)      -- (P24's visitor: nor one of a keyboard that is not in it)
+    midi.input("visitor", 0xB0, 123, 0)
+    heard = {}
+    pump(1000)
+    check("looper: another keyboard's All Notes Off, it goes on", #heard > 0, true)
     inject(0xB0, 123, 0)                        -- All Notes Off: it stops
+    config.set("midi.notes_off_by_device", nil)
     heard = {}
     pump(1000)
     check("looper: a panic stops it", #heard .. " " .. down(), "0 ")

@@ -131,7 +131,13 @@ function M.settings(name, spec, apply, changed)
   return s.cfg
 end
 
+-- The name of cfg's setting key as a target (targets.lua): "script.NAME.KEY"
+function M.path(cfg, key)
+  return of[cfg] and ("script.%s.%s"):format(of[cfg].name, key)
+end
+
 -- The rows of cfg (of M.settings), or nil and why
+
 function M.rows(cfg)
   if not of[cfg] then return nil, "not a script's settings" end
   return of[cfg].rows

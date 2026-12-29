@@ -38,12 +38,13 @@
 --
 -- The settings and the loops are saved with the performance (Performance > Save), and are there, stopped,
 -- when it is loaded: loop_all plays them. A performance with no loops leaves those that play alone.
--- All Notes Off stops the loops that play on its channel; System Reset and the panic action, all.
+-- All Notes Off stops the loops that play on its channel (with midi.notes_off_by_device, those that its keyboard played in); System Reset and the panic action, all.
 
 local hooks = require "hooks"
 local menu = require "menu"
 local midi = require "midi"
 local actions = require "actions"
+local config = require "config"
 local performance = require "performance"
 local tempo = require "tempo"
 
@@ -64,7 +65,7 @@ local cfg = performance.script_settings("looper", {
 local loops = {}
 for n = 1, Tracks do
   loops[n] = {
-    n = n, state = "empty",
+    n = n, state = "empty", from = {},  -- (from: the inputs whose notes are in it, [name] = true)
     start = 0,                  -- the beat it started on
     length = 8,                 -- in beats
     events = {},                -- { t (beats into the loop), on, ch, note, vel, skip }, by t
@@ -126,7 +127,7 @@ function loaded()
   if not cfg.loops then return keep() end       -- (those that play stay, and a save has them)
   for n, L in ipairs(loops) do
     release(L)
-    L.state, L.events, L.held, L.nexti, L.last = "empty", {}, {}, 1, nil
+    L.state, L.events, L.held, L.nexti, L.last, L.from = "empty", {}, {}, 1, nil, {}
     local t = cfg.loops[n]
     if type(t) == "table" and number(t[1], 1, 1024) then
       L.length, L.state = t[1], "stopped"
@@ -150,7 +151,7 @@ end
 
 -- Adds an event at the position now, after those there already. It was
 -- just played by hand: overdubbing, it is skipped this time round
-local function add(L, on, ch, note, vel)
+local function add(L, on, ch, note, vel, device)
   local t = (tempo.beat() - L.start) % L.length
   if L.state == "recording" and tempo.beat() < L.start then t = 0 end       -- (early)
   local events = L.events
@@ -158,13 +159,14 @@ local function add(L, on, ch, note, vel)
   while i > 1 and events[i - 1].t > t do i = i - 1 end
   local e = { t = t, on = on, ch = ch, note = note, vel = vel }
   table.insert(events, i, e)
+  if device then L.from[device] = true end
   if i < L.nexti then L.nexti = L.nexti + 1
   elseif L.state == "overdub" then e.skip = true end
 end
 
 -- A recording armed or under way starts at this beat instead
 local function begin_at(L, beat)
-  L.start, L.events, L.held, L.nexti = beat, {}, {}, 1
+  L.start, L.events, L.held, L.nexti, L.from = beat, {}, {}, 1, {}
 end
 
 local function next_bar()
@@ -184,7 +186,7 @@ hooks.on("midi.note_on", function(ch, note, vel, m)
       show(L)
     end
     if recording(L) then
-      add(L, true, ch, note, vel)
+      add(L, true, ch, note, vel, m.device)
       L.held[ch * 128 + note] = true
     end
   end
@@ -356,10 +358,13 @@ actions.register("loop_all", all)
 hooks.on("tempo.stop", function() for _, L in ipairs(loops) do release(L) end end)
 
 -- (an All Notes Off of a channel that a loop has nothing on is not for it)
-hooks.on("midi.panic", function(ch)
+-- (nor, with midi.notes_off_by_device, one from a keyboard that played nothing in it)
+hooks.on("midi.panic", function(ch, cc, device)
+  local own = cc == 123 and device ~= nil and device ~= "script" and config.get("midi.notes_off_by_device")
   for _, L in ipairs(loops) do
     local mine = ch == nil
     for _, e in ipairs(L.events) do mine = mine or e.ch == ch end
+    mine = mine and (not own or L.from[device] ~= nil)
     if mine then
       release(L)
       if L.state == "armed" or L.state == "recording" then
