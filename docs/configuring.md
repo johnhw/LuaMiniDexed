@@ -1109,19 +1109,30 @@ pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The README's pin ma
 
 ### Game controllers
 
-A USB game controller works the menus as soon as it is plugged in: wired Xbox 360 and
-Xbox One pads, PS3 and PS4 pads, the Switch Pro controller, and generic HID pads (not
-a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
+A USB game controller works the menus as soon as it is plugged in, by its lead (there is no Bluetooth). Up to four (`upad1` to `upad4`).
+
+| Pad | Its buttons |
+|---|---|
+| Xbox 360, wired, of any maker; a Logitech F310 or F710 with its switch at X; 8BitDo's as an Xbox pad | all, by name |
+| Xbox 360, by Microsoft's wireless receiver | all, by name; one pad |
+| Xbox One, Series S and X, wired, of any maker | all, by name; not Share, nor the Elite's paddles |
+| PS3 (DualShock 3) and PS4 (DualShock 4) | all, by name |
+| PS5 (DualSense) | all, by name; no light, no rumble |
+| Switch Pro | all, by name; Plus is Start, Minus is Back, and A is on the right, as Nintendo has it |
+| any other USB pad (HID) | its D-pad (unless the pad sends it as a stick); the rest are `b1`, `b2`, ... and `axis1`, ..., to be bound, or [named by a script](using_lua.md#a-game-controller-your-own-way) |
+
+**None of them has been tried here with a real pad:** nobody working on this has one. The drivers were checked against what is published of each pad's reports. If you have one, please
+[say how it goes](https://github.com/johnhw/LuaMiniDexed/issues), good or bad: the pad's maker and name, and the lines of the log with `usb` and `upad` in them.
 
 | Button | Does |
 |---|---|
 | D-pad up, down | the menus up and down, as the encoder turns (held: repeats) |
 | D-pad right, A | select |
 | D-pad left, B | back |
-| Back (Select, Share) | home |
+| Back (Select, Share, Minus) | home |
 | LB, RB | the TG before, after |
 | LT, RT | the program before, after |
-| Start | **panic**: every note off, every TG and effect silent; an arpeggio or a MIDI file being played stops |
+| Start (Options, Plus) | **panic**: every note off, every TG and effect silent; an arpeggio or a MIDI file being played stops |
 | Y with up, down | as turned with the switch held |
 | Guide (Xbox, PS) | the help page on the HDMI screen |
 

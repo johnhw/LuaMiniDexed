@@ -406,6 +406,8 @@ static void Adapter (int nSeed, int bAcross64K, int)
 
 // ---- the scenes
 
+void PadScenes (std::vector<TRun> &Runs);	// (pad-test.cpp)
+
 int main (int argc, char **argv)
 {
 	std::vector<TRun> Runs;
@@ -431,6 +433,7 @@ int main (int argc, char **argv)
 	Runs.push_back ({ "long reports", LongReports, 0, 0, 0 });
 	Runs.push_back ({ "an Xbox 360 pad", Xbox360, 0, 0, 0 });
 	Runs.push_back ({ "buffers across 64 KB", Across64K, 0, 0, 0 });
+	PadScenes (Runs);
 	for (int i = 1; i <= 3; i++) Runs.push_back ({ "a network adapter", Adapter, i, i == 1, 0 });
 
 	return RunScenes (Runs, argc, argv);

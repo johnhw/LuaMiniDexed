@@ -4,7 +4,7 @@
 -- QEMU has no pads: md_test_pad_push gives pad 1 (and 2) a state as if one
 -- had sent it, then gamepad.poll() reads it as the task would. Checked:
 -- the state read (a known pad's names, the sticks' dead zone and sign, a
--- generic pad's b1/axis1), the default bindings run their actions, a
+-- generic pad's b1/axis1 and D-pad, a DualSense's by M.Maps), the default bindings run their actions, a
 -- press and release between two reads is seen, a button with another held
 -- ("y+up"), the bindings over the default (settings, a performance's,
 -- a script's, false), notes and CCs while held and let go when unplugged,
@@ -75,11 +75,12 @@ function M.run(log)
   gamepad.Enabled = true
 
   local st = ffi.new("md_pad_state")
-  local function push(pad, buttons, axes, props)
+  local function push(pad, buttons, axes, props, hat, product)
     st.buttons = buttons or 0
     st.properties = props or 1 + 2 + 8         -- known, LED, rumble
-    st.vendor, st.product = 0x045e, 0x028e
-    st.nbuttons, st.naxes, st.nhats = 19, 6, 0
+    st.vendor, st.product = product and 0x054c or 0x045e, product or 0x028e
+    st.nbuttons, st.naxes, st.nhats = 19, 6, hat and 1 or 0
+    st.hats[0] = hat or 0
     for i = 0, 15 do st.axis[i], st.axis_min[i], st.axis_max[i] = 128, 0, 255 end
     st.axis[4], st.axis[5] = 0, 0
     for i, v in pairs(axes or {}) do st.axis[i] = v end
@@ -126,6 +127,8 @@ function M.run(log)
                             "lb", "rb", "lt", "rt", "guide" }) do tap(name) end
     check("defaults", took(),
           "up down select select back back home panic tg_down tg_up program_down program_up help")
+    tap("plus") tap("minus")
+    check("a Switch pad's", took(), "panic home")
     -- pressed and let go between two reads: seen once
     push(1, B.a) push(1, 0) poll()
     check("a quick press", took(), "select")
@@ -264,6 +267,26 @@ function M.run(log)
     poll()
     check("nothing new: not worked out again", g.names == names, true)
     check("two pads", table.concat(gamepad.pads(), ","), "1,2")
+
+    -- 7a. a generic pad's D-pad (a hat), and one that M.Maps names (a DualSense)
+    took()
+    push(2, 0, nil, 0, 8) poll()
+    check("a hat let go", took(), "")
+    push(2, 0, nil, 0, 0) poll()
+    check("a hat up", took() .. tostring(gamepad.value(2, "up")), "up1")
+    push(2, 0, nil, 0, 1) poll()
+    check("a hat up and right: up held on", took() .. gamepad.value(2, "up") .. gamepad.value(2, "right"), "select11")
+    push(2, 0, nil, 0, 4) poll()
+    push(2, 0, nil, 0, 6) poll()
+    push(2, 0, nil, 0, 15) poll()
+    check("a hat down, left, let go", took() .. gamepad.value(2, "left"), "down back0")
+    T.md_test_pad_push(1, nil) poll()
+    push(2, 0, nil, 0, 8, 0x0ce6) poll()
+    push(2, 2, { [0] = 255, [1] = 0, [4] = 255 }, 0, 8, 0x0ce6) poll()
+    check("a DualSense: Cross is a", took(), "select")
+    check("its axes", ("%g %g %g"):format(gamepad.value(2, "left_x"), gamepad.value(2, "left_y"), gamepad.value(2, "lt")), "1 1 1")
+    push(2, 0x1000 + 0x200, nil, 0, 8, 0x0ce6) poll()
+    check("its Options and PS button", took(), "help panic")
 
     -- 7b. what is moved is counted (gamepad.activity): not a stick trembling
     -- at rest, but a slow move, and a button

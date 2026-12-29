@@ -44,7 +44,34 @@ figures and reasons there:
 
 The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Eighteen more need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
 limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
-could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; a wired Xbox 360 pad above all: its reports were dropped until 29 December), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
+could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; [which pads](#game-pads-to-try-on-a-pi)), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
+
+## For the user to decide: sound with only a game pad (29 December 2026)
+
+**What is so.** A person with a game pad and nothing else that plays (P11, [`P11.S1`](design/scenarios.md#p11s1-sound-with-only-a-game-pad), played on the simulated Pi) gets on well with the menus, and gets no sound:
+
+- **No button plays a note.** A voice or a performance chosen stays silent.
+- **One way leads to sound:** Performance > Scripts > chance > On, then Home, up, Chance, Play. Nothing in the menus or on the help page says so.
+- **It does not last.** After the next Load the script is off and its item is gone from the menus, so she cannot hear one sound after another.
+- **Without an HDMI screen the D-pad goes the other way through the lists:** up is the knob turned on, which is the next item, further down. On the HDMI screen up goes up.
+
+**To decide:** which button plays a note, if any does from the start (X has no binding, nor has Y alone), what it plays (a note, a chord, a phrase), and who tells her: the welcome, the help page, a word on the screen as a
+pad is plugged in? Or does a chosen sound play itself a moment? And is up to be up on the LCD too, against the knob's sense? The row, with how it was met: [`priorities.md`](design/priorities.md#worth-doing), To play with a game pad alone. Nothing is built.
+
+## Game pads to try on a Pi
+
+None was ever tried with a real one; the drivers were read against Linux's and SDL's, and mended ([`circle-usb-pads.diff`](../src/patches/circle-usb-pads.diff)). For each: found (the log's `upad1`), every button by name
+(`lua print(require("gamepad").value(1, "a"))`), both sticks to their ends, pulled out with a button down, and in again after a `reboot` with the pad left in.
+
+- **Xbox 360, wired:** its reports were dropped until 29 December.
+- **Xbox 360's wireless receiver:** a pad switched on after the start, and off with a button down. LED 1 to 4 (`gamepad.led`) blink there where a wired pad's stay lit: left so.
+- **Xbox One, One S, Elite; Series X or S:** the Xbox button; which length its reports have; a One S that was on Bluetooth before.
+- **Another maker's Xbox pad** (PDP, PowerA, Hori, Logitech F310): does it start? Some PowerA want a rumble first, some Hori and PDP one more answer, and some PowerA their sound interface off for the Guide button (Linux's `xpad.c` alone, a pad each): left out.
+- **PS3:** does it start by Circle's one command (0xF4)? Linux and SDL ask for two reports instead (0xF2, 0xF5); USB Host Shield does as Circle. Copies ("ShanWan") may differ.
+- **PS4, both kinds.** Sony's wireless adapter (054c:0ba0) is not taken by the driver: with no pad in it, it may send what reads as a stick held up.
+- **PS5 DualSense:** the names in `M.Maps` (`gamepad.lua`). The DualSense Edge (054c:0df2) is `b1`, `b2`, ...: its descriptor was not found.
+- **Switch Pro:** Plus and Minus; how far the sticks go (the ends are Linux's defaults, 500 to 3500 of 4096; its own are in its flash); an 8BitDo in its Switch mode may hold the main loop 3 s as it is plugged in.
+  Its rumble (`gamepad.rumble`, only by a script) sends an amplitude over what dekuNukem calls safe for the motors, and is not switched on first (subcommand 0x48): read there only, and left. **Look at it before a script rumbles one.**
 
 ## The simulator: what is next (29 December 2026)
 

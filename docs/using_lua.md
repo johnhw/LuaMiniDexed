@@ -1457,9 +1457,9 @@ gamepad.set_bindings { a = "note:60", b = "note:62", ["lb+a"] = "note:72", rb = 
 `buttons` (`{ a = true, ... }`: those held), `axes` (`left_x`, `left_y`, `right_x`,
 `right_y` from -1 to 1, right and up positive, 0 within `gamepad.DeadZone` of the
 middle; `lt`, `rt` from 0 to 1), `raw` (each axis from 0 to 1, in the pad's order),
-`known` (a known pad: Xbox 360 and One, PS3, PS4, Switch Pro; a generic HID pad has
-its buttons as `b1`, `b2`, ... and its axes as `axis1`, ...: `gamepad.Maps["vvvv:pppp"]
-= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them),
+`known` (a known pad: Xbox 360, One and Series, PS3, PS4, Switch Pro; a generic HID pad has
+its buttons as `b1`, `b2`, ..., a D-pad as `up`, `down`, `left`, `right`, and its axes as `axis1`, ...: `gamepad.Maps["vvvv:pppp"]
+= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them, as it does a PS5 DualSense's),
 `vendor` and `product`. `gamepad.value(n, name)` reads one control, `gamepad.pads()`
 lists the pads there. `gamepad.rumble(n, mode)` (0 off, 1 low, 2 high) and
 `gamepad.led(n, mode)` (0 off, 1 to 10: an Xbox 360 pad's quarter lit, 1 to 4) are

@@ -96,6 +96,10 @@ void CGamePad::Process (boolean bPlugAndPlayUpdated)
 			Initial.axes[i].value = bKnown && i >= GamePadAxisButtonLT
 						? nMin : nMin + (nMax - nMin + 1) / 2;
 		}
+		for (int i = 0; i < Initial.nhats && i < MAX_HATS; i++)
+		{
+			Initial.hats[i] = 8;		// (let go)
+		}
 		StatusHandler (m_nIndex, &Initial);
 	}
 

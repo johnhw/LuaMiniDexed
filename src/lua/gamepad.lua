@@ -1,12 +1,13 @@
 -- gamepad.lua: USB game controllers (devices "upad1" to "upad4": Circle's
--- drivers, for generic HID pads, wired Xbox 360 and Xbox One pads, PS3, PS4
--- and Switch Pro pads). C++ keeps each pad's state (midi/gamepad.cpp); this
+-- drivers, for generic HID pads, wired Xbox 360, Xbox One and Series pads of
+-- any maker, PS3, PS4 and Switch Pro pads). C++ keeps each pad's state (midi/gamepad.cpp); this
 -- module reads it every M.Interval ms and does the rest.
 --
 --   gamepad.state(n)        pad n's state as last read: { buttons = { a =
 --                           true, ... }, axes = { left_x = -1..1, ...,
 --                           lt = 0..1, ... }, raw = { [i] = the i-th axis,
---                           0..1 }, hats = { ... }, known = (a known
+--                           0..1 }, hats = { 0 up, 1 up and right, ...
+--                           7; else let go }, known = (a known
 --                           mapping), led, rumble = (it has them), vendor,
 --                           product }, or nil: no pad n
 --   gamepad.pads()          the pads there, { 1, 3 }
@@ -28,11 +29,13 @@
 -- The buttons' names (whatever the pad: Cross is "a" on a PS4 pad):
 --   a b x y, lb rb (L1 R1), lt rt (L2 R2, also axes), l3 r3 (the sticks
 --   pressed), back (Select, Share), start (Options), guide (Xbox, PS,
---   Home), up down left right (the D-pad), plus minus touchpad
+--   Home), up down left right (the D-pad), plus minus (a Switch pad's, in
+--   place of start and back) touchpad
 -- The axes: left_x left_y right_x right_y (-1 to 1: right and up are +),
 --   lt rt (0 to 1). A pad without a known mapping (a generic HID pad) has
 --   its buttons as b1, b2, ... and its axes as axis1, axis2, ... (0 to 1);
---   M.Maps[vendor:product] can name them (below).
+--   its D-pad, if it is a hat, is up down left right. M.Maps[vendor:product]
+--   can name them (below).
 --
 -- What a button does (M.Bindings, then the settings' gamepad.bindings,
 -- then a performance's): [name] = what, where what is
@@ -56,10 +59,10 @@
 --   D-pad up, down     the menus up and down (as an encoder turned)
 --   D-pad right, A     select
 --   D-pad left, B      back
---   Back               home
+--   Back, Minus        home
 --   LB, RB             TG down, up
 --   LT, RT             program down, up
---   Start              panic: every note off, every TG silent
+--   Start, Plus        panic: every note off, every TG silent
 --   Y with up, down    as turned with the switch held (shortcuts)
 --   Guide              help (the screen's help page)
 -- The D-pad repeats while held (M.Repeats: after M.RepeatDelay ms, every
@@ -116,19 +119,28 @@ local Sticks = { left_x = 1, left_y = -1, right_x = 1, right_y = -1 }  -- (Circl
 
 -- A generic pad's controls by name: ["vvvv:pppp"] (hex, lower case) =
 -- { buttons = { [n] = name }, axes = { [n] = name } } (from 1)
-M.Maps = {}
+M.Maps = {
+  -- PS5 DualSense: its HID report's own order (Linux's hid-playstation.c; not tried with a real one)
+  ["054c:0ce6"] = {
+    buttons = { "x", "a", "b", "y", "lb", "rb", "lt", "rt", "back", "start", "l3", "r3", "guide", "touchpad" },
+    axes = { "left_x", "left_y", "right_x", "right_y", "lt", "rt" },
+  },
+}
+-- A generic pad's D-pad (a hat): the names held, by its value
+local Hat = { [0] = { "up" }, { "up", "right" }, { "right" }, { "down", "right" }, { "down" },
+              { "down", "left" }, { "left" }, { "up", "left" } }
 
 M.Bindings = {
   up = "up", down = "down", right = "select", left = "back",
   a = "select", b = "back", back = "home",
   lb = "tg_down", rb = "tg_up", lt = "program_down", rt = "program_up",
-  start = "panic", guide = "help",
+  start = "panic", guide = "help", plus = "panic", minus = "home",
   ["y+up"] = "press_up", ["y+down"] = "press_down",
 }
 -- While a page or the screen's menus take keys: [name] = the key it is
 local K = keycodes
 M.MenuKeys = { up = K.Up, down = K.Down, right = K.Right, left = K.Left,
-               a = K.Enter, b = K.Escape, back = K.Home }
+               a = K.Enter, b = K.Escape, back = K.Home, minus = K.Home }
 M.Repeats = { up = true, down = true, left = true, right = true }
 
 local band = bit.band
@@ -221,6 +233,9 @@ local function button_names(st, map)
   for i = 1, math.min(st.nbuttons, 32) do
     names[map and map.buttons and map.buttons[i] or ("b" .. i)] = bit.lshift(1, i - 1)
   end
+  if #st.hats > 0 then                  -- (no bit of their own: Hat)
+    for v = 0, 6, 2 do names[Hat[v][1]] = names[Hat[v][1]] or 0 end
+  end
   return names
 end
 
@@ -233,6 +248,7 @@ local function convert(n, c, before)
   st.vendor, st.product = c.vendor, c.product
   st.nbuttons, st.changes = c.nbuttons, c.changes
   local map = M.Maps[("%04x:%04x"):format(c.vendor, c.product)]
+  st.mapped = map ~= nil
   for i = 0, c.naxes - 1 do
     local lo, hi = c.axis_min[i], c.axis_max[i]
     local v = hi > lo and (c.axis[i] - lo) / (hi - lo) or 0
@@ -294,6 +310,11 @@ local function poll_pad(n)
     names[#names + 1] = name
     if band(buttons, b) ~= 0 then down[name] = true end
   end
+  if not st.known then                  -- (a known pad's D-pad is buttons too)
+    for _, v in ipairs(st.hats) do
+      for _, name in ipairs(Hat[v] or {}) do down[name] = true end
+    end
+  end
   table.sort(names)                     -- (the same order each run)
   local events = {}
   for pass = 1, 2 do
@@ -314,7 +335,7 @@ local function poll_pad(n)
   for name in pairs(down) do st.buttons[name] = true end
   if new then
     log("pad %d: %04x:%04x%s", n, st.vendor, st.product,
-        st.known and "" or " (no known mapping: buttons b1..., axes axis1...)")
+        (st.known or st.mapped) and "" or " (no known mapping: buttons b1..., axes axis1...)")
   end
   if not new and (#events > 0 or moved(st)) then activity = activity + 1 end
   if new then moved(st) end
