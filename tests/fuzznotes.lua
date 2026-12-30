@@ -75,15 +75,17 @@ local Do = {
 }
 
 -- The example scripts that play notes, loaded in an episode with settings drawn (the most of each:
--- a choice by its place, 0 its default; or a list to pick from) from SD:/examples (none there, as on a Pi: not loaded).
+-- a number; or a list to pick from: a choice goes by its name, and a number would be its default) from SD:/examples (none there, as on a Pi: not loaded).
 -- Their Hold stays off: it keeps notes on by design. (Not the looper: its loop plays on)
 M.ExamplesDir = "SD:/examples"
 local Examples = {
   { "transpose", {} },
-  { "autochord", { { "chord", 9 } } },
-  { "chords", { { "mode", 3 }, { "chord", 30 }, { "key", 12 }, { "scale", 8 }, { "size", 3 }, { "inversion", 5 },
-                { "voicing", 4 }, { "bass", 3 }, { "strum", 120 }, { "strum_dir", 3 } } },
-  { "arpeggio", { { "mode", 6 }, { "steps", 4 }, { "octaves", 4 }, { "gate", 100 } } },
+  { "autochord", { { "chord", { "Off", "Major", "Min7", "Sus4", "Octave" } } } },
+  { "chords", { { "mode", { "Off", "Fixed", "Diatonic", "Diatonic" } }, { "chord", { "Major", "13", "Quartal", "Octave" } },
+                { "key", { "C", "G" } }, { "scale", { "Major", "Harm Minor", "Dorian" } }, { "size", { "Triad", "7th", "9th" } },
+                { "inversion", { "Root", "1st", "3rd", "Smooth" } }, { "voicing", { "Close", "Drop 2", "Drop 3", "Open" } },
+                { "bass", { "Off", "-1 Oct", "-2 Oct" } }, { "strum", 120 }, { "strum_dir", { "Up", "Down", "Alternate" } } } },
+  { "arpeggio", { { "mode", { "Off", "Up", "Down", "Up/Down", "Random", "Played" } }, { "steps", 4 }, { "octaves", 4 }, { "gate", 100 } } },
   { "chiptune", { { "chord", { "Held", "Held", "Off", "Major" } }, { "shape", { "Off", "Trill" } }, { "each_note", { "Off", "Up" } },
                { "chord_channel", 2 }, { "frames", 200 } } },
 }
