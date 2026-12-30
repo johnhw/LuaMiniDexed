@@ -9,7 +9,7 @@
 --      a note before F12; F12 takes the keys (no notes); a line typed,
 --      edited and run: its echo and value in the pane, a print, an error
 --      in red, a chunk over two lines, a ":" command; history; Page Up;
---      Esc on an empty line gives the keys back (a note again); a relayout
+--      Ctrl+C is the panic there too, and ends a wait; Esc on an empty line gives the keys back (a note again); a relayout
 --      typed there (panels.set_theme) keeps the keys with the console.
 --   3. Another layout: the console detached and unfocused; the hook print
 --      and the action console stay (MiniDexed's) and do nothing.
@@ -196,6 +196,16 @@ function M.run(log)
     check("up: history", (inp:read(0, 0, 8)), "> sq(12)")
     press(K.Escape)
     check("esc: the line cleared, still focused", sc.focused(), true)
+    -- Ctrl+C: the panic, whoever has the keys, and the end of a wait
+    local console = require "console"
+    local panics, ended, cancel = 0, 0, console.cancel
+    hooks.on("midi.panic", function() panics = panics + 1 end, { name = "t_panic" })
+    console.cancel = function() ended = ended + 1 end    -- (the real one would drop this test's own "quit")
+    press(letter "c", K.Ctrl)
+    console.cancel = cancel
+    check("ctrl+c in the console: a panic, and a wait ends", panics .. " " .. ended, "1 1")
+    check("the console keeps the keys", sc.focused(), true)
+    hooks.off("midi.panic", "t_panic")
     for i = 1, 70 do sc.run(("%d"):format(i)) end
     settle()
     check("70 more lines", tail(1), "70")

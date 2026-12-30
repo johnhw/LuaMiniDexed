@@ -48,6 +48,10 @@
 -- (no log or table shown) leaves the key to the menus and M.Bindings, as
 -- if it had none here: Page Up and Down then change the program.
 --
+-- A key bound to one of M.Anywhere's actions (the panic: Ctrl+C) comes before all of these, whoever has the
+-- keys: a page, a console, a name typed. Whoever has them is told, by its interrupt(), if it has one.
+--   pckeyboard.anywhere(report, n)   the action such a key of a report is bound to, or nil
+--
 -- While M.focus is set (a handler: key(code, mods), repeats(code); the
 -- screen's Lua console, a page over it) it has every key pressed, before the
 -- menus, the actions and the notes: one that key gives false for does what it
@@ -140,9 +144,10 @@ M.Bindings = {
   -- menus' on the screen too, menukeys.lua)
   alt = { [K.Up] = "press_up", [K.Down] = "press_down" },
   shift = { [K.Up] = "press_up", [K.Down] = "press_down", [K.Tab] = "tg_down" },
-  ctrl = { [letter "Z"] = "undo", [letter "Y"] = "redo" },
+  ctrl = { [letter "Z"] = "undo", [letter "Y"] = "redo", [letter "C"] = "panic" },
   ctrl_shift = { [letter "Z"] = "redo" },
 }
+M.Anywhere = { panic = true }   -- [action] = true
 -- Before the menus' keys (End there sets a value to its most): the
 -- screen's system log (screenui.lua) and tables (panels.lua)
 M.BeforeMenus = {
@@ -236,6 +241,19 @@ local function binding(tables, with, code)
   return t and t[code]
 end
 
+local function anywhere(code, mods)
+  local action = binding(M.Bindings, modifiers(mods), code)
+  return M.Anywhere[action or ""] and action or nil
+end
+
+function M.anywhere(report, n)
+  if not M.Enabled then return nil end
+  for i = 1, math.min(n - 1, K.Slots) do
+    local action = report[i] ~= 0 and anywhere(report[i], report[0])
+    if action then return action end
+  end
+end
+
 -- A keyboard: fn(report, n). Its reports and notes make no garbage (the
 -- menus' keys do what the menus do; a key held makes the tasks that
 -- repeat it).
@@ -285,6 +303,13 @@ function M.new(emit)
   local function press(code, mods)
     if not M.Enabled then return end    -- (here, not where the reports come in: what a key began before still ends)
     repeats.stop()              -- (a key pressed: the one held stops repeating)
+    local first = anywhere(code, mods)
+    if first then
+      if M.focus and M.focus.interrupt then M.focus.interrupt() end
+      local ok, why = actions.run(first)
+      if ok == nil then fault.warn("pckeyboard", why) end
+      return
+    end
     if used(code, give(M.focus, code, mods)) then return end
     local with = modifiers(mods)
     local before = not (M.menus and M.menus.modal()) and binding(M.BeforeMenus, with, code)

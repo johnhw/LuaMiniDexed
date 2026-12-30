@@ -133,6 +133,7 @@ all of them.**
 | Alt+↑ and Alt+↓ | the same item of the next TG or operator, or the one before |
 | Ctrl+F | search: the items of the list shown, or on a voice the bank's voices, on a bank the banks, on a performance the bank's performances |
 | Ctrl+Z, Ctrl+Y | undo the last change made through the menus (and show its item), make it again |
+| Ctrl+C | panic: every note off, whatever the screen shows |
 | F12 | give the keys to the screen's Lua console, if the layout has one, and take them back |
 | F11 | a Lua console over the whole screen, and the dashboard again |
 | Shift+Page Up, Shift+Page Down, Shift+End | page the screen's log back and forward, show its newest lines again |

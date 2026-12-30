@@ -1196,7 +1196,7 @@ end
 -- hook, then pckeyboard.lua plays it (no key pressed while pckeyboard.Enabled
 -- is false). Tests and scripts may call it too.
 function M.keys(report, n, device)
-  if hook_lists["ui.input"] and pressed(report, n) and run("ui.input", "keyboard") then
+  if hook_lists["ui.input"] and pressed(report, n) and run("ui.input", "keyboard", pckeyboard.anywhere(report, n)) then
     return
   end
   if hook_lists.keys and run("keys", report, n, device) then return end

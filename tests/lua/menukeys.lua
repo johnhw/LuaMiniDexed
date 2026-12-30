@@ -23,6 +23,7 @@ local menu = require "menu"
 local view = require "menuview"
 local keys = require "menukeys"
 local pckeyboard = require "pckeyboard"
+local hooks = require "hooks"
 local S = require "synth"
 local keycodes = require "keycodes"
 local gamepad = require "gamepad"
@@ -177,6 +178,14 @@ function M.run(log)
     report[1] = 0
     kbd(report, 8)
     check("no note while open", kbd_notes, 0)
+    local panics = 0
+    hooks.on("midi.panic", function() panics = panics + 1 end, { name = "t_panic" })
+    report[0], report[1] = 1, 0x06                -- (Ctrl+C)
+    kbd(report, 8)
+    report[0], report[1] = 0, 0
+    kbd(report, 8)
+    hooks.off("midi.panic", "t_panic")
+    check("ctrl+c while a value is typed: a panic", panics, 1)
     check("the key typed", view.field and view.field.ed.text, "42z")
     key(Backspace)
     key(Enter)

@@ -239,6 +239,22 @@ function M.run(log)
   keys(Z); keys(0)
   check("key: after a quiet time, plays", table.concat(notes, " "), "1:48")
 
+  -- Ctrl+C is the panic under it too, and ends it
+  local panics = 0
+  hooks.on("midi.panic", function() panics = panics + 1 end, { name = "t_panic" })
+  wait(menu.WelcomeQuiet + 10)
+  menu.welcome("MiniDexed")
+  report[0], report[1] = 1, 0           -- (Ctrl comes first, alone)
+  midi.keys(report, 7, "umidi1")
+  report[1] = 0x06
+  midi.keys(report, 7, "umidi1")
+  report[0] = 0
+  keys(0)
+  hooks.off("midi.panic", "t_panic")
+  check("ctrl+c: a panic", panics, 1)
+  check("ctrl+c: ended", display.welcome_lines(), nil)
+  wait(menu.WelcomeQuiet + 10)
+
   -- Nobody sees it (no display, no view of the menus): the first input
   -- ends it and acts; with a view of the menus, it is used up
   dcfg.type = "none"

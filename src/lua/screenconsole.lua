@@ -22,6 +22,8 @@
 -- Page Up and Page Down page the output; it follows the
 -- newest lines again at Enter, or once the keys go back.
 --
+-- Ctrl+C is the panic (pckeyboard.Anywhere), and ends a wait and drops the commands that wait, as on telnet.
+--
 -- What is printed (the hook print: a script's print, and so Lua's log lines)
 -- shows in the dashboard's while it is attached. The whole screen's shows
 -- only what its own lines print: as they run, and later by a function typed
@@ -220,6 +222,7 @@ local function tab()
 end
 
 local Handler = {
+  interrupt = function() console.cancel() end,  -- (Ctrl+C, a panic: and what it does on telnet)
   repeats = function(code) return keycodes.Repeats[code] == true end,
   key = function(code, mods)
     if not place then return false end

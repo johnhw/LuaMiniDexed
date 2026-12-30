@@ -51,6 +51,7 @@ M.Pages = {
     "",
     "Anywhere",
     { "Ctrl+F", "search the list, or the names a value can take" },
+    { "Ctrl+C", "panic: every note off, whatever is shown" },
     { "Ctrl+Z", "undo a change made in the menus" },
     { "Ctrl+Y  Ctrl+Shift+Z", "redo it" },
     { "Page Up  Page Down", "the next or previous program" },

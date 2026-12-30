@@ -174,6 +174,8 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 - Esc and Backspace go back; Delete is the default; Home and End are the ends.
 - Digits never start typing: Enter opens the number field first (`64-12`, `*2`, `+5`). Not a game pad's A, which has no digits
   to type: it is Select there, so that a note limit can be set by playing it.
+- Ctrl+C is the panic, as a pad's Start is, whoever has the keys (`pckeyboard.Anywhere`). In the Lua consoles it ends a wait too, as on
+  telnet. It copies nothing: there is nothing to copy to.
 - Ctrl never plays a note. Every other key stays a note, except while text is typed.
 - The keys are tables that a script or the `modules` setting can change.
 
@@ -188,13 +190,13 @@ that showed only the value hid the question, and → made its No a Yes.
 **The menus stay where they are** when a script's items come or go: a knob being turned through performances goes on, though
 one of them loads such a script.
 
-### Undo
-
 ### Screen, the menu
 
 Dashboard, Theme, Blank After and the margins, there only with a screen ([`menu/screen.lua`](../src/lua/menu/screen.lua)), and kept
 ([`asleft.lua`](../src/lua/asleft.lua)). It never keeps what would lock its user out: a dashboard with no menus where there is no display
 lasts until power off, one that did not load is not kept, and margins that the layout has no room for go back (the settings take up to 40 and 20, the menu 16 and 6).
+
+### Undo
 
 - Undo covers changes made through the menus, by any control. CC, OSC and script changes
   are not recorded. 200 steps, in memory. Steps on one item within 0.7 s are one.

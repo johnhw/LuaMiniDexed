@@ -38,8 +38,8 @@ function W.install(M, own, shown_again)
   -- welcome and is done
   local menus_own = { menu = true, menu_press = true, arrow_up = true, arrow_down = true }
   for event in pairs(own) do menus_own[event] = true end
-  local function welcome_input(source, action)
-    if source ~= "keyboard" and action ~= nil and not menus_own[actions.parse(action)] then
+  local function welcome_input(_, action)
+    if action ~= nil and not menus_own[actions.parse(action)] then
       if display.welcome_lines() then end_welcome() end
       return false
     end

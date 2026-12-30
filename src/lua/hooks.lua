@@ -181,7 +181,7 @@ M.Builtin = {
   { "ui.event", "used", "name",
     "a menu event such as `\"select\"` or `\"up\"`" },
   { "ui.input", "used", "source, action",
-    "`\"control\"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `\"keyboard\"` (a PC keyboard report with a key down) or `\"gamepad\"` (a game controller's button pressed); `action`: what it is bound to (nil: nothing, or a keyboard)" },
+    "`\"control\"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `\"keyboard\"` (a PC keyboard report with a key down) or `\"gamepad\"` (a game controller's button pressed); `action`: what it is bound to (nil: nothing; of a keyboard only an action that comes before all else, `\"panic\"`)" },
   { "menu.build", "tell", "menus",
     "the menus were built: add or change items. Adding a handler rebuilds them" },
   { "menu.shown", "tell", "line1, line2, value",

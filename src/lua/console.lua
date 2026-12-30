@@ -113,7 +113,7 @@ end
 -- Ctrl-C (a line of it from telnet, the byte from the serial port): the
 -- commands waiting are dropped and a wait ends (NET-9: a "wait" held back
 -- everything after it, with nothing to stop it)
-local function cancel()
+function M.cancel()
   if pending[1] or until_fn or clock_us() < resume_at then
     log("console: Ctrl-C: %d commands dropped, the wait ended", #pending)
   end
@@ -952,7 +952,7 @@ function M.poll()
     for at in text:gmatch("()\3") do last = at end
     if last then
       text = text:sub(last + 1)
-      cancel()
+      M.cancel()
     end
     local lines, done = {}, 1
     for line, after in text:gmatch("([^\r\n]*)[\r\n]()") do

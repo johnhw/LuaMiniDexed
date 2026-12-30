@@ -164,7 +164,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
-| `ui.input` | `source, action`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `"keyboard"` (a PC keyboard report with a key down) or `"gamepad"` (a game controller's button pressed); `action`: what it is bound to (nil: nothing, or a keyboard) | Used up |
+| `ui.input` | `source, action`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `"keyboard"` (a PC keyboard report with a key down) or `"gamepad"` (a game controller's button pressed); `action`: what it is bound to (nil: nothing; of a keyboard only an action that comes before all else, `"panic"`) | Used up |
 | `menu.build` | `menus`: the menus were built: add or change items. Adding a handler rebuilds them | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: a screen is about to be shown: set any of `rows[1]` to `rows[#rows]` to a string (1 and 2 are the menu's two lines). `display.redraw()` draws again | |
@@ -1448,7 +1448,8 @@ handling (notes on two letter rows, the menus on the arrows) altogether, and
 `require("keycodes").F5`, `keycodes.letter "Q"`). `mods` names the modifiers held:
 `""` (none), `"shift"`, `"alt"` (with Shift or not), `"ctrl"` or `"ctrl_shift"`; so
 `Bindings.alt` has Alt+↑ ↓ (`press_up`, `press_down`), `Bindings.shift` the same and
-Shift+Tab (the TG before), `Bindings.ctrl` Ctrl+Z `undo` and Ctrl+Y `redo`. A key with
+Shift+Tab (the TG before), `Bindings.ctrl` Ctrl+Z `undo`, Ctrl+Y `redo` and Ctrl+C `panic`. A key bound to
+an action in `pckeyboard.Anywhere` (`panic` alone at first) does that whatever has the keys: a page, a console, a name being typed. A key with
 Shift or Alt and no binding there is looked up in `Bindings[""]`; a key with Ctrl plays
 no note. `pckeyboard.BeforeMenus`, keyed the same, comes before the menus' keys:
 Shift+Page Up, Page Down and End page the screen's log, Ctrl+Page Up and Page Down its
