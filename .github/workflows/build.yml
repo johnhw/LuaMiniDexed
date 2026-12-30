@@ -22,8 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # (BLE=1: NimBLE too, which no kernel here has, but the host tests ble and ble-long. A test skipped is a failure)
       - name: Get specific commits of git submodules
-        run: bash -ex tools/submod.sh
+        run: BLE=1 bash -ex tools/submod.sh
 
       - name: Install what makes the test card
         run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
