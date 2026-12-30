@@ -5,7 +5,7 @@
 -- Episodes. In each, MIDI from two inputs with things changed under the held keys (channels, mono, polyphony,
 -- key ranges and fades, transposition, the input a TG plays from, voices, performances, delays, glides,
 -- resets of the controllers), and in half of them the example scripts that play notes, loaded and unloaded (transpose, autochord,
--- chords, arpeggio, with their settings drawn). A model keeps what is held: each key down and each pedal down, by input and channel.
+-- chords, arpeggio, chiptune, with their settings drawn). A model keeps what is held: each key down and each pedal down, by input and channel.
 -- Then all of it is let go, as a player's hands would, with no panic: no key may be down, and no
 -- voice held, on any TG.
 --
@@ -75,7 +75,7 @@ local Do = {
 }
 
 -- The example scripts that play notes, loaded in an episode with settings drawn (the most of each:
--- a choice by its place, 0 its default) from SD:/examples (none there, as on a Pi: not loaded).
+-- a choice by its place, 0 its default; or a list to pick from) from SD:/examples (none there, as on a Pi: not loaded).
 -- Their Hold stays off: it keeps notes on by design. (Not the looper: its loop plays on)
 M.ExamplesDir = "SD:/examples"
 local Examples = {
@@ -84,6 +84,8 @@ local Examples = {
   { "chords", { { "mode", 3 }, { "chord", 30 }, { "key", 12 }, { "scale", 8 }, { "size", 3 }, { "inversion", 5 },
                 { "voicing", 4 }, { "bass", 3 }, { "strum", 120 }, { "strum_dir", 3 } } },
   { "arpeggio", { { "mode", 6 }, { "steps", 4 }, { "octaves", 4 }, { "gate", 100 } } },
+  { "chiptune", { { "chord", { "Held", "Held", "Off", "Major" } }, { "shape", { "Off", "Trill" } }, { "each_note", { "Off", "Up" } },
+               { "chord_channel", 2 }, { "frames", 200 } } },
 }
 local sources = {}              -- [name] = its text, or false (read once)
 local function source(name)
@@ -146,7 +148,7 @@ local function drawn(seed, most)
     for _ = 1, R(3) do
       local e = Examples[R(#Examples)]
       local step = { "script", e[1], {} }
-      for _, s in ipairs(e[2]) do step[3][s[1]] = R(0, s[2]) end
+      for _, s in ipairs(e[2]) do step[3][s[1]] = type(s[2]) == "table" and pick(s[2]) or R(0, s[2]) end
       if R(4) == 1 then step = { "unload", e[1] } end
       table.insert(list, R(#list + 1), step)
     end

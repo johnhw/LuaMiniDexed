@@ -103,7 +103,7 @@ local function left(name)
   end
   for _, a in ipairs(actions.list()) do
     if a:match("^knob_") or a:match("^morph") or a == "vary" or a:match("^scene")
-       or a:match("^song") or a:match("^loop") or a == "chance" then n = n + 1 end
+       or a:match("^song") or a:match("^loop") or a == "chance" or a:match("^slide") then n = n + 1 end
   end
   return n
 end
@@ -505,6 +505,293 @@ function M.run(log)
     check("arpeggio hold: off", down(), "")
     go("/Arpeggio/Mode") menu.event("down")
   end)
+
+  -- Its pitches are read from the engine's voices, as they change
+  each("chiptune", function()
+    local function set(key, v)          -- as its menu item sets it
+      check("chiptune: set " .. key, actions.set("script.chiptune." .. key, v), true)
+    end
+    local function near(a, b) return math.abs(a - b) < 0.01 end
+    local function text(p) return ("%g"):format(math.floor(p * 100 + 0.5) / 100) end
+    local function voice(tg, note, any)         -- (any: also one let go)
+      for i = 1, native.md_tg_voices(tg) do
+        local v = synth.voice_info(tg, i)
+        if v and v.note == note and (v.down or any and v.sounding) then return v end
+      end
+    end
+    -- The pitches of TG tg's voice of note over some ms, each once as it comes, up to most of them
+    local function pitches(tg, note, ms, most, any)
+      local list = {}
+      pump(ms, function()
+        local v = voice(tg, note, any)
+        local p = v and text(v.pitch)
+        if p and p ~= list[#list] and #list < (most or 99) then list[#list + 1] = p end
+      end, function() return #list >= (most or 99) end)
+      return table.concat(list, " ")
+    end
+    local function pitch(note, tg) local v = voice(tg or 1, note, true) return v and text(v.pitch) end
+    local function all_off() inject(0xB0, 120, 0) pump(20) end
+    local function key(note, velocity)          -- (inject holds the script up for 30 ms, more than a frame)
+      assert(native.md_midi_inject("umidi1", ffi.new("uint8_t[3]", 0x90, note, velocity), 3, 0) ~= 0)
+      events.drain()
+    end
+    local before = performance.capture()
+
+    -- 1. the arpeggio. Keys held: one voice, the first key's
+    check("chiptune: menu", go("/Chiptune/Arpeggio/Chord"), true)
+    check("chiptune: on as it is loaded", select(3, menu.shown_text()), "Held")
+    inject(0x90, 60, 90)
+    inject(0x90, 67, 90)
+    inject(0x90, 64, 90)
+    check("chiptune: one voice", down(), "60")
+    local round = pitches(1, 60, 300, 7)
+    check("chiptune: through the chord", ("0 4 7 0 4 7 0 4 7"):find(round, 1, true) ~= nil and #round >= 13, true)
+    set("order", "Up/Down")
+    round = pitches(1, 60, 300, 7)
+    check("chiptune: and back", ("0 4 7 4 0 4 7 4 0 4 7"):find(round, 1, true) ~= nil and #round >= 13, true)
+    set("order", "Up")
+    -- its rate: a note a frame, or every third
+    local function changes(ms)
+      local n, last = 0, nil
+      pump(ms, function()
+        local v = voice(1, 60)
+        if v and v.pitch ~= last then n, last = n + 1, v.pitch end
+      end)
+      return n
+    end
+    local n = changes(1000)
+    check("chiptune: 50 a second", n >= 48 and n <= 52, true)
+    set("step", 3)
+    n = changes(1000)
+    check("chiptune: a third of that", n >= 15 and n <= 19, true)
+    set("step", 1)
+    inject(0x80, 60, 0)                 -- the first key let go: the note goes on, with those left
+    pump(100)
+    check("chiptune: the first key let go", down(), "60")
+    round = pitches(1, 60, 300, 5)
+    check("chiptune: ... the chord without it", round == "4 7 4 7 4" or round == "7 4 7 4 7", true)
+    inject(0xB0, 64, 127)               -- the pedal: it goes on with no key, and then stops
+    inject(0x80, 67, 0)
+    inject(0x80, 64, 0)
+    check("chiptune: no key", down(), "")
+    round = pitches(1, 60, 300, 5, true)
+    check("chiptune: held by the pedal, both let go together", round == "4 7 4 7 4" or round == "7 4 7 4 7", true)
+    inject(0xB0, 64, 0)
+    all_off()
+    inject(0x90, 60, 90)                -- a new chord has nothing of the last
+    inject(0x90, 64, 90)
+    key(60, 0)                          -- (velocity 0: let go)
+    key(64, 0)
+    key(62, 90)
+    check("chiptune: a new chord", pitches(1, 62, 200), "0")
+    inject(0x80, 62, 0)
+    inject(0x90, 60, 90)                -- the same key twice, one note off
+    inject(0x80, 60, 0)
+    check("chiptune: the same key twice", down(), "")
+    inject(0x90, 60, 90)                -- panics: another channel's, then its own
+    inject(0x90, 64, 90)
+    inject(0xB1, 123, 0)
+    check("chiptune: another's panic", down(), "60")
+    inject(0xB0, 123, 0)
+    check("chiptune: All Notes Off", down(), "")
+    pump(100)
+    check("chiptune: ... no pitch left", pitch(60) or "0", "0")
+    inject(0x80, 64, 0)
+    inject(0x90, 62, 90)                -- (the keys still down are forgotten)
+    check("chiptune: ... the next key alone", pitches(1, 62, 200), "0")
+    inject(0x90, 65, 90)
+    midi.panic()
+    check("chiptune: the panic", down(), "")
+    inject(0x80, 62, 0)
+    inject(0x80, 65, 0)
+    set("chord", "Off")
+    inject(0x90, 60, 90)                -- a key from before Held, and joining since: its note off ends it
+    set("chord", "Held")
+    inject(0x90, 55, 90)
+    inject(0x90, 60, 90)
+    inject(0x80, 60, 0)
+    check("chiptune: a key from before", down(), "55")
+    set("chord", "Off")                 -- off with a chord held
+    check("chiptune: off, held", down(), "")
+    inject(0x80, 55, 0)
+    set("chord", "Held")
+    inject(0x90, 60, 90)
+    inject(0x90, 64, 90)
+    pump(30)
+    apply_performance({ tg = { { channel = 1 }, { channel = "off" }, { channel = "off" }, { channel = "off" } } })
+    check("chiptune: a performance is loaded", down(), "")
+    inject(0x90, 62, 90)                -- (the keys still down are forgotten)
+    check("chiptune: ... the next key alone", pitches(1, 62, 200), "0")
+    inject(0x80, 62, 0)
+    inject(0x80, 60, 0)
+    inject(0x80, 64, 0)
+    check("chiptune: ... let go", down(), "")
+    apply_performance({ tg = { { channel = 1 }, { channel = "off" }, { channel = "off" }, { channel = "off" } },
+                        scripts = { chiptune = { chord = "Minor" } } })
+    inject(0x90, 60, 90)                -- one finger: each key its own, on every TG that plays it
+    synth.set(2, "channel", 1)
+    inject(0x90, 70, 90)
+    check("chiptune: one finger", down(), "60 70")
+    round = pitches(1, 60, 300, 7)
+    check("chiptune: minor", ("0 3 7 0 3 7 0 3 7"):find(round, 1, true) ~= nil and #round >= 13, true)
+    round = pitches(2, 70, 300, 7)
+    check("chiptune: the second TG too", ("0 3 7 0 3 7 0 3 7"):find(round, 1, true) ~= nil and #round >= 13, true)
+    synth.set(2, "channel", "off")
+    set("chord_channel", 2)             -- another channel's keys only
+    inject(0x90, 64, 90)
+    check("chiptune: Channel", pitches(1, 64, 100), "0")
+    all_off()
+    set("chord_channel", 0)
+    -- a TG with a tuning: the keys' own pitches (the third 14 cents flat, as 5/4)
+    local tuning = require "tuning"
+    local hz = tuning.equal()
+    for k = 4, 127, 12 do hz[k] = hz[k] * 2 ^ (-14 / 1200) end
+    pump(1100)                          -- (tunings are looked at once a second)
+    tuning.set(1, hz)
+    set("chord", "Major")
+    inject(0x90, 60, 90)
+    round = pitches(1, 60, 300, 7)
+    check("chiptune: the tuning's third", round:find("3.86", 1, true) ~= nil and not round:find("4", 1, true), true)
+    tuning.clear(1)
+    all_off()
+    pump(1100)
+    set("chord", "Off")
+
+    -- 2. ornaments: hard notes have Accent's, and a note off in the middle of one ends the note
+    inject(0x90, 60, 99)
+    check("chiptune: a soft note", pitches(1, 60, 200), "0")
+    inject(0x80, 60, 0)
+    all_off()
+    key(60, 100)
+    check("chiptune: a hard one", pitches(1, 60, 200), "12 -12 -5 0")
+    inject(0x80, 60, 0)
+    all_off()
+    set("shape", "Fifth")
+    key(60, 50)
+    check("chiptune: Shape", pitches(1, 60, 200), "7 0")
+    key(60, 50)                -- struck again: again
+    check("chiptune: struck again", voice_of(60) ~= nil and pitches(1, 60, 200):sub(-3), "7 0")
+    inject(0x80, 60, 0)
+    all_off()
+    key(60, 110)
+    inject(0x80, 60, 0)
+    check("chiptune: let go in an ornament", down(), "")
+    pump(200)
+    check("chiptune: ... no pitch left", pitch(60) or "0", "0")
+    set("shape_channel", 2)
+    inject(0x90, 60, 110)
+    check("chiptune: another channel's ornaments", pitches(1, 60, 100), "0")
+    inject(0x80, 60, 0)
+    all_off()
+    set("shape_channel", 0)
+    set("shape", "Off")
+    set("accent", "Off")
+    inject(0x90, 60, 127)
+    check("chiptune: no accent", pitches(1, 60, 100), "0")
+
+    -- 3. slides, by their actions, on the notes held: linear, and the end is exact
+    local function run(name, ms)        -- the first pitch, the last, and whether it went one way
+      actions.run(name)
+      local first, last, up, down_ = nil, nil, true, true
+      pump(ms, function()
+        local v = voice(1, 60, true)
+        if not v then return end
+        first = first or v.pitch
+        if last and v.pitch < last then up = false end
+        if last and v.pitch > last then down_ = false end
+        last = v.pitch
+      end)
+      return first, last, up, down_
+    end
+    local first, last, up, falls = run("slide_up", 300)
+    check("chiptune: slide_up", near(first, -12) and near(last, 0) and up, true)
+    set("range", 7)
+    first, last, up, falls = run("slide_down", 300)
+    check("chiptune: slide_down", near(first, 7) and near(last, 0) and falls, true)
+    set("time", 400)
+    run("slide_up", 200)
+    n = voice(1, 60).pitch
+    check("chiptune: Time, half way", n > -4.5 and n < -2.5, true)
+    set("time", 200)
+    pump(300)
+    first, last, up, falls = run("slide_fall", 100)
+    check("chiptune: slide_fall, half way it is still held", down(), "60")
+    pump(150)
+    check("chiptune: slide_fall lets it go", down(), "")
+    check("chiptune: slide_fall, down", falls and (pitch(60) == nil or near(tonumber(pitch(60)), -7)), true)
+    inject(0x80, 60, 0)
+    all_off()
+    check("chiptune: a fall of nothing", (actions.run("slide_fall")), false)
+    actions.run("slide_up")             -- with none held: the next note
+    key(60, 90)
+    check("chiptune: armed", pitches(1, 60, 300):match("^%-%d+") ~= nil, true)
+    check("chiptune: ... and there", pitch(60), "0")
+    inject(0x80, 60, 0)
+    inject(0x90, 60, 90)
+    check("chiptune: armed once", pitches(1, 60, 100), "0")
+    actions.run("slide_fall")           -- let go as it falls
+    pump(40)
+    inject(0x80, 60, 0)
+    check("chiptune: let go in a fall", down(), "")
+    pump(300)
+    set("chord", "Held")                -- a fall takes the chord with it; the next key begins another
+    inject(0x90, 60, 90)
+    inject(0x90, 64, 90)
+    actions.run("slide_fall")
+    pump(300)
+    check("chiptune: a chord falls", down(), "")
+    inject(0x90, 67, 90)
+    check("chiptune: ... the next key", down(), "67")
+    inject(0x80, 60, 0) inject(0x80, 64, 0) inject(0x80, 67, 0)
+    check("chiptune: ... let go", down(), "")
+    all_off()
+
+    -- no garbage: a chord's steps, and notes with an ornament and a slide. (As in the test gamepad: once it is
+    -- compiled, and what is compiled differs from run to run)
+    set("accent", "Kabloop")
+    set("each_note", "Up")
+    set("frames", 200)
+    local on, off = ffi.new("uint8_t[3]", 0x90, 60, 110), ffi.new("uint8_t[3]", 0x80, 60, 0)
+    local function own(point)
+      for _, e in ipairs(hooks.lists[point]) do if e.owner == "chiptune" then return e.fn end end
+    end
+    local after, tick = own "midi.after", own "tick"
+    local real, now = sched.now, sched.now()    -- (time by the test's own count: the clock's number is made anew
+    sched.now = function() return now end       -- each time it is read)
+    local function steps(times)
+      for i = 1, times do
+        if i % 64 == 1 then after("umidi1", on, 3, 0) elseif i % 64 == 40 then after("umidi1", off, 3, 0) end
+        now = now + 5000
+        tick()
+      end
+    end
+    set("chord", "Major")
+    local made, tries = nil, 0
+    repeat
+      if tries > 0 then jit.flush() end
+      tries = tries + 1
+      steps(3000)
+      collectgarbage() collectgarbage "stop"
+      local before = collectgarbage "count"
+      jit.off()
+      steps(6400)
+      jit.on()
+      made = collectgarbage "count" - before
+      collectgarbage "restart"
+    until made < 8 or tries == 5
+    sched.now = real
+    log(("chiptune: 6400 steps, 100 notes: %.1f KB of garbage (compiled %d times)"):format(made, tries))
+    check("chiptune: no garbage", made < 8, true)
+    after("umidi1", off, 3, 0)
+    all_off()
+    set("each_note", "Off")
+    set("chord", "Held")
+    apply_performance(before)
+    inject(0x90, 60, 90)                -- unloaded with a chord held
+    inject(0x90, 64, 90)
+  end)
+  inject(0x80, 60, 0)
+  inject(0x80, 64, 0)
 
   -- Chord Hold: the chord goes on until the next key
   each("autochord", function()

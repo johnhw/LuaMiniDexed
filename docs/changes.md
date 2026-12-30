@@ -50,6 +50,8 @@ new card in a session.
 - **The example scripts:** `arpeggio` is on as it is loaded, where Mode began at Off; if you load it at every start (`lua/scripts/`), a performance saved without it, or with it off by an earlier version, has it on now: set Mode
   to Off there and save. It can take the keys of one Channel only, and a sequencer's Stop stops it, where it went on half a second after the clock had gone (a Start, a Continue or the next key has it play again).
   `setlist` keeps its place over a restart, and follows a program change to a song in it.
+- **A new example script, `chiptune`:** a C64-style arpeggio (the keys held, or a chord for each key, on one voice at 50 steps a second), quick jumps as a note begins (*Kabloop*, for the notes struck hard), and slides
+  up to a note, down to it or off it, by a button or a CC. [Example scripts](../examples/scripts/README.md)
 - **A box for a class:** an example [`startup.lua`](../examples/startup/classroom.lua) takes Overwrite, Use at start and SD Card out of the menus. `layout.remove` can take out one of several items of a screen (`"@save overwrite"`).
 - **A program change says what it did:** the display names the voice that came, and undo has the sounds before it, edits and all. One for the performance that plays no longer loads it over changes that are not
   saved (a DAW sends one at each Play); with none, it loads as before.
