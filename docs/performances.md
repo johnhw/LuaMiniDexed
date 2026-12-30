@@ -103,9 +103,13 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   `setlist.lua` at the root of the card containing the songs, for example
   `return { { bank = 127, perf = 1, name = "Opener" } }`. Add one entry per
   song in playing order. Use the **Set List** menu to step through the
-  songs or assign `song_next` and `song_prev` to a pedal. At the next
-  boot, choose the first song again.
+  songs or assign `song_next` and `song_prev` to a pedal. The place in
+  the list is kept: after a restart the first step loads the song that was on, and
+  a program change to a song in the list moves the place to it.
   [Set-list example and actions](../examples/scripts/setlist.lua) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
+- **Start the same each time.** Copy [`classroom.lua`](../examples/startup/classroom.lua) to the card as
+  `lua/startup.lua`: it takes Overwrite, Use at start and SD Card out of the menus, and leaves New, so pupils
+  can keep their work and the box starts as you set it.
 - **Decide where work should be saved.** For a shared classroom, keep a backup
   of the common card. In normal mode pupils can save their work with **New**
   or export it. If you run in a read-only mode, test the save or export route

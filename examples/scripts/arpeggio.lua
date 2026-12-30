@@ -1,10 +1,13 @@
 -- arpeggio.lua: a basic arpeggiator. While it is on, the keys held are
 -- not played as they are; their notes are played one at a time, in turn,
--- at a steady rate.
+-- at a steady rate. It is on as it is loaded: a performance that has it
+-- off is saved with it off.
 --
 -- Menu: Arpeggio (at the end of the main menu)
 --   Mode      Off, Up, Down, Up/Down, Random or Played (the order the
 --             keys went down)
+--   Channel   the keys it takes: All, or one MIDI channel's, so that a bass
+--             or drums on others play as they are
 --   Steps     notes a beat: 1 (quarter notes), 2 (eighths), 3 (triplets)
 --             or 4 (sixteenths)
 --   Octaves   the pattern repeats this many octaves up, 1-4
@@ -14,8 +17,13 @@
 --
 -- The steps follow the tempo (tempo.lua: MIDI menu > Tempo, or the MIDI
 -- clock that comes in), on its grid, swung by tempo.swing. The settings
--- are saved with the performance (a performance saved with it off turns
--- it off). The notes go out on the channel of the last key pressed.
+-- are saved with the performance. The notes go out on the channel of the
+-- last key pressed.
+--
+-- A Stop (a sequencer's, a DAW's) stops it, though the keys are down or
+-- held: without this it would go on at the tempo set here, once the
+-- sequencer's clock has gone. A Start or Continue has it go on; so does the
+-- next key, for who plays on alone.
 
 local hooks = require "hooks"
 local menu = require "menu"
@@ -34,6 +42,7 @@ local channel = 1               -- the channel of the last key pressed (1-16)
 local pos = 0                   -- the step in the pattern
 local sounding = nil            -- { ch, note } playing now
 local task = nil                -- the step task
+local stopped = false           -- by a Stop: no steps until a Start, a Continue or a key
 
 local function on() return cfg.mode ~= "Off" end
 
@@ -79,7 +88,7 @@ local function step(beat)
   end
   early = nil
   release()
-  if #held == 0 then return end
+  if #held == 0 or stopped then return end
   local notes = pattern()
   local n
   if cfg.mode == "Random" then
@@ -118,7 +127,9 @@ local function unhold()
 end
 
 hooks.on("midi.note_on", function(ch, note, vel)
-  if not on() then return end
+  if not on() or cfg.channel ~= 0 and ch ~= cfg.channel then return end
+  local again = stopped
+  stopped = false
   if cfg.hold and not any_down() then held = {} end        -- a new chord
   for _, k in ipairs(held) do
     if k.note == note and k.ch == ch then       -- (kept by Hold, played again)
@@ -129,7 +140,7 @@ hooks.on("midi.note_on", function(ch, note, vel)
   if #held == 0 then pos = 0 end
   held[#held + 1] = { ch = ch, note = note, vel = vel, down = true }
   channel = ch
-  if #held == 1 then            -- the first note at once, then on the beat
+  if #held == 1 or again then   -- the first note at once, then on the beat
     step()
     early = tempo.beat()
   end
@@ -156,9 +167,17 @@ hooks.on("midi.panic", function(ch)
   if sounding and (ch == nil or sounding[1] == ch) then sounding = nil end
 end)
 
+hooks.on("tempo.stop", function()
+  stopped = true
+  release()
+end)
+hooks.on("tempo.start", function() stopped, pos = false, 0 end)
+hooks.on("tempo.continue", function() stopped = false end)
+
 -- The settings, saved with the performance; the menu is made of them
 cfg = performance.script_settings("arpeggio", {
-  { "mode", "choice", "Off", choices = Modes },
+  { "mode", "choice", "Up", choices = Modes },
+  { "channel", "number", 0, min = 0, max = 16, format = function(v) return v == 0 and "All" or tostring(v) end },
   { "steps", "number", 2, min = 1, max = 4 },
   { "octaves", "number", 1, min = 1, max = 4 },
   { "gate", "number", 50, min = 5, max = 100, format = function(v) return v .. "%" end },
@@ -171,7 +190,7 @@ end, function(_, key)           -- one is set in the menu
     if not cfg.hold then unhold() end
     return
   end
-  if key == "mode" and not on() then held = {} end
+  if key == "mode" and not on() or key == "channel" then held = {} end
   restart()
 end)
 restart()                       -- (loaded while a performance that has it on plays)

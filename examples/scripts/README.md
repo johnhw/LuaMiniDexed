@@ -77,10 +77,10 @@ The other examples:
 | [`spread.lua`](spread.lua) | Copies a reference TG to the TGs after it, detuned and panned either side (menu: Spread) |
 | [`autochord.lua`](autochord.lua) | Each key plays a chord: major, minor, 7th...; Chord Hold keeps it after the key is let go (menu: Chord, Chord Hold) |
 | [`chords.lua`](chords.lua) | A chord player: thirty chords, or each key's chord in a key and scale (Diatonic); inversions, or Smooth (the inversion nearest the chord before); close, drop 2, drop 3 or open voicing; a bass note; strum up, down or alternating; Hold (menu: Chords) |
-| [`arpeggio.lua`](arpeggio.lua) | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate, hold (menu: Arpeggio) |
+| [`arpeggio.lua`](arpeggio.lua) | A basic arpeggiator, on as it is loaded: up, down, up/down, random, played; the keys of all channels or one; tempo, steps, octaves, gate, hold; a sequencer's Stop stops it (menu: Arpeggio) |
 | [`morph.lua`](morph.lua) | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
 | [`scenes.lua`](scenes.lua) | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
-| [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev` (menu: Set List) |
+| [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev`; it keeps its place over a restart, and follows a program change (menu: Set List) |
 | [`looper.lua`](looper.lua) | A phrase looper in time with the tempo, with four tracks: record, play, overdub, stop, clear, from one button; each track with a length of its own in beats, to drift apart; saved with the performance (menu: Looper) |
 | [`chance.lua`](chance.lua) | Notes of a range at random, in time with the tempo; each piece has a number, and the number has it again (menu: Chance) |
 | [`feedback.lua`](feedback.lua) | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
@@ -92,4 +92,4 @@ The other examples:
 | [`hdmistatus.lua`](hdmistatus.lua) | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes; laid out again when the margins change (on a screen too small for it, it says why and stops) |
 | [`hdmilayout.lua`](hdmilayout.lua) | The default dashboard (`screen.dashboard`): the HDMI screen as panels ([`panels.lua`](../../src/lua/panels.lua)): audio (MIDI channels, inputs, meters, volume, outputs, effects), the OSC and MIDI messages, the synth (the performance, the tempo, the TGs in use of all, a table of the TGs paged with Ctrl+Page Up/Down), the menu, stats (with a heart that beats with the tempo), network, configuration, the Lua console (F12), the 88 keys (every TG's notes) and the log, coloured by each panel's role in a theme ([`lua/themes.lua`](../../src/lua/themes.lua)); sized by weights, so it fits any screen; copy and rearrange it to make your own |
 
-Most save their settings with the performance (the set list's place is not saved).
+Most save their settings with the performance (the set list's place has a file of its own, `SD:/setlist-place.lua`).

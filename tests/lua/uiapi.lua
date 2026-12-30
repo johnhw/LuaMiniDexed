@@ -246,6 +246,12 @@ function M.run(log)
   for _, x in ipairs(tg) do if type(x) == "table" and x[2] == "volume" then volume = volume + 1 end end
   check("layout.remove: that one", (items - #tg) .. " " .. volume, "1 0")
 
+  local save = require("util").copy(layout.Menus.save)
+  check("layout.remove: a screen and what it is for", layout.remove(save, "@save default"), true)
+  local names = {}
+  for i, x in ipairs(save) do names[i] = x[1] end
+  check("layout.remove: that one", table.concat(names, " "), "Overwrite New Export JSON")
+
   -- An item that asks before it is set (ask): No first; only a Yes sets it; it is no step to undo
   do
     local v, asks = 1, true

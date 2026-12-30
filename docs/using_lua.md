@@ -1288,14 +1288,17 @@ local layout = require "menu.layout"
 local tg = layout.Menus.tg
 
 layout.remove(tg, "volume")                             -- no Volume: the item that edits it
+layout.remove(layout.Menus.save, "@save overwrite")     -- no Overwrite: a screen and what it is for
 table.insert(tg, 1, { "Bend", "pitch_bend.range" })     -- a TG setting (the menu's prefix is "tg{tg}.")
-layout.Menus.main[2][1] = "FX"                          -- Effects, renamed
+layout.Menus.main[3][1] = "FX"                          -- Effects, renamed
 table.insert(layout.Menus.main, { "Mine", menu = {      -- a menu of your own
   { "Fade", "performance.fade_ms" }, { "Size", "reverb.size" }, { "Volumes", "all.volume" },
 } })
 table.insert(layout.Menus.midi, 3, { "Thru2 In", "@thru", "2.from" })   -- a second thru route
 table.insert(layout.Menus.midi, 4, { "Thru2 Out", "@thru", "2.to" })
 ```
+
+[`examples/startup/classroom.lua`](../examples/startup/classroom.lua) is a whole one, for a box that many use.
 
 The file says what an item may have. `layout.insert(layout.Menus.tg, "detune", item, ...)` puts items
 after the one that edits a path, whatever it is called. `layout.Looks` is how a value steps and shows, by its

@@ -18,7 +18,7 @@ Tools="live.py lua-sysex.py osc.py syslogserver.py deploy.py hwconsole.py
 
 (cd "$CLONE/src" && SYNTH_CORE=dexed python3 lua/embed.py --sd "$DEST/lua-modules")
 mkdir -p "$DEST/examples" "$DEST/docs/images" "$DEST/tools"
-cp -r "$CLONE/examples/scripts" "$CLONE/examples/pictures" "$DEST/examples/"
+cp -r "$CLONE/examples/scripts" "$CLONE/examples/startup" "$CLONE/examples/pictures" "$DEST/examples/"
 cp "$CLONE"/docs/*.md "$DEST/docs/"
 rm -f "$DEST/docs/README.md"		# (the folder's own, for who works on it)
 cp "$CLONE"/docs/images/{gpio-pinmap.svg,dashboard.png,patch_editor.png,hdmi_stage.png,hdmi_fonts.png} "$DEST/docs/images/"

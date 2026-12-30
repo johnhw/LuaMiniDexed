@@ -97,6 +97,25 @@ for name, path in pairs(items) do
   count = count + 1
   if not menus:lower():find(name:lower(), 1, true) then no(("%s: the menu item %s is not in docs/configuring.md, The menus"):format(path, name)) end
 end
+-- The example of a startup.lua takes out what it says
+do
+  local menus = setmetatable({}, { __index = function(t, name)
+    local out = {}
+    local body = assert(read("src/lua/menu/layout.lua"):match("\n  " .. name .. " = {(.-)\n  }"), name)
+    for item, screen, param in body:gmatch('{ "([^"]+)", "(@[^"]+)",? ?"?([%w_]*)') do out[#out + 1] = { item, screen, param } end
+    t[name] = out
+    return out
+  end })
+  local gone = {}
+  package.loaded["menu.layout"] = { Menus = menus, remove = function(list, what)
+    for i, x in ipairs(list) do
+      if x[2] == what or x[2] .. " " .. x[3] == what then gone[#gone + 1] = table.remove(list, i)[1] return true end
+    end
+    no("examples/startup/classroom.lua: no item " .. what)
+  end }
+  dofile "examples/startup/classroom.lua"
+  if table.concat(gone, ", ") ~= "Overwrite, Use at start, SD Card" then no("classroom.lua took out " .. table.concat(gone, ", ")) end
+end
 if blocks < 80 or settings < 30 or count < 60 then no("too few found") end
 say(("docsamples: %d samples, %d of settings, %d menu items: %d wrong"):format(blocks, settings, count, bad))
 os.exit(bad == 0 and 0 or 1)

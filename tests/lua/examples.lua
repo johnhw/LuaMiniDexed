@@ -284,6 +284,9 @@ function M.run(log)
 
   -- What the notes fuzz found with the examples loaded (December 2026)
   each("arpeggio", function()
+    go("/Arpeggio/Mode")
+    check("arpeggio: on as it is loaded", select(3, menu.shown_text()), "Up")
+    menu.event("down")                  -- Off
     inject(0x90, 60, 100)               -- a key down before it is on, on channel 1
     go("/Arpeggio/Mode") menu.event("up")       -- Up
     inject(0x91, 60, 100)               -- the same note on channel 2: the arpeggio's
@@ -317,7 +320,6 @@ function M.run(log)
 
   each("arpeggio", function()
     check("arpeggio: menu", go("/Arpeggio/Mode"), true)
-    menu.event("up")                    -- Up
     inject(0x90, 60, 100)
     inject(0x90, 64, 100)
     check("arpeggio: first note at once", down(), "60")
@@ -345,9 +347,44 @@ function M.run(log)
     apply_performance(before)
     inject(0x90, 60, 100)
     inject(0x90, 64, 100)
-    check("arpeggio: a performance without it: off", down(), "60 64")
+    check("arpeggio: a performance saved with it off", down(), "60 64")
     inject(0x80, 60, 0)
     inject(0x80, 64, 0)
+
+    -- a Stop with a key down: silent till a Start, or another key
+    local without = performance.capture()
+    without.scripts = nil
+    apply_performance(without)
+    inject(0x90, 60, 100)
+    check("arpeggio: a performance that has nothing of it: on", down(), "60")
+    inject(0xFC)
+    pump(100)
+    pump(1500, nil, function() return down() ~= "" end)
+    check("arpeggio: stopped", down(), "")
+    inject(0xFA)
+    pump(1500, nil, function() return down() == "60" end)
+    check("arpeggio: started", down(), "60")
+    inject(0xFC)
+    pump(100)
+    inject(0x90, 64, 100)
+    check("arpeggio: stopped, another key plays", down() ~= "", true)
+    inject(0x80, 60, 0)
+    inject(0x80, 64, 0)
+    pump(600, nil, function() return down() == "" end)
+    tempo.stop()
+
+    -- the keys of one channel only: another's play as they are
+    go("/Arpeggio/Channel") menu.event("up")    -- 1
+    inject(0x91, 62, 100)
+    synth.set(1, "channel", "omni")
+    inject(0x91, 60, 100)
+    inject(0x91, 67, 100)
+    check("arpeggio: another channel's keys", down(), "60 67")
+    inject(0x81, 60, 0)
+    inject(0x81, 67, 0)
+    inject(0x81, 62, 0)
+    synth.set(1, "channel", 1)
+    apply_performance(without)          -- (nothing of it left for the next)
   end)
 
   each("mpe", function()
@@ -815,7 +852,48 @@ function M.run(log)
     actions.run("song_next")            -- past the end: stays, not loaded again
     check("setlist: past the end", performance.busy(), false)
   end)
+
+  -- its place: kept on the card, found again by a load from elsewhere
+  local Place = "SD:/setlist-place.lua"
+  local there = {}
+  for id = 1, performance.last() do
+    if performance.valid(id) and id ~= current and #there < 2 then there[#there + 1] = id end
+  end
+  f = io.open(SetList, "wb")
+  f:write(("return { { bank = %d, perf = %d }, { bank = %d, perf = %d }, { bank = %d, perf = %d } }\n")
+    :format(bank, current, bank, there[1], bank, there[2]))
+  f:close()
+  local main = require "main"
+  local settled = main.settled
+  main.settled = true
+  local function idle() pump(5000, nil, function() return not performance.busy() end) end
+  local function shown() go("/Set List") return (select(3, menu.shown_text()):match("^%S+")) end
+  each("setlist", function()
+    check("setlist: the place before the list was changed", shown(), "1/3")
+    performance.select(there[1])        -- (as a program change does)
+    idle()
+    check("setlist: follows a load from elsewhere", shown(), "2/3")
+    actions.run("song_next")
+    idle()
+    check("setlist: goes on from there", performance.current(), there[2])
+    idle()
+  end)
+  performance.select(current)
+  idle()
+  each("setlist", function()            -- (as after a restart: the start-up performance plays)
+    check("setlist: its place kept", shown(), "3/3")
+    actions.run("song_prev")
+    idle()
+    check("setlist: first the song that was on", performance.current(), there[2])
+    actions.run("song_prev")
+    idle()
+    check("setlist: then the one before", performance.current(), there[1])
+  end)
+  main.settled = settled
+  performance.select(current)
+  idle()
   os.remove(SetList)
+  os.remove(Place)
   -- (the performance loaded again: TG 1 on channel 1, the rest off)
   for tg = 1, synth.tg_count() do synth.set(tg, "channel", tg == 1 and 1 or "off") end
 

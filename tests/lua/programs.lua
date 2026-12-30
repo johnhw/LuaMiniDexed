@@ -32,7 +32,10 @@ function M.run(log)
   local function program(ch, n) midi.input("test", 0xBF + ch, n) menu.tick() end
 
   -- 1. voices
-  for tg = 1, native.md_tg_count() do S.set(tg, "channel", tg <= 2 and 5 or 6) end
+  for tg = 1, native.md_tg_count() do
+    S.set(tg, "channel", tg <= 2 and 5 or 6)
+    S.set(tg, "bank", 1)
+  end
   S.voice_select(1, 1)
   if S.is_tg(2) then S.voice_select(2, 2) end
   S.voice_set(1, "op1.level", 41)

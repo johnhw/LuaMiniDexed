@@ -47,6 +47,10 @@ new card in a session.
 
 - **A press on a performance in Load says "Loaded: play",** where it did nothing: turned to, it plays already.
 - **Save > New offers the name of TG 1's voice,** where it offered `Perf000123`.
+- **The example scripts:** `arpeggio` is on as it is loaded, where Mode began at Off; if you load it at every start (`lua/scripts/`), a performance saved without it, or with it off by an earlier version, has it on now: set Mode
+  to Off there and save. It can take the keys of one Channel only, and a sequencer's Stop stops it, where it went on half a second after the clock had gone (a Start, a Continue or the next key has it play again).
+  `setlist` keeps its place over a restart, and follows a program change to a song in it.
+- **A box for a class:** an example [`startup.lua`](../examples/startup/classroom.lua) takes Overwrite, Use at start and SD Card out of the menus. `layout.remove` can take out one of several items of a screen (`"@save overwrite"`).
 - **A program change says what it did:** the display names the voice that came, and undo has the sounds before it, edits and all. One for the performance that plays no longer loads it over changes that are not
   saved (a DAW sends one at each Play); with none, it loads as before.
 - **A learnt knob need not jump:** *Knob Pickup* in the MIDI menu, on for a new card. Yours stays as it is (`midi.learn_pickup`).

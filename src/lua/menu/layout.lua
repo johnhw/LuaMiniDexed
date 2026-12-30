@@ -4,7 +4,7 @@
 --
 --   local layout = require "menu.layout"
 --   table.insert(layout.Menus.tg, 3, { "Bend", "pitch_bend.range" })
---   layout.Menus.main[2][1] = "FX"
+--   layout.Menus.main[3][1] = "FX"
 --   layout.Looks.pan = nil                  -- (as a number)
 --
 -- or with a copy of this file as SD:/lua/menu/layout.lua, which replaces it.
@@ -486,11 +486,12 @@ for i, param in ipairs(fx.by_name.eq.params) do M.Menus.venue_eq[i] = { fx.label
 for n = 1, modmatrix.Macros do M.Menus.macros[n] = { "Macro " .. n, "macro" .. n } end
 
 -- Puts items in a list (M.Menus.tg, say) after the one that is after: what it
--- edits, "detune", its screen, "@program", or the menu it opens, "response"; not its
+-- edits, "detune", its screen, "@program" (with its param: "@save overwrite"), or the menu it opens, "response"; not its
 -- name, which may change (nil: at the list's end)
 local function place(menu, what)
   for i, x in ipairs(menu) do
-    if what and (type(x) ~= "table" and x or x.menu or x[2]) == what then return i end
+    local is = type(x) ~= "table" and x or x.menu or x[2]
+    if what and (is == what or type(x) == "table" and x[3] and is .. " " .. tostring(x[3]) == what) then return i end
   end
 end
 function M.insert(menu, after, ...)

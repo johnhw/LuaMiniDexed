@@ -15,6 +15,11 @@
 -- Each step loads that song's performance and shows its place and name
 -- ("3/12  Ballad").
 --
+-- The place in the list is kept on the card (SD:/setlist-place.lua): after a
+-- restart the first step, either way, loads the song that was on. A
+-- performance of the list loaded otherwise, by a program change or from the
+-- menus, moves the place to it, so that the next step goes on from there.
+--
 -- Menu: Set List (at the end of the main menu): up and down step through
 -- the songs, loading each.
 --
@@ -30,11 +35,14 @@ local actions = require "actions"
 local performance = require "performance"
 local datafile = require "datafile"
 local fault = require "fault"
+local main = require "main"
 
 local Path = "SD:/setlist.lua"
+local PlacePath = "SD:/setlist-place.lua"
 
 local songs = {}                -- { bank, perf, name }
 local pos = 0                   -- the song last chosen (0: none yet)
+local resumed = false           -- pos is from before the restart: its song is not loaded yet
 local announce = false          -- show the song once its performance is in
 
 local function read()
@@ -56,6 +64,36 @@ local function read()
   if pos > #songs then pos = #songs end
 end
 
+local function is_song(n, bank, perf)
+  return songs[n] and songs[n].bank == bank and songs[n].perf == perf
+end
+
+-- Where in the list a performance is: the first place from pos on, round the end (a song may be in it twice)
+local function find(bank, perf)
+  for i = 0, #songs - 1 do
+    local n = (math.max(pos, 1) - 1 + i) % #songs + 1
+    if is_song(n, bank, perf) then return n end
+  end
+end
+
+local kept                      -- the place on the card, as text
+local function keep()
+  local s = songs[pos]
+  local text = s and ("return { place = %d, bank = %d, perf = %d }\n"):format(pos, s.bank, s.perf)
+  if not text or text == kept then return end
+  kept = text
+  performance.write_file(PlacePath, text, function() end)       -- (a card that is read-only: not kept)
+end
+
+local function resume()
+  kept = datafile.read(PlacePath)
+  local t = kept and datafile.run(kept, PlacePath, {})
+  if type(t) ~= "table" then return end
+  if is_song(t.place, t.bank, t.perf) then pos = t.place
+  else pos = find(t.bank, t.perf) or 0 end      -- (the list was changed since)
+  resumed = pos > 0
+end
+
 local function label(n)
   local s = songs[n]
   if not s then return "-" end
@@ -75,7 +113,7 @@ local function choose(n)
     return
   end
   n = math.max(1, math.min(n, #songs))
-  pos = n
+  pos, resumed = n, false
   local s = songs[n]
   if s.bank ~= performance.bank() then
     if not performance.bank_valid(s.bank) then
@@ -96,7 +134,12 @@ hooks.on("performance.applied", function()
   if announce then
     announce = false
     show()
+  elseif main.settled then              -- (not the start-up performance)
+    local where = performance.where()
+    pos = find(where.bank, where.id) or pos
+    if is_song(pos, where.bank, where.id) then resumed = false end
   end
+  keep()
 end)
 
 hooks.on("file.changed", function(path)
@@ -108,6 +151,11 @@ end)
 
 -- Past either end: the song stays (not loaded again)
 local function step(d)
+  if resumed then
+    resumed = false
+    local where = performance.where()
+    if not is_song(pos, where.bank, where.id) then return choose(pos) end
+  end
   if pos + d < 1 or pos + d > #songs then
     if #songs > 0 then show() else choose(1) end
     return
@@ -135,3 +183,4 @@ hooks.on("menu.build", function(menus)
 end)
 
 read()
+resume()
