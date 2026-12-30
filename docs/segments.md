@@ -1,8 +1,12 @@
 # LED segment displays
 
-Put a value beside a knob, give the tone generator a number of its own, or show the
-parameter being edited. These displays work with or without a main display. Leave
-`display.segments` unset to keep them off.
+Add one or more HT16K33 LED displays to show a control value, a performance
+number, tempo or a status code. A two-digit readout suits a number.
+A four-character alphanumeric display can show short labels, and two boards
+can make an eight-character readout. These displays are optional and can
+work beside an LCD or on their own.
+
+[Wire and test a board](#connect-one) · [Choose a readout](#choose-what-to-show) · [Draw from Lua](#from-a-script) · [Try the host simulator](#try-it-without-hardware)
 
 ## Connect one
 
@@ -19,10 +23,13 @@ put this line in `minidexed.lua` on the SD card.
 display.segments = { {} }
 ```
 
-Turn the menu knob to a parameter. Its short name shows for 600 ms, then the
-value. Editing it shows the value straight away. External edits follow
-`display.show_cc_edits` and `display.show_midi_edits`. A seven-segment letter
-is an approximation. You can change abbreviations, for example in `lua/startup.lua`.
+Save the file, then boot and turn the menu knob to a parameter such
+as Master Volume. On a default four-digit board, the short name appears
+for 600 ms and then the value. The value updates as you edit. MIDI edits
+can appear according to `display.show_cc_edits` and
+`display.show_midi_edits`. Seven-segment letters are approximate.
+Change an abbreviation in Lua if it is hard to read, for example in
+`lua/startup.lua`.
 
 ```lua
 require("segments").Names["cutoff"] = "Cut"
@@ -39,10 +46,12 @@ with their own settings. Use the file to join a pair or change its job.
 
 ## Choose what to show
 
-Each entry is one display. Give every physical board a different address, including
-any LCD or DAC on the bus. The eight-character example uses two Quad Alphanumeric
-backpacks at 0x70 and 0x71. The two-digit display at 0x72 always shows TG 1's
-volume in hex. The last display shows the performance number.
+List one entry per logical display. Each physical board on the I²C bus
+needs a distinct address, including other devices like an LCD or DAC.
+This example uses two Quad Alphanumeric backpacks at 0x70 and 0x71 as
+one eight-character display. A separate two-digit board at 0x72 shows
+TG 1's volume in hex. A board at 0x73 shows the performance number.
+You can use any one entry by itself if you have fewer displays.
 
 ```lua
 display.segments = {
@@ -76,13 +85,13 @@ display.segments = {
 | `status` | Two digits or a word. Ready 01, loading 02, busy 03, recording 04, recent problem E1 for five seconds. Available once Lua runs. |
 | `custom` | Blank until a script uses it |
 
-Decimal shows the menu number, rounded to fit. On two digits, a parameter
-whose range extends below −9 or above 99 uses 00–99 for the whole range.
-Thus 64 out of 127 shows 50. Hex shows the actual integer (40 in that case).
-Normalised maps any known parameter range to the full decimal width.
-A point takes no extra place. Dashes mean no value, overflow or a fraction
-in hex mode. A number without a parameter range, such as a performance
-number, is never rescaled.
+On a two-digit display, decimal represents a parameter too wide for the
+display on a 00–99 scale. Master Volume 64 out of 127, for example, shows
+`50` in decimal and `40` in hex. Hex shows the actual integer in
+base 16. **Normalised** scales any known parameter range to the full
+decimal width. Counts such as performance numbers keep their actual
+values. A decimal point takes no extra place. Dashes indicate missing
+values, overflow or a non-integer value in hex mode.
 
 ## From a script
 
@@ -98,8 +107,10 @@ if d then
 end
 ```
 
-A borrowed display updates automatically. The owning script releases it explicitly
-or by unloading. The walkthrough test temporarily takes priority. A timed message
+After `take`, your script controls the display and updates are sent
+automatically. Call `release` to restore its normal view. Unloading the
+script releases the display too. The walkthrough's test pattern takes
+priority while it is running. A timed message
 can also take a display number as its third argument. A message replaces the
 previous one. Nothing waits for a message to finish.
 

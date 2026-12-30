@@ -44,6 +44,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | effects, the mixer | [`design.md`](design.md#the-split) (The split); [`coding.md`](coding.md#concurrency) (Concurrency) | `fx` and the effect's own test; its host test |
 | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)) | its header; [`performance.md`](performance.md#the-loops-over-samples-25-december-2026) (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
 | the HDMI screen, panels, themes | [`hdmi.md`](hdmi.md) | `screen`, `panels`, `layouts`, `dashboard`, `themes`, `screenfault`, `hunt5-screenui`; a picture: [`qemu/screenshot.sh`](../qemu/screenshot.sh) |
+| adding a hardware device | [hardware checklist](agents.md#adding-hardware), [host simulation](../tests/hostkernel/README.md) | the driver and simulated device together, then the relevant rows below for wiring and controls |
 | the menus, displays, encoders, buttons | [`hdmi.md`](hdmi.md#the-menus-on-the-screen) (The menus) for the screen's; [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua) | `menu`, `ui`, `gpio`, `menuwalk`, `display`, `hunt5-screenui` |
 | the menus' structure, or what a control does in them | [`ui-graph.md`](ui-graph.md); [`design/`](design/README.md) for whom | [`tools/uigraph/uigraph.sh`](../tools/uigraph/uigraph.sh), with the change (`-c`) and without; host `uigraph`, `menus` |
 | the wiring's protection and its faults found ([`pinguard`](../src/lua/pinguard.lua), [`pinsafe`](../src/lua/pinsafe.lua)) | [`design.md`](design.md#bad-wiring) (Bad wiring); [`docs/wiring.md`](../docs/wiring.md) | `pinguard`, `run-pinsafe`; host `pinsafe`, `encoder` |
@@ -56,7 +57,8 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | the patch editor, the live page | [`patch_editor.md`](patch_editor.md); [`docs/editor_format.md`](../docs/editor_format.md) | [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh); host `generated` |
 | a test, or the host kernel | [`tests/README.md`](../tests/README.md#adding-a-test); [`tests/hostkernel/README.md`](../tests/hostkernel/README.md); [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead) | the test, seen to fail on the fault; host `doclists` |
 | the build, tools, CI | [`build.md`](build.md); [`tools/README.md`](../tools/README.md) | a build in a fresh clone; host `deploy`, `release`, `ini2lua` |
-| only notes or docs | [Keeping them neat](#keeping-them-neat) | host `doclists`, `doclinks` |
+| user-facing documentation | [`doc-writing.md`](doc-writing.md) | host `doclinks`, `doclists`, `docsamples`, `generated`, `release` as applicable |
+| development notes | [Keeping them neat](#keeping-them-neat) | host `doclists`, `doclinks` |
 
 ## How it is built
 
@@ -90,6 +92,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 |---|---|
 | [`agents.md`](agents.md) | for agents: the rules, the working loop, what to run, tips and traps |
 | [`coding.md`](coding.md) | the coding standard, Lua and C++ |
+| [`doc-writing.md`](doc-writing.md) | write and review user guides, with a checklist for prose, behaviour and release files |
 | [`build.md`](build.md) | building for QEMU and every Pi, refreshing a Pi, debugging |
 | [`testing.md`](testing.md) | what to test when, and the rules for the real Pi |
 | [`performance.md`](performance.md) | the speed rule, the tools, every measurement |
@@ -120,7 +123,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`patch_editor/README.md`](../patch_editor/README.md) | the patch editor's files |
 | [`docs/`](../docs/) | the user's side: [`configuring.md`](../docs/configuring.md) (settings), [`using_lua.md`](../docs/using_lua.md) and [`lua_api.md`](../docs/lua_api.md) (scripts), [`live_coding.md`](../docs/live_coding.md), [`patch_editor.md`](../docs/patch_editor.md), [`editor_format.md`](../docs/editor_format.md), [`quickstart.md`](../docs/quickstart.md), [`changes.md`](../docs/changes.md) (what each release brought) |
 | [`hdmi-layout/`](hdmi-layout/) | the user's sketch of the dashboard |
-| [`design/`](design/README.md) | the people it is for: [`personas.md`](design/personas.md), 24 of them, and [`scenarios.md`](design/scenarios.md), their walks step by step and how they are analysed, to design and test the UI by; [`priorities.md`](design/priorities.md), what to change first for them (drafts) |
+| [`design/`](design/README.md) | the people it is for: [`personas.md`](design/personas.md), 25 of them, and [`scenarios.md`](design/scenarios.md), their walks step by step and how they are analysed, to design and test the UI by; [`priorities.md`](design/priorities.md), what to change first for them (drafts) |
 
 ## Keeping them neat
 

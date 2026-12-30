@@ -1,93 +1,74 @@
 # Quick start
 
-This page gets MiniDexed playing: make an SD card, plug in, play. None of it
-needs programming.
+Connect your instrument, hear a sound and choose one you want to keep. You can do all three from the front panel.
 
-**Were you given a box that is ready?** Begin at [Plug in and play](#2-plug-in-and-play).
+- **Have a ready-made box with a card?** Start at [Plug in and play](#2-plug-in-and-play).
+- **Setting up a Raspberry Pi?** Check [What you need](#what-you-need), then [write the SD card](#1-make-the-sd-card).
+- **Want to try the sound first?** Use the [browser patch editor](patch_editor.md#starting) on your computer or phone.
+- **Something went wrong?** Start with your symptom in the [troubleshooting guide](troubleshooting.md).
 
-**In this page:** [what you need](#what-you-need),
-[the SD card](#1-make-the-sd-card), [plugging in](#2-plug-in-and-play),
-[the menus](#3-find-your-way-round), [more sounds](#4-more-sounds),
-[keeping what you played](#5-keep-what-you-just-played),
-[your knobs](#6-use-your-knobs-midi-learn), [Wi-Fi](#wi-fi),
-[other outputs and displays](#other-sound-outputs),
-[when something is wrong](#if-something-goes-wrong),
-[updating](#updating-to-a-newer-release),
-[what is on the card](#whats-on-the-card).
-[Going further](#going-further) leads on to the rest.
-
-A few words first. MiniDexed is a Yamaha DX7-style FM synthesizer, many
-times over: it runs many *tone generators* (TGs) at once (16 on a Pi 4 as the
-card comes, up to 64; 32 on a Pi 5, 8 on a Pi 2 or 3), each one a
-synth of its own. A *voice* is one sound, as on a DX7. A *performance* says
-what every TG plays: its voice, its MIDI channel, its volume and so on.
+[Menu controls](#3-find-your-way-round) · [Find and save sounds](#4-more-sounds) · [Save a recording](#5-keep-what-you-just-played) · [MIDI learn](#6-use-your-knobs-midi-learn) · [Wi-Fi](#wi-fi) · [Update your card](#updating-to-a-newer-release) · [What's on the card](#whats-on-the-card)
 
 ## What you need
 
-- **A Raspberry Pi.** A Pi 4 or 5 is best. A Pi 2, 3 or Zero 2
-  plays 8 TGs, and a Pi 1 or the first Zero plays one.
-- **A microSD card,** 8 GB or more. Everything on it is erased.
-- **The Pi's power supply.**
-- **Headphones or speakers,** on an I2S DAC board (a PCM5102A or
-  PCM5122): the card is set up for one. The sound also goes to an HDMI
-  monitor's speakers (not on a Pi 5, which needs the DAC). For the Pi's own headphone socket (clean on a Pi 4,
-  noisy on older ones), change one setting: see
-  [Other sound outputs](#other-sound-outputs). The Pi 5, Pi 400 and Zero
-  have no headphone socket.
-- **A MIDI keyboard with USB.** No MIDI keyboard? A USB computer keyboard
-  plays notes too, and [a game pad](#play-with-a-game-pad) a chord.
-- Optional: a 16x2 LCD on an I2C backpack (address 0x27) and two rotary
-  knobs (KY-040 encoders): one for the menus (GPIO 5, 6, switch 13), one for
-  the volume (GPIO 12, 16, switch 26), wired as the README's pinout shows.
-  The card is set up for them. Another display needs a setting changed. An HDMI monitor shows
-  the dashboard.
+| Item | What to use |
+|---|---|
+| Raspberry Pi and power supply | Start with a Pi 4 if you are choosing a board. It is the most tested model. Use a power supply rated for your model. |
+| microSD card | Use a card of 8 GB or more for the release image. Back it up first if it has files you want to keep. |
+| A way to hear it | The release is set up for an I²S DAC, a small audio board such as a PCM5102A. Connect its output to powered speakers, an amp or mixer, or use a headphone output if your unit has one. A TV with speakers or a Pi's own headphone jack can work too. Check [Other sound outputs](#other-sound-outputs) before you boot with either. |
+| A way to play | Use a USB MIDI keyboard, a USB computer keyboard or a [supported wired gamepad](#play-with-a-game-pad). |
+| A way to see the menus (optional) | Use the unit's small display and menu knob, or connect a monitor or TV over HDMI. For a new hardware build, see the [pinout and board presets](wiring.md#pinout). |
+
+If you already have a different Pi, check the [audio options](#other-sound-outputs)
+and [synth engine defaults](configuring.md#synth-engine) for your model.
+See the [feature map](features.md) for other ways to play and connect.
 
 ## 1. Make the SD card
 
-1. Download `MiniDexed-VERSION-image.zip` from this project's Releases
-   page on GitHub, and unzip it. Inside is a `.img` file.
-2. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on
-   your computer and run it:
-   - **Device:** your Pi.
-   - **Operating system:** scroll down to **Use custom**, and pick the
-     `.img` file.
-   - **Storage:** your SD card, 8 GB or more (a smaller one: use the
-     files zip, below).
-   - Click **Next**. If it asks about "OS customisation", choose **No**:
-     that is for Raspberry Pi OS, not MiniDexed.
-3. Wait for it to write and check the card: 5-15 minutes, as the image
-   is 7.5 GB (nearly all of it empty: room for recordings).
+1. Download `MiniDexed-VERSION-image.zip` from [Releases](https://github.com/johnhw/LuaMiniDexed/releases).
+   Unzip it on your computer to get the `.img` file.
+2. Open [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Choose your Pi
+   model and select **Use custom** in the OS list. Open the `.img` file.
+3. Select the microSD card as storage. Check its name and size before
+   proceeding. Writing the image erases the selected drive. Skip any Raspberry
+   Pi OS customisation.
+4. Let Imager finish writing and verifying the card, then eject it. This can
+   take several minutes. [Raspberry Pi Imager instructions](https://www.raspberrypi.com/documentation/computers/imager.html)
 
-That's it: the card is complete. (balenaEtcher works too.)
+Using an unusual card size or updating an existing setup? See [The files zip](#the-files-zip).
 
 ## 2. Plug in and play
 
-1. Put the card in the Pi.
-2. Plug the keyboard into a USB socket and the headphones or speakers into
-   the DAC.
-3. Plug in the power. A second or two later, MiniDexed is ready.
-4. Play. The start-up performance answers on any MIDI channel. Try the mod
-   wheel, the sustain pedal and aftertouch.
+1. With the power disconnected, insert the card if it is separate. Plug
+   your MIDI keyboard into a USB port on the Pi. On a TV setup you can
+   use a computer keyboard or gamepad instead.
+2. Turn down your amp, headphones output or powered speakers, then connect
+   the audio lead. On a ready-made unit, use the builder's audio output.
+   On a bare Pi with a DAC, connect to the DAC's output. If you're using the Pi's
+   headphone jack or HDMI for sound, check [Other sound outputs](#other-sound-outputs).
+3. Connect power. A small display shows a welcome or the sound's name when
+   the instrument is ready. On an HDMI screen, the dashboard appears.
+4. Try a sound with the control you plugged in.
 
-**From a computer or a DAW:** its tracks can play a TG each, by their MIDI channels. Through a USB MIDI interface nothing needs setting; or let the Pi be a USB MIDI
-device itself, on one cable: `usb.gadget = true` in `minidexed.lua` ([which Pis and which socket](settings.md#usb)). For a channel to
-each TG, load **INIT-Multitim.** or **pure DX7** (Performance, bank 128); for all of them on one, **All TGs → Channel**.
+   | You have | Do this |
+   |---|---|
+   | A MIDI keyboard | Play a note. **First Light**, the starting sound on the release card, listens on any MIDI channel. |
+   | A computer keyboard | Press **Z**. The Z row plays notes, with the Q row an octave higher. |
+   | A gamepad | Hold **X** on an Xbox or Switch Pro pad, or **Square** on a PlayStation pad. You should hear a chord. |
 
-**A new card starts quiet,** so it doesn't blast your ears: the master
-volume is 27 of 127. Turn it up with the volume knob, in the menus (Master Volume), or on your
-amplifier. With neither a display nor an HDMI monitor, set it on the card: put it
-in your computer, open `minidexed.lua` in a text editor, and add the line
-`sound.master_volume = 64` at the end. After that it starts at the volume you left it at, but never louder than
-about half (64): so it does not hurt in the next room ([the volume](configuring.md#the-volume)).
-
-**No sound?** Check the cable and the volume, and that the sound output is
-the one you use ([Other sound outputs](#other-sound-outputs)). If the Pi
-stops responding a few seconds after it starts, see
-[If something goes wrong](#if-something-goes-wrong).
+**If the sound is quiet**, turn up the volume knob slowly. With one knob,
+press and hold it to go back, or double-click to reach the top menu.
+Find **Master Volume**, press the knob to open it, then turn it up.
+On an HDMI screen you can also use the computer keyboard's numpad **+**
+and **−**. With MIDI activity and no sound, check the
+[signal path in Troubleshooting](troubleshooting.md#the-pi-starts-but-i-hear-no-sound).
 
 ## 3. Find your way round
 
-With a display and a knob:
+For your first session, all you need is **turn to browse, press to open,
+hold to go back**. If the welcome message is showing, the first turn or
+press of the menu knob dismisses it. Controls on a custom build can be
+assigned differently.
 
 | Do | To |
 |---|---|
@@ -96,23 +77,22 @@ With a display and a knob:
 | Long press | Back |
 | Double click | Back to the top |
 | Turn while pressed | In a TG's menus, go to the same item of the next TG (an operator's: of the next operator). In Performance → Load, change bank |
-| **The other knob:** turn, click | The volume; mute, and heard again |
-| **The other knob:** long press | **Panic: every note off.** For a note that hangs, or a loop that will not stop |
+| **Volume knob:** turn or click | Turn to set the overall level. Click to mute or unmute. Turning up also unmutes. |
+| **Volume knob:** hold | Panic. Stop a stuck note, a loop or an arpeggio. |
 | Turn while pressed, in a list | To the left: undo the last change made in the menus, wherever it was; to the right: make it again. The display says which it was |
 
-The top menu starts with Tone, which has a menu per TG (its voice, volume,
-pan, MIDI channel, note range, voice editing...), in groups of eight (TG1-8,
-TG9-16, ...; groups of TGs not in use are passed over), then Effects,
-Master Volume, Performance (whole sounds: load, save, delete), All TGs, MIDI, Venue EQ (for the
-room you play in), Problems, Lock (the knobs do nothing until one is held for two seconds) and Record. One turn to the left of Tone is the last of
-them. [The menus](configuring.md#the-menus) has every item.
+At the top menu, **Performance** is where you load and save whole sounds.
+**Tone** opens the individual parts. **Master Volume** changes the overall
+level, and **Record** saves what you've played. The menu wraps round, so you
+can turn either way to get there. [Full menu reference](configuring.md#the-menus)
 
 A USB computer keyboard works the menus too, and plays notes:
 
 | Key | Does |
 |---|---|
 | ↑ and ↓ | as the knob turned: move, or change a value |
-| → or Enter, ← or Esc | choose (go in), go back |
+| → or Enter | Open the highlighted item. |
+| ← or Esc | Go back. |
 | Home | the top menu |
 | Page Up, Page Down | change program |
 | Tab, Shift+Tab | the next TG, the one before |
@@ -130,10 +110,13 @@ Plug in an Xbox, PlayStation or Switch Pro pad by its lead ([which pads](configu
 | LB, RB (L1, R1), then X | hear it with the sound before, the next |
 | Left stick, while it sounds | bend the pitch; up: the mod wheel |
 | LT (L2) | let it ring on (the sustain pedal) |
-| D-pad, A, B | go through the menus, choose, go back |
+| D-pad | Move through the menus and change values. |
+| A (Cross) | Open or choose the highlighted item. |
+| B (Circle) | Go back. |
 | Start | stop every note |
 
-Each button can play [other notes](configuring.md#game-controllers), or do something else.
+These are the default bindings. To change what a button plays or to use
+a different pad, see [Game controller settings](configuring.md#game-controllers).
 
 ### The menus on an HDMI screen
 
@@ -164,60 +147,68 @@ all of them.**
 
 ## 4. More sounds
 
-- **Performances:** Performance → Load in the menus. Each one loads as you turn to
-  it; press and turn for another bank. The card comes with a set of them
-  (`Performance List.pdf` on it says what they are). To have one each time you
-  switch on, load it and choose Performance → Save → **Use at start**.
-- **Voices:** a TG's menu → Voice picks another voice from its bank. The
-  card has the DX7's first ROM bank built in. For more, copy DX7 bank files
-  (`.syx`, 32 voices each) into `sysex/voice/` on the card, named
-  `000001_mybank.syx`, `000002_other.syx`... (the number is the bank's).
-  Yamaha's banks can't be included, but many free DX7 banks are online.
-- **A whole collection of voices:** put it in `sysex/library/` as it is, zips and all. A TG's
-  menu → Library browses it by folder, finds voices by name, plays them as you turn, and Select
-  keeps one in your favourites ([The library](configuring.md#the-library)).
-- **Your own performances:** set up the TGs and effects in the menus, then
-  Performance → Save: Overwrite, or New for a file of its own. When the bank is
-  full, New goes to the next bank with room, and the display says which.
-- **The patch editor:** edit sounds and whole performances on a computer, in
-  a web browser, and copy them to the card. Download
-  `minidexed-editor.html` from the release and open it: see [The patch editor](patch_editor.md).
+1. Open **Performance → Load**. Turn the knob to try the sounds in the
+   current bank (a group of sounds). Press and turn to browse another bank.
+   On an HDMI keyboard use the **Performance → Bank** menu to pick a bank.
+2. Play while you browse. Sounds load as you turn by default. If your unit
+   is set to load on selection, press the knob to load the highlighted name.
+3. To start with the sound you chose next time, go back to
+   **Performance → Save → Use at start**, then confirm **Yes**. To keep a new
+   version of an edited performance in the bank, use **Save → New** and give it
+   a name. **Overwrite** updates the current file after you confirm.
+
+A **performance** is a whole setup, with its sounds, parts and effects. A
+**tone generator** (**TG**) is one part, such as the bass in a split or a
+pad underneath a piano. An individual sound assigned to a TG is a **voice**.
+When you want to change just one part, use its **Voice** menu under **Tone**.
+
+| Next step | Where to go |
+|---|---|
+| Find presets that came with the release | The **Performance List** PDF lists the supplied sounds. Bank 127 contains **First Light**, the starting sound on a new card. |
+| Use your own DX7 banks | Copy standard 32-voice `.syx` files into `sysex/voice/` as `000001_mybank.syx`, `000002_other.syx`, and so on. In the TG menu, choose **Bank** and **Voice**. |
+| Browse a whole collection | Copy your `.syx` files, folders and ZIPs into `sysex/library/`. Use **Library** on a TG to audition voices and **Select** to keep a favourite. [Voice library](configuring.md#the-library) |
+| Prepare a split, a set for a gig or a DAW arrangement | Follow the [performance workflows](performances.md). |
+| Edit on a computer | Use the [patch editor](patch_editor.md) in your browser and transfer the result to the Pi. |
 
 ## 5. Keep what you just played
 
-The card comes set to record all the time, in memory: the last 15 minutes are always
-there (less on a Pi with little memory). When something good happened, open **Record** in
-the menus and choose **Save**: it says how much there is (`Save 9:40?`), and a second press saves it. The sound, with its MIDI and the performance, goes to
-`recordings/` on the card, or on a USB drive if one is plugged in.
+On a new release card, the recorder keeps up to the last 15 minutes in
+memory. Open **Record → Save** and check the duration shown (for example,
+**Save 9:40?**). Press again to confirm. Look in `recordings/` on the SD
+card, or on the mounted USB drive, for the WAV and any MIDI and performance
+files saved with it.
 
-**While it saves you hear nothing:** the sound is muted, for about half a minute if all 15
-minutes are there, and notes are not played. The display and the HDMI screen show how
-far it is, and a MIDI LED, if you have one, stays lit. Then it records again, from
-empty. A panic (All Notes Off) stops a save, and nothing is lost: save again. To do
-without it, set `mode = "off"` under `record = {`; see
-[Recording](configuring.md#recording).
+By default the instrument is silent while the files are written. Wait for
+saving to finish before you play again or remove the drive. To record a whole
+set or keep playing while you save, see [Recording](configuring.md#recording)
+and [Recording in the background](configuring.md#recording-in-the-background).
 
 ## 6. Use your knobs (MIDI learn)
 
-Many controllers already do something: the mod wheel, volume (CC 7), pan
-(10), expression (11), sustain (64), filter resonance (71) and cutoff (74),
-reverb (91) and detune (94). To give your keyboard's knobs and faders other
-jobs:
+Your keyboard's mod wheel and sustain pedal already have assignments.
+Use MIDI Learn to give an extra knob or fader a job. For example, you can
+make a knob change the cutoff of TG 1 while you play.
 
-1. In the menus, open MIDI → Learn Mode and turn it On.
-2. Open any value in the menus (TG1 → Cutoff, Effects → Reverb → Size,
-   an operator's level...).
-3. Move a knob. The display shows what it controls now.
-4. Open the next value and move the next knob, and so on.
-5. Turn Learn Mode Off.
+1. Open **MIDI → Learn Mode** and turn it **On**.
+2. Open **Tone**. If you see groups of parts, open **TG1-8**.
+   Then open **TG1 → Cutoff** and move the MIDI knob you want to use.
+   The display names the assignment.
+3. Turn **Learn Mode** back **Off**. Play a note and turn the controller
+   knob to check that it moves the cutoff.
 
-MIDI → Learnt CCs lists them; choosing one forgets it. They are kept on the
-card. See [MIDI learn](configuring.md#midi) for endless encoders and for
-knobs that jump.
+To assign several knobs, open each target value and move its knob before
+you close Learn Mode.
+
+**MIDI → Learnt CCs** lists the saved assignments. Select one there to
+forget it. On a writable card, mappings are kept between power cycles.
+If a knob jumps to its physical value when moved, look up MIDI Learn pickup.
+[MIDI learn, pickup and endless encoders](configuring.md#midi)
 
 ## Wi-Fi
 
-The network is on, and needs only your Wi-Fi's name and password:
+You can play without a network. Set up Wi-Fi when you want network
+MIDI, file transfer or live coding. The release card enables networking
+and waits for you to fill in the Wi-Fi details.
 
 1. Put the card in your computer and open `wpa_supplicant.conf` in a text editor.
 2. Put your network's name for `my-ssid` and its password for `my-password`. Keep the
@@ -231,82 +222,53 @@ hides its name, which needs a line `scan_ssid=1` as well, below the `ssid` line.
 half a minute: check the name, the password and the country. A Pi with a network cable
 instead: in `minidexed.lua`, add the line `network.type = "ethernet"` at the end.
 
-The Pi is then `MiniDexed.local` on your network. A Mac, an iPad or a PC with rtpMIDI finds
-it as a network MIDI device. To copy files to and from the card without taking it out, set
-`network.ftp = true` as well, and choose a password of your own (`network.ftp_password`):
-anyone on your network can use it. See [Network](configuring.md#network) for the rest.
+Try `MiniDexed.local` or use the address shown on the dashboard.
+A Mac, iPad or PC with rtpMIDI can connect for network MIDI. For file
+transfer, set `network.ftp = true` and choose your own
+`network.ftp_password`. Use FTP on a trusted local network.
+[Network and service settings](configuring.md#network)
 
 ## Other sound outputs
 
-The card is set up for the README's [pinout](../README.md#pinout): a DAC and a
-16x2 LCD on an I2C backpack at 0x27 (the board preset
-`boards/luaminidexed.lua`, which `minidexed.lua` names). For the headphone
-socket, HDMI alone or another display, change a setting or two on the card:
+The release card uses an I²S DAC and a 16×2 LCD at address `0x27`, set
+by `board = "luaminidexed"`. If you have a known ready-made board, change
+`board` to its [preset name](configuring.md#board-presets) to apply the
+audio, display and control settings together.
 
-1. Put the card in your computer. It shows as a drive.
-2. Open `minidexed.lua` in a text editor (Notepad, TextEdit). Lines starting
-   with `--` are notes: every setting there is, with its default. To set one, add a line of your
-   own at the end of the file, or take the two dashes before it away and change it. What the file
-   sets counts over the board's.
-3. The headphone socket: `sound.device = "pwm"`. HDMI alone: `sound.device = "hdmi"` (not on a Pi 5, which
-   is silent then). Keep the quotes.
-4. Another display: `display.type = "ssd1306"` (a small OLED), `"st7789"`, or
-   `"none"`. A 16x2 LCD at another I2C address: `hd44780.i2c_address = 0x3F`, say; one wired
-   to the pins, not I2C: `hd44780.i2c_address = false`.
-5. Save, put the card back in the Pi and power it on.
+To change a single option, put the card in a computer and open
+`minidexed.lua` in a plain text editor. Add the line you need at the end,
+then save, eject the card and restart the Pi.
 
-Some ready-made boards have a preset in `boards/` on the card that sets all
-of this at once: near the top of `minidexed.lua`, change `board = "luaminidexed"` to
-`board = "pirate_audio"` (for example).
+| What you use | What to add |
+|---|---|
+| A Pi with a built-in headphone jack | `sound.device = "pwm"` |
+| A TV or monitor for audio on a supported Pi | `sound.device = "hdmi"`. A Pi 5 can show the dashboard and needs a separate audio output. |
+| A small I²C OLED | `display.type = "ssd1306"` |
+| An SPI colour display | `display.type = "st7789"` and the matching SPI pins. [Display setup](configuring.md#displays) |
+| A character LCD at a different address | For example, `hd44780.i2c_address = 0x3F`. Use the address of your own board. |
+| A parallel character LCD | `hd44780.i2c_address = false` and the matching GPIO settings. [Display setup](configuring.md#displays) |
+| No small display | `display.type = "none"`. This leaves the HDMI dashboard available. |
 
-A mistake in the file doesn't stop MiniDexed: it uses the last settings that
-worked, and says what was wrong (below). The shipped `minidexed.lua` lists every
-setting; [Configuring](configuring.md) explains them, including the pins for a
-knob, buttons and displays.
+If an edit causes a syntax error, LuaMiniDexed can start using the last
+good settings. Check **Problems** to see which file failed.
+[Edit the settings file](configuring.md#the-settings-file)
 
 ## If something goes wrong
 
-- **A knob, a display, the sound, Wi-Fi or a monitor does not work,** or you
-  have just built the hardware: let MiniDexed try each part with you. Add
-  `debug.walkthrough = true` at the end of `minidexed.lua`, start the Pi, and
-  follow what the monitor or the display says ([Wiring](wiring.md); with only
-  a small display, the [guide](lcd_guide.md) to have beside you). With
-  nothing to read it on, wait ten seconds or so, switch off, and read
-  `WIRING-REPORT.txt` on the card: it says what is wrong and what to do.
-- **The Pi stops responding a few seconds after it starts:** open
-  `cmdline.txt` on the card, delete `usbspeed=full` from it, and save.
-- **USB devices come and go on a Pi 4:** its bootloader may be old. Raspberry Pi
-  Imager can write a card that updates it (**Misc utility images**, Bootloader).
-- **No sound:** check `sound.device` in `minidexed.lua` (above). On HDMI, the TV
-  or monitor must play sound.
-- **Notes stuck, or things gone strange:** a long press of the volume knob (or of a
-  Back button) stops every note. From a keyboard, send All Sound Off (CC 120; often a "panic" button): All Notes Off leaves
-  the notes that a pedal holds. Else switch off and on again.
-- **A mistake in a file** (a setting, a performance, a script): MiniDexed
-  leaves it out and carries on. A few seconds after it starts, the display
-  says how many problems there were. **Problems**, near the end of
-  the top menu, shows each one, and they are written to `minidexed.log` on
-  the card for reading on a computer.
-- **Asking for help?** Send, from the card, `minidexed.log` (Problems, then press, writes a fresh one), `minidexed.lua` without your passwords, and `minidexed-crash.log` and
-  `WIRING-REPORT.txt` if they are there; and say which Pi, and what the start-up message said.
+Use the [troubleshooting guide](troubleshooting.md) for silence, hanging
+notes, missing devices, save failures and boot problems. It also shows
+how to find the logs if you need help.
 
 ## Going further
 
-Everything above works from the image alone. The rest of MiniDexed is there
-when you want it:
-
-- **[Configuring](configuring.md):** the settings: sound, MIDI, controls,
-  buttons, displays, effects, the network (Wi-Fi, FTP, OSC), microtuning;
-  and the performance files.
-- **[The patch editor](patch_editor.md):** edit voices, operators,
-  envelopes and effects in a browser, hearing the result as the Pi plays it.
-- **[Using Lua](using_lua.md):** MiniDexed's menus, MIDI handling and
-  controls are Lua scripts you can read and change. Add your own: note
-  filters, arpeggios, chords, menu items, new buttons, operator waves and
-  algorithms.
-- **[Live coding](live_coding.md):** change a script while you play, and
-  hear the change at once.
-- **[Lua API at a glance](lua_api.md):** the functions scripts can use.
+| If you want to | Start here |
+|---|---|
+| See what else the instrument can do | [Feature map](features.md) |
+| Build a split or layer, or prepare for a gig | [Play and organise performances](performances.md) |
+| Find the setup instructions for your hardware | [Wiring and hardware setup](wiring.md) |
+| Look up an audio, MIDI, display or network setting | [Configuring](configuring.md) |
+| Try an arpeggiator, looper or another included script | [Example scripts](../examples/scripts/README.md) |
+| Write or change a script | [Using Lua](using_lua.md) and [Live coding](live_coding.md) |
 
 ### The files zip
 
@@ -320,22 +282,24 @@ when you want it:
   system), and copy the files in `sdcard/` onto it;
 - set up a card your own way.
 
-It also holds the patch editor ([`patch_editor/`](../patch_editor/), as does the
-`-editor.zip`; to use it, `minidexed-editor.html` from the release is all you need). It and the image zip both hold the documentation (`docs/`),
-example scripts ([`examples/`](../examples/)) and the source of every built-in Lua module
-(`lua-modules/`).
+The files ZIP and the editor ZIP include `minidexed-editor.html` in
+`patch_editor/`. See [Starting the patch editor](patch_editor.md#starting).
+Both the image and files ZIPs include the guides in `docs/`, example
+scripts in `examples/` and the Lua module sources in `lua-modules/`.
 
 ### Updating to a newer release
 
 Writing the new image erases the card. To keep what is yours, copy files to it instead, from the
 new release's `MiniDexed-VERSION-files.zip`:
 
-1. Copy your card to a folder on your computer first, in case.
-2. Copy the `kernel*.img` files from the zip's `sdcard/` over the card's. That is the program.
-3. Copy `lua/library/` and `boards/` too, unless you have changed files in them: the dashboard,
-   the example scripts and the board presets are there.
-4. Leave `minidexed.lua`, `performance.lua`, `performance/`, `sysex/` and `wpa_supplicant.conf`
-   as they are: they are yours. A new setting has its default until you add it.
+1. Back up the whole card to a folder on your computer. Read the
+   new release's README for any extra update steps.
+2. Copy `kernel*.img` from the new ZIP's `sdcard/` folder to the card.
+3. Update the bundled scripts and presets from `lua/library/` and
+   `boards/`. Keep copies of anything you customised in those folders.
+4. Keep your settings, performances, voices, recordings, scripts and Wi-Fi
+   file. Boot the new version and check that the usual startup sound,
+   controls and output still work.
 
 [What changed](changes.md) says what is new.
 
@@ -371,20 +335,32 @@ And what MiniDexed writes there as you use it:
 
 ### Upgrading from an older MiniDexed
 
-This version doesn't read the `.ini` files of older versions. Convert a copy
-of the old card with:
+The original MiniDexed keeps its settings and performances in INI files.
+LuaMiniDexed reads the converted Lua files. Back up the old card and
+run the converter on the copy.
 
 ```
 python3 tools/ini2lua.py sd /path/to/old/card
 ```
 
-This writes `minidexed.lua`, `performance.lua` and a `.lua` beside each
-performance `.ini`. Copy them to the new card, and your voice banks, `sysex/voice/`, with them. The new card's `performance/`
-has banks 001 to 004, 127 and 128 already: give yours other numbers, or take those away. Of two with one number, one is left out.
+The converter writes `minidexed.lua`, `performance.lua` and a `.lua`
+beside each performance `.ini`. Read the conversion report, then copy
+the converted files and your `sysex/voice/` folder to a new card. If you
+have a voice library under `sysex/library/`, copy that too. If a bank number
+conflicts with one supplied on the new card, give one of the banks a different
+number before booting.
+
+Try a few familiar performances. In particular, check left and right
+balance and effects sends, which can sound different after migration.
+Save any new balance to the converted performance.
 
 ### Without a display
 
-The log and a command console are on the Pi's serial port: put
-`logdev=ttyS1` in `cmdline.txt` and connect a 3.3 V serial adapter to GPIO
-14 and 15 at 115200 baud (type `help`). With the network on, the same
-console is on telnet, once `network.telnet = true` is set: it is off as the card comes, as it has no password. See [Using Lua](using_lua.md#the-serial-console).
+You can play over MIDI with no display. To browse sounds, adjust volume
+or read the instrument's messages, connect a computer to the
+[serial or telnet console](using_lua.md#the-serial-console). It works as a
+text terminal, including with a screen reader.
+
+Try `perf list` to browse the current bank, `perf load N` to play one
+of its performances, and `perf` to confirm its name and number.
+[Console commands for playing and saving](performances.md#use-the-console-without-a-display)

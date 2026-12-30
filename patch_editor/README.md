@@ -1,8 +1,11 @@
 # The patch editor
 
-A web page that edits a whole performance and plays it with the Pi's own sound engine, and a second page that shows and changes
-a synth as it plays. The user's guide is [`docs/patch_editor.md`](../docs/patch_editor.md); how it is built, and why, is
-[`notes/patch_editor.md`](../notes/patch_editor.md).
+Use the [patch editor guide](../docs/patch_editor.md) to hear the
+browser demo, work on a sound or connect to a Pi. For offline use, open
+the release's `minidexed-editor.html` in Chrome or Edge.
+
+This directory contains the editor's source, the Live page and the test
+and build tools. [Editor development notes](../notes/patch_editor.md)
 
 | Part | What |
 |---|---|

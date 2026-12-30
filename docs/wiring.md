@@ -1,29 +1,122 @@
-# Wiring, and finding its faults
+# Wiring and hardware setup
 
-Most trouble with a new MiniDexed is a wire: in the wrong hole, loose, or two that touch. MiniDexed can look for that
-itself, and say what to do in plain words.
+Use this guide when adding a display, knob, pedal or other hardware
+to your Pi. Start with the board preset and pinout that match your build.
+Then choose an interactive check or a report you can read on a computer.
+If a working instrument has developed a fault, start with
+[Troubleshooting](troubleshooting.md#a-display-or-control-does-not-work).
+
+[Pinout](#pinout) · [Knobs, buttons and pedals](#knobs-buttons-and-pedals) ·
+[Other connections](#displays-leds-and-midi-sockets) ·
+[Wiring checks](#choose-a-wiring-check) · [GPIO rules](#the-rules)
+
+## Pinout
+
+Switch the Pi off before connecting or moving wires.
+
+The diagram shows the 40-pin header for the release's `luaminidexed` board preset. It lays out
+an I²S DAC, serial MIDI, two rotary encoders and the connections for an I²C or SPI display.
+All of these GPIO devices are optional. If you use a different board or display, check the
+pin assignments before using a pin marked free. [Board presets](configuring.md#board-presets)
+
+![Raspberry Pi 40-pin header. Labels show both physical pin numbers and GPIO numbers for the two encoders, the DAC, MIDI, I²C, SPI and spare connections.](images/gpio-pinmap.svg)
+
+The release card selects `board = "luaminidexed"` in `minidexed.lua`. This preset chooses
+an I²S DAC and a 16×2 I²C LCD at address `0x27`. On a card without the preset, the default
+menu encoder uses GPIO 10, 9 and 11. Those pins overlap SPI, so use another encoder pin
+assignment with an SPI display. [Preset file](../hwconfig/luaminidexed.lua)
+
+Use **GPIO numbers in the settings** and **physical pin numbers to
+find the contacts on the header**. For example, GPIO 5 is physical pin 29.
+Find pin 1 before counting along the header. If you are using a different
+preset, use the diagram for your own board's assignments.
+
+## Knobs, buttons and pedals
+
+For a KY-040-style rotary encoder with a push switch, connect its `CLK`, `DT` and `SW`
+signals as shown below. Connect the module's `+` to 3.3 V and `GND` to ground.
+Use the labels printed on your module to identify the terminals.
+
+| Encoder signal | Menu knob | Volume knob |
+|---|---|---|
+| `CLK` (clock) | GPIO 5, pin 29 | GPIO 12, pin 32 |
+| `DT` (data) | GPIO 6, pin 31 | GPIO 16, pin 36 |
+| `SW` (push switch) | GPIO 13, pin 33 | GPIO 26, pin 37 |
+| `+` (3.3 V) | Pin 1 or 17 | Pin 1 or 17 |
+| `GND` | Any ground pin, such as pin 30 | Any ground pin, such as pin 34 |
+
+- **Push button or passive footswitch.** Use a normally open switch between an unused GPIO
+  input and ground. The input is pulled up and goes low when you press the switch.
+  Set the GPIO in `controls.buttons` and assign an action. Use a click to step through
+  performances, or press and release actions for sustain. [Controls](configuring.md#controls)
+- **Sustain or expression pedal on a MIDI keyboard or controller.** Plug the pedal into its
+  matching controller input and let the controller send MIDI. Check the MIDI channel and
+  the control change it sends. The default map uses CC 64 for sustain and CC 11 for
+  expression. An analogue expression pedal needs a controller or interface that reads it.
+  [MIDI mapping](configuring.md#midi)
+- **Foot controller sending MIDI buttons.** For a button action, configure the controller
+  to send a press and a release. LuaMiniDexed treats a value of 64 or higher as down and a
+  lower value as up. [MIDI button actions](configuring.md#controls)
+
+For example, this assigns a push button on GPIO 27 (physical pin 13) to panic. Use that
+pin only if it is free in your setup. If you already have entries in `controls.buttons`,
+add the button to that list.
+
+```lua
+controls.buttons = { { pin = 27, click = "panic" } }
+```
+
+## Displays, LEDs and MIDI sockets
+
+- **I²C displays** use SDA on GPIO 2 (pin 3) and SCL on GPIO 3 (pin 5). Give each device on
+  the bus a distinct address. Set the display type and address to match your hardware.
+  [LCD and OLED settings](configuring.md#displays) · [HT16K33 segment displays](segments.md)
+- **SPI displays** use the SPI signals in the diagram. The ST7789 also needs its D/C pin
+  set to match the wiring. A parallel HD44780 uses a different set of GPIOs. Check the
+  display setting before reusing pins for controls. [Display wiring and settings](configuring.md#displays)
+- **Activity LEDs** can use spare output pins. With the preset wiring above and those pins
+  free, GPIO 23 (pin 16) and GPIO 24 (pin 18) are examples for `fault_led.pin` and
+  `midi_led.pin`. Use a series resistor with each LED. [LED settings](settings.md#midi_led)
+- **DIN MIDI sockets** need a MIDI interface circuit between the socket and the Pi's UART.
+  The diagram identifies the Pi side, TXD for MIDI OUT and RXD for MIDI IN. See the circuit
+  examples before wiring a socket. [MiniDexed hardware wiki](https://github.com/probonopd/MiniDexed/wiki/Hardware)
+
+## Choose a wiring check
+
+| What you want to do | Which check to use |
+|---|---|
+| Try a new build and confirm each control, display and output | Enable `debug.walkthrough = true`. The interactive guide asks you to try each part and lets you keep the detected changes. [Interactive walkthrough](#let-it-try-each-part-with-you) |
+| Find out why a part has stopped working, or diagnose a build with no console or screen | Enable `debug.pinsafe = true`. The Pi surveys the wiring without asking for answers. Read `WIRING-REPORT.txt` on the SD card for pin numbers and suggested fixes. [Report-only mode](#let-it-only-look) |
+| Use the instrument normally | The pin guard runs by default and reports problems such as shorted outputs, chattering buttons and a stuck I²C bus. [Pin protection](#the-protection-that-is-always-on) |
 
 ## Let it try each part with you
 
-**For every new build.** You need something to read: a monitor, a small display, or a serial or telnet console.
+Use a monitor, a small display, or a serial or telnet console for the prompts.
+The guide first surveys the wiring, then waits for you to operate controls or
+answer questions. If you have no way to read the prompts, use the report-only check.
 
-**Only a small display?** That is enough. It says each thing in a few words (`Turn right >>`), and the
-**[guide for a small display](lcd_guide.md)** has the rest of each: open it on a phone, or print it.
+If the front panel is all you have, put the
+[small display guide](lcd_guide.md) beside you. It gives the full instructions
+for messages such as `Turn right >>`.
 
-1. Put the SD card in your computer, and open `minidexed.lua` in a plain editor (Notepad will do).
-2. Add this line at the end, and save:
+1. With the Pi off, open `minidexed.lua` on the SD card in a plain text editor.
+   Add this at the end and save the file.
 
    ```lua
    debug.walkthrough = true
    ```
-3. Put the card back, and switch the Pi on. It looks at the wiring first, then asks you to try one thing after another, and says
-   for each which GPIO and which pin of the header its wires belong on:
-   - **knobs:** turn to the right, then press;
-   - **buttons:** press;
-   - **MIDI:** play some notes, over USB and then through the MIDI IN socket;
-   - **LEDs:** is it lit?
-   - **the display:** can you read this? (Asked after the knobs and buttons, as soon as one can answer.)
-   - **the sound:** do you hear the scale?
+2. Put the card back and start the Pi. Wait for the first prompt. The
+   walkthrough shows the expected GPIO numbers and header pins for each
+   part.
+3. Try each part when asked.
+
+   | Part | What to do |
+   |---|---|
+   | Knob or button | Turn the knob clockwise and press it when asked. For a separate button, press and release it. |
+   | MIDI | Play a few notes over USB or the DIN input, whichever it asks for. |
+   | LED or small display | Check that the light comes on or the test text is readable. |
+   | HT16K33 display | Check that all segments light and the digits appear in order. Confirm an address only if you know the device uses an HT16K33. [Segment display test](segments.md#connect-one) |
+   | Audio output | Listen for the test scale. |
 
 What it can see by itself is ticked off at once. For the rest there are three answers:
 
@@ -40,14 +133,17 @@ that works for two seconds passes over it: you may not have it. A MIDI keyboard,
 the wrong free pin is used where it is, and so is a button. An LED that lights the wrong way round, an OLED of another size,
 a DAC that the settings do not use and a volume that is too low are set right. "Try again" tries the next way, or shows more help.
 
-**At the end** it names what does not work yet, and asks whether to keep what it found. If all works, the next start is a normal one.
-If not, it can run again next time: switch off, look at the wires that `WIRING-REPORT.txt` names, and start again. The settings
-as they were are kept in `minidexed.before.lua`.
+**At the end** the guide lists anything that still needs attention. Choose **Keep**
+to save the accepted changes to `minidexed.lua`. The previous settings are saved
+in `minidexed.before.lua`. If a part still needs work, you can keep the parts that
+work and run the guide again at the next start. For a normal boot, finish the guide
+or turn off `debug.walkthrough` in the settings. Check `WIRING-REPORT.txt` before rewiring.
 
-- **Nothing is rushed, and nothing is lost.** The first step waits two minutes, each other one a minute, and longer while you do something. A part that may not be there is
-  passed over sooner. If nothing at all comes from you for three steps, it stops, and the Pi plays as it is.
-- **To leave it:** Esc on a PC keyboard, `pinsafe off` on a console, or just switch the Pi off: that is always safe. The report is written as it goes. The
-  whole log is in `minidexed.log` afterwards, for whoever helps you.
+- The walkthrough waits two minutes for the first input and usually one
+  minute per part after that. If no input arrives for three steps, it stops
+  and the instrument returns to normal operation.
+- **To leave it,** press Esc on a PC keyboard or enter `pinsafe off` on the console.
+  The guide writes the report as it goes. See `minidexed.log` for the full log.
 - **To begin again** while the Pi runs: `pinsafe walk` on a console.
 - **To stop it for good:** take the line out again, or set it to `false`.
 
@@ -109,8 +205,11 @@ knob looks like no knob until it is turned. And it cannot tell 5 V from 3.3 V: s
 
 ## The rules
 
-- **3.3 V only.** No GPIO pin may see 5 V. A knob's + goes to 3.3 V (pin 1 or 17), never to 5 V. An LCD's I2C backpack powered
-  from 5 V pulls its two lines up to 5 V: power it from 3.3 V, or take its pull-up resistors off.
+- **Switch the Pi off before connecting or moving wires.**
+- **GPIO uses 3.3 V logic.** Keep every signal at the Pi's GPIO within 0–3.3 V.
+  A 5 V I²C backpack may pull SDA and SCL up to its supply. Use a backpack that
+  supports 3.3 V operation or use a suitable I²C level shifter.
+  [Raspberry Pi GPIO documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#voltage-specifications)
 - **GPIO numbers are not pin numbers.** `clock = 5` means GPIO 5, which is pin 29 of the header. The report gives both.
 - **Pin 1** is at the end of the header where the SD card is, in the row nearer the middle of the board.
 - **An LED needs a resistor,** 330 Ohm or so, in line with it.
@@ -119,7 +218,7 @@ knob looks like no knob until it is turned. And it cannot tell 5 V from 3.3 V: s
 ## How it looks, and why that is safe
 
 At power on, before the display, the sound and the knobs have their pins, it pulls each pin up and then down with the Pi's own
-weak resistors, and reads it. That tells most things and can harm nothing. A few pins are then driven, for 8 millionths of a second
+weak resistors, and reads it. A few pins are then driven, for 8 millionths of a second
 at most, to tell a wire to ground from a resistor. It takes about a fifth of a second. The header's first two memory pins
 (GPIO 0 and 1), and GPIO 14 and 15 if the serial console is on them, are left alone.
 

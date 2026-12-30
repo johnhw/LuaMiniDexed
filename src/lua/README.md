@@ -144,7 +144,9 @@ edit).
 | Module | What it does |
 |---|---|
 | [`screen`](screen.lua) **S** | The text screen: panes, colours, the log |
-| [`panels`](panels.lua) **S** | Panels of widgets on it: layouts, meters, tables |
+| [`panels`](panels.lua) **S** | Layouts, meters, tables, large text and indicators |
+| [`screenfont`](screenfont.lua) **S** | Load a cell font and render text as a picture for HDMI |
+| [`ansifonts`](ansifonts.lua) | The original stage alphabet and its six styles |
 | [`themes`](themes.lua) | The panels' colour themes |
 | [`menuview`](menuview.lua), [`menukeys`](menukeys.lua) | The menus as an outline on the screen, and the PC keyboard's keys on them |
 | [`screenui`](screenui.lua) | Which dashboard is shown, blanking, paging the log |
@@ -176,6 +178,7 @@ edit).
 | [`pinsafe/header`](pinsafe/header.lua) | The 40-pin header: which GPIO is on which pin |
 | [`gpio`](gpio.lua) **S** | GPIO pins for scripts: LEDs, relays, buttons of your own |
 | [`segments`](segments.lua) **S** | Auxiliary LED displays, ownership, timing and recovery ([examples](../../docs/segments.md)) |
+| [`segments/wiring`](segments/wiring.lua) | RAM words and bars shared with the host panel |
 | [`segments/board`](segments/board.lua) | HT16K33 layouts and glyphs |
 | [`segments/device`](segments/device.lua) | The image and its transfers |
 | [`segments/format`](segments/format.lua) | Values that fit the available digits |

@@ -113,7 +113,7 @@ local function update(v, now)
   if v.testing then
     d:clear():brightness(v.settings.brightness or 5)
     if now % 2000000 < 1000000 then
-      for i = 1, d.digits do d:raw(i, d.layout.alpha and 0x7fff or 0xff) end
+      for i = 1, d.digits do d:raw(i, d.layout.all) end
       if d.layout.colon then for i in ipairs(d.chips) do d:colon(true, i) end end
     else d:text("12345678") end
   elseif v.handle then

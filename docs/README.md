@@ -1,31 +1,32 @@
-# The user's documentation
+# LuaMiniDexed user guide
 
-For people who play MiniDexed or write scripts for it. How it is built is in [`notes/`](../notes/README.md).
-
-| File | What |
+| What you want to do | Where to start |
 |---|---|
-| [`quickstart.md`](quickstart.md) | from nothing to a first sound; what is on the card; what to do when something is wrong |
-| [`segments.md`](segments.md) | HT16K33 numeric and alphanumeric displays, settings and Lua examples |
-| [`wiring.md`](wiring.md) | wiring faults: how MiniDexed finds them, the rules of wiring, the protection that is always on |
-| [`lcd_guide.md`](lcd_guide.md) | the walkthrough with only a small display: what each of its words means, to have beside you |
-| [`configuring.md`](configuring.md) | the reference: how to use the settings, performances, voices, effects, the screen, safety |
-| [`settings.md`](settings.md) | every setting, its default and range (made from the code by [`tools/generate.lua`](../tools/generate.lua)) |
-| [`using_lua.md`](using_lua.md) | scripts, explained with examples; the table of hook points |
-| [`lua_api.md`](lua_api.md) | the functions scripts use most, at a glance |
-| [`live_coding.md`](live_coding.md) | changing scripts while you play |
-| [`playing_together.md`](playing_together.md) | drones, a tuning for each part, loops that drift, chance; and one box for several players |
-| [`patch_editor.md`](patch_editor.md) | the patch editor; also its Help tab |
-| [`editor_format.md`](editor_format.md) | the patch editor's JSON files |
-| [`changes.md`](changes.md) | what changed, release by release |
-| [`images/`](images/) | the pictures. [`gpio-pinmap.svg`](images/gpio-pinmap.svg) is made by [`tools/gpio-pinmap.py`](../tools/gpio-pinmap.py), the others ([`Mercury_LuaMiniDexed.png`](images/Mercury_LuaMiniDexed.png), [`dashboard.png`](images/dashboard.png), [`patch_editor.png`](images/patch_editor.png)) are for the top-level README |
+| Start playing, including with a TV and gamepad | [`quickstart.md`](quickstart.md) |
+| Find out what the instrument can do | [`features.md`](features.md) |
+| Fix silence, a stuck note, a missing device or a failed save | [`troubleshooting.md`](troubleshooting.md) |
+| Save sounds, layer or split a keyboard, or prepare a gig or DAW project | [`performances.md`](performances.md) |
+| Connect a new board, display, encoder, button or pedal | [`wiring.md`](wiring.md) |
+| Follow the wiring walkthrough on a small LCD or OLED | [`lcd_guide.md`](lcd_guide.md) |
+| Build a large-text stage display for HDMI | [`hdmi_stage.md`](hdmi_stage.md) |
+| Set up a numeric or alphanumeric LED display | [`segments.md`](segments.md) |
+| Edit or audition sounds in a browser | [`patch_editor.md`](patch_editor.md) and [`editor_format.md`](editor_format.md) |
+| Set up drones, alternate tunings, loops or several players | [`playing_together.md`](playing_together.md) |
+| Look up a setting, menu item, or file | [`configuring.md`](configuring.md) and [`settings.md`](settings.md) |
+| Run an included script or write your own | [Example scripts](../examples/scripts/README.md), [`using_lua.md`](using_lua.md) and [`lua_api.md`](lua_api.md) |
+| Change a script while the instrument is playing | [`live_coding.md`](live_coding.md) |
+| Update a card or move from the original MiniDexed | [Update an existing card](quickstart.md#updating-to-a-newer-release) or [convert an original MiniDexed card](quickstart.md#upgrading-from-an-older-minidexed) |
+| Check what changed in a release | [`changes.md`](changes.md) |
 
-## Before a change
+The documentation in a release ZIP describes that release. The source tree
+can be ahead of it. Use the [development notes](../notes/README.md) to build
+or contribute to LuaMiniDexed.
 
-- **They ship in each release,** all but this file, and are read there with no network. A change that a user sees is described here
-  in the same commit, and gets its line in `changes.md`.
-- **Plain English:** short sentences, British spelling, and no word the reader has not been given.
-- **Some lists are checked against the code:** the actions and the settings that apply at once (`configuring.md`) and the hook points
-  (`using_lua.md`), by the host tests `doclists` and `hooks`; every link by `doclinks`; the examples, and that every menu item is named, by `docsamples`.
-- After a change to `patch_editor.md` run [`tools/md2html.py`](../tools/md2html.py), and commit the Help tab it makes. It knows only the Markdown that is
-  used there now.
-- Links lead to headings (`configuring.md#modulation`), so a heading renamed breaks them: `doclinks` says which.
+For work on the guides, see the [documentation writing checklist](../notes/doc-writing.md).
+
+Images used in the guides:
+
+- [`dashboard.png`](images/dashboard.png) and [`patch_editor.png`](images/patch_editor.png) in the feature map
+- [`hdmi_stage.png`](images/hdmi_stage.png) and [`hdmi_fonts.png`](images/hdmi_fonts.png) in the stage display guide
+- [`gpio-pinmap.svg`](images/gpio-pinmap.svg) in the wiring guide
+- [`Mercury_LuaMiniDexed.png`](images/Mercury_LuaMiniDexed.png) in the main README

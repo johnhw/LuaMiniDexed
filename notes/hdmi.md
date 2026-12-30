@@ -101,6 +101,22 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 - **Far places are held off every pane**: the FFI takes a number of 2^32 or more modulo
   2^32, so [`screen.lua`](../src/lua/screen.lua) checks before C++ sees it.
 
+### Large text and cue indicators
+
+[`screenfont.lua`](../src/lua/screenfont.lua) lays out CP437 font glyphs as
+a picture for `screen.blit`. [`make-ansifonts.lua`](../tools/make-ansifonts.lua)
+draws the original glyph paths into half-block cells at build time. This keeps
+a layout change from spending the Lua watchdog's time drawing glyphs. Letters
+have proportional widths and the digits in each face are tabular. The optional desktop
+importer converts a TheDraw font into bounded Lua data. It uses upstream's
+parsed glyphs, so the kernel and the release carry only the original fonts.
+
+The large text and badge widgets share the same highlight phase. The panels'
+update clock advances it, starting in the highlight colour when the condition
+first becomes true. Each widget caches what it last drew and uses the existing
+cell renderer. A shorter caption fills its old cells with its background. Try
+the [stage layout](../examples/scripts/hdmistage.lua) and check its screen in QEMU.
+
 ### Layouts over each other
 
 - **Each script has one layout, and they lie on each other** (the user's decision, 26 December 2026: when a script's goes, the

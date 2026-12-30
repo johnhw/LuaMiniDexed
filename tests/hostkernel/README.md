@@ -23,6 +23,7 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 |---|---|
 | [`Makefile`](Makefile) | what is compiled: the folders of `src/`, and what each core's `core.mk` says. Circle and LuaJIT are copied and patched in `out/`; the submodules are not touched |
 | [`host.cpp`](host.cpp) | what stands for Circle's drivers and for `kernel.cpp`: the clock, the card (an image, through FatFs), a framebuffer, a small main loop |
+| [`segment-wiring.lua`](segment-wiring.lua) | makes the panel's C++ header in the build directory from [the Lua wiring](../../src/lua/segments/wiring.lua) |
 | [`stubs.lua`](stubs.lua) | writes a function that returns 0 for each driver's that is still missing. `STUBS=1` in the environment says which are called |
 | [`run.sh`](run.sh) | `qemu/run.sh`'s options, for `tests/run-qemu.sh` |
 | [`panel.cpp`](panel.cpp) | the pins (and their interrupts), the I2C bus with an LCD, an OLED and HT16K33 displays, a UART (and its far end, over UDP), the panel's keys, the WAV file |

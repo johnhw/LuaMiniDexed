@@ -1,12 +1,13 @@
 # Lua API at a glance
 
-A map of what Lua code can reach in MiniDexed: the ways code gets in, and the
-functions of the modules scripts use most. [Using Lua](using_lua.md) explains
-them with examples; this page is for finding things.
+Look up a function by what you want it to do, from playing notes to
+changing a performance or driving a display. For a working first script,
+start with [Using Lua](using_lua.md#a-first-script).
 
-Each module is a file in [`src/lua/`](../src/lua/) (in a release, `lua-modules/`), and each
-file begins with a full summary of what it offers. [`src/lua/README.md`](../src/lua/README.md) lists
-every module. Load one with `local synth = require "synth"`.
+Load a module with a line such as `local synth = require "synth"`. For
+full signatures and return values, read the header of its file in
+[`src/lua/`](../src/lua/), or in the release ZIP's `lua-modules/` folder.
+[Module index](../src/lua/README.md)
 
 **In this page:** [ways in](#ways-in), [the rules](#the-rules), [hooks](#hooks-hooks), [time](#time-sched-and-tempo),
 [MIDI](#midi-midi), [the TGs](#the-tgs-synth-expression-response-tuning), [voices and waves](#voices-patch-waves-and-algorithms),
@@ -33,13 +34,15 @@ every module. Load one with `local synth = require "synth"`.
 
 ## The rules
 
-- **Numbers count from 1:** TGs, MIDI channels (1-16), voices (1-32), banks,
-  performances, operators. MIDI data stays as sent (notes, CC numbers and
-  values, velocities 0-127).
-- **A handler that returns `true`** uses the event up: nothing after it,
-  built in or not, sees it.
-- **Setters return `true`, or `nil` and the reason.** They don't raise
-  errors for a bad value.
+- Use 1-based numbers for TGs, Lua MIDI channels, voices, banks,
+  performances and operators. MIDI data fields such as note, program and
+  controller numbers retain their 0–127 values.
+- **A handler that returns `true`** consumes the event on hooks that
+  allow it. Notification hooks run all their handlers.
+  [Which hooks allow this](using_lua.md#hook-points)
+- Check each setter's documented return values. Many return `true` or
+  `nil, reason`. For a queued load or save, check the completion callback
+  for the result.
 - **Everything a script makes belongs to it:** hooks, tasks, curves,
   modulation routes and sources, actions, console commands, named curves,
   waves and SysEx handlers all go when the script is unloaded or replaced.
@@ -206,7 +209,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `gamepad.state(n)`, `gamepad.value(n, name)` | Game pad n (1-4) as last read: its buttons held and its axes; one button or axis |
 | `gamepad.set_bindings(t)` | Bindings of the script's own over the settings' (`{ a = "note:60", b = "chord:60+64+67", left_y = "cc:74" }`) |
 | `gamepad.rumble(n, mode)`, `gamepad.led(n, mode)` | A pad's rumble and LEDs, where it has them |
-| `hardware.encoder(slot)`, `hardware.display()`, `hardware.dac()` | Whether an encoder has been used, the display answers on I2C, a DAC answered on I2C: true, false, or nil (none set up, or it cannot be asked), and why |
+| `hardware.encoder(slot)`, `hardware.display()`, `hardware.dac()` | Checks for encoder activity or a response from the display or DAC. Returns `true`, `false`, or `nil` and a reason when it cannot check. |
+| `segments.take(n)`, `segments.release(n)` | Borrow a configured HT16K33 display and return it to its normal view. [Draw on a segment display](segments.md#from-a-script) |
 
 ## The system: `scripts`, `live`, `fault`, `logging`, `card`, `osc`, `buildinfo`
 

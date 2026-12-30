@@ -1,13 +1,18 @@
-# Drones, tunings, loops and chance; and playing together
+# Playing together, looping and tuning
 
-For slow, strange or shared music: a tuning for each part, a note that sounds for an hour, loops that drift apart, notes drawn by chance
-that you can have again, and one box in the middle of a room that several people play. Everything here is explained in full elsewhere;
-this page says what goes together. The settings below go in `minidexed.lua` on the card.
+Give players separate parts on one Pi, play a drone underneath them, or
+record a long session. For one keyboard playing a split or a set of
+presets, start with [Play and organise performances](performances.md).
+
+[Separate tunings](#a-tuning-for-each-part) · [Hold a drone](#a-drone) · [Record a long take](#an-hour-recorded) · [Make loops](#loops-that-drift-apart) · [Repeat a chance piece](#chance-and-the-same-again) · [Set up several players](#several-people-at-one-box)
 
 ## A tuning for each part
 
-Put your Scala files (`.scl`) in the folder `tuning` on the card. Then each TG's menu has **Scale**: *As settings* (the setting
-`tuning.scale`, for every TG), *Equal*, or one of your files. Save the performance, and the tunings are in it. In the file it is
+Copy your Scala files (`.scl`) to `tuning/` on the card. On each TG,
+choose **Scale** and select the file you want for that part. Choose
+**As settings** to inherit the global `tuning.scale`, or **Equal** for
+equal temperament. Save the performance to keep your choices. Here is the
+equivalent in a performance file.
 
 ```lua
 tg = {
@@ -22,9 +27,11 @@ tg = {
 
 ## A drone
 
-- **Give it a TG of its own, with the channel off,** and let a script hold its notes. On a TG that is also played, a new note past the
-  polyphony takes the oldest one, which is the drone, and a key let go ends the drone's note of the same key.
-- **Something slow in it:** a voice with a long release, and an LFO of [the modulation](configuring.md#modulation) at 0.05 Hz, shape `smooth`.
+Reserve a TG for the drone and set its channel to **Off**, so the
+keyboard plays your other parts. A shared part can steal a held drone
+note when it runs out of polyphony. To give the drone some movement,
+try a slow `smooth` LFO, such as 0.05 Hz.
+[Modulation](configuring.md#modulation)
 
 ```lua
 -- lua/library/drone.lua: Performance > Scripts, On; then save the performance
@@ -39,22 +46,37 @@ An All Notes Off ends it, until the performance is loaded again; with `midi.note
 
 ## An hour, recorded
 
-As the card comes, the recorder keeps the last 15 minutes, and the sound stops while it saves. For a long take:
+Use **Record → Mode → Start to stop** and **Record → Saving → Background**
+before a long session on a supported Pi. Press **Rec/Stop** at the beginning
+and end. To have those modes ready at boot, set these lines in `minidexed.lua`.
 
 ```lua
 record.mode = "once"            -- from a start to a stop. In the menus: Record > Mode, Start to stop
 record.save = "background"      -- written as you play, as long as there is room. Record > Saving, Background
 ```
 
-An hour of stereo is 1.4 GB. If the power goes, all but the last ten seconds are kept, but not the MIDI file and the patch, which are
-written after the end. `record.start()` in a script records from the start-up performance's first note
-([Recording](configuring.md#recording)).
+Allow roughly 1.4 GB per hour for stereo at 48 kHz in the default float
+format. After a power cut, LuaMiniDexed tries to repair the unfinished
+WAV at the next boot or when you reconnect its drive. An interrupted file
+may lose its last ten seconds and the MIDI and performance files, which
+are written when recording ends. Let the recorder finish saving before
+removing the card or drive. [Background recording](configuring.md#recording-in-the-background)
 
 ## Loops that drift apart
 
-The example script [`looper.lua`](../examples/scripts/looper.lua) has four tracks. Give each a length in **Beats** (7, 8 and 9, say) and record
-into it: each goes round by itself. **All** stops them, and starts them together. They are saved with the performance.
-Turn **Free** on if someone's clock may start again while they play: they then keep their places to each other.
+1. Enable [`looper.lua`](../examples/scripts/looper.lua) under
+   **Performance → Scripts**. Open **Looper** from the top menu.
+2. Pick **Track** 1 and set **Beats** to 7. Select **Loop** to arm it
+   and start playing on the next bar. It begins repeating once it has
+   recorded the chosen length.
+3. Repeat with lengths of 8 and 9 on two other tracks. Each repeats on its
+   own cycle. Use **All** to stop or start them together. Enable **Free**
+   if the loops should keep their relative positions when external MIDI clock
+   restarts.
+4. Save the performance to keep the loops. When loaded, they are stopped
+   until you start them. If a TG is assigned to a particular MIDI device and
+   stays silent on loop playback, check its **Device** filter. The looper
+   plays MIDI through the scripts and does not originate from that keyboard.
 
 For loops typed instead of played, see [`live_coding.md`](live_coding.md).
 

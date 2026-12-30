@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The persona review: the 24 people of notes/design/personas.md, each with their walks of notes/design/scenarios.md,
+"""The persona review: the people of notes/design/personas.md, each with their walks of notes/design/scenarios.md,
 analysed by agents as that note says (How the walks are analysed), and one report of what they found. Each persona has
 
   reader    method (a): the source read as them. It can read this clone, and run nothing

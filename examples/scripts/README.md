@@ -1,10 +1,18 @@
-# MiniDexed user scripts
+# Example scripts
 
-A user script is a Lua file that hooks into MiniDexed while it runs: it can change or
-consume incoming MIDI, add menu items, add keys to performance files, react to button
-events, or run code on every main-loop pass.
+Add chords, an arpeggio, a looper or a set list to your instrument. The
+scripts below ship in `lua/library/` on the release card and include
+instructions at the top of each Lua file.
 
 ## Loading a script
+
+To try a bundled script with a sound, open **Performance → Scripts**,
+find the script and set it to **On**. Its controls usually appear near
+the end of the top menu. Try the script before you save. For example,
+open **Arpeggio**, pick **Mode → Up** and hold a chord. Save the performance
+to recall the same script with it.
+
+You can also load scripts in these ways:
 
 - **From the SD card:** put `NAME.lua` in `SD:/lua/scripts/`. Every script there loads at
   boot, in name order (use `10-first.lua`, `20-second.lua` to set the order). Set
@@ -45,7 +53,8 @@ MIDI handling go on.
 The hook points, their arguments and what a true result means are listed in
 [Hook points](../../docs/using_lua.md#hook-points).
 
-Some tips:
+When adapting the examples, check which kinds of MIDI events they handle.
+
 - **Changing a message:** a MIDI handler may change the message's bytes in place
   (`msg.data[1] = note + 12`).
 - **Making notes:** `require("midi").note_on(ch, note, vel)`, `note_off(ch, note)` and
@@ -79,6 +88,7 @@ The other examples:
 | [`dx7eg.lua`](dx7eg.lua) | The DX7's envelopes worked out in Lua: each operator's EG opened up, and its gain (`opN.gain`) moved along the curve the voice's EG would give, with the engine's own arithmetic; each note on a TG of its own, for polyphony (menu: DX7 EG) |
 | [`lfos.lua`](lfos.lua) | Several LFOs at once on one TG: two operators' gains swelling against each other, a random drift of detune and pan, a key-synced vibrato as deep as the mod wheel (a source of the script's own), a filter LFO in time with the tempo (menu: LFOs) |
 | [`mpe.lua`](mpe.lua) | MPE-style expression: each channel's pitch bend and pressure bend and swell only its own notes (TGs on Omni) |
+| [`hdmistage.lua`](hdmistage.lua) | A dashboard for small HDMI monitors. Large performance and tempo readouts with transport and clock badges. [Customise it](../../docs/hdmi_stage.md) |
 | [`hdmistatus.lua`](hdmistatus.lua) | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes; laid out again when the margins change (on a screen too small for it, it says why and stops) |
 | [`hdmilayout.lua`](hdmilayout.lua) | The default dashboard (`screen.dashboard`): the HDMI screen as panels ([`panels.lua`](../../src/lua/panels.lua)): audio (MIDI channels, inputs, meters, volume, outputs, effects), the OSC and MIDI messages, the synth (the performance, the tempo, the TGs in use of all, a table of the TGs paged with Ctrl+Page Up/Down), the menu, stats (with a heart that beats with the tempo), network, configuration, the Lua console (F12), the 88 keys (every TG's notes) and the log, coloured by each panel's role in a theme ([`lua/themes.lua`](../../src/lua/themes.lua)); sized by weights, so it fits any screen; copy and rearrange it to make your own |
 

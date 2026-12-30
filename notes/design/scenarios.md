@@ -2,13 +2,13 @@
 
 > **Read it** to test the UI on people, by hand, on paper or in the simulator, and before you analyse it for them;
 > [`personas.md`](personas.md) says who each is.
-> **State:** a draft for the user to review: 62 walks for 24 personas, and how they are analysed. All were reviewed on 29 December 2026, most of them played once.
+> **State:** a draft for the user to review: 65 walks for 25 personas, and how they are analysed. The first 62 were reviewed on 29 December 2026, most of them played once.
 > **In short:** each walk has an id (P1.S1), a situation, steps with what the person must see or hear, what can go wrong, and
 > "done", judged at the next start. Analysis asks five questions (ease, access and discovery, controls, dangers,
 > interruptions) two ways apart: the source read as the persona, and a sock-puppet agent that knows only what the persona
 > knows, never the source or notes, in the host simulator. A table says which walks it cannot yet run.
 
-**Parts:** [How a walk is written](#how-a-walk-is-written) · P1 to P24, a heading each · [How the walks are analysed](#how-the-walks-are-analysed)
+**Parts:** [How a walk is written](#how-a-walk-is-written) · P1 to P25, a heading each · [How the walks are analysed](#how-the-walks-are-analysed)
 ([the five questions](#the-five-questions), [the two methods](#method-a-reading-the-source-as-them), [a finding](#a-finding), [which walks the simulator can run](#which-walks-the-simulator-can-run)) · [What the walks found](#what-the-walks-found)
 
 ## How a walk is written
@@ -715,6 +715,61 @@ Ids are never reused. A walk that no longer fits is marked *retired*, and stays.
   visitor swaps a sound; the save mutes the room; the tuning goes with a reset; a full set of voices drops the drone for the newcomer's notes.
 - **Done:** everyone was heard, nobody could spoil it for long, and the next day the whole evening is on the stick.
 
+## P25 Grey
+
+### P25.S1 Bring up the custom TouchOSC layout
+
+- **Situation:** at rehearsal with the tablet, synth and laptop on the stage network. Grey has a TouchOSC layout with
+  their own addresses, a prepared phrase, and controls that send both button edges and two values from an XY pad.
+- **Steps:**
+  1. Connects the tablet and checks the OSC reply on it. → Grey can tell that messages reach the intended instrument
+     and that replies reach the tablet.
+  2. Maps a fader and the XY pad to the chosen sounds and effects. Moves them across their ranges. → Each control
+     changes the intended parameter. The sound and the reported values follow the movements.
+  3. Presses and releases a cue. → One phrase plays. The tablet shows the cue that actually started.
+  4. Restarts the synth and opens the layout again. → The mappings load with the set and the tablet shows the current
+     values before Grey touches anything.
+- **Could go wrong:** the reply goes to the wrong port, the axes are swapped, the button release launches a second
+  phrase, or the script was loaded for rehearsal and omitted from startup.
+- **Done:** the layout still controls the correct parameters after a restart, and one tap plays one phrase and shows
+  which cue is active.
+
+### P25.S2 Launch a cue against the stage clock
+
+- **Situation:** dress rehearsal. One hardware sequencer supplies MIDI clock and transport. It also sends prepared
+  notes to the stage instruments. A bridge carries timing from that same source to the lighting controller, which
+  runs its own DMX cues. Grey's tablet sends OSC to the synth.
+- **Steps:**
+  1. Starts the sequencer from the beginning. → The instruments follow the same beat and the lighting operator sees
+     the expected starting cue.
+  2. Taps a cue just before the next bar, then modulates the sound while it plays. → The phrase starts at the
+     intended bar and the faders respond without shifting it.
+  3. Stops, continues, then restarts the sequencer from the beginning. → Grey can tell which cues are pending, which
+     are playing, and whether the restart cleared a cue from the previous run.
+  4. Stops the clock feed during the rehearsal and restores it. → Grey can tell the beat has stopped advancing and
+     bring the set back in together from a known point.
+- **Could go wrong:** another MIDI device starts sending clock, the synth falls back to its internal tempo without
+  Grey noticing, or an old cue fires when transport resumes.
+- **Done:** the prepared phrase, the other instruments and the lighting cue line up at the intended bar, including
+  after a deliberate restart. Grey knows which device supplies timing and how to recover it.
+
+### P25.S3 Get the tablet back without stopping the set
+
+- **Situation:** the wired sequencer and lights are running. Grey has just sent a cue and set a pair of faders.
+  Another performer is playing a separate part on the synth over wired MIDI.
+- **Steps:**
+  1. Drops the tablet off Wi-Fi while the phrase and the other parts are playing. → The wired clock and parts carry
+     on and the last received parameter values stay in effect.
+  2. Reconnects the tablet without touching the controls. → The tablet shows the active cue and the current values
+     and does not send stale values or repeat the last cue.
+  3. Uses their recovery control to cancel their queued cue, then launches the next one. → The other performer's
+     part keeps playing and the next cue starts once.
+  4. After rehearsal, restarts the synth from the saved setup. → The same control and recovery routes are available.
+- **Could go wrong:** a missing button release leaves a sound held, an old value is sent on reconnect, or a broad panic
+  silences another performer's part.
+- **Done:** the dropout and reconnect cause no extra cue, level jump or loss of the wired parts. Grey can continue
+  from the next intended cue and recover the setup after restart.
+
 ## How the walks are analysed
 
 A draft method, first used on P24: five questions, answered two ways that do not see each other's work.
@@ -886,15 +941,18 @@ takes a person: the simulator finds where to ask one.
 | P24.S3 | I | yes | |
 | P24.S4 | I | yes | |
 | P24.S5 | I | part | plugs pulled and put back; a room's loudness; the visitor's real clock |
+| P25.S1 | I | part | TouchOSC itself. The host can exchange OSC datagrams, though the puppet has no OSC command |
+| P25.S2 | I | part | the sequencer, other instruments and DMX. The host takes MIDI clock bytes on its simulated DIN input, outside the puppet's controls |
+| P25.S3 | I | part | a tablet losing and regaining Wi-Fi and what its layout sends on reconnect. The host can stop and resume one OSC sender while MIDI continues |
 
 **The patch editor** (E) can be used since 29 December 2026: its own page in a headless Chromium, joined to the box by MIDI both ways
 (`./box editor`: [`tests/personas/`](../../tests/personas/README.md)). A walk with D as well is not given to a puppet.
 
-Of the 62: 3 *today*, 27 *yes*, 27 *part*, 5 *no*.
+Of the 65: 3 *today*, 27 *yes*, 30 *part*, 5 *no*.
 
 ## What the walks found
 
-### All of them, 29 December 2026
+### The first 24 personas, 29 December 2026
 
 By [`tests/personas`](../../tests/personas/README.md): each walk read in the source, and played once where the simulator can. What came of it, joined, checked and ranked, is [`priorities.md`](priorities.md). The verdicts are of the two together, held
 against the state after the last start; *read* is by the source alone.
@@ -925,6 +983,24 @@ against the state after the last start; *read* is by the source alone.
 | P22 | | S2 | S1 | PCCH (6); Split twice (8); the set list |
 | P23 | S2, by a workaround | S1 | | an old log (4); silence on a Pi 5's `hdmi` (4) |
 | P24 | S1, S2 (read) | S3, S4, S5 (read) | | better than below. Left: a visitor's All Notes Off (8), a number that brings a piece back, one detent a number |
+
+### P25 Grey, 30 December 2026
+
+**Method.** [The persona runner](../../tests/personas/README.md) reviewed P25 with careful hands. A separate
+loopback run used the host kernel, a release-style card with a small cue script, OSC datagrams from a tablet
+stand-in, and MIDI clock and notes on the simulated DIN port. UDP MIDI supplied a second clock. The card was
+reused for the power cycle. The puppet used console commands for its OSC and sequencer stand-ins. Its cue and fader feedback was visible in
+the console. The separate loopback run confirmed delivery to an OSC receiver and checked the synth's state and audio output.
+
+| Walk | What worked on the host | What still needs the rig |
+|---|---|---|
+| P25.S1 | `/ping` replied. A fader reached both endpoints, and a two-value message set pan and cutoff. One press and release queued one phrase. After reboot the custom addresses worked again and readback showed the saved starting values. During the set the cue script supplied the current cue and the parameter queries supplied the live values. | TouchOSC's layout, its listening port and its visual feedback. |
+| P25.S2 | At 120 BPM the phrase launched once at beat 4. Stop held the queued phrase and Continue let it play. In `midi` mode a missing clock held the beat. A fresh Start cleared an old cue through the script's transport hook. A second MIDI source was ignored while DIN was active and could take over after DIN went silent. After the synth restarted mid-set, clock pulses alone advanced a new local count. Song Position and Continue restored beat 32 in the test. | The hardware sequencer, the other MIDI instruments, the lighting bridge and the timing of the actual DMX cues. |
+| P25.S3 | With the OSC client closed, the wired input kept clocking the set, and audio was present. A new client read the same cue and fader state. The script cancelled one queued cue and launched the next one once. The recovery control was available again after restarting from the same card. | A real Wi-Fi dropout, what TouchOSC sends on reconnect, and any missed releases from controls that can hold a note or pedal. |
+
+The synth part of each walk is **partly done**. Grey needs a script for the cue queue, its feedback and
+its recovery controls. With the stage setup in P25.S2, the sequencer supplies the common timing and the
+lighting controller drives DMX. [Follow-up findings](../open.md#from-greys-persona-review-30-december-2026).
 
 ### P24, 28 December 2026
 

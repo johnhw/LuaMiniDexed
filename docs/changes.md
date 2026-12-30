@@ -1,15 +1,20 @@
 # What changed, release by release
 
-The newest first. What LuaMiniDexed does as a whole is in the
-[README](../README.md); where it differs from the original MiniDexed is
-[there too](../README.md#coming-from-minidexed).
+The latest release is first. Find setup and playing guides in the
+[feature map](features.md), or follow the [migration steps](quickstart.md#upgrading-from-an-older-minidexed)
+if you are moving from the original MiniDexed.
 
 ## lua-1.7 (since lua-1.6)
 
-**If you are upgrading:**
+### Before you update
 
-- **The network:** the Pi answers only its own network. A computer on another subnet (a second router, a VPN) no longer reaches it: set `network.local_only = false` for that ([configuring.md](configuring.md#network)). A second program on the same computer is refused an RTP-MIDI session while the first has it.
-- **Your settings file counts over a board's,** also where it gives the default: with `board = ...`, a `display.type`, `sound.device` or pin that you set is used now. A file of an earlier release, which lists every setting, works as before; one written by hand may now turn off what the board turned on.
+Back up your card and follow the [update steps](quickstart.md#updating-to-a-newer-release).
+If you use a custom board file, custom Lua modules, external MIDI control
+or a performance tuned by ear, check the changes below before using the
+new card in a session.
+
+- **Network access:** by default the Pi accepts connections from its own subnet. A computer on another subnet (a second router, a VPN) no longer reaches it: set `network.local_only = false` for that ([configuring.md](configuring.md#network)). A second program on the same computer is refused an RTP-MIDI session while the first has it.
+- **Board settings:** an explicit value in your `minidexed.lua` can override a board preset, even when it equals the built-in default. Check any changes you made to the display, sound device or pins. [Board presets and older files](configuring.md#board-presets)
 - **Copies of modules on the card** that you never edited are no longer used once the kernel is updated: the built-in ones are. One you edited is used, as before. `BUILD` and `MANIFEST` need not be copied any more.
 - **Knobs and CCs:** a choice under a CC (an LFO's wave, a reverb's type) has equal parts of its travel, so a knob learnt for one may switch a little earlier or later. A TG's note filter now holds for `synth.note_on` too.
 - **The plate reverb at 88.2 kHz and up** is as long and as bright as at 48 kHz: a performance set by ear there should be set again.
@@ -25,7 +30,16 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **PCCH, Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
   `minidexed.lua` afterwards, that counts.
 
-**What is new:**
+### Guides for the new features
+
+| If you want to | Start here |
+|---|---|
+| Play a first sound or try a gamepad | [Quick start](quickstart.md) |
+| Save favourites, prepare a live set or recall performances from a DAW | [Play and organise performances](performances.md) |
+| Diagnose a problem or get a log | [Troubleshooting](troubleshooting.md) |
+| Use the editor, new displays or the looper | [Feature map](features.md) |
+
+### What is new
 
 - **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty
   place is stored in at once. The card has its first sound, First Light, in bank 127 too.
@@ -262,7 +276,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 **What is new:**
 
-- **Sound.** All of these are described in the [README](../README.md#features-in-detail). A voice that uses none of them sounds as it did, bit for bit.
+- **Sound.** The [feature map](features.md) gives an overview of sounds and effects. A voice that uses none of them sounds as it did, bit for bit.
   - **An overdrive for each TG** (`overdrive`, 0 to 60 dB): a warm saturation before the volume and the filter, with the level made up again. TG menu: Overdrive.
   - **Oversampling** (`engine.oversampling`, 2 to 32 times; the presets `"16x32x2x48"`, `"32x32x2x48"`, `"16x32x4x48"`, `"8x32x8x48"` and `"8x16x16x48"`): each TG's sound is made at a higher rate and filtered back down, so bright, high notes lose the tones that do not belong to them ([Oversampling](configuring.md#oversampling)).
   - **Two more filters for each TG:** a state-variable filter and a ladder, both with drive.
@@ -363,7 +377,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - a hung FTP transfer holding a session until a reboot.
 
   System Reset now also cancels scripts' tasks and reloads the performance's scripts. Saves are atomic: a reset or power cut during one leaves the old file.
-- **A pin map** of the GPIO header ([Pinout](../README.md#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
+- **A pin map** of the GPIO header ([Pinout](wiring.md#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
 - **For script writers:** the natives count slots, voices, encoders, curves and MIDI thru routes from 1, and the console's `encoder` command too. Functions that fail return nil and the reason, not false. `md_safe_mode` is gone: use `require("native").safe`. Upstream's `updater.py` and `miditest.py` are removed, and [`syslogserver.py`](../tools/syslogserver.py) is now in [`tools/`](../tools/).
 
 ## lua-1.3 (since lua-1.2)

@@ -23,6 +23,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include "host.h"
+#include "segment-wiring.h"
 #include <circle/gpiopin.h>
 #include <circle/i2cmaster.h>
 #include <circle/serial.h>
@@ -320,7 +321,12 @@ static void SegmentWrite (TBackpack &B, const u8 *p, unsigned n)
 // clockwise from the top. The alpha's centre bar is in two halves.
 static void SegmentDraw (const TBackpack &B, unsigned a)
 {
+	const auto &W = B.bAlpha ? s_alpha : s_seven;
 	bool bLit = B.bRunning && B.bOn;
+	auto word = [&B, bLit] (unsigned i) -> unsigned
+	{
+		return bLit ? B.RAM[2*i] | B.RAM[2*i+1] << 8 : 0;
+	};
 	printf ("HT16K33 0x%02X %s brightness %u%s\n", a, B.bAlpha ? "alpha" : "seven",
 		B.nBrightness, bLit ? "" : " (off)");
 	for (unsigned y = 0; y < 5; y++)
@@ -328,26 +334,28 @@ static void SegmentDraw (const TBackpack &B, unsigned a)
 		fputs ("│", stdout);
 		for (unsigned i = 0; i < 4; i++)
 		{
-			if (!B.bAlpha && i == 2) putchar (bLit && (B.RAM[4] & 2) && (y == 1 || y == 3) ? '.' : ' ');
-			unsigned j = 2 * (i + (!B.bAlpha && i >= 2));
-			unsigned m = bLit ? B.RAM[j] | B.RAM[j+1] << 8 : 0;
+			if (W.ColonMask && i == W.ColonAfter)
+				putchar ((word (W.ColonWord) & W.ColonMask) && (y == 1 || y == 3) ? '.' : ' ');
+			unsigned m = word (W.Word[i]);
 			if (y == 0 || y == 4)
 			{
-				fputs (m & (y ? 8 : 1) ? " ─── " : "     ", stdout);
+				fputs (m & (y ? W.D : W.A) ? " ─── " : "     ", stdout);
 			}
 			else if (y == 2)
 			{
-				bool left = m & 64, right = B.bAlpha ? m & 128 : left;
+				bool left = m & W.G, right = m & W.H;
 				printf (" %s%s%s ", left ? "─" : " ", left || right ? "─" : " ", right ? "─" : " ");
 			}
 			else
 			{
-				unsigned spokes = B.bAlpha ? m >> (y == 1 ? 8 : 11) : 0;
-				printf ("%s%s%s%s%s", m & (y == 1 ? 32 : 16) ? "│" : " ",
-					spokes & 1 ? (y == 1 ? "╲" : "╱") : " ", spokes & 2 ? "│" : " ",
-					spokes & 4 ? (y == 1 ? "╱" : "╲") : " ", m & (y == 1 ? 2 : 4) ? "│" : " ");
+				bool top = y == 1;
+				printf ("%s%s%s%s%s", m & (top ? W.F : W.E) ? "│" : " ",
+					m & (top ? W.I : W.L) ? (top ? "╲" : "╱") : " ",
+					m & (top ? W.J : W.M) ? "│" : " ",
+					m & (top ? W.K : W.N) ? (top ? "╱" : "╲") : " ",
+					m & (top ? W.B : W.C) ? "│" : " ");
 			}
-			putchar (y == 4 && (m & (B.bAlpha ? 0x4000 : 0x80)) ? '.' : ' ');
+			putchar (y == 4 && (m & W.P) ? '.' : ' ');
 		}
 		fputs ("│\n", stdout);
 	}

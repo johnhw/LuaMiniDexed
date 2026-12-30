@@ -1,13 +1,13 @@
 MiniDexed @VERSION@ patch editor
 @UNDERLINE@
 
-Edits whole MiniDexed performances in a web browser (Chrome, Edge or
-Firefox), playing the Pi's own sound engine, then saves them as files to
-copy to the Pi's SD card.
+Open minidexed-editor.html in Chrome or Edge. Click inside the
+page to enable sound, then play with the Z row of your keyboard. The
+editor plays and edits whole LuaMiniDexed performances on your computer.
 
-Open minidexed-editor.html in Chrome or Edge. That one file is the whole
-editor: nothing else is needed. Its Live page is minidexed-live.html (keep
-the two in one folder).
+Use Export to keep a JSON copy or Pi over MIDI to send the performance
+to a connected instrument. Use minidexed-live.html to edit the sound
+already playing on a Pi. Keep both HTML files in the same folder.
 
 The folder site/ is the same editor in its separate files, for a web server
 of your own. serve.py (Python 3) is a small one, which opens it in the browser:

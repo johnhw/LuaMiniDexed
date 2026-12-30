@@ -1,13 +1,16 @@
 # Using Lua
 
-Everything in MiniDexed except the sound runs in Lua (LuaJIT). This covers the MIDI
-handling, the menus, the controls, the performances and the settings. You can hook your
-own code into any of these, while the instrument is playing.
+Use Lua to add musical behaviour to the instrument: filter notes, make an
+arpeggio, assign a new control or put useful information on a display.
+You can start by copying a working script to the SD card.
 
-This guide shows how. For the settings files, see [configuring.md](configuring.md).
-[Lua API at a glance](lua_api.md) lists the functions, and
-[Live coding](live_coding.md) shows how to change scripts while you play. You need not write one to begin:
-[the example scripts](../examples/scripts/README.md) (an arpeggiator, chords, a looper, a set list and more) are on the release's card.
+- **Try a script that ships with the release.** Pick an arpeggiator,
+  looper or set list and follow the [example script instructions](../examples/scripts/README.md).
+- **Write a small script.** Follow [A first script](#a-first-script).
+  Once it runs, find the events you can listen for in [Hook points](#hook-points)
+  and look up functions in the [Lua API](lua_api.md).
+- **Change it while you play.** Use [Live coding](live_coding.md) to
+  send edits from a computer and see errors as they happen.
 
 **In this page**
 
@@ -38,7 +41,10 @@ unloaded without a reboot.
 
 ## A first script
 
-Save this as `SD:/lua/scripts/quiet.lua`:
+This first script ignores notes with velocity below 10. With the SD
+card in your computer, create `lua/scripts/` if needed and save the
+following as `quiet.lua` in that folder. In these docs `SD:/` means the
+root of the Pi's card.
 
 ```lua
 local hooks = require "hooks"
@@ -49,20 +55,39 @@ hooks.on("midi.note_on", function(channel, note, velocity, msg)
 end)
 ```
 
-It loads at the next boot. To load it straight away, send it over MIDI from a computer:
+Eject the card, return it to the Pi and power on. Play a soft note and
+then a firm note on a velocity-sensitive keyboard to check the difference.
+To remove the filter, delete or move the file and restart. With a
+two-way MIDI connection you can also load the same file without restarting:
 
 ```
 python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
 ```
 
-`--store` also saves it to the card (`--library` saves it to `SD:/lua/library/`
-instead: see [Scripts a performance needs](#scripts-a-performance-needs)).
-`tools/lua-sysex.py unload quiet --delete` removes it again. `tools/lua-sysex.py perf
-FILE.json` sends a performance (the patch editor's JSON) the same way: it plays at once,
-and `--store` saves it as a new performance. `tools/lua-sysex.py get --port "MiniDexed"`
-fetches the current performance as the same JSON. Without `--port`, `-o quiet.syx`
-writes a SysEx file to send with any MIDI tool. The patch editor's **Pi over MIDI…**
-sends performances and scripts, and gets the performance, the same way.
+Replace `MiniDexed` with your MIDI port name if it differs. Without
+`--store`, the script runs until it is unloaded or the Pi restarts.
+With `--store`, it is saved in `lua/scripts/` and starts again on boot.
+Use `--library` to save a script for a particular performance instead.
+[Scripts a performance needs](#scripts-a-performance-needs)
+
+To stop the script and keep the card copy, run
+`python3 tools/lua-sysex.py unload quiet --port "MiniDexed"`.
+To remove the saved copy as well, add `--delete`. This can remove
+`quiet.lua` from both `lua/scripts/` and `lua/library/`.
+
+You can use the same port to transfer a performance in the patch
+editor's JSON format.
+
+```sh
+python3 tools/lua-sysex.py perf FILE.json --port "MiniDexed"
+python3 tools/lua-sysex.py get --port "MiniDexed" -o current.json
+```
+
+Add `--store` to the first command to save a new performance on the card.
+To make a SysEx file for another MIDI tool, use
+`python3 tools/lua-sysex.py load quiet.lua -o quiet.syx`.
+The editor's **Pi over MIDI…** dialog also sends scripts and transfers
+performances.
 
 ### Asking the synth over MIDI
 
@@ -73,11 +98,11 @@ menus, a CC, MIDI learn or a script. The names and values are those of performan
 mean in a script. MIDI must go both ways. From the command line:
 
 ```
-python3 tools/lua-sysex.py list --port "MiniDexed"                   what there is
+python3 tools/lua-sysex.py list --port "MiniDexed"                   # available parameters
 python3 tools/lua-sysex.py value tg1.volume reverb.size --port "MiniDexed"
 python3 tools/lua-sysex.py set tg1.volume 90 tg1.voice.lfo.wave sine --port "MiniDexed"
-python3 tools/lua-sysex.py watch tg1. --port "MiniDexed"             each change, until Ctrl-C
-python3 tools/lua-sysex.py bank 1 --port "MiniDexed"                 a bank's voices
+python3 tools/lua-sysex.py watch tg1. --port "MiniDexed"             # each change, until Ctrl-C
+python3 tools/lua-sysex.py bank 1 --port "MiniDexed"                 # a bank's voices
 ```
 
 A set does what the menus do: the value is kept to its range, and `undo` on the Pi takes it
@@ -93,8 +118,9 @@ With the network on (`network.ftp = true`, and `network.telnet = true` to see th
 outcome), a script copied to `SD:/lua/scripts/` over FTP runs at once, replacing the one
 of its name, and deleting the file unloads it. `tools/live.py --watch quiet.lua` sends the
 file each time you save it, and shows how the reload went. A version that doesn't compile,
-fails as it loads, or fails in its first 5 seconds (`scripts.Probation`) leaves the old
-version running. Reloads can wait for the next bar line. [Live coding](live_coding.md)
+or fails during loading is refused or rolled back. If a handler in the
+replacement fails in its first five seconds, the previous script is
+reloaded from the start when available. Reloads can wait for the next bar line. [Live coding](live_coding.md)
 covers all of this.
 
 `script status NAME` on the console shows a script's last error. The last version that
@@ -1477,6 +1503,8 @@ setting's again; when a script goes, the layout before its own is back), [`lua/p
 role) and [`lua/keycodes.lua`](../src/lua/keycodes.lua) (a PC keyboard's key codes by name). Whatever a script lays
 out or colours goes when it is unloaded.
 
+For large text, status badges and flashing colours, see [Make a stage display](hdmi_stage.md).
+
 ### Hardware of your own: GPIO, I2C and SPI
 
 `gpio.read(pin)` and `gpio.write(pin, level)` work single pins: extra buttons, LEDs, a
@@ -1623,10 +1651,14 @@ hooks.on("menu.build", function(menus)
 end)
 ```
 
-Read and set `cfg.repeats` as any table's field. When a performance is applied, each
-setting becomes what the performance has for it, held to its range, or its default if it
-has none; then the first function runs. A save writes only the settings that differ from their
-defaults, as `scripts = { echo = { repeats = 5 } }`. The settings go when the script is unloaded.
+Read `cfg.repeats` like any Lua table field. To change it from your
+script and invoke the menu callback, call
+`performance.set_setting(cfg, "repeats", 4)`. When you load a performance,
+the saved values or defaults are applied and the load callback runs.
+Saving writes the values that differ from their defaults, for example
+`scripts = { echo = { repeats = 5 } }`. If you distribute the script,
+tell the player to enable it in **Performance → Scripts** before
+reloading the sound.
 
 - **The kinds** are the settings file's: `number` (whole), `real`, `bool`, `choice`, `string`, `channel`; and `data`, any
   table (a pattern, a scene). A `string` and `data` have no menu item.
@@ -1670,8 +1702,11 @@ fn(value), gather = fn() })`, with the name in `perffile.Tables` so the file kee
 
 ## Scripts a performance needs
 
-A performance can name the scripts it needs, so that a sound that is "this voice with
-this arpeggio" is one performance:
+To have a script load with a sound, put it in `lua/library/`, select
+it under **Performance → Scripts** and save the performance. Try
+loading another performance and returning to check that the script comes
+back with the sound. In a Lua performance file, this example loads two
+scripts by their filenames without the `.lua` suffix:
 
 ```lua
 load_scripts = "arpeggio autochord",
@@ -1782,9 +1817,21 @@ A broken script can't take the instrument down:
 
 ## The serial console
 
-With `logdev=ttyS1` in `cmdline.txt`, the serial port (GPIO 14/15, 115200 baud) shows
-the log and takes commands. With `network.telnet = true` the same console is on the
-network: `telnet MiniDexed.local` (the hostname, or the IP address the screen shows).
+The serial and telnet consoles provide logs, performance commands and
+one-line Lua commands. Use either from a terminal, including with a
+screen reader. Type `help` to see the commands. The HDMI dashboard has
+a separate Lua console for entering Lua code directly.
+
+- **USB computer keyboard and HDMI:** press **F11** for a full screen Lua
+  console, or **F12** to focus the console pane if your layout includes it.
+- **Over the network:** set `network.telnet = true`, then connect with
+  `telnet MiniDexed.local` or use the Pi's IP address. Use telnet on a
+  trusted local network, since it has no password.
+- **Serial:** put `logdev=ttyS1` in `cmdline.txt`. Connect a 3.3 V serial
+  adapter to GPIO 14 (Pi TX), GPIO 15 (Pi RX) and ground, then use 115200 baud.
+  These UART pins may already be used by serial MIDI. [Pinout](wiring.md#pinout)
+
+[Choose a sound and save from the console](performances.md#use-the-console-without-a-display)
 
 | Command | Does |
 |---|---|
@@ -1799,7 +1846,7 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 | `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 0.3 1`, `mod lfo 1 sine 2`, `mod clear` |
 | `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`, `reboot lockdown`, `reboot headless-lockdown`: in that [mode](configuring.md#read-only-iron-and-lockdown), for that boot only; with a number after it (`reboot lockdown 5`), only for so many minutes |
 | `wait MS` | Waits before the next command, while everything else goes on |
-| `echo TEXT` | Writes a line to the log |
+| `echo TEXT`, `log save` | Writes text to the log, or saves the recent log to the card |
 | `perf`, `perf list` | Which performance plays, by number and name; those of the bank |
 | `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one, without a question. Each says how it ended, and a save which file it wrote |
 | `perf export PATH [TG]`, `perf import PATH [TG]`, `perf take N TG>TG` | The patch editor's JSON written and read; TGs of [another performance](configuring.md#where-they-live) taken |
