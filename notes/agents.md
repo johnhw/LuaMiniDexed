@@ -239,7 +239,8 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
 ### Git
 
 - **`git add` by path. Never `commit -a`:** the submodules always show as modified (our diffs are on
-  them), and their pointers must not move by accident.
+  them), and their pointers must not move by accident. Add a new file before the tests: `doclinks` sees
+  only what git knows, and `doclists` asks for a new test's name in `tests/lua/README.md`.
 - **Read `git show --stat` after each commit.** Generated files, a submodule's pointer and half of
   another change have all been committed by accident.
 - Commit messages say what is so now and why, in a sentence, as the log does. Claim only what was

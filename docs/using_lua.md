@@ -173,7 +173,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `performance.load` | `perf, data`: a performance file was read, before it is applied: `perf` may be changed; `data` is the file's table, with what scripts saved in `data.scripts` | |
 | `performance.applied` | `perf`: a performance was applied | |
 | `performance.save` | `perf, extra`: before a performance is written: put your own data in `extra` (`extra.myscript = { rate = 4 }`: numbers, strings, booleans, tables of them) | |
-| `tick` | `now_us`: every pass of the main loop. Keep it short. | |
+| `tick` | `now_us`: every pass of the main loop. Keep it short. `now_us` is for differences alone: `sched.now()` is another clock | |
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |

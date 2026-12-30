@@ -138,7 +138,7 @@ The conventions that scripts see (numbering, units, names of settable things) ar
 
 - MIDI note handling, `main.tick` and anything that runs every pass make **no
   garbage**: no tables, closures, strings or `ffi.new` per message. Buffers are
-  made once.
+  made once. `config.get` cuts its path up at each call: keep what it gave, till `config.on_change`.
 - Natives used per note are cached as locals.
 - Slow work (files, listings, parses) runs in steps through the performance
   jobs or `sched`, so the queue drains between them.

@@ -199,7 +199,7 @@ M.Builtin = {
   { "performance.save", "tell", "perf, extra",
     "before a performance is written: put your own data in `extra` (`extra.myscript = { rate = 4 }`: numbers, strings, booleans, tables of them)" },
   { "tick", "tell", "now_us",
-    "every pass of the main loop. Keep it short." },
+    "every pass of the main loop. Keep it short. `now_us` is for differences alone: `sched.now()` is another clock" },
   { "tempo.start tempo.stop tempo.continue", "tell", "",
     "the transport (MIDI or `tempo.start()`)" },
   { "osc.message", "used", "address, args, msg",
