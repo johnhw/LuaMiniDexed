@@ -84,7 +84,7 @@ The other examples:
 | [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev`; it keeps its place over a restart, and follows a program change (menu: Set List) |
 | [`looper.lua`](looper.lua) | A phrase looper in time with the tempo, with four tracks: record, play, overdub, stop, clear, from one button; each track with a length of its own in beats, to drift apart; saved with the performance (menu: Looper) |
 | [`chance.lua`](chance.lua) | Notes of a range at random, in time with the tempo; each piece has a number, and the number has it again (menu: Chance) |
-| [`cues.lua`](cues.lua) | Phrases launched from a tablet over OSC, each on the next bar of the stage clock; it tells the tablet what plays, what waits and whose clock it follows ([A set from a tablet](../../docs/tablet_stage.md)) |
+| [`cues.lua`](cues.lua) | Phrases and MIDI files launched from a tablet over OSC, each on the next bar of the stage clock; it tells the tablet what plays, what waits and whose clock it follows ([A set from a tablet](../../docs/tablet_stage.md)) |
 | [`feedback.lua`](feedback.lua) | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
 | [`twoknobs.lua`](twoknobs.lua) | Two encoders: one moves through the menu items, the other changes the value shown |
 | [`dx7eg.lua`](dx7eg.lua) | The DX7's envelopes worked out in Lua: each operator's EG opened up, and its gain (`opN.gain`) moved along the curve the voice's EG would give, with the engine's own arithmetic; each note on a TG of its own, for polyphony (menu: DX7 EG) |

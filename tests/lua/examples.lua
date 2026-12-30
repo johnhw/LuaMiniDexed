@@ -1528,10 +1528,10 @@ function M.run(log)
       told[address] = table.concat(v, " ")
       return ip == 1234 and port == 9001
     end
-    local play_on = midi.note_on
-    midi.note_on = function(ch, note, vel)
-      struck[#struck + 1] = { tempo.beat(), note }
-      return play_on(ch, note, vel)
+    local play_on = midi.play
+    midi.play = function(status, note, vel, delay)
+      if status == 0x90 then struck[#struck + 1] = { tempo.beat() + (delay or 0) / tempo.ms(1), note } end
+      return play_on(status, note, vel, delay)
     end
     local function send(...) osc.handle(osc.message(...), 1234, 9001) end
     local function state() return ("%s, %s"):format(told["/cue/playing"], told["/cue/waiting"]) end
@@ -1620,9 +1620,33 @@ function M.run(log)
     check("cues: the state", told["/cue/xy"], "1.00 0.51")
     synth.set(1, "cutoff", was[1]) synth.set(1, "resonance", was[2])
     check("cues: chords still play", state(), "chords, -")
-    midi.note_on = play_on
+    midi.play = play_on
     config.set("tempo.source", nil)
   end)
+  -- a cue that is a MIDI file, round and round; one whose file is not there
+  local f = assert(io.open("SD:/t_cue.mid", "wb"))
+  f:write("MThd\0\0\0\6\0\0\0\1\0\96MTrk\0\0\0\12\0\144\64\100\96\128\64\0\0\255\47\0")
+  f:close()
+  f = assert(io.open("SD:/examples/cues.lua", "rb"))
+  local text = f:read("*a"):gsub("local Cues = {", 'local Cues = { drop = { file = "SD:/t_cue.mid", loop = true }, none = { file = "SD:/t_none.mid" },', 1)
+  f:close()
+  local answers = {}
+  osc.send = function(_, _, address, text1) answers[address] = text1 return true end
+  local bpm = tempo.bpm()
+  tempo.set_bpm(300)
+  check("cues: with files", (require("scripts").load("t_cues", text)), true)
+  check("cues: a file that is not there has no address", osc.map["/cue/go/none"], nil)
+  osc.handle(osc.message("/cue/go/drop", 1), 1234, 9001)
+  local from = tempo.beat()
+  pump(5000, nil, function() return answers["/cue/playing"] == "drop" end)
+  check("cues: a file, on the next bar", answers["/cue/playing"] == "drop" and tempo.beat() - from < 4.5, true)
+  pump(5000, nil, function() return tempo.beat() > from + 10 end)
+  check("cues: ... goes round", answers["/cue/playing"], "drop")
+  require("scripts").unload("t_cues")
+  tempo.set_bpm(bpm)
+  os.remove("SD:/t_cue.mid")
+  pump(60)
+  check("cues: ... and ends with the script", down(), "")
   osc.send = real_send
   local addresses = 0
   for address in pairs(osc.map) do if address:find("^/cue/") then addresses = addresses + 1 end end

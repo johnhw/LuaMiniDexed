@@ -67,6 +67,19 @@ local Cues = {
 }
 ```
 
+A cue can be a MIDI file too, and go round until the next one:
+
+```lua
+local Cues = {
+  drop = { file = "SD:/songs/drop.mid" },
+  groove = { file = "SD:/songs/groove.mid", loop = true },
+}
+```
+
+A file plays at the sequencer's tempo, whatever tempo was saved in it, on the channels it has. A loop is as long as the
+file, in whole bars of 4 beats. A cue whose file is missing has no address, and the log says why. The notes are on the beat to
+about 3 ms, whatever else the scripts do.
+
 A new cue here has the address `/cue/go/` and its name. Give the cues a channel that no other player uses. Load it again
 with `script reload` on the console, or [as you edit](live_coding.md); its old addresses go with the old version.
 
@@ -95,5 +108,6 @@ name it. Turn the clock off in the device that should not lead.
 | A note from the tablet hangs (a layout with keys, whose release was lost) | *Let go*: `/midi/release` ends what came by OSC, and nothing else |
 | All else | A panic (`/action/panic`) ends every note of everybody |
 
-A script of your own can do the same. In [Using Lua](using_lua.md#in-time-with-the-music), see `tempo.at`, `tempo.follows` and the hooks
+A script of your own can do the same. The phrases are [`sequence`](using_lua.md#phrases-and-midi-files-on-the-beat)'s, which can also mute and
+transpose their parts, and change what is still to come. In [Using Lua](using_lua.md#in-time-with-the-music), see `tempo.at`, `tempo.follows` and the hooks
 `tempo.start` and `tempo.clock`. `osc.map`, `osc.reply` and `osc.send` are in the [OSC](configuring.md#osc) part of the settings guide.

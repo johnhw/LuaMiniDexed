@@ -20,8 +20,9 @@
 -- again. Stop holds them, and Continue goes on.
 
 local hooks = require "hooks"
-local midi = require "midi"
 local osc = require "osc"
+local sched = require "sched"
+local sequence = require "sequence"
 local targets = require "targets"
 local tempo = require "tempo"
 
@@ -32,7 +33,9 @@ local NeedStart = true
 
 local XY = { "tg1.cutoff", "tg1.resonance" }    -- any names that MIDI learn has (targets.lua)
 
--- A cue's notes: { beat (0: its first), note, how long (beats) [, velocity] }
+-- A cue: its channel and notes, { beat (0: its first), note, how long (beats) [, velocity] }; or a MIDI file:
+--   drop = { file = "SD:/songs/drop.mid" },
+-- With loop = true it goes round, in whole bars, until another cue or a stop
 local Cues = {
   bass = { channel = 1, notes = {
     { 0, 36, 0.5 }, { 0.75, 36, 0.25 }, { 1.5, 39, 0.5 }, { 2, 36, 0.5 }, { 3, 34, 0.5 }, { 3.5, 31, 0.5 },
@@ -43,7 +46,8 @@ local Cues = {
 }
 
 local tablet                    -- the last message from it: where the answers go
-local waiting, playing          -- a cue's { name, task }; playing has its events, and the next one's place too
+local phrases = {}              -- [a cue's name] = its sequence
+local waiting, playing          -- { name, seq }
 
 local function tell(address, ...)
   if tablet then osc.reply(tablet, address, ...) end
@@ -68,72 +72,47 @@ local function tell_cues()
 end
 
 ---------------------------------------------------------------------------
--- The phrase
+-- The phrases
 
--- A cue's notes as events in order: { beat, note, velocity (0: its end) }
-local function events_of(cue)
-  local events = {}
-  for _, n in ipairs(cue.notes) do
-    events[#events + 1] = { n[1], n[2], n[4] or 100 }
-    events[#events + 1] = { n[1] + n[3], n[2], 0 }
+for name, cue in pairs(Cues) do
+  if cue.file then
+    local seq, why = sequence.load(cue.file, { bar = Bar })
+    if not seq then print(("cues: %s: %s"):format(name, why)) end
+    phrases[name] = seq
+  else
+    local seq = sequence.new { bar = Bar }
+    for _, n in ipairs(cue.notes) do assert(seq:add(n[1], "note", cue.channel, n[2], n[4] or 100, n[3])) end
+    phrases[name] = seq
   end
-  table.sort(events, function(a, b)
-    if a[1] ~= b[1] then return a[1] < b[1] end
-    return a[3] < b[3]          -- (an end first: the same note may begin there)
-  end)
-  return events
 end
 
 local function cancel()
-  if waiting then waiting.task:cancel() end
+  if waiting then waiting.seq:stop() end
   waiting = nil
 end
 
 local function stop()
-  if playing and playing.task then playing.task:cancel() end
+  if playing then playing.seq:stop() end        -- (its own notes end, and no others)
   playing = nil
-  midi.release_own()            -- (this script's notes, and no others)
-end
-
--- What is due now, and then again when the next is
-local function step()
-  local cue = playing
-  local now = tempo.beat()
-  while true do
-    local e = cue.events[cue.next]
-    if not e then
-      playing = nil
-      return tell_cues()
-    end
-    local due = cue.start + e[1]
-    if due > now + 1e-6 then
-      cue.task = tempo.at(due, step)
-      return
-    end
-    if e[3] == 0 then
-      midi.note_off(cue.channel, e[2])
-    elseif now - due < 0.5 then         -- (else the sequencer jumped past it)
-      midi.note_on(cue.channel, e[2], e[3])
-    end
-    cue.next = cue.next + 1
-  end
-end
-
-local function begin(beat, name)
-  stop()
-  waiting = nil
-  playing = { name = name, channel = Cues[name].channel, events = events_of(Cues[name]), start = beat, next = 1 }
-  step()
-  tell_cues()
 end
 
 local function go(name)
   if bar_unknown() then return tell_cues() end
+  local seq = phrases[name]:twin()      -- (a twin: the cue that plays can be the next one too)
+  if not seq then return tell_cues() end        -- (a long file, not read yet)
   cancel()
-  local bar = math.ceil(tempo.beat() / Bar - 1e-6) * Bar
-  waiting = { name = name, task = tempo.at(bar, begin, name) }
+  seq:play { at = "bar", loop = Cues[name].loop, replace = playing and playing.seq }
+  waiting = { name = name, seq = seq }
   tell_cues()
 end
+
+-- Has the one that waits begun, or the one that plays ended?
+sched.every(20, function()
+  local news = false
+  if waiting and waiting.seq:state() ~= "waiting" then playing, waiting, news = waiting, nil, true end
+  if playing and playing.seq:state() == "stopped" then playing, news = nil, true end
+  if news then tell_cues() end
+end)
 
 ---------------------------------------------------------------------------
 -- The tablet
@@ -146,7 +125,7 @@ local function button(address, fn)
   end
 end
 
-for name in pairs(Cues) do button("/cue/go/" .. name, function() go(name) end) end
+for name in pairs(phrases) do button("/cue/go/" .. name, function() go(name) end) end
 button("/cue/cancel", function() cancel() tell_cues() end)
 button("/cue/stop", function() cancel() stop() tell_cues() end)
 
@@ -168,17 +147,7 @@ button("/cue/state", function()
 end)
 
 ---------------------------------------------------------------------------
--- The clock
+-- The clock (the phrases follow it by themselves)
 
 hooks.on("tempo.start", function() cancel() stop() tell_cues() end)
-hooks.on("tempo.continue", tell_cues)
-hooks.on("tempo.stop", function() midi.release_own() tell_cues() end)     -- (the beat stands: a note's end would not come)
-hooks.on("tempo.clock", function()
-  if not tempo.moving() then midi.release_own() end
-  tell_cues()
-end)
-hooks.on("midi.panic", function(ch)
-  if playing and (ch == nil or ch == playing.channel) then stop() tell_cues() end
-end)
-
-return { unload = stop }
+for _, point in ipairs { "tempo.stop", "tempo.continue", "tempo.clock" } do hooks.on(point, tell_cues) end
