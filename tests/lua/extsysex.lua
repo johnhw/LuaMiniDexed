@@ -237,7 +237,7 @@ function M.run(log)
   sent = {}
   inject(request)
   check(#sent == 1 and #sent[1] == 4104, "a bank with no extension: the dump alone")
-  local buf = ffi.new("uint8_t[?]", 4104, sent[1] or "")
+  local buf = ffi.new("uint8_t[?]", 4105, sent[1] or "")    -- (a string brings its 0)
   check(voices.check_bank_dump(buf, #(sent[1] or "")) == true, "a right header, length and checksum")
   check(sent[1] and voices.clean_name(sent[1]:sub(6 + 119, 6 + 128)) == synth.bank_voice_name(1, 1), "its first voice's name")
   synth.set(2, "channel", was2)
