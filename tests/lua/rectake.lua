@@ -283,6 +283,29 @@ function M.run(log)
   record.poll()
   check("loop: saved the other way", record.status().state, "recording")
 
+  -- The way of saving waits for what a loop holds; a new mode then does not (the menu has asked): both are there at once
+  played(0.2)
+  record.configure(cfg({ mode = "loop", seconds = 1 }))
+  check("both: the way alone waits", record.unsaved() ~= nil, true)
+  record.configure(cfg())
+  check("both: the old loop does not run on", record.status().state ~= "recording", true)
+  check("both: a start", record.start(), true)
+  check("both: is a recording in the background", record.status().writing ~= nil, true)
+  played(0.2)
+  record.stop()
+  pump(20000, settled)
+  -- (a mode that waits for a save: one given up keeps what is held, also from the next change of something else)
+  record.configure(cfg({ mode = "loop", seconds = 1, save = "stop" }))
+  played(0.2)
+  record.save()
+  record.configure(cfg({ save = "stop" }))
+  record.abort()
+  while native.test.md_test_record_slice() == 1 do end
+  record.poll()
+  record.configure(cfg({ save = "stop", format = "16" }))
+  check("both: given up, it is held still", record.unsaved() ~= nil, true)
+  record.configure(cfg({ mode = "off" }))
+
   -- A card slower than the sound: the file ends where the loop came round, and another goes on
   clean()
   record.BackgroundMB = 1

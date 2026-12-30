@@ -281,6 +281,7 @@ end
 -- apply to the next save.
 -- Another record.save lets nothing go: it holds once what is recorded now is saved.
 local memory_key, memory_save, memory_mode, memory_seconds
+local waiting_key               -- (the mode and length that wait, or the same as before)
 local function unsaved(i)
   if background then
     return rectake.busy() or settings.mode == "loop" and not saved and i.total > mark
@@ -294,14 +295,17 @@ function M.configure(cfg)
   local key = ("%s %s %s"):format(settings.mode, settings.seconds, settings.reserve_mb)
   if key == memory_key and settings.save == memory_save then waiting = nil return end
   local i = status_now()
-  if waiting or rectake.busy() or i.save == 1 and i.take == 0   -- (the save reads the memory; if it
-      or key == memory_key and unsaved(i) then                  -- fails, what is held is kept)
-    waiting = cfg
+  -- (a save reads the memory; if it fails, what is held is kept: also from the next change of
+  -- something else. Another mode or length lets go what is held, whatever waited: the menu has asked)
+  if rectake.busy() or i.save == 1 and i.take == 0 or waiting and key == waiting_key
+      or key == memory_key and unsaved(i) then
+    waiting, waiting_key = cfg, key
     settings.save = memory_save
     if background then settings.mode, settings.seconds = memory_mode, memory_seconds end        -- (as it runs)
     log("the new mode, length or way of saving waits until what is held is saved")
     return
   end
+  waiting = nil
   memory_key, memory_save, memory_mode, memory_seconds = key, settings.save, settings.mode, settings.seconds
   background = settings.mode ~= "off" and settings.save == "background"
   if settings.mode == "off" then
@@ -861,7 +865,8 @@ hooks.on("menu.build", function(menus)
       get = function() return config.current.record.save == Ways[2] and 2 or 1 end,
       set = function(n)
         local ok, why = asleft.set("record.save", Ways[n])
-        if not ok then say("Record", "Not here", tostring(why), 4000) end
+        if not ok then say("Record", "Not here", tostring(why), 4000)
+        elseif waiting then say("Record", "Not yet", "Save first", 3000) end
       end,
       format = function(n) return n == 2 and "Background" or "Mute, then save" end },
   })

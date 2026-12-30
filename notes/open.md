@@ -41,7 +41,7 @@ figures and reasons there:
 
 ## From the persona review (29 December 2026)
 
-The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more, of 30 December 2026, are done too. Six need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
+The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more, of 30 December 2026, are done too. Nine need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
 limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
 could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; [which pads](#game-pads-to-try-on-a-pi)), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
 
@@ -109,16 +109,14 @@ The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, t
 ## Found by walking as P24 Harry (28 and 30 December 2026)
 
 All that the walks of 28 December found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen since. [Walked again](design/scenarios.md#p24-harry-again-30-december-2026)
-on 30 December, on the simulated Pi, to the end. What that found, the worst first; what needs an answer from the user is in [`design/priorities.md`](design/priorities.md#worth-doing):
+on 30 December, on the simulated Pi, to the end. What that found, the worst first; what needs an answer from the user is in [`design/priorities.md`](design/priorities.md#worth-doing). (Mended since: a new Mode after a new Saving left the old loop running, and the hour was not recorded.)
 
-1. **Record: Saving set to Background, then Mode to Start to stop,** and Yes to "Lose 0:11?": the old loop runs on all the same, and the press on Rec/Stop that is to begin the take ends it, saved the old way: muted, the held drone gone, nothing recording.
-   The first change waits for what is held (`M.configure` in [`record.lua`](../src/lua/record.lua)), and the second then waits too, though its loss was agreed to. Only the log says so. Mode first is right. Played, and tried again from a new card.
-2. **The page's `drone.lua` is silent when it is turned On:** it starts at `performance.applied`, so only once the performance is loaded again. The example, or a line in [`playing_together.md`](../docs/playing_together.md). Played.
-3. **A scale's file with a mistake** shows its name in the TG's menu, and the display does not say that it does not play. Tried.
-4. **Each session's first recording is `0001.wav`:** fetched into one folder of a computer, the second writes over the first. Played.
-5. **For the docs:** in the first sound all eight TGs are on Omni, so turn the others off before two scales are heard; a voice that lasts, by name, for a drone; two loops from one channel have one sound; what a scale plays without a mapping; where Scale
+1. **The page's `drone.lua` is silent when it is turned On:** it starts at `performance.applied`, so only once the performance is loaded again. The example, or a line in [`playing_together.md`](../docs/playing_together.md). Played.
+2. **A scale's file with a mistake** shows its name in the TG's menu, and the display does not say that it does not play. Tried.
+3. **Each session's first recording is `0001.wav`:** fetched into one folder of a computer, the second writes over the first. Played.
+4. **For the docs:** in the first sound all eight TGs are on Omni, so turn the others off before two scales are heard; a voice that lasts, by name, for a drone; two loops from one channel have one sound; what a scale plays without a mapping; where Scale
    is in the menu (the table in [`configuring.md`](../docs/configuring.md) has it right after Detune).
-6. **Small:** *New* offers a name that a performance has already.
+5. **Small:** *New* offers a name that a performance has already.
 
 Not on a Pi yet. To try there: the lock with real knobs, a drone retuned as it sounds, by ear, an hour on a stick, and an evening with real players and a visitor's clock.
 
