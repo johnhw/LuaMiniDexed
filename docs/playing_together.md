@@ -8,7 +8,9 @@ presets, start with [Play and organise performances](performances.md).
 
 ## A tuning for each part
 
-Copy your Scala files (`.scl`) to `tuning/` on the card. On each TG,
+Copy your Scala files (`.scl`) to `tuning/` on the card. In the built-in first sound all
+eight TGs play together (Channel is *Omni*): give each part's TG a channel of its own, and turn the
+others' **Channel** to *Off*, or you hear the scales on top of each other. On each TG,
 choose **Scale** and select the file you want for that part. Choose
 **As settings** to inherit the global `tuning.scale`, or **Equal** for
 equal temperament. Save the performance to keep your choices. Here is the
@@ -21,6 +23,10 @@ tg = {
 }
 ```
 
+- **Where the scale starts:** with no mapping, its 1/1 is on middle C (key 60) and its steps go up key by key. The A above
+  (key 69), the scale's ninth step from there, is 440 Hz, and the 1/1 is as far under it as the scale says: not 261.6 Hz, unless its ninth step is
+  where equal temperament has it. For another key or pitch, use a `.kbm`.
+- **A file with a mistake in it** does not play: the display says *Bad scale*, **Problems** says what is wrong, and the TG plays the settings' scale.
 - **A note that sounds as you turn Scale moves to its new pitch at once.** Detune and the pitch bend move what sounds, too.
 - **A script** can give a TG a tuning of its own making: `tuning.set(tg, hz)`. On the DX7 the notes that sound keep their pitch until
   `tuning.retune(tg)`. The tuning goes when the script does.
@@ -28,7 +34,8 @@ tg = {
 ## A drone
 
 Reserve a TG for the drone and set its channel to **Off**, so the
-keyboard plays your other parts. A shared part can steal a held drone
+keyboard plays your other parts. Give it a voice that holds as long as its key does, such as
+**PIPES 1** or **E.ORGAN 1** (18 and 17 of the built-in bank): most pianos and plucked voices die away in seconds. A shared part can steal a held drone
 note when it runs out of polyphony. To give the drone some movement,
 try a slow `smooth` LFO, such as 0.05 Hz.
 [Modulation](configuring.md#modulation)
@@ -36,13 +43,23 @@ try a slow `smooth` LFO, such as 0.05 Hz.
 ```lua
 -- lua/library/drone.lua: Performance > Scripts, On; then save the performance
 local hooks = require "hooks"
+local performance = require "performance"
 local synth = require "synth"
-hooks.on("performance.applied", function()
-  for _, note in ipairs { 36, 43, 48 } do synth.note_on(8, note, 80) end      -- TG 8
-end)
+local TG, Notes = 8, { 36, 43, 48 }
+
+local function stop() for _, note in ipairs(Notes) do synth.note_off(TG, note) end end
+local function start()
+  stop()
+  for _, note in ipairs(Notes) do synth.note_on(TG, note, 80) end
+end
+
+hooks.on("performance.applied", start)          -- each time the performance is loaded
+if not performance.loading() then start() end   -- and as you turn it On
+return { unload = stop }                        -- Off, or another performance: silent
 ```
 
-An All Notes Off ends it, until the performance is loaded again; with `midi.notes_off_by_device` ([below](#several-people-at-one-box)), and TG 8's channel off, a keyboard's does not.
+An All Notes Off ends it. To have it back, turn the script Off and On, or load the performance again: a button does that with
+`controls.buttons = { { pin = 16, click = "perf_reload" } }` (what you changed and did not save is lost). With `midi.notes_off_by_device` ([below](#several-people-at-one-box)), and TG 8's channel off, a keyboard's does not.
 
 ## An hour, recorded
 
@@ -68,22 +85,27 @@ removing the card or drive. [Background recording](configuring.md#recording-in-t
    **Performance → Scripts**. Open **Looper** from the top menu.
 2. Pick **Track** 1 and set **Beats** to 7. Select **Loop** to arm it
    and start playing on the next bar. It begins repeating once it has
-   recorded the chosen length.
+   recorded the chosen length. Beats are whole numbers.
 3. Repeat with lengths of 8 and 9 on two other tracks. Each repeats on its
    own cycle. Use **All** to stop or start them together. Enable **Free**
    if the loops should keep their relative positions when external MIDI clock
    restarts.
 4. Save the performance to keep the loops. When loaded, they are stopped
-   until you start them. If a TG is assigned to a particular MIDI device and
-   stays silent on loop playback, check its **Device** filter. The looper
-   plays MIDI through the scripts and does not originate from that keyboard.
+   until you start them.
+
+A loop holds what you played, not its sound: it plays on the TGs that hear your keyboard's channel. Two loops played on one
+channel therefore have one sound. For another, change the keyboard's channel before you record the next.
+
+With a keyboard for each player, a loop plays on the TGs whose **Device** heard it as it was
+played, and not on the others'. A loop saved by an older release does not know its keyboard: only TGs with
+**Device** at *Any* play it, so record it again.
 
 For loops typed instead of played, see [`live_coding.md`](live_coding.md).
 
 ## Chance, and the same again
 
 - [`chance.lua`](../examples/scripts/chance.lua) plays notes of a range at random. **Piece** at *New* makes another each time and shows its number;
-  that number in Piece plays the same notes again.
+  **Keep** puts the number that plays into Piece, so the same notes come again, and saving the performance keeps it.
 - **All that is random is new at each start** (the arpeggiator's Random, Randomize, `math.random` in a script). The log says the number that it began from;
   `lua.random_seed = 668` begins from that one at every start.
 - **In a script of your own,** `rng.new(668)` gives numbers that nothing else draws from, so the piece comes back whatever else plays:
@@ -96,7 +118,7 @@ print(r(1, 6), r(1, 6), r())    -- a die, twice; and a number from 0 to 1
 
 ## Several people at one box
 
-1. **A TG for each player.** Every keyboard is often on channel 1: in each TG's menu, **Device** says which one it hears.
+1. **A TG for each player.** Every keyboard is often on channel 1: in each TG's menu, **Device** says which one it hears. A USB keyboard shows by its own name, the DIN input as *MIDI DIN*.
 2. **What one player sends should stay theirs:**
 
 ```lua

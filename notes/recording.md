@@ -29,7 +29,7 @@ measured, with `record.save = "stop"`. The other way, written while it is played
 | `support/bulkfile.{h,cpp}`, [`runwriter.h`](../src/support/runwriter.h) | large files written a run of clusters at a time |
 | `core/recording.{h,cpp}` | owns them; `CMiniDexed::RecordSlice` runs a save |
 | [`core/takewriter`](../src/core/takewriter.h), [`support/growfile`](../src/support/growfile.h), [`lua/rectake.lua`](../src/lua/rectake.lua) | the same in the background |
-| [`lua/record.lua`](../src/lua/record.lua), [`recmidi.lua`](../src/lua/recmidi.lua), [`smfplay.lua`](../src/lua/smfplay.lua), [`storage.lua`](../src/lua/storage.lua) | the API and names; the MIDI file; playing one; USB drives |
+| [`lua/record.lua`](../src/lua/record.lua), [`recnumber.lua`](../src/lua/recnumber.lua), [`recmidi.lua`](../src/lua/recmidi.lua), [`smfplay.lua`](../src/lua/smfplay.lua), [`storage.lua`](../src/lua/storage.lua) | the API and names; the next number; the MIDI file; playing one; USB drives |
 
 ## The recorder
 

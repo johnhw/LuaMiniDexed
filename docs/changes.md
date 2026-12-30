@@ -65,10 +65,18 @@ new card in a session.
 - **`getsysex.sh`** (it fetches voice banks to the card) works on a Mac: it uses `curl` where there is no `wget`.
 - **The sampler, mono:** a key played legato has its own sample, where the first key's was stretched to it (in a drum kit it was the same drum again).
 - **The synth `retro`:** with Key Track off a note still follows the pitch that a script or an MPE controller gives it.
+- **Record: Saving and then Mode, changed one after the other, both count at once.** The old loop ran on, and the press that was to start the recording ended it. Saving alone still waits for what a loop holds, and the display now says so ("Save first").
+- **Recordings are numbered on from those of earlier sessions,** where each session began at `0001`: copied into one folder, none has another's name.
+- **A recording says how long there is room for** as it starts, if that is less than an hour, and one that ends for want of room says so on Rec/Stop (`Full at 6:29`) until the next start. "Saved" is said once the MIDI file and the
+  performance beside it are on the card too.
+- **Loops keep to their player:** a TG whose Device is one keyboard plays the loops of that keyboard, where it played none. A loop saved before does as it did, on the TGs that hear any input.
+- **The inputs have names in the menus:** a USB keyboard's own (*Keystation 49*), *MIDI DIN*. The files have `umidi1` and `ttyS1` as before.
+- **`chance`: Keep** puts the number of the piece that plays into Piece. The console's `set script.chance.piece 668` sets a script's setting.
+- **A scale's file that has a mistake, or is not there,** is said on the display too (*Bad scale*), not only in Problems. The drone in [playing_together.md](playing_together.md) sounds as it is turned On.
 - **A recording keeps the performance as you leave it too:** `0001.lua` is as it was when recording started, as before, and if you changed anything since, `0001-end.lua` is as it is at the save.
 - **A power cut while a recording is saved** leaves what was written until then, where it left an empty file. A recording in the background had that already.
 - **A press on a performance in Load says "Loaded: play",** where it did nothing: turned to, it plays already.
-- **Save > New offers the name of TG 1's voice,** where it offered `Perf000123`.
+- **Save > New offers the name of TG 1's voice,** where it offered `Perf000123`, with a number after it if a performance is called that already.
 - **The example scripts:** `arpeggio` is on as it is loaded, where Mode began at Off; if you load it at every start (`lua/scripts/`), a performance saved without it, or with it off by an earlier version, has it on now: set Mode
   to Off there and save. It can take the keys of one Channel only, and a sequencer's Stop stops it, where it went on half a second after the clock had gone (a Start, a Continue or the next key has it play again).
   `setlist` keeps its place over a restart, and follows a program change to a song in it.

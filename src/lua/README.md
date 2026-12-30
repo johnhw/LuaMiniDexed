@@ -42,6 +42,7 @@ edit).
 | [`scripts`](scripts.lua) | User scripts: loaded from the card at boot and over SysEx while running |
 | [`live`](live.lua) | Live coding: a script sent over FTP runs at once |
 | [`hooks`](hooks.lua) **S** | Named hook points, each with an ordered list of handlers |
+| [`inputnames`](inputnames.lua) | The MIDI inputs by names people know, for the menus |
 | [`events`](events.lua) | Takes the input events from C++ and passes them on (MIDI, keys) |
 | [`fault`](fault.lua) | Errors in the built-in code, logged, never fatal |
 | [`features`](features.lua) | The optional parts, each only in a kernel built with it: started, asked for their console commands, told of a reboot |
@@ -115,6 +116,7 @@ edit).
 | [`record`](record.lua) **S** | Recording the output to memory, and saving it as a WAV |
 | [`held`](held.lua) | The notes and pedals a stream of MIDI leaves held, to be let go |
 | [`recmidi`](recmidi.lua) | The MIDI file beside a recording |
+| [`recnumber`](recnumber.lua) | The highest number of any session's recordings, looked for in the background |
 | [`rectake`](rectake.lua) | Recordings written while they are played (`record.save = "background"`): the files one after another, how each ended, what a power cut left |
 | [`smfplay`](smfplay.lua) **S** | Plays a MIDI file in, as if it came in |
 | [`storage`](storage.lua) | USB drives: mounted as they are plugged in |

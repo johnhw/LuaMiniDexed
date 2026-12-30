@@ -63,6 +63,8 @@ function M.run(log)
   local before = fault.problem_count
   synth.set(1, "tuning", "players-none.scl")
   check(fault.problem_count == before + 1 and a4(1) == equal and synth.get(1, "tuning") == "players-none.scl", "a scale that is not there")
+  local _, bad, which = menu.message_text()
+  check(bad == "Bad scale" and which == "players-none", "and said on the display", bad)
   synth.set(1, "tuning", Name)
   -- a script's goes over it, and goes with the script
   scripts.load("players_t", 'local t = require "tuning" local hz = t.equal() hz[70] = 500 t.set(1, hz) t.set(2, hz)')
@@ -83,6 +85,32 @@ function M.run(log)
   settle()
   check(a4(3) == 480 and a4(1) == own and tuning.given(1) == nil, "a checkpoint has them", a4(3))
   tuning.clear("all")
+
+  -- A new performance's name: none that is there
+  do
+    local voice_name = synth.voice_name
+    local first = performance.name(1):sub(1, performance.NameSize)
+    synth.voice_name = function() return first end
+    check(performance.new_name() == first:sub(1, performance.NameSize - 2):match("^(.-)%s*$") .. " 2", "a new name, with a number",
+          performance.new_name())
+    synth.voice_name = function() return "Unheard  " end
+    check(performance.new_name() == "Unheard", "a new name, not there yet", performance.new_name())
+    synth.voice_name = voice_name
+  end
+
+  -- A script's setting, by the console's set
+  do
+    scripts.load("players_s", 'require("performance").script_settings("players_s", ' ..
+      '{ { "piece", "number", 7, min = 0, max = 999999 }, { "way", "choice", "Up", choices = { "Up", "Down" } } })')
+    local console = require "console"
+    console.execute("set script.players_s.piece 142444")
+    console.execute('set script.players_s.way "Down"')
+    local cfg = require("scriptdata").find("players_s")
+    check(cfg.piece == 142444 and cfg.way == "Down", "set script.NAME.KEY VALUE", cfg.piece)
+    console.execute("set script.players_s.piece default")
+    check(cfg.piece == 7, "set script.NAME.KEY default", cfg.piece)
+    scripts.unload("players_s")
+  end
 
   -- All Notes Off by device: two players on channel 1
   synth.set(1, "channel", 1) synth.set(2, "channel", 1) synth.set(3, "channel", 1)
@@ -123,6 +151,42 @@ function M.run(log)
   midi.input("right", 0xB0, 123, 0)
   check(held(1) == 0 and held(2) == 0, "without the setting, everyone's")
   config.set("midi.notes_off_by_device", was)
+  -- (what plays again: for the TGs that heard it first, and let go with the script)
+  synth.set(3, "device", "looper")
+  scripts.load("players_a", 'require("midi").input("looper", 0x90, 62, 100, "left")')
+  check(held(1) == 1 and held(2) == 0 and held(3) == 1, "played again, as from the left one", ("%d %d %d"):format(held(1), held(2), held(3)))
+  scripts.unload("players_a")
+  check(held(1) == 0 and held(3) == 0, "and let go with its script", held(1))
+  midi.input("looper", 0x90, 62, 100)
+  check(held(1) == 0 and held(3) == 1, "nothing left of it", held(1))
+  midi.input("looper", 0x80, 62, 0)
+  synth.set(3, "device", "")
+
+  -- The inputs by the names people know; what is kept is the device's
+  do
+    local label, events = require("inputnames").label, require "events"
+    local usb = {}
+    for _, name in ipairs(events.devices()) do if name:find("^umidi") then usb[#usb + 1] = name end end
+    local function say(...)
+      for i, name in ipairs(usb) do native.test.md_test_device_product(name, (select(i, ...))) end
+    end
+    check(#usb >= 2, "two USB inputs", #usb)
+    say("", "")
+    check(label(usb[1]) == "umidi1" and label("ttyS1") == "MIDI DIN" and label("ukbd1") == "PC keyboard"
+          and label("ukbd2") == "PC keyboard 2" and label("left") == "left", "inputs' names", label("ukbd2"))
+    say("Keystation 49 ", "KeyLab  mkII \195\169 88-key controller, black")
+    check(label(usb[1]) == "Keystation 49" and label(usb[2]) == "KeyLab mkII 88", "a USB keyboard's own name", label(usb[2]))
+    say("Keystation 49 MK3", "Keystation 49 MK3")
+    check(label(usb[1]) == "Keystation 1" and label(usb[2]) == "Keystation 2", "two alike", label(usb[2]))
+    say("Keystation 49")
+    synth.set(2, "device", usb[1])
+    menu.go("/TG2/Device")
+    local shown = table.concat({ menu.shown_text() }, "|")
+    check(shown:find("Keystation 49", 1, true) ~= nil and synth.get(2, "device") == "umidi1", "in the menu, and umidi1 in the file", shown)
+    menu.event("home")
+    say("", "")
+    synth.set(2, "device", "")
+  end
 
   -- The volume and mute are said; turned up, it is heard
   local volume = synth.master_volume()

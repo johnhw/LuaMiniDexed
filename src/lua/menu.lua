@@ -1612,7 +1612,7 @@ end
 H.device = names_item(function() return device_names(false) end,
   function(tg) return midi.tg_device_text(tg) end,
   function(tg, _, name) midi.tg_device(tg, name) end,
-  function(_, text) return text == "" and "Any" or text end)
+  function(_, text) return text == "" and "Any" or require("inputnames").label(text) end)
 
 -- The TG's own tuning: the setting tuning.scale's, equal temperament, or a scale in SD:/tuning (looked for
 -- as the item is opened, and once a minute at the most)
@@ -1653,7 +1653,7 @@ H.thru = names_item(
     local other = half[3 - which] or midi.thru[r][3 - which]
     if which == 1 then midi.set_thru(r, name, other) else midi.set_thru(r, other, name) end
   end,
-  function(_, text) return text == "" and "Off" or text end, true)
+  function(_, text) return text == "" and "Off" or require("inputnames").label(text) end, true)
 
 -- A response (lua/response.lua): param is its source (response.Sources).
 -- Steps through response.Shapes; a table (from a file, a script) shows as

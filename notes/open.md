@@ -41,7 +41,7 @@ figures and reasons there:
 
 ## From the persona review (29 December 2026)
 
-The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more, of 30 December 2026, are done too. Six need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
+The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more, of 30 December 2026, are done too. Five need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
 limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
 could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; [which pads](#game-pads-to-try-on-a-pi)), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
 
@@ -87,10 +87,12 @@ The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, t
 3. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
    (tried: the dashboard, the menus and the help page can be read). As a `./box tv` for P2, P6, P9, P11, P12, P18 and P21 it is ten lines, with the code page and the highlight to put into words. It shows no picture: colours, fonts, what flickers.
 
-## Found by walking as P24 Harry (28 December 2026)
+## Found by walking as P24 Harry (28 and 30 December 2026)
 
-All that the walks found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen in two more evenings played on the simulated Pi. What was done:
-[`design/scenarios.md`](design/scenarios.md#what-the-walks-found). Not yet: the walks played again as Harry, nor any of it on a Pi. To try there: the lock with real knobs, and a drone retuned as it sounds, by ear.
+All that the walks found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen since. [What was done](design/scenarios.md#p24-harry-again-30-december-2026). It has not been walked again since.
+
+Not on a Pi yet. To try there: the lock with real knobs, a drone retuned as it sounds, by ear, an hour on a stick, an evening with real players and a visitor's clock; the names of real USB keyboards in Device; and
+the first `File` in the Record menu a few seconds after the start, on a card with many sessions' recordings.
 
 ## Circle 51 on a Pi: what is left to see
 

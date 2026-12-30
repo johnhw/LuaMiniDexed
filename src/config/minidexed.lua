@@ -229,7 +229,7 @@
 -- record.format = "float"       -- float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time
 -- record.source = "mix"         -- mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start
 -- record.target = "auto"        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that
--- record.naming = "auto"        -- the files' folder: auto, recordings/NAME/SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: recordings/tiger/acre-ruby/); basic, recordings/; custom, record.path/. Files are 0001.wav, 0002.wav, ...
+-- record.naming = "auto"        -- the files' folder: auto, recordings/NAME/SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: recordings/tiger/acre-ruby/); basic, recordings/; custom, record.path/. Files are 0001.wav, 0002.wav, ...: one more than the highest there; with auto, than in any session's folder
 -- record.path = "recordings"    -- record.naming = "custom": the folder, on record.target's volume, made if it is missing
 -- record.midi = "both"          -- a MIDI file beside each recording (0001.mid), timed to fit the WAV: in, what came in (every device, before scripts and routing: track 1); out, what each TG was given after them (a track each); both; or off
 -- record.audio = true           -- save the sound as a WAV file; false: a save writes only the MIDI file and the patch (record.midi, record.patch), at once (the recording's memory is still used: it sets the time saved)

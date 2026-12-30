@@ -104,7 +104,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `midi.note_on(ch, note, vel [, delay_ms])`, `midi.note_off(ch, note [, delay_ms])` | Plays a note as if it came in, without the hooks; the delay is sample-accurate |
 | `midi.control(ch, cc, value)` | A control change, the same way |
 | `midi.play(status, d1, d2 [, delay_ms])` | Any message, from its bytes |
-| `midi.input(device, status, d1, d2)`, `midi.input(device, bytes)` | A message through the hooks, as if from `device` |
+| `midi.input(device, status, d1, d2 [, from])`, `midi.input(device, bytes)` | A message through the hooks, as if from `device`. `from`: the input it was first played on, for what plays again: a TG that hears only that input hears it too (the hooks: `m.from`) |
 | `midi.release(device)` | What came in by `midi.input(device, ...)` and is still held, let go |
 | `midi.release_own()` | Every note and pedal the calling script holds, let go (a stop); as at its unload |
 | `send.midi{ note_on = 64, length = 500 }`, `send.osc("/tg1/cutoff", 70)` | A MIDI message by name, or an OSC one, as if it came in; `send_midi` and `send_osc` in the screen's Lua consoles ([in a line](using_lua.md#midi-and-osc-to-the-synth-in-a-line)) |
@@ -214,7 +214,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 |---|---|
 | `record.start()`, `record.stop()`, `record.toggle()` | Records the output to memory (`record.mode` in the settings); a stop in once mode saves too, with `record.save_on_stop`. `toggle` stops, saves what is held and not saved, or starts |
 | `record.save([name])`, `record.abort()` | Saves what is held to a new file (the sound waits meanwhile, but not with `record.save = "background"`); stops a save |
-| `record.status()` | `state`, `mode`, `seconds`, `max_seconds`, `peak`, `clips`, `file` (the last saved), `next_file`... The hook point `record.changed` runs at each change of state |
+| `record.status()` | `state`, `mode`, `seconds`, `max_seconds`, `peak`, `clips`, `file` (the last saved), `next_file`, `room` (the seconds there is room for, if known), `cut` (why the last one ended by itself)... The hook point `record.changed` runs at each change of state |
 | `smfplay.play(path, opts)` | Plays a MIDI file as if it came in; `opts`: `loop`, `tempo`, `tracks`, `device`, `patch`, `record` ([Playing a MIDI file](using_lua.md#playing-a-midi-file)) |
 | `smfplay.stop()`, `smfplay.status()` | Stops it; its state, file, position and length |
 

@@ -154,6 +154,37 @@ function M.run(log)
   record.stop()                         -- (at once)
   check("again: a stop at once", pump(20000, settled) and record.status().state ~= "recording", true)
 
+  -- One that ended by itself (no room): the menu says so until the next start
+  do
+    local hooks, free = require "hooks", nil
+    local mode = config.current.record.mode
+    config.current.record.mode = "once"
+    local menus, rec = require "menu", nil
+    local item = menus.command_item
+    menus.command_item = function(spec) if spec.name == "Rec/Stop" then rec = spec end return item(spec) end
+    hooks.run("menu.build", setmetatable({}, { __index = function(t, k) t[k] = {} return t[k] end }))
+    menus.command_item = item
+    record.start()
+    local t = rectake.recording()
+    played(0.2)
+    record.stop()
+    pump(20000, settled)
+    check("cut short: before", rec and rec.format(), "Select: record")
+    t.ended(t, 389 * info.rate, true, rectake.Full)
+    check("cut short: in the menu", rec and rec.format(), "Full at 6:29")
+    check("cut short: for scripts", record.status().cut, "no room")
+    local display = require "display"
+    local message = display.message
+    display.message = function(_, _, b) free = b end
+    record.start()
+    display.message = message
+    check("cut short: till the next start", record.status().cut, nil)
+    check("room: said if it is short", free ~= nil, record.status().room < record.SayRoom)
+    record.stop()
+    pump(20000, settled)
+    config.current.record.mode = mode
+  end
+
   -- The performance changed meanwhile: as it began, and as it ended
   local function pan_of(path)
     local f = io.open(path, "rb")
@@ -169,7 +200,16 @@ function M.run(log)
   synth.set(1, "pan", 100)
   record.stop()
   synth.set(1, "pan", 64)
+  -- ("Saved" once all of it is on the card, and no sooner)
+  local say, said, there = rectake.say, nil, nil
+  rectake.say = function(_, what, name)
+    said = what
+    local base = Dir .. "/" .. name:gsub("%.wav$", "")
+    there = size(base .. ".mid") > 0 and size(base .. ".lua") > 0 and size(base .. "-end.lua") > 0
+  end
   pump(20000, settled)
+  rectake.say = say
+  check("both patches: said once they are there", tostring(said) .. " " .. tostring(there), "Saved true")
   local both = record.status().file:gsub("%.wav$", "")
   check("both patches", tostring(pan_of(both .. ".lua")) .. " " .. tostring(pan_of(both .. "-end.lua")), "20 100")
   synth.set(1, "pan", pan)
@@ -282,6 +322,29 @@ function M.run(log)
   while native.test.md_test_record_slice() == 1 do end
   record.poll()
   check("loop: saved the other way", record.status().state, "recording")
+
+  -- The way of saving waits for what a loop holds; a new mode then does not (the menu has asked): both are there at once
+  played(0.2)
+  record.configure(cfg({ mode = "loop", seconds = 1 }))
+  check("both: the way alone waits", record.unsaved() ~= nil, true)
+  record.configure(cfg())
+  check("both: the old loop does not run on", record.status().state ~= "recording", true)
+  check("both: a start", record.start(), true)
+  check("both: is a recording in the background", record.status().writing ~= nil, true)
+  played(0.2)
+  record.stop()
+  pump(20000, settled)
+  -- (a mode that waits for a save: one given up keeps what is held, also from the next change of something else)
+  record.configure(cfg({ mode = "loop", seconds = 1, save = "stop" }))
+  played(0.2)
+  record.save()
+  record.configure(cfg({ save = "stop" }))
+  record.abort()
+  while native.test.md_test_record_slice() == 1 do end
+  record.poll()
+  record.configure(cfg({ save = "stop", format = "16" }))
+  check("both: given up, it is held still", record.unsaved() ~= nil, true)
+  record.configure(cfg({ mode = "off" }))
 
   -- A card slower than the sound: the file ends where the loop came round, and another goes on
   clean()

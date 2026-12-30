@@ -51,8 +51,13 @@ static unsigned g_nTraceMask = 0;
 static void TraceWrite (unsigned, const char *, ...) {}
 enum { MD_EV_KEYS = 2 };
 struct CMiniDexed { void Panic (const u8 *, size_t) {} };
+static std::string s_Product;				// what the last USB device to come was called
 struct CLuaAPI
 {
+	static void SetDeviceProduct (const char *pName, const char *pProduct)
+	{
+		s_Product = std::string (pName) + " " + pProduct;
+	}
 	static unsigned RegisterDevice (const char *) { return 0; }
 	static void PushRaw (unsigned, unsigned, const u8 *, size_t) {}
 	static void PushMIDI (unsigned, const u8 *p, size_t n, unsigned nCable)
@@ -71,7 +76,7 @@ struct CLuaAPI
 
 // A USB device: takes nPerMs bytes of MIDI a ms, the caller waiting, as an
 // interface to a DIN socket does
-class CDevice;
+struct CDevice { enum TProperty { PropertyProduct }; };
 struct CString
 {
 	char Text[32];
@@ -115,6 +120,7 @@ struct CUSBMIDIDevice
 		return true;
 	}
 	bool RecoverHalted (void) { return false; }
+	const char *GetProperty (CDevice::TProperty) const { return "Keystation 49"; }
 	void RegisterPacketHandler (void (*) (unsigned, u8 *, unsigned, unsigned, void *), void *) {}
 	void SetAllSoundOffOnUSBError (bool) {}
 	void RegisterRemovedHandler (void (*) (CDevice *, void *), void *) {}
@@ -302,6 +308,7 @@ int main (void)
 
 	// ---- sending
 	Keyboard.Process (true);
+	Is (s_Product, "umidi2 Keystation 49", "a USB device's own name, as it comes");
 	std::vector<u8> Want;
 	unsigned nWorst = 0;
 	auto Drain = [&] (void)

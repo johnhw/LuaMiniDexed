@@ -347,6 +347,8 @@ extern "C"
 	X (int, md_ev_pop, (md_event *pEvent))				\
 	X (unsigned, md_ev_read_long, (uint8_t *pBuffer, unsigned nSize)) \
 	X (const char *, md_ev_device_name, (unsigned nDevice))		\
+	/* what a USB MIDI device calls itself, as it was plugged in last; "": it does not say, or is no such device */ \
+	X (const char *, md_ev_device_product, (unsigned nDevice))	\
 	/* Messages lost: the event queue's (it was full), and the TGs' */ \
 	/* notes and controls their queues had no room for */		\
 	X (unsigned, md_ev_dropped, (void))				\
@@ -388,6 +390,9 @@ extern "C"
 	/* a card that can, else 25; 0: no card */ \
 	X (unsigned, md_card_mhz, (void)) \
 	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
+	/* md_fs_free_kb: what a volume ("SD:", "USB:") has free, as FatFs counts it: at once, with no look at the */ \
+	/* card and no wait for whoever writes there. -1: it does not know (exFAT; FAT16), or there is no such volume */ \
+	X (double, md_fs_free_kb, (const char *pVolume))		\
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
 	/* The file pTemp, whole and closed, in place of pPath (or of none): */ \
@@ -995,6 +1000,7 @@ extern "C"
 // them apart, as native.test (lua/native.lua)
 #define LUAAPI_TEST_FUNCTIONS(X)					\
 	CORE_TEST_FUNCTIONS (X)							\
+	X (void, md_test_device_product, (const char *pName, const char *pProduct))	/* as if a device of it came */ \
 	X (void, md_test_net_link, (int nState))	/* 0 down, 1 up, -1 real */ \
 	/* A Circle task that panics (0), or runs out of stack (1): a halt, */ \
 	/* its hook followed by 3 s of Yields (as the card's driver, waiting) */ \
@@ -1116,6 +1122,7 @@ public:
 	// may be called from IRQ handlers on core 0. PushMIDI returns false
 	// if the queue was full (the message is lost; md_ev_dropped counts).
 	static unsigned RegisterDevice (const char *pName);	// returns the device id
+	static void SetDeviceProduct (const char *pName, const char *pProduct);	// (from the main loop, as Lua is)
 	static bool PushMIDI (unsigned nDevice, const uint8_t *pMessage,
 			      size_t nLength, unsigned nCable);
 

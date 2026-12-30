@@ -1052,12 +1052,13 @@ to follow a complete task.
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
 | **Volume**, **Pan**, **Reverb-Send**, **Delay-Send**, **Detune** | the mix |
+| **Overdrive** | the TG's own drive |
 | **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
-| **Overdrive**, **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
+| **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
 | **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
 | **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
-| **Channel**, **Device** | the MIDI channel, and the inputs the TG plays from |
+| **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI](#midi)) |
 | **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm, the pitch envelope and the LFO. Name; Store, into a bank; Keep, into your favourites; Randomize |
 | **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Filter, Filter Pos), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
@@ -1362,6 +1363,11 @@ The device names are:
 - `ble`: MIDI over Bluetooth ([an experiment](#midi-over-bluetooth), in no release);
 - `ukbd1`: a USB PC keyboard.
 
+These go in the files. The menus (a TG's Device, Thru In and Thru Out) show names that people know: a USB keyboard's own, such as
+*Keystation 49*, or *MIDI DIN* for `ttyS1`, *Network MIDI*, *UDP MIDI*, *Bluetooth*, *PC keyboard*. Two alike have their
+number after them: *Keystation 2* is `umidi2`. A USB device that does not say what it is stays *umidi1*. `umidi1` is whichever was
+found first, so with several keyboards look at Device again after you plug them in anew.
+
 **Plug in before you play.** While a USB device is being set up, the notes wait: 0.2 s for a
 keyboard, 0.3 s for a drive (up to 2 s for a slow one), 0.5 s for a PS4 pad, most of a second for a hub
 with two devices in it. What is played meanwhile sounds after it. A device that does not answer
@@ -1622,8 +1628,8 @@ tuning.offset = 0                                -- cents, every TG (a MIDI Syst
 ```
 
 These are for every TG. **A TG can have a scale of its own,** saved with the performance: Scale in its menu, from the `.scl` files in the card's folder `tuning`, or
-`tuning = "harry7.scl"` in the performance's file (`"harry7.scl, keys.kbm"` with a mapping, `"equal"` for equal temperament; empty, as the settings). A file that is not there is said in
-Problems, and the settings' scale plays. The notes that sound go to the new pitch as you turn Scale. After a change of `tuning.scale`, `tuning.offset` or a script's tuning the
+`tuning = "harry7.scl"` in the performance's file (`"harry7.scl, keys.kbm"` with a mapping, `"equal"` for equal temperament; empty, as the settings). With no mapping the scale's 1/1 is on middle C (key 60), and key 69 is 440 Hz.
+A file that is not there, or has a mistake, is said on the display (*Bad scale*) and in Problems, and the settings' scale plays. The notes that sound go to the new pitch as you turn Scale. After a change of `tuning.scale`, `tuning.offset` or a script's tuning the
 DX7's notes that sound keep theirs, and new ones have it ([more](playing_together.md)).
 
 ### Recording
@@ -1684,7 +1690,13 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
   it came from. **Record → File** shows the name without its extension, such as `0001`.
   The HDMI dashboard's **Configuration** panel shows the folder and file name.
   A file is never overwritten: numbering continues from the highest
-  in the folder, and a script's name that is there already is refused.
+  in the folder, and a script's name that is there already is refused. With `auto` it continues from the
+  highest in *any* session's folder of this Pi, so recordings of several sessions can be copied into one
+  folder. (They are counted in the background just after the start, or as a drive is plugged in. With thousands of sessions a recording
+  started at once may take a number that another session has.)
+- **How long there is room for:** a recording started with less than an hour's room says so ("Room: 6 min"), if the
+  card or drive knows what it has free (one formatted as exFAT does not). If it ends for want of room, **Rec/Stop** says
+  where ("Full at 6:29") until the next start, and Problems has it. Scripts: `room` and `cut` in `record.status()`.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at
   that time when it is dropped in, so the pieces of a session line up by themselves, and
@@ -2056,7 +2068,8 @@ are read only at boot, and `set` does not write the file: `set` takes them (and 
 applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
 `set PATH` says what a setting is and where that comes from (the default, the board, the settings file, a script), and
 `set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
-the changed settings.
+the changed settings. `set script.chance.piece 668` sets a script's setting (`script.`, the script's name and the
+setting's): that is part of the performance, and saved with it.
 
 ## Performances
 

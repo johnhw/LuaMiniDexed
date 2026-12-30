@@ -982,7 +982,7 @@ against the state after the last start; *read* is by the source alone.
 | P21 | S1, by a workaround | S2 | | settings that cannot be learnt (8); `lua/scripts/` is not there (9) |
 | P22 | | S2 | S1 | PCCH (6); Split twice (8); the set list |
 | P23 | S2, by a workaround | S1 | | an old log (4); silence on a Pi 5's `hdmi` (4) |
-| P24 | S1, S2 (read) | S3, S4, S5 (read) | | better than below. Left: a visitor's All Notes Off (8), a number that brings a piece back, one detent a number |
+| P24 | S1, S2 (read) | S3, S4, S5 (read) | | better than below. The puppet was cut off here: [walked to the end on 30 December](#p24-harry-again-30-december-2026) |
 
 ### P25 Grey, 30 December 2026
 
@@ -1006,6 +1006,33 @@ lost and back, "press Start" when the clock was there first, and the addresses g
 through *Stop* and Stop, Continue and Start with cues waiting are checked in the test `examples`.
 
 The synth part of each walk is **done on the host**; the last column still needs the rig. What is left: [open.md](../open.md#from-greys-persona-review-30-december-2026).
+
+### P24 Harry again, 30 December 2026
+
+**How:** the puppet that was cut off on 29 December, played anew and to its diary at 1a45d308, with the prompt and permissions of [`run.py`](../../tests/personas/README.md), mild hands, each walk once; more time (it took 79 minutes, one of
+them a real hour of S2), the examples to read, and scores, which the method does not ask for. The page for Harry had been written since their first walks. Its word was held against the log. *Tried*: by hand afterwards, on another simulated box.
+
+| Walk | Result | Not played |
+|---|---|---|
+| P24.S1 | done: both scales back at the next start. Tried: the pitches measured are each scale's, and a held note moves with Scale | a `.kbm`; by ear |
+| P24.S2 | not done: 6:29 and "no room", as the simulated card has 256 MB. Tried on a 4 GB card, the kernel's own clock: 3600 s in one file, the drone whole | a stick, a fade, a fader turned |
+| P24.S3 | nearly: loops of 7, 8 and 9 beats are back at the next start, and play after one click on All | a third a little slower; clearing one |
+| P24.S4 | done with the laptop: two starts, two pieces, and the first back (its first 12 notes compared). With the knobs alone: given up | the rest of the notes |
+| P24.S5 | partly: three inputs heard, nothing that a guest did lasted, 1:41 recorded | two hours, people at once, a cable pulled; the visitor's clock only weakly |
+
+| Scores, 1 to 5 (best) | S1 | S2 | S3 | S4 | S5 |
+|---|---|---|---|---|---|
+| ease | 4 | 2 | 4 | 3 | 3 |
+| finding it | 3 | 4 | 4 | 4 | 4 |
+| the controls | 3 | 3 | 3 | 1 | 2 |
+| safety | 4 | 2 | 4 | 4 | 4 |
+| left in peace | 5 | 4 | 5 | 5 | 4 |
+
+**Mended the same day, with tests, and not walked again:** the scores above are of before. Saving and then Mode; Rec/Stop's end for want of room, and a word at the start; numbers that go on from session to session; "Saved" only once all of it is;
+*Keep* in chance; loops for a TG with a Device; the inputs' names; a faulty scale said on the display; the page's drone, which sounds as it is turned On, with a voice that lasts (PIPES 1, held for an hour of the simulated Pi's clock: no tenth of a second silent); a new name for *New*; and in
+[`playing_together.md`](../../docs/playing_together.md) the TGs to turn off first, where a scale starts, `perf_reload` on a button, whole beats, one channel one sound. The user's decisions are in [`priorities.md`](priorities.md#done). What is left is in
+[`open.md`](../open.md#found-by-walking-as-p24-harry-28-and-30-december-2026). Nothing of 28 December's list was seen to come back; F10 could not be judged, as this
+evening has pauses between its notes, but the hour has no gap.
 
 ### P24, 28 December 2026
 

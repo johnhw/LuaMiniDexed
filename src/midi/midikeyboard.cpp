@@ -21,6 +21,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "midikeyboard.h"
+#include "luaapi.h"
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
 #include <circle/string.h>
@@ -101,7 +102,12 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 
 			m_pMIDIDevice->RegisterRemovedHandler (DeviceRemovedHandler, this);
 			m_bSendStuck = FALSE;
-			LOGNOTE ("%s: ready", GetDeviceName ());
+
+			// (Circle read it as it set the device up: "" if it has none)
+			const char *pProduct = m_pMIDIDevice->GetProperty (CDevice::PropertyProduct);
+			CLuaAPI::SetDeviceProduct (GetDeviceName (), pProduct);
+			LOGNOTE ("%s: ready%s%s", GetDeviceName (),
+				 pProduct != 0 && *pProduct ? ": " : "", pProduct != 0 ? pProduct : "");
 		}
 	}
 }

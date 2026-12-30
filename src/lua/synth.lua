@@ -719,11 +719,15 @@ do
   end
 end
 
--- The TG's own tuning (tuning.lua): one whose file cannot be read stays as it is in the file, and is said
+-- The TG's own tuning (tuning.lua): one whose file cannot be read stays as it is in the file, and is said (why, in
+-- the Problems)
+M.TuningMs = 4000
 local function set_tuning(tg, text)
   tgs[tg].tuning = text
   local ok, why = tuning.set_own(tg, text)
-  if not ok then fault.warn("performance", ("TG%d: %s: the setting tuning.scale is used"):format(tg, why)) end
+  if ok then return end
+  fault.warn("performance", ("TG%d: %s: the setting tuning.scale is used"):format(tg, why))
+  display.message("TG" .. tg, "Bad scale", (text:gsub("%.scl", "")), M.TuningMs, true)
 end
 
 local Set = {                   -- (M's are looked up when called: a script may wrap them)
