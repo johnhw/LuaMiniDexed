@@ -14,7 +14,7 @@
 #
 # First the current tests are put on the card over FTP: tests/lua as
 # SD:/lua/tests, examples/scripts as SD:/examples ("test examples" loads
-# them there), and, for the run only, the tests' start-up performance
+# them there) and SD:/lua/library, and, for the run only, the tests' start-up performance
 # (tests/data/performance.lua: a performance such as First Light sets its
 # own effects, curves and voice tables, and chorus, delay, reverb, fx,
 # modmatrix, opstore, extsysex and smoke would differ from QEMU). The
@@ -161,6 +161,8 @@ trap 'restore; stop_sim' EXIT
 if [ -n "$UPLOAD" ]; then
 	$DEPLOY put-dir "$TESTS/lua" lua/tests >/dev/null || exit 1
 	$DEPLOY put-dir "$REPO/examples/scripts" examples >/dev/null || exit 1
+	# (and where a release has them, for the menus' Scripts and Dashboard: the card's own are older)
+	$DEPLOY put-dir "$REPO/examples/scripts" lua/library >/dev/null || exit 1
 	# ("test library"'s files, as qemu/make-sd.sh has them)
 	rm -rf "$OUT/library"
 	python3 "$REPO/tests/host/library/make-files.py" "$OUT/library" || exit 1
