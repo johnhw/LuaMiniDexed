@@ -475,6 +475,12 @@ function M.run(log)
       if a:match("^knob_") then names[#names + 1] = a end
     end
     check("twoknobs: actions", table.concat(names, " "), "knob_move knob_value")
+    menu.go("/TG1/Note Limits/Low")
+    actions.run("knob_move", -1)                -- (past the first: the Back row, not chosen)
+    check("twoknobs: on to Back", menu.path() .. " " .. tostring(menu.list().on_back), "/TG1/Note Limits true")
+    actions.run("knob_value", 1)
+    check("twoknobs: Back has no value", menu.path() .. " " .. tostring(menu.list().on_back), "/TG1/Note Limits true")
+    menu.event("home")
   end)
 
   -- Hold (latch): the arpeggio goes on after the keys are let go

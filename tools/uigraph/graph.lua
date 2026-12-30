@@ -19,9 +19,10 @@
 --   graph.corridors(g [, choices [, alike]]) -> { { n, ... }, ... }     the runs of states, longest first, in each of which there is
 --                                     one thing to do that leads on (farther from the start) and no other choice
 --                                     (choices[n]: how many more it has than its arcs show, a value to change, say; alike[n]: a
---                                     name: an arc between two of one name does not lead on)
+--                                     name: an arc between two of one name does not lead on, nor one to a state whose name is false)
 --   graph.lifts(list) -> cost, { { list = , of = , saves = , items = }, ... }    a hierarchy, not a graph: list = { items,
---                                     each { leaves = n } or { list = another }; round = its end leads to its start }. cost:
+--                                     each { leaves = n } or { list = another }; round = its end leads to its start, back = by way
+--                                     of a Back row }. cost:
 --                                     the actions to all leaves, added up (a detent an item, a click a level). Then each list
 --                                     that would be better in its parent's place: put there, item for item, it saves
 --                                     so many of them, and the parent, of, then has so many items. The best first
@@ -127,7 +128,7 @@ function M.corridors(g, choices, alike)
     local to, several = nil, (choices and choices[n] or 0) > 0
     for a = 1, #g.actions do
       local m = g.to[n][a]
-      if m and far[n] and far[m] > far[n] and m ~= to and not (alike and alike[m] == alike[n]) then
+      if m and far[n] and far[m] > far[n] and m ~= to and not (alike and (alike[m] == false or alike[m] == alike[n])) then
         to, several = m, several or to ~= nil
       end
     end
@@ -161,7 +162,7 @@ local function reckon(list, lifted)
   for i, it in ipairs(items) do
     local n, inside = it.leaves, 0
     if it.list then n, inside = reckon(it.list, lifted) end
-    local turns = list.round and math.min(i - 1, #items - i + 1) or i - 1
+    local turns = list.round and math.min(i - 1, #items - i + (list.back and 2 or 1)) or i - 1
     leaves, cost = leaves + n, cost + inside + n * (turns + 1)
   end
   return leaves, cost, #items

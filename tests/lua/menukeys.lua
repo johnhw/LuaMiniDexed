@@ -108,7 +108,7 @@ function M.run(log)
     key(Down)
     key(Enter)
     check("enter on Back: back", menu.path(), "/TG1")
-    check("the top: no Back", view.has_back { path = {} }, false)
+    check("the top: no Back", menu.go "/" == true and view.has_back(menu.list()), false)
 
     -- 3. a value
     S.set(1, "cutoff", 50)

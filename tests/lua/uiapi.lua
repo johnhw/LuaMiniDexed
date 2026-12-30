@@ -61,6 +61,36 @@ function M.run(log)
   check("go missing", select(2, menu.go("/TG1/No Such")), "no No Such in TG1")
   menu.event("home")
 
+  -- The Back row that ends a list, and a click on a value: the way back by turning and clicking
+  local function shown() return (select(3, menu.shown_text())) end
+  menu.go("/TG1/Pitch Bend/Bend Range")
+  menu.event("select")
+  check("a click on a value goes back", menu.path(), "/TG1/Pitch Bend")
+  check("... to its item", (menu.current()).name, "Bend Range")
+  menu.event("down")
+  check("before the first is Back", shown() .. " " .. (menu.current()).name, "Back Back")
+  check("Back is no item", menu.list().on_back, true)
+  menu.event("up")
+  check("after Back is the first", (menu.current()).name, "Bend Range")
+  menu.event("down")
+  menu.event("down")
+  local last = (menu.current()).name
+  check("before Back is the last", last ~= "Back" and last ~= "Bend Range", true)
+  menu.event("up")
+  menu.event("select")
+  check("a click on Back goes back", menu.path(), "/TG1")
+  check("... to the menu it was", (menu.current()).name, "Pitch Bend")
+  if native.md_tg_count() > 1 then
+    menu.event("home")
+    local seen = false
+    for _ = 1, #menu.list().items + 1 do
+      menu.event("up")
+      seen = seen or menu.list().on_back
+    end
+    check("the top list has no Back", seen, false)
+  end
+  menu.event("home")
+
   -- A message showing does not use up the first event of a relative path
   menu.go("/TG1")
   menu.message("A", "message", "here")

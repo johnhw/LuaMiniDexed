@@ -78,9 +78,9 @@ With 32 TGs, a Pi 4's: the same places, 12.5 actions away (22.2 before). With on
    a TG's *Device*, *Thru In* and *Thru Out* turn and do nothing; *Learn CC* says "Edit one first", after 7. Load, Delete and Bank go to an empty bank and then say that there is no performance 1 in it; Delete asks about the first performance, and then
    refuses. With one TG nothing is rude: what needs more is not in the menus, which is the way to do it.
 3. **Unlocking a read-only card is a restart** (SD Card, *Unlock*): what one wanted to save is lost by it, and it does not say so. Reset dependency.
-4. **No way back is found by turning and clicking.** It is a long press or a double click, or nothing.
+4. **No way back was found by turning and clicking:** a long press or a double click, or nothing. Since 30 December 2026 there is one, from 98% of the states: [Recommendations](#recommendations).
 5. **A double click by mistake** costs 19 actions on average. The menus do not remember where one was.
-6. **A click does something else in a few places.** On 99% of the values it does nothing; on Learn Mode it flips the switch, on Low, High and Split it waits for a key. In lists it
+6. **A click does something else in a few places.** On 99% of the values it did nothing (since 30 December it goes back to the list); on Learn Mode it flips the switch, on Low, High and Split it waits for a key. In lists it
    opens; in Save and Take TGs four items act at once. On Load, it does nothing unless `performance.select_to_load` is set.
 7. **Press and turn** is undo and redo in a list, the next TG's or operator's same item on half the values, and on Load and Delete another bank, whose first performance loads at once, even
    while one only looks for what to delete.
@@ -103,6 +103,9 @@ that one longer for all that comes after.
 - **What writes over a file asks,** No first, as Delete did (29 December 2026): Overwrite, Use at start, Store where there is a voice, and the recorder's Mode when it would let a recording go. The engine asks, for any item
   (`ask` in [`menu.lua`](../src/lua/menu.lua), "What an item is"; a script's `value_item` too). A value that asks is no step to undo. By the graph: 20 states more, nothing farther away.
 
+- **A way back that is seen** (30 December 2026): a Back row ends every list but the top one, as on the HDMI screen, and a click on a value goes back. Walked that day with 8 TGs: 5,462 states (631); by turning and clicking alone 98% get
+  back to the start; the undo cost of a move is 6.0, an item is 13.6 actions away. The last two also hold what else was added since 28 December, so they are not the row's price alone. The tool does not count the row as an item.
+
 **To do later:** what each would change, as tried with `-c` before those three:
 
 | Change | Items' mean distance | Undo cost | Can get back by turning and clicking |
@@ -112,12 +115,10 @@ that one longer for all that comes after.
 | the pitch EG and the LFO as menus of their own in Edit Voice | 21.1 | 11.0 | 0% |
 
 1. **Forget CCs and Learnt CCs ask too.** Nobody of the persona review met them.
-2. **A way back that is seen.** The HDMI screen's lists end with a Back row, the LCD's do not; a click on a value could go back, as it does nothing now. [`personas.md`](design/personas.md) asks
-   it for P18, who cannot time a long press.
-3. **What cannot be, not in the menus:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
-4. **A save before the restart that unlocks the card:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
-5. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
-6. **Edit Voice in groups** saves little by itself. It is worth it for reading.
+2. **What cannot be, not in the menus:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
+3. **A save before the restart that unlocks the card:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
+4. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
+5. **Edit Voice in groups** saves little by itself. It is worth it for reading.
 
 **For the introspection** (nothing was added to the menus for it):
 

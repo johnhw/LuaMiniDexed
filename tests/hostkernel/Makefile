@@ -97,7 +97,7 @@ $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua $(CORES) $(FEATURES))
 Modules := $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
 # (cores.h: other cores have other modules, none of them newer)
 $(O)/luamodules.S: $(Modules) $(O)/cores/cores.h $(LUAJIT_HOST) lua/embed.py
-	@mkdir -p $(@D); python3 lua/embed.py $@ $(O)/luaz --bytecode $(LUAJIT_HOST) X $(Modules); touch $@
+	@mkdir -p $(@D); python3 lua/embed.py $@ $(O)/luaz --bytecode $(LUAJIT_HOST) X $(Modules) && touch $@   # (one that does not compile fails the build: the old kernel passed the tests)
 $(O)/luamodules.o: $(O)/luamodules.S
 	@gcc -c -o $@ $<
 $(LUAJIT_HOST):

@@ -1068,7 +1068,7 @@ alone. On a [read-only](#read-only-iron-and-lockdown) card they last until the p
 **To enter a name with a knob** (Edit Voice → Name, Performance → Save → New): turn for the letter, press and turn to move along
 the name, and click to save a new performance. Long press goes back. A PC keyboard types it.
 
-**To take a change back with a knob,** go back to a list (long press), then press and turn left: the last change made in the menus is
+**To take a change back with a knob,** go back to a list (click, or a long press), then press and turn left: the last change made in the menus is
 undone, whichever menu it was in, and the display says which. Again: the one before. To the right: made again. (`menu_press` does it, as
 the menu knob comes; a `press_turn` of your own does what you gave it. A button can have `undo` and `redo`.) What is written to the SD card
 (a save, a voice stored, a CC forgotten) is not undone.
@@ -1193,7 +1193,7 @@ A pad of the table's last row has the D-pad only, until a script names its butto
 The buttons are named the same on every known pad (Cross is `a` on a PS4 pad). With
 the menus on the HDMI screen, the D-pad, A, B and Back move through them as the PC
 keyboard's arrows, Enter, Esc and Home do. On a number, though, Back goes home and leaves the number as it is, A opens no field to type in: ← and → change it, and A
-on a note limit waits for a key to be played. A page over the menus (the help, the Lua console, the walkthrough) has those
+on a note limit waits for a key to be played. On an LCD or a small display, A on a value goes back to the list. A page over the menus (the help, the Lua console, the walkthrough) has those
 buttons while it is open: B closes the first two, and is "try again" in the walkthrough, where A is "yes".
 
 Bindings change any control: an action (as for [Controls](#controls)), a note or a chord (up to 8 notes) while it

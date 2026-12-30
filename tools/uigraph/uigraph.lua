@@ -125,10 +125,14 @@ say("  %s  to  %s", name(costs.worst[1]), name(costs.worst[2]))
 -- (the lists: how many items, and whether turning on from the last comes to the first)
 local lists = {}
 local turn = 1
+local function turned_on(n)             -- (past the Back row)
+  local m = g.to[n][turn]
+  return states[m].back and g.to[m][turn] or m
+end
 for _, n in ipairs(places) do
   local x = states[n]
-  if x.kind == "list" and x.at == x.items then
-    local to = states[g.to[n][turn]]
+  if x.kind == "list" and x.at == x.items and not x.back then
+    local to = states[turned_on(n)]
     lists[#lists + 1] = { path = x.place:match "^(.*)/" ~= "" and x.path or "/", items = x.items,
                           round = x.items > 1 and to.path == x.path and to.at == 1 }
   end
@@ -146,7 +150,7 @@ local choices, alike = {}, {}
 for n, x in ipairs(states) do           -- (to change what is there is a choice)
   local m = first[key(x)]
   choices[n] = (changes[m] or ui.turned[m]) and 1 or 0
-  alike[n] = key(x)                     -- (the same item of the next TG is no way on)
+  alike[n] = not x.back and key(x)      -- (the same item of the next TG is no way on, nor is a Back row)
 end
 local corridors = graph.corridors(g, choices, alike)
 local longest = corridors[1] or {}
@@ -180,11 +184,12 @@ local function tree()
   local click = 1
   for a, action in ipairs(g.actions) do if action:find "click$" and not action:find "double" then click = a break end end
   for n, x in ipairs(states) do
-    if x.kind == "list" then
+    if x.kind == "list" and not x.back then
       local list, m = list_of(x), g.to[n][click]
       local y = states[m]
       if x.at == x.items and x.items > 1 then
-        local z = states[g.to[n][1]]
+        local z = states[turned_on(n)]
+        list.back = states[g.to[n][turn]].back
         list.round = z.path == x.path and z.at == 1
       end
       list[x.at] = y.kind == "list" and y.depth > x.depth and { list = list_of(y) } or { leaves = 1 }

@@ -42,7 +42,7 @@ if [ "$1" = --host ]; then
 	flock -n 8 || { echo "run-all.sh: another run-all.sh --host runs in this clone (its lock: $H/out/runs.lock): wait for it" >&2; exit 1; }
 	rm -rf "$RUNS"; mkdir -p "$RUNS"
 	make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"$JOBS" $([ "$MODE" = san ] && echo SAN=1) > "$H/out/build.log" 2>&1 ||
-		{ grep -E "error|undefined" "$H/out/build.log" | head >&2; echo "run-all.sh: the host kernel does not build: $H/out/build.log" >&2; exit 1; }
+		{ grep -E "rror|undefined|^luajit:|\.lua:[0-9]+:" "$H/out/build.log" | head >&2; echo "run-all.sh: the host kernel does not build: $H/out/build.log" >&2; exit 1; }
 	QOUT=$RUNS/card "$REPO/qemu/make-sd.sh" >/dev/null || exit 1
 	export HOST_CARD=$RUNS/card RUNNER=$H/run.sh HOSTCHECK=$MODE RUNS
 	# shellcheck disable=SC2086

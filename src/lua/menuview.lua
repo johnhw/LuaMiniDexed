@@ -48,8 +48,6 @@
 --           choose from (menukeys.lua's, the only writer; drawn here), below
 --   menuview.owner(l)   what a picker belongs to (l: menu.list()): one whose
 --           owner is not that any more is not drawn (the menus moved on)
---   menuview.back       { items, at } while the Back row is highlighted
---           (menukeys.lua's; it holds while the list and its highlight do)
 --   menuview.has_back(l), menuview.on_back(l)   whether list l (menu.list())
 --           has the Back row, and has it highlighted
 --   menuview.BackName   its name ("Back")
@@ -92,15 +90,10 @@ M.field = nil
 -- matches) }, or nil
 M.picker = nil
 
--- The Back row (menukeys.lua moves onto it): every list but the top one
--- has it, last
+-- The Back row (menu.lua's): every list but the top one has it, last
 M.BackName = "Back"
-M.back = nil
-function M.has_back(l) return #l.path > 0 end
-function M.on_back(l)
-  local b = M.back
-  return b ~= nil and not l.editing and b.items == l.items and b.at == l.highlight
-end
+function M.has_back(l) return l.back end
+function M.on_back(l) return l.on_back end
 local BackItem = {}             -- (the Back row as an item, for item_rows)
 
 -- What a picker belongs to: the item edited, or the list shown (l:

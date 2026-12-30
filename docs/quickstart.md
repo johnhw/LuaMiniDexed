@@ -66,15 +66,15 @@ and **−**. With MIDI activity and no sound, check the
 ## 3. Find your way round
 
 For your first session, all you need is **turn to browse, press to open,
-hold to go back**. If the welcome message is showing, the first turn or
+hold to go back** (or choose **Back**, the last row of every list). If the welcome message is showing, the first turn or
 press of the menu knob dismisses it. Controls on a custom build can be
 assigned differently.
 
 | Do | To |
 |---|---|
-| Turn | Move through the items, or change a value. Every list goes round: one step back from its first item is its last |
-| Click | Choose (go in) |
-| Long press | Back |
+| Turn | Move through the items, or change a value. Every list goes round: one step back from its first item is its end |
+| Click | Choose (go in). On a value: done, back to the list |
+| Long press | Back, as the **Back** row that ends every list but the top one |
 | Double click | Back to the top |
 | Turn while pressed | In a TG's menus, go to the same item of the next TG (an operator's: of the next operator). In Performance → Load, change bank |
 | **Volume knob:** turn or click | Turn to set the overall level. Click to mute or unmute. Turning up also unmutes. |

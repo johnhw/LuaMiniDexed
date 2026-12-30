@@ -1,7 +1,7 @@
 # What to change first, from the persona review
 
 > **Read it** before you choose what to do next for the people of [`personas.md`](personas.md), and before you add what one of them asked for: it may be under [Not to be done](#not-to-be-done).
-> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Of fourteen more (30 December), twelve are done; the rest wait: [To be done](#to-be-done). Under [Worth doing](#worth-doing) is what is still for the user to decide.
+> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Of fourteen more (30 December), thirteen are done; one waits: [To be done](#to-be-done). Under [Worth doing](#worth-doing) is what is still for the user to decide.
 > **In short:** the features are there. What failed was telling: a box that forgot without a word, said "Saved" where it did not fit, warned of what is no fault, and wrote over work at one press.
 > That is mended; what is left is decided and waits, needs an answer first, or is not to be done, and why.
 
@@ -43,7 +43,7 @@ On 30 December 2026, by the letters under which the user decided them:
 
 | | What is so now | Where |
 |---|---|---|
-| **A** | A program change for a TG is said on the display and is a step of undo; those of 0.7 s are one. As it comes only the sound before is kept, 20 us and 1.3 KB on a Pi 4; the rest is the menus' tick. 16 channels at once on 32 TGs: a note waits 4 ms at the most (`notelag.lua`) | `menu.lua` `midi.program` |
+| **A** | A program change for a TG is said on the display and is a step of undo; those of 0.7 s are one. As it comes only the sound before is kept, 20 us and 1.3 KB on a Pi 4; the rest is the menus' tick. 16 channels at once on 32 TGs: a note waits 4 ms at the most (`notelag.lua`) | `menu/programs.lua` |
 | **B** | *New* offers TG 1's voice name (`Perf000123` if that has none) | `performance.lua` `new_name` |
 | **C** | A press on the performance that is loaded says "Loaded: play". It does not offer *Use at start* | [`menu.lua`](../../src/lua/menu.lua) |
 | **D** | Performance is the first item. No second item "Sounds" | [`menu/layout.lua`](../../src/lua/menu/layout.lua) |
@@ -52,6 +52,7 @@ On 30 December 2026, by the letters under which the user decided them:
 | **G** | The set list's place is on the card. After a restart the first step loads the song that was on, as the start-up performance plays by then; not by itself, as *Use at start* says what a box starts with. To take the performance that plays from its menu: still not decided | [`setlist.lua`](../../examples/scripts/setlist.lua) |
 | **H** | *Knob Pickup* is in the MIDI menu, and on in a new card's settings file, not by the default: a card that has a file stays as it is | [`stage-card.sh`](../../tools/stage-card.sh) |
 | **I** | A program change for the performance that plays is left out if it differs from its file: compared then, a TG a step, so that nothing else costs more | `performance.lua` `edited` |
+| **J** | Every list but the top one ends with a Back row on the LCD too, and a click on a value goes back, unless it does something there (a note limit waits for a key). It is no item: `menu.list().on_back` says that it is highlighted | [`menu.lua`](../../src/lua/menu.lua); [`ui-graph.md`](../ui-graph.md#recommendations) |
 | **K** | The D-pad and a PC keyboard's arrows go up a list as it is read, and a value up: the actions `arrow_up` and `arrow_down`. `up` stays a knob's step on | [`actions.lua`](../../src/lua/actions.lua) |
 | **L** | A script that fails late is said to have, on the display once and in `script status`. Not the last good one again: a loop of failures would have to end somewhere | [`scripts.lua`](../../src/lua/scripts.lua) |
 | **N** | An example `startup.lua` takes Overwrite, *Use at start* and SD Card out of the menus; the console, FTP and MIDI do as before | [`classroom.lua`](../../examples/startup/classroom.lua) |
@@ -62,7 +63,6 @@ Decided by the user on 30 December 2026. How each is to be is said here, what wa
 
 | | What is wrong | What will be done | Who |
 |---|---|---|---|
-| **J** | The way back on the knob is a long press or a double click, and nothing shows it | A Back row at the end of the LCD's lists, and a click on a value goes back, together as [`ui-graph.md`](../ui-graph.md#recommendations) measured them | P1, P5, P16, P18 |
 | **M** | What is saved beside a recording is the performance as the loop began, not as it is at Save | Both are kept. And that save is mended after a power cut, as a background one is | P6, P13, P16; read |
 
 ## Worth doing

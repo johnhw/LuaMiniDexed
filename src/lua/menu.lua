@@ -75,6 +75,8 @@
 --                            screen of its own (Store, a command) has one while
 --                            that is open, with .own: its text, and what it
 --                            asks ("Delete Main? No")
+--   menu.selects(it)         true if a click on item it's own screen does something there; on
+--                            another's it goes back to the list
 --   menu.acts(it)            true if item it acts as it is opened (Save), with no
 --                            question and no undo
 --   menu.target_value(path)  a named target as the menus show it, or nil
@@ -368,7 +370,6 @@ end
 M.UndoSteps = 200
 M.UndoRun = 700                 -- ms
 local undo, redo = {}, {}
-local edit_message              -- (below)
 local pushed = 0                -- steps noted so far
 local checkpoint                -- (required when used: the boot does not load it)
 
@@ -476,60 +477,6 @@ local function voices_undo(first, last)
     for tg = first, last do list[#list + 1] = { tg, S.sound(tg) } end
     return list
   end, set_sounds
-end
-
--- The program changes that came in over MIDI: a step to undo, those less than M.UndoRun after
--- one another as one (a layer's TGs, a DAW's sixteen channels), and said on the display. As one
--- comes, only the sound before it is kept (some 20 us on a Pi 4); the rest is M.tick's.
--- { tg, synth.sound(tg) } each, a TG's first. Of these steps the last M.ProgramSteps are kept:
--- a song may send them all night
-M.ProgramSteps = 20
-local came = {}
-function midi.program(tg, program)
-  local seen = loads > 0                -- (a performance is loading: not the menus' to put back)
-  for _, x in ipairs(came) do seen = seen or x[1] == tg end
-  if not seen and S.is_tg(tg) then came[#came + 1] = { tg, S.sound(tg) } end
-  S.program_change(tg, program)
-end
-
-local function capture_of(list)
-  return function()
-    local now = {}
-    for i, x in ipairs(list) do now[i] = { x[1], S.sound(x[1]) } end
-    return now
-  end
-end
-
-local function programs_came()
-  local list = {}
-  for _, x in ipairs(came) do
-    if not util.same(x[2], S.sound(x[1])) then list[#list + 1] = x end
-  end
-  came = {}
-  local first, names = list[1], {}
-  if not first then return end
-  local now, top = sched.now(), undo[#undo]
-  if top and top.kind == "programs" and (now - top.t) / 1000 < M.UndoRun then
-    local has = {}
-    for _, x in ipairs(top.before) do has[x[1]] = true end
-    for _, x in ipairs(list) do
-      if not has[x[1]] then top.before[#top.before + 1] = x end
-    end
-    top.t = now
-    clear_redo()
-  else
-    local n = 0
-    for i = #undo, 1, -1 do
-      if undo[i].kind == "programs" then n = n + 1 end
-      if n == M.ProgramSteps then table.remove(undo, i) break end
-    end
-    changed(list, "programs", capture_of(list), set_sounds, ("tg%d.voice"):format(first[1]))
-  end
-  for _, x in ipairs(list) do
-    local name = S.voice_name(x[1])
-    if name ~= names[#names] then names[#names + 1] = name end
-  end
-  edit_message(#list == 1 and "TG" .. first[1] or #list .. " TGs", "Program", names[2] and #names .. " voices" or names[1])
 end
 
 -- A performance loaded is undone with a checkpoint, and where the performance was (Save goes
@@ -643,7 +590,7 @@ end
 --                                 have changed
 --     step = fn(more, it, tg)     Up and Down, if it is no value
 --     turn = fn(more, it, tg)     press and turn (else the same item of the next TG, or part)
---     select = fn(it, tg)
+--     select = fn(it, tg)         (without one, a click goes back to the list)
 --     act = fn(it, tg)            it is done as the item is chosen: it has no screen
 --   by = { [param] = one such table }   what it is goes by its param
 local Target                    -- a target's (below)
@@ -756,7 +703,7 @@ local function serve(event, V)
     if not V.turn then return shortcut(event) end
     V.turn(event == PressAndStepUp, it, tg)
   elseif event == Select then
-    if not V.select then return end
+    if not V.select then return handle(Back) end        -- (a value set: the way back is a click)
     V.select(it, tg)
   elseif not Redraw[event] then
     return
@@ -907,6 +854,40 @@ local function goes_round(menu)
   return menu.wrap ~= false and at(menu, 2) ~= nil and not unused(menu, 2)
 end
 
+-- The Back row: last in every list but the top one, on the display as on the HDMI screen. It is no
+-- item of the list: while it is highlighted, s.back_menu is that list, and s.selection its last item
+local BackItem = { name = "Back" }
+local function on_back()
+  return s.back_menu ~= nil and s.back_menu == s.current and s.back_at == s.selection
+end
+local function set_back(on)
+  s.back_menu, s.back_at = on and s.current or nil, s.selection
+end
+
+-- The item of menu in use next to i (d: 1 after it, -1 before), or nil
+local function next_to(menu, i, d)
+  repeat i = i + d until not at(menu, i) or not unused(menu, i)
+  return at(menu, i) and i or nil
+end
+
+-- The highlight a step on (d 1) or back (-1): past an end is the Back row, and past that the other end,
+-- if the list goes round
+local function move_highlight(d)
+  local menu, back = s.current, on_back()
+  set_back(false)
+  local i = not back and next_to(menu, s.selection, d)
+  if i then s.selection = i return end
+  local round, first, last = goes_round(menu), next_to(menu, 0, 1), next_to(menu, #menu + 1, -1)
+  if back then                          -- (s.selection is the last)
+    if d > 0 and round then s.selection = first else set_back(d > 0) end
+  elseif s.depth > 0 and (d > 0 or round) then
+    s.selection = last
+    set_back(true)
+  elseif round then
+    s.selection = d > 0 and first or last
+  end
+end
+
 -- What item it needs of the SD card (layout.lua's writes, kept) and has not: "refused", or "lasting": what it
 -- does is gone when the power goes (a read-only card, or one in RAM that is not to be written). Nil: nothing
 local function card_lacks(it)
@@ -918,6 +899,8 @@ end
 function H.menu(event)
   if event == Update then
     -- nothing
+  elseif event == Select and on_back() then
+    return handle(Back)
   elseif event == Select then           -- push the submenu
     local chosen = at(s.current, s.selection)
     if chosen and chosen.menu and chosen.menu.fill then chosen.menu.fill(chosen.menu) end
@@ -940,29 +923,8 @@ function H.menu(event)
     s.current = it.menu and it.menu.of_tg and tg_menu(it.param) or it.menu
     s.item = s.selection
     s.selection = 1
-  elseif event == StepDown then
-    local menu = s.current
-    if s.selection == 1 then
-      if goes_round(menu) then s.selection = #menu end
-    else
-      s.selection = s.selection - 1
-    end
-    while s.selection > 1 and unused(menu, s.selection) do
-      s.selection = s.selection - 1
-    end
-  elseif event == StepUp then
-    local menu = s.current
-    local was = s.selection
-    s.selection = s.selection + 1
-    if not at(menu, s.selection) then
-      s.selection = goes_round(menu) and 1 or s.selection - 1
-    end
-    while at(menu, s.selection + 1) and unused(menu, s.selection) do
-      s.selection = s.selection + 1
-    end
-    if unused(menu, s.selection) then   -- (none in use after it: as it was, or round)
-      s.selection = goes_round(menu) and 1 or was
-    end
+  elseif event == StepDown or event == StepUp then
+    move_highlight(event == StepUp and 1 or -1)
   elseif is_shortcut(event) then
     turned_back(event == PressAndStepUp)
   else
@@ -973,12 +935,13 @@ function H.menu(event)
     learn.hidden()                      -- a list: nothing to learn
     learn.disarm()
     local wrap = goes_round(s.current)
+    if on_back() then return screen(item_name(), "", BackItem.name, true, wrap) end
     local it = at(s.current, s.selection)
     -- an item may show more on line 1 while it is chosen (detail()), or that the card refuses it (alone: no room)
     local no = card_lacks(it) == "refused"
     screen(no and "" or item_name(), no and "Read-only card" or it.detail and it.detail() or "", it.name,
       s.selection > 1 or wrap,
-      at(s.current, s.selection + 1) ~= nil or wrap)
+      s.depth > 0 or wrap or next_to(s.current, s.selection, 1) ~= nil)
   else
     learn.hidden()                      -- (a parameter's handler says it is shown)
     handle(Update)              -- a parameter: show it
@@ -1505,7 +1468,7 @@ end
 -- DAW's automation, made every key end the message and do no more: the
 -- menus could not be moved while it ran.)
 local keys_until = 0
-function edit_message(menu, param, value, record)
+local function edit_message(menu, param, value, record)
   if sched.now() < keys_until then return end
   local shown, _, _, passive = M.message_text()
   display.message(menu, param, value, M.MessageTime, not shown or passive, record)
@@ -2045,7 +2008,7 @@ function handle(event)
     trace.write("menu", "event %s", event)
   end
 
-  if event == Back or event == Home then s.input_active = nil end       -- (menu/text.lua)
+  if event == Back or event == Home then s.input_active = nil set_back(false) end       -- (menu/text.lua)
   if event == Back then
     if s.depth > 0 then
       local d = s.depth - 1
@@ -2086,6 +2049,17 @@ local Dismiss = { [Select] = true, [Back] = true, [StepDown] = true, [StepUp] = 
       [PressAndStepDown] = true, [PressAndStepUp] = true }
 local welcome = require "menu.welcome"
 welcome.install(M, Dismiss, shown_again)
+require("menu.programs").install(M, {
+  top = function() return undo[#undo] end, busy = function() return loads > 0 end, joined = clear_redo,
+  changed = changed, sounds = set_sounds,
+  keep = function(kind, n)
+    local of_kind = 0
+    for i = #undo, 1, -1 do
+      if undo[i].kind == kind then of_kind = of_kind + 1 end
+      if of_kind == n then table.remove(undo, i) return end
+    end
+  end,
+}, edit_message)
 
 function M.event(event)
   if not Redraw[event] then
@@ -2112,11 +2086,11 @@ local function highlight(i)
   local menu = s.current
   if not menu or not menu[i] or unused(menu, i) then return false end
   M.dismiss()
-  for _ = 1, #menu do
-    if s.selection == i then break end
+  for _ = 0, #menu do
+    if s.selection == i and not on_back() then break end
     M.event(s.selection < i and StepUp or StepDown)
   end
-  return s.selection == i
+  return s.selection == i and not on_back()
 end
 
 -- The item of menu that rest, names with "/" between, begins with: its place, and its name's length
@@ -2177,15 +2151,22 @@ function M.go(path)
   return true
 end
 
+-- Whether a click on item it's screen does something there, not only goes back
+function M.selects(it)
+  local V = described(it)
+  return type(it.handler) == "function" or V ~= nil and V.select ~= nil
+end
+
 -- What the menus show: the item whose screen is shown (a value, a name,
 -- ...) and true, or the item highlighted in the list shown and false.
 -- An item is { name, menu = submenu (if it opens one), ... }; up and
 -- down step its value in the first case, move the highlight in the
--- second. Scripts that drive the menus their own way read this (as
+-- second (on the Back row the item is { name = "Back" }). Scripts that drive the menus their own way read this (as
 -- examples/scripts/twoknobs.lua).
 function M.current()
   local shown = at(s.parent, s.item)
   if shown and shown.handler ~= H.menu then return shown, true end
+  if on_back() then return BackItem, false end
   return at(s.current, s.selection), false
 end
 
@@ -2316,7 +2297,8 @@ end
 -- shown, the list it was opened from (with that item highlighted).
 --   { items = the menu, shown = { i, ... } (the items not passed over:
 --     unused TGs), round = true if it goes round at its ends,
---     highlight = i, editing = true while an item's own screen is shown, path = { name, ... } (the items opened to get to the list) }
+--     highlight = i, back = true if a Back row ends it, on_back = true while that is highlighted (and
+--     highlight is the last item), editing = true while an item's own screen is shown, path = { name, ... } (the items opened to get to the list) }
 function M.list()
   local editing = s.current == nil
   local items = s.current or s.parent or {}
@@ -2325,6 +2307,7 @@ function M.list()
     if not unused(items, i) then shown[#shown + 1] = i end
   end
   return { items = items, shown = shown, highlight = editing and s.item or s.selection, round = goes_round(items),
+           back = s.depth > (editing and 1 or 0), on_back = on_back(),
            editing = editing, path = stack_names(s.depth - (editing and 2 or 1)) }
 end
 
@@ -2481,7 +2464,7 @@ end
 -- The menus built again (a script added items, or went), and the same place in them shown: a
 -- knob being turned goes on. If it is gone, Home
 local function rebuild()
-  local names, last = stack_names(s.depth - 1), s.current and at(s.current, s.selection)
+  local names, last, back = stack_names(s.depth - 1), s.current and at(s.current, s.selection), on_back()
   local typing = s.input_active
   local function select(name)
     for i, it in ipairs(s.current or {}) do
@@ -2495,12 +2478,16 @@ local function rebuild()
     local depth = s.depth
     if select(name) then H.menu(Select) end
     if s.depth == depth then
-      s.input_active = nil
+      s.input_active, back = nil, false
       home()
       break
     end
   end
   if last then select(last.name) end
+  if back then                          -- (a click is still the way back, not the last item's)
+    s.selection = next_to(s.current, #s.current + 1, -1) or s.selection
+    set_back(true)
+  end
   handle(Update)
 end
 
@@ -2514,7 +2501,7 @@ function M.tick()
     columns = display.columns()
   end
   if cc_edit then show_cc_edit() end
-  if came[1] then programs_came() end
+  M.programs()
   if sched.now() - live_at >= 1e6 and not M.message_text() and not s.current then
     live_at = sched.now()
     local it = shown_where()

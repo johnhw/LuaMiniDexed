@@ -39,7 +39,7 @@
 --                                  midi.panic hooks: an arpeggio, a file being played). A
 --                                  midi.panic handler may call it: they are not run again then
 --   midi.program(tg, n)            what a program change does to a TG: synth.program_change, or
---                                  what the menus put in its place (menu.lua: it says so, and undo has it)
+--                                  what the menus put in its place (menu/programs.lua: it says so, and undo has it)
 --   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
 --   midi.send_voice(tg, device [, cable])   a TG's voice out: its DX7
 --                                  dump, then its extension's if it has

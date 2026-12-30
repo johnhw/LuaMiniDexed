@@ -610,9 +610,12 @@ menu.event "home"
 local function item() return (menu.current() or {}).name end
 go "/TG1"
 menu.event "down"
-check("a TG's menu: down from the first is the last", item(), menu.list().items[#menu.list().items].name)
+check("a TG's menu: down from the first is Back", item(), "Back")
+menu.event "down"
+check("then the last", item(), menu.list().items[#menu.list().items].name)
 menu.event "up"
-check("and up from the last the first", item(), "Voice")
+menu.event "up"
+check("and up from the last, past Back, the first", item(), "Voice")
 menu.menus.tg.wrap = false
 menu.event "down"
 check("wrap = false: it stops", item(), "Voice")

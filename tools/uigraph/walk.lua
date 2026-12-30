@@ -307,6 +307,7 @@ return setmetatable(M, { __call = function(_, repo, out, options)
     else
       x.kind = "list"
       x.items = #items > 0 and x.items or 0
+      x.back = list.on_back or nil      -- (the Back row: no item, though one can be on it)
     end
     x.place = ((is_open and x.path or x.path:gsub("/$", "") .. "/" .. x.item)
       :gsub("^/TG%d+", "/TGn"):gsub("/OP%d+", "/OPn"))

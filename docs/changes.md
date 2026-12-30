@@ -34,6 +34,9 @@ new card in a session.
 - **The arrows go the way they point.** With no HDMI screen, a game pad's D-pad and a PC keyboard's ↑ and ↓ went through the lists as the knob turns, ↑ to the item below. ↑ is the item above now; on a value it is more,
   as before. To have the old way on a pad: `gamepad.bindings = { up = "up", down = "down" }`.
 
+- **On an LCD or a small display, every list but the top one ends with a Back row,** as on the HDMI screen: one step back from the first item is Back, and the last item is the step after. **A click on a value goes
+  back to its list;** it did nothing. A long press and a double click do as before. A script that steps through a list by `menu.event` meets the row: `menu.list().on_back` tells.
+
 ### Guides for the new features
 
 | If you want to | Start here |

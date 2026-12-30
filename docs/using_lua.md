@@ -1349,6 +1349,7 @@ from a button). `menu.current()` tells what is shown:
 local item, editing = menu.current()
 -- editing true:  item's own screen is shown (a value): up and down change it
 -- editing false: a list is shown and item is highlighted; item.menu if it opens one
+--                (on the Back row that ends a list: item.name is "Back", and menu.list().on_back is true)
 ```
 
 [`examples/scripts/twoknobs.lua`](../examples/scripts/twoknobs.lua) uses these for two encoders: one moves through the

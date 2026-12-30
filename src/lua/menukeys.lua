@@ -5,7 +5,7 @@
 --
 -- The keys (M.Keys: [code] = what it does). The screen shows the list
 -- the menus are in, and its highlight; every list but the top one ends
--- with a Back row (the screen's only: not the LCD's).
+-- with a Back row (menu.lua's).
 --   ↑ ↓           the highlight up, down: always (on to the Back row, and round)
 --   → ←           a value highlighted (a number, a switch, a choice, a
 --                 voice, a performance...): a step up, down (Shift: by 1
@@ -358,16 +358,12 @@ local function event(name)             -- (as a button's: the ui.event hook firs
   return true
 end
 
--- On the Back row when the key came (M.key; view.back is cleared then, and
--- set again by a move down onto it)
-local on_back = false
-
 -- What is highlighted: the list (menu.list()), the item (nil: the Back
 -- row), and its value's record if it is a value (a name typed is not:
 -- Enter or → opens it; nor is a screen of its own)
 local function highlighted()
   local l = menu.list()
-  if on_back then return l end
+  if l.on_back then return l end
   local it = l.items[l.highlight]
   if not it or it.handler == menu.handlers.text then return l, it end
   local r = menu.value_at(l.highlight, shown)
@@ -412,22 +408,7 @@ local function move(n, mods)
     if not open_now() then return true end      -- (in a list that is undo, for a knob: here Ctrl+Z is)
     return event(n > 0 and "press_up" or "press_down")
   end
-  if on_back then                       -- (between the last item and, as the list goes round, the first)
-    local l = menu.list()
-    if l.highlight == l.shown[n > 0 and 1 or #l.shown] then view.poke() return true end
-    if l.round then return event(n > 0 and "up" or "down") end
-    if n > 0 then view.back = { items = l.items, at = l.highlight } end
-    view.poke()
-    return true
-  end
   to_list()
-  local l = menu.list()
-  if view.has_back(l) and (n > 0 and l.highlight == l.shown[#l.shown]
-                           or n < 0 and l.round and l.highlight == l.shown[1]) then
-    view.back = { items = l.items, at = l.highlight }
-    view.poke()
-    return true
-  end
   return event(n > 0 and "up" or "down")
 end
 
@@ -445,11 +426,12 @@ end
 -- Back row: back; else Select (open, or on a screen of its own: load,
 -- store...)
 -- (pad: a game pad's, which has no figures to type: Select on the number's screen, which on a note
--- limit waits for a key played)
+-- limit waits for a key played; else it is opened by one press, and left by the next)
 local function enter(pad)
   local _, it, r = highlighted()
   if not it then return event("back") end
   if not (r and r.value ~= nil) then return event("select") end
+  local was = open_now()
   if not open() then return true end
   r = menu.value(shown)
   local kind = r and r.value ~= nil and r.kind
@@ -459,7 +441,7 @@ local function enter(pad)
     return true
   elseif kind == "switch" then
     return said(menu.set_value(r.value == r.p.min and r.p.max or r.p.min))
-  elseif kind == "names" and open_picker(false) then
+  elseif kind == "names" and open_picker(false) or not was and not menu.selects(it) then
     return true
   end
   return event("select")
@@ -514,8 +496,6 @@ function M.repeats(code)
   local verb = M.Keys[code]
   if verb == "previous" or verb == "next" then return true end
   if verb == "right" or verb == "left" then
-    on_back = view.on_back(menu.list())
-    if on_back then return false end
     local _, it, r = highlighted()
     return it ~= nil and (r ~= nil or open_now())
   end
@@ -528,11 +508,11 @@ end
 
 function M.key(code, mods, pad)
   if view.views == 0 then
-    view.field, view.picker, view.back = nil, nil, nil
+    view.field, view.picker = nil, nil
     return false
   end
   if pad and code == Home then  -- (a pad's Back: from anywhere. Not a value's least, as the keyboard's: a volume went to 0)
-    view.field, view.picker, view.back = nil, nil, nil
+    view.field, view.picker = nil, nil
     view.poke()
     return event("home")
   end
@@ -550,11 +530,6 @@ function M.key(code, mods, pad)
   end
   local verb = Verbs[M.Keys[code]]
   if not verb then return false end
-  on_back = view.on_back(menu.list())
-  if view.back then
-    view.back = nil
-    view.poke()
-  end
   return verb(mods, pad)
 end
 
