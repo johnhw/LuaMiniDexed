@@ -55,7 +55,8 @@ function M.get() return data end
 -- such scripts saved them. A choice is one of its choices (a name in any case), never its place: with
 -- choices { 1, 2, 4, 8 }, 3 is not one, and is not the third.
 local settings = {}             -- { name, rows, cfg, apply, changed, owner } each
-local of = setmetatable({}, { __mode = "k" })   -- [cfg] = its entry in settings
+-- [cfg] = its entry in settings. (Weak in its values too: an entry has its cfg, which so would never go)
+local of = setmetatable({}, { __mode = "kv" })
 
 -- The rows of a spec: as they are, or made from { name = { default, min, max } }
 local function rows_of(spec)

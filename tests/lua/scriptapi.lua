@@ -239,6 +239,20 @@ function M.run(log)
 
   check("again unloaded: a menu's item has none", menu_item.get({}, menu_gate), nil)
 
+  -- nothing of a script stays once it is gone (its settings did, some KB at each load, until December 2026)
+  local gone = setmetatable({}, { __mode = "k" })
+  for _ = 1, 5 do
+    scripts.load("t_api", (Script:gsub("GATE_MAX", "20")))
+    gone[_G.test_api.cfg] = true
+    scripts.unload("t_api")
+  end
+  _G.test_api, api, cfg = nil, nil, nil
+  collectgarbage()
+  collectgarbage()
+  local left = 0
+  for _ in pairs(gone) do left = left + 1 end
+  check("a script's settings go with it", left <= 1, true)     -- (one may still be on the stack)
+
   os.remove(learn.File)
   learn.File, learn.pickup = learn_was.File, learn_was.pickup
   learn.start()
