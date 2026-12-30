@@ -994,13 +994,18 @@ the console. The separate loopback run confirmed delivery to an OSC receiver and
 
 | Walk | What worked on the host | What still needs the rig |
 |---|---|---|
-| P25.S1 | `/ping` replied. A fader reached both endpoints, and a two-value message set pan and cutoff. One press and release queued one phrase. After reboot the custom addresses worked again and readback showed the saved starting values. During the set the cue script supplied the current cue and the parameter queries supplied the live values. | TouchOSC's layout, its listening port and its visual feedback. |
+| P25.S1 | `/ping` replied. A fader reached both endpoints, and a two-value message set pan and cutoff. One press and release queued one phrase. After reboot the custom addresses worked again and readback showed the saved starting values. | TouchOSC's layout, its listening port and its visual feedback. |
 | P25.S2 | At 120 BPM the phrase launched once at beat 4. Stop held the queued phrase and Continue let it play. In `midi` mode a missing clock held the beat. A fresh Start cleared an old cue through the script's transport hook. A second MIDI source was ignored while DIN was active and could take over after DIN went silent. After the synth restarted mid-set, clock pulses alone advanced a new local count. Song Position and Continue restored beat 32 in the test. | The hardware sequencer, the other MIDI instruments, the lighting bridge and the timing of the actual DMX cues. |
 | P25.S3 | With the OSC client closed, the wired input kept clocking the set, and audio was present. A new client read the same cue and fader state. The script cancelled one queued cue and launched the next one once. The recovery control was available again after restarting from the same card. | A real Wi-Fi dropout, what TouchOSC sends on reconnect, and any missed releases from controls that can hold a note or pedal. |
 
-The synth part of each walk is **partly done**. Grey needs a script for the cue queue, its feedback and
-its recovery controls. With the stage setup in P25.S2, the sequencer supplies the common timing and the
-lighting controller drives DMX. [Follow-up findings](../open.md#from-greys-persona-review-30-december-2026).
+**After the fixes, the same day.** Grey no longer writes the script: [`cues`](../../examples/scripts/cues.lua) has the queue, its feedback and the
+recovery controls, and [a guide](../../docs/tablet_stage.md) has the layout, the rehearsal with the clock and what to do when something is lost.
+It was tried again by its author, not by a persona's puppet: in the host kernel over real UDP, a program sending the guide's messages and
+another the clock on the simulated DIN port. The answers, one phrase for a press and its release, the bar, a new client's state, *Cancel*, the clock
+lost and back, "press Start" when the clock was there first, and the addresses gone with the script were all as the guide says. A second wired player's note
+through *Stop* and Stop, Continue and Start with cues waiting are checked in the test `examples`.
+
+The synth part of each walk is **done on the host**; the last column still needs the rig. What is left: [open.md](../open.md#from-greys-persona-review-30-december-2026).
 
 ### P24, 28 December 2026
 

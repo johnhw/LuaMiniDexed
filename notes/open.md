@@ -47,33 +47,14 @@ could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game p
 
 ## From Grey's persona review (30 December 2026)
 
-[The P25 walks and simulation results](design/scenarios.md#p25-grey-30-december-2026) cover a custom TouchOSC layout,
-a shared stage clock and tablet recovery. The following are candidates for follow-up.
+The five findings of [the P25 walks](design/scenarios.md#p25-grey-30-december-2026) are mended: [A set from a tablet](../docs/tablet_stage.md),
+the example `cues`, `osc.send` with an address as text, `osc.map`'s owners, `tempo.follows` and the hook `tempo.clock`, `/midi/release`. Left:
 
-- **P25.S1 and S3, controls and discovery.** The puppet passed an IP string to `osc.send` and hit an FFI type
-  error. The [Lua API](../docs/lua_api.md) lists the call without explaining its numeric address. Built-in
-  `/get` reads back parameters and a script can reply with the cue state. A worked layout could show which messages
-  the tablet sends to query state and how it keeps its reconnect controls from pushing old values.
-- **P25.S1, safety while changing a set.** A fader registered with `osc.map` still changed the sound after
-  `script unload` in the loopback test. The map is a plain table and [script unload](../src/lua/scripts.lua)
-  has no OSC map cleanup. A script can clear its own entries on unload or use a script-owned
-  [`osc.message` hook](../docs/using_lua.md#hook-points). The guide could show the ownership and cleanup.
-- **P25.S2, discovery and safety.** After DIN clock stopped, the beat held in `midi` mode and `tempo.running()`
-  still returned true. `tempo.moving()` detected the pause, and a new UDP MIDI source could take over.
-  The [`tempo` console command](../src/lua/console.lua) shows the transport flag and `midi` or `internal`.
-  Showing the active input and whether clocks are still arriving would help Grey diagnose a lost or competing
-  clock. The loopback run also confirmed that OSC raw Start and Clock bytes do not drive the beat.
-  [Only the native MIDI input path feeds tempo](../src/lua/midi.lua). The OSC address table says “any MIDI message”.
-  [OSC settings](../docs/configuring.md#osc).
-- **P25.S2, recovery after a restart.** A synth restarted while the sequencer is running can follow the tempo
-  before it knows the song position. The puppet also met an old cue that survived Stop and Start. A stage guide
-  could show how to send a fresh Start or Song Position and Continue, and how to use the `tempo.start` hook to
-  clear the queue. [Beat tasks and transport](../src/lua/tempo.lua).
-- **P25.S3, safety when only the tablet drops off.** The OSC receiver releases its held notes and pedals when
-  the synth's network goes down or OSC is turned off or moved to another port. It has no timeout for an individual
-  sender, so a lost release can leave a sound held while the wired set continues. Grey's one-shot phrases avoid
-  relying on a tablet release. The docs could cover the distinction and recovery for layouts with held notes.
-  [OSC receiver](../src/lua/osc.lua).
+- **On the rig:** TouchOSC itself has not been seen: its labels, whether a control sends a value that it has received, what it sends as it
+  comes back to the Wi-Fi. Nor the sequencer, the other instruments and the lights beside a cue.
+- **A Stop outlives the device that sent it.** One device sends Stop and falls silent, and another's clock takes over: the beat stands until
+  that one sends Start or Continue. `tempo` says "the beat waits (stopped)". Met in the test `examples`; left as it is.
+- **An OSC sender that vanishes is not noticed** while the network stays up. No timeout, on purpose: a fader or a held key is silent too.
 
 ## Sound with only a game pad: what is left (29 December 2026)
 
