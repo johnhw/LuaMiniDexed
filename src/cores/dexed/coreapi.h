@@ -101,6 +101,13 @@
 	/* ways. Returns how many calls' samples differ (0: none; ~0: not run); */ \
 	/* *pHash: the output's hash */ \
 	X (unsigned, md_test_quick_notes, (unsigned nSeed, unsigned nCalls, unsigned nRate, unsigned nOver, uint32_t *pHash)) \
+	/* The TG filters (tgfilter.h), mode nSeed % 3, driven if nSeed / 3 is odd: */ \
+	/* the two sides together against each alone, and no drive against one too */ \
+	/* small to tell. Returns how many of nCalls calls differ (~0: not run) */ \
+	X (unsigned, md_test_filters, (unsigned nSeed, unsigned nCalls, uint32_t *pHash)) \
+	/* The classic's arctangent against atanf, each nStep-th float (its bits */ \
+	/* nFrom to nTo) and its negative: how many differ */ \
+	X (unsigned, md_test_arctan, (uint32_t nFrom, uint32_t nTo, uint32_t nStep)) \
 	/* The TG filter's cost (tests/hw/filterbench.lua): a filter of its own */ \
 	/* (Synth_Dexed's PluginFx) in mode nMode (0 classic, 1 svf, 2 ladder; */ \
 	/* 3: the overdrive alone, at nDrive dB, 0-60) */ \

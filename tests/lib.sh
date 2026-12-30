@@ -190,7 +190,7 @@ inkernel_errors_ok() {
 inkernel_arm() {
 	# these hash what differs on another processor: on the host they need only pass
 	case $1 in
-	jit|overdrive|quicknotes) echo 1 ;;
+	jit|filters|overdrive|quicknotes) echo 1 ;;
 	esac
 }
 

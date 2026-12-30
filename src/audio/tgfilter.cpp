@@ -26,9 +26,7 @@
 #include <math.h>
 #include <string.h>
 #include <initializer_list>
-#if defined(__aarch64__) && defined(__ARM_NEON)
-#include <arm_neon.h>
-#endif
+#include "arctan.h"
 #include "tgfilter.h"
 
 #ifndef M_PI
@@ -38,17 +36,16 @@
 const float dc = 1e-18;
 
 
-inline static float tptpc(float& state, float inp, float cutoff) {
-  float v = (inp - state) * cutoff / (1 + cutoff);
-  float res = v + state;
-  state = res + v;
-  return res;
-}
+typedef double TwoDoubles __attribute__((vector_size(16)));
+static inline double wide(float x) { return x; }
+static inline float narrow(double x) { return (float) x; }
+static inline TwoDoubles wide(Two x) { return __builtin_convertvector(x, TwoDoubles); }
+static inline Two narrow(TwoDoubles x) { return __builtin_convertvector(x, Two); }
 
-inline static float tptlpupw(float & state , float inp , float cutoff , float srInv) {
-  cutoff = (cutoff * srInv) * M_PI;
-  float v = (inp - state) * cutoff / (1 + cutoff);
-  float res = v + state;
+template <class V>
+inline static V tptpc(V& state, V inp, float cutoff, float one_cutoff) {
+  V v = (inp - state) * cutoff / one_cutoff;    // (1 + cutoff)
+  V res = v + state;
   state = res + v;
   return res;
 }
@@ -97,14 +94,6 @@ void PluginFx::init(float sr) {
   dc_id = 0;
   dc_od = 0;
 }
-
-inline float PluginFx::NR24(float sample, float g, float lpc) {
-  float ml = 1 / (1 + g);
-  float S = (lpc * (lpc * (lpc * s1 + s2) + s3) + s4) * ml;
-  float G = lpc * lpc * lpc * lpc;
-  float y = (sample - R24 * S) / (1 + R24 * G);
-  return y + 1e-8;
-};
 
 inline float PluginFx::NR(float sample, float g) {
   float y = ((sample - R * s1 * 2 - g * s1  - s2) / (1 + g * (2 * R + g))) + dc;
@@ -185,55 +174,65 @@ inline bool PluginFx::before(float *work, uint16_t sampleSize) {
   return true;
 }
 
-// THIS IS MY FAVORITE 4POLE OBXd filter: a sample
-inline float PluginFx::classic(float s, float g, float lpc) {
-    s = s - 0.45 * tptlpupw(c, s, 15, sampleRateInv);
-    s = tptpc(d, s, bright);
+// THIS IS MY FAVORITE 4POLE OBXd filter: a block of one side, or of two. Nearly every step
+// waits for the one before, so one side leaves the processor half idle: the second is
+// nearly free. (MiniDexed: the state is held here meanwhile, as in before. The multimode
+// mix, mm, was never set: the fourth pole's output is the filter's)
+template <class V, class Get, class Put>
+inline void PluginFx::classic(const Classic &p, V (&s)[6], uint16_t sampleSize, const Get &get, const Put &put) {
+  V s1 = s[0], s2 = s[1], s3 = s[2], s4 = s[3], low = s[4], high = s[5];
+  for (uint16_t i = 0; i < sampleSize; i++) {
+    V x = get(i);
+    x = narrow(wide(x) - 0.45 * wide(tptpc(low, x, p.low, p.one_low)));
+    x = tptpc(high, x, p.bright, p.one_bright);
 
-    float y0 = NR24(s, g, lpc);
+    // the feedback, solved
+    V S = (p.lpc * (p.lpc * (p.lpc * s1 + s2) + s3) + s4) * p.ml;
+    V y0 = narrow(wide((x - p.R24 * S) / p.one_G) + 1e-8);
 
     //first low pass in cascade
-    float v = (y0 - s1) * lpc;
-    float res = v + s1;
-    s1 = res + v;
+    V v = (y0 - s1) * p.lpc;
+    V y1 = v + s1;
+    s1 = y1 + v;
 
     //damping
-    s1 = atanf(s1 * rcor24) * rcor24Inv;
-    float y1 = res;
-    float y2 = tptpc(s2, y1, g);
-    float y3 = tptpc(s3, y2, g);
-    float y4 = tptpc(s4, y3, g);
-    float mc = 0.0;
-
-    switch (mmch) {
-      case 0:
-        mc = ((1 - mmt) * y4 + (mmt) * y3);
-        break;
-      case 1:
-        mc = ((1 - mmt) * y3 + (mmt) * y2);
-        break;
-      case 2:
-        mc = ((1 - mmt) * y2 + (mmt) * y1);
-        break;
-      case 3:
-        mc = y1;
-        break;
-    }
+    s1 = arctan(s1 * p.damp) * p.damp_inv;
+    V y2 = tptpc(s2, y1, p.g, p.one_g);
+    V y3 = tptpc(s3, y2, p.g, p.one_g);
+    V y4 = tptpc(s4, y3, p.g, p.one_g);
 
     //half volume comp
-    return mc * (1 + R24 * 0.45);
+    put(i, narrow(wide(y4) * p.level));
+  }
+  s[0] = s1; s[1] = s2; s[2] = s3; s[3] = s4; s[4] = low; s[5] = high;
+}
+
+// What the classic filter needs, the same for the whole block
+inline PluginFx::Classic PluginFx::coefficients(void) const {
+  Classic p;
+  // maybe smooth this value
+  p.g = rCutoff;
+  p.one_g = 1 + p.g;
+  p.lpc = p.g / (1 + p.g);
+  p.ml = 1 / (1 + p.g);
+  p.R24 = R24;
+  p.one_G = 1 + R24 * (p.lpc * p.lpc * p.lpc * p.lpc);
+  p.low = (15 * sampleRateInv) * M_PI;
+  p.one_low = 1 + p.low;
+  p.bright = bright;
+  p.one_bright = 1 + bright;
+  p.damp = rcor24;
+  p.damp_inv = rcor24Inv;
+  p.level = 1 + R24 * 0.45;
+  return p;
 }
 
 void PluginFx::process(float *work, uint16_t sampleSize) {
   if (!before(work, sampleSize))
     return;
-
-  // maybe smooth this value
-  float g = rCutoff;
-  float lpc = g / (1 + g);
-
-  for (uint16_t i = 0; i < sampleSize; i++ )
-    work[i] = classic(work[i], g, lpc);
+  float s[6] = { s1, s2, s3, s4, c, d };
+  classic(coefficients(), s, sampleSize, [=] (int i) { return work[i]; }, [=] (int i, float y) { work[i] = y; });
+  s1 = s[0]; s2 = s[1]; s3 = s[2]; s4 = s[3]; c = s[4]; d = s[5];
 }
 
 // (a sound long gone)
@@ -249,11 +248,12 @@ void PluginFx::processTwo(PluginFx &l, PluginFx &r, float *left, float *right, u
   }
   if (!on || !same)
     return;
-  float g = l.rCutoff;
-  float lpc = g / (1 + g);
-  for (uint16_t i = 0; i < sampleSize; i++ ) {  // (the processor does the two at once)
-    left[i] = l.classic(left[i], g, lpc);
-    right[i] = r.classic(right[i], g, lpc);
+  Two s[6] = { { l.s1, r.s1 }, { l.s2, r.s2 }, { l.s3, r.s3 }, { l.s4, r.s4 }, { l.c, r.c }, { l.d, r.d } };
+  classic(l.coefficients(), s, sampleSize, [=] (int i) { return (Two) { left[i], right[i] }; },
+          [=] (int i, Two y) { left[i] = y[0]; right[i] = y[1]; });
+  for (int k = 0; k < 2; k++) {
+    PluginFx &f = k ? r : l;
+    f.s1 = s[0][k]; f.s2 = s[1][k]; f.s3 = s[2][k]; f.s4 = s[3][k]; f.c = s[4][k]; f.d = s[5][k];
   }
 }
 
@@ -368,17 +368,6 @@ void PluginFxNL::start(const PluginFx &fx) {
     targets(fx);
 }
 
-void PluginFxNL::process(const PluginFx &fx, float *work, uint16_t sampleSize) {
-  start(fx);
-  if (fx.Mode == 1)
-    processSVF(work, sampleSize);
-  else
-    processSSL(work, sampleSize);
-  nG = tG; nK = tK; nD = tD;
-}
-
-// Left and right, side by side
-typedef float Two __attribute__((vector_size(8)));
 static inline float root(float x) { return sqrtf(x); }
 static inline float size(float x) { return fabsf(x); }
 #if defined(__aarch64__) && defined(__ARM_NEON)
@@ -389,13 +378,18 @@ static inline Two root(Two x) { return (Two) { sqrtf(x[0]), sqrtf(x[1]) }; }
 static inline Two size(Two x) { return (Two) { fabsf(x[0]), fabsf(x[1]) }; }
 #endif
 
-// A sample of the SVF; V: float, or Two
-template <class V>
+// A sample of the SVF; V: float, or Two. Linear: alpha is 0. The root is then A, exactly
+// (of a square, rounded, it gives the number back), and is what the rest waits for longest
+template <bool Linear, class V>
 static inline V svf(V x, V &s1, V &s2, float g, float k, float alpha, uint8_t out) {
   float A = 1 + g * (g + k);
   V B = s1 + g * (x - s2);
   float C = g * alpha;
-  V bp = 2.0f * B / (A + root(A * A + 4 * C * size(B)));
+  V bp;
+  if (Linear)
+    bp = 2.0f * B / (A + A);
+  else
+    bp = 2.0f * B / (A + root(A * A + 4 * C * size(B)));
   V lp = s2 + g * bp;
   s1 = 2.0f * bp - s1;
   s2 = 2.0f * lp - s2;
@@ -407,14 +401,18 @@ static inline V svf(V x, V &s1, V &s2, float g, float k, float alpha, uint8_t ou
   }
 }
 
-// And of the ladder, its state s[0] to s[3]
-template <class V>
+// And of the ladder, its state s[0] to s[3]. Linear: D is 0 (its root then waits for no sample)
+template <bool Linear, class V>
 static inline V ladder(V x, V (&s)[4], float G, float k, float D, int tap) {
   float G2 = G * G;
   V S = (1 - G) * (s[3] + G * (s[2] + G * (s[1] + G * s[0])));
   V b = x - k * S;
   float c = k * G2 * G2;
-  V a = D * size(b);
+#if defined(__aarch64__)
+  if (Linear && sizeof(V) > sizeof c)   // (rounded here, as with a drive: GCC would fuse it into the sums below)
+    __asm__ ("" : "+w" (c));
+#endif
+  V a = Linear ? V {} : D * size(b);
   V e = a - c;
   V u = 2.0f * b / (1.0f + a + c + root(e * e + 2.0f * (a + c) + 1.0f));
   V v, y1, y2, y3, y4;
@@ -428,56 +426,53 @@ static inline V ladder(V x, V (&s)[4], float G, float k, float D, int tap) {
   return y * (1 + 0.5f * k) * (1 + NL_SSL_MAKEUP * D);
 }
 
-void PluginFxNL::processSVF(float *work, uint16_t sampleSize) {
+// A block of one side, or of two; the coefficients move over it. (s: the caller's own, not a member)
+template <bool Linear, class V, class Get, class Put>
+inline __attribute__ ((always_inline)) void PluginFxNL::block(bool isSVF, V (&s)[4], uint16_t sampleSize, const Get &get, const Put &put) const {
   float inv = 1.0f / sampleSize;
-  float g = nG, k = nK, alpha = nD;
-  float dg = (tG - g) * inv, dk = (tK - k) * inv, da = (tD - alpha) * inv;
-  float s1 = ns[0], s2 = ns[1];
+  float g = nG, k = nK, a = nD;                 // (the ladder's G, k and D)
+  float dg = (tG - g) * inv, dk = (tK - k) * inv, da = (tD - a) * inv;
   uint8_t out = Output;
-  for (uint16_t i = 0; i < sampleSize; i++) {
-    g += dg; k += dk; alpha += da;
-    work[i] = svf(work[i], s1, s2, g, k, alpha, out);
-  }
-  ns[0] = s1; ns[1] = s2;
+  int tap = Poles < 1 ? 1 : Poles > 4 ? 4 : Poles;
+  if (isSVF)
+    for (uint16_t i = 0; i < sampleSize; i++) {
+      g += dg; k += dk; a += da;
+      put(i, svf<Linear>(get(i), s[0], s[1], g, k, a, out));
+    }
+  else
+    for (uint16_t i = 0; i < sampleSize; i++) {
+      g += dg; k += dk; a += da;
+      put(i, ladder<Linear>(get(i), s, g, k, a, tap));
+    }
 }
 
-void PluginFxNL::processSSL(float *work, uint16_t sampleSize) {
-  float inv = 1.0f / sampleSize;
-  float G = nG, k = nK, D = nD;
-  float dG = (tG - G) * inv, dk = (tK - k) * inv, dD = (tD - D) * inv;
+void PluginFxNL::process(const PluginFx &fx, float *work, uint16_t sampleSize) {
+  start(fx);
   float s[4] = { ns[0], ns[1], ns[2], ns[3] };
-  int tap = Poles < 1 ? 1 : Poles > 4 ? 4 : Poles;
-  for (uint16_t i = 0; i < sampleSize; i++) {
-    G += dG; k += dk; D += dD;
-    work[i] = ladder(work[i], s, G, k, D, tap);
-  }
-  ns[0] = s[0]; ns[1] = s[1]; ns[2] = s[2]; ns[3] = s[3];
+  auto get = [=] (int i) { return work[i]; };
+  auto put = [=] (int i, float y) { work[i] = y; };
+  if (nD == 0 && tD == 0)
+    block<true>(fx.Mode == 1, s, sampleSize, get, put);
+  else
+    block<false>(fx.Mode == 1, s, sampleSize, get, put);
+  for (int n = 0; n < 4; n++)
+    ns[n] = s[n];
+  nG = tG; nK = tK; nD = tD;
 }
 
 void PluginFxNL::processTwo(PluginFxNL &l, PluginFxNL &r, const PluginFx &fx, float *left, float *right,
                             uint16_t sampleSize) {
   l.start(fx);
   r.start(fx);
-  float inv = 1.0f / sampleSize;
-  float g = l.nG, k = l.nK, a = l.nD;           // (the ladder's G, k and D)
-  float dg = (l.tG - g) * inv, dk = (l.tK - k) * inv, da = (l.tD - a) * inv;
   Two s[4];
   for (int n = 0; n < 4; n++)
     s[n] = (Two) { l.ns[n], r.ns[n] };
-  uint8_t out = l.Output;
-  int tap = l.Poles < 1 ? 1 : l.Poles > 4 ? 4 : l.Poles;
-  if (fx.Mode == 1)
-    for (uint16_t i = 0; i < sampleSize; i++) {
-      g += dg; k += dk; a += da;
-      Two y = svf((Two) { left[i], right[i] }, s[0], s[1], g, k, a, out);
-      left[i] = y[0]; right[i] = y[1];
-    }
+  auto get = [=] (int i) { return (Two) { left[i], right[i] }; };
+  auto put = [=] (int i, Two y) { left[i] = y[0]; right[i] = y[1]; };
+  if (l.nD == 0 && l.tD == 0)
+    l.block<true>(fx.Mode == 1, s, sampleSize, get, put);
   else
-    for (uint16_t i = 0; i < sampleSize; i++) {
-      g += dg; k += dk; a += da;
-      Two y = ladder((Two) { left[i], right[i] }, s, g, k, a, tap);
-      left[i] = y[0]; right[i] = y[1];
-    }
+    l.block<false>(fx.Mode == 1, s, sampleSize, get, put);
   for (int n = 0; n < 4; n++) {
     l.ns[n] = gone(s[n][0]);
     r.ns[n] = gone(s[n][1]);

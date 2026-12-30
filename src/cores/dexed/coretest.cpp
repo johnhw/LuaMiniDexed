@@ -26,6 +26,7 @@
 #include "tonegenerator.h"
 #include "fm_op_kernel.h"
 #include "fm_core.h"
+#include "arctan.h"
 #include <circle/timer.h>
 #include <math.h>
 #include <string.h>
@@ -263,6 +264,96 @@ unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, u
 	for (unsigned k = 0; k < 2; k++) delete pDexed[k];
 	delete pTables;
 	if (pHash) *pHash = nHash;
+	return nDiffer;
+}
+
+unsigned md_test_filters (unsigned nSeed, unsigned nCalls, uint32_t *pHash)
+{
+	if (Engine () == 0) return ~0u;
+	// 0 and 1: a side each, alone; 2 and 3: the two together; 4 to 6: as 0, 2 and 3, by
+	// the way for a drive, though one so small that it is lost in the rounding
+	enum { Filters = 7 };
+	struct TFilters { PluginFx Fx[Filters]; PluginFxNL NL[Filters]; float Buffer[Filters][128]; };
+	TFilters *p = new TFilters;
+	if (p == 0) return ~0u;
+	uint32_t nState = nSeed * 2654435761u + 12345, nHash = 2166136261u;
+	const uint8_t nMode = nSeed % 3;
+	const float fDrive = nSeed / 3 % 2 ? 0.5f : 0;
+	for (unsigned k = 0; k < Filters; k++)
+	{
+		p->Fx[k].init (Engine ()->GetSampleRate ());
+		p->NL[k].init (Engine ()->GetSampleRate ());
+		p->Fx[k].Mode = nMode;
+		p->NL[k].Drive = k >= 4 && fDrive == 0 ? 1e-15f : fDrive;
+	}
+	unsigned nDiffer = 0;
+	for (unsigned c = 0; c < nCalls; c++)
+	{
+		if (c % 4 == 0)
+		{
+			const float fCutoff = Random (&nState) % 99 / 99.0f, fReso = Random (&nState) % 100 / 99.0f;
+			const uint8_t nOut = Random (&nState) % 4;
+			for (unsigned k = 0; k < Filters; k++)
+			{
+				p->Fx[k].Cutoff = fCutoff;
+				p->Fx[k].Reso = fReso;
+				p->NL[k].Output = nOut;
+				p->NL[k].Poles = nOut + 1;
+			}
+		}
+		const unsigned nFrames = c % 3 ? 128 : 64;
+		// (from soft to far past what the classic's arctangent does in line)
+		const float fLevel = nMode == 0 && c % 7 == 6 ? 200.0f : 1.0f;
+		for (unsigned j = 0; j < nFrames; j++)
+		{
+			p->Buffer[0][j] = p->Buffer[2][j] = p->Buffer[4][j] = p->Buffer[5][j] = (int32_t) Random (&nState) * (fLevel / 2147483648.0f);
+			p->Buffer[1][j] = p->Buffer[3][j] = p->Buffer[6][j] = (int32_t) Random (&nState) * (0.5f / 2147483648.0f);
+		}
+		for (unsigned k : { 0, 1, 4 })
+		{
+			p->Fx[k].process (p->Buffer[k], nFrames);
+			if (nMode != 0) p->NL[k].process (p->Fx[k], p->Buffer[k], nFrames);
+		}
+		for (unsigned k : { 2, 5 })
+		{
+			PluginFx::processTwo (p->Fx[k], p->Fx[k + 1], p->Buffer[k], p->Buffer[k + 1], nFrames);
+			if (nMode != 0) PluginFxNL::processTwo (p->NL[k], p->NL[k + 1], p->Fx[k], p->Buffer[k], p->Buffer[k + 1], nFrames);
+		}
+		const size_t nSize = nFrames * sizeof (float);
+		bool bSame =    memcmp (p->Buffer[0], p->Buffer[4], nSize) == 0 && memcmp (p->Buffer[2], p->Buffer[5], nSize) == 0
+			     && memcmp (p->Buffer[3], p->Buffer[6], nSize) == 0;
+		// (the two sides together: the classic's the same bits; the others' sums are fused otherwise)
+		for (unsigned j = 0; j < nFrames; j++)
+			for (unsigned k = 0; k < 2; k++)
+			{
+				const float fApart = fabsf (p->Buffer[k][j] - p->Buffer[k + 2][j]);
+				if (!(fApart <= (nMode == 0 ? 0 : 1e-5f))) bSame = false;
+			}
+		if (!bSame) nDiffer++;
+		for (unsigned j = 0; j < nFrames; j++)
+		{
+			uint32_t nBits;
+			memcpy (&nBits, &p->Buffer[0][j], sizeof nBits);
+			nHash = (nHash ^ nBits) * 16777619u;
+		}
+	}
+	delete p;
+	if (pHash) *pHash = nHash;
+	return nDiffer;
+}
+
+unsigned md_test_arctan (uint32_t nFrom, uint32_t nTo, uint32_t nStep)
+{
+	unsigned nDiffer = 0;
+	for (uint64_t n = nFrom; nStep != 0 && n < nTo; n += nStep)
+		for (uint32_t nBits : { (uint32_t) n, (uint32_t) n | 0x80000000u })
+		{
+			float x, a;
+			memcpy (&x, &nBits, sizeof x);
+			a = atanf (x);
+			const float b = arctan (x);
+			if (memcmp (&a, &b, sizeof a) != 0) nDiffer++;
+		}
 	return nDiffer;
 }
 
