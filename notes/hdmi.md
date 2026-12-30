@@ -104,8 +104,10 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 ### Large text and cue indicators
 
 [`screenfont.lua`](../src/lua/screenfont.lua) lays out CP437 font glyphs as
-a picture for `screen.blit`. The six original styles are built from
-[`ansifonts.lua`](../src/lua/ansifonts.lua)'s alphabet. The optional desktop
+a picture for `screen.blit`. [`make-ansifonts.lua`](../tools/make-ansifonts.lua)
+draws the original glyph paths into half-block cells at build time. This keeps
+a layout change from spending the Lua watchdog's time drawing glyphs. Letters
+have proportional widths and the digits in each face are tabular. The optional desktop
 importer converts a TheDraw font into bounded Lua data. It uses upstream's
 parsed glyphs, so the kernel and the release carry only the original fonts.
 

@@ -191,6 +191,9 @@ inferred. To remove a board's pin or address, set the value to `false`.
   return (table.concat(out, "\n"):gsub("%s+$", "\n"))
 end }
 
+Files[#Files + 1] = { "src/lua/ansifonts.lua", kernel = true,
+  make = require("make-ansifonts").source }
+
 local function printed(path, command) Files[#Files + 1] = { path, make = function() return lib.output(command) end } end
 printed("tools/schema.json", lua .. " tools/export-schema.lua .")
 printed("src/config/minidexed.lua", "python3 tools/ini2lua.py config --defaults -o /dev/stdout")

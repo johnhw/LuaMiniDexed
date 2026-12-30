@@ -16,7 +16,6 @@
 -- picture. Rows can be shorter than the widest one. Space advances by space;
 -- a missing character tries its uppercase, then "?", then a blank space.
 
-local ansifonts = require "ansifonts"
 local datafile = require "datafile"
 local screen = require "screen"
 
@@ -63,19 +62,21 @@ function M.load(name)
   if getmetatable(name) == Font then return name end
   if type(name) ~= "string" then return nil, "give a font name or path" end
   if builtins[name] then return builtins[name] end
-  local spec = ansifonts.make(name)
-  if spec then
+  if not name:find("[/\\:]") then
+    -- Load bundled glyph data on first use to keep the standard dashboard's boot small.
+    local spec = require("ansifonts").make(name)
+    if not spec then return nil, "unknown font " .. name end
     local font, why = compile(spec)
     builtins[name] = font
     return font, why
   end
-  if not name:find("[/\\:]") then return nil, "unknown font " .. name end
   local file, why = io.open(name, "rb")
   if not file then return nil, why end
   local text, err = file:read(MaxBytes + 1)
   file:close()
   if not text then return nil, err or (name .. ": empty font") end
   if #text > MaxBytes then return nil, name .. ": font file exceeds 256 KiB" end
+  local spec
   spec, why = datafile.run(text, name, {}, { max_instructions = 200000 })
   if not spec then return nil, why end
   local font

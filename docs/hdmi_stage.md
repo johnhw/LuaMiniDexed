@@ -34,21 +34,22 @@ anything else your script can read. A single line of large text can take a
 number, a string or a function that returns either. Give each widget enough
 rows for its font and enough columns for the longest label you expect.
 
-| Font | Glyph size in cells | Appearance |
+| Font | Capital A in cells | Appearance |
 | --- | --- | --- |
-| `compact` | 5 × 4 | Half-block lettering. A good fit for longer labels. |
-| `block` | 5 × 7 | Solid letters with clear shapes. |
-| `wide` | 10 × 4 | Wide lettering for short labels or a shallow panel. |
-| `tall` | 5 × 11 | Tall, narrow lettering for numbers and counters. |
-| `outline` | 15 × 7 | Wide outlined lettering for a short title. |
-| `shadow` | 6 × 8 | Solid lettering with a shaded drop shadow. |
+| `compact` | 6 × 6 | Light, upright letters for longer labels and smaller panels. |
+| `block` | 10 × 7 | Bold lettering with squared ends for headings. |
+| `wide` | 12 × 5 | Broad, low lettering for a shallow panel. |
+| `tall` | 7 × 9 | Condensed lettering with prominent digits for tempo and counters. |
+| `outline` | 11 × 9 | Hollow lettering for a large title. |
+| `shadow` | 8 × 8 | Slanted lettering with gold highlights and a stippled shadow. |
 
 ![LuaMiniDexed rendered in compact, block, wide, tall, outline and shadow on the QEMU HDMI screen](images/hdmi_fonts.png)
 
-These six original fonts are built into the instrument. They cover A–Z, 0–9
-and common punctuation. Lowercase uses the corresponding uppercase glyph.
-The sizes above exclude the space between glyphs. When the text is too long,
-the widget stops at the last whole letter that fits.
+All six fonts cover uppercase and lowercase Latin letters, digits, and common
+punctuation. Letters take up different widths, while the digits are all the
+same width within a font. The height includes space for descenders. When the
+text is too long, the widget stops at the last whole letter that fits. Leave
+`fg` unset to keep the shadow font's palette.
 
 The following widgets can go inside a panel's `widgets` list. For example,
 let your cue controls update `armed` and `cue_number`, then use the same

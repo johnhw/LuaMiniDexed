@@ -736,14 +736,34 @@ function M.run(log)
 
     -- 17. Large text, an imported colour glyph, and two ways to highlight a badge.
     for _, style in ipairs {
-      { "compact", 5, 4 }, { "block", 5, 7 }, { "wide", 10, 4 },
-      { "tall", 5, 11 }, { "outline", 15, 7 }, { "shadow", 6, 8 },
+      { "compact", 6, 6 }, { "block", 10, 7 }, { "wide", 12, 5 },
+      { "tall", 7, 9 }, { "outline", 11, 9 }, { "shadow", 8, 8 },
     } do
-      local font = assert(screenfont.load(style[1]))
-      local rendered = assert(screenfont.render(font, "a", { fg = "bright_cyan" }))
-      same(rendered.w .. "x" .. rendered.h, style[2] .. "x" .. style[3], style[1] .. " size")
-      check(rendered.rows[1][1]:find("[^ ]") ~= nil, style[1] .. " has ink")
+      local name = style[1]
+      local font = assert(screenfont.load(name))
+      local rendered = assert(screenfont.render(font, "A", { fg = "bright_cyan" }))
+      same(rendered.w .. "x" .. rendered.h, style[2] .. "x" .. style[3], name .. " size")
+      check(rendered.rows[1][1]:find("[^ ]") ~= nil, name .. " has ink")
+      local lower = assert(screenfont.render(font, "a"))
+      check(lower.rows[1][1] ~= rendered.rows[1][1], name .. " draws lowercase distinctly")
+      local word = assert(screenfont.render(font, "LuaMiniDexed"))
+      local wide = assert(screenfont.render(font, "MMMMMMMMMMMM"))
+      check(word.w < wide.w and word.w < 168, name .. " spaces each letter by its width")
+      local digits = assert(screenfont.render(font, "111"))
+      local others = assert(screenfont.render(font, "080"))
+      check(digits.w == others.w, name .. " has equal-width numerals")
     end
+    local shadow = assert(screenfont.load("shadow"))
+    local natural = assert(screenfont.render(shadow, "X"))
+    local tinted = assert(screenfont.render(shadow, "X", { fg = 2 }))
+    local colours = {}
+    for i, line in ipairs(natural.rows) do
+      for j = 1, #line[2], 2 do
+        colours[line[2]:byte(j)] = true
+        check(tinted.rows[i][2]:byte(j) == 2, "the shadow font takes a tint")
+      end
+    end
+    check(colours[3] and colours[11] and colours[15], "the shadow font has three default colours")
     local path = "SD:/test/panels-font.lua"
     local f = assert(io.open(path, "wb"))
     f:write([=[return { height = 2, space = 1, gap = 1, glyphs = {
