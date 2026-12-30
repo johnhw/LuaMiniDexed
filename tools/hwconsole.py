@@ -52,6 +52,7 @@ ExitLine = re.compile(r"luaapi: Exit \(")
 # after everything before it (the exit line itself may not get out)
 TelnetExitLine = re.compile(r"luaapi: Exit \(|lua: > quit\b")
 Uptime = re.compile(r"^(\d+):(\d\d):(\d\d)\.\d+ lua: booted\b")
+SettledUptime = 12	# s: a Pi up for less is not rebooted yet (cmd_run)
 
 
 class SerialPort:
@@ -231,7 +232,20 @@ def cmd_run(con, a):
 		# and the console answering again are the reboot
 		# A Pi that restarts does not close the connection: it goes quiet
 		if not a.no_reboot:
+			def seen(line):
+				nonlocal up
+				m = Uptime.match(line)
+				if m:
+					up = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
+				return m is not None
 			con.s.reset_input()
+			# (reboots within 10 s of a start count towards a safe boot, with no modules from the
+			# card: src/support/bootguard.h. A run after a run's quit came at 9.9 to 10.5 s)
+			up = None
+			con.send(["", "echo booted"])
+			con.lines(re.compile(r"lua: booted"), 5, echo=False, check=seen)
+			if up is not None and up < SettledUptime:
+				time.sleep(SettledUptime - up)
 			con.send(["", "reboot"])
 			sent = time.monotonic()
 			con.lines(None, 2)
@@ -240,12 +254,6 @@ def cmd_run(con, a):
 			# Its uptime says it restarted since the reboot was sent: one
 			# that started before (a reboot still to come, as after the
 			# last run's quit) is waited for
-			def seen(line):
-				nonlocal up
-				m = Uptime.match(line)
-				if m:
-					up = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
-				return m is not None
 			while True:
 				if not con.s.connect(max(1, min(120, end - time.monotonic()))):
 					print("hwconsole: the Pi did not come back", file=sys.stderr)

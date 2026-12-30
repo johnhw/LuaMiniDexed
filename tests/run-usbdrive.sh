@@ -91,8 +91,8 @@ check "pulled out while it is read: the rest goes on" "$LOG" "USBPULLED	nil"
 # whole on the host. Then one whose power goes in the middle (QEMU killed): the next start says so, and what
 # there is of it, all that its header had said, is as long as it says. Then one whose drive is pulled out: told, and the rest goes on
 BEGIN='lua local c=require("util").copy(require("config").current.record) c.mode, c.save, c.target, c.naming = "once", "background", "auto", "basic" require("record").configure({record=c}) print("BEGUN", require("record").start())'
-# (what Problems says of a recording)
-SAID='lua function _G.SAID() for _, p in ipairs(require("fault").problems) do local t = tostring(type(p) == "table" and p.text or p) if t:find("recordings/", 1, true) then return t end end end'
+# (what Problems says of a recording, with these words in it)
+SAID='lua function _G.SAID(words) for _, p in ipairs(require("fault").problems) do local t = tostring(type(p) == "table" and p.text or p) if t:find("recordings/", 1, true) and t:find(words or "", 1, true) then return t end end end'
 fetch() { mcopy -o -i "$IMG" "$1" "$2" 2>/dev/null; }
 wav_ok() {	# FILE SECONDS: a WAV as long as its header says, of so many seconds at least
 	python3 - "$1" "$2" <<'PY'
@@ -155,7 +155,7 @@ lua print("SAID", _G.SAID())
 quit 0
 EOF
 RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 100 "$OUT/usbdrive-mend.cmd" >/dev/null 2>&1 || true
-check "the power gone: said at the next start" "$OUT/usbdrive-mend.log" "USB:/recordings/0002.wav: the power went while it was recorded: it has 0:(0[89]|1[0-9])"
+check "the power gone: said at the next start" "$OUT/usbdrive-mend.log" "USB:/recordings/0002.wav: cut off as it was recorded .*: it has 0:(0[89]|1[0-9])"
 fetch ::/recordings/0002.wav "$OUT/usbdrive.wav"
 if wav_ok "$OUT/usbdrive.wav" 8 && fsck.vfat -n "$IMG" | grep -q "0002" ; then
 	echo "usbdrive: the power gone: the file system complains of the file: FAILED"
@@ -173,9 +173,10 @@ $BEGIN
 wait until 60000 require("record").status().seconds > 3
 lua print("PULLIT")
 $SAID
-wait until 60000 _G.SAID()
+wait until 60000 _G.SAID("ended early")
+wait until 10000 not require("storage").mounted("USB:")
 wait 2000
-lua print("GONE", require("record").status().state, require("storage").mounted("USB:"), _G.SAID())
+lua print("GONE", require("record").status().state, require("storage").mounted("USB:"), _G.SAID("ended early"))
 lua print("AGAIN", require("record").start(), require("record").status().writing) require("record").stop()
 wait until 60000 not require("rectake").busy() and not require("jobs").busy()
 lua print("CARD", require("record").status().file)

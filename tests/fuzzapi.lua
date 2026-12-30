@@ -392,7 +392,13 @@ local function fnv(s)
   end
   return h
 end
-local function sx(...) require("midi").input("virtual", Head .. table.concat({ ... }) .. "\xF7") end
+-- (a sender's messages come a pass each, so the watchdog's time is each one's: a whole performance sent in one step
+-- took 1.4 s in QEMU)
+local function sx(...)
+  N.md_watchdog_kick()
+  require("midi").input("virtual", Head .. table.concat({ ... }) .. "\xF7")
+  N.md_watchdog_kick()
+end
 
 local Sources = { "local n = 0\n", "error('fuzz')\n", "local = 1\n", "return 1\n",
   "local hooks = require 'hooks'\nhooks.on('midi.note_on', function() end)\n" }

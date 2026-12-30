@@ -15,6 +15,8 @@ command -v node > /dev/null && node --input-type=module -e "
 import { findBrowser } from '$REPO/patch_editor/tests/browser.mjs';
 process.exit(findBrowser() ? 0 : 1);" || { echo "editor: skipped (no Chromium on this computer (\$CHROME says where one is), or no Node 22)"; exit 0; }
 
+# (a person's hands do not wait for valgrind, some thirty times slower: the plain kernel then. Light has it with the sanitizers)
+[ "$HOSTCHECK" = valgrind ] && export HOSTCHECK=
 STATUS=0
 BOX=$OUT/box
 rm -rf "$BOX"; mkdir -p "$BOX/sim"

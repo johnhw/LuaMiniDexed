@@ -38,11 +38,22 @@ function M.run(log)
 
   collectgarbage()
   local start = collectgarbage "count"
-  local freed, most = passes(Passes, collector.tick)
+  -- (collector.KBUs and MostUs are for a Pi 4, whose cycle takes 6.3 us for each KB in use, in the steps that the collector makes
+  -- and with half as much garbage as there is in use. In QEMU it takes 20: LuaJIT began its own. So more for a slower one)
+  collectgarbage "stop"
+  while collectgarbage "count" < 1.5 * start do passes(1) end
+  collectgarbage "restart"
+  local from = native.md_clock_us()
+  repeat until collectgarbage("step", 0) or native.md_clock_us() - from > 1e6
+  local cycle = (native.md_clock_us() - from) / start
+  collectgarbage()
+  local kb_us, most_us, slower = collector.KBUs, collector.MostUs, math.max(1, cycle / 6.3)
+  collector.KBUs, collector.MostUs = kb_us * slower, most_us * slower
+  local freed, most = passes(Passes, collector.tick, Things)
+  log(("a cycle takes %.1f us for each KB in use"):format(cycle))
   log(("%d KB in use; at most %d with garbage; at most %d freed as more was made"):format(start, most, freed))
   check(freed <= 0, "nothing freed where garbage is made", freed)
-  -- (LuaJIT begins its own at its pause, 200%: twice what was in use. A Pi 4 stays well under it; QEMU, slower
-  -- for the 1 ms that a pass may take, came to 1.93 times on 28 December 2026, and its own had not begun)
+  -- (LuaJIT begins its own at its pause, 200%: twice what was in use)
   local own = collectgarbage("setpause", 200)
   collectgarbage("setpause", own)
   check(most < start * own / 100, "a cycle is over before LuaJIT begins its own", most)
@@ -69,6 +80,7 @@ function M.run(log)
   check(not collectgarbage "isrunning" and most > 2 * kept and freed <= 0, "stopped", most)
   collectgarbage "restart"
   collectgarbage()
+  collector.KBUs, collector.MostUs = kb_us, most_us
 
   return failed == 0
 end

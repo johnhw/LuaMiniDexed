@@ -107,7 +107,7 @@ card
 mcopy -o -i "$OUT/sd.img" "$REPO/src/config/performance.lua" ::/performance.lua
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
 cp "$OUT/boot-dump.log" "$OUT/boot-release.log"
-lines() { tr -d '\r' < "$1" | sed 's/^[0-9:.]* //' | grep -v ' dump ' | grep -v '^dwhci: ' | sort -u; }
+lines() { tr -d '\r' < "$1" | sed 's/^[0-9:.]* //' | grep -v ' dump ' | grep -v -e '^dwhci: ' -e 'random: the numbers of this start: ' | sort -u; }
 NEW=$(comm -13 <(lines "$OUT/boot-default.log") <(lines "$OUT/boot-release.log"))
 if [ -n "$NEW" ] || ! grep -q 'lua: dump' "$OUT/boot-release.log"; then
 	echo "boot release: FAILED: the release's performance logs what the tests' does not:"
@@ -144,7 +144,9 @@ card
 printf '%s\n' "wait until 60000 (function() for _, p in ipairs(require('fault').problems) do if p.where == 'net' then return true end end end)()" \
 	"wait 500" "lua for _, p in ipairs(require('fault').problems) do print('problem: ' .. p.where .. ': ' .. p.text) end" \
 	"quit 0" > "$OUT/boot-nowifi.cmd"
-with_settings boot-nowifi "$OUT/boot-nowifi.cmd" -t 90 <<< 'network = { enabled = true, type = "wlan" }' || STATUS=1
+# (in QEMU the Wi-Fi's driver takes the controller that the card is on, which a Pi with Wi-Fi has another for: what reads
+# the card after it fails, and says so)
+LUA_ERRORS_OK=1 with_settings boot-nowifi "$OUT/boot-nowifi.cmd" -t 90 <<< 'network = { enabled = true, type = "wlan" }' || STATUS=1
 check "no Wi-Fi: a problem, no halt" "$OUT/boot-nowifi.log" 'lua: problem: net: Wi-Fi did not start'
 
 card	# back to the default settings

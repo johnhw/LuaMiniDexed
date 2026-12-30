@@ -56,7 +56,9 @@ for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
 	RUN_OPTS="$OPTS" "$TESTS/run-qemu.sh" -t 60 "$CMD" >/dev/null || STATUS=1
 	{
 		grep '^net ' "$OUT/$NAME.trace"
-		grep '^lcd ' "$OUT/$NAME.trace" | tail -1
+		# (how many problems: those there were as they were shown. The performance folders are read
+		# beside the main loop, and what is wrong with them may be found before or after)
+		grep '^lcd ' "$OUT/$NAME.trace" | tail -1 | sed -E 's/^lcd [0-9]+ problems?\|/lcd N problems|/'
 	} > "$OUT/net-$case"
 	expect "net-$case" "$OUT/net-$case" "net $case" || STATUS=1
 done

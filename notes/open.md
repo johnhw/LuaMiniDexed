@@ -342,6 +342,7 @@ knob that works with any core), a parameter shown only if another has some value
 
 ## To measure on the Pi before changing
 
+- **Lua's collector on a Pi slower than a Pi 4.** `collector.KBUs` (20 us of collecting for each KB added) is for a Pi 4, whose cycle takes 6.3 us a KB in use as `test collector` measures it. In QEMU it takes 16 to 20: there LuaJIT began its own cycles where much garbage is made, the 20 to 35 ms at once that [`collector.lua`](../src/lua/collector.lua) is there to prevent. If a Pi 3 or a Zero 2 takes as long (`test collector` says it; none was tried), the collector could measure its last cycle and go by that. The test gives a slower processor more time by itself, so it does not show this.
 - **The quick path takes a whole note or none** ([`performance.md`](performance.md)): one operator on a wave
   sends the note down the old path. The sines of such a note could go the quick way, the
   wave called in between.
