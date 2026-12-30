@@ -666,6 +666,11 @@ screen.theme = ""          -- the panels' colours: plain, midnight, neon or embe
 screen.blank_after_ms = 0  -- black after this long with no input (0: never)
 ```
 
+**In the menus,** Screen has the dashboard, the theme, the blanking and the margins, from the front panel's display too. What
+you set there is there at the next start. Dashboard offers the card's scripts whose names begin with `hdmi`, and the one in use;
+None is the plain log. If the box has no display of its own, a dashboard that shows no menus is there until power off only, so that you
+cannot lose the menus for good: ↓ (or Ctrl+Z) takes you back to the one before. Margins that the dashboard has no room for are not taken.
+
 For a small monitor or a stage setup, try the [stage dashboard](hdmi_stage.md).
 It shows the performance and tempo in large text with clock and transport indicators.
 The guide covers making your own layout with bundled or imported fonts.
@@ -1035,6 +1040,7 @@ to follow a complete task.
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
 | **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Knob Pickup, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
+| **Screen** | only with an [HDMI screen](#hdmi-screen): Dashboard, Theme, Blank After (black after so many minutes with no input), Side Margin and Top Margin. Each is kept |
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
 | **Lock** | the knobs, buttons and menus do nothing, but a button for `panic`, until one of them is held for two seconds: for a box [among strangers](playing_together.md#several-people-at-one-box) |
 | **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
@@ -1064,7 +1070,7 @@ click No, or go back.
 
 **What is kept.** All that you change in the TGs' menus and Effects, the macros, the tempo and the first thru route belong to the
 performance: Performance → Save keeps them, and loading another without saving loses them. Venue EQ and the CCs learnt keep
-themselves, and so do PCCH, Clock, Record's Mode and Saving, and [the volume](#the-volume): in `as-left.lua` on the card. They count over the
+themselves, and so do PCCH, Clock, Record's Mode and Saving, what is under Screen, and [the volume](#the-volume): in `as-left.lua` on the card. They count over the
 [settings file](#the-settings-file) until you change that setting there: the later one counts. Delete `as-left.lua` to go by the settings file
 alone. On a [read-only](#read-only-iron-and-lockdown) card they last until the power goes, and say so.
 

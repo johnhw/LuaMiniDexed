@@ -36,6 +36,7 @@
 --                             EmptyVoices of its own, made of these as this file has them (a
 --                             script changes it as this one: layout.of(cores.by.pad).Menus)
 
+local ffi = require "ffi"
 local native = require "native"
 local card = require "card"
 local cores = require "cores"
@@ -369,6 +370,7 @@ end
 --                               description's uses)
 --   several = true              only if there is more than one synth core (cores.lua)
 --   locked = true               only if the SD card is read-only (boot.mode) or goes to RAM (boot.sdram)
+--   screen = true               only if there is an HDMI screen
 --   writes = true               it writes to the SD card: refused, and marked, in its list while that is
 --                               read-only; where the card is in RAM and stays so, it says till when it lasts
 --   kept = true                 what is changed there is kept on the card by itself: the same is said
@@ -394,7 +396,7 @@ M.Menus = {
     { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
     { "Master Volume", "master_volume", alone = true, kept = true },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
-    { "Venue EQ", menu = "venue_eq", kept = true },
+    { "Venue EQ", menu = "venue_eq", kept = true }, { "Screen", menu = "screen", screen = true, kept = true },
     { "Problems", "@problems" }, { "Lock", "@lock" },
     { "SD Card", "@card", locked = true },
   },
@@ -448,6 +450,10 @@ M.Menus = {
   },
 
   venue_eq = { prefix = "venue_eq." },  -- (the output's, for the room: venue.lua)
+  screen = { fill = "screen_fill",      -- (the HDMI screen's: menu/screen.lua)
+    { "Dashboard", "@screen", "dashboard" }, { "Theme", "@screen", "theme" }, { "Blank After", "@screen", "blank" },
+    { "Side Margin", "@screen", "side" }, { "Top Margin", "@screen", "top" },
+  },
   macros = { fill = "macros_fill" },    -- (named as the performance has them)
   scripts = { fill = "scripts_fill" },  -- (the card's, for this performance)
 
@@ -555,6 +561,9 @@ function M.build(H, L)
   L = L or M
   local menus = {}
   local multi, locked = native.md_tg_max() > 1, card.mode() ~= "normal" or config.get("boot.sdram")
+  local info = ffi.new("md_screen_info")
+  native.md_screen_stats(info, 0)
+  local has_screen = info.columns > 0
   local menu_of
   local function item(x, prefix)
     if type(x) == "string" then x = { false, x } end
@@ -582,7 +591,7 @@ function M.build(H, L)
     menu.fill = list.fill and H[list.fill]
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}
-      if (multi or not o.multi) and (locked or not o.locked) and (cores.several or not o.several) and (not o.uses or L.core.uses(o.uses)) then
+      if (multi or not o.multi) and (locked or not o.locked) and (has_screen or not o.screen) and (cores.several or not o.several) and (not o.uses or L.core.uses(o.uses)) then
         menu[#menu + 1] = item(x, list.prefix or "")
       end
     end

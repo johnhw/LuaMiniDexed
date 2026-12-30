@@ -3,8 +3,9 @@
 --
 --   asleft.start()           the boot, before the modules take their settings: what was left, over the
 --                            settings file's. Not in a safe boot
---   asleft.set(path, value)  config.set, kept: what a menu does with a setting. "live", "reboot" (that
---                            is not kept), or nil and why
+--   asleft.set(path, value [, may])   config.set, kept: what a menu does with a setting. "live", "reboot" (that
+--                            is not kept), or nil and why. may(): asked once it is set, false if it is not to be
+--                            kept (what was kept before is)
 --   asleft.finish()          what waits to be written is so next (a reboot, which waits for it: card.lua)
 --
 -- The later one counts: beside each value is what the settings file had then. When the file has another by the
@@ -52,9 +53,9 @@ local function keep(path, value)
   unwritten = started
 end
 
-function M.set(path, value)
+function M.set(path, value, may)
   local how, why = config.set(path, value)
-  if how == "live" then keep(path, config.asked(path)) end
+  if how == "live" and (not may or may()) then keep(path, config.asked(path)) end
   return how, why
 end
 

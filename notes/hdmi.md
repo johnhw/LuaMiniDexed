@@ -190,6 +190,12 @@ one of them loads such a script.
 
 ### Undo
 
+### Screen, the menu
+
+Dashboard, Theme, Blank After and the margins, there only with a screen ([`menu/screen.lua`](../src/lua/menu/screen.lua)), and kept
+([`asleft.lua`](../src/lua/asleft.lua)). It never keeps what would lock its user out: a dashboard with no menus where there is no display
+lasts until power off, one that did not load is not kept, and margins that the layout has no room for go back (the settings take up to 40 and 20, the menu 16 and 6).
+
 - Undo covers changes made through the menus, by any control. CC, OSC and script changes
   are not recorded. 200 steps, in memory. Steps on one item within 0.7 s are one.
 - A step puts back only what it changed. A program, a bank, Randomize or a value of All TGs

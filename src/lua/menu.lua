@@ -1514,25 +1514,6 @@ local function show_cc_edit()
   show_edit(type(tg) == "number" and ("tg%d.%s"):format(tg, t.name) or t.path)
 end
 
-local items_to_choose           -- (below)
--- The library, text entry, note limits, unison, another performance's TGs: modules of their own (lua/menu/)
-do
-  local E = {
-    s = s, tg = this_tg, ask = ask, is_open = is_open, step_value = step_value,
-    handle = function(event) return handle(event) end,
-    flush = function() return flush() end,
-    changing = changing, changed = changed, refused = refused, applying = applying,
-    voices_undo = voices_undo, item = function() return (shown_where()) end,
-    items_to_choose = function() return items_to_choose() end,
-    show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
-    next_valid = next_valid, redraw = redraw, set_sound = set_sound,
-    menu = M,
-  }
-  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take" } do
-    require(name).install(H, E)
-  end
-end
-
 -- An item that steps through names (a TG's, unless not_tg):
 -- names_of(param) the names, get(tg, param) the value now, set(tg, param,
 -- value) to change it, label(i, value) what to show (i: its place in
@@ -1568,6 +1549,25 @@ local function names_item(names_of, get, set, label, not_tg)
       end
     end,
   }
+end
+
+local items_to_choose           -- (below)
+-- The library, text entry, note limits, unison, another performance's TGs, the HDMI screen: modules of their own (lua/menu/)
+do
+  local E = {
+    s = s, tg = this_tg, ask = ask, is_open = is_open, step_value = step_value,
+    handle = function(event) return handle(event) end,
+    flush = function() return flush() end,
+    changing = changing, changed = changed, refused = refused, applying = applying,
+    voices_undo = voices_undo, item = function() return (shown_where()) end,
+    items_to_choose = function() return items_to_choose() end,
+    show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
+    names_item = names_item, next_valid = next_valid, redraw = redraw, set_sound = set_sound,
+    menu = M,
+  }
+  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take", "menu.screen" } do
+    require(name).install(H, E)
+  end
 end
 
 -- The MIDI devices registered so far (events.devices: those plugged in
