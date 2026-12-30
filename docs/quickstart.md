@@ -38,7 +38,7 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
   plays notes too, and [a game pad](#play-with-a-game-pad) a chord.
 - Optional: a 16x2 LCD on an I2C backpack (address 0x27) and two rotary
   knobs (KY-040 encoders): one for the menus (GPIO 5, 6, switch 13), one for
-  the volume (GPIO 12, 16, switch 26), wired as the README's pinout shows.
+  the volume (GPIO 12, 16, switch 26), wired as the [pinout](wiring.md#pinout) shows.
   The card is set up for them. Another display needs a setting changed. An HDMI monitor shows
   the dashboard.
 
@@ -238,7 +238,7 @@ anyone on your network can use it. See [Network](configuring.md#network) for the
 
 ## Other sound outputs
 
-The card is set up for the README's [pinout](../README.md#pinout): a DAC and a
+The card is set up for the [wiring guide's pinout](wiring.md#pinout): a DAC and a
 16x2 LCD on an I2C backpack at 0x27 (the board preset
 `boards/luaminidexed.lua`, which `minidexed.lua` names). For the headphone
 socket, HDMI alone or another display, change a setting or two on the card:

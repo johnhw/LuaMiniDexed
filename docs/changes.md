@@ -362,7 +362,7 @@ README covers [moving from the original MiniDexed](../README.md#coming-from-mini
   - a hung FTP transfer holding a session until a reboot.
 
   System Reset now also cancels scripts' tasks and reloads the performance's scripts. Saves are atomic: a reset or power cut during one leaves the old file.
-- **A pin map** of the GPIO header ([Pinout](../README.md#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
+- **A pin map** of the GPIO header ([Pinout](wiring.md#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
 - **For script writers:** the natives count slots, voices, encoders, curves and MIDI thru routes from 1, and the console's `encoder` command too. Functions that fail return nil and the reason, not false. `md_safe_mode` is gone: use `require("native").safe`. Upstream's `updater.py` and `miditest.py` are removed, and [`syslogserver.py`](../tools/syslogserver.py) is now in [`tools/`](../tools/).
 
 ## lua-1.3 (since lua-1.2)

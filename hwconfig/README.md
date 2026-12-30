@@ -5,7 +5,7 @@ The settings of ready-made boards: sound device, display, buttons and encoders. 
 
 | File | Board |
 |---|---|
-| [`luaminidexed.lua`](luaminidexed.lua) | the wiring in the top-level [`README.md`](../README.md#pinout), **and the release's card** |
+| [`luaminidexed.lua`](luaminidexed.lua) | the [pinout in the wiring guide](../docs/wiring.md#pinout), **and the release's card** |
 | [`DT-DX.lua`](DT-DX.lua) | DTronics DT-DX |
 | [`chrissy-mt32-pi-midi-hat.lua`](chrissy-mt32-pi-midi-hat.lua) | Chrissy's mt32-pi MIDI hat |
 | [`diyelectromusic-RPi400MIDIAudio.lua`](diyelectromusic-RPi400MIDIAudio.lua) | diyelectromusic's MIDI and audio module for a Pi 400 |

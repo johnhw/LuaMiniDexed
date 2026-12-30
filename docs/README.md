@@ -7,7 +7,7 @@ For people who play MiniDexed or write scripts for it. How it is built is in [`n
 | [`features.md`](features.md) | what LuaMiniDexed can do, organised by how you use it |
 | [`quickstart.md`](quickstart.md) | from nothing to a first sound; what is on the card; what to do when something is wrong |
 | [`segments.md`](segments.md) | HT16K33 numeric and alphanumeric displays, settings and Lua examples |
-| [`wiring.md`](wiring.md) | wiring faults: how MiniDexed finds them, the rules of wiring, the protection that is always on |
+| [`wiring.md`](wiring.md) | GPIO pinout, knobs and pedals, wiring diagnostics and the interactive walkthrough |
 | [`lcd_guide.md`](lcd_guide.md) | the walkthrough with only a small display: what each of its words means, to have beside you |
 | [`configuring.md`](configuring.md) | the reference: how to use the settings, performances, voices, effects, the screen, safety |
 | [`settings.md`](settings.md) | every setting, its default and range (made from the code by [`tools/generate.lua`](../tools/generate.lua)) |

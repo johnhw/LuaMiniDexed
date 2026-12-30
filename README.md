@@ -19,7 +19,7 @@ the menus, controls and MIDI behaviour.
 - **A microSD card** of 8 GB or more, and the Pi's power supply.
 - **Something to listen through.** Best is a [DAC board](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac) (PCM5102A or PCM5122), which the card is set up for. The headphone jack is good on a Pi 4 and noisy on older ones (the Pi 5, 400 and Zero have none); HDMI works too, directly or through an [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio), but not on a Pi 5, which therefore needs a DAC.
 - **A USB MIDI keyboard.** A computer keyboard plays notes too.
-- **Optional:** a 16x2 LCD and two rotary encoders ([how to wire them](#pinout)), or a monitor.
+- **Optional:** a 16x2 LCD and two rotary encoders ([how to wire them](docs/wiring.md#pinout)), or a monitor.
 
 ## Get started
 
@@ -35,23 +35,7 @@ sound.device = "pwm"         -- the headphone jack; "hdmi" for a monitor's or a 
 sound.master_volume = 64     -- as a new card starts, 0 to 127; it comes as 27
 ```
 
-### Built your own hardware? Let it check itself
-
-**Recommended for every new build** with a display, knobs, buttons, LEDs, a DAC or a MIDI socket. It finds wrong wires, says which ones, and corrects what it can.
-
-1. Put the card in your computer and open `minidexed.lua` in a plain text editor, such as Notepad.
-2. Add **one** of these lines at the very end, and save:
-
-   ```lua
-   debug.walkthrough = true   -- tries each part with you, step by step (start with this one)
-   debug.pinsafe = true       -- only looks at the wiring, and writes a report
-   ```
-3. Put the card back and switch the Pi on. Follow what the monitor or the small display says: turn this, press that, is this LED lit? Three answers are all you need: **Y** yes, **N** try again, **D** switch it off for now.
-4. At the end, let it keep what it found. The next start is then a normal one.
-
-- **Nothing to read it on?** The Pi's green LED shows that it is alive: a slow blink means that it waits for you, two quick blinks that all is well, and counted long blinks that so many things are wrong. Then switch off, and read `WIRING-REPORT.txt` on the card.
-- **Only an LCD?** That is enough. Have the [guide for a small display](docs/lcd_guide.md) beside you, on a phone or printed: it explains each of the few words that the LCD has room for.
-- You can switch off at any time: nothing breaks. [Wiring](docs/wiring.md) has the rest.
+**Building your own hardware?** Use the wiring guide to connect the controls, display and DAC. Then run the interactive walkthrough to check each part. [Pinout and walkthrough](docs/wiring.md)
 
 The **[Quick start](docs/quickstart.md)** has all this step by step, with the menus, other hardware, adding voices, and what to do if there is no sound.
 
@@ -62,7 +46,7 @@ The **[Quick start](docs/quickstart.md)** has all this step by step, with the me
 | see what you can do | [Feature map](docs/features.md) |
 | set it up and play | [Quick start](docs/quickstart.md) |
 | change settings, controls, performances and voices | [Configuring](docs/configuring.md), and [every setting](docs/settings.md) |
-| find out why a knob, a display or the sound does not work | [Wiring](docs/wiring.md), and the [guide for a small display](docs/lcd_guide.md) |
+| wire the controls and find wiring faults | [Wiring](docs/wiring.md), and the [guide for a small display](docs/lcd_guide.md) |
 | make sounds in a browser | [The patch editor](docs/patch_editor.md) |
 | use the scripts that come with it | [The example scripts](examples/scripts/README.md): an arpeggiator, chords, a looper, a set list... |
 | write scripts | [Using Lua](docs/using_lua.md), and the [Lua API at a glance](docs/lua_api.md) |
@@ -72,27 +56,6 @@ The **[Quick start](docs/quickstart.md)** has all this step by step, with the me
 | build or develop it | [Development notes](notes/README.md) |
 
 These pages are the newest source's, and may be ahead of the last release. Each release has its own copy, in `docs/` in its zip.
-
-## Pinout
-
-All devices on Raspberry Pi GPIOs are **optional**. This map shows one full setup: an I2S DAC, serial MIDI in and out, two rotary encoders, and a display on I2C or SPI. The encoders' pins are clear of every display's, so the same wiring takes any of them. The pins marked free are for LEDs and buttons.
-
-![The GPIO header: a DAC on I2S, MIDI on the UART, two encoders, I2C, SPI, and the free pins](docs/images/gpio-pinmap.svg)
-<!-- docs/images/gpio-pinmap.svg is drawn by tools/gpio-pinmap.py, from the pins of hwconfig/luaminidexed.lua -->
-
-The settings for this wiring are the board preset [`hwconfig/luaminidexed.lua`](hwconfig/luaminidexed.lua) (`boards/luaminidexed.lua` on the card): a DAC on I2S, the I2C LCD, and the two encoders, the menus' on GPIO 5, 6 and 13 and the volume's on 12, 16 and 26. The release's card has them already, by the line `board = "luaminidexed"` in `minidexed.lua`. Without them (a card of your own), the menu encoder's default pins are GPIO 10, 9 and 11, as upstream MiniDexed has them. Those are SPI's pins, so they can stay there only without an SPI display.
-
-The other displays, and the free pins, for example:
-
-```lua
--- display.type = "ssd1306"                                    -- an OLED on I2C
--- display.type = "st7789"; st7789.data = 9; st7789.reset = 25 -- on SPI 0
-fault_led.pin = 23
-midi_led.pin = 24
-controls.buttons = { { pin = 27, click = "panic" } }
-```
-
-An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, or remove its pull-ups, so the Pi's pins only ever see 3.3 V. If something does not work, MiniDexed can find the wiring fault itself: [Wiring](docs/wiring.md). [Configuring](docs/configuring.md) has every pin setting, the actions, and the board presets for ready-made boards. The original MiniDexed [wiki](https://github.com/probonopd/MiniDexed/wiki) has more wiring details.
 
 ## Coming from MiniDexed
 

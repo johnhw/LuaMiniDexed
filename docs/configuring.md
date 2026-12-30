@@ -92,7 +92,7 @@ The boards there are, by the name to write:
 
 | `board =` | The board |
 |---|---|
-| `"luaminidexed"` | the README's [pinout](../README.md#pinout): the release's card has it |
+| `"luaminidexed"` | the [wiring guide's pinout](wiring.md#pinout): the release's card has it |
 | `"pirate_audio"` | Pimoroni's Pirate Audio |
 | `"DT-DX"` | DTronics DT-DX |
 | `"serdaco_mp32l"` | Serdaco's MP32L |
@@ -1132,8 +1132,7 @@ Scripts can add more actions (see [using_lua.md](using_lua.md)).
 
 **Pin clashes:** if a control uses a pin that the LCD, I2S, I2C, SPI or serial MIDI
 already uses, a warning is logged and the control is left out. An HD44780 on GPIO
-pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The README's pin map
-([`docs/images/gpio-pinmap.svg`](images/gpio-pinmap.svg)) shows a setup where everything fits.
+pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The [pinout in the wiring guide](wiring.md#pinout) shows a setup where everything fits.
 
 ### Game controllers
 
