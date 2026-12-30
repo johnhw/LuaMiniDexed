@@ -38,6 +38,8 @@
 --                                  rest, the effects' tails gone, and what makes notes told (the
 --                                  midi.panic hooks: an arpeggio, a file being played). A
 --                                  midi.panic handler may call it: they are not run again then
+--   midi.program(tg, n)            what a program change does to a TG: synth.program_change, or
+--                                  what the menus put in its place (menu.lua: it says so, and undo has it)
 --   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
 --   midi.send_voice(tg, device [, cable])   a TG's voice out: its DX7
 --                                  dump, then its extension's if it has
@@ -406,6 +408,8 @@ end
 
 local matches = channels.matches        -- (selector, channel)
 
+M.program = S.program_change
+
 -- The CCs that the performance select channel (performance.select_channel)
 -- takes for the synth, not the TGs: [cc] = fn(value). The performance
 -- bank and the master volume, not also the TGs' voice bank and volume.
@@ -494,7 +498,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
   elseif kind == KeyAftertouch then
     if n >= 3 then native.md_tg_note_pressure(tg, d1, d2) end
   elseif kind == ProgramChange then
-    if settings.rx_program_change then S.program_change(tg, d1) end
+    if settings.rx_program_change then M.program(tg, d1) end
   elseif kind == PitchBend then
     if n < 3 then return end
     set_pitch_bend(tg, bor(d1, lshift(d2, 7)) - 0x2000)

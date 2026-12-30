@@ -104,8 +104,8 @@ keep a working configuration. [Choose a wiring check](wiring.md#choose-a-wiring-
 - **The sound changes when you press Play or change presets on the keyboard.**
   Check for MIDI Program Change and Bank Select. On the performance select
   channel, a program change loads a whole performance. On a TG's channel,
-  it chooses a voice. Loading the current performance again can replace
-  unsaved edits. [MIDI programs and performance recall](performances.md#recall-with-midi)
+  it chooses a voice, and the display names it; undo has the sound before. The
+  performance that plays is not loaded again over changes that you have not saved. [MIDI programs and performance recall](performances.md#recall-with-midi)
 - **It plays correctly but starts with a different sound next time.**
   **Save → New** puts a performance in a bank. **Save → Use at start**
   sets the sound that loads at power-on. Use both if you want both.

@@ -47,6 +47,8 @@ new card in a session.
 
 - **A press on a performance in Load says "Loaded: play",** where it did nothing: turned to, it plays already.
 - **Save > New offers the name of TG 1's voice,** where it offered `Perf000123`.
+- **A program change says what it did:** the display names the voice that came, and undo has the sounds before it, edits and all. One for the performance that plays no longer loads it over changes that are not
+  saved (a DAW sends one at each Play); with none, it loads as before.
 - **A learnt knob need not jump:** *Knob Pickup* in the MIDI menu, on for a new card. Yours stays as it is (`midi.learn_pickup`).
 - **A script that fails while it plays says so,** on the display and in `script status`, which said "loaded".
 - **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty

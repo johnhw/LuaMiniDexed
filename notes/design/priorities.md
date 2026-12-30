@@ -1,7 +1,7 @@
 # What to change first, from the persona review
 
 > **Read it** before you choose what to do next for the people of [`personas.md`](personas.md), and before you add what one of them asked for: it may be under [Not to be done](#not-to-be-done).
-> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Of fourteen more (30 December), six are done; the rest wait: [To be done](#to-be-done). Under [Worth doing](#worth-doing) is what is still for the user to decide.
+> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Of fourteen more (30 December), eight are done; the rest wait: [To be done](#to-be-done). Under [Worth doing](#worth-doing) is what is still for the user to decide.
 > **In short:** the features are there. What failed was telling: a box that forgot without a word, said "Saved" where it did not fit, warned of what is no fault, and wrote over work at one press.
 > That is mended; what is left is decided and waits, needs an answer first, or is not to be done, and why.
 
@@ -43,10 +43,12 @@ On 30 December 2026, by the letters under which the user decided them:
 
 | | What is so now | Where |
 |---|---|---|
+| **A** | A program change for a TG is said on the display and is a step of undo; those of 0.7 s are one. As it comes only the sound before is kept, 20 us and 1.3 KB on a Pi 4; the rest is the menus' tick | `menu.lua` `midi.program` |
 | **B** | *New* offers TG 1's voice name (`Perf000123` if that has none) | `performance.lua` `new_name` |
 | **C** | A press on the performance that is loaded says "Loaded: play". It does not offer *Use at start* | [`menu.lua`](../../src/lua/menu.lua) |
 | **D** | Performance is the first item. No second item "Sounds" | [`menu/layout.lua`](../../src/lua/menu/layout.lua) |
 | **H** | *Knob Pickup* is in the MIDI menu, and on in a new card's settings file, not by the default: a card that has a file stays as it is | [`stage-card.sh`](../../tools/stage-card.sh) |
+| **I** | A program change for the performance that plays is left out if it differs from its file: compared then, a TG a step, so that nothing else costs more | `performance.lua` `edited` |
 | **K** | The D-pad and a PC keyboard's arrows go up a list as it is read, and a value up: the actions `arrow_up` and `arrow_down`. `up` stays a knob's step on | [`actions.lua`](../../src/lua/actions.lua) |
 | **L** | A script that fails late is said to have, on the display once and in `script status`. Not the last good one again: a loop of failures would have to end somewhere | [`scripts.lua`](../../src/lua/scripts.lua) |
 
@@ -56,11 +58,9 @@ Decided by the user on 30 December 2026. How each is to be is said here, what wa
 
 | | What is wrong | What will be done | Who |
 |---|---|---|---|
-| **A** | A program change gives every TG on its channel a new voice without a word: a layered piano becomes one sound | It still does (P8 and P22 need it), but the display says so, and it is a step of undo. First: neither may cost a note's time | P1, P3, P18, P22; played by P3, else read |
 | **E** | The arpeggiator takes the notes of all channels, bass and drums too, and starts with Mode at Off | A Channel in this example's own settings (not in every script's); Mode is Up, not Off, for a performance that has no such setting yet | P3, P6, P8; read and played |
 | **F** | After a MIDI Stop with no clock, `auto` goes to the internal tempo in half a second, and an arpeggio of keys that are down plays on | A Stop stops it. What starts it again is to be settled in the making: see first what real sequencers send | P3, P8; read |
 | **G** | The set list begins anew after a restart, and does not know of a program change | It keeps its place, and follows a program change to a song in it. Not decided: to take the performance that plays from its menu (a script's work, or is the file enough?) | P1, P22; read |
-| **I** | A program change for the performance that plays loads it again, and edits not saved are gone. A DAW may send one at each Play (not tried) | It is ignored while there are edits not saved, else it loads as now | P3, P8, P22; read |
 | **J** | The way back on the knob is a long press or a double click, and nothing shows it | A Back row at the end of the LCD's lists, and a click on a value goes back, together as [`ui-graph.md`](../ui-graph.md#recommendations) measured them | P1, P5, P16, P18 |
 | **M** | What is saved beside a recording is the performance as the loop began, not as it is at Save | Both are kept. And that save is mended after a power cut, as a background one is | P6, P13, P16; read |
 | **N** | A class needs a box that starts the same each time, and pupils who can keep their work: `readonly` refuses New and Keep | An example `startup.lua` that takes Overwrite, *Use at start* and the SD Card item out of the menus. No new boot mode | P16, P19; read |

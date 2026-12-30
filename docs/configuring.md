@@ -1251,12 +1251,14 @@ performance.select_channel = 16  -- program changes on ch 16 pick performances (
 0 and 0, bank 2 uses 0 and 1. Program numbers 0–31 choose a voice in
 the selected bank. By default, 32–127 continue into the next three
 banks. Set `midi.expand_pc_across_banks = false` to limit selection to
-the 32 voices of the chosen bank.
+the 32 voices of the chosen bank. The display names the voice that came
+(with several TGs on the channel, how many), and undo has the ones before.
 
 To select a whole performance, send on the channel you set in
 **Performance → PCCH** (`performance.select_channel`). On that
 channel, Bank Select chooses the performance bank, Program Change 0
-chooses its first performance and CC 7 sets Master Volume. The setting
+chooses its first performance and CC 7 sets Master Volume. The one that
+plays is not loaded again over changes that are not saved. The setting
 defaults to `"off"`. [Walk through MIDI recall](performances.md#recall-with-midi)
 
 **What CCs do.** As it comes:

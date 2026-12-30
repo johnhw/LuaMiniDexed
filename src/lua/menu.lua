@@ -45,6 +45,7 @@
 --   menu.show_problems()     the boot's problems for a moment (below)
 --   menu.UndoSteps, menu.UndoRun   the steps kept (200); changes of one
 --                            item less than UndoRun ms apart are one step
+--   menu.ProgramSteps        of these, how many may be program changes that came over MIDI (20)
 --   menu.MessageTime, menu.ProblemTime   ms a message, and the boot's
 --                            problems, stay
 --   menu.welcome(text)       shows text on the display (lines split on
@@ -361,12 +362,13 @@ end
 -- Steps of one kind on one item less than M.UndoRun apart are one. A
 -- performance loaded otherwise (MIDI, the console) clears the history.
 -- What is set over MIDI by name (remote.lua) is recorded as the menus' (M.put), its path
--- the target's; CCs, OSC and scripts are not. Undo and redo wait while a
+-- the target's, and so are program changes (midi.program); CCs, OSC and scripts are not. Undo and redo wait while a
 -- performance the menus asked for is loading.
 
 M.UndoSteps = 200
 M.UndoRun = 700                 -- ms
 local undo, redo = {}, {}
+local edit_message              -- (below)
 local pushed = 0                -- steps noted so far
 local checkpoint                -- (required when used: the boot does not load it)
 
@@ -474,6 +476,60 @@ local function voices_undo(first, last)
     for tg = first, last do list[#list + 1] = { tg, S.sound(tg) } end
     return list
   end, set_sounds
+end
+
+-- The program changes that came in over MIDI: a step to undo, those less than M.UndoRun after
+-- one another as one (a layer's TGs, a DAW's sixteen channels), and said on the display. As one
+-- comes, only the sound before it is kept (some 20 us on a Pi 4); the rest is M.tick's.
+-- { tg, synth.sound(tg) } each, a TG's first. Of these steps the last M.ProgramSteps are kept:
+-- a song may send them all night
+M.ProgramSteps = 20
+local came = {}
+function midi.program(tg, program)
+  local seen = loads > 0                -- (a performance is loading: not the menus' to put back)
+  for _, x in ipairs(came) do seen = seen or x[1] == tg end
+  if not seen and S.is_tg(tg) then came[#came + 1] = { tg, S.sound(tg) } end
+  S.program_change(tg, program)
+end
+
+local function capture_of(list)
+  return function()
+    local now = {}
+    for i, x in ipairs(list) do now[i] = { x[1], S.sound(x[1]) } end
+    return now
+  end
+end
+
+local function programs_came()
+  local list = {}
+  for _, x in ipairs(came) do
+    if not util.same(x[2], S.sound(x[1])) then list[#list + 1] = x end
+  end
+  came = {}
+  local first, names = list[1], {}
+  if not first then return end
+  local now, top = sched.now(), undo[#undo]
+  if top and top.kind == "programs" and (now - top.t) / 1000 < M.UndoRun then
+    local has = {}
+    for _, x in ipairs(top.before) do has[x[1]] = true end
+    for _, x in ipairs(list) do
+      if not has[x[1]] then top.before[#top.before + 1] = x end
+    end
+    top.t = now
+    clear_redo()
+  else
+    local n = 0
+    for i = #undo, 1, -1 do
+      if undo[i].kind == "programs" then n = n + 1 end
+      if n == M.ProgramSteps then table.remove(undo, i) break end
+    end
+    changed(list, "programs", capture_of(list), set_sounds, ("tg%d.voice"):format(first[1]))
+  end
+  for _, x in ipairs(list) do
+    local name = S.voice_name(x[1])
+    if name ~= names[#names] then names[#names + 1] = name end
+  end
+  edit_message(#list == 1 and "TG" .. first[1] or #list .. " TGs", "Program", names[2] and #names .. " voices" or names[1])
 end
 
 -- A performance loaded is undone with a checkpoint, and where the performance was (Save goes
@@ -1449,7 +1505,7 @@ end
 -- DAW's automation, made every key end the message and do no more: the
 -- menus could not be moved while it ran.)
 local keys_until = 0
-local function edit_message(menu, param, value, record)
+function edit_message(menu, param, value, record)
   if sched.now() < keys_until then return end
   local shown, _, _, passive = M.message_text()
   display.message(menu, param, value, M.MessageTime, not shown or passive, record)
@@ -2458,6 +2514,7 @@ function M.tick()
     columns = display.columns()
   end
   if cc_edit then show_cc_edit() end
+  if came[1] then programs_came() end
   if sched.now() - live_at >= 1e6 and not M.message_text() and not s.current then
     live_at = sched.now()
     local it = shown_where()

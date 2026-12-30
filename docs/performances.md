@@ -72,7 +72,9 @@ performance. Use **Master Volume** to adjust the room level afterward. [Note lim
 Set **Performance → PCCH** to a channel reserved for selecting performances.
 Set the controller or DAW to send the bank and program on that channel.
 A program change on a playing TG's channel normally selects a **voice**.
-That can replace the sound of every TG listening on that channel.
+That can replace the sound of every TG listening on that channel. The display
+says so (`2 TGs`, `Program`, the voice), and undo brings the sounds back, edits
+and all: press and turn the menu knob left in a list, or Ctrl+Z.
 
 MIDI numbers on the wire start at 0. For example, to recall performance 1
 from bank 2, send Bank Select MSB 0 and LSB 1, then Program Change 0.
@@ -80,6 +82,9 @@ Check whether your controller or DAW labels the first program **0** or **1**.
 After sending the messages, verify the performance name on the box or
 with `perf` on the console. A program change recalls a numbered slot from
 1 to 128 in the selected bank.
+One for the performance that already plays loads it again, but not over changes
+that you have not saved: then the display says `Edits kept`. (Many DAWs send
+the program again at each Play.) To have it as it was saved, load it from the menu.
 To prevent incoming program changes from changing sounds, set
 `midi.program_change = false` in `minidexed.lua`. Leave it enabled if you need
 recall from a sequencer or foot controller. [Bank and program settings](configuring.md#midi)

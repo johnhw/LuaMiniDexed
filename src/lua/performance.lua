@@ -86,6 +86,7 @@ local files = require "files"
 local jobs = require "jobs"
 local keep = require "kept"
 local cores = require "cores"
+local display = require "display"
 
 local fault = require "fault"
 local S = require "synth"
@@ -111,6 +112,9 @@ M.MaxFileSize = 1024 * 1024
 
 -- ms after the last file that came over FTP before the bank is listed again
 M.ListWaitMs = 500
+
+-- ms the display says that a program change left the changes to a performance as they are
+M.KeptMs = 1500
 
 -- ms the output fades out before a performance is applied, and in after
 -- (a mirror of performance.fade_ms: M.configure); 0: no fade, and the
@@ -401,7 +405,10 @@ function M.program(pgm)
   strace("program_perf pgm=%u", pgm)
   if st.select_channel ~= Disabled then
     -- (a bank just chosen is listed in a later pass: do_select looks there)
-    if jobs.asked("list") or M.bank_asked() or valid(pgm + 1) then M.select(pgm + 1) end
+    if jobs.asked("list") or M.bank_asked() or valid(pgm + 1) then
+      strace("perf_set id=%u", pgm + 1)
+      request("select", { id = pgm + 1, bank = M.bank_asked(), keep_edits = true })
+    end
     S.parameter_changed()
   end
 end
@@ -585,6 +592,15 @@ local function from_bank(t, tg)
   return util.same(tg.voice_data, perf.row(t, "voice_data")[3])
 end
 
+-- [tg] = the voice that a load took from the TG's bank, as its file has none: to see later whether it
+-- was changed (edited)
+local bank_voices = {}
+local function voice_now(t)
+  local voice = {}
+  for name in pairs(cores.of(t).VoiceKeys) do voice[name] = S.get(t, name) end
+  return voice
+end
+
 local function keep_tg(t, tg, others)
   if not others and not tg.kept and not tg.voice_kept then return S.keep(t) end
   local lists = { settings = util.copy(tg.kept), voice = util.copy(tg.voice_kept) or {} }
@@ -606,9 +622,7 @@ local function keep_tg(t, tg, others)
     end
   end
   if lists.voice.whole then
-    local was = {}
-    for name in pairs(cores.of(t).VoiceKeys) do was[name] = S.get(t, name) end
-    lists.voice.whole.was = was
+    lists.voice.whole.was = voice_now(t)
   end
   S.keep(t, lists.settings, next(lists.voice) and lists.voice or nil)
 end
@@ -682,7 +696,10 @@ local function apply_tg(t, tg, missing)
       end
     end
   end
-  if playing then keep_tg(t, tg, others) end
+  if playing then
+    keep_tg(t, tg, others)
+    bank_voices[t] = from_bank(t, tg) and voice_now(t) or nil
+  end
 end
 
 -- A TG's settings from the synthesizer, in perf.parse's form
@@ -1167,7 +1184,44 @@ local function do_bank(id)
   return true
 end
 
--- arg: M.select's. A file that does not load leaves the one loaded before as the current
+-- Whether what plays differs from the current performance's file: what a save would write of each is
+-- compared, a TG a step. (Asked only when a program change picks the performance that plays, so a
+-- load costs nothing more, nor a change.) A file that cannot be read: false (a load says why)
+local function edited()
+  local text = st.now.path and read_file(st.now.path)
+  local root = text and perf.run(text, st.now.path)
+  yield("run")
+  if not root then return false end
+  local saved = perf.parse(root, native.md_tg_count(), function() yield("parse TG") end)
+  local now, extra, count = gather(function() yield("gather TG") end)
+  if #saved.tg > count then return true end
+  local heard = false
+  for t = 1, native.md_tg_count() do heard = heard or saved.tg[t].channel ~= Disabled end
+  if not heard then saved.tg[1].channel = Omni end      -- (as ensure_playable has it)
+  for t = 1, count do
+    local tg, file = now.tg[t] or {}, saved.tg[t] or {}
+    -- (as voice tables if not as hex: that has a byte which says nothing, and old files have any there)
+    local function same()
+      if util.same(perf.tg_table(tg, "hex"), perf.tg_table(file, "hex")) then return true end
+      yield("compare TG")
+      local text = perf.tg_table(tg, "text")
+      yield("compare TG")
+      return util.same(text, perf.tg_table(file, "text"))
+    end
+    local is = same()
+    if not is and bank_voices[t] and from_bank(t, file) then    -- (the bank's voice, written out)
+      for name, v in pairs(bank_voices[t]) do file[name] = v end
+      is = same()
+    end
+    if not is then return true end
+    yield("compare TG")
+  end
+  now.tg, saved.tg = {}, {}
+  return not util.same(perf.table(now, 0, extra), perf.table(saved, 0, root.scripts))
+end
+
+-- arg: M.select's; keep_edits: the performance that plays is not loaded again over what was
+-- changed in it (a DAW sends its program change at each Play). A file that does not load leaves the one loaded before as the current
 -- one (Save writes there, not over the file that failed)
 local function do_select(arg)   -- (a select asked meanwhile is done after)
   if arg.bank and arg.bank ~= st.bank then
@@ -1183,6 +1237,11 @@ local function do_select(arg)   -- (a select asked meanwhile is done after)
     return nil, ("no performance %s in this bank"):format(tostring(id))
   end
   local was = st.now
+  if arg.keep_edits and was.id == id and was.bank == st.bank and edited() then
+    log("program change: %s plays already, and has changes that are not saved: not loaded again", M.name())
+    display.message("Perf", "Edits kept", M.name(), M.KeptMs, true)
+    return true
+  end
   set_performance(id)
   local ok, why, said = reload()
   if not ok then st.now = was end

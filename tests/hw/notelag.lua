@@ -5,7 +5,7 @@
 --
 -- Usage: tools/deploy.py put tests/hw/notelag.lua lua/notelag.lua, a reset (the card's files
 -- are listed as Lua starts), then on the console:
---   lua require("notelag").run()           every row: three minutes, and "notelag done" at the end
+--   lua require("notelag").run()           every row: three minutes and a half, and "notelag done" at the end
 --   lua require("notelag").run("menu|FTP") the rows with one of these in their names
 -- A row's "wait" is the longest time between two looks at the queue: what a note that came at the
 -- worst moment would have waited (the notes, 10 ms apart, may miss it); then how many such times
@@ -208,6 +208,7 @@ end
 -- { what, seconds, how often (ms), fn(count), before, after }
 local count = 0
 local bent                              -- the bends' times
+local chosen                            -- the performance select channel, as it was
 M.Tests = {
   { "nothing else", 5 },
   { "a voice loaded, each TG in turn", 5, 20, function(n)
@@ -243,6 +244,17 @@ M.Tests = {
   { "the voices of all TGs changed, undone", 5, 500, function(n)
     if n % 2 == 0 then menu.go "/TG1/Voice" event "bank_up" else menu.undo() end
   end },
+  { "a program change on 16 channels at once", 6, 300, function(n)
+    for ch = 0, 15 do midi.play(0xC0 + ch, (n + ch) % 16) end
+  end, function() for tg = 1, tgs do synth.set(tg, "channel", (tg - 1) % 16 + 1) end end },
+  -- (compared with its file to the last TG, the one that was changed)
+  { "a program change for the performance that plays", 6, 1500, function()
+    performance.program(performance.current() - 1)
+  end, function()
+    synth.set(tgs, "volume", synth.get(tgs, "volume") == 50 and 60 or 50)
+    chosen = performance.state.select_channel
+    performance.state.select_channel = 16
+  end, function() performance.state.select_channel = chosen end },
   { "MIDI learn", 6, 1000, function(n)
     menu.go "/TG1/Volume"
     learn.arm()
