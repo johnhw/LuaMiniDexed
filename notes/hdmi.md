@@ -164,7 +164,7 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 - Every item says once what it is (`menu.lua`, "What an item is"): what it shows, and what each event does. The LCD's three lines
   and the view's record (`menu.value`, `menu.value_at`: its kind, range, names, default) are both made from that, so neither
   screen can say less than the other. The widget is chosen from the record. A script may still draw an item by itself.
-- Every list but the top one ends in a Back row, on the screen only.
+- Every list but the top one ends in a Back row, on an LCD too (`menu.lua`'s `BackItem`).
 
 ### Keys: the user's decisions
 

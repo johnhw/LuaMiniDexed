@@ -173,7 +173,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `performance.load` | `perf, data`: a performance file was read, before it is applied: `perf` may be changed; `data` is the file's table, with what scripts saved in `data.scripts` | |
 | `performance.applied` | `perf`: a performance was applied | |
 | `performance.save` | `perf, extra`: before a performance is written: put your own data in `extra` (`extra.myscript = { rate = 4 }`: numbers, strings, booleans, tables of them) | |
-| `tick` | `now_us`: every pass of the main loop. Keep it short. | |
+| `tick` | `now_us`: every pass of the main loop. Keep it short. `now_us` is for differences alone: `sched.now()` is another clock | |
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
@@ -184,7 +184,9 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `screen.reset` | none: `screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`) | |
 | `print` | `text`: a line printed, also when the log is off (the screen's Lua console shows them). Keep it short; what a handler prints runs no handler | |
 | `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
-| `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
+| `learn.several` | none: several controls moved while learning, and it was not plain which was meant; nothing was learnt | |
+| `learn.refused` | `why, channel, cc`: a control moved while learning that is not learnt: `why` is `"nrpn"` (it sends NRPNs or RPNs) or `"menu"` (learn mode: its CC works the menus) | |
+| `learn.waits` | `target, tg, value`: a learnt knob, at `value` (0-127), waits to reach the value of its target (`midi.learn_pickup`), on TG `tg` (nil: not a TG's) | |
 | `storage.changed` | `volume, mounted`: a USB drive plugged in or taken out (`"USB:"`, `"USB2:"`, `"USB3:"`); `mounted` true, false (not mountable) or nil (taken out) | |
 | `record.changed` | `state, status`: recording's state changed (`"off"`, `"idle"`, `"recording"`, `"full"`, `"held"`, `"saving"`, `"saved"`); `status` as `record.status()` gives it | |
 | `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |

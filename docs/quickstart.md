@@ -193,7 +193,7 @@ make a knob change the cutoff of TG 1 while you play.
 
 1. Open **MIDI → Learn Mode** and turn it **On**.
 2. Open **Tone**. If you see groups of parts, open **TG1-8**.
-   Then open **TG1 → Cutoff** and move the MIDI knob you want to use.
+   Then open **TG1 → Cutoff** and turn the MIDI knob you want to use a good way.
    The display names the assignment.
 3. Turn **Learn Mode** back **Off**. Play a note and turn the controller
    knob to check that it moves the cutoff.
@@ -202,8 +202,9 @@ To assign several knobs, open each target value and move its knob before
 you close Learn Mode.
 
 **MIDI → Learnt CCs** lists the saved assignments. Select one there to
-forget it. On a writable card, mappings are kept between power cycles.
+forget it: it asks first. On a writable card, mappings are kept between power cycles.
 If a knob jumps to its physical value when moved, turn on **MIDI → Knob Pickup** (a new card has it on).
+The knob then waits until it reaches the value, and the display says so: `50, knob 78`.
 [MIDI learn, pickup and endless encoders](configuring.md#midi)
 
 ## Wi-Fi

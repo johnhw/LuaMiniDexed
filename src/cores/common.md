@@ -46,7 +46,7 @@ the description's `uses`; "-" means that it has none.
 | **portamento, glissando,** fingered or full time, CC 65 | `portamento` | in `NotePitch ()` | `ApplyParam` |
 | **each note's own pitch** (scripts, MPE) | `note_pitch` | in `NotePitch ()` | `OnNoteOwn` |
 | **each note's own gain** (soft layers, scripts) | `note_gain` | ramp to `m_Note[i].fGain` | `OnKeyDown`'s gain, `OnNoteOwn` |
-| **mono,** with legato | `mono` | done. A legato note is not started again: `StartNote` is not called, only the pitch moves | `ApplyParam`, `OnKeyDown`, `OnKeyUp` |
+| **mono,** with legato | `mono` | done. A legato note is not started again: `StartNote` is not called, only the pitch moves; `LegatoNote (i)` if yours has more to change, as the sampler's samples | `ApplyParam`, `OnKeyDown`, `OnKeyUp` |
 | **sustain, sostenuto, hold;** all notes off; panic | `sustain`, `sostenuto`, `hold` | done; end each note with `End (i)`. `ReleaseNote` says that one is let go | `OnControl` |
 | **polyphony, and which note gives way** | - | done, by `GetLevel (i)`. Say `MaxVoices`, go on from where a note is if `bIdle` is false | `SetVoices`, `OnKeyDown` |
 | **mod wheel, foot, breath, aftertouch:** a range, a curve, and switches for pitch, amplitude and EG bias | `controllers`, a field of its own | add `Vibrato (i)` to the pitch, and use `Sourced ()` for the others. `controllers` says which you have, and what each is called | `OnControl`, `ApplyParam`, `SetResponse` |
@@ -112,10 +112,10 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | `sid`, `sampler`, `retro` | controllers: amplitude | no switch for it. A tremolo is a route (`lfo1` by `mod_wheel` to `level`), or the matrix's to `volume`. The SID has no `level`, so there only the matrix | not recorded |
 | `sid` | oversampling | 2x at the least, 4x at the most (at 48 kHz) | more would leave too few of the chip's cycles for a sample ([`README.md`](sid/README.md)) |
 | `sampler` | microtuning, glides | they move a sample as far as the font has its keys tuned: a drum, not at all. The bend, detune and a note's own pitch move every sample | the font says so (`pitch_keytrack`, [`tonegenerator.cpp`](sampler/tonegenerator.cpp)) |
-| `sampler` | mono, legato | the first key's sample plays on at the next key's pitch, and in a drum kit the same drum. No other sample is chosen until a note starts anew | not recorded |
+| `sampler` | mono, legato | the sample goes on at the next key's pitch only if it is that key's too. Else (the font's next zone, another drum) the key's own start, from their beginning | a sample is right for its own keys only (`LegatoNote`, [`tonegenerator.cpp`](sampler/tonegenerator.cpp)) |
 | `pad` | oversampling | 2x at the least | its tables are made for twice the rate ([`README.md`](pad/README.md)) |
 | `pad` | `phase` | notes always start anywhere, as the DX7's do by default, with no setting for it | not recorded |
-| `retro` | microtuning, glides, a note's own pitch | with an oscillator's Key Track off it plays middle C whatever the key, in equal temperament. The bend and detune still work | the voice asks for it, for a noise in a drum ([`README.md`](retro/README.md)). That a note's own pitch goes too: not recorded |
+| `retro` | microtuning, glides | with an oscillator's Key Track off it plays middle C whatever the key, in equal temperament. The bend, detune and a note's own pitch still work | the voice asks for it, for a noise in a drum ([`README.md`](retro/README.md)) |
 | `retro` | controllers | with Frames above 0 they take effect only so many times a second | a game did it so ([`README.md`](retro/README.md)) |
 
 The most notes of a TG (`MaxVoices`) are 64 for the DX7 and the square, 32 for the pad, the sampler and `retro`, and 16 for the SID, by what a note costs ([`engines.md`](../../notes/engines.md)).

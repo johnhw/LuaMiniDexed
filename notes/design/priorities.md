@@ -33,7 +33,7 @@ On 29 December 2026, by the numbers that [`scenarios.md`](scenarios.md#what-the-
 | **4** | A bank that is not on the card is no problem if the voice is in the file; HDMI on a Pi 5 and a dropped route are; the address waits | `performance.lua`, `modmatrix.lua` |
 | **5** | What a line says counts more than its menu's title, but for a TG's; the MIDI mark goes between them. *Use at start*. `menuwalk` looks at every item at 16 columns | [`display.lua`](../../src/lua/display.lua) `M.lines` |
 | **6** | What the menus set for the box, and **the volume**, are as they were left. Of that and the settings file, the later counts | [`asleft.lua`](../../src/lua/asleft.lua), [`design.md`](../design.md#decisions-taken) |
-| **7** | Overwrite, Use at start and Store ask, No first; First Light is in bank 127 as well. *Forget CCs* does not ask: nobody met it | [`ui-graph.md`](../ui-graph.md#recommendations) |
+| **7** | Overwrite, Use at start and Store ask, No first; First Light is in bank 127 as well. *Forget CCs* and *Learnt CCs* ask since 30 December | [`ui-graph.md`](../ui-graph.md#recommendations) |
 | **8** | Split layers, `perf` after `perf_bank`, scripts' settings learnt, nothing learnt under another's name, a drone and loops left alone by a visitor | tests `menuundo`, `uiapi`, `players`, `examples` |
 | **9** | The two folders, and the docs' lines. One left out on purpose: the README does not name the other synths yet (the user) | `docs/` |
 | **10** | `perf` and `perf list` (apart, as 122 names are long to have read out), how a load and a save ended, "till power off" | [`console.lua`](../../src/lua/console.lua) |

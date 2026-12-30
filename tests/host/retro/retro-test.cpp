@@ -252,6 +252,13 @@ int main (int nArgs, char **)
 		delete b;
 	}
 
+	// Key Track off: not the key's pitch, but the note's own
+	{
+		const Sound X = Note ("osc1.wave=2 osc1.track=0", 76, N, 7.031f);
+		const double f = Beside (X, HzOf (67.031), 8.0 * Rate / N);
+		Check (f < -70, "Key Track off: a note's own pitch, dB beside it", f);
+	}
+
 	// A chord of every note, all at its loudest and quickest; then anything at all from a curve or a file
 	{
 		G *p = Make ("");

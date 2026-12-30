@@ -1407,21 +1407,28 @@ voice or operator parameter, an effect's parameter. The MIDI menu has:
 
 | Item | What it does |
 |---|---|
-| *Learn Mode* | On: every parameter you open in the menus listens (line 1 says *Learn*). Move a control and it is learnt; go on to the next parameter and move the next control. Turn it Off when done. Buttons mapped to menu actions (`action:...`) still work the menus meanwhile. |
+| *Learn Mode* | On: every parameter you open in the menus listens (line 1 says *Learn*). Move a control and it is learnt; go on to the next parameter and move the next control. Turn it Off when done. It leaves alone what you play with (the sustain and other pedals, the wheels, expression, breath, bank select) and the buttons that work the menus (`action:...`): *Learn CC* takes those. |
 | *Learn CC* | Learns one control for the parameter you showed last: Select, then move it. |
-| *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select forgets the one shown. |
-| *Forget CCs* | Select forgets them all. |
-| *Knob Pickup* | On: a learnt knob does nothing until it reaches its parameter's value, so the sound does not jump at the first touch. Kept over a restart. |
+| *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select forgets the one shown: it asks first. |
+| *Forget CCs* | Select forgets them all: it asks first. |
+| *Knob Pickup* | On: a learnt knob does nothing until it reaches its parameter's value, so the sound does not jump at the first touch. The screen says where both are: `50, knob 78`. A button does not wait. Kept over a restart. |
 
-Learning watches for 0.4 s after the first CC comes in. If one control moved, it is
-learnt, even if it already did something (the screen says what it was: `was cutoff`). If
-several moved (a controller that sends two CCs, or a hand that brushed another), the one
-that does nothing yet is learnt; if each already does something, nothing is, and it
-listens again. A learnt CC replaces what the CC map did with it, on its channel, and no
-TG gets it.
+**Turn a knob a good way, or press a button and let it go.** A control is learnt once it has really moved: 4 steps
+of its 127 or more, or three clicks of an endless encoder. So a worn knob that jitters by a step is
+not learnt in place of the one you turn, and what was already moving when you pressed Select is left out until it
+rests for half a second. A button that you hold is learnt after a second and a half.
+
+If one control moved, it is learnt, even if it already did something (the screen says what it was: `was cutoff`). If
+several moved (a hand that brushed another), the one that went farthest is, though one that does nothing yet goes first if it went at least half as far.
+If it is not plain which you meant, the screen says `Several moved`, and it listens again. Of a control
+that sends two CCs for one fine value (such as 20 and 52), the first is learnt. A learnt CC replaces what the CC map did
+with it, on its channel, and no TG gets it.
+
+`Not learnt: It sends NRPNs` means that the control is set to send NRPNs, which share their CCs with one another: set it to send a plain CC, or name
+its number in `midi.nrpn`. `CC50 Menu key` means that this CC works the menus: use *Learn CC* for it, or give the knob another CC.
 
 Endless encoders that send relative values are found as they are learnt (the screen
-says `rel`): those that send 1 up and 127 down, and those that send 65 up and 63 down.
+says `rel`): those that send 1 up and 127 or 65 down, and those that send 65 up and 63 down.
 A knob that jumps the value when you first touch it can wait instead: *Knob Pickup* in the MIDI menu, or
 in `minidexed.lua`, where a new card has it on (a card set up before 1.7 stays as it was):
 

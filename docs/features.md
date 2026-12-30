@@ -106,7 +106,7 @@ Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom buil
 
 ## Extend it with Lua
 
-Try the included arpeggiator, chord player, four-track MIDI phrase looper, voice morphing, mix scenes, set list, chance patterns or MPE-style expression script. [Example scripts](../examples/scripts/README.md) · [Playing together](playing_together.md)
+Try the included arpeggiator, chord player, chiptune arpeggios, slides and echoes, four-track MIDI phrase looper, voice morphing, mix scenes, set list, chance patterns or MPE-style expression script. [Example scripts](../examples/scripts/README.md) · [Playing together](playing_together.md)
 
 | What you want to change | Where to start |
 |---|---|

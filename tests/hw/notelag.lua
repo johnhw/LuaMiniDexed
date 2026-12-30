@@ -258,7 +258,7 @@ M.Tests = {
   { "MIDI learn", 6, 1000, function(n)
     menu.go "/TG1/Volume"
     learn.arm()
-    midi.play(0xB0, 20 + n % 40, 10 + n % 100)
+    for i = 0, 3 do midi.play(0xB0, 14 + n % 18, 10 + n % 90 + 5 * i) end       -- (a knob that moves: learnt 0.4 s later)
   end },
   { "a control moved, 1 kHz", 5, 5, function(n) for i = 1, 5 do midi.play(0xB0, 1, (n * 5 + i) % 128) end end },
   { "chords held, the pitch bent on 16 channels", 6, 10, function(n)     -- (each waits for a TG that is being played)

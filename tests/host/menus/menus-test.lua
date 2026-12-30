@@ -746,6 +746,9 @@ do
     check(path .. ": said, as it is opened", table.concat({ menu.message_text() }, "|", 1, 3), "|Read-only card|Till power off")
   end
   menu.event "select"
+  check("Forget CCs asks", line(2) .. "|" .. line(3), "Forget all?|No")
+  menu.event "up"
+  menu.event "select"
   check("Forget CCs is not Done", select(3, menu.message_text()), "Till power off")
   -- (iron: the card in RAM, where a save lasts as long)
   lock.locked, lock.mode = function() return false end, function() return "iron" end

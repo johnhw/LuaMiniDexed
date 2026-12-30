@@ -136,6 +136,7 @@ of `Render`, and all that the host asks about notes. The core has these, public,
 | `RenderBlock (out, stride, frames)` | adds a block, `BlockFrames` long at the most (times the [oversampling](#oversampling)), to `out`, which is silent; the right side of a stereo core at `out + stride`. It goes through the notes, i from 0 to `MaxVoices`, with `IsOn (i)`, and says `End (i)` once one is silent |
 | `StartNote (i, idle)` | note i starts; `idle` false: it still sounds, and goes on from there |
 | `GetLevel (i)` | how loud it is now, 1 the most |
+| `LegatoNote (i)` | if more than its pitch is to change as it goes on at another key (mono) |
 | `ReleaseNote (i)`, `StopNote (i)` | if it is to know that a note is let go, or given up |
 | `OnClear ()` | if it has more to forget than its notes, which have all ended: a filter after them |
 | `IsSounding ()` | if it may sound with no note there (the sampler's voices that fade): that it does |
