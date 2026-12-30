@@ -458,6 +458,28 @@ function D.api(M, host)
     return any
   end
 
+  -- A TG's bank as the messages that send it: a DX7 bank dump, and its extension message (13; nil if
+  -- none of its voices has one)
+  function M.bank_dump(tg)
+    local s = M.tgs[tg]
+    if not s then return end
+    local bank, n = M.get(tg, "bank"), channels.sysex(s.channel)
+    local size, ext = voices.PerBank * ExtVoiceSize, nil
+    for v = 1, voices.PerBank do
+      local one = voices.get_ext(banks, bank, v)
+      if one then
+        ext = ext or ffi.new("uint8_t[?]", size + 9)
+        ffi.copy(ext + 7 + (v - 1) * ExtVoiceSize, one, ExtVoiceSize)
+      end
+    end
+    if ext then
+      scripts.put_header(ext)
+      ext[4], ext[5], ext[6] = M.ExtSysEx.bank, n, voices.ExtVersion
+      ext[7 + size], ext[8 + size] = checksum(ext, 7, size), 0xF7
+    end
+    return voices.bank_dump(banks, bank, n), ext and ffi.string(ext, size + 9)
+  end
+
   -- The bytes an operator takes in an extension message (a dump of count
   -- voices, n bytes): ExtSize, more in a newer format, ExtSizeV1 in format
   -- 1; or nil and why

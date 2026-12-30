@@ -10,7 +10,8 @@
 -- - the channel; refusals (checksum, length, format 0, an operator or byte
 --   out of range) change nothing; a newer format (more bytes an operator)
 --   is read for the bytes known; lua.script_sysex off does not stop them;
--- - a DX7 bank dump, then the bank's extension (13): the bank's sidecar.
+-- - a DX7 bank dump, then the bank's extension (13): the bank's sidecar;
+-- - a DX7 bank request: the bank dump (once, by the first TG), and a 13 if a voice of it has an extension.
 -- Leaves the TGs' voices and channels as they were, and cleans up its files.
 
 local ffi = require "ffi"
@@ -220,6 +221,28 @@ function M.run(log)
   local e2, e32 = voices.get_ext(banks, bank, 2), voices.get_ext(banks, bank, 32)
   check(e2 and ffi.string(e2, E6) == ext_s and e32 and e32[3 * S] == 19 and voices.get_ext(banks, bank, 1) == nil,
         "the sidecar: voices 2 and 32, the others none")
+
+  -- 6. The bank asked for: what was received comes back, to the byte. (Asked of the bank just received: the last there is)
+  local was, was2 = { synth.get(1, "bank"), synth.get(1, "voice") }, synth.get(2, "channel")
+  synth.set(2, "channel", Ch)           -- (two TGs on the channel: one answers)
+  local request = { 0xF0, 0x43, 0x20 + Ch - 1, 0x09, 0xF7 }
+  synth.set(1, "bank", bank)
+  sent = {}
+  inject(request)
+  check(synth.get(1, "bank") == bank and #sent == 2, "a bank request: two messages")
+  local whole = string.char(unpack(cat({ 0xF0, 0x43, Ch - 1, 0x09, 0x20, 0x00 }, data, { sum(data), 0xF7 })))
+  check(sent[1] == whole, "the bank dump as it was received")
+  check(sent[2] == string.char(unpack(ext_msg(0x13, Ch, V, bank_ext))), "then its 13 as it was received")
+  synth.set(1, "bank", 1)               -- (the test card's bank 1: a DX7's)
+  sent = {}
+  inject(request)
+  check(#sent == 1 and #sent[1] == 4104, "a bank with no extension: the dump alone")
+  local buf = ffi.new("uint8_t[?]", 4104, sent[1] or "")
+  check(voices.check_bank_dump(buf, #(sent[1] or "")) == true, "a right header, length and checksum")
+  check(sent[1] and voices.clean_name(sent[1]:sub(6 + 119, 6 + 128)) == synth.bank_voice_name(1, 1), "its first voice's name")
+  synth.set(2, "channel", was2)
+  synth.set(1, "bank", was[1])
+  synth.set(1, "voice", was[2])
   for _, name in ipairs(files) do os.remove(Dir .. "/" .. name) end
   voices.Dir = saved_dir
 

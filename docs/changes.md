@@ -55,6 +55,8 @@ new card in a session.
 - **Ctrl+C on a PC keyboard is a panic,** whatever the screen shows: every note off.
 - **On the HDMI screen:** a panel that was stopped because it was too slow says so in its title and goes on by itself, where the Menu could stand still with no word; the log keeps its colours when the theme
   changes to `plain`; a problem is there whole, however long; a name too long for its place is marked `»`, and is smaller on the stage dashboard; the start volume is named so.
+- **A librarian can ask for a whole bank:** the DX7's bank request over MIDI is answered with the 32 voices of the bank selected, where it was ignored ([SysEx](configuring.md#sysex)).
+- **`getsysex.sh`** (it fetches voice banks to the card) works on a Mac: it uses `curl` where there is no `wget`.
 - **The sampler, mono:** a key played legato has its own sample, where the first key's was stretched to it (in a drum kit it was the same drum again).
 - **The synth `retro`:** with Key Track off a note still follows the pitch that a script or an MPE controller gives it.
 - **A recording keeps the performance as you leave it too:** `0001.lua` is as it was when recording started, as before, and if you changed anything since, `0001-end.lua` is as it is at the save.

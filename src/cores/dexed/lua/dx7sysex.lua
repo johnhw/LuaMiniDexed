@@ -1,7 +1,8 @@
 -- dx7sysex.lua (the core dexed): Yamaha's SysEx for the TGs, in midi.lua.
 --
 --   F0 43 0n ...   a voice (163 bytes) or a bank (4104) for the TGs on channel n
---   F0 43 1n ...   a voice parameter changed; a voice asked for (dump requests)
+--   F0 43 1n ...   a voice parameter changed; a voice asked for
+--   F0 43 2n 00 F7, 2n 09 F7   the voice, or its whole bank, asked for (dump requests)
 --   F0 43 1n 04    a TX816's performance parameters (midi.tx816)
 --   F0 7D 4D 44 10-13   the operators' extension's (synth.ExtSysEx)
 
@@ -86,6 +87,13 @@ return function(M, S)
   end
   local send_voice = M.send_voice
 
+  -- A TG's bank out: its DX7 dump, then its voices' extensions if any has one
+  local function send_bank(tg, device, cable)
+    local dump, ext = S.bank_dump(tg)
+    local _, why = send(device, dump, #dump, cable)
+    if why ~= "no device" and ext then send(device, ext, #ext, cable) end
+  end
+
   local Algorithm = voices.Algorithm   -- a change stops the notes
 
   local OpsOn = voices.OpsOn   -- the byte of the operators on (OP1-OP6 bits)
@@ -99,7 +107,7 @@ return function(M, S)
         send_voice(tg, device, cable)
         return
       end
-      if data[3] == 0x09 then return end  -- a bank: not supported
+      if data[3] == 0x09 then return send_bank(tg, device, cable) end
     end
     local kind, x = S.sysex_kind(tg, data, n)
     if kind == "voice" then
