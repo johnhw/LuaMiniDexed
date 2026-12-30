@@ -1,11 +1,11 @@
 # What to change first, from the persona review
 
 > **Read it** before you choose what to do next for the people of [`personas.md`](personas.md), and before you add what one of them asked for: it may be under [Not to be done](#not-to-be-done).
-> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Under [Worth doing](#worth-doing) is what is for the user to decide.
+> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Fourteen more are decided (30 December) and not begun: [To be done](#to-be-done). Under [Worth doing](#worth-doing) is what is still for the user to decide.
 > **In short:** the features are there. What failed was telling: a box that forgot without a word, said "Saved" where it did not fit, warned of what is no fault, and wrote over work at one press.
-> That is mended; what is left needs an answer first, or is not to be done, and why.
+> That is mended; what is left is decided and waits, needs an answer first, or is not to be done, and why.
 
-**Parts:** [The causes](#the-causes) · [Done](#done) · [Worth doing](#worth-doing) · [Not to be done](#not-to-be-done) · [How far to trust it](#how-far-to-trust-it)
+**Parts:** [The causes](#the-causes) · [Done](#done) · [To be done](#to-be-done) · [Worth doing](#worth-doing) · [Not to be done](#not-to-be-done) · [How far to trust it](#how-far-to-trust-it)
 
 A walk's number (P5.S2) is in [`scenarios.md`](scenarios.md). *Played*: seen on the simulated Pi, by the review or after it. *Read*: from the source. Cost: small is up to two hours, medium up to a day.
 
@@ -39,27 +39,34 @@ On 29 December 2026, by the numbers that [`scenarios.md`](scenarios.md#what-the-
 | **10** | `perf` and `perf list` (apart, as 122 names are long to have read out), how a load and a save ended, "till power off" | [`console.lua`](../../src/lua/console.lua) |
 | **later** | A game pad plays with no set-up (P11): X a chord, LB and RB the sound before and after, and the display says so. By the pad alone the first sound is one press after it is plugged in, the tenth sound 19 | [`gamepad.lua`](../../src/lua/gamepad.lua), [`design.md`](../design.md#decisions-taken) 17 |
 
+## To be done
+
+Decided by the user on 30 December 2026; none is begun. How each is to be is said here, what was seen in [`scenarios.md`](scenarios.md).
+
+| | What is wrong | What will be done | Who |
+|---|---|---|---|
+| **A** | A program change gives every TG on its channel a new voice without a word: a layered piano becomes one sound | It still does (P8 and P22 need it), but the display says so, and it is a step of undo. First: neither may cost a note's time | P1, P3, P18, P22; played by P3, else read |
+| **B** | *New* offers `Perf000123`, and another name is one letter a click: six people kept it | The name offered is TG 1's voice name | P5, P6, P8, P14, P16, P18, P22 |
+| **C** | The knob has loaded the sound already, so a press on Load does nothing: P1 took his piano for chosen, P11 did not know if it had loaded | The press says "Loaded: play". It does not offer *Use at start* | P1, P5, P11, P18 |
+| **D** | "Tone" is the first item and leads to single TGs; whole sounds are under Performance | Performance is first in the list. No second item "Sounds". P14 and P15 know the old order by hand: a line in the changes | P5, P11, P16, P18 |
+| **E** | The arpeggiator takes the notes of all channels, bass and drums too, and starts with Mode at Off | A Channel in this example's own settings (not in every script's); Mode is Up, not Off, for a performance that has no such setting yet | P3, P6, P8; read and played |
+| **F** | After a MIDI Stop with no clock, `auto` goes to the internal tempo in half a second, and an arpeggio of keys that are down plays on | A Stop stops it. What starts it again is to be settled in the making: see first what real sequencers send | P3, P8; read |
+| **G** | The set list begins anew after a restart, and does not know of a program change | It keeps its place, and follows a program change to a song in it. Not decided: to take the performance that plays from its menu (a script's work, or is the file enough?) | P1, P22; read |
+| **H** | A learnt knob that stands elsewhere than its value jumps at the first touch (47 to 78): `midi.learn_pickup` is off, and in no menu | On by default for a new card, and in the menus. A card that has a settings file stays as it is | P2, P3; played |
+| **I** | A program change for the performance that plays loads it again, and edits not saved are gone. A DAW may send one at each Play (not tried) | It is ignored while there are edits not saved, else it loads as now | P3, P8, P22; read |
+| **J** | The way back on the knob is a long press or a double click, and nothing shows it | A Back row at the end of the LCD's lists, and a click on a value goes back, together as [`ui-graph.md`](../ui-graph.md#recommendations) measured them | P1, P5, P16, P18 |
+| **K** | With no HDMI screen the D-pad turns as a knob does: up is the next item, the other way round than on the HDMI menus | Turned round in lists; on a value up stays more. A PC keyboard's arrows: look, and make them the same | P5, P11; played |
+| **L** | A script that fails late leaves its part silent, and `script status` still says "loaded" | For now it is reported only: the status and the display say it at once. Not the last good one again: a loop of failures would have to end somewhere | P9 (-70 dB on her stream), P4, P21, P24; played |
+| **M** | What is saved beside a recording is the performance as the loop began, not as it is at Save | Both are kept. And that save is mended after a power cut, as a background one is | P6, P13, P16; read |
+| **N** | A class needs a box that starts the same each time, and pupils who can keep their work: `readonly` refuses New and Keep | An example `startup.lua` that takes Overwrite, *Use at start* and the SD Card item out of the menus. No new boot mode | P16, P19; read |
+
 ## Worth doing
 
-Each with the question to be answered first.
+Not decided: each with the question to be answered first.
 
 | What | Who | The question |
 |---|---|---|
-| **A program change that changes the sound says so.** It gives every TG on its channel a new voice, unasked and without a word; a layered piano becomes one voice | P1, P18, P22, P3 (in `iron`); played by P3, else read | the default stays, as P8 and P22 need it. A message, and a step of undo: does either cost a note's time? |
-| **A name that says something.** New offers `Perf000123`, one letter a click; six people kept it | P5, P6, P8, P14, P16, P18, P22 | TG 1's voice name, as the one offered? Or empty? |
-| **An answer to a press on Load.** It does nothing: P1 took his piano for chosen, P11 did not know if it had loaded | P1, P5, P11, P18 | "Loaded: play", or a way to Use at start? One of them, not both |
-| **A word for sounds at the top.** "Tone" comes first and leads to TGs; whole sounds are under Performance | P5, P11, P16, P18 | Performance first in the list? It moves what P14 and P15 know by hand; a second item "Sounds" is one idea twice |
-| **The arpeggiator on one channel, and on when it is On.** It takes the notes of all channels, bass and drums too, and starts with Mode at Off | P3, P6, P8; read and played | a Channel in the example alone, or in the scripts' `script_settings` for all? And Up, not Off, for a performance that has no such setting yet |
-| **After a MIDI Stop with no clock,** `auto` goes to the internal tempo in half a second, and keys that are down play on | P3, P8; read | what do real sequencers send? Try one before changing |
-| **A script that fails late** leaves its part silent, and `script status` still says "loaded" | P9 (−70 dB on her stream), P4, P21, P24; played | the last good one again, at any time? A loop of failures must end somewhere. The status and the display can say it at once |
-| **The set list** keeps its place over a restart, follows a program change, and takes the performance that plays from its menu | P22, P1; read | the first two are plain. Is the third a script's work, or is a file enough? |
-| **A learnt knob that jumps** (`midi.learn_pickup` is off, and in no menu) | P2 (47 to 78 at a touch), P3; played | on by default for a new card? Endless encoders do not care |
-| **A way back that is seen,** on the knob | P1, P5, P16, P18 | as [`ui-graph.md`](../ui-graph.md#recommendations) has it: a Back row, or a click on a value |
-| **A program change for the performance that plays** loads it again, and edits not saved are gone; a DAW may send one at each Play (not tried) | P8, P22, P3; read | ignore it if it is loaded already, or is it someone's way back to the saved sound? |
 | **Loops with a Device.** A TG that is given a Device no longer plays the looper's notes, and the page advises both | P24; read | does a loop go to the TGs that heard the keys? Till then a line in [`playing_together.md`](../../docs/playing_together.md) |
-| **What is saved beside a recording** is the performance as the loop began, not as it is at Save | P6, P13, P16; read | both files, or the later one? And that save is not mended after a power cut, as a background one is |
-| **A state that comes back, and work that is kept** | P16, P19; read | `readonly` refuses New and Keep. A mode that locks only the start-up performance and the settings, or an example `startup.lua` that takes Overwrite, Use at start and the SD Card item out of the menus? The second is no new mode |
-| **The D-pad with no HDMI screen** turns as a knob does: up is the next item, down the one before, the other way round than on the HDMI menus | P5, P11; played | on a value up is more, and right. Turn it round in lists only, for a PC keyboard's arrows too? |
 | **The editor makes a bank of 32,** and says that a TG's filter and an operator that is off are lost in it | P2, P14; read, and played on the page (29 December): it asks about a wave, and says nothing of those two | the list to fill: the library's? The words first |
 | **Something to hear before having one.** The editor online has one performance, E.PIANO 1 on all eight TGs, and one bank: "tries several performances" cannot be done | P11, P6; played on the page | the card's performances in it as JSON: how many, and how much larger may the one file (1.2 MB) be? |
 | **A performance sent from the editor keeps its name, and says where it was saved.** Sent, "Beat One" is "Default" when it is got back. Saved, the page says "as a new performance", not that it is number 123 of bank 1, which a program change needs. The box's display says nothing of either | P2, P8; played on the page | the name on the box is that of the file that Save writes over: a performance with a name and no file, what does Save do with it? The number can go into the answer to the last message |
