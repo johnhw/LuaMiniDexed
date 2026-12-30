@@ -69,6 +69,7 @@ public:
 	void OnVoiceParam (unsigned n, float fValue);
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
+	void LegatoNote (unsigned i);
 	void ReleaseNote (unsigned i);
 	void StopNote (unsigned i);
 	void OnClear (void);
@@ -76,6 +77,7 @@ public:
 	float GetLevel (unsigned i);
 
 private:
+	int PlayedKey (unsigned i) const;
 	struct TVoice;
 	const tsf_preset *Preset (void);
 	void StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion, int nKey);

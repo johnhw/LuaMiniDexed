@@ -534,6 +534,33 @@ int main (int argc, char **argv)
 	Check (rArena.GetFree () == nFree && rArena.IsSound () && ff_open_files == 0, "damaged files: none did harm; played", nPlayed);
 	printf ("%d failed\n", s_nFailed);
 
+	// Mono legato: the next key's own samples, if it has others; else the sample goes on
+	{
+		auto After = [&] (unsigned nBank, uint8_t uchFirst, uint8_t uchThen)	// (uchFirst 0: the key alone)
+		{
+			CToneGenerator *p = new CToneGenerator (32, 48000);
+			TPlaying ().Set (p, TGParamMono, 1);
+			p->SetVoiceParam (ParamBank, nBank);
+			TStereo Skipped, X;
+			if (uchFirst != 0) { p->keydown (uchFirst, 100); Play (*p, Skipped, 4800); }
+			p->keydown (uchThen, 100);
+			Play (*p, X, 9600);
+			delete p;
+			return X.L;
+		};
+		auto Beside = [] (const Sound &a, const Sound &b)	// (once the first has faded: 10 ms)
+		{
+			Sound d (a);
+			for (size_t i = 0; i < d.size (); i++) d[i] -= b[i];
+			return Decibels (RMS (d, 1920) / RMS (b, 1920));
+		};
+		const Sound Snare = After (128, 0, 38);
+		const double fDrum = Beside (After (128, 36, 38), Snare);
+		Check (RMS (Snare, 1920) > 0.001 && fDrum < -60, "legato in a drum kit: the other drum, dB beside it alone", fDrum);
+		const double fSame = Beside (After (0, 60, 61), After (0, 0, 61));
+		Check (fSame > -20, "legato in a sample's keys: not struck again, dB", fSame);
+	}
+
 	auto MakeTG = []
 	{
 		CToneGenerator *p = new CToneGenerator (32, 48000);

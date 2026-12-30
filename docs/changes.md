@@ -48,6 +48,8 @@ new card in a session.
 
 ### What is new
 
+- **The sampler, mono:** a key played legato has its own sample, where the first key's was stretched to it (in a drum kit it was the same drum again).
+- **The synth `retro`:** with Key Track off a note still follows the pitch that a script or an MPE controller gives it.
 - **A recording keeps the performance as you leave it too:** `0001.lua` is as it was when recording started, as before, and if you changed anything since, `0001-end.lua` is as it is at the save.
 - **A power cut while a recording is saved** leaves what was written until then, where it left an empty file. A recording in the background had that already.
 - **A press on a performance in Load says "Loaded: play",** where it did nothing: turned to, it plays already.

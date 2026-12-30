@@ -193,6 +193,17 @@ void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion
 	}
 }
 
+// The font's key for note i, and whether a region has it
+int CToneGenerator::PlayedKey (unsigned i) const
+{
+	const int nKey = m_Note[i].uchKey + (int) lrintf (Param (ParamCoarse, -48, 48));
+	return nKey < 0 ? 0 : nKey > 127 ? 127 : nKey;
+}
+static bool Plays (const tsf_region &r, int nKey, int nVelocity)
+{
+	return nKey >= r.lokey && nKey <= r.hikey && nVelocity >= r.lovel && nVelocity <= r.hivel;
+}
+
 void CToneGenerator::StartNote (unsigned i, bool bIdle)
 {
 	if (!bIdle) StopNote (i);
@@ -200,13 +211,11 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	if (pPreset == 0) return;
 	m_nVoiceAge++;
 	m_bSounds = true;
-	const int nVelocity = m_Note[i].uchVelocity;
-	int nKey = m_Note[i].uchKey + (int) lrintf (Param (ParamCoarse, -48, 48));
-	nKey = nKey < 0 ? 0 : nKey > 127 ? 127 : nKey;
+	const int nKey = PlayedKey (i);
 	for (int r = 0; r < pPreset->regionNum; r++)
 	{
 		tsf_region &rRegion = pPreset->regions[r];
-		if (nKey < rRegion.lokey || nKey > rRegion.hikey || nVelocity < rRegion.lovel || nVelocity > rRegion.hivel) continue;
+		if (!Plays (rRegion, nKey, m_Note[i].uchVelocity)) continue;
 		if (rRegion.group != 0)			// a hi-hat closes the open one
 		{
 			for (unsigned n = 0; n < SampleVoices; n++)
@@ -219,6 +228,29 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 		if (pVoice == 0) break;
 		StartVoice (*pVoice, i, &rRegion, nKey);
 	}
+}
+
+// Mono, from key to key: the samples that sound go on at the new pitch if they are the new key's too. If it has
+// others (the font's next zone, another drum), those start, and the glide goes on in them
+void CToneGenerator::LegatoNote (unsigned i)
+{
+	const tsf_preset *pPreset = Preset ();
+	if (pPreset == 0) return;
+	unsigned nSounding = 0, nSame = 0, nWanted = 0;
+	for (unsigned n = 0; n < SampleVoices; n++) nSounding += IsOn (m_pVoice[n]) && m_pVoice[n].nNote == (int) i;
+	const int nKey = PlayedKey (i);
+	for (int r = 0; r < pPreset->regionNum; r++)
+	{
+		const tsf_region &rRegion = pPreset->regions[r];
+		if (!Plays (rRegion, nKey, m_Note[i].uchVelocity)) continue;
+		nWanted++;
+		for (unsigned n = 0; n < SampleVoices; n++)
+		{
+			const TVoice &rVoice = m_pVoice[n];
+			nSame += IsOn (rVoice) && rVoice.nNote == (int) i && rVoice.V.region == &rRegion;
+		}
+	}
+	if (nSame != nWanted || nSame != nSounding) StartNote (i, false);
 }
 
 void CToneGenerator::ReleaseNote (unsigned i)

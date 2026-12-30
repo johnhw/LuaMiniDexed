@@ -125,7 +125,7 @@ void CToneGenerator::RenderNote (unsigned i, float *pBuffer, unsigned nFrames, f
 	for (unsigned n = 0; n < 2; n++)
 	{
 		const unsigned nFirst = n * OscParams;
-		const float fPitch = (m_fParam[nFirst + OscTrack] >= 0.5f ? fKey : 60 + fShared) + rMoved.fPitch + rMoved.fOscPitch[n];
+		const float fPitch = (m_fParam[nFirst + OscTrack] >= 0.5f ? fKey : 60 + fShared + m_Note[i].fOffset) + rMoved.fPitch + rMoved.fOscPitch[n];
 		Shape[n].Wave = (CChipOsc::TWave) (unsigned) Param (nFirst + OscWave, 0, CChipOsc::Waves - 1);
 		Shape[n].fStep = fminf (Hz (Limit (fPitch, -40, 150)) / m_fSampleRate, 0.45f);
 		Shape[n].fWidth = rMoved.fWidth[n];
