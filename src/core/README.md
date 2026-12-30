@@ -12,6 +12,8 @@
 | [`effects`](effects.h) | the effects and the route between them |
 | [`recording`](recording.h) | a recording's memory, and its save a slice at a time |
 | [`takewriter`](takewriter.h) | a recording written while it is played, by a task beside the main loop: from the recorder's loop to a file that is whole at any moment |
+| [`savewriter`](savewriter.h) | a recording's file written with the sound muted, so that a power cut leaves what was written |
+| [`takenote`](takenote.h) | the note on the card that names the recording being written, for the next start |
 | [`driftresampler.h`](driftresampler.h) | the sound for a second output, whose clock differs from the first's |
 | [`secondoutput`](secondoutput.h) | the sound to HDMI or a USB audio interface as well: the chunk resampled into its queue |
 | [`userinterface`](userinterface.h) | the text display: opened and written as Lua says |

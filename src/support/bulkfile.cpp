@@ -179,6 +179,48 @@ bool CBulkFile::Write (const void *pData, size_t nBytes)
 	       && nWritten == nBytes;
 }
 
+FRESULT CBulkFile::Sync (void)
+{
+	return m_bOpen ? f_sync (&m_File) : FR_INVALID_OBJECT;
+}
+
+bool CBulkFile::WriteStart (const void *pData, size_t nBytes)
+{
+	if (!m_bOpen || m_Phase != PhaseReady || nBytes % SectorBytes != 0)
+	{
+		return false;
+	}
+	if (m_nRuns == 0)
+	{
+		const FSIZE_t nAt = f_tell (&m_File);
+		UINT nWritten = 0;
+		return    f_lseek (&m_File, 0) == FR_OK
+		       && f_write (&m_File, pData, (UINT) nBytes, &nWritten) == FR_OK && nWritten == nBytes
+		       && f_lseek (&m_File, nAt) == FR_OK && f_sync (&m_File) == FR_OK;
+	}
+	const FATFS *pFS = m_File.obj.fs;
+	unsigned nRun = 0;
+	uint64_t nBefore = 0;			// (sectors in the runs before it)
+	for (size_t n = 0; n < nBytes / SectorBytes; n++)
+	{
+		while (n - nBefore >= (uint64_t) pFS->csize * m_pMap[1 + 2 * nRun])
+		{
+			nBefore += (uint64_t) pFS->csize * m_pMap[1 + 2 * nRun];
+			if (++nRun >= m_nRuns)
+			{
+				return false;
+			}
+		}
+		const uint64_t nFirst = pFS->database + (uint64_t) pFS->csize * (m_pMap[2 + 2 * nRun] - 2);
+		if (!WriteSectors (nFirst + n - nBefore, (const uint8_t *) pData + n * SectorBytes, 1))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
 FRESULT CBulkFile::Close (void)
 {
 	if (!m_bOpen)

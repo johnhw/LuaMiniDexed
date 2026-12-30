@@ -13,6 +13,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local record = require "record"
+local rectake = require "rectake"
 local config = require "config"
 local fault = require "fault"
 local util = require "util"
@@ -570,9 +571,14 @@ function M.run(log)
     wait_ms(100)
     hooks.off("midi.in", "rectest")
     record.stop()
+    local pan = synth.get(1, "pan")
+    synth.set(1, "pan", 20)
     ok, path = record.save()
+    synth.set(1, "pan", pan)
     check("after Lua: saved", path, Dir .. "/m/0002.wav")
+    check("a save: its note", exists("SD:/" .. rectake.Unfinished), true)
     finish_save()
+    check("a save: the note has gone", exists("SD:/" .. rectake.Unfinished), false)
     record.poll()
     smf = read_mid(Dir .. "/m/0002.mid")
     if smf then
@@ -680,11 +686,15 @@ function M.run(log)
     run_gen(50, 2)
     wait_ms(100)
     record.stop()
+    synth.set(1, "pan", 20)
     ok, path = record.save()
+    synth.set(1, "pan", pan)
     check("no audio: saved at once", tostring(ok) .. " " .. tostring(path) .. " " .. record.status().state,
           "true " .. Dir .. "/m/0007.mid saved")
     check("no audio: no WAV", exists(Dir .. "/m/0007.wav"), false)
     check("no audio: the patch", exists(Dir .. "/m/0007.lua"), true)
+    check("no audio: and as it is at the save", exists(Dir .. "/m/0007-end.lua"), true)
+    check("after Lua: both patches", tostring(exists(Dir .. "/m/0002.lua")) .. tostring(exists(Dir .. "/m/0002-end.lua")), "truetrue")
     smf = read_mid(Dir .. "/m/0007.mid")
     check("no audio: the notes", smf and #notes_of(smf.tracks[1]), 2)
     check("no audio: numbered on", record.status().next_file, Dir .. "/m/0008.mid")

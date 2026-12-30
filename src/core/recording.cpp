@@ -129,17 +129,12 @@ int CRecording::BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned
 		return ErrorMemory;
 	}
 	pBroadcast->nTimeReference = m_Recorder.GetHeldStart ();
-	if (!m_WavSave.Begin (p0, n0, p1, n1, m_Recorder.GetChannels (), nSampleRate, Format,
-			      m_pStaging, StagingBytes, pBroadcast))
-	{
-		return ErrorFormat;
-	}
-
 	m_nSaveStart = Micros ();
-	FRESULT r = m_File.Open (pPath, m_WavSave.GetWriteBytes ());
-	if (r != FR_OK)
+	const int nResult = m_Writer.Begin (pPath, p0, n0, p1, n1, m_Recorder.GetChannels (), nSampleRate, Format,
+					    m_pStaging, StagingBytes, pBroadcast);
+	if (nResult != 0)
 	{
-		return -(int) r;
+		return nResult;
 	}
 	m_nSaveRuns = 0;			// (known once the space is reserved: Slice)
 	m_nSaveError = 0;
@@ -232,7 +227,6 @@ int CRecording::BeginTask (void)
 	return 0;
 }
 
-// STEPS: 1 the room, 2 the sound, 3 close: the folder has its size; cut before 3: an empty file, and clusters nobody has; retry: a new save, what was recorded is kept
 bool CRecording::Slice (unsigned nMicros)
 {
 	if (m_Save != SaveRunning)
@@ -245,47 +239,18 @@ bool CRecording::Slice (unsigned nMicros)
 		DataMemBarrier ();
 		if (m_bAbort)
 		{
-			EndSave (SaveAborted, -(int) m_File.Abort ());
+			EndSave (SaveAborted, m_Writer.Abort ());
 
 			return false;
 		}
-		if (!m_File.IsReady ())
+		const int r = m_Writer.Step ();
+		if (r <= 0)
 		{
-			int nReserved = m_File.Reserve ();
-			if (nReserved < 0)
-			{
-				EndSave (SaveFailed, nReserved);
-
-				return false;
-			}
-			if (nReserved > 0)
-			{
-				m_nSaveRuns = m_File.GetRuns ();
-			}
-			continue;
-		}
-		int r = m_WavSave.Step (&m_File);
-		if (r < 0)
-		{
-			m_File.Abort ();
-			EndSave (SaveFailed, ErrorWrite);
+			EndSave (r == 0 ? SaveDone : SaveFailed, r);
 
 			return false;
 		}
-		if (r == 0)
-		{
-			FRESULT nClosed = m_File.Close ();
-			if (nClosed != FR_OK)
-			{
-				EndSave (SaveFailed, -(int) nClosed);
-			}
-			else
-			{
-				EndSave (SaveDone, 0);
-			}
-
-			return false;
-		}
+		m_nSaveRuns = m_Writer.File ().GetRuns ();
 	}
 	while (Micros () - nStart < nMicros);
 

@@ -4,7 +4,8 @@
 --                           goes on until rectake.finish). At once, or as soon as the one before it
 --                           is written: the recorder's loop holds it till then. true and its path (nil: it
 --                           waits), or nil and why. t has more: settings (the record section, a copy),
---                           name (a file's, or nil), patch (the performance's text, or nil), dry
+--                           name (a file's, or nil), patch, patch_end (the performance's text as it
+--                           began and as it ended, or nil), dry
 --                           (what it took), ended = fn(t, frames, last), when it is written:
 --                           frames 0 if there is nothing of it; last: no other file goes on with it
 --   rectake.finish(to)      the one that goes on ends at that frame
@@ -39,6 +40,7 @@ local log = require("util").logger("record")
 local M = {}
 
 M.Restarts = 3                  -- new files for a recording whose card is too slow, before it is given up
+M.AtEnd = "-end.lua"           -- a patch's name, as it was at the end or the save, after the file's
 M.Unfinished = "recording-unfinished.txt"       -- (C++'s: at the volume's root while one is written there)
 
 local Done, Aborted, Failed = 2, 4, 3           -- md_record_info's save
@@ -98,6 +100,10 @@ local function beside(t, from, to, rate)
   if t.patch then
     left = left + 1
     jobs.write_file(t.base .. ".lua", t.patch, done)
+  end
+  if t.patch_end and t.patch_end ~= t.patch then
+    left = left + 1
+    jobs.write_file(t.base .. M.AtEnd, t.patch_end, done)
   end
   done()
 end
@@ -238,7 +244,7 @@ function M.poll()
     if info.take == 2 and info.save == Done then
       local file = ffi.string(native.md_record_save_file())
       fault.warn("record", info.take_good > 0
-        and ("%s: cut off as it was recorded (the power, or the card): it has %s"):format(file, time_text(info.take_good, info.take_rate))
+        and ("%s: cut off as it was written (the power, or the card): it has %s"):format(file, time_text(info.take_good, info.take_rate))
         or ("%s: cut off as it began (the power, or the card): removed"):format(file))
     elseif info.take == 2 and info.save == Failed then
       fault.warn("record", ("%s: a recording that the power cut off is not put right: %s"):format(mending, error_text(info.save_error)))

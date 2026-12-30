@@ -11,6 +11,7 @@ local hooks = require "hooks"
 local jobs = require "jobs"
 local lfs = require "lfs"
 local record = require "record"
+local synth = require "synth"
 local rectake = require "rectake"
 local util = require "util"
 
@@ -131,6 +132,7 @@ function M.run(log)
   check("once: the note is in it", (w.peak or 0) > 0.00001, true)
   check("once: the MIDI file", size(Dir .. "/0001.mid") > 100, true)
   check("once: the patch", size(Dir .. "/0001.lua") > 100, true)
+  check("once: nothing changed: one patch", size(Dir .. "/0001-end.lua"), -1)
   check("once: no note left", size(Note), -1)
 
   -- Another start while one is recorded, and one while one is written: no gap, and each whole
@@ -151,6 +153,26 @@ function M.run(log)
   record.start()
   record.stop()                         -- (at once)
   check("again: a stop at once", pump(20000, settled) and record.status().state ~= "recording", true)
+
+  -- The performance changed meanwhile: as it began, and as it ended
+  local function pan_of(path)
+    local f = io.open(path, "rb")
+    local text = f and f:read("*a")
+    if f then f:close() end
+    local root = text and require("perffile").run(text, "patch")
+    return root and root.tg and root.tg[1] and root.tg[1].pan
+  end
+  local pan = synth.get(1, "pan")
+  synth.set(1, "pan", 20)
+  record.start()
+  played(0.2)
+  synth.set(1, "pan", 100)
+  record.stop()
+  synth.set(1, "pan", 64)
+  pump(20000, settled)
+  local both = record.status().file:gsub("%.wav$", "")
+  check("both patches", tostring(pan_of(both .. ".lua")) .. " " .. tostring(pan_of(both .. "-end.lua")), "20 100")
+  synth.set(1, "pan", pan)
 
   -- Another mode in the middle: from the next
   record.start()
@@ -208,9 +230,13 @@ function M.run(log)
   w = wav(path)
   check("loop: the last second", w.frames == math.floor(info.rate), true)
   played(0.2)
+  local was = synth.get(1, "pan")
+  synth.set(1, "pan", 20)
   ok, path = record.save("a name")
+  synth.set(1, "pan", was)
   check("loop: by name", path, Dir .. "/a name.wav")
   pump(20000, settled)
+  check("loop: as it was at the save", pan_of(Dir .. "/a name-end.lua"), 20)
   local x = wav(path)
   check("loop: the next follows, no gap", x.at and w.at and x.at == w.at + w.frames, true)
   played(0.1)

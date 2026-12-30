@@ -53,6 +53,11 @@ public:
 	// file's end)
 	bool Write (const void *pData, size_t nBytes);
 
+	// The folder told how long it is, as it goes on (its space reserved, and what is there already written)
+	FRESULT Sync (void);
+	// Whole sectors over its start, one after the other; Write goes on where it was
+	bool WriteStart (const void *pData, size_t nBytes);
+
 	// The directory entry written, the file closed
 	FRESULT Close (void);
 	// The file closed and removed (a save given up). An error: it may be there still

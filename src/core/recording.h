@@ -32,7 +32,7 @@
 #include "recorder.h"
 #include "eventlog.h"
 #include "wavsave.h"
-#include "bulkfile.h"
+#include "savewriter.h"
 #include "takewriter.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -52,9 +52,9 @@ public:
 	// Errors (GetSaveError, BeginSave): FatFs's FRESULT negated, or these
 	static const int ErrorNothing = -100;	// nothing recorded
 	static const int ErrorBusy = -101;	// a save is running
-	static const int ErrorFormat = -102;	// over WAV's 4 GB, or a bad argument
+	static const int ErrorFormat = CSaveWriter::ErrorFormat;	// over WAV's 4 GB, or a bad argument
 	static const int ErrorMemory = -103;	// no staging buffer
-	static const int ErrorWrite = -104;	// a write to the device failed
+	static const int ErrorWrite = CSaveWriter::ErrorWrite;	// a write to the device failed
 
 	static const size_t StagingBytes = 2 * 1024 * 1024;	// a write's (2 MB: 130-170 ms)
 
@@ -96,13 +96,13 @@ public:
 	bool IsReading (void) const		{ return IsSaving () || (m_Take.IsRunning () && !m_Take.IsMend ()); }
 	bool IsBusy (void) const		{ return IsSaving () || m_Take.IsRunning (); }
 	TSave GetSave (void) const		{ return m_Save; }
-	const char *GetSavePath (void) const	{ return m_File.GetPath (); }
+	const char *GetSavePath (void) const	{ return m_Writer.File ().GetPath (); }
 	int GetSaveError (void) const		{ return m_nSaveError; }
-	uint64_t GetSaveDone (void) const	{ return m_WavSave.GetBytesDone (); }
-	uint64_t GetSaveTotal (void) const	{ return m_WavSave.GetWriteBytes (); }
-	unsigned GetSaveClips (void) const	{ return m_WavSave.GetClips (); }
+	uint64_t GetSaveDone (void) const	{ return m_Writer.Wav ().GetBytesDone (); }
+	uint64_t GetSaveTotal (void) const	{ return m_Writer.Wav ().GetWriteBytes (); }
+	unsigned GetSaveClips (void) const	{ return m_Writer.Wav ().GetClips (); }
 	unsigned GetSaveRuns (void) const	{ return m_nSaveRuns; }
-	uint64_t GetSaveReserved (void) const	{ return m_File.GetReserved (); }	// (the file's space so far)
+	uint64_t GetSaveReserved (void) const	{ return m_Writer.File ().GetReserved (); }	// (the file's space so far)
 	unsigned GetSaveMicros (void) const	{ return m_nSaveMicros; }
 
 private:
@@ -115,8 +115,7 @@ private:
 	float *m_pBuffer;			// Allocate's
 	size_t m_nBufferBytes;
 
-	CWavSave m_WavSave;
-	CBulkFile m_File;
+	CSaveWriter m_Writer;
 	CTakeWriter m_Take;
 	bool m_bBackground;
 	bool m_bTask;				// (it was started)

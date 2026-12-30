@@ -1668,8 +1668,9 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
     to the sound (a voice edit, the filter, the effects) aren't in it.
 - **The patch** (`record.patch`) is saved beside each WAV too, as `0001.lua`: the
   performance as it was when recording started (in loop mode, when the loop last started
-  again: the last save, or switching loop mode on). It is an ordinary performance file:
-  load it to play as it was.
+  again: the last save, or switching loop mode on). If you changed anything since, the
+  performance as it is at the save is there too, as `0001-end.lua` (once in the background: as
+  it is at the stop). Both are ordinary performance files: load one to play as it was.
 - **No audio** (`record.audio = false`): a save writes only the MIDI file and the patch, at
   once, with no wait and no mute. Recording still uses its memory as usual (it sets the
   stretch of time a save keeps), but nothing large is written. The files are numbered as
@@ -1696,6 +1697,9 @@ shows the save's progress. On a card with 32 KB clusters a minute of stereo take
 2 seconds as float, 1 as 16-bit. A panic message (All Sound Off, All Notes Off, System
 Reset) or `record_abort` stops a save; its file is removed, and the recording is kept
 to save again. A reset forgets the recording.
+
+If the power goes while a file is written, what was written until then is kept: the next
+start puts the file right, and Problems says how long it is. Its MIDI file and patches are not there.
 
 **Memory:** stereo takes 23 MB a minute (float). A Pi 4 with 1 GB holds about 35
 minutes, one with 2 GB about 40 more, as much as the free memory allows; `record.seconds`

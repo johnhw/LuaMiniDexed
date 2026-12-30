@@ -25,8 +25,6 @@
 
 LOGMODULE ("take");
 
-const char CTakeWriter::UnfinishedName[] = "recording-unfinished.txt";
-
 CTakeWriter::CTakeWriter (CRecorder *pRecorder)
 :	m_pRecorder (pRecorder),
 	m_Format (CWavSave::FormatFloat32),
@@ -48,28 +46,12 @@ CTakeWriter::CTakeWriter (CRecorder *pRecorder)
 	m_nMost (0),
 	m_nSaid (0)
 {
-	m_Path[0] = m_Unfinished[0] = '\0';
+	m_Path[0] = '\0';
 }
 
 CTakeWriter::~CTakeWriter (void)
 {
 	delete [] m_pMemory;
-}
-
-// The note's path, on the volume of a path ("SD:/a/b.wav")
-static bool NotePath (char *pTo, size_t nSize, const char *pPath)
-{
-	const char *pColon = strchr (pPath, ':');
-	if (pColon == 0 || (size_t) (pColon - pPath) + 3 + sizeof CTakeWriter::UnfinishedName > nSize)
-	{
-		return false;
-	}
-	const size_t n = pColon - pPath + 1;
-	memcpy (pTo, pPath, n);
-	pTo[n] = '/';
-	strcpy (pTo + n + 1, CTakeWriter::UnfinishedName);
-
-	return true;
 }
 
 int CTakeWriter::Begin (const char *pPath, CWavSave::TFormat Format, unsigned nChannels, unsigned nSampleRate,
@@ -82,7 +64,7 @@ int CTakeWriter::Begin (const char *pPath, CWavSave::TFormat Format, unsigned nC
 	if (   pPath == 0 || strlen (pPath) >= sizeof m_Path || pBroadcast == 0 || Format >= CWavSave::FormatUnknown
 	    || nChannels == 0 || nSampleRate == 0 || nTo <= nFrom || !m_pRecorder->IsLoop ()
 	    || PieceBytes % (nChannels * CWavSave::SampleBytes (Format)) != 0
-	    || !NotePath (m_Unfinished, sizeof m_Unfinished, pPath))
+	    || !m_Note.SetVolume (pPath))
 	{
 		return -102;			// (ErrorFormat)
 	}
@@ -121,7 +103,7 @@ int CTakeWriter::BeginMend (const char *pVolume)
 	{
 		return -101;
 	}
-	if (pVolume == 0 || !NotePath (m_Unfinished, sizeof m_Unfinished, pVolume))
+	if (pVolume == 0 || !m_Note.SetVolume (pVolume))
 	{
 		return -102;
 	}
@@ -176,7 +158,7 @@ bool CTakeWriter::Work (void)
 	switch (m_Phase)
 	{
 	case PhaseOpen:
-		r = MakeNote ();		// (no take without it: a power cut would cost 16 MB of the volume)
+		r = m_Note.Make (m_Path);		// (no take without it: a power cut would cost 16 MB of the volume)
 		if (r != 0)
 		{
 			return Fail (r);
@@ -184,7 +166,7 @@ bool CTakeWriter::Work (void)
 		r = m_File.Open (m_Path);
 		if (r != FR_OK)
 		{
-			RemoveNote ();
+			m_Note.Remove ();
 			return Fail (-r);
 		}
 		m_Phase = PhaseLay;
@@ -344,7 +326,7 @@ bool CTakeWriter::Finish (int nError)
 	{
 		return Fail (-(int) r);
 	}
-	RemoveNote ();
+	m_Note.Remove ();
 	m_nError = nError;
 	m_State = StateDone;
 
@@ -359,7 +341,7 @@ bool CTakeWriter::Fail (int nError)
 	{
 		if (m_nPos > m_nFrom && Header (GetFrames ()) && m_File.End (GetBytes ()) == FR_OK)
 		{
-			RemoveNote ();
+			m_Note.Remove ();
 		}
 		else if (m_nPos == m_nFrom)
 		{
@@ -387,53 +369,9 @@ int CTakeWriter::Discard (void)
 		LOGWARN ("Cannot remove %s (%d)", m_Path, (int) r);
 		return -(int) r;
 	}
-	RemoveNote ();
+	m_Note.Remove ();
 
 	return 0;
-}
-
-// Never over one that is there: it may be all that says which file an earlier cut left
-// STEPS: 1 made, if there is none, 2 written, 3 closed; cut after 1: a note that names no file, which Mend takes away; retry: a new recording
-int CTakeWriter::MakeNote (void)
-{
-	FIL File;
-	FRESULT r = f_open (&File, m_Unfinished, FA_WRITE | FA_CREATE_NEW);
-	if (r != FR_OK)
-	{
-		// (a folder of that name, or one that is read-only, is FR_DENIED, as no room is)
-		FILINFO Info;
-		return r == FR_EXIST || (r == FR_DENIED && f_stat (m_Unfinished, &Info) == FR_OK) ? ErrorUnmended : -(int) r;
-	}
-	static const char Text[] = "\r\n(This recording is being written. If the power went, MiniDexed mends it at its next start.)\r\n";
-	const UINT nPath = strlen (m_Path), nText = sizeof Text - 1;
-	UINT nWritten = 0, n = 0;
-	r = f_write (&File, m_Path, nPath, &nWritten);
-	if (r == FR_OK)
-	{
-		r = f_write (&File, Text, nText, &n);
-	}
-	const FRESULT nClosed = f_close (&File);
-	r = r != FR_OK ? r : nClosed;
-	if (r == FR_OK && nWritten + n == nPath + nText)
-	{
-		return 0;
-	}
-	RemoveNote ();
-
-	return r != FR_OK ? -(int) r : ErrorRoom;	// (written in part, and no error: FatFs's way to say full)
-}
-
-int CTakeWriter::RemoveNote (void)
-{
-	const FRESULT r = f_unlink (m_Unfinished);
-	FILINFO Info;					// (an error after it has gone is none)
-	if (r == FR_OK || r == FR_NO_FILE || f_stat (m_Unfinished, &Info) == FR_NO_FILE)
-	{
-		return FR_OK;
-	}
-	LOGWARN ("Cannot remove %s (%d)", m_Unfinished, (int) r);	// (a mend will, before the next take)
-
-	return r;
 }
 
 // There is no such file, for certain: not that the card could not say
@@ -459,7 +397,7 @@ bool CTakeWriter::Mend (void)
 	FIL File;
 	UINT n = 0;
 	m_nRate = 0;
-	int r = f_open (&File, m_Unfinished, FA_READ);
+	int r = f_open (&File, m_Note.GetPath (), FA_READ);
 	if (r != FR_OK)				// (none: nothing was cut)
 	{
 		return EndMend (IsNone (r) ? FR_OK : r, StateNone);
@@ -474,11 +412,11 @@ bool CTakeWriter::Mend (void)
 	}
 
 	// (a file of ours only, on this volume: the note may be anybody's)
-	const size_t nVolume = strchr (m_Unfinished, ':') - m_Unfinished + 1;
-	r = strncmp (m_Path, m_Unfinished, nVolume) == 0 ? f_open (&File, m_Path, FA_READ) : FR_NO_FILE;
+	const size_t nVolume = strchr (m_Note.GetPath (), ':') - m_Note.GetPath () + 1;
+	r = strncmp (m_Path, m_Note.GetPath (), nVolume) == 0 ? f_open (&File, m_Path, FA_READ) : FR_NO_FILE;
 	if (r != FR_OK)
 	{
-		return EndMend (IsNone (r) ? RemoveNote () : r, StateNone);
+		return EndMend (IsNone (r) ? m_Note.Remove () : r, StateNone);
 	}
 	uint8_t Header[CWavSave::HeaderBytes] __attribute__ ((aligned (64)));
 	r = f_read (&File, Header, sizeof Header, &n);
@@ -491,7 +429,7 @@ bool CTakeWriter::Mend (void)
 	CWavSave::THeader Says;
 	if (n != sizeof Header || !CWavSave::ReadHeader (Header, &Says))
 	{
-		return EndMend (RemoveNote (), StateNone);
+		return EndMend (m_Note.Remove (), StateNone);
 	}
 
 	// Whole frames that the file has
@@ -521,7 +459,7 @@ bool CTakeWriter::Mend (void)
 	}
 	if (r == FR_OK)
 	{
-		r = RemoveNote ();
+		r = m_Note.Remove ();
 	}
 	m_nRate = Says.nRate;
 	m_nPos = m_nSaid = nFrames;

@@ -78,7 +78,8 @@
 -- the WAV as a MIDI file, NAME.mid, the same window of time (loop: what the
 -- WAV keeps); with record.patch, the performance as it was at the start
 -- (once: the start; loop: since the last save, or the configure) as
--- NAME.lua. Both written when the WAV's save has finished. With
+-- NAME.lua, and if it is another by then, as it is at the save (once in the
+-- background: at the stop) as NAME-end.lua. Written when the WAV's save has finished. With
 -- record.audio false no WAV is written: the recorder still runs (its
 -- memory and clock set the window), and a save writes the other two at
 -- once, with no wait.
@@ -127,7 +128,7 @@ local rectake = require "rectake"
 local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
 local making = nil               -- the work that makes it (make_midi)
 local patch_text = nil           -- the performance at the start (record.patch)
-local patch_pending = nil        -- { path, bytes }: as midi_pending
+local patch_pending, patch_end_pending = nil, nil       -- { path, bytes }: as midi_pending
 
 -- C++'s save errors (md_record_info's save_error) as text
 local SaveErrors = {
@@ -228,16 +229,23 @@ end
 -- The performance as the recording starts, kept for its .lua file; one being
 -- loaded, once it is (part of each till then). turn: the recording it is for
 local patch_turn = 0
-local function take_patch(turn, of)     -- (of: a take in the background, whose patch field gets it)
+local function take_patch(turn, of, field)      -- (of: a take in the background, whose field gets it)
   if not of and turn ~= patch_turn then return end      -- (another has started)
   if performance.loading() then
-    sched.after(20, take_patch, turn, of)
+    sched.after(20, take_patch, turn, of, field)
     return
   end
   local ok, text = pcall(performance.text)
   if not ok then log.warn("the patch: %s", tostring(text))
-  elseif of then of.patch = text
+  elseif of then of[field] = text
   else patch_text = text end
+end
+
+-- The take that goes on in the background ends at a frame, with the performance as it is now
+local function finish_take(to)
+  local t = rectake.recording()
+  if t and t.settings.patch then take_patch(0, t, "patch_end") end
+  rectake.finish(to)
 end
 
 -- The recorder started (from empty), from the source set now: a change of
@@ -391,11 +399,11 @@ local function start_take()
     return true
   end
   local t = { from = from, settings = util.copy(settings), dry = recording_dry, ended = take_ended }
-  if settings.patch then take_patch(0, t) end
+  if settings.patch then take_patch(0, t, "patch") end
   -- (first: a start with nowhere to write leaves the one that runs alone)
   local ok, why = volume(settings)
   if not ok then return nil, why end
-  rectake.finish(from)
+  finish_take(from)
   ok, why = rectake.begin(t)
   if not ok then return nil, why end
   saved = false
@@ -413,6 +421,7 @@ local function save_window(name)
   if i.total <= from then return nil, "nothing recorded" end
   local t = { from = from, to = i.total, settings = util.copy(settings), dry = recording_dry, patch = patch_text,
               name = name, window = true, mark = mark, ended = take_ended }
+  if settings.patch then take_patch(0, t, "patch_end") end
   local ok, path = rectake.begin(t)
   if not ok then return nil, path end
   mark = i.total                -- (the next has no overlap, and no gap)
@@ -454,7 +463,7 @@ function M.stop(save)
   local i = status_now()
   if background and settings.mode ~= "loop" then
     if not rectake.recording() then return nil, "not recording" end
-    rectake.finish(i.total)
+    finish_take(i.total)
     changed(state_of(i))
     return true
   end
@@ -467,7 +476,7 @@ function M.stop(save)
 end
 
 function M.finish()
-  if background then rectake.finish(status_now().total) end
+  if background then finish_take(status_now().total) end
 end
 
 function M.toggle()
@@ -523,8 +532,9 @@ local function folder(settings)
   return M.Root .. "/" .. hardware.name() .. "/" .. (hardware.session_name or "session")
 end
 
--- A recording's files: NAME.wav, NAME.mid, NAME.lua
+-- A recording's files: NAME.wav, NAME.mid, NAME.lua, NAME-end.lua
 local Extensions = { wav = true, mid = true, lua = true }
+local Endings = { ".wav", ".mid", ".lua", rectake.AtEnd }
 
 -- The next free NNNN in a folder, from the highest there (any of
 -- its files: a .mid alone, with record.audio off, takes its number too)
@@ -556,8 +566,8 @@ end
 
 -- Whether any of a recording's files is there (path without its extension); and why that is not known
 local function taken(base)
-  for ext in pairs(Extensions) do
-    local free, why = lfs.absent(base .. "." .. ext)
+  for _, ending in ipairs(Endings) do
+    local free, why = lfs.absent(base .. ending)
     if not free then return true, why end
   end
   return false
@@ -617,6 +627,11 @@ end
 local function patch_file(base)         -- (the patch's, the same)
   return patch_text and { path = base .. ".lua", bytes = patch_text } or false
 end
+local function patch_end_file(base)     -- (and as it is now, if it is another)
+  local t = {}
+  if settings.patch then take_patch(0, t, "text") end
+  return t.text and t.text ~= patch_text and { path = base .. rectake.AtEnd, bytes = t.text } or false
+end
 
 -- midi_pending made in the next passes (what is left of it, at the save's end)
 local function make_midi(base)
@@ -624,7 +639,7 @@ local function make_midi(base)
   making:go()
 end
 
--- STEPS: 1 the MIDI file, 2 the patch, each at once under its own new name; cut: a part of one; retry: none, the user is told
+-- STEPS: 1 the MIDI file, 2 the patch as it began, 3 as it ended, each at once under its own new name; cut: a part of one; retry: none, the user is told
 local function write_files(files)
   local all = true
   for _, file in ipairs(files) do
@@ -663,8 +678,8 @@ function M.save(name)
   if not settings.audio then
     -- no WAV: the window fixed (stopped), the files written now
     native.md_record_stop()
-    if not write_files({ midi_file(base, native.md_watchdog_kick), patch_file(base) }) then
-      for e in pairs(Extensions) do os.remove(base .. "." .. e) end     -- (none was there before)
+    if not write_files({ midi_file(base, native.md_watchdog_kick), patch_file(base), patch_end_file(base) }) then
+      for _, e in ipairs(Endings) do os.remove(base .. e) end     -- (none was there before)
       return nil, ("save %s: not written"):format(path)
     end
     if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
@@ -697,7 +712,7 @@ function M.save(name)
   if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
   -- the MIDI and the patch of the same window (the recorder stopped now:
   -- what is held is fixed), written when the WAV is
-  patch_pending = patch_file(base)
+  patch_pending, patch_end_pending = patch_file(base), patch_end_file(base)
   make_midi(base)
   require("storage").hold(vol, true)    -- (a drive not let go while written)
   saving_file = path
@@ -732,7 +747,7 @@ function poll()
     if i.save == 2 then
       last_file = saving_file
       if making then making:finish() end
-      local all = write_files({ midi_pending or false, patch_pending or false })
+      local all = write_files({ midi_pending or false, patch_pending or false, patch_end_pending or false })
       if not all then
         fault.warn("record", ("%s: saved, but not its MIDI file or patch"):format(saving_file))
       end
@@ -758,7 +773,7 @@ function poll()
     saving_file = nil
     if making then making:cancel() making = nil end
     midi_pending = nil
-    patch_pending = nil
+    patch_pending, patch_end_pending = nil, nil
     if i.save == 2 then
       done()
       i = status_now()

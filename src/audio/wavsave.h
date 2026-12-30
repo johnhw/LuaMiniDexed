@@ -75,7 +75,7 @@ public:
 	// an argument is wrong.
 	bool Begin (const float *pPiece0, size_t nFrames0, const float *pPiece1, size_t nFrames1,
 		    unsigned nChannels, unsigned nSampleRate, TFormat Format,
-		    uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast = 0);
+		    uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast = 0, bool bUnsaid = false);
 
 	// The most frames a file of floats may have
 	static size_t MostFrames (unsigned nChannels)
@@ -92,6 +92,9 @@ public:
 	// One write of up to the staging buffer: 1 if there is more, 0 if the
 	// file is all written, -1 if the sink failed (and from then on)
 	int Step (CRecordSink *pSink);
+	// The header for the frames written so far (in the staging buffer: good until the next Step). With bUnsaid the
+	// file's first header says 0, and it is for the caller to write this one over it: savewriter.h
+	const uint8_t *HeaderSoFar (void);
 
 	unsigned GetClips (void) const		{ return m_nClips; }	// 16-bit: samples clipped
 
@@ -122,6 +125,7 @@ private:
 	uint64_t m_nPieceSamples[2];
 	unsigned m_nChannels;
 	unsigned m_nSampleRate;
+	bool m_bUnsaid;
 	bool m_bBroadcast;
 	TBroadcast m_Broadcast;
 	TFormat m_Format;

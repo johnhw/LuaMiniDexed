@@ -25,7 +25,8 @@ gcc -O2 -w -c "$OUT/fatfs/ffunicode.c" -o "$OUT/ffunicode.o"
 San=(-fsanitize=address,undefined -fno-sanitize-recover=undefined)
 gcc -O2 -w -fsanitize=address -c "$OUT/fatfs/ff.c" -o "$OUT/ff.o"
 g++ -O2 -g -std=c++14 -Wall -Wno-misleading-indentation "${San[@]}" -Wl,--wrap=f_unlink -I"$OUT" -I"$SRC/core" -I"$SRC/support" -I"$SRC/audio" -o "$OUT/takes-test" \
-	"$HERE/takes-test.cpp" "$SRC/core/takewriter.cpp" "$SRC/support/growfile.cpp" "$SRC/audio/recorder.cpp" \
+	"$HERE/takes-test.cpp" "$SRC/core/takewriter.cpp" "$SRC/core/takenote.cpp" "$SRC/core/savewriter.cpp" "$SRC/support/growfile.cpp" \
+	"$SRC/support/bulkfile.cpp" "$SRC/audio/recorder.cpp" \
 	"$SRC/audio/wavsave.cpp" "$OUT/ff.o" "$OUT/ffunicode.o"
-seq 7 | xargs -P "${JOBS:-$((($(nproc) + 1) / 2))}" -I{} "$OUT/takes-test" {} "$@"
+seq 9 | xargs -P "${JOBS:-$((($(nproc) + 1) / 2))}" -I{} "$OUT/takes-test" {} "$@"
 echo passed

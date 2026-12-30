@@ -48,6 +48,8 @@ new card in a session.
 
 ### What is new
 
+- **A recording keeps the performance as you leave it too:** `0001.lua` is as it was when recording started, as before, and if you changed anything since, `0001-end.lua` is as it is at the save.
+- **A power cut while a recording is saved** leaves what was written until then, where it left an empty file. A recording in the background had that already.
 - **A press on a performance in Load says "Loaded: play",** where it did nothing: turned to, it plays already.
 - **Save > New offers the name of TG 1's voice,** where it offered `Perf000123`.
 - **The example scripts:** `arpeggio` is on as it is loaded, where Mode began at Off; if you load it at every start (`lua/scripts/`), a performance saved without it, or with it off by an earlier version, has it on now: set Mode

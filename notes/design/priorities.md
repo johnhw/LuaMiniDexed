@@ -1,11 +1,11 @@
 # What to change first, from the persona review
 
 > **Read it** before you choose what to do next for the people of [`personas.md`](personas.md), and before you add what one of them asked for: it may be under [Not to be done](#not-to-be-done).
-> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Of fourteen more (30 December), thirteen are done; one waits: [To be done](#to-be-done). Under [Worth doing](#worth-doing) is what is still for the user to decide.
+> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Fourteen more, of 30 December, are done too. Under [Worth doing](#worth-doing) is what is still for the user to decide.
 > **In short:** the features are there. What failed was telling: a box that forgot without a word, said "Saved" where it did not fit, warned of what is no fault, and wrote over work at one press.
 > That is mended; what is left is decided and waits, needs an answer first, or is not to be done, and why.
 
-**Parts:** [The causes](#the-causes) · [Done](#done) · [To be done](#to-be-done) · [Worth doing](#worth-doing) · [Not to be done](#not-to-be-done) · [How far to trust it](#how-far-to-trust-it)
+**Parts:** [The causes](#the-causes) · [Done](#done) · [Worth doing](#worth-doing) · [Not to be done](#not-to-be-done) · [How far to trust it](#how-far-to-trust-it)
 
 A walk's number (P5.S2) is in [`scenarios.md`](scenarios.md). *Played*: seen on the simulated Pi, by the review or after it. *Read*: from the source. Cost: small is up to two hours, medium up to a day.
 
@@ -55,15 +55,8 @@ On 30 December 2026, by the letters under which the user decided them:
 | **J** | Every list but the top one ends with a Back row on the LCD too, and a click on a value goes back, unless it does something there (a note limit waits for a key). It is no item: `menu.list().on_back` says that it is highlighted | [`menu.lua`](../../src/lua/menu.lua); [`ui-graph.md`](../ui-graph.md#recommendations) |
 | **K** | The D-pad and a PC keyboard's arrows go up a list as it is read, and a value up: the actions `arrow_up` and `arrow_down`. `up` stays a knob's step on | [`actions.lua`](../../src/lua/actions.lua) |
 | **L** | A script that fails late is said to have, on the display once and in `script status`. Not the last good one again: a loop of failures would have to end somewhere | [`scripts.lua`](../../src/lua/scripts.lua) |
+| **M** | Beside a recording is the performance as it began, and as it is at Save if it is another. A save that a power cut ended is mended at the next start, as a background one is | [`recording.md`](../recording.md#the-files) |
 | **N** | An example `startup.lua` takes Overwrite, *Use at start* and SD Card out of the menus; the console, FTP and MIDI do as before | [`classroom.lua`](../../examples/startup/classroom.lua) |
-
-## To be done
-
-Decided by the user on 30 December 2026. How each is to be is said here, what was seen in [`scenarios.md`](scenarios.md).
-
-| | What is wrong | What will be done | Who |
-|---|---|---|---|
-| **M** | What is saved beside a recording is the performance as the loop began, not as it is at Save | Both are kept. And that save is mended after a power cut, as a background one is | P6, P13, P16; read |
 
 ## Worth doing
 

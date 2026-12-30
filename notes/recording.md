@@ -76,7 +76,10 @@ The header is padded to a whole sector, so every piece starts on one. This needs
 - **MIDI** (`record.midi`): track 1 is every message that came in, before Lua. Then a track a
   TG has what each was given after Lua: notes, pedals, wheel, bend, volume, pan. Each ends
   with whatever was held let go. Other parameter changes are not in it.
-- **The patch** (`record.patch`): the performance as it was at the start, as `.lua`.
+- **The patch** (`record.patch`): the performance as it was at the start, as `.lua`; and as it is at the save (once in the background: at the stop), as `-end.lua`, if it is another by then. Both, as the user decided on 30 December 2026: the first plays the
+  take's MIDI file as it sounded, the second is what one had found by the end.
+- **A power cut in a save** ([`core/savewriter`](../src/core/savewriter.h)) leaves a file that the next start mends, as a take's ([`background-saving.md`](background-saving.md#the-order-of-the-writes)): the note first, a header of 0 frames and the first 2 MB, then the folder's
+  size, the header again every 8 MB, the note last. If the volume has another recording's note, which no mend has ended, the save goes on without one: refusing would lose what is held in memory for the sake of a cut that may not come.
 - **Names:** `recordings/NAME/SESSION/0001.wav`, never overwritten. The session is
   a random number each boot, shown as two words; it survives a Lua reset.
 - [`smfplay.lua`](../src/lua/smfplay.lua) can play a take back through its patch, or a new sound, and record that.

@@ -15,10 +15,14 @@
 //   an abort    leaves nothing, and no note of another take's is touched if it had not begun yet
 //   a file      that cannot be removed (an abort, a take with nothing in it) keeps its note, it is told, and the next mend
 //               has it
+//   a save      with the sound muted (src/core/savewriter.h) is cut, fails and is mended as a take is, its file in one run,
+//               in many, or written by FatFs; over another's note it is saved, and the note stays
 //
 #include "takewriter.h"
+#include "savewriter.h"
 #include <fatfs/diskio.h>
 #include <map>
+#include <new>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -266,7 +270,7 @@ static const TFormat Formats[] =
 	{ "FAT16/2K", FM_FAT | FM_SFD, 40, 2048 }, { "FAT32/512", FM_FAT32, 48, 512 },
 	{ "exFAT/4K", FM_EXFAT, 40, 4096 }, { "exFAT/32K", FM_EXFAT, 48, 32768 },
 };
-static const string Take = "SD:r/0001.wav", Note = string ("SD:/") + CTakeWriter::UnfinishedName;
+static const string Take = "SD:r/0001.wav", Note = string ("SD:/") + CTakeNote::Name;
 static const string Small (9000, 'h');
 static void Undo (vector<TWritten> &Was)
 {
@@ -830,14 +834,166 @@ static void TestLength (void)
 	s_Sparse.clear ();
 }
 
+// ---- A save with the sound muted
+
+// (no memory for the file's map: it is written with f_write)
+static bool s_bNoMap = false;
+void *operator new[] (size_t n, const std::nothrow_t &) noexcept
+{
+	return s_bNoMap ? 0 : ::operator new[] (n);
+}
+
+static const size_t SaveFrames = 40000, SaveFirst = 25000;	// (the recorder's two pieces)
+static uint8_t s_Staging[16384];
+static int BeginSave (CSaveWriter &W)
+{
+	return W.Begin (Take.c_str (), &s_Ring[0], SaveFirst, &s_Ring[SaveFirst * Channels], SaveFrames - SaveFirst,
+			Channels, Rate, CWavSave::FormatFloat32, s_Staging, sizeof s_Staging, &s_Broadcast);
+}
+
+static void TestSave (const TFormat &F, bool bNoMap)
+{
+	const string Name = string (F.pName) + (bNoMap ? ", a save by f_write" : ", a save");
+	Format (F);
+	Ring (SaveFrames);
+	Play ((SaveFrames + 255) / 256);
+	for (size_t i = 0; i < SaveFrames * Channels; i++) s_Ring[i] = Sample (i);
+	const vector<uint8_t> Start = s_Disk;
+	vector<TWritten> Journal;
+	vector<pair<size_t, long>> Said;
+	s_bNoMap = bNoMap;
+	static CTakeWriter Mender (&s_Recorder);
+
+	Mount ();
+	{
+		CSaveWriter W;
+		s_pJournal = &Journal;
+		Check (BeginSave (W) == 0, Name + ": begun");
+		int r;
+		while ((r = W.Step ()) > 0) ;
+		s_pJournal = 0;
+		Check (r == 0, Name + ": done, " + to_string (r));
+		Check ((W.File ().GetRuns () == 0) == bNoMap, Name + ": " + to_string (W.File ().GetRuns ()) + " runs");
+	}
+	Check (Plays (Take, 0, Name) == (long) SaveFrames && !Exists (Note), Name + ": whole, and no note left");
+	Agrees (Take, SaveFrames, Name);
+	// (the headers, as they were written: two sectors, the second ends with how much sound there is)
+	for (size_t i = 0; i + 1 < Journal.size (); i++)
+	{
+		uint32_t nData;
+		memcpy (&nData, Journal[i + 1].Is + 508, 4);
+		if (memcmp (Journal[i].Is, "RIFF", 4) == 0 && memcmp (Journal[i + 1].Is + 504, "data", 4) == 0 && nData != 0)
+			Said.push_back ({ i + 2, (long) (nData / FrameBytes) });
+	}
+	Check (Said.size () >= 5, Name + ": the header came " + to_string (Said.size ()) + " times");
+	Unmount ();
+
+	long nCuts = 0, nMended = 0;
+	s_Disk = Start;
+	for (size_t nCut = 0; nCut <= Journal.size (); nCut++)
+	{
+		if (nCut > 0) memcpy (&s_Disk[(size_t) Journal[nCut - 1].nSector * 512], Journal[nCut - 1].Is, 512);
+		bool bNear = nCut < 60 || nCut + 40 > Journal.size ();
+		for (auto &S : Said) if (nCut + 4 > S.first && nCut < S.first + 4) bNear = true;
+		if (!bNear && nCut % 13 != 0) continue;
+		nCuts++;
+		const string At = Name + " cut after " + to_string (nCut);
+		static vector<TWritten> Undo1;
+		Undo1.clear ();
+		s_pJournal = &Undo1;
+		Mount ();
+		long nMust = -1;
+		for (auto &S : Said) if (nCut >= S.first) nMust = S.second;
+		const long nPlays = Plays (Take, 0, At);
+		Check (nPlays >= nMust, At + ": plays " + to_string (nPlays) + ", not " + to_string (nMust));
+		const bool bNote = Exists (Note);
+		Check (bNote || nPlays < 0 || nPlays == (long) SaveFrames, At + ": a part, and no note of it");
+		Check (Mender.BeginMend ("SD:") == 0, At + ": a mend");
+		Finish (Mender);
+		Check (Mender.GetState () != CTakeWriter::StateFailed && !Exists (Note), At + ": mended");
+		if (nPlays > 0)
+		{
+			nMended += bNote;
+			Agrees (Take, nPlays, At + ", mended");
+			Check (Plays (Take, 0, At + ", mended") == nPlays, At + ": the mend changed it");
+		}
+		bool bOthers = true;
+		for (int i = 0; i < 60; i += 3) if (Get ("SD:r/h" + to_string (i)) != Small) bOthers = false;
+		Check (bOthers, At + ": another file changed");
+		Unmount ();
+		s_pJournal = 0;
+		Undo (Undo1);
+	}
+	Check (nMended > 20, Name + ": " + to_string (nMended) + " mended");
+
+	// A card that fails once: the file has gone and its note, or both are there for the next start. (What was
+	// recorded is still held)
+	long nWhole = 0;
+	for (long nFail = 1; nWhole == 0; nFail += nFail < 40 ? 1 : 17)
+	{
+		s_Disk = Start;
+		Mount ();
+		s_nWrites = 0;
+		s_nFail = nFail;
+		int r;
+		{
+			CSaveWriter W;
+			r = BeginSave (W);
+			while (r == 0 && (r = W.Step ()) > 0) r = 0;
+			if (s_nWrites < nFail) nWhole++;
+		}
+		s_nFail = -1;
+		Unmount ();
+		Mount ();
+		const string At = Name + ", write " + to_string (nFail) + " fails";
+		Check (r < 0 || Plays (Take, 0, At) == (long) SaveFrames, At + ": and is not told");
+		Check (r == 0 || !Exists (Take) || Exists (Note) || Get (Take).size () == 0, At + ": a part stays, and no note of it");
+		Unmount ();
+		if (nFail > 100000) Bad ("no save ends");
+	}
+
+	// Another recording's note: it stays, and the save is made
+	s_Disk = Start;
+	Mount ();
+	Put (Note, "SD:/r/other.wav\r\n");
+	{
+		CSaveWriter W;
+		Check (BeginSave (W) == 0, Name + ": over another's note");
+		int r;
+		while ((r = W.Step ()) > 0) ;
+		Check (r == 0 && Plays (Take, 0, Name) == (long) SaveFrames, Name + ": saved over another's note");
+		Check (Get (Note) == "SD:/r/other.wav\r\n", Name + ": the other's note stays");
+	}
+	f_unlink (Note.c_str ());
+
+	// Given up on the way
+	f_unlink (Take.c_str ());
+	{
+		CSaveWriter W;
+		BeginSave (W);
+		for (int i = 0; i < 12; i++) W.Step ();
+		Check (Exists (Take) && Exists (Note), Name + ": on its way");
+		Check (W.Abort () == 0 && !Exists (Take) && !Exists (Note), Name + ": aborted, nothing left");
+	}
+	Unmount ();
+	s_bNoMap = false;
+	printf ("%-10s %zu sectors, %ld cuts, %ld mended%s\n", F.pName, Journal.size (), nCuts, nMended, bNoMap ? " (by f_write)" : " (a save)");
+	fflush (stdout);
+}
+
 int main (int argc, char **argv)
 {
 	const bool bLong = argc > 2 && strcmp (argv[2], "long") == 0;
 	const unsigned nPart = argc > 1 ? atoi (argv[1]) : 0;		// (from 1; takes-test.sh runs them side by side)
-	if (nPart < 1 || nPart > 7) Bad ("which part? 1 to 7");
+	if (nPart < 1 || nPart > 9) Bad ("which part? 1 to 9");
 	if (nPart <= 4) TestCuts (Formats[nPart - 1], bLong);
 	if (nPart == 5) TestEnds (Formats[0], bLong);
 	if (nPart == 6) TestEnds (Formats[2], bLong);
+	if (nPart >= 8)
+	{
+		TestSave (Formats[nPart == 8 ? 1 : 2], false);
+		TestSave (Formats[nPart == 8 ? 0 : 3], nPart == 8);
+	}
 	if (nPart == 7)
 	{
 		TestMend (Formats[1]);

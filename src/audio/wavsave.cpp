@@ -54,6 +54,7 @@ static uint8_t *Put32 (uint8_t *p, uint32_t n)
 CWavSave::CWavSave (void)
 :	m_nChannels (0),
 	m_nSampleRate (0),
+	m_bUnsaid (false),
 	m_bBroadcast (false),
 	m_Format (FormatFloat32),
 	m_pStaging (0),
@@ -197,7 +198,7 @@ bool CWavSave::SetFrames (uint8_t *pHeader, uint32_t nFrames)
 
 bool CWavSave::Begin (const float *pPiece0, size_t nFrames0, const float *pPiece1, size_t nFrames1,
 		      unsigned nChannels, unsigned nSampleRate, TFormat Format,
-		      uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast)
+		      uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast, bool bUnsaid)
 {
 	if (   nChannels == 0 || nChannels > 32 || nSampleRate == 0 || Format >= FormatUnknown
 	    || pStaging == 0 || nStagingBytes < HeaderBytes || nStagingBytes % SectorBytes != 0
@@ -206,6 +207,7 @@ bool CWavSave::Begin (const float *pPiece0, size_t nFrames0, const float *pPiece
 		return false;
 	}
 	m_Format = Format;
+	m_bUnsaid = bUnsaid;
 	m_bBroadcast = pBroadcast != 0;
 	if (m_bBroadcast)
 	{
@@ -254,7 +256,7 @@ int CWavSave::Step (CRecordSink *pSink)
 	if (m_nBytesDone == 0)
 	{
 		MakeHeader (m_pStaging, m_nChannels, m_nSampleRate, m_Format,
-			    (m_nPieceSamples[0] + m_nPieceSamples[1]) / m_nChannels,
+			    m_bUnsaid ? 0 : (m_nPieceSamples[0] + m_nPieceSamples[1]) / m_nChannels,
 			    m_bBroadcast ? &m_Broadcast : 0);
 		nBytes = HeaderBytes;
 	}
@@ -279,6 +281,17 @@ int CWavSave::Step (CRecordSink *pSink)
 	m_nBytesDone += nBytes;
 
 	return m_nBytesDone < nWriteBytes ? 1 : 0;
+}
+
+const uint8_t *CWavSave::HeaderSoFar (void)
+{
+	const uint64_t nAll = (m_nPieceSamples[0] + m_nPieceSamples[1]) / m_nChannels;
+	const uint64_t nSound = m_nBytesDone > HeaderBytes ? m_nBytesDone - HeaderBytes : 0;
+	const uint64_t nFrames = nSound / (m_nChannels * SampleBytes ());
+	MakeHeader (m_pStaging, m_nChannels, m_nSampleRate, m_Format, nFrames < nAll ? nFrames : nAll,
+		    m_bBroadcast ? &m_Broadcast : 0);
+
+	return m_pStaging;
 }
 
 size_t CWavSave::Fill (uint8_t *pTo, size_t nSamples)

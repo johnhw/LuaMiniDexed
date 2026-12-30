@@ -7,7 +7,7 @@
 // loop bridges the card's pauses.
 //
 // The file says every HeaderSeconds, sooner at first, how much of it is sound. So it plays up to there whatever happens: the power
-// goes, the drive is pulled out, the card fails. A note beside it (UnfinishedName, at the volume's root) names it
+// goes, the drive is pulled out, the card fails. A note beside it (takenote.h, at the volume's root) names it
 // while it is written, for Mend at the next start.
 //
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
@@ -30,6 +30,7 @@
 #define _takewriter_h
 
 #include "growfile.h"
+#include "takenote.h"
 #include "recorder.h"
 #include "wavsave.h"
 
@@ -45,14 +46,13 @@ public:
 	static const int ErrorSlow = -105;	// Done: the loop came round first; the file has all up to there
 	static const int ErrorLength = -106;	// Done: WAV's 4 GB; the next frame is another file's
 	static const int ErrorRoom = -(int) FR_DENIED;	// Done: the volume is full
-	static const int ErrorUnmended = -107;	// Failed: the volume has a note of an earlier take that no mend has ended
+	static const int ErrorUnmended = CTakeNote::ErrorUnmended;	// Failed: the volume has a note of an earlier take that no mend has ended
 
 	static const uint64_t Open = ~0ull;	// (nTo: the end is not known)
 	static const unsigned PieceBytes = 0x10000;	// a write: 5 ms of a card's time. USB sends as much at once
 	static const uint64_t LowBytes = 4 << 20;	// so much is laid out ahead at least,
 	static const uint64_t HighBytes = 16 << 20;	// and then up to this
 	static const unsigned HeaderSeconds = 10;
-	static const char UnfinishedName[];
 
 	CTakeWriter (CRecorder *pRecorder);
 	~CTakeWriter (void);
@@ -75,7 +75,7 @@ public:
 	TState GetState (void) const		{ return m_State; }
 	bool IsRunning (void) const		{ return m_State == StateRunning; }
 	bool IsMend (void) const		{ return m_bMend; }
-	bool IsOnCard (void) const		{ return m_Unfinished[0] == 'S' && m_Unfinished[1] == 'D'; }
+	bool IsOnCard (void) const		{ return m_Note.GetPath ()[0] == 'S' && m_Note.GetPath ()[1] == 'D'; }
 	int GetError (void) const		{ return m_nError; }	// (StateAborted: its file could not be removed)
 	const char *GetPath (void) const	{ return m_Path; }
 	unsigned GetRate (void) const		{ return m_nRate; }
@@ -96,8 +96,6 @@ private:
 	bool Mend (void);
 	bool EndMend (int r, TState State);
 	int Discard (void);			// its file, then its note; -FRESULT: the file is there still, and the note
-	int MakeNote (void);			// 0, or an error: then there is none of this take's
-	int RemoveNote (void);			// FR_OK, also if there was none
 
 private:
 	CRecorder *m_pRecorder;
@@ -109,7 +107,7 @@ private:
 	unsigned m_nRate;
 	unsigned m_nFrameBytes;
 	char m_Path[CGrowFile::MaxPath];
-	char m_Unfinished[40];
+	CTakeNote m_Note;
 
 	uint8_t *m_pMemory;
 	uint8_t *m_pPiece;			// PieceBytes, on a boundary of as many: DMA takes it as it is

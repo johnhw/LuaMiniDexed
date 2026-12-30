@@ -155,7 +155,7 @@ lua print("SAID", _G.SAID())
 quit 0
 EOF
 RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 100 "$OUT/usbdrive-mend.cmd" >/dev/null 2>&1 || true
-check "the power gone: said at the next start" "$OUT/usbdrive-mend.log" "USB:/recordings/0002.wav: cut off as it was recorded .*: it has 0:(0[89]|1[0-9])"
+check "the power gone: said at the next start" "$OUT/usbdrive-mend.log" "USB:/recordings/0002.wav: cut off as it was written .*: it has 0:(0[89]|1[0-9])"
 fetch ::/recordings/0002.wav "$OUT/usbdrive.wav"
 if wav_ok "$OUT/usbdrive.wav" 8 && fsck.vfat -n "$IMG" | grep -q "0002" ; then
 	echo "usbdrive: the power gone: the file system complains of the file: FAILED"

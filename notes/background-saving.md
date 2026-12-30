@@ -21,6 +21,7 @@
 | [`recorder`](../src/audio/recorder.h) | always a loop here, and it never stops: once mode's loop is `record.BackgroundMB` (16 MB), loop mode's that much longer than `record.seconds`. `GetSpan` reads it as it goes on, `Holds` says whether what was read was still good |
 | [`takewriter`](../src/core/takewriter.h) | frames from A to B (or: until told) into a WAV; the header; how it ended. No Circle in it but the log: the host test runs it as it is |
 | [`growfile`](../src/support/growfile.h) | the file: 4 to 16 MB laid out ahead, at most 1 MB at a time, written straight to the clusters |
+| [`takenote`](../src/core/takenote.h) | the note that names the file, for a save with the sound muted too ([`recording.md`](recording.md#the-files)) |
 | `CTakeTask` ([`recording.cpp`](../src/core/recording.cpp)) | made at the first take. With the SD card it steps aside while Lua works with files (`CWithCard`); a USB drive has a lock of its own |
 | [`rectake.lua`](../src/lua/rectake.lua) | which file comes next: a take that waits, the rest after 4 GB, another after a gap; then the MIDI file and the patch, through the jobs |
 

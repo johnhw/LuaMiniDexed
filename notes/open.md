@@ -42,7 +42,7 @@ figures and reasons there:
 
 ## From the persona review (29 December 2026)
 
-The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more are decided (30 December 2026) and not begun: [To be done](design/priorities.md#to-be-done). Six need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
+The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more, of 30 December 2026, are done too. Six need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
 limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
 could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; [which pads](#game-pads-to-try-on-a-pi)), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
 
@@ -81,7 +81,6 @@ a shared stage clock and tablet recovery. The following are candidates for follo
 A pad plays as it is plugged in ([`design.md`](design.md#decisions-taken), 17); [`P11.S1`](design/scenarios.md#p11s1-sound-with-only-a-game-pad) was played on the simulated Pi. Not yet:
 
 - **With a real pad and a TV:** whether she finds X, whether the message is read on a TV, how the stick bends under a thumb, and whether `gamepad.dead_zone` (0.12) is enough for a worn one.
-  To be turned round in lists (the user, 30 December 2026): [`priorities.md`](design/priorities.md#to-be-done), K.
 
 ## Game pads to try on a Pi
 
