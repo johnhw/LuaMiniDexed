@@ -143,6 +143,7 @@ function M.new(clock, send, news)
     cue = nil, cued = nil,              -- internal: the beat a Start or a Song Position said, and when
     gaps = {}, gap_i = 0, gap_sum = 0, gap_n = 0,
     running_ = false,
+    jumps = 0, jumped = 0,              -- how often the beat has jumped (Start, Song Position), and where to: sequence.lua
     tasks = {}, seq = 0, ran = 0, errors = 0,
     out_next = nil,                     -- the beat of the next clock out
     steady_ = config.default("tempo.bpm"),
@@ -238,6 +239,7 @@ end
 -- beat from): tempo.after's tasks keep their distance (else one due past
 -- a DAW's loop end never ran: a gate's note held)
 function Tempo:realign(beat, from)
+  self.jumps, self.jumped = self.jumps + 1, beat
   for _, t in ipairs(self.tasks) do
     if t.period then
       t.next = align(beat, t.period)
@@ -335,7 +337,10 @@ function Tempo:transport(what, now, from)
   else
     self.running_ = false
   end
-  if what == "start" then self:realign(self:beat(now), from) end
+  if what == "start" then
+    self:realign(self:beat(now), from)
+    self.jumped = 0
+  end
   if hooks.lists["tempo." .. what] then hooks.run("tempo." .. what) end
 end
 

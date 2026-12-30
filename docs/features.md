@@ -72,7 +72,7 @@ flowchart LR
 | **MIDI keyboard, sequencer or DAW** | Play over USB or a wired DIN MIDI interface, or use RTP-MIDI/AppleMIDI or UDP MIDI on the network. Route or forward messages with MIDI thru. Use bank and program changes to select sounds, or SysEx to send voices and edit parameters. Export a bank and program name list for compatible DAWs. [MIDI](configuring.md#midi) · [SysEx](configuring.md#sysex) |
 | **Knobs, buttons and pedals** | Assign MIDI controls with MIDI Learn, including pickup for absolute knobs and support for endless encoders. Map physical encoders, GPIO buttons and MIDI messages to menu, playing or recording actions. [Wiring and pinout](wiring.md#knobs-buttons-and-pedals) · [MIDI Learn](quickstart.md#6-use-your-knobs-midi-learn) · [Controls](configuring.md#controls) |
 | **Computer keyboard or game controller** | Navigate menus, change sounds and play notes or chords. On supported USB gamepads, use sticks and triggers for expression or map them to your own actions. [Keyboard and HDMI menus](quickstart.md#the-menus-on-an-hdmi-screen) · [Game controllers](configuring.md#game-controllers) |
-| **Tablet or networked computer** | Launch phrases on the bar from a tablet: [A set from a tablet](tablet_stage.md). Use OSC to play, read or change named parameters, or trigger actions. Wi-Fi and Ethernet can also carry FTP for files, a remote console, service discovery and remote logging. [OSC](configuring.md#osc) · [Network](configuring.md#network) |
+| **Tablet or networked computer** | Launch phrases and MIDI files on the bar from a tablet: [A set from a tablet](tablet_stage.md). Use OSC to play, read or change named parameters, or trigger actions. Wi-Fi and Ethernet can also carry FTP for files, a remote console, service discovery and remote logging. [OSC](configuring.md#osc) · [Network](configuring.md#network) |
 
 Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom build. Some Pi configurations can present a USB MIDI device to a computer. [Bluetooth MIDI](configuring.md#midi-over-bluetooth) · [USB gadget settings](settings.md#usb)
 
@@ -102,7 +102,7 @@ Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom buil
 |---|---|
 | Record a take or save the last few minutes | Start and stop a take, or leave the recorder in loop mode and save what just happened. Record the effects mix or dry signal to WAV on the SD card or a USB drive. [Recording](configuring.md#recording) |
 | Keep playing while saving | Configure background recording on supported Pi models. [Recording in the background](configuring.md#recording-in-the-background) |
-| Revisit the notes and the patch | Save incoming or per-TG MIDI and a copy of the performance alongside the audio. Replay a MIDI file through the same sounds or new ones. [Recording](configuring.md#recording) · [MIDI file playback](using_lua.md#playing-a-midi-file) |
+| Revisit the notes and the patch | Save incoming or per-TG MIDI and a copy of the performance alongside the audio. Replay a MIDI file through the same sounds or new ones. [Recording](configuring.md#recording) · [MIDI file playback](using_lua.md#playing-a-midi-file) · [Phrases and MIDI files on the beat](using_lua.md#phrases-and-midi-files-on-the-beat) |
 
 ## Extend it with Lua
 

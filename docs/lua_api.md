@@ -9,7 +9,7 @@ full signatures and return values, read the header of its file in
 [`src/lua/`](../src/lua/), or in the release ZIP's `lua-modules/` folder.
 [Module index](../src/lua/README.md)
 
-**In this page:** [ways in](#ways-in), [the rules](#the-rules), [hooks](#hooks-hooks), [time](#time-sched-and-tempo),
+**In this page:** [ways in](#ways-in), [the rules](#the-rules), [hooks](#hooks-hooks), [time](#time-sched-and-tempo), [phrases](#phrases-on-the-beat-sequence),
 [MIDI](#midi-midi), [the TGs](#the-tgs-synth-expression-response-tuning), [voices and waves](#voices-patch-waves-and-algorithms),
 [effects, curves, modulation](#effects-and-moving-things-fx-curves-modmatrix-targets),
 [performances and settings](#performances-and-settings-performance-checkpoint-config),
@@ -78,6 +78,24 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `tempo.ms(beats)` | How long that is now, in ms |
 | `tempo.start()`, `stop()`, `continue()`, `running()`, `source()` | The transport; `"internal"` or `"midi"` |
 | `tempo.moving()`, `tempo.follows()` | Whether the beat moves; the device whose MIDI clock is followed, whether its clocks still arrive, and the ms since the last |
+
+## Phrases on the beat: `sequence`
+
+Notes and other events at beats, from a MIDI file or a script's own, changed as they play
+([Phrases and MIDI files on the beat](using_lua.md#phrases-and-midi-files-on-the-beat): the events' fields, and what is exact).
+
+| Function | Does |
+|---|---|
+| `sequence.load(path [, opts] [, fn])` | A MIDI file as a sequence, or `nil` and why. `opts`: `tracks`, `timing = "file"`, `bar`. `fn(seq)` once it is read |
+| `sequence.new([opts])` | An empty one. `opts`: `bar`, `length` (beats) |
+| `seq:play([opts])`, `seq:stop()` | `opts`: `at` (`"bar"`, `"beat"`, `"now"` or a beat), `loop`, `from`, `replace` (another, which plays until this one starts), `to` (`"hooks"` or a device) |
+| `seq:state()`, `seq:beat()` | `"stopped"`, `"loading"`, `"waiting"` or `"playing"`; where it is |
+| `seq:mute(part [, on])`, `seq:transpose(semitones [, part])`, `seq:parts()` | By track, or by channel in a file of one track; what parts there are |
+| `seq:between(from, to [, part])` | The events there, to read and change: `for e in seq:between(16, 32) do` |
+| `seq:add(beat, kind, ...)`, `seq:add(beat, fn)`, `seq:remove(e)`, `seq:move(e, beat)`, `seq:clear([from, to])` | Changes what there is, also as it plays |
+| `seq:twin()` | Another player of the same events |
+| `seq.length`, `seq.bar`, `seq.bpm`, `seq.name` | The loop's beats, a bar's beats; a file's first tempo and name |
+| `sequence.LookAhead`, `sequence.Late` | How many ms ahead notes are handed over (30), and how late one may still be struck (100) |
 
 ## MIDI: `midi`
 

@@ -55,7 +55,9 @@ new card in a session.
 - **Ctrl+C on a PC keyboard is a panic,** whatever the screen shows: every note off.
 - **On the HDMI screen:** a panel that was stopped because it was too slow says so in its title and goes on by itself, where the Menu could stand still with no word; the log keeps its colours when the theme
   changes to `plain`; a problem is there whole, however long; a name too long for its place is marked `»`, and is smaller on the stage dashboard; the start volume is named so.
-- **[A set from a tablet](tablet_stage.md):** a guide, and a new example script, `cues`: phrases launched over OSC on the next bar of a sequencer's clock, with what plays and what waits shown on the tablet.
+- **[Phrases and MIDI files on the beat](using_lua.md#phrases-and-midi-files-on-the-beat), for scripts:** `sequence` loads a MIDI file, or takes notes from a script, and plays them in time with the tempo or the MIDI
+  clock: from the next bar, once or looped, with parts muted and transposed, and with what is still to come changed as it plays. Its notes are exactly on the beat however busy the scripts are.
+- **[A set from a tablet](tablet_stage.md):** a guide, and a new example script, `cues`: phrases and MIDI files launched over OSC on the next bar of a sequencer's clock, with what plays and what waits shown on the tablet.
 - **OSC, for a tablet on stage:** `osc.send` takes an address as text (`"192.0.2.5"`), and says what is wrong with one where it stopped the script. What a script puts in `osc.map` goes when the script is unloaded, and what
   it replaced is back; what its functions start (tasks, notes) goes with it too. `/midi/release` lets go the notes and pedals that OSC holds, and nobody else's.
 - **Whose MIDI clock is it?** The console's `tempo` and the log say which device is followed, when its clock is lost and when another takes over; scripts have `tempo.follows()` and the hook `tempo.clock`.

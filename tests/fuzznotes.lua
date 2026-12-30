@@ -5,7 +5,7 @@
 -- Episodes. In each, MIDI from two inputs with things changed under the held keys (channels, mono, polyphony,
 -- key ranges and fades, transposition, the input a TG plays from, voices, performances, delays, glides,
 -- resets of the controllers), and in half of them the example scripts that play notes, loaded and unloaded (transpose, autochord,
--- chords, arpeggio, chiptune, with their settings drawn). A model keeps what is held: each key down and each pedal down, by input and channel.
+-- chords, arpeggio, chiptune, with their settings drawn), or one of the fuzz's own that plays a sequence. A model keeps what is held: each key down and each pedal down, by input and channel.
 -- Then all of it is let go, as a player's hands would, with no panic: no key may be down, and no
 -- voice held, on any TG.
 --
@@ -89,7 +89,49 @@ local Examples = {
   { "chiptune", { { "chord", { "Held", "Held", "Off", "Major" } }, { "shape", { "Off", "Trill" } }, { "each_note", { "Off", "Up" } },
                { "chord_channel", 2 }, { "frames", 200 }, { "octaves", 3 }, { "vibrato", 200 }, { "stutter", { "Off", "Half" } },
                { "echo", 2 }, { "echo_time", 250 }, { "echo_channel", 2 } } },
+  { "fuzzsequence", { { "length", { 1, 4, 8, 32 } }, { "notes", 24 }, { "every", { 1, 2, 4, 8 } }, { "gate", { 0, 1, 4, 40 } }, { "pedal", 8 },
+                      { "at", { "now", "beat", "bar" } }, { "loop", { true, false } }, { "to", { "hooks", false } }, { "ms", { 3, 11, 40 } },
+                      { "first", 9 }, { "stride", { 1, 2, 4, 5, 7 } } } },
 }
+local function value_text(v)
+  if type(v) == "string" then return ("%q"):format(v) end
+  if type(v) ~= "table" then return tostring(v) end
+  local keys, out = {}, {}
+  for k in pairs(v) do keys[#keys + 1] = k end
+  table.sort(keys)
+  for _, k in ipairs(keys) do out[#out + 1] = k .. " = " .. value_text(v[k]) end
+  return "{ " .. table.concat(out, ", ") .. " }"
+end
+
+-- A script of the fuzz's own: a sequence (sequence.lua) on the players' channels and keys, S its settings; every S.ms
+-- one thing is done to it. It is unloaded before the look, and must have let go
+local Own = { fuzzsequence = [[
+  local sequence, sched, tempo = require "sequence", require "sched", require "tempo"
+  local seq = sequence.new { bar = 1, length = S.length / 8 }
+  for i = 0, S.notes do
+    seq:add(i * S.every / 32, "note", i % 3 + 1, 49 + i * 5 % 6, 100, S.gate / 32)
+    if i % 4 == S.pedal then seq:add(i * S.every / 32, "cc", i % 3 + 1, 64, i % 8 < 4 and 127 or 0) end
+  end
+  local how = { at = S.at, loop = S.loop, to = S.to or nil }
+  seq:play(how)
+  local acts = {
+    function(i) seq:transpose(i % 5 - 2) end,
+    function(i) seq:mute(i % 3 + 1, i % 2 == 0) end,
+    function() for e in seq:between(0, 1) do if e.note then e.note = e.note + 1 end end end,
+    function() seq:clear(0, 0.25) end,
+    function(i) seq:add(i % 8 / 8, "note", 1, 50, 100, 1) end,
+    function() tempo.start() end,
+    function() local other = seq:twin() other:play { at = "beat", replace = seq, loop = S.loop } seq = other end,
+    function() seq:stop() end,
+    function() seq:play(how) end,
+  }
+  local n = S.first
+  sched.every(S.ms, function()
+    n = n + 1
+    acts[n * S.stride % #acts + 1](n)
+  end)
+]] }
+
 local sources = {}              -- [name] = its text, or false (read once)
 local function source(name)
   if sources[name] == nil then
@@ -100,7 +142,7 @@ local function source(name)
   return sources[name]
 end
 function Do.script(name, settings)
-  local text = source(name)
+  local text = Own[name] and "local S = " .. value_text(settings) .. "\n" .. Own[name] or source(name)
   if not text then return end
   local data = scriptdata.get()
   data[name] = settings
@@ -151,7 +193,9 @@ local function drawn(seed, most)
     for _ = 1, R(3) do
       local e = Examples[R(#Examples)]
       local step = { "script", e[1], {} }
-      for _, s in ipairs(e[2]) do step[3][s[1]] = type(s[2]) == "table" and pick(s[2]) or R(0, s[2]) end
+      for _, s in ipairs(e[2]) do
+        if type(s[2]) == "table" then step[3][s[1]] = pick(s[2]) else step[3][s[1]] = R(0, s[2]) end
+      end
       if R(4) == 1 then step = { "unload", e[1] } end
       table.insert(list, R(#list + 1), step)
     end
@@ -201,6 +245,7 @@ function M.play(list)
     if not (M.Forget and n % M.Forget == 0) then send(k[1], 0x80 + k[2], k[3], 0) end
   end
   for _, p in pairs(pedals) do send(p[1], 0xB0 + p[2], p[3], 0) end
+  Do.unload "fuzzsequence"
   local scripted = false
   for _, e in ipairs(Examples) do scripted = scripted or scripts.is_loaded(e[1]) end
   wait(scripted and M.ScriptSettle or M.Settle)
@@ -220,16 +265,6 @@ local function shortened(list)
     size = math.floor(size / 2)
   end
   return list
-end
-
-local function value_text(v)
-  if type(v) == "string" then return ("%q"):format(v) end
-  if type(v) ~= "table" then return tostring(v) end
-  local keys, out = {}, {}
-  for k in pairs(v) do keys[#keys + 1] = k end
-  table.sort(keys)
-  for _, k in ipairs(keys) do out[#out + 1] = k .. " = " .. value_text(v[k]) end
-  return "{ " .. table.concat(out, ", ") .. " }"
 end
 
 local function step_text(step)

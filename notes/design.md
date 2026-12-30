@@ -6,7 +6,7 @@
 > Every piece of Lua runs guarded, and each failure has a smaller way back than a restart: drop the script, reset Lua, safe mode, a safe boot.
 
 **Parts:** [Goals](#goals), [The split](#the-split), [The main loop and latency](#the-main-loop-and-latency), [Robustness](#robustness),
-[The card in RAM](#the-card-in-ram), [Bad wiring](#bad-wiring), [Scripts and hooks](#scripts-and-hooks), [Settings and performances](#settings-and-performances),
+[The card in RAM](#the-card-in-ram), [Bad wiring](#bad-wiring), [Scripts and hooks](#scripts-and-hooks), [Sequences](#sequences), [Settings and performances](#settings-and-performances),
 [Conventions (scripts' side)](#conventions-scripts-side), [Decisions taken](#decisions-taken).
 
 The larger parts have notes of their own: [`synth.md`](synth.md), [`waves.md`](waves.md), [`core-design.md`](core-design.md), [`hdmi.md`](hdmi.md), [`recording.md`](recording.md), [`memory.md`](memory.md),
@@ -320,6 +320,28 @@ How it goes:
   network by default). They run with full access to the Lua state, as the card already
   gives (decision 7).
 - [`examples/scripts/`](../examples/scripts/) are tested by [`tests/lua/examples.lua`](../tests/lua/examples.lua).
+
+## Sequences
+
+[`sequence.lua`](../src/lua/sequence.lua) (30 December 2026) plays events at beats. Its head has the interface; here is why it is so.
+
+- **Ahead by 30 ms.** A script's task on the beat (`tempo.at`) is as late as the main loop is. A sequence hands its notes to the
+  engine up to `LookAhead` early with `midi.play`'s delay, which needs no C++. Measured in the host kernel (`test sequence`, by the
+  frames at which the engine began the notes; 12 sixteenths at 150 bpm): with the loop held up 25 ms now and then, within 1.3 to 2.7 ms of each other
+  from run to run, `tempo.at`'s 25 ms; not held up, 1.3 against 2.7 ms. What is left is the engine's: a delay is counted from
+  the start of the next chunk, and rounded to a block of 64 frames. Not measured on a Pi.
+- **Two readers.** What prepares a note (program, bank, volume, pan, sends, RPN) must come before it, and the engine
+  has no delay for it: it goes with the look-ahead, up to 30 ms early. A pedal, a bend or a wheel that early would be heard under the notes before, so it goes
+  when it is due. The second reader has these and the functions.
+- **Beats, not times, in the store:** a tempo that changes moves only what is not handed over. The place is `tempo.beat()`
+  less a start, never added up, so nothing drifts. `tempo.jumps` counts Start and Song Position: a jump is known, not guessed from the beat.
+- **An end is not an event** but the length of its note, and what sounds is a list of the keys struck. So no edit, mute, transposition, loop
+  or jump can part a note from its end. An end that comes while its note still waits in the engine is put after it there, so a stop inside the look-ahead leaves a very short note, not a held one.
+- **Past the hooks.** The hooks have no delay, and a script that has been given a note 30 ms early would play it early. `to = "hooks"` is for
+  who wants chords or transpose on it, and it is as exact as the main loop.
+- **The store** is sorted lists of 4 beats each: adding to 20,000 notes takes about a microsecond on a computer. A pass with 8 sequences and 1280 events a second took
+  13 µs on a computer (the engine's calls in it), and makes no garbage for an event.
+- **smfplay is not built on it.** That plays a recording as it came in, with its devices and in ms; only its reader is shared.
 
 ## Settings and performances
 

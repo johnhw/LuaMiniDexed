@@ -4,7 +4,8 @@
 --
 --   smfplay.read(bytes)        a file's bytes read: a song, or nil and why
 --                              (below); format 0 or 1, any division
---   smfplay.load(path)         the same, from a file
+--   smfplay.load(path [, step])   the same, from a file. step: called now and then, from a coroutine of the
+--                              caller's, which may yield there (sched.work's: sequence.lua reads so)
 --   smfplay.play(what, opts)   plays what (a path or a song); true, or nil
 --                              and why. opts (all optional):
 --                                loop = true    round and round until stopped
@@ -46,7 +47,8 @@
 --
 -- A song: { format, division, tracks = { { name, events } }, length (ms: to
 -- the latest track's end, as a recording's is the WAV's: a loop's length),
--- beats (false if timed in SMPTE frames) }; each event { tick, ms, bytes
+-- beats (false if timed in SMPTE frames),
+-- bpm (its first tempo) }; each event { tick, ms, bytes
 -- (a channel message, or SysEx from F0 to F7), port }. Meta events are
 -- read for the tempo map (FF 51), the track's name (FF 03), its port (FF
 -- 21) and the port's device ("port N: NAME", as recmidi writes); the rest,
@@ -93,11 +95,15 @@ M.LeadIn = 100                  -- ms recorded before the start (opts.record): i
 ---------------------------------------------------------------------------
 -- Reading
 
--- In a big file's reading (read_in_steps), its step; else nothing
-local reading, step_now = nil, nil      -- its coroutine, and that
-local function in_steps() return reading ~= nil and coroutine.running() == reading end
+-- In a big file's reading (read_in_steps, or M.load with a step), its step; else nothing
+local steps = setmetatable({}, { __mode = "k" })        -- [its coroutine] = that
+local function in_steps()
+  local co = coroutine.running()
+  return co and steps[co]
+end
 local function breathe()
-  if in_steps() then step_now() end
+  local step = in_steps()
+  if step then step() end
 end
 
 -- The bytes of each channel message by its status's high nibble
@@ -235,6 +241,8 @@ local function read(s)
     x[3] = last[3] + (x[1] - last[1]) * last[2] / division / 1000
     map[#map + 1] = x
   end
+  song.bpm = 120
+  for _, x in ipairs(map) do if x[1] == 0 then song.bpm = 60e6 / x[2] end end
   local length = 0
   for _, track in ipairs(song.tracks) do
     local i = 1
@@ -276,7 +284,8 @@ local function read_bytes(path)
   return table.concat(parts)
 end
 
-function M.load(path)
+function M.load(path, step)
+  if step then steps[assert(coroutine.running(), "smfplay.load: step: not in a coroutine")] = step end
   local text, err = read_bytes(path)
   if not text then return nil, err end
   local song, why = M.read(text)
@@ -543,7 +552,7 @@ local function read_in_steps(path, opts)
   listen()
   st.song, st.list, st.loop = { file = path }, nil, false
   st.task = sched.work(function(step)
-    reading, step_now = coroutine.running(), step
+    steps[coroutine.running()] = step
     return play(path, opts)
   end, function(ran, ok, why)
     if ran and ok then return end

@@ -21,7 +21,7 @@ You can start by copying a working script to the SD card.
 | change or make notes | [Note filters](#note-filters), [delays and echoes](#delays-and-echoes), [in time with the music](#in-time-with-the-music), [layers](#layers-of-your-own) |
 | change the sound | [Settings and voices](#changing-the-sound), [waves](#operator-waves), [algorithms](#algorithms-of-your-own), [response curves](#response-curves), [effects](#effects), [curves](#curves), [modulation](#modulation) |
 | work with performances | [Performances](#performances), [checkpoints](#performances-as-tables-and-checkpoints), [a script's settings in them](#saving-a-scripts-settings-in-the-performance), [scripts a performance needs](#scripts-a-performance-needs) |
-| record, and play MIDI files | [Recording](#recording), [playing a MIDI file](#playing-a-midi-file) |
+| record, and play MIDI files | [Recording](#recording), [phrases and MIDI files on the beat](#phrases-and-midi-files-on-the-beat), [playing a MIDI file](#playing-a-midi-file) |
 | add to the menus, the controls, the screen | [Extending the UI](#extending-the-ui) |
 | use hardware of your own | [GPIO, I2C and SPI](#hardware-of-your-own-gpio-i2c-and-spi) |
 | type commands | [The serial console](#the-serial-console), [commands at boot](#commands-at-boot-testbootcmd) |
@@ -437,7 +437,8 @@ A task made with `tempo.at` waits for its beat through a Stop, and a Start puts 
 script has queued from before then plays when that beat comes round, unless it cancels it on `tempo.start`. `tempo.swing` (50-75) delays every second step of a task that
 runs on eighths, sixteenths or thirty-seconds. A performance can keep its own tempo.
 Tasks run from the main loop, like `sched`'s; unloading the script, or a MIDI System
-Reset, cancels them. [`examples/scripts/arpeggio.lua`](../examples/scripts/arpeggio.lua) steps on the beat.
+Reset, cancels them. For phrases, and notes that must be exactly on the beat, there is
+[`sequence`](#phrases-and-midi-files-on-the-beat). [`examples/scripts/arpeggio.lua`](../examples/scripts/arpeggio.lua) steps on the beat.
 
 ## Changing the sound
 
@@ -1195,6 +1196,97 @@ With the setting `record.save = "background"` nothing is muted and all goes on. 
 `record.start`, which gives `nil` and why if there is nowhere to write; a second `record.start` goes on in another file with
 the next sample; `record.stop` ends it, and `record.save` and `record.abort` are refused, as it is in its file already.
 `max_seconds` is then 0 (as long as there is room). In loop mode `record.save` works as above, while the loop goes on. The settings are in [Configuring: Recording](configuring.md#recording).
+
+### Phrases and MIDI files on the beat
+
+`sequence` plays notes and other events at beats: from a MIDI file, or made by your script. You say what happens at which
+beat, and it takes care of the timing: the notes are given to the sound engine a little early, each with its exact time, so
+they are on the beat even while the main loop is busy.
+
+```lua
+local sequence = require "sequence"
+
+local seq = assert(sequence.load("SD:/songs/drop.mid"))
+seq:play { at = "bar", loop = true }    -- on the next bar, in time with tempo.beat()
+
+seq:mute(3)                             -- track 3 (a file of one track: channel 3)
+seq:mute(3, false)
+seq:transpose(5)                        -- a note that sounds is still ended properly
+for e in seq:between(16, 32) do         -- change what is to come
+  if e.kind == "note" then e.velocity = e.velocity * 0.7 end
+end
+seq:add(24, "note", 1, 60, 100, 0.5)    -- at beat 24, half a beat long
+seq:stop()
+```
+
+A phrase of your own, and another that takes its place at the next bar:
+
+```lua
+local sequence = require "sequence"
+
+local function phrase(notes)
+  local seq = sequence.new()
+  for i, note in ipairs(notes) do seq:add(i - 1, "note", 1, note, 100, 0.5) end
+  return seq
+end
+
+local verse, chorus = phrase { 48, 51, 55, 51 }, phrase { 53, 56, 60, 56 }
+verse:play { at = "bar", loop = true }
+-- later: the verse goes on until the bar, and ends there
+chorus:play { at = "bar", loop = true, replace = verse }
+```
+
+A function can be an event. Here it writes the next bar as this one plays:
+
+```lua
+local sequence = require "sequence"
+local seq = sequence.new()
+
+local function bar(at)
+  seq:clear(0, at)                      -- (what has been played)
+  for i = 0, 7 do seq:add(at + i / 2, "note", 1, 48 + math.random(0, 12), 90, 0.4) end
+  seq:add(at + 3, function() bar(at + 4) end)
+end
+bar(0)
+seq:play { at = "bar" }
+```
+
+What an event has in it: `beat`, `kind`, `channel`, `part`, and by its kind
+
+| `kind` | Fields, in the order of `seq:add(beat, kind, ...)` |
+|---|---|
+| `"note"` | `channel`, `note`, `velocity` (100), `length` in beats (1) |
+| `"cc"` | `channel`, `cc`, `value` |
+| `"program"` | `channel`, `program` (0-127) |
+| `"bend"` | `channel`, `value` (-8192 to 8191) |
+| `"aftertouch"` | `channel`, `value` |
+| `"poly_aftertouch"` | `channel`, `note`, `value` |
+| `"sysex"` | `bytes`, from F0 to F7 |
+| a function: `seq:add(beat, fn)` | called as `fn(beat, seq)` |
+
+Change any field but `beat`; for that there is `seq:move(e, beat)`. `seq:remove(e)` takes one out.
+
+**What to expect**
+
+- **How soon a change is heard:** at once, but for the last 30 ms before a note (`sequence.LookAhead`), which the engine has already.
+  A mute also ends the part's notes that sound.
+- **What is exact:** the notes of the synth itself, to about 3 ms however busy the main loop is up to those 30 ms. Bends,
+  pedals, the mod wheel and your functions come at the main loop's next pass, usually within a millisecond or two.
+- **The transport:** Stop silences it, Continue goes on, Start begins again from the top, and Song Position moves it. A tempo that changes is
+  followed. While a lost MIDI clock holds the beat, it waits. The internal tempo's beat has no Stop: call
+  `seq:stop()` yourself, in the hook `tempo.stop`.
+- **A file's own tempo** does not count: a beat is a beat. `seq.bpm` is the tempo it starts with, and
+  `sequence.load(path, { timing = "file" })` keeps its changes of tempo.
+- **A loop** is as long as the file, or the last event, in whole bars. `seq.length = 8` makes it 8 beats, and `sequence.new { bar = 3 }` a bar of 3.
+- **A long file** is read in the background, some ms at a time. You can call `play` at once, and it starts when the file is read.
+- **Your other scripts do not hear it,** which is what keeps it exact. `seq:play { to = "hooks" }` sends it through them, as if
+  it came in: chords, transpose and arpeggio work on it then, and so does a recording's "MIDI in" track. `to = "ttyS1"` plays another instrument.
+  Both go out as the main loop gets to them, so not to the same precision.
+- **The same key held by a player on the same channel** ends when either lets go. Give a sequence a channel of its own.
+
+It stops with a panic, and as your script is unloaded. The full list is at the top of
+[`sequence.lua`](../src/lua/sequence.lua); [`cues.lua`](../examples/scripts/cues.lua) is a whole script around it. To hear a recording
+as it was played, with its own times and devices, use `smfplay`:
 
 ### Playing a MIDI file
 
