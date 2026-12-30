@@ -1458,6 +1458,7 @@ What MiniDexed understands, from any input, besides [its own messages](#operator
 | A DX7 bank (`F0 43 0n 09 ...`) | saves it as a new voice bank ([Voices](#voices)) |
 | A DX7 parameter change (`F0 43 1n ...`) | changes the voice as it plays |
 | A DX7 voice request (`F0 43 2n 00 F7`) | answered with the voice of the first TG on the channel |
+| A DX7 bank request (`F0 43 2n 09 F7`) | answered with the 32 voices of the bank that TG has selected, as they are stored |
 | A TX816's performance parameters (`F0 43 1n 04 pp vv F7`) | mono, pitch bend, portamento, controllers, volume, tuning |
 | Universal Master Volume (`F0 7F 7F 04 01 ll hh F7`) | the master volume |
 | MIDI Tuning Standard: a bulk dump, or changes of single notes | tunes every TG, until a System Reset |
@@ -2607,8 +2608,8 @@ each operator, OP1 first (the DX7's own order is OP6 first):
   if the voice has waves. So is the dump on a program change
   (`midi.auto_voice_dump_on_pc`).
 - **A bank's waves (`13`)** go with the DX7 bank dump received just before it, which is
-  saved as a new bank; they are written as its `.ops.lua`. MiniDexed doesn't send
-  bank dumps, so it never sends a `13`.
+  saved as a new bank; they are written as its `.ops.lua`. A DX7 bank request is answered with the bank dump,
+  followed by a `13` if any of its voices has waves.
 - **A later format** may have more bytes for each operator. MiniDexed reads the bytes it
   knows and skips the rest. **Format 1** (MiniDexed 1.5: 9 bytes an operator, 63 and 1737
   bytes) is still read, with bytes 9-12 as 0.

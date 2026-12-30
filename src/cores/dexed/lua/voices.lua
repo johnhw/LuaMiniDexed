@@ -831,16 +831,32 @@ function M.get_voice(banks, bank, voice, out)
   return out
 end
 
+-- A bank's voice data as a DX7 bank dump (M.FileSize bytes, a string), for channel n (0-15)
+local function dump_of(data, n)
+  return string.char(M.bank_header(n)) .. data .. string.char(checksum(data)) .. "\247"
+end
+
 -- Writes a bank's voice data as a bulk dump file; true, or nil and an error. text, at: the file
 -- as it is, and where its bank is in it: what else it has (another bank, a DX7II's messages) stays;
 -- ready: datafile.write's
 local function write_bank(path, data, text, at, ready)
-  local sum = string.char(checksum(data))
   if text and #text > M.FileSize then
-    return datafile.write(path, text:sub(1, at - 1) .. data .. sum .. text:sub(at + M.BankSize + 1), ready)
+    return datafile.write(path, text:sub(1, at - 1) .. data .. string.char(checksum(data)) .. text:sub(at + M.BankSize + 1), ready)
   end
-  return datafile.write(path, string.char(M.bank_header(0)) .. data .. sum .. "\247", ready)
+  return datafile.write(path, dump_of(data, 0), ready)
 end
+
+-- The voice data of a bank with no file: the built-in bank's, or init voices
+local function made(banks, bank)
+  local out, parts = ffi.new("uint8_t[?]", M.VoiceSize), {}
+  for v = 1, M.PerBank do
+    parts[v] = M.pack(M.get_voice(banks, bank, v, out))
+  end
+  return table.concat(parts)
+end
+
+-- A bank as a DX7 bank dump (a string), as its voices are played
+function M.bank_dump(banks, bank, n) return dump_of(banks.data[bank] or made(banks, bank), n) end
 
 -- The voice data of a bank as it is now: its file's (read again: it may
 -- have come over FTP since), the built-in bank's (bank 1 without a file) or
@@ -857,11 +873,7 @@ local function bank_data(banks, bank)
     end
     return data, text, at
   end
-  local out, parts = ffi.new("uint8_t[?]", M.VoiceSize), {}
-  for v = 1, M.PerBank do
-    parts[v] = M.pack(M.get_voice(banks, bank, v, out))
-  end
-  return table.concat(parts)
+  return made(banks, bank)
 end
 
 -- Writes a bank's sidecar with ops ({ [voice] = ops }), or removes it if

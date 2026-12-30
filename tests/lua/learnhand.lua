@@ -326,20 +326,21 @@ function M.run(log)
   learn.set_mode(true) menu.event("update")
   check("view: Learn", rows():find("Cutoff  Learn", 1, true) ~= nil, true)
 
-  -- A CC makes no garbage: one that is learnt, nor one that is watched and is not
+  -- A CC makes no garbage: one that is learnt, nor one that is watched and is not. (The least
+  -- of five rounds: LuaJIT, if it compiles a piece in one, takes a few KB there; a CC's own would be in each)
   begin() arm()
   play(20, 15, range(40, 64)) wait(500)
   menu.event("home") wait(600)
   local function garbage(n)
     collectgarbage() collectgarbage("stop")
-    local before
-    for i = 1, 3000 do
-      if i == 2000 then before = collectgarbage("count") end
-      learn.cc(3, n, 64 + i % 2)
+    local least = math.huge
+    for _ = 1, 5 do
+      local before = collectgarbage("count")
+      for i = 1, 1000 do learn.cc(3, n, 64 + i % 2) end
+      least = math.min(least, collectgarbage("count") - before)
     end
-    local kb = collectgarbage("count") - before
     collectgarbage("restart")
-    return kb
+    return least
   end
   local restore = target_moved()
   check("garbage: a learnt CC", garbage(20) < 1, true)

@@ -5,39 +5,49 @@
 
 mkdir -p sysex/voice/
 
+# (a Mac has curl and no wget)
+if command -v wget > /dev/null; then
+	get() { wget -c "$1" -O "$2"; }
+elif command -v curl > /dev/null; then
+	get() { [ -s "$2" ] || { curl -fL "$1" -o "$2.part" && mv "$2.part" "$2"; }; }	# (one cut short is fetched again)
+else
+	echo "getsysex.sh: needs wget or curl" >&2
+	exit 1
+fi
+
 DIR="https://yamahablackboxes.com/patches/dx7/factory"
 
-# wget -c "${DIR}"/rom1a.syx -O sysex/voice/000000_rom1a.syx
-# wget -c "${DIR}"/rom1b.syx -O sysex/voice/000001_rom1b.syx
-# wget -c "${DIR}"/rom2a.syx -O sysex/voice/000002_rom2a.syx
-# wget -c "${DIR}"/rom2b.syx -O sysex/voice/000003_rom2b.syx
-wget -c "${DIR}"/rom3a.syx -O sysex/voice/000001_rom3a.syx
-wget -c "${DIR}"/rom3b.syx -O sysex/voice/000002_rom3b.syx
-wget -c "${DIR}"/rom4a.syx -O sysex/voice/000003_rom4a.syx
-wget -c "${DIR}"/rom4b.syx -O sysex/voice/000004_rom4b.syx
+# get "${DIR}"/rom1a.syx sysex/voice/000000_rom1a.syx
+# get "${DIR}"/rom1b.syx sysex/voice/000001_rom1b.syx
+# get "${DIR}"/rom2a.syx sysex/voice/000002_rom2a.syx
+# get "${DIR}"/rom2b.syx sysex/voice/000003_rom2b.syx
+get "${DIR}"/rom3a.syx sysex/voice/000001_rom3a.syx
+get "${DIR}"/rom3b.syx sysex/voice/000002_rom3b.syx
+get "${DIR}"/rom4a.syx sysex/voice/000003_rom4a.syx
+get "${DIR}"/rom4b.syx sysex/voice/000004_rom4b.syx
 
 DIR="https://yamahablackboxes.com/patches/dx7/vrc"
 
-wget -c "${DIR}"/vrc101b.syx -O sysex/voice/000005_vrc101b.syx
-wget -c "${DIR}"/vrc102a.syx -O sysex/voice/000006_vrc102a.syx
-wget -c "${DIR}"/vrc102b.syx -O sysex/voice/000007_vrc102b.syx
-wget -c "${DIR}"/vrc103a.syx -O sysex/voice/000008_vrc103a.syx
-wget -c "${DIR}"/vrc103b.syx -O sysex/voice/000009_vrc103b.syx
-wget -c "${DIR}"/vrc104a.syx -O sysex/voice/000010_vrc104a.syx
-wget -c "${DIR}"/vrc104b.syx -O sysex/voice/000011_vrc104b.syx
-wget -c "${DIR}"/vrc105a.syx -O sysex/voice/000012_vrc105a.syx
-wget -c "${DIR}"/vrc105b.syx -O sysex/voice/000013_vrc105b.syx
-wget -c "${DIR}"/vrc106a.syx -O sysex/voice/000014_vrc106a.syx
-wget -c "${DIR}"/vrc106b.syx -O sysex/voice/000015_vrc106b.syx
-wget -c "${DIR}"/vrc107a.syx -O sysex/voice/000016_vrc107a.syx
-wget -c "${DIR}"/vrc107b.syx -O sysex/voice/000017_vrc107b.syx
-wget -c "${DIR}"/vrc108a.syx -O sysex/voice/000018_vrc108a.syx
-wget -c "${DIR}"/vrc108b.syx -O sysex/voice/000019_vrc108b.syx
-wget -c "${DIR}"/vrc109a.syx -O sysex/voice/000020_vrc109a.syx
-wget -c "${DIR}"/vrc109b.syx -O sysex/voice/000021_vrc109b.syx
-wget -c "${DIR}"/vrc110a.syx -O sysex/voice/000022_vrc110a.syx
-wget -c "${DIR}"/vrc110b.syx -O sysex/voice/000023_vrc110b.syx
-wget -c "${DIR}"/vrc111a.syx -O sysex/voice/000024_vrc111a.syx
-wget -c "${DIR}"/vrc111b.syx -O sysex/voice/000025_vrc111b.syx
-wget -c "${DIR}"/vrc112a.syx -O sysex/voice/000026_vrc112a.syx
-wget -c "${DIR}"/vrc112b.syx -O sysex/voice/000027_vrc112b.syx
+get "${DIR}"/vrc101b.syx sysex/voice/000005_vrc101b.syx
+get "${DIR}"/vrc102a.syx sysex/voice/000006_vrc102a.syx
+get "${DIR}"/vrc102b.syx sysex/voice/000007_vrc102b.syx
+get "${DIR}"/vrc103a.syx sysex/voice/000008_vrc103a.syx
+get "${DIR}"/vrc103b.syx sysex/voice/000009_vrc103b.syx
+get "${DIR}"/vrc104a.syx sysex/voice/000010_vrc104a.syx
+get "${DIR}"/vrc104b.syx sysex/voice/000011_vrc104b.syx
+get "${DIR}"/vrc105a.syx sysex/voice/000012_vrc105a.syx
+get "${DIR}"/vrc105b.syx sysex/voice/000013_vrc105b.syx
+get "${DIR}"/vrc106a.syx sysex/voice/000014_vrc106a.syx
+get "${DIR}"/vrc106b.syx sysex/voice/000015_vrc106b.syx
+get "${DIR}"/vrc107a.syx sysex/voice/000016_vrc107a.syx
+get "${DIR}"/vrc107b.syx sysex/voice/000017_vrc107b.syx
+get "${DIR}"/vrc108a.syx sysex/voice/000018_vrc108a.syx
+get "${DIR}"/vrc108b.syx sysex/voice/000019_vrc108b.syx
+get "${DIR}"/vrc109a.syx sysex/voice/000020_vrc109a.syx
+get "${DIR}"/vrc109b.syx sysex/voice/000021_vrc109b.syx
+get "${DIR}"/vrc110a.syx sysex/voice/000022_vrc110a.syx
+get "${DIR}"/vrc110b.syx sysex/voice/000023_vrc110b.syx
+get "${DIR}"/vrc111a.syx sysex/voice/000024_vrc111a.syx
+get "${DIR}"/vrc111b.syx sysex/voice/000025_vrc111b.syx
+get "${DIR}"/vrc112a.syx sysex/voice/000026_vrc112a.syx
+get "${DIR}"/vrc112b.syx sysex/voice/000027_vrc112b.syx
