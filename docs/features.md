@@ -72,7 +72,7 @@ flowchart LR
 | **MIDI keyboard, sequencer or DAW** | Play over USB or a wired DIN MIDI interface, or use RTP-MIDI/AppleMIDI or UDP MIDI on the network. Route or forward messages with MIDI thru. Use bank and program changes to select sounds, or SysEx to send voices and edit parameters. Export a bank and program name list for compatible DAWs. [MIDI](configuring.md#midi) · [SysEx](configuring.md#sysex) |
 | **Knobs, buttons and pedals** | Assign MIDI controls with MIDI Learn, including pickup for absolute knobs and support for endless encoders. Map physical encoders, GPIO buttons and MIDI messages to menu, playing or recording actions. [Wiring and pinout](wiring.md#knobs-buttons-and-pedals) · [MIDI Learn](quickstart.md#6-use-your-knobs-midi-learn) · [Controls](configuring.md#controls) |
 | **Computer keyboard or game controller** | Navigate menus, change sounds and play notes or chords. On supported USB gamepads, use sticks and triggers for expression or map them to your own actions. [Keyboard and HDMI menus](quickstart.md#the-menus-on-an-hdmi-screen) · [Game controllers](configuring.md#game-controllers) |
-| **Tablet or networked computer** | Use OSC to play, read or change named parameters, or trigger actions. Wi-Fi and Ethernet can also carry FTP for files, a remote console, service discovery and remote logging. [OSC](configuring.md#osc) · [Network](configuring.md#network) |
+| **Tablet or networked computer** | Launch phrases on the bar from a tablet: [A set from a tablet](tablet_stage.md). Use OSC to play, read or change named parameters, or trigger actions. Wi-Fi and Ethernet can also carry FTP for files, a remote console, service discovery and remote logging. [OSC](configuring.md#osc) · [Network](configuring.md#network) |
 
 Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom build. Some Pi configurations can present a USB MIDI device to a computer. [Bluetooth MIDI](configuring.md#midi-over-bluetooth) · [USB gadget settings](settings.md#usb)
 
@@ -106,7 +106,7 @@ Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom buil
 
 ## Extend it with Lua
 
-Try the included arpeggiator, chord player, chiptune arpeggios, slides and echoes, four-track MIDI phrase looper, voice morphing, mix scenes, set list, chance patterns or MPE-style expression script. [Example scripts](../examples/scripts/README.md) · [Playing together](playing_together.md)
+Try the included arpeggiator, chord player, chiptune arpeggios, slides and echoes, four-track MIDI phrase looper, voice morphing, mix scenes, set list, chance patterns, cues from a tablet or MPE-style expression script. [Example scripts](../examples/scripts/README.md) · [Playing together](playing_together.md)
 
 | What you want to change | Where to start |
 |---|---|

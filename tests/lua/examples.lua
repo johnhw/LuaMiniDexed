@@ -1514,6 +1514,120 @@ function M.run(log)
     config.set("tempo.source", nil)
   end)
 
+  -- cues: a tablet's cues on the bar of a sequencer's clock (docs/tablet_stage.md)
+  local osc = require "osc"
+  local real_send = osc.send
+  each("cues", function()
+    local told, struck = {}, {}
+    osc.send = function(ip, port, address, ...)
+      local v = {}
+      for i = 1, select("#", ...) do
+        local x = select(i, ...)
+        v[i] = type(x) == "table" and ("%.2f"):format(x.v) or tostring(x)
+      end
+      told[address] = table.concat(v, " ")
+      return ip == 1234 and port == 9001
+    end
+    local play_on = midi.note_on
+    midi.note_on = function(ch, note, vel)
+      struck[#struck + 1] = { tempo.beat(), note }
+      return play_on(ch, note, vel)
+    end
+    local function send(...) osc.handle(osc.message(...), 1234, 9001) end
+    local function state() return ("%s, %s"):format(told["/cue/playing"], told["/cue/waiting"]) end
+    -- a sequencer at 300 bpm: 24 clocks a beat, by the wall's time
+    config.set("tempo.source", "midi")
+    local next_clock, clocking = 0, true
+    local function clock()
+      local now = native.md_clock_us()
+      if clocking and now >= next_clock then
+        next_clock = math.max(next_clock + 60e6 / 300 / 24, now - 20000)
+        native.md_midi_inject("ttyS1", ffi.new("uint8_t[1]", 0xF8), 1, 0)
+      end
+    end
+    local function transport(byte) native.md_midi_inject("ttyS1", ffi.new("uint8_t[1]", byte), 1, 0) events.drain() end
+    local function to_beat(b) return pump(20000, clock, function() return tempo.beat() >= b end) end
+
+    pump(600)                           -- (the clock of the test before: silent for long enough)
+    config.set("tempo.source", "internal")
+    config.set("tempo.source", "midi")
+    pump(300, clock)
+    send("/cue/state")
+    check("cues: a clock and no Start", told["/cue/clock"], "ttyS1: press Start")
+    send("/cue/go/bass", 1)
+    check("cues: ... no cue then", state(), "-, -")
+    transport(0xFA)
+    to_beat(1)
+    check("cues: Start", told["/cue/clock"]:match("^ttyS1 %d+$") ~= nil, true)
+    send("/cue/go/bass", osc.float(1))
+    send("/cue/go/bass", osc.float(0))
+    check("cues: it waits", state(), "-, bass")
+    to_beat(3.5)
+    check("cues: ... for the bar", #struck, 0)
+    to_beat(5)
+    check("cues: it plays, and says so", state(), "bass, -")
+    send("/cue/go/bass", osc.float(0))
+    check("cues: ... the button let go late: nothing", state(), "bass, -")
+    check("cues: on the bar", #struck >= 1 and math.abs(struck[1][1] - 4) < 0.25, true)
+    to_beat(9)
+    local notes = {}
+    for _, x in ipairs(struck) do notes[#notes + 1] = x[2] end
+    check("cues: a press and its release, one phrase", table.concat(notes, " "), "36 36 39 36 34 31")
+    check("cues: ended", state() .. down(), "-, -")
+
+    -- another waits; Stop holds them, with no note left on, and Continue goes on
+    send("/cue/go/chords", 1)
+    to_beat(12.5)
+    check("cues: the chord", down(), "60 63 67")
+    send("/cue/go/bass", 1)
+    transport(0xFC)
+    pump(100, clock)
+    check("cues: Stop: silent, both still there", down() .. state(), "chords, bass")
+    transport(0xFB)
+    to_beat(16.4)
+    check("cues: Continue: the one that waited, once", state() .. " " .. down(), "bass, - 36")
+    -- one's own cue taken back, another player's note going on
+    inject(0x90, 72, 100)
+    send("/cue/go/chords", 1)
+    send("/cue/cancel", 1)
+    check("cues: cancel leaves the one that plays", state(), "bass, -")
+    to_beat(17.1)
+    send("/cue/stop", 1)
+    pump(60, clock)
+    check("cues: stop: nobody else's note", state() .. " " .. down(), "-, - 72")
+    inject(0x80, 72, 0)
+    -- Start clears what was waiting
+    send("/cue/go/bass", 1)
+    transport(0xFA)
+    struck = {}
+    to_beat(6)
+    check("cues: Start forgets the old cue", state() .. #struck, "-, -0")
+    -- the clock lost under a chord
+    send("/cue/go/chords", 1)
+    to_beat(8.5)
+    clocking = false
+    pump(800)
+    check("cues: the clock lost: silent, and said", down() .. told["/cue/clock"], "LOST: ttyS1")
+    clocking = true
+    pump(200, clock)
+    check("cues: ... and back", told["/cue/clock"]:match("^ttyS1 %d+$") ~= nil, true)
+    -- two settings from the pad; what they are, asked for
+    local was = { synth.get(1, "cutoff"), synth.get(1, "resonance") }
+    send("/cue/xy", osc.float(1), 0.5)
+    check("cues: the pad", ("%d %d"):format(synth.get(1, "cutoff"), synth.get(1, "resonance")), "99 50")
+    told = {}
+    send("/cue/state")
+    check("cues: the state", told["/cue/xy"], "1.00 0.51")
+    synth.set(1, "cutoff", was[1]) synth.set(1, "resonance", was[2])
+    check("cues: chords still play", state(), "chords, -")
+    midi.note_on = play_on
+    config.set("tempo.source", nil)
+  end)
+  osc.send = real_send
+  local addresses = 0
+  for address in pairs(osc.map) do if address:find("^/cue/") then addresses = addresses + 1 end end
+  check("cues: no address left", addresses, 0)
+
   each("lfos", function()
     local modmatrix = require "modmatrix"
     check("lfos: menu", go("/LFOs/On"), true)

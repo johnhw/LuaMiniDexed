@@ -11,6 +11,7 @@
 | Build a large-text stage display for HDMI | [`hdmi_stage.md`](hdmi_stage.md) |
 | Set up a numeric or alphanumeric LED display | [`segments.md`](segments.md) |
 | Edit or audition sounds in a browser | [`patch_editor.md`](patch_editor.md) and [`editor_format.md`](editor_format.md) |
+| Launch phrases and move faders from a tablet, in time with a sequencer | [`tablet_stage.md`](tablet_stage.md) |
 | Set up drones, alternate tunings, loops or several players | [`playing_together.md`](playing_together.md) |
 | Look up a setting, menu item, or file | [`configuring.md`](configuring.md) and [`settings.md`](settings.md) |
 | Run an included script or write your own | [Example scripts](../examples/scripts/README.md), [`using_lua.md`](using_lua.md) and [`lua_api.md`](lua_api.md) |

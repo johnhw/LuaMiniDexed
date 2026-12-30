@@ -1603,6 +1603,7 @@ end
 
 A script's addresses go when it is unloaded, and those it replaced are back. `osc.reply` answers the sender of a message;
 `osc.send("192.0.2.5", 9000, "/1/label", "hello")` sends to an address you name. Both return `true`, or `nil` and why.
+A whole layout, with cues that start on the bar: [A set from a tablet](tablet_stage.md).
 
 `tools/osc.py --ip HOST /tg/1/cutoff 70` sends a message from a computer. OSC can change
 anything, so like the console it is for a network you trust.
