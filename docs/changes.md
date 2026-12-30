@@ -62,6 +62,7 @@ new card in a session.
   it replaced is back; what its functions start (tasks, notes) goes with it too. `/midi/release` lets go the notes and pedals that OSC holds, and nobody else's.
 - **Whose MIDI clock is it?** The console's `tempo` and the log say which device is followed, when its clock is lost and when another takes over; scripts have `tempo.follows()` and the hook `tempo.clock`.
 - **A librarian can ask for a whole bank:** the DX7's bank request over MIDI is answered with the 32 voices of the bank selected, where it was ignored ([SysEx](configuring.md#sysex)).
+- **More notes at once** on a Pi 4 with the other waves, morphs and a script's algorithms (their operators' work takes about a third to a half less time), and cheaper TG filters. They sound as they did.
 - **`getsysex.sh`** (it fetches voice banks to the card) works on a Mac: it uses `curl` where there is no `wget`.
 - **The sampler, mono:** a key played legato has its own sample, where the first key's was stretched to it (in a drum kit it was the same drum again).
 - **The synth `retro`:** with Key Track off a note still follows the pitch that a script or an MPE controller gives it.

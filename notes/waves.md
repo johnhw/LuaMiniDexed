@@ -233,7 +233,7 @@ spectrum falls 12 dB an octave above about the rate).
   the first's line or the two after, so NEON's `tbl` picks each table's values from
   four consecutive entries, with no gather. The sine, the cosine and the products run in
   NEON (`noise_kernel`), with fused multiply-adds (`vmlaq_f32` is a separate multiply and
-  add). With feedback, the C kernel's `Quadrature` works in integers (Q24): each sample
+  add). With feedback, the loops' `quadrature` works in integers (Q24): each sample
   waits on the last, and float conversions lengthened that wait.
   Pi 4, `load.sh -w noise` (16 TGs × 32 notes, every operator on noise at amount and
   width 70, effects on): 96% peak, 83% held, within the budget. `rich` in an earlier run:
@@ -245,7 +245,7 @@ spectrum falls 12 dB an octave above about the rate).
   (slower on the Pi: 2.43 µs against 2.18 at width 80). The one-noise version cost 94%
   but buzzed. The fused multiply-adds took the peak from 101% to 97%, and `tbl` from 97%
   to 96% (about 60 ns a block at widths 80 to 99).
-- **Feedback** goes through as for any wave (the C kernel); the noise doesn't use it.
+- **Feedback** goes through as for any wave (`compute_loops`); the noise doesn't use it.
 
 ### 2.6 Morph waves (p1: the mix, p2: the tables' parameter)
 
@@ -340,21 +340,22 @@ In [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md), by its subjects `w
 
 ### 4.1 msfa, the default engine
 
-On the Pi, msfa's `compute` and `compute_pure` call `neon_fm_kernel`. It computes the
+On the Pi, one loop (`neon_block`, [`fm_op_kernel.cpp`](../src/cores/dexed/synth_dexed/fm_op_kernel.cpp)) plays every wave: 16 samples a pass, as four
+vectors a step at a time, with the wave as its template argument (`NeonWave`, `NeonBlend`, `NeonTable`, `NeonMorph`, `NeonNoise`). It computes the
 sine with an even polynomial of the distance from the peak, then flips the sign. Only
-`compute_fb` uses the sine table (`Sin::lookup`, 1024 points with deltas, 8 KB).
+the feedback loops use the sine table (`Sin::lookup`, 1024 points with deltas, 8 KB).
 
-- **Shaped sines:** a template of the NEON kernel, with the four steps of §2.1 as template parameters: a few
-  vector instructions each, on the phase or on the sine, with no branch a sample. W1 calls the original kernel, unchanged.
-- **Blends:** one more template kernel. It adds an odd polynomial on the same input for cos p, and multiplies in the
+- **Shaped sines:** `NeonWave<W>`, with the four steps of §2.1 as template parameters: a few
+  vector instructions each, on the phase or on the sine, with no branch a sample. W1 is W 0.
+- **Blends:** it adds an odd polynomial on the same input for cos p, and multiplies in the
   harmonics (§2.2). The amount and its scale are a per-block argument, as `gain1` and `dgain` are.
-- **Tables:** a third kernel, reading a table in the same format as `sintab`. NEON can't gather, so each sample is two lane
-  loads (the value and its delta). 1024 points is about −58 dB of interpolation error at the 16th harmonic, the most any wave has.
-- **The feedback path** (`compute_fb`, one sample at a time):
-  - shaped sines apply their steps to the sine table's lookup (`Wave<W>::lookup`), so
-    they need no tables of their own;
-  - blends compute from two `Sin::lookup` calls;
-  - tables use their own table.
+- **Tables:** in the same format as `sintab`. NEON can't gather, so each sample is one lane
+  load of 64 bits (its delta and its value). 1024 points is about −58 dB of interpolation error at the 16th harmonic, the most any wave has.
+- **The feedback loops** (`compute_loops`): a sample waits for the one before, so up to four loops, of four notes, go side by side, a
+  sample of each in turn. A loop has one operator (the DX7's) or up to six (a script's algorithm), each with its wave (`Wave<W>`, `Blend`, a table,
+  `mixed`, `quadrature`); loops with other waves are played apart. `FmCore::render` has four notes at each step of the algorithm at once for it.
+- **A note with waves on some operators** plays its sines the quick way: a wave's step ends the quick loops' run, its kernel plays it, and they go
+  on (`FastUnitOver::playWaved`, [`fm_fast.h`](../src/cores/dexed/fm_fast.h)). `test quicknotes` compares it with the plain way.
 - **The render loop picks the kernel** once per operator per block, by `FmOpParams`' wave.
 
 ### 4.2 mki and opl
@@ -580,7 +581,7 @@ Its other commands are [`scripts.lua`](../src/lua/scripts.lua)'s (`Commands`); t
 
 What the Pi 4 measured when the waves were made ([`tests/hw/load.sh`](../tests/hw/load.sh), 16 TGs × 32 voices, effects on; the
 peak chunk against its budget, 48% with every operator on the sine). The DX7's own algorithms on the sine have a quicker path since, so the
-sine's share is lower now ([`performance.md`](performance.md#the-quick-path-24-december-2026)); one operator on a wave sends its note down the path measured here.
+sine's share is lower now ([`performance.md`](performance.md#the-quick-path-24-december-2026)); since 30 December 2026 a note's sines take it beside its waves too.
 
 | Every operator on | An operator's kernel against the sine's | Peak |
 |---|---|---|
@@ -588,6 +589,18 @@ sine's share is lower now ([`performance.md`](performance.md#the-quick-path-24-d
 | a blend | 1.3–1.4×, feedback 1.4× | 78–87% |
 | a table | 1.15×, feedback 1× | 62% on one table, 74% with 32 different ones |
 | the noise | §2.5 | 96% |
+
+Since then (30 December 2026) the same samples take much less. Pi 4, cycles a note a block of 64 (0.67 ns each), 16 notes, the mean of four voices:
+
+| Every operator on | Before | After |
+|---|---|---|
+| the sine, the quick path | 1870-1920 | 1840-1900 |
+| W2, W4, W5, W8 | 4940-5490 | 3050-3240 |
+| `even`, `odd`, `rich` | 7850, 7020, 7870 | 4620, 3660, 5010 |
+| a table, a morph, a long morph | 5500, 7920, 7650 | 3120, 4740, 4600 |
+| the noise | 8180 | 7010 |
+| the sine, but one on W4 or on a table | 3180, 3220 | 2160, 2180 |
+| W4, a table, oversampled 2x | 9670, 10150 | 6380, 6170 |
 
 mki and opl: 84% on W1 or on W8 (mki), 91% and 89% (opl). The waves cost them nothing, as they were scalar already.
 
