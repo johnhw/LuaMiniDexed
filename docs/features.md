@@ -37,10 +37,10 @@ For example, one keyboard can play bass below middle C and piano plus pad above 
 
 | What you want to do | What you can use |
 |---|---|
-| Layer several sounds on one keyboard | Give several TGs the same channel. Set each part's level, pan, tuning, polyphony and effects sends. Add unison for a wider sound. [Performance settings](configuring.md#the-format) |
+| Layer several sounds on one keyboard | Give several TGs the same channel. Set each part's level, pan, tuning, polyphony and effects sends. Add unison for a wider sound. [Layer or split a keyboard](performances.md#layer-or-split-one-keyboard) |
 | Split the keyboard or respond to how hard you play | Set note and velocity ranges per TG. Crossfade across the split or blend sounds as velocity changes. [Soft layers](configuring.md#soft-layers) |
-| Run a multitrack arrangement or share one Pi | Assign parts to different MIDI channels or input devices. Give each player a sound and keep their controls separate. [MIDI](configuring.md#midi) · [Playing together](playing_together.md#several-people-at-one-box) |
-| Save, recall or reuse a setup | Save performances in banks, recall them from the menu or by MIDI program change, and use **Take TGs** to borrow parts from another performance. Lua and editor JSON performance files can hold the voices as well as the mix. [Performances](configuring.md#performances) |
+| Run a multitrack arrangement or share one Pi | Assign parts to different MIDI channels or input devices. Give each player a sound and keep their controls separate. [Set up parts for a DAW](performances.md#set-up-parts-for-a-daw) · [Playing together](playing_together.md#several-people-at-one-box) |
+| Save, recall or reuse a setup | Save performances in banks, recall them from the menu or by MIDI program change, and use **Take TGs** to borrow parts from another performance. Lua and editor JSON performance files can hold the voices as well as the mix. [Save a performance](performances.md#keep-a-favourite-or-an-edit) |
 | Prepare a set for a gig | Order performances with the set-list script and step through them with a footswitch. Use checkpoints to return to a saved state. [Set list](../examples/scripts/README.md) · [Checkpoints](using_lua.md#performances-as-tables-and-checkpoints) |
 
 The number of TGs and notes you can play together depends on the Pi and audio settings. TG presets group the part count, polyphony, sample rate and oversampling so you can trade CPU load against sound quality. [TG presets](configuring.md#tg-presets) · [Oversampling](configuring.md#oversampling)
@@ -81,7 +81,7 @@ Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom buil
 | **A compact front panel** | Use a character LCD, OLED or SPI colour display with encoders or buttons. Edit sounds and browse performances from the menus, with undo for menu edits. [Displays](configuring.md#displays) · [Menu controls](quickstart.md#3-find-your-way-round) |
 | **A number or short label beside a control** | An HT16K33 segment display can show a value, name, TG number, tempo or status. Combine boards for longer text, or let a Lua script draw its own display. [Segment displays](segments.md) |
 | **A full dashboard** | An HDMI monitor can show searchable menus, levels, playing notes, MIDI and OSC activity, recording status, logs and a Lua console. Change the layout or theme. [HDMI screen](configuring.md#hdmi-screen) |
-| **A headless sound module** | Play and recall sounds over MIDI without a display. Add controls or a screen when you want them. [Without a display](quickstart.md#without-a-display) |
+| **A headless sound module** | Play and recall sounds over MIDI, or use a text terminal to read and change the current performance. [Use the console](performances.md#use-the-console-without-a-display) |
 | **An audio connection to an amp, mixer or monitor** | Choose an I²S DAC, the headphone socket or HDMI audio, depending on your Pi. USB audio output is experimental. Check the model-specific options before choosing hardware. [Other sound outputs](quickstart.md#other-sound-outputs) · [USB audio](configuring.md#a-usb-audio-interface) |
 
 ![Dashboard showing the menu, audio levels, tone generators, notes, recording status and logs](images/dashboard.png)
@@ -118,7 +118,7 @@ Try the included arpeggiator, chord player, four-track MIDI phrase looper, voice
 | Situation | What helps |
 |---|---|
 | A new build or ready-made board | Start with a board preset, or run the wiring walkthrough to try the controls, displays, MIDI and sound step by step. Get a wiring report for issues you need to investigate. [Board presets](configuring.md#board-presets) · [Wiring](wiring.md) |
-| Hanging notes, a faulty script or an overloaded Pi | Use a panic action to release notes. Script fault handling and the CPU guard help keep playback going. The Problems menu and logs report faults, and safe boot can recover from repeated startup failures. [Safety](configuring.md#safety) · [Troubleshooting](quickstart.md#if-something-goes-wrong) |
+| Hanging notes, a faulty script or an overloaded Pi | Use a panic action to release notes. Script fault handling and the CPU guard help keep playback going. The Problems menu and logs report faults, and safe boot can recover from repeated startup failures. [Safety](configuring.md#safety) · [Troubleshooting](troubleshooting.md) |
 | A stage setup with fewer moving parts | Choose read-only or a restricted boot mode. Run with the card's files in RAM if you need to reduce SD card access, and check when changes are written back. [Boot modes](configuring.md#read-only-iron-and-lockdown) · [The card in RAM](configuring.md#the-card-in-ram) |
 | Moving from MiniDexed or updating this build | Keep your DX7 banks and convert older INI settings and performances. Check the notes for your release when updating. [MiniDexed migration](../README.md#coming-from-minidexed) · [Release changes](changes.md) |
 

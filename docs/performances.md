@@ -1,0 +1,120 @@
+# Play and organise performances
+
+A **voice** is one sound, such as an electric piano. A **tone generator** (TG)
+is a part that plays a voice, with its own volume and MIDI input.
+A **performance** is the whole setup, including the parts and effects.
+You can play it from one keyboard, or give each part its own MIDI track.
+
+[Keep a favourite](#keep-a-favourite-or-an-edit) · [Layer or split](#layer-or-split-one-keyboard) · [DAW setup](#set-up-parts-for-a-daw) · [MIDI recall](#recall-with-midi) · [Prepare for the stage or classroom](#prepare-for-the-stage-or-classroom) · [Use the text console](#use-the-console-without-a-display)
+
+## Keep a favourite or an edit
+
+Load a sound from **Performance → Load** and play. The name you hear as you
+browse is the performance already playing, unless your unit is set to load
+only after a press. Find the original release sound, **First Light**, in
+bank 127 if you want it again.
+
+| What you want | Which option to use |
+|---|---|
+| Make this the power-on sound | **Performance → Save → Use at start**, then confirm **Yes**. It writes the current setup to the startup slot on the card. |
+| Keep a separate version in the bank | **Performance → Save → New**. Give it a name you can find again, and note the bank and number shown. If the bank is full, **New** finds the next bank with space. |
+| Update the saved version you loaded | **Performance → Save → Overwrite**, then confirm **Yes**. |
+| Keep one FM voice for another setup | **Tone → TG … → Edit Voice → Keep** puts it in the Favourites bank. For the whole setup, use one of the performance options above. |
+
+For a first check, load another performance and return to the one you
+saved. If you chose **Use at start**, check it after a power cycle when
+you have finished saving.
+
+## Layer or split one keyboard
+
+1. Give two TGs the same **Channel** and choose a **Voice** for each. Try
+   piano on TG 1 and a pad on TG 2. Play a chord and lower one part's
+   **Volume** until the balance is right.
+2. For a split, choose the part for the upper range. Open its
+   **Note Limits → Split**, press **Select**, and play the first key that
+   should belong to the upper part. Any other TGs on that channel that straddle the split end
+   just below it. Use **Low** and **High** per TG if you want different ranges
+   for individual parts.
+3. Play both sides of the split and check the two keys next to the boundary.
+   Use **Fade** in **Note Limits** if you want the parts to blend.
+4. Save as **New**, then load it again to check the result.
+
+A TG's volume affects just that part. **Master Volume** affects the whole
+instrument. Save the performance to keep the balance you made between its
+parts. [Note limits and soft layers](configuring.md#soft-layers)
+
+## Set up parts for a DAW
+
+1. Connect the DAW's MIDI output through a MIDI interface, over the network,
+   or directly by USB with a [supported USB gadget setup](settings.md#usb).
+   Route the Pi's audio output back to your audio interface if you want to
+   record it into the DAW.
+2. Give each MIDI track a channel. For example, send bass on 1, keys on 2
+   and percussion on 10. In the corresponding TG menus, set **Channel** to
+   match, choose the **Voice**, and use **Device** if you want the TG to
+   listen to one input only. Turn unused TGs' channels **Off** if they
+   should stay silent. In a build with the sampler core you can use a
+   SoundFont kit. [Other synths](configuring.md#other-synths)
+3. Solo each track in the DAW and check that only its intended part follows.
+   If every part plays, check for channels set to **Omni**. If you need
+   separate audio tracks, record one part at a time from the stereo mix,
+   or set up a supported [multichannel output](configuring.md#sound).
+4. If you use a tempo-synced effect or script, send MIDI clock from the
+   DAW and check **MIDI → Clock**. **Auto** follows incoming clock when
+   present. Use **Internal** when the Pi should keep its own tempo.
+   If you use the example arpeggiator, enable the script in
+   **Performance → Scripts**, set its **Mode** and check which parts it
+   affects before you record. [MIDI clock](configuring.md#midi) · [Arpeggiator example](../examples/scripts/README.md)
+5. Save the performance and write down its bank and program. Test recall
+   before using the DAW project for a session.
+
+## Recall with MIDI
+
+Set **Performance → PCCH** to a channel reserved for selecting performances.
+Set the controller or DAW to send the bank and program on that channel.
+A program change on a playing TG's channel normally selects a **voice**.
+That can replace the sound of every TG listening on that channel.
+
+MIDI numbers on the wire start at 0. For example, to recall performance 1
+from bank 2, send Bank Select MSB 0 and LSB 1, then Program Change 0.
+Check whether your controller or DAW labels the first program **0** or **1**.
+To prevent incoming program changes from changing sounds, set
+`midi.program_change = false` in `minidexed.lua`. Leave it enabled if you need
+recall from a sequencer or foot controller. [Bank and program settings](configuring.md#midi)
+
+## Prepare for the stage or classroom
+
+- **Set up before the session.** Save the starting performance and try a
+  power cycle with the equipment you will use. Set the volume, and check how
+  the [startup volume limit](configuring.md#the-volume) behaves.
+- **Make changes deliberate.** Set `performance.select_to_load = true`
+  to browse by turning and load with a press. Use **Lock** to prevent
+  panel changes while playing. Hold the menu knob for two seconds to unlock
+  without triggering panic on the volume knob.
+- **Put sounds in order.** Load the included set-list script if you want to
+  step through a show with a footswitch instead of browsing banks.
+  [Set-list script](../examples/scripts/README.md) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
+- **Decide where work should be saved.** For a shared classroom, keep a backup
+  of the common card. In normal mode pupils can save their work with **New**
+  or export it. If you run in a read-only mode, test the save or export route
+  you want pupils to use before the lesson.
+  [Boot modes and unlocking](configuring.md#read-only-iron-and-lockdown)
+- **Practise stopping a stuck note.** On the standard panel a long press of
+  the volume knob is panic. [Other ways to stop the sound](troubleshooting.md#stop-the-sound-quickly)
+
+## Use the console without a display
+
+You can choose and verify sounds from a text terminal, including with a
+screen reader. Connect to the [serial or telnet console](using_lua.md#the-serial-console)
+first. Telnet has no password and is intended for a trusted local network.
+
+| What you want | What to type |
+|---|---|
+| Hear the name of the performance now playing | `perf` prints its name, number and bank. |
+| Pick a bank and list its sounds | `perf bank 127` selects bank 127 for browsing, if present. Then type `perf list`. |
+| Load a sound from that bank | `perf load 1` loads number 1. Wait for the result before playing. |
+| Set the master volume | `set sound.master_volume 40` sets the level on a scale of 0–127. Start low. |
+| Save edits to the current performance | `perf save` writes over the current performance without asking. Read the console response for the result and file path. |
+| Export a separate copy | `perf export SD:/my-performance.json` writes a JSON copy to the card on a writable setup. |
+
+[Performance file locations and format](configuring.md#performances)

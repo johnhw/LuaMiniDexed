@@ -11,61 +11,44 @@ the menus, controls and MIDI behaviour.
 
 > **AI disclosure: this Lua fork was primarily authored by Claude Opus 5.5 / 5.6.**
 
-**[Get started](#get-started)** · **[Explore the feature map](docs/features.md)** · **[Try the patch editor in your browser](https://johnhw.github.io/patch_editor/index.html)** · **[Documentation](#documentation)** · **[Downloads](../../releases)**
-
-## What you need
-
-- **A Raspberry Pi, ideally a Pi 4** (16 TGs as the card comes, 32 and more by a setting). A Pi 400 or 5 is as good, a Pi 2, 3 or Zero 2 plays 8, and a Pi 1 or Zero plays one. Testing has focused on the Pi 4, so other models may have issues.
-- **A microSD card** of 8 GB or more, and the Pi's power supply.
-- **Something to listen through.** Best is a [DAC board](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac) (PCM5102A or PCM5122), which the card is set up for. The headphone jack is good on a Pi 4 and noisy on older ones (the Pi 5, 400 and Zero have none); HDMI works too, directly or through an [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio), but not on a Pi 5, which therefore needs a DAC.
-- **A USB MIDI keyboard.** A computer keyboard plays notes too.
-- **Optional:** a 16x2 LCD and two rotary encoders ([how to wire them](docs/wiring.md#pinout)), or a monitor.
+**[Get started](#get-started)** · **[Explore the feature map](docs/features.md)** · **[Try the patch editor in your browser](https://johnhw.github.io/patch_editor/index.html)** · **[Troubleshooting](docs/troubleshooting.md)** · **[Documentation](#documentation)** · **[Downloads](../../releases)**
 
 ## Get started
 
-1. Download `MiniDexed-VERSION-image.zip` from [Releases](../../releases) and unzip it.
-2. Write the `.img` file to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**) or balenaEtcher.
-3. Put the card in the Pi, connect the keyboard and the DAC, and switch it on.
-4. Play. A new card starts quiet: turn it up with the volume knob, with Master Volume in the menus, or on your amplifier. From then on it starts as you left it.
-
-No DAC, or no display to turn it up with? Put the card in your computer, open `minidexed.lua` in a plain text editor, and add lines at its end:
-
-```lua
-sound.device = "pwm"         -- the headphone jack; "hdmi" for a monitor's or a TV's speakers
-sound.master_volume = 64     -- as a new card starts, 0 to 127; it comes as 27
-```
-
-**Building your own hardware?** Use the wiring guide to connect the controls, display and DAC. Then run the interactive walkthrough to check each part. [Pinout and walkthrough](docs/wiring.md)
-
-The **[Quick start](docs/quickstart.md)** has all this step by step, with the menus, other hardware, adding voices, and what to do if there is no sound.
+- **Have a ready-made box?** Connect the keyboard and audio, turn on the
+  instrument and play. Follow [Plug in and play](docs/quickstart.md#2-plug-in-and-play)
+  to find the volume and first sounds.
+- **Starting with a Raspberry Pi?** Download the image from [Releases](../../releases)
+  and follow the [Quick start](docs/quickstart.md) to write the card and
+  choose an audio output. Check the [wiring guide](docs/wiring.md) if you
+  are adding a DAC, display or front-panel controls.
+- **Want to hear it on your computer first?** Open the
+  [browser patch editor](https://johnhw.github.io/patch_editor/index.html)
+  and play from your computer keyboard.
 
 ## Documentation
 
 | To | Read |
 |---|---|
-| see what you can do | [Feature map](docs/features.md) |
-| set it up and play | [Quick start](docs/quickstart.md) |
-| change settings, controls, performances and voices | [Configuring](docs/configuring.md), and [every setting](docs/settings.md) |
-| wire the controls and find wiring faults | [Wiring](docs/wiring.md), and the [guide for a small display](docs/lcd_guide.md) |
-| make sounds in a browser | [The patch editor](docs/patch_editor.md) |
-| use the scripts that come with it | [The example scripts](examples/scripts/README.md): an arpeggiator, chords, a looper, a set list... |
-| write scripts | [Using Lua](docs/using_lua.md), and the [Lua API at a glance](docs/lua_api.md) |
-| play one box together, or let loops and drones run | [Playing together](docs/playing_together.md) |
-| change scripts while you play | [Live coding](docs/live_coding.md) |
-| see what is new | [What changed](docs/changes.md) |
-| build or develop it | [Development notes](notes/README.md) |
+| Set up and play | [Quick start](docs/quickstart.md) |
+| See what the instrument can do | [Feature map](docs/features.md) |
+| Fix a problem or find the logs | [Troubleshooting](docs/troubleshooting.md) |
+| Save sounds, layer or split a keyboard, or set up a gig or DAW project | [Play and organise performances](docs/performances.md) |
+| Find the right guide or reference | [User guide index](docs/README.md) |
 
-These pages are the newest source's, and may be ahead of the last release. Each release has its own copy, in `docs/` in its zip.
+The source tree may be ahead of the latest release. For the documentation
+that matches your download, open the `docs/` folder in its ZIP.
 
 ## Coming from MiniDexed
 
-Your `.syx` banks work as they are, and whole collections, zips too, go in `sysex/library`, to browse and search. What differs:
+Keep your DX7 `.syx` banks and convert your settings and performances on
+a copy of your old card. [Migration steps](docs/quickstart.md#upgrading-from-an-older-minidexed)
 
 - **The settings and performances are Lua files.** [`tools/ini2lua.py`](tools/ini2lua.py) converts your card's `.ini` files, including performances converted from the DX1, DX5, TX816, DX7II and TX802 ([MDX_Vault](https://github.com/BobanSpasic/MDX_Vault)).
-- **Pan is the right way round:** 0 is left. The original has the sides swapped, so a performance balanced by ear comes out mirrored.
-- **Effects are louder:** turn a performance's sends down if it is too wet.
-- **The reverb's tail moves:** its modulation never worked before.
-- **Not carried over:** the original's `updater.py`; use [`tools/deploy.py`](tools/deploy.py), or copy files to the card.
+- **Check pan by ear.** Here, 0 is left. The original maps the sides the other way, so your stereo balance may be mirrored.
+- **Check effects levels.** Reduce the sends if a converted performance has too much reverb or delay.
+- **Listen to the reverb tail.** Its modulation is active in LuaMiniDexed.
+- **For future updates**, use [`tools/deploy.py`](tools/deploy.py), or copy files to the card.
 
 [What changed](docs/changes.md) has each release's changes. The original's [wiki](https://github.com/probonopd/MiniDexed/wiki) is still useful for hardware, and [MiniDexedLibrarian](https://github.com/BobanSpasic/MiniDexedLibrarian) for managing voices.
 

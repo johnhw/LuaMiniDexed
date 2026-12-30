@@ -1,7 +1,8 @@
 # What changed, release by release
 
-The newest first. For an overview, see the [feature map](features.md). The
-README covers [moving from the original MiniDexed](../README.md#coming-from-minidexed).
+The latest release is first. Find setup and playing guides in the
+[feature map](features.md), or follow the [migration steps](quickstart.md#upgrading-from-an-older-minidexed)
+if you are moving from the original MiniDexed.
 
 ## lua-1.7 (since lua-1.6)
 
@@ -25,6 +26,8 @@ README covers [moving from the original MiniDexed](../README.md#coming-from-mini
   `minidexed.lua` afterwards, that counts.
 
 **What is new:**
+
+- **Getting started and getting help.** The [Quick start](quickstart.md) takes you from connecting the box to a first sound. [Troubleshooting](troubleshooting.md) covers common symptoms and how to report a problem. [Play and organise performances](performances.md) explains saving sounds, splits and layers, MIDI recall and using the text console.
 
 - **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty
   place is stored in at once. The card has its first sound, First Light, in bank 127 too.
