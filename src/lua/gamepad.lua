@@ -70,7 +70,7 @@
 -- keys for whoever has them (a page that is open, then the menus on the HDMI
 -- screen: pckeyboard.offer). The rest, and those that nobody used, do what
 -- they are bound to. The default:
---   D-pad up, down     the menus up and down (as an encoder turned)
+--   D-pad up, down     up and down a list, a value more and less
 --   D-pad right, A     select
 --   D-pad left, B      back
 --   Back, Minus        home
@@ -159,7 +159,7 @@ local Hat = { [0] = { "up" }, { "up", "right" }, { "right" }, { "down", "right" 
               { "down", "left" }, { "left" }, { "up", "left" } }
 
 M.Bindings = {
-  up = "up", down = "down", right = "select", left = "back",
+  up = "arrow_up", down = "arrow_down", right = "select", left = "back",
   a = "select", b = "back", back = "home",
   x = "chord:48+58+62+63+67", left_x = "bend", left_y = "cc:1", lt = "cc:64", rt = "aftertouch",
   lb = "perf_down", rb = "perf_up",

@@ -64,7 +64,7 @@ c("trace menu on")
 c("trace synth on")
 ev("home")
 
-# Main menu: TG1..TG8, Effects, Master Volume, Performance, All TGs, MIDI;
+# Main menu: Performance, TG1..TG8, Effects, Master Volume, All TGs, MIDI;
 # it wraps around
 ev("up", 12)
 ev("down", 12)

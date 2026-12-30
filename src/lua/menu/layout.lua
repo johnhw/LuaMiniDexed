@@ -390,8 +390,9 @@ end
 M.Menus = {
   root = { { "MiniDexed", menu = "main" } },            -- (where the menus start)
   main = { wrap = true,
+    { "Performance", menu = "performance" },            -- (whole sounds: what most look for first)
     { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
-    { "Master Volume", "master_volume", alone = true, kept = true }, { "Performance", menu = "performance" },
+    { "Master Volume", "master_volume", alone = true, kept = true },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
     { "Venue EQ", menu = "venue_eq", kept = true },
     { "Problems", "@problems" }, { "Lock", "@lock" },
@@ -477,7 +478,7 @@ M.Menus = {
   midi = {                      -- (a second thru route's: "2.from", "2.to")
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
     { "Learn CC", "@learn", "learn", kept = true }, { "Learn Mode", "@learn", "mode", kept = true },
-    { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
+    { "Knob Pickup", "midi.learn_pickup", kept = true }, { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
   },
 }
 

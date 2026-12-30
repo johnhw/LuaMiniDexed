@@ -22,8 +22,8 @@ hd44780.i2c_address = 0x27
 $(grep '^controls.encoders' "$REPO/hwconfig/luaminidexed.lua")
 SETTINGS
 LOG=$OUT/panel.log
-check "the menu, by the knob" "$LOG" "panel-check menu Effects\|\|[A-Z][a-z]"
-check "the LCD, drawn" "$LOG" "^│         Effects│$"
+check "the menu, by the knob" "$LOG" "panel-check menu Tone\|\|[A-Z]"
+check "the LCD, drawn" "$LOG" "^│            Tone│$"
 check "a long press of the volume knob: a panic" "$LOG" "^│ All notes off  │$"
 check "the note, on serial MIDI" "$LOG" "trace: midi ttyS1 0 90 3C 64"
 if python3 -c "
@@ -44,7 +44,7 @@ gamepad.bindings = { x = "note:60" }
 SETTINGS
 LOG=$OUT/pad.log
 check "a pad plugged in is found" "$LOG" "pad 1: 045e:028e"
-check "the menus, by the pad" "$LOG" "pad-check menu Effects\|\|[A-Z][a-z]"
+check "the menus, by the pad" "$LOG" "pad-check menu Tone\|\|[A-Z]"
 check "a button's note and a stick on a route" "$LOG" "pad-check held	1	1	-40	1"
 check "pulled out: the note ends, the route is at rest" "$LOG" "pad-check pulled	0	0	0"
 check "  (its note off)" "$LOG" "trace: midi upad1 0 80 3C"

@@ -748,7 +748,8 @@ commands.script = { function(args)
     return
   elseif what == "status" and name then
     -- one line, for tools/live.py
-    log("script %s: %s%s", name, scripts.is_loaded(name) and "loaded" or "not loaded",
+    local s = scripts.loaded[scripts.known(name)]
+    log("script %s: %s%s", name, s and (s.failed and "loaded, but a part of it failed and is stopped" or "loaded") or "not loaded",
         scripts.errors[name] and ("; error: " .. scripts.errors[name]) or "")
     return
   elseif what == "load" and name then

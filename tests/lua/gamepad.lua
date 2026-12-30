@@ -50,7 +50,7 @@ function M.run(log)
   local ran = {}
   local function record(name) actions.register(name, function() ran[#ran + 1] = name end, "test") end
   local function record_all()   -- (again after hooks.release("test"))
-    for _, name in ipairs({ "up", "down", "select", "back", "home", "panic", "press_up", "tg_up",
+    for _, name in ipairs({ "arrow_up", "arrow_down", "select", "back", "home", "panic", "press_up", "tg_up",
                             "tg_down", "program_up", "program_down", "perf_up", "perf_down", "reset", "mute", "help" }) do
       record(name)
     end
@@ -131,7 +131,7 @@ function M.run(log)
     for _, name in ipairs({ "up", "down", "right", "a", "left", "b", "back", "start",
                             "lb", "rb", "lt", "rt", "guide" }) do tap(name) end
     check("defaults", took(),
-          "up down select select back back home panic perf_down perf_up help")
+          "arrow_up arrow_down select select back back home panic perf_down perf_up help")
     midi()
     push(1, B.y) poll()
     for _, name in ipairs { "lb", "rb", "lt", "rt" } do push(1, B.y + B[name]) poll() push(1, B.y) poll() end
@@ -387,7 +387,7 @@ function M.run(log)
     tap("up") tap("down")
     check("the hook sees each", table.concat(seen, ", "),
           "1 up true, 1 up false, 1 down true, 1 down false")
-    check("the hook used up up", took(), "down")
+    check("the hook used up up", took(), "arrow_down")
     hooks.release("test")
     record_all()
     gamepad.configure({ gamepad = { enabled = false } })
@@ -421,7 +421,7 @@ function M.run(log)
     check("the welcome is ended, and that is all", tostring(display.welcome_lines()) .. took(), "nil")
     config.current.display.type = type0
     tap("down")
-    check("then it is the menus' again", took(), "down")
+    check("then it is the menus' again", took(), "arrow_down")
     menu.WelcomeQuiet = quiet
     local got = {}
     local page = { repeats = function(code) return code == keycodes.Down end,
@@ -465,13 +465,13 @@ function M.run(log)
     push(2, 0, nil, 0, 8) poll()
     check("a hat let go", took(), "")
     push(2, 0, nil, 0, 0) poll()
-    check("a hat up", took() .. tostring(gamepad.value(2, "up")), "up1")
+    check("a hat up", took() .. tostring(gamepad.value(2, "up")), "arrow_up1")
     push(2, 0, nil, 0, 1) poll()
     check("a hat up and right: up held on", took() .. gamepad.value(2, "up") .. gamepad.value(2, "right"), "select11")
     push(2, 0, nil, 0, 4) poll()
     push(2, 0, nil, 0, 6) poll()
     push(2, 0, nil, 0, 15) poll()
-    check("a hat down, left, let go", took() .. gamepad.value(2, "left"), "down back0")
+    check("a hat down, left, let go", took() .. gamepad.value(2, "left"), "arrow_down back0")
     T.md_test_pad_push(1, nil) poll()
     push(2, 0, nil, 0, 8, 0x0ce6) poll()
     push(2, 2, { [0] = 255, [1] = 0, [4] = 255 }, 0, 8, 0x0ce6) poll()

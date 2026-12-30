@@ -19,7 +19,7 @@ mdeltree -i "$OUT/sd.img" ::/sysex/voice	# (and its files with no number)
 mdeltree -i "$OUT/sd.img" ::/performance && mmd -D s -i "$OUT/sd.img" ::/performance
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/welcome.cmd" >/dev/null || STATUS=1
 got=$(sed -n 's/^.*lua: welcome-check //p' "$OUT/welcome.log" | tr -d '\r')
-want="boot: LuaMiniDexed over MiniDexed||Tone
+want="boot: LuaMiniDexed over MiniDexed||Performance
 after a key: none, notes 0"
 if [ "$got" == "$want" ]; then
 	echo "welcome: PASS"

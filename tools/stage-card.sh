@@ -8,7 +8,7 @@
 # Usage: tools/stage-card.sh [-b BOARD] [-p PARTS] CLONE DEST
 #   -b BOARD  the card's minidexed.lua with board = "BOARD" (hwconfig/BOARD.lua: the
 #             release's hardware is luaminidexed) and a new user's settings
-#             (below). Without, src/config/minidexed.lua as it is (the defaults)
+#             (below). Without, src/config/minidexed.lua's (the defaults, but for midi.learn_pickup)
 #   -p PARTS  only these (a comma list; default all of them):
 #     boot          Circle's boot files (built in CLONE if missing: the
 #                   firmware downloaded, the armstub built), the Pi 4's
@@ -101,12 +101,13 @@ if part settings; then
 		[ -f "$CLONE/hwconfig/$BOARD.lua" ] || { echo "stage-card.sh: no board preset hwconfig/$BOARD.lua" >&2; exit 1; }
 		# and what a new user is best served by: the network (Wi-Fi waits
 		# for wpa_supplicant.conf to be filled in), the last 15 minutes
-		# always there to save, MIDI seen on the LCD
+		# always there to save, MIDI seen on the LCD, and (below too) a learnt
+		# knob that takes its value up where it is, and does not jump
 		python3 "$CLONE/tools/ini2lua.py" config --defaults --set "board=\"$BOARD\"" \
 			--set network.enabled=true --set 'record.mode="loop"' --set record.seconds=900 \
-			--set display.midi_activity=true -o "$DEST/minidexed.lua"
+			--set display.midi_activity=true --set midi.learn_pickup=true -o "$DEST/minidexed.lua"
 	else
-		cp "$CLONE/src/config/minidexed.lua" "$DEST/"
+		python3 "$CLONE/tools/ini2lua.py" config --defaults --set midi.learn_pickup=true -o "$DEST/minidexed.lua"
 	fi
 	# (the settings used if the first edit of them cannot run; MiniDexed keeps
 	# its own from the first boot that lasts a minute)

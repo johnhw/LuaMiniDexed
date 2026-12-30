@@ -46,6 +46,8 @@
 --   select, back, home, up, down, press_up, press_down, program_up,
 --   program_down, perf_up, perf_down, bank_up, bank_down, tg_up, tg_down
 --                                the menu events (menu.lua)
+--   arrow_up, arrow_down         an arrow key's: up and down through a list as it is read, up to the item
+--                                before; on a value, up is more
 --   menu, menu_press             encoder: up or down, a step each (press_:
 --                                as turned with the switch held: shortcuts)
 --   reset, safe_reset            a full reset (in safe mode)
@@ -263,6 +265,14 @@ local function menu_steps(up, down)
   end
 end
 
+-- An arrow: in a list, up is the item before (an encoder's step on is the next one)
+local function arrow(event, in_list)
+  return function()
+    local _, editing = require("menu").current()
+    require("ui").menu_event(editing and event or in_list)
+  end
+end
+
 -- set:PATH=V, set:PATH+N, set:PATH-N (above)
 local function set_value(_, steps, arg)
   local path, op, text = (arg or ""):match("^([%w_.]+)([=+%-])(.+)$")
@@ -384,6 +394,8 @@ builtin = {
     tell("Panic", "", "All notes off")
   end,
   menu = menu_steps("up", "down"),
+  arrow_up = arrow("up", "down"),
+  arrow_down = arrow("down", "up"),
   menu_press = menu_steps("press_up", "press_down"),
   reset = function() native.md_system_reset(0) end,
   safe_reset = function() native.md_system_reset(1) end,

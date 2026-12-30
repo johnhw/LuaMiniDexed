@@ -207,6 +207,25 @@ function M.run(log)
   check(".bak: the error kept", scripts.errors.t_live ~= nil, true)
   check(".bak: not a script", table.concat(scripts.files(), " "), "t_live")
 
+  -- 10. One that fails later, with nothing to come back to: it is there still, and says so once
+  local display = require "display"
+  scripts.unload("t_live")
+  scripts.load("t_live", 'require("hooks").on("t.live", function() error("late") end)')
+  scripts.poll()
+  display.dismiss()
+  check("late: no failure yet", scripts.errors.t_live, nil)
+  hooks.run("t.live")
+  scripts.poll()
+  local menu, name, text = display.message_text()
+  check("late: the display says it", ("%s %s %s"):format(menu, name, text), "Script t_live Failed: t_live:1: late")
+  check("late: loaded, and failed", scripts.loaded.t_live and scripts.loaded.t_live.failed, true)
+  check("late: why, for script status", scripts.errors.t_live and scripts.errors.t_live:find("late", 1, true) ~= nil, true)
+  display.dismiss()
+  scripts.poll()
+  check("late: once", display.message_text(), nil)
+  scripts.load("t_live", "")
+  check("late: loaded again, all is well", tostring(scripts.errors.t_live) .. tostring(scripts.loaded.t_live.failed), "nilnil")
+
   -- Clean up
   scripts.unload("t_live")
   scripts.delete("t_live")

@@ -276,6 +276,23 @@ function M.run(log)
   check("actions that are not there", table.concat(said, " "),
         "controls.buttons[1].hold gamepad.bindings.lt: not a chord: chord:60+200 gamepad.bindings.x midi.cc[22] midi.cc[23].click")
 
+  -- An arrow goes up a list as it is read, and a value up (an encoder's step on is the next item)
+  local menu = require "menu"
+  menu.go("/TG1/Cutoff")
+  local cutoff = S.get(1, "cutoff")
+  S.set(1, "cutoff", 50)
+  actions.run("arrow_up")
+  check("arrow up: a value is more", S.get(1, "cutoff"), 51)
+  actions.run("arrow_down")
+  check("arrow down: and less", S.get(1, "cutoff"), 50)
+  menu.event("back")
+  actions.run("arrow_down")
+  check("arrow down: a list's next item", (menu.current()).name, "Resonance")
+  actions.run("arrow_up")
+  check("arrow up: the one before", (menu.current()).name, "Cutoff")
+  S.set(1, "cutoff", cutoff)
+  menu.event("home")
+
   return check.done()
 end
 

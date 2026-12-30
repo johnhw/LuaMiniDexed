@@ -3,7 +3,7 @@
 wait until 9000 require('main').settled
 pad on
 wait 100
-pad up up a
+pad down down a
 wait 400
 lua print("pad-check menu " .. table.concat({ require("menu").shown_text() }, "|"))
 lua m, g = require("modmatrix"), require("gamepad")

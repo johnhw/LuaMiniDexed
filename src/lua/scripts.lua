@@ -13,7 +13,9 @@
 -- loaded back (it runs again from its start). For M.Probation seconds
 -- after, if a handler or task of the new one fails (hooks.failed), the old
 -- one comes back the same way. Each error lights the fault LED, is logged
--- and is kept in M.errors[name] until the script loads.
+-- and is kept in M.errors[name] until the script loads. One that fails later is not
+-- replaced: what failed of it is gone, the rest goes on, and the display says so (M.FailedMs) and the
+-- console's "script status" (loaded[name].failed).
 --
 -- The last good version of each script on the card is kept beside it, as
 -- NAME.lua.bak: load_file writes it after the script loads (if it is not
@@ -49,7 +51,8 @@
 --   scripts.list()                the loaded scripts' names, in load order
 --   scripts.is_loaded(name)       true if a script of that name is loaded
 --   scripts.loaded                name -> { name, from, source, exports,
---                                 since, previous }
+--                                 since, previous, failed (true: a handler or task
+--                                 of it did, and is gone) }
 --   scripts.errors                name -> the last error loading it or since
 --   scripts.globals               name -> the script's own globals: what it
 --                                 sets without local (kept when it is loaded
@@ -165,6 +168,7 @@ local lfs = require "lfs"
 local hooks = require "hooks"
 local sched = require "sched"
 local datafile = require "datafile"
+local display = require "display"
 local fault = require "fault"
 local files = require "files"
 local jobs = require "jobs"
@@ -202,6 +206,7 @@ M.Compile = false               -- true: the JIT may compile scripts (then the
         -- watchdog cannot stop one that hangs)
 
 M.Probation = 5                 -- s a replacement may fail in and be undone
+M.FailedMs = 5000               -- how long the display says that a script failed
 
 local loaded = {}               -- name -> { name, from, source, exports, since,
         --   previous = { name, from, source } (replaced) }
@@ -444,10 +449,15 @@ end
 
 -- A handler or task of a script failed (hooks.failed): a replacement
 -- loaded less than M.Probation s ago is undone at the next M.poll
+local late = {}                 -- the scripts that failed since, for the display to say
 hooks.failed = function(owner, err)
   local s = loaded[owner]
-  if s and s.previous and clock() - s.since < M.Probation * 1e6 then
+  if not s or s.unloading then return end
+  if s.previous and clock() - s.since < M.Probation * 1e6 then
     undo[owner] = err
+  elseif not s.failed then              -- (the first: the others often come of it)
+    s.failed, M.errors[owner] = true, tostring(err)
+    late[#late + 1] = owner
   end
 end
 
@@ -465,6 +475,12 @@ function M.stopped(name)
 end
 
 function M.poll()
+  while late[1] do
+    local name = table.remove(late, 1)
+    if loaded[name] and M.errors[name] then
+      display.message("Script", name, "Failed: " .. M.errors[name]:match("^[^\n]*"), M.FailedMs, true)
+    end
+  end
   if next(undo) == nil then return end
   local names = {}
   for name in pairs(undo) do names[#names + 1] = name end

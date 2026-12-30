@@ -36,7 +36,7 @@ function W.install(M, own, shown_again)
   -- The menus' own input (those that a message uses up, and a knob's turn): what it does cannot be seen
   -- under the welcome. Whatever else a control does, the volume, mute, a panic, a note, ends the
   -- welcome and is done
-  local menus_own = { menu = true, menu_press = true }
+  local menus_own = { menu = true, menu_press = true, arrow_up = true, arrow_down = true }
   for event in pairs(own) do menus_own[event] = true end
   local function welcome_input(source, action)
     if source ~= "keyboard" and action ~= nil and not menus_own[actions.parse(action)] then

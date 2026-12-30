@@ -81,7 +81,6 @@ a shared stage clock and tablet recovery. The following are candidates for follo
 A pad plays as it is plugged in ([`design.md`](design.md#decisions-taken), 17); [`P11.S1`](design/scenarios.md#p11s1-sound-with-only-a-game-pad) was played on the simulated Pi. Not yet:
 
 - **With a real pad and a TV:** whether she finds X, whether the message is read on a TV, how the stick bends under a thumb, and whether `gamepad.dead_zone` (0.12) is enough for a worn one.
-- **To be done: the D-pad with no HDMI screen** goes the other way through the lists: up is the knob turned on, which is the next item, further down. On the HDMI screen up goes up.
   To be turned round in lists (the user, 30 December 2026): [`priorities.md`](design/priorities.md#to-be-done), K.
 
 ## Game pads to try on a Pi

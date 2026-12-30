@@ -217,9 +217,11 @@ local function free_number()
   end
 end
 
--- "Perf000005": the default name for a new performance
+-- The name offered for a new performance: TG 1's voice's, or "Perf000005" if that has none
+local safe_name                 -- (below)
 function M.new_name()
-  return ("Perf%06d"):format(free_number() or st.perfs.last + 1)
+  local name = safe_name(S.voice_name(1)):match("^%s*(.-)%s*$")
+  return name ~= "" and name or ("Perf%06d"):format(free_number() or st.perfs.last + 1)
 end
 
 local startup = false           -- the start-up performance waits to be applied (M.apply_startup)
@@ -873,7 +875,7 @@ M.Forbidden = '\\/:*?"<>|'
 M.NameSize = 14
 
 -- A name as part of a file name: no characters FAT forbids
-local function safe_name(name)
+function safe_name(name)
   return (tostring(name):gsub("[%c" .. M.Forbidden:gsub("%p", "%%%0") .. "]", "_"))
 end
 
@@ -1119,7 +1121,7 @@ local function do_save_new(name)
     end
   end
   -- Listed again: a file that came over FTP since is not written over
-  local proposed = M.new_name()
+  local numbered = ("Perf%06d"):format(free_number() or st.perfs.last + 1)
   st.perfs = beside(perf.list_performances, st.banks, st.bank)
   yield("list bank")
   if st.perfs.unread then return nil, st.perfs.unread end
@@ -1133,7 +1135,7 @@ local function do_save_new(name)
   if not id then return nil, "the bank is full" end
   local index = ("%06d"):format(id)
   name = safe_name(name)
-  if name == "" or name == proposed then name = "Perf" .. index end
+  if name == "" or name == numbered then name = "Perf" .. index end
   local file = index .. "_" .. name .. perf.Extension
   local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
   local free, why = beside(lfs.absent, path)

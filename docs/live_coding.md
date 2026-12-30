@@ -125,6 +125,9 @@ on the display (`ERROR: kept`), and the fault LED lights. The last version
 that worked is kept on the card as `NAME.lua.bak`, and is loaded at boot if
 `NAME.lua` is broken.
 
+After the first five seconds, nothing is replaced: what failed is stopped, the rest of the script
+goes on, and the display says `Failed:` and why.
+
 Use panic or **All Sound Off** (CC 120) if notes stick. To recover from
 a script problem, check `script status NAME` or the log before reloading.
 [Stop the sound and collect logs](troubleshooting.md) MIDI System Reset goes further: it also stops the scripts' tasks and

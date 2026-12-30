@@ -152,10 +152,11 @@ all of them.**
    On an HDMI keyboard use the **Performance → Bank** menu to pick a bank.
 2. Play while you browse. Sounds load as you turn by default. If your unit
    is set to load on selection, press the knob to load the highlighted name.
+   Otherwise a press says **Loaded: play**, and changes nothing.
 3. To start with the sound you chose next time, go back to
    **Performance → Save → Use at start**, then confirm **Yes**. To keep a new
    version of an edited performance in the bank, use **Save → New** and give it
-   a name. **Overwrite** updates the current file after you confirm.
+   a name: it offers that of TG 1's voice. **Overwrite** updates the current file after you confirm.
 
 A **performance** is a whole setup, with its sounds, parts and effects. A
 **tone generator** (**TG**) is one part, such as the bass in a split or a
@@ -201,7 +202,7 @@ you close Learn Mode.
 
 **MIDI → Learnt CCs** lists the saved assignments. Select one there to
 forget it. On a writable card, mappings are kept between power cycles.
-If a knob jumps to its physical value when moved, look up MIDI Learn pickup.
+If a knob jumps to its physical value when moved, turn on **MIDI → Knob Pickup** (a new card has it on).
 [MIDI learn, pickup and endless encoders](configuring.md#midi)
 
 ## Wi-Fi

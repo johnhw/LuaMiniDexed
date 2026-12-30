@@ -130,7 +130,7 @@ function M.run(log)
 
       -- one from a computer, since the bank was listed
       write(folder .. "/000001_Perf000001.lua", "return {} -- mine")
-      performance.save_new(performance.new_name(), done)
+      performance.save_new("Perf000001", done)
       settle()
       check(told == "done" and read(folder .. "/000001_Perf000001.lua") == "return {} -- mine",
             "performances: one that came since is not written over")

@@ -123,7 +123,9 @@ replacement fails in its first five seconds, the previous script is
 reloaded from the start when available. Reloads can wait for the next bar line. [Live coding](live_coding.md)
 covers all of this.
 
-`script status NAME` on the console shows a script's last error. The last version that
+A script that fails later goes on without the part that failed (a handler or a task: it is
+stopped). The display says so once, and `script status NAME` on the console says it for as
+long as the script is loaded, with the error. The last version that
 loaded is kept beside each script, as `NAME.lua.bak`, and loads at boot if `NAME.lua` is
 broken. `lua.live_reload = false` turns the reloading off. Other files written over FTP
 run the hook point `file.changed (path, op)`, so a script can react to an upload of its
@@ -1856,7 +1858,7 @@ a separate Lua console for entering Lua code directly.
 | `demo [on\|off]` | A slow scale, to hear that it sounds |
 | `run FILE` | Runs the commands in a file (in `SD:/test/`, unless it has a path) |
 | `play FILE [loop] [live] [patch] [record]` | Plays a MIDI file ([Playing a MIDI file](#playing-a-midi-file)); `play stop` stops it |
-| `script status NAME` | Whether a script is loaded, and its last error |
+| `script status NAME` | Whether a script is loaded, whether a part of it failed and is stopped, and its last error |
 | `stats` | Counts of events, memory, the CPU and its guard, the voices by TG, the longest times |
 | `usbaudio` | The [USB audio interface](configuring.md#a-usb-audio-interface): what it does, or why it is not used, and its descriptors for a report |
 | `faults` | The errors caught, and how often each |

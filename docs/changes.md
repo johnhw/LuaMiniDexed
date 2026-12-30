@@ -30,6 +30,10 @@ new card in a session.
 - **PCCH, Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
   `minidexed.lua` afterwards, that counts.
 
+- **Performance is the first item of the top menu,** before Tone: whole sounds first. If you know the knob's steps by heart, each item from Tone to Master Volume is one step further on.
+- **The arrows go the way they point.** With no HDMI screen, a game pad's D-pad and a PC keyboard's ↑ and ↓ went through the lists as the knob turns, ↑ to the item below. ↑ is the item above now; on a value it is more,
+  as before. To have the old way on a pad: `gamepad.bindings = { up = "up", down = "down" }`.
+
 ### Guides for the new features
 
 | If you want to | Start here |
@@ -41,6 +45,10 @@ new card in a session.
 
 ### What is new
 
+- **A press on a performance in Load says "Loaded: play",** where it did nothing: turned to, it plays already.
+- **Save > New offers the name of TG 1's voice,** where it offered `Perf000123`.
+- **A learnt knob need not jump:** *Knob Pickup* in the MIDI menu, on for a new card. Yours stays as it is (`midi.learn_pickup`).
+- **A script that fails while it plays says so,** on the display and in `script status`, which said "loaded".
 - **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty
   place is stored in at once. The card has its first sound, First Light, in bank 127 too.
 - **One press loses no recording.** Rec/Stop (and `record_toggle` on a button) pressed on a recording that is held and not saved saves it, where it

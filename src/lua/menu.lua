@@ -1384,7 +1384,10 @@ H.performance = {
   select = function(it)
     local value = s.selected_perf
     if it.param == "load" then
-      if select_to_load() then load_perf(value) end
+      -- (turned to, it is loaded already: the press is answered, as many ask by it whether it is)
+      if not select_to_load() and value == perfs.current() and not perfs.busy() then
+        M.message("", "Loaded: play", perfs.name(value), nil, true)
+      elseif select_to_load() or value ~= perfs.wanted() then load_perf(value) end
     elseif perfs.valid(value) then
       local bank = perfs.bank()         -- (a bank select meanwhile: not deleted)
       ask(it, "Delete?", ("Delete %s?"):format(perfs.name(value)), function()

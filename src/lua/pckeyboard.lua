@@ -25,7 +25,7 @@
 -- this module off.
 --
 -- Other keys run actions (M.Bindings: by the modifiers held, then [code]
--- = action, keycodes.lua's codes): the arrows turn (up, down), select
+-- = action, keycodes.lua's codes): the arrows go up and down a list, or a value (arrow_up, arrow_down), select
 -- (right) and go back (left); Enter (and the keypad's), Esc, Backspace,
 -- Home, Page Up/Down (program), Tab (TG), keypad +/- (volume) and */
 -- (octave) do what they say; Alt+↑ ↓ (or Shift+↑ ↓) are as turned with the switch held, as
@@ -126,7 +126,7 @@ end
 -- [modifiers] = { [code] = action }
 M.Bindings = {
   [""] = {
-    [K.Up] = "up", [K.Down] = "down",           -- turn
+    [K.Up] = "arrow_up", [K.Down] = "arrow_down",
     [K.Right] = "select", [K.Enter] = "select", [K.KeypadEnter] = "select",
     [K.Left] = "back", [K.Escape] = "back", [K.Backspace] = "back",
     [K.Home] = "home",

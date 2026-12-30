@@ -1025,12 +1025,12 @@ to follow a complete task.
 
 | In the top menu | |
 |---|---|
+| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
 | **Tone** | the menu for each TG. When groups such as **TG1-8** appear, open the group first. |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
-| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
-| **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
+| **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Knob Pickup, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
 | **Lock** | the knobs, buttons and menus do nothing, but a button for `panic`, until one of them is held for two seconds: for a box [among strangers](playing_together.md#several-people-at-one-box) |
@@ -1129,7 +1129,7 @@ The actions:
 
 | Group | Actions |
 |---|---|
-| Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `perf_up` `perf_down` (the next performance of the bank, or the one before) `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
+| Menu | `select` `back` `home` `up` `down` (a knob's step: `up` is the next item of a list, or a value more) `arrow_up` `arrow_down` (an arrow key's: `arrow_up` is the item before, or a value more) `press_up` `press_down` `program_up` `program_down` `perf_up` `perf_down` (the next performance of the bank, or the one before) `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` (every note off; mute, a panic and the volume say what they did; turned up, a muted sound is heard) |
 | The panel | `lock` `unlock`: its knobs, buttons and menus do nothing but `panic`; one held for two seconds unlocks it too |
@@ -1173,7 +1173,7 @@ A USB game controller works the menus and plays as soon as it is plugged in, by 
 | Left stick | sideways the pitch bend; up the mod wheel; down nothing |
 | LT, RT (L2, R2) | the sustain pedal; aftertouch, the pressure on the keys |
 | LB, RB (L1, R1) | the performance before, after: the display says its name |
-| D-pad up, down | the menus up and down, as the encoder turns (held: repeats) |
+| D-pad up, down | up and down a list, as you read it; on a value, more and less (held: repeats) |
 | D-pad right, A | select |
 | D-pad left, B | back |
 | Back (Select, Share, Minus) | home |
@@ -1400,6 +1400,7 @@ voice or operator parameter, an effect's parameter. The MIDI menu has:
 | *Learn CC* | Learns one control for the parameter you showed last: Select, then move it. |
 | *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select forgets the one shown. |
 | *Forget CCs* | Select forgets them all. |
+| *Knob Pickup* | On: a learnt knob does nothing until it reaches its parameter's value, so the sound does not jump at the first touch. Kept over a restart. |
 
 Learning watches for 0.4 s after the first CC comes in. If one control moved, it is
 learnt, even if it already did something (the screen says what it was: `was cutoff`). If
@@ -1410,7 +1411,8 @@ TG gets it.
 
 Endless encoders that send relative values are found as they are learnt (the screen
 says `rel`): those that send 1 up and 127 down, and those that send 65 up and 63 down.
-A knob that jumps the value when you first touch it can wait instead:
+A knob that jumps the value when you first touch it can wait instead: *Knob Pickup* in the MIDI menu, or
+in `minidexed.lua`, where a new card has it on (a card set up before 1.7 stays as it was):
 
 ```lua
 midi.learn_pickup = true   -- a learnt knob moves its parameter only once it reaches its value
