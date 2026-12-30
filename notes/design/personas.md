@@ -2,7 +2,7 @@
 
 > **Read it** before you design a menu, a setting, a panel, a message or a default, and before you test the UI on people
 > (real or [simulated](../simulated-users.md)). The walks through, step by step, are in [`scenarios.md`](scenarios.md).
-> **State:** a draft for the user to review. It grew from the user's first pass: its 13 people, ten more, and one (P24) the user added since.
+> **State:** a draft for the user to review. It grew from the user's first pass: its 13 people, ten more, then Harry (P24) and Grey (P25).
 > **In short:** many people want only to plug in and play, the same way every time; a few want to change everything.
 > Both must be served, and the first must never pay for the second. What a first-day user needs is in the menus, never only
 > in a file. A saved sound, and a stage set-up, never change by surprise. Refer to people and walks by their ids (P1, P1.S1).
@@ -12,7 +12,7 @@
 
 ## How to use them
 
-- **Each persona has an id, P1 to P24, and each walk one of its own, P1.S1 and on.** Tests, notes and commits name them by it.
+- **Each persona has an id, P1 to P25, and each walk one of its own, P1.S1 and on.** Tests, notes and commits name them by it.
   The ids never change and are never used again: a persona or walk that goes is marked *retired*, and stays.
 - **The walks are in [`scenarios.md`](scenarios.md),** each with its situation, its steps, what the person must see or hear,
   where it can go wrong, and what "done" is. "Done" is judged at the next start, as [`simulated-users.md`](../simulated-users.md)
@@ -31,7 +31,7 @@
 ## The personas
 
 Each has: who they are; their set-up and ways in; what they want; what they know and do not; what frustrates them; what
-success is. The first thirteen are the user's, in the user's order, and so is P24.
+success is. The user supplied the first thirteen, in this order, and added P24 and P25.
 
 ### P1 Andy, a jazz pianist
 
@@ -320,6 +320,26 @@ success is. The first thirteen are the user's, in the user's order, and so is P2
   that is the same each night; a take that ends at fifteen minutes; explaining a box to a stranger while it hums.
 - **Success:** an evening of two hours that nobody led, with the box in the middle, that begins from nothing and ends in silence, and all of it on the stick.
 
+### P25 Grey, who performs with TouchOSC
+
+- **Who:** performs electronic music from a tablet. Grey launches prepared sequences and shapes their sound live.
+  The sequences supply the notes.
+- **Set-up:** a tablet running a custom TouchOSC layout over a dedicated stage network, LuaMiniDexed as one sound source,
+  and a hardware sequencer and other MIDI instruments. A lighting controller drives the DMX rig and takes its timing
+  from the stage clock through an existing bridge. Grey builds the layout and prepares the set on a laptop. **Ways in:**
+  OSC is the main control surface. MIDI brings in notes and clock from the sequencer. Grey edits files and scripts on
+  the card and uses the console at rehearsal.
+- **Wants:** named cue buttons, banks of faders and XY pads that can change several parameters together, and feedback on
+  the tablet about the cue that is playing. Sequences, the other MIDI instruments and lighting cues should stay in
+  step. If the tablet drops off the network, the wired instruments should carry on and the tablet should show the
+  current state when it returns.
+- **Knows:** OSC addresses and message types, TouchOSC layouts, MIDI routing and clock, and enough Lua to adapt a
+  script. The lighting operator looks after DMX fixtures and addresses.
+- **Frustrated by:** a cue that fires on both press and release, a tablet showing yesterday's settings, a second
+  device taking over the clock, or a reconnect that launches a cue or jumps a level.
+- **Success:** after power-up the custom layout controls the right sounds, each cue starts on its intended beat, and
+  Grey can recover the tablet during a rehearsal without breaking the set or losing their place.
+
 ## Who uses which way in
 
 ● the main way, ○ now and then. *Network* is FTP, OSC, network MIDI and live coding's reload; *console* is serial, telnet
@@ -351,6 +371,7 @@ or the HDMI screen's Lua console.
 | P22 Bev | ● | | | ○ | ● | | | |
 | P23 Pat | ○ | | | | | ● | ● | |
 | P24 Harry | ○ | | | | ● | ○ | ● | ○ |
+| P25 Grey | | | | | ● | ○ | ● | ● |
 
 Read down a column to see who a way in must serve. The small display serves the most people, and the least able
 (P5, P16's pupils, P18, P22 on a bright stage); the MIDI controller is the one way nearly everyone uses.
@@ -391,6 +412,8 @@ Read down a column to see who a way in must serve. The small display serves the 
   P4 and P12 want nothing locked. A known state to return to, chosen by the owner, serves both.
 - **A stable API against progress.** P21's scripts and P20's core run on releases they did not test. What scripts and cores use
   is a contract, as files are ([`compatibility.md`](../compatibility.md)).
+- **Control and timing can travel separately.** P25 launches cues over OSC while the wired sequencer supplies notes
+  and clock. The tablet must be able to recover its view of the set while the music carries on.
 - **Diagnosis at a distance.** P23 and P19 help people they cannot see. Every report and log names the release and the board,
   and says what was wrong in words the helper can repeat.
 
