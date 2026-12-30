@@ -419,7 +419,7 @@ M.schema = {
   { "record.path",                      "string", "recordings", "record.naming = \"custom\": the folder, on record.target's volume, made if it is missing" },
   { "record.midi",                      "choice", "both",       "a MIDI file beside each recording (0001.mid), timed to fit the WAV: in, what came in (every device, before scripts and routing: track 1); out, what each TG was given after them (a track each); both; or off", choices = { "both", "in", "out", "off" } },
   { "record.audio",                     "bool",   true,         "save the sound as a WAV file; false: a save writes only the MIDI file and the patch (record.midi, record.patch), at once (the recording's memory is still used: it sets the time saved)" },
-  { "record.patch",                     "bool",   true,         "with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was)" },
+  { "record.patch",                     "bool",   true,         "with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was); if it was changed by the time of the save, that beside it too (0001-end.lua)" },
   { "record.save_on_stop",              "bool",   true,         "once: a stop saves at once" },
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
   { "record.reserve_mb",                "number", 0,            "MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside", min = 0, max = 4096 },
