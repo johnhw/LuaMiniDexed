@@ -34,6 +34,7 @@ and nothing of the others in the kernel, its menus or its files. [`cores.sh`](co
 |---|---|
 | [`quickstart.md`](quickstart.md) | a core of your own, playing, in a quarter of an hour, and a first change to its sound |
 | [`guide.md`](guide.md) | how the parts go together, and how to decide: the voice, the sound, its cost, what takes long to load, how to test it |
+| [`common.md`](common.md) | what every synth does alike, since the DX7 did it: how a core gets each feature, and how one that cannot says so |
 | [`faq.md`](faq.md) | what goes wrong, why, and what may never be changed |
 | [`api.md`](api.md) | the reference: every field, function and class member |
 
