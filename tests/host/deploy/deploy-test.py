@@ -226,7 +226,7 @@ for card in (dict(Own), {k: v for k, v in Own.items() if k != "performance.lua"}
 	had = "its own performance.lua" if "performance.lua" in card else "none"
 	S.card = dict(card)
 	status, text = script("run-hw.sh", "eq", out=os.path.join(Work, "hw"))
-	left = {k: v for k, v in S.card.items() if not k.startswith(("lua/tests/", "examples/", "test/library/"))}
+	left = {k: v for k, v in S.card.items() if not k.startswith(("lua/tests/", "examples/", "lua/library/", "test/library/"))}
 	check(f"run-hw.sh: the card's own back ({had})", status == 1 and "FAILED: eq" in text and left == card)
 # ... and asked which kernel runs, with no answer: it stops before it touches the card
 S.card = dict(Own)
