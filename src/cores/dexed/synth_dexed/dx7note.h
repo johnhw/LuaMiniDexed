@@ -129,6 +129,8 @@ class Dx7Note {
     Dx7Note();
     void init(const uint8_t patch[156], int midinote, int velocity, int srcnote, int porta, const Controllers *ctrls);
 
+    // The noise wave's seed (the tests: two notes with the same noise)
+    void seedNoise(uint64_t seed) { noise_seed_ = seed; }
     // A block of this note alone (the tests), added to buf
     void compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
     // MiniDexed: the operators' parameters this block, for the engine's render of several
@@ -154,12 +156,15 @@ class Dx7Note {
     // MiniDexed: whether the quick path can play it (FastUnit; the msfa
     // engine only: the caller's to know), as refreshExt left it, and its
     // steps this block (a unit's: FastUnit)
-    bool quick() const { return plain_ && algorithm_ < FmCore::ClassicAlgorithms; }
+    bool quick() const { return algorithm_ < FmCore::ClassicAlgorithms; }
+    // Waves: for notes of which some have waves (hasWaves)
+    bool hasWaves() const { return waves_ != 0; }
+    template <bool Waves>
     void plan(BlockMod &mod, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix);
     // the same oversampled: planRuns, then planRun for each run of the
     // block, in order (as prepareRuns and renderPart)
     void planRuns(BlockMod &mod, const Controllers *ctrls, FastRuns &runs, int lg_over);
-    template <int Over>
+    template <int Over, bool Waves>
     void planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over);
 #endif
     void keyup();
@@ -222,6 +227,8 @@ class Dx7Note {
     enum { LevelsSet, LevelsEnv, LevelsAmp };   // (planOps: the levels as they are, or set here)
     template <int Levels>
     unsigned planOps(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
+    template <bool Waves, class Unit>
+    void planShape(Unit &unit, FastUnitBase::Note &note, unsigned sounding, FastShapes &shapes, bool mix, int32_t *fb_buf);
     unsigned planLevels(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
 #endif
     void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
@@ -259,7 +266,7 @@ class Dx7Note {
     // kept within the top 96 >> shift dB below its peak (eg_top_), until
     // the key is released (then on to silence from the level it was at)
     void initEgShift(int op, int outlevel);
-    bool plain_;        // MiniDexed: every operator on the sine
+    uint8_t waves_;     // MiniDexed: the operators not on the sine, a bit each
     bool eg_shift_any_; // MiniDexed: an operator with EG shift
     bool amp_any_;      // MiniDexed: an operator the amplitude modulation moves
     // MiniDexed: what the frequencies were last set for (setFreqs)
@@ -280,7 +287,7 @@ class Dx7Note {
     uint8_t note_amount_[6];
     // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
     // each note of this voice, and each of its operators, a new one
-    uint64_t noise_seed_;
+    uint64_t noise_seed_;      // (seedNoise)
     uint64_t noise_from_;       // (this note's first, and whether noise_ is set from it)
     bool noise_seeded_;
     int32_t eg_top_[6];

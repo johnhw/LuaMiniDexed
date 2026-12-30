@@ -96,7 +96,8 @@
 	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, unsigned nOver, uint32_t *pHash)) \
 	/* The quick path for the DX7's algorithms (fm_fast.h) against the */ \
 	/* engine's own render: a random voice, notes and changes made from nSeed */ \
-	/* (algorithm nSeed % 32 + 1), nCalls calls of 1-4 blocks, played both */ \
+	/* (algorithm nSeed % 32 + 1; nSeed / 32: what else moves, and from 4 */ \
+	/* on waves too), nCalls calls of 1-4 blocks, played both */ \
 	/* ways. Returns how many calls' samples differ (0: none; ~0: not run); */ \
 	/* *pHash: the output's hash */ \
 	X (unsigned, md_test_quick_notes, (unsigned nSeed, unsigned nCalls, unsigned nRate, unsigned nOver, uint32_t *pHash)) \

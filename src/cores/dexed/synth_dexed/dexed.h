@@ -460,11 +460,12 @@ class Dexed
     // false: as every other note (the tests: the same samples either way)
     bool use_quick = true;
 #ifdef FM_FAST
+    template <bool Waves>
     void playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
                    int32_t *sum, float *out);
     FastShapes shapes;
     static void addNote(ProcessorVoice &voice, const int32_t *in, float *out);
-    template <int Over>
+    template <int Over, bool Waves>
     void playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note, int32_t *sum, float *out);
 #endif
     uint8_t max_notes;

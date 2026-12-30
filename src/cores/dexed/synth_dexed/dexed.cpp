@@ -224,7 +224,8 @@ void Dexed::deactivate(void)
 // four at a time, each four's blocks one after the other: added to sum (Q15
 // and as many blocks), or with a note at a gain of its own (by_note), one
 // by one to out. Each unit's feedback chains are done while the one before
-// it plays its sines.
+// it plays its sines. Waves: some of the notes have waves
+template <bool Waves>
 void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
                       int32_t *sum, float *out)
 {
@@ -252,19 +253,27 @@ void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, co
           for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
             __builtin_prefetch(q + o, 0, 2);
         }
-        voices[notes[at + k]].dx7_note->plan(mod[b], &controllers, *next, shapes, !by_note[b]);
+        voices[notes[at + k]].dx7_note->plan<Waves>(mod[b], &controllers, *next, shapes, !by_note[b]);
       }
       next->start();
+      if (Waves)
+        next->playLoops();
     }
     if (now != NULL)
     {
       FastUnit *ahead = more ? next : NULL;
-      if (!by_note[now_b])
+      if (Waves && !by_note[now_b])
+        for (int k = 0; k < now->notes; k++)
+          now->playWaved(k, sum + now_b * _N_, ahead, bus.get());
+      else if (!by_note[now_b])
         now->play(0, now->notes, sum + now_b * _N_, ahead, bus.get());
       else
         for (int k = 0; k < now->notes; k++)
         {
-          now->play(k, k + 1, NULL, ahead, bus.get());
+          if (Waves)
+            now->playWaved(k, NULL, ahead, bus.get());
+          else
+            now->play(k, k + 1, NULL, ahead, bus.get());
           addNote(voices[now_notes[k]], now->heard(k, bus.get()), out + now_b * _N_);
         }
     }
@@ -285,7 +294,7 @@ void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, co
 
 // MiniDexed: the same oversampled, one block: each four notes planned once
 // for it, then played in Runs runs
-template <int Over>
+template <int Over, bool Waves>
 void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note,
                           int32_t *sum, float *out)
 {
@@ -302,6 +311,7 @@ void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool b
     if (more)
     {
       next->clear();
+      next->run = run;
       shapes.unit++;
       for (int k = 0; k < n; k++)
       {
@@ -315,19 +325,27 @@ void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool b
           }
           voices[notes[at + k]].dx7_note->planRuns(mod, &controllers, runs[k], lg_over);
         }
-        voices[notes[at + k]].dx7_note->planRun(*next, runs[k], shapes, !by_note, lg_over);
+        voices[notes[at + k]].dx7_note->planRun<Over, Waves>(*next, runs[k], shapes, !by_note, lg_over);
       }
       next->start();
+      if (Waves)
+        next->playLoops();
     }
     if (now != NULL)
     {
       Unit *ahead = more ? next : NULL;
-      if (!by_note)
+      if (Waves && !by_note)
+        for (int k = 0; k < now->notes; k++)
+          now->playWaved(k, sum + now_run * Unit::Run, ahead, bus.get());
+      else if (!by_note)
         now->play(0, now->notes, sum + now_run * Unit::Run, ahead, bus.get());
       else
         for (int k = 0; k < now->notes; k++)
         {
-          now->play(k, k + 1, NULL, ahead, bus.get());
+          if (Waves)
+            now->playWaved(k, NULL, ahead, bus.get());
+          else
+            now->play(k, k + 1, NULL, ahead, bus.get());
           ProcessorVoice &voice = voices[now_notes[k]];
           addRun(voice, now->heard(k, bus.get()), now_run * Unit::Run, Unit::Run, sum, out);
         }
@@ -497,6 +515,7 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     uint8_t slow_notes[256];
 #ifdef FM_FAST
     int quick = 0;
+    bool waves = false;         // (of these: some have waves)
     uint8_t quick_notes[256];
 #endif
     for (uint8_t note = 0; note < used_notes; note++)
@@ -505,7 +524,10 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
         voices[note].dx7_note->refreshExt();
 #ifdef FM_FAST
         if (engineType == MSFA && use_quick && voices[note].dx7_note->quick())
+        {
           quick_notes[quick++] = note;
+          waves = waves || voices[note].dx7_note->hasWaves();
+        }
         else
 #endif
           slow_notes[slow++] = note;
@@ -525,7 +547,10 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     }
     if (quick > 0)
     {
-      playQuick(quick_notes, quick, mod, nb, by_note, sum.get(), buffer + i);
+      if (waves)
+        playQuick<true>(quick_notes, quick, mod, nb, by_note, sum.get(), buffer + i);
+      else
+        playQuick<false>(quick_notes, quick, mod, nb, by_note, sum.get(), buffer + i);
       for (int b = 0; b < nb; b++)
         summed[b] = !by_note[b];
     }
@@ -671,6 +696,7 @@ void Dexed::notesOver(float *out)
   bool by_note = false;
 #ifdef FM_FAST
   int quick = 0;
+  bool waves = false;
   uint8_t quick_notes[256];
 #endif
   for (uint8_t note = 0; note < used_notes; note++)
@@ -679,7 +705,10 @@ void Dexed::notesOver(float *out)
       voices[note].dx7_note->refreshExt();
 #ifdef FM_FAST
       if (engineType == MSFA && use_quick && voices[note].dx7_note->quick())
+      {
         quick_notes[quick++] = note;
+        waves = waves || voices[note].dx7_note->hasWaves();
+      }
       else
 #endif
         slow_notes[slow++] = note;
@@ -697,11 +726,18 @@ void Dexed::notesOver(float *out)
   if (quick > 0)
     switch (over)
     {
-      case 2: playQuickOver<2>(quick_notes, quick, mod, by_note, sum, out); break;
-      case 4: playQuickOver<4>(quick_notes, quick, mod, by_note, sum, out); break;
-      case 8: playQuickOver<8>(quick_notes, quick, mod, by_note, sum, out); break;
-      case 16: playQuickOver<16>(quick_notes, quick, mod, by_note, sum, out); break;
-      default: playQuickOver<32>(quick_notes, quick, mod, by_note, sum, out);
+#define RUNS(n) \
+        if (waves) \
+          playQuickOver<n, true>(quick_notes, quick, mod, by_note, sum, out); \
+        else \
+          playQuickOver<n, false>(quick_notes, quick, mod, by_note, sum, out); \
+        break;
+      case 2: RUNS(2)
+      case 4: RUNS(4)
+      case 8: RUNS(8)
+      case 16: RUNS(16)
+      default: RUNS(32)
+#undef RUNS
     }
 #endif
 

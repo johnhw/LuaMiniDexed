@@ -81,6 +81,59 @@ void FastUnitOver<Over>::finish() {
       chains.state[k][i] = chains.out[k][First + Run - Last + i];
 }
 
+// Samples n * _N_ and on of operator op of note k, a block for a wave's kernel
+template <int Over>
+inline FmOpKernel::LoopOp FastUnitOver<Over>::part(int k, int op, int n, const int32_t *in) const {
+  const Op &s = note[k].op[op];
+  const FmOpParams &p = waved[k].params[op];
+  FmOpTables *const tables = p.wave >= FmOpKernel::FirstTableWave ? waved[k].tables + op : NULL;
+  if (tables != NULL && Over > 1)
+    tables->runs = Over - (run * (Run / _N_) + n);
+  const int32_t gain = s.gain + s.dgain * (n * _N_);
+  return { p.wave, p.amount, p.width, tables, waved[k].noise + op, in,
+           (int32_t) ((uint32_t) s.phase + (uint32_t) s.freq * (n * _N_)), s.freq, gain, gain + s.dgain * _N_ };
+}
+
+template <int Over>
+void FastUnitOver<Over>::playLoops() {
+  for (int n = 0; n < Run / _N_ && loops > 0; n++) {
+    FmOpKernel::Loop play[Notes];
+    for (int i = 0; i < loops; i++) {
+      play[i].n = 1;
+      play[i].op[0] = part(loop[i].note, loop[i].op, n, NULL);
+      play[i].output = rare[Notes - 1 - i] + n * _N_;
+      play[i].add = false;
+      play[i].fb_buf = loop[i].fb_buf;
+      play[i].fb_shift = loop[i].fb_shift;
+    }
+    FmOpKernel::compute_loops(play, loops, Over);
+  }
+}
+
+template <int Over>
+void FastUnitOver<Over>::playWaved(int k, int32_t *mix, FastUnitOver *next, int32_t *bus) {
+  Note &own = note[k];
+  const FastShape *const shape = own.shape;
+  auto at = [&] (int i) { return i == FastShape::FbOut ? own.fbout : bus + i * Run; };
+  for (const FastShape::Step *s = shape->step; ; s++) {
+    if (s->kind < FastShape::End) {             // (the loops, up to the next wave)
+      own.shape = (const FastShape *) s;
+      play(k, k + 1, mix, next, bus);
+      while (s->kind < FastShape::End)
+        s++;
+    }
+    if (s->kind == FastShape::End)
+      break;
+    const bool add = (s->kind & FastShape::Add) != 0;
+    for (int n = 0; n < Run / _N_; n++) {
+      const FmOpKernel::LoopOp o = part(k, s->at / sizeof(Op), n, s->kind & FastShape::In ? at(s->in) + n * _N_ : NULL);
+      FmOpKernel::compute_wave(o.wave, o.amount, o.tables, at(s->out) + n * _N_, o.input, o.phase, o.freq,
+                               o.gain1, o.gain2, add, o.noise, o.width, Over);
+    }
+  }
+  own.shape = shape;
+}
+
 template struct FastUnitOver<1>;
 template struct FastUnitOver<2>;
 template struct FastUnitOver<4>;
@@ -89,7 +142,7 @@ template struct FastUnitOver<16>;
 template struct FastUnitOver<32>;
 
 // As EngineMsfa::render walks the algorithm
-void FastShape::make(uint16_t k) {
+void FastShape::make(uint32_t k) {
   enum { None = 0xff };
   const FmAlgorithm &alg = FmCore::classic(k & 31);
   const int sounding = (k >> 5) & 63;
@@ -121,7 +174,7 @@ void FastShape::make(uint16_t k) {
     } else {
       if (to == None)
         held[outbus] = outbus;
-      s->kind = (in != None ? In : 0) | (to != None ? Add : 0);
+      s->kind = (in != None ? In : 0) | (to != None ? Add : 0) | (k >> (16 + op) & 1 ? Wave : 0);
       s->in = in != None ? in : 0;
       s->out = held[outbus];
       if (outbus == 0)
@@ -131,7 +184,7 @@ void FastShape::make(uint16_t k) {
   }
   heard = held[0] != None ? held[0] : Silent;
   if (mix && heard != Silent) {
-    if (last != NULL && last == s - 1) {        // (nothing after it adds to the output)
+    if (last != NULL && last == s - 1 && last->kind < Wave) {   // (nothing after it adds to the output)
       last->kind |= Sum;
     } else {
       s->at = 0;

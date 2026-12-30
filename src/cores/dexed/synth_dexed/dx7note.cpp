@@ -246,7 +246,7 @@ Dx7Note::Dx7Note() {
     eg_level_[op] = 0;
   }
   released_ = false;
-  plain_ = true;
+  waves_ = 0;
   amp_any_ = false;
   eg_shift_any_ = false;
   noise_from_ = 0;
@@ -438,14 +438,14 @@ void Dx7Note::refreshExt() {
   if (op_ext_ == NULL || (ext_serial != 0 && ext_serial == ext_seen_))
     return;
   __atomic_thread_fence(__ATOMIC_ACQUIRE);
-  plain_ = true;
+  waves_ = 0;
   bool noise = false;
   for (int op = 0; op < 6; op++) {      // (OP1 first in op_ext_)
     int amount = note_amount_[op] + amount_offset_[5 - op];
     params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
     params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
     params_[op].width = op_ext_[5 - op][OP_EXT_P2];
-    plain_ = plain_ && params_[op].wave == 0;
+    waves_ |= (params_[op].wave != 0) << op;
     noise = noise || params_[op].wave == FmOpKernel::WaveNoise;
     // (its table: kept apart, written only for a table wave; the
     // engine reads it only then: FmCore::Note)
@@ -696,7 +696,8 @@ inline unsigned Dx7Note::planOps(BlockMod &m, const Controllers *ctrls, FastUnit
 
 // (the levels: the envelopes' alone, or with the amplitude modulation, but
 // for what is rarely used; the operators into ops)
-inline unsigned Dx7Note::planLevels(BlockMod &m, const Controllers *ctrls, FastUnit::Op *ops) {
+// (in line: plan is there twice, and GCC would call it, 20 instructions a note)
+inline __attribute__ ((always_inline)) unsigned Dx7Note::planLevels(BlockMod &m, const Controllers *ctrls, FastUnit::Op *ops) {
   uint64_t gains;
   memcpy(&gains, op_gain_, sizeof(gains));
   if (__builtin_expect(eg_shift_any_ || gains != 0 || ctrls->opSwitch != 0x3f, 0)) {
@@ -706,19 +707,34 @@ inline unsigned Dx7Note::planLevels(BlockMod &m, const Controllers *ctrls, FastU
   return amp_any_ ? planOps<LevelsAmp>(m, ctrls, ops) : planOps<LevelsEnv>(m, ctrls, ops);
 }
 
+// The shape a planned note plays its operators in, and its feedback operator
+template <bool Waves, class Unit>
+inline __attribute__ ((always_inline))
+void Dx7Note::planShape(Unit &unit, FastUnitBase::Note &note, unsigned sounding, FastShapes &shapes, bool mix,
+                        int32_t *fb_buf) {
+  const int k = &note - unit.note;
+  const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12
+                                      | (Waves ? waves_ << 16 : 0), unit.spare[k]);
+  note.shape = &shape;
+  if (Waves)
+    unit.waved[k] = { params_, tables_, noise_ };
+  if (shape.fb >= 0)
+    note.fbout = Waves && waves_ >> shape.fb & 1 ? unit.addLoop(k, shape.fb, fb_buf, fb_shift_)
+                 : unit.chain(note.op[shape.fb], fb_buf, fb_shift_);
+}
+
 // MiniDexed: prepare, and the note's steps this block put into unit: the
 // same as prepare and then EngineMsfa::render, in one walk over the operators
+template <bool Waves>
 void Dx7Note::plan(BlockMod &m, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix) {
   preparePitch(m, ctrls);
   FastUnit::Note &note = unit.note[unit.notes++];
   const unsigned sounding = planLevels(m, ctrls, note.op);
   preparePorta();
-  const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12,
-                                      unit.spare[&note - unit.note]);
-  note.shape = &shape;
-  if (shape.fb >= 0)
-    note.fbout = unit.chain(note.op[shape.fb], fb_buf_, fb_shift_);
+  planShape<Waves>(unit, note, sounding, shapes, mix, fb_buf_);
 }
+template void Dx7Note::plan<false>(BlockMod &, const Controllers *, FastUnit &, FastShapes &, bool);
+template void Dx7Note::plan<true>(BlockMod &, const Controllers *, FastUnit &, FastShapes &, bool);
 
 void Dx7Note::planRuns(BlockMod &m, const Controllers *ctrls, FastRuns &runs, int lg_over) {
   preparePitch(m, ctrls);
@@ -737,7 +753,7 @@ void Dx7Note::planRuns(BlockMod &m, const Controllers *ctrls, FastRuns &runs, in
   }
 }
 
-template <int Over>
+template <int Over, bool Waves>
 void Dx7Note::planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over) {
   FastUnitBase::Note &note = unit.note[unit.notes++];
   unsigned sounding = 0;
@@ -755,17 +771,13 @@ void Dx7Note::planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shap
     r.phase_on += r.phase_step;
     sounding |= (unsigned) (gain1 >= LevelThresh || gain2 >= LevelThresh) << op;
   }
-  const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12,
-                                      unit.spare[&note - unit.note]);
-  note.shape = &shape;
-  if (shape.fb >= 0)
-    note.fbout = unit.chain(note.op[shape.fb], fb_over_, fb_shift_);
+  planShape<Waves>(unit, note, sounding, shapes, mix, fb_over_);
 }
-template void Dx7Note::planRun(FastUnitOver<2> &, FastRuns &, FastShapes &, bool, int);
-template void Dx7Note::planRun(FastUnitOver<4> &, FastRuns &, FastShapes &, bool, int);
-template void Dx7Note::planRun(FastUnitOver<8> &, FastRuns &, FastShapes &, bool, int);
-template void Dx7Note::planRun(FastUnitOver<16> &, FastRuns &, FastShapes &, bool, int);
-template void Dx7Note::planRun(FastUnitOver<32> &, FastRuns &, FastShapes &, bool, int);
+#define RUNS(over) \
+  template void Dx7Note::planRun<over, false>(FastUnitOver<over> &, FastRuns &, FastShapes &, bool, int); \
+  template void Dx7Note::planRun<over, true>(FastUnitOver<over> &, FastRuns &, FastShapes &, bool, int);
+RUNS(2) RUNS(4) RUNS(8) RUNS(16) RUNS(32)
+#undef RUNS
 #endif
 
 void Dx7Note::keyup() {
