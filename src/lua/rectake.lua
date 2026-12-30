@@ -6,8 +6,9 @@
 --                           waits), or nil and why. t has more: settings (the record section, a copy),
 --                           name (a file's, or nil), patch, patch_end (the performance's text as it
 --                           began and as it ended, or nil), dry
---                           (what it took), ended = fn(t, frames, last), when it is written:
---                           frames 0 if there is nothing of it; last: no other file goes on with it
+--                           (what it took), ended = fn(t, frames, last, why), when it is written:
+--                           frames 0 if there is nothing of it; last: no other file goes on with it; why: it ended
+--                           by itself (rectake.Full: no room)
 --   rectake.finish(to)      the one that goes on ends at that frame
 --   rectake.abort()         the one being written is given up and its file removed, if its end was
 --                           known from the start (a loop's save); true, or nil and why
@@ -46,8 +47,9 @@ M.Unfinished = "recording-unfinished.txt"       -- (C++'s: at the volume's root 
 local Done, Aborted, Failed = 2, 4, 3           -- md_record_info's save
 local NoRoom, Slow, Length, Unmended = -7, -105, -106, -107     -- and its save_error, done,
 local Nothing = -100                            -- or failed
+M.Full = "no room"
 M.Errors = {
-  [NoRoom] = "no room", [Slow] = "the card is too slow", [-104] = "a write failed (a card or drive taken out)",
+  [NoRoom] = M.Full, [Slow] = "the card is too slow", [-104] = "a write failed (a card or drive taken out)",
   [Nothing] = "nothing recorded", [-101] = "a save is running", [-102] = "a bad name or format", [-103] = "no memory for the save",
   [Unmended] = "a recording that was cut off there is not put right yet (" .. M.Unfinished .. ", at its root)",
 }
@@ -75,14 +77,16 @@ local function time_text(frames, rate)
   return ("%d:%02d"):format(math.floor(s / 60), s % 60)
 end
 
--- A take's MIDI file and patch, through the jobs (a little in each pass); then the drive may go
-local function beside(t, from, to, rate)
-  local left = 1
+-- A take's MIDI file and patch, through the jobs (a little in each pass); then the drive may go, and saved: the
+-- file's name, to say that it is
+local function beside(t, from, to, rate, saved)
+  local left, all = 1, true
   companions = companions + 1
-  local function done()
-    left = left - 1
+  local function done(ok)
+    left, all = left - 1, all and ok
     if left > 0 then return end
     companions = companions - 1
+    if saved then M.say("Record", all and "Saved" or t.path and "WAV only" or "Not all saved", saved) end
     -- (another file may be written there by now)
     if not (now and now.volume == t.volume) then storage.hold(t.volume, false) end
   end
@@ -105,7 +109,7 @@ local function beside(t, from, to, rate)
     left = left + 1
     jobs.write_file(t.base .. M.AtEnd, t.patch_end, done)
   end
-  done()
+  done(true)
 end
 
 -- A mend begun, if a note there says that there is something to mend
@@ -117,9 +121,9 @@ local function look(volume)
   return true
 end
 
-local function ended(t, frames, last)
+local function ended(t, frames, last, why)
   if open == t then open = nil end
-  if t.ended then hooks.call({ owner = nil, timed = false }, "record: a take's end", t.ended, t, frames, last) end
+  if t.ended then hooks.call({ owner = nil, timed = false }, "record: a take's end", t.ended, t, frames, last, why) end
 end
 
 -- The next that waits, if the writer is free: its path, or nil and why. mended: the volume whose mend has just
@@ -201,14 +205,14 @@ local function written(t, i)
     log("%s: %s, ended by a reset", t.path, time_text(good, rate))
     return
   end
-  local last = true
+  local last, saved, cut = true, nil, nil
   if i.save == Aborted then
     if code ~= 0 then fault.warn("record", ("%s: aborted, but not removed: %s"):format(t.path, error_text(code)))
     else log("save %s aborted", t.path) end
     M.say("Record", "Aborted", code ~= 0 and "The file stays" or "")
   elseif i.save == Done and code == 0 then
     log("saved %s: %s, %.1f MB", t.path, time_text(good, rate), i.save_done / 1048576)
-    M.say("Record", "Saved", name)
+    saved = name                -- (said once all of it is)
   elseif i.save == Done and code == Length then
     log("%s: %s, as much as a WAV file holds: the next goes on with it", t.path, time_text(good, rate))
     last = false
@@ -224,16 +228,17 @@ local function written(t, i)
       n.restarts = (t.restarts or 0) + 1
       text = text .. ". Another file goes on from now"
     end
+    cut = error_text(code)
     fault.warn("record", text)
     M.say("Record", last and "Cut short" or "A gap", error_text(code))
   end
   if i.save_clips > 0 then log.warn("%s: %d samples clipped (16-bit)", t.path, i.save_clips) end
   if good > 0 and i.save ~= Aborted then
-    beside(t, t.from, t.from + good, rate)
+    beside(t, t.from, t.from + good, rate, saved)
   else
     storage.hold(t.volume, false)
   end
-  ended(t, i.save ~= Aborted and good or 0, last)
+  ended(t, i.save ~= Aborted and good or 0, last, cut)
 end
 
 function M.poll()
@@ -255,8 +260,7 @@ function M.poll()
   if t and not t.path then      -- (record.audio = false: nothing but its end is waited for)
     if t.to then
       now = nil
-      beside(t, t.from, t.to, info.rate)
-      M.say("Record", "Saved", t.base:match("[^/]*$"))
+      beside(t, t.from, t.to, info.rate, t.base:match("[^/]*$"))
       ended(t, t.to - t.from, true)
     end
   elseif t and info.save ~= 1 then

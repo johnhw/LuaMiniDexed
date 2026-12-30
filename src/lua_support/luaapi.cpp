@@ -910,6 +910,42 @@ int md_fs_mount (const char *pVolume, int bMount)
 	return -FR_INVALID_DRIVE;
 }
 
+double md_fs_free_kb (const char *pVolume)
+{
+	const FATFS *pFS = 0;
+	if (pVolume == 0)
+	{
+		return -1;
+	}
+	if (strcmp (pVolume, "SD:") == 0)
+	{
+		// (the kernel's own, mounted once and for good: asked of FatFs the first time)
+		static const FATFS *s_pCard = 0;
+		DIR Root;
+		if (s_pCard == 0 && f_opendir (&Root, "SD:/") == FR_OK)
+		{
+			s_pCard = Root.obj.fs;
+			f_closedir (&Root);
+		}
+		pFS = s_pCard;
+	}
+	else
+	{
+		static const char *Names[] = { "USB:", "USB2:", "USB3:" };
+		for (unsigned i = 0; i < 3; i++)
+		{
+			if (strcmp (pVolume, Names[i]) == 0) pFS = &s_USBVolume[i];
+		}
+	}
+
+	// (f_getfree would count all the FAT where this is not known)
+	if (pFS == 0 || pFS->fs_type == 0 || pFS->n_fatent < 2 || pFS->free_clst > pFS->n_fatent - 2)
+	{
+		return -1;
+	}
+	return (double) pFS->free_clst * pFS->csize * FF_MAX_SS / 1024;
+}
+
 #include <SDCard/emmc.h>
 #include <circle/devicenameservice.h>
 

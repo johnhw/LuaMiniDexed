@@ -388,6 +388,9 @@ extern "C"
 	/* a card that can, else 25; 0: no card */ \
 	X (unsigned, md_card_mhz, (void)) \
 	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
+	/* md_fs_free_kb: what a volume ("SD:", "USB:") has free, as FatFs counts it: at once, with no look at the */ \
+	/* card and no wait for whoever writes there. -1: it does not know (exFAT; FAT16), or there is no such volume */ \
+	X (double, md_fs_free_kb, (const char *pVolume))		\
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
 	/* The file pTemp, whole and closed, in place of pPath (or of none): */ \

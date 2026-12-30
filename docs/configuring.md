@@ -1660,7 +1660,13 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
   it came from. **Record → File** shows the name without its extension, such as `0001`.
   The HDMI dashboard's **Configuration** panel shows the folder and file name.
   A file is never overwritten: numbering continues from the highest
-  in the folder, and a script's name that is there already is refused.
+  in the folder, and a script's name that is there already is refused. With `auto` it continues from the
+  highest in *any* session's folder of this Pi, so recordings of several sessions can be copied into one
+  folder. (They are counted in the background just after the start, or as a drive is plugged in. With thousands of sessions a recording
+  started at once may take a number that another session has.)
+- **How long there is room for:** a recording started with less than an hour's room says so ("Room: 6 min"), if the
+  card or drive knows what it has free (one formatted as exFAT does not). If it ends for want of room, **Rec/Stop** says
+  where ("Full at 6:29") until the next start, and Problems has it. Scripts: `room` and `cut` in `record.status()`.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at
   that time when it is dropped in, so the pieces of a session line up by themselves, and

@@ -369,6 +369,29 @@ function M.run(log)
   local next_auto = record.status().next_file
   if next_auto ~= auto .. "/0001.wav" then log("auto: " .. tostring(next_auto)) end
   check("auto: the next file", next_auto == auto .. "/0001.wav", true)
+  -- (it counts on from every session's: looked at beside the main loop, and not waited for)
+  do
+    local recnumber, jobs, sched, hooks = require "recnumber", require "jobs", require "sched", require "hooks"
+    local all = "SD:/recordings/" .. hardware.name()
+    local others = { all .. "/old-one/0041.wav", all .. "/old-two/0007.mid", all .. "/old-two/0052-end.lua",
+                     all .. "/old-two/notes.txt", all .. "/old-two/12345678901.wav" }
+    for _, path in ipairs(others) do
+      lfs.mkdirs(path:match("^(.*)/"))
+      local f = io.open(path, "wb") f:write("x") f:close()
+    end
+    hooks.run("storage.changed", "SD:", true)
+    check("auto: nobody waits for the look", record.status().next_file, auto .. "/0001.wav")
+    check("auto: it goes on", recnumber.looking(), true)
+    wait_until(20000, function() sched.run() jobs.tick() return not recnumber.looking() and not jobs.busy() end)
+    check("auto: after the highest of any session", record.status().next_file, auto .. "/0042.wav")
+    hardware.session_name = "bay-opal"
+    check("auto: another session's too", record.status().next_file, all .. "/bay-opal/0042.wav")
+    hardware.session_name = "acre-ruby"
+    for _, path in ipairs(others) do os.remove(path) lfs.rmdir(path:match("^(.*)/")) end
+    hooks.run("storage.changed", "SD:", true)
+    wait_until(20000, function() sched.run() jobs.tick() return not recnumber.looking() and not jobs.busy() end)
+    check("auto: and asked anew", record.status().next_file, auto .. "/0001.wav")
+  end
   record.configure(cfg({ naming = "basic" }))
   check("basic: the next file", record.status().next_file, "SD:/recordings/0001.wav")
   record.configure(cfg({ naming = "custom", path = "../" .. Folder .. "/x y//" }))
@@ -760,6 +783,34 @@ function M.run(log)
     check("button: starts again", record.toggle() and record.status().state, "recording")
     record.stop()
     record.configure(cfg({ mode = "off" }))
+  end
+
+  -- The room there is: by the volume's free space, or by the memory
+  do
+    local kb = native.md_fs_free_kb("SD:")
+    check("room: the card knows", kb > 1000, true)
+    check("room: no such volume", native.md_fs_free_kb("NOPE:") + native.md_fs_free_kb("USB3:") + native.md_fs_free_kb(nil), -3)
+    local f = io.open(Dir .. "/fill", "wb") f:write(("x"):rep(1048576)) f:close()
+    check("room: it goes down with a file", kb - native.md_fs_free_kb("SD:") >= 1024, true)
+    os.remove(Dir .. "/fill")
+    record.configure(cfg())
+    check("room: as the memory is", record.status().room, 1)
+    local real, free, said = native.md_fs_free_kb, nil, nil
+    local menus = require "display"
+    local message = menus.message
+    native.md_fs_free_kb = function() return free end
+    menus.message = function(_, a, b) said = tostring(a) .. " / " .. tostring(b) end
+    free = record.KeepFreeKB + 100
+    local i = ffi.new("md_record_info")
+    native.md_record_status(i)
+    check("room: as the card is", math.abs(record.status().room - 100 * 1024 / (i.rate * i.channels * 4)) < 1e-6, true)
+    record.start()
+    check("room: said at the start", said, "Recording / Room: 0 s")
+    record.stop() record.abort()
+    finish_save() record.poll()
+    record.configure(cfg({ mode = "loop" }))
+    check("room: a loop has none", record.status().room, nil)
+    native.md_fs_free_kb, menus.message = real, message
   end
 
   -- Every setting is taken as it is set

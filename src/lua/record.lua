@@ -17,8 +17,9 @@
 --   record.save([name])        writes what is held (loop: the last
 --                              record.seconds) to a new file, NAME.wav in
 --                              the folder (default: the next free
---                              NNNN.wav; a name already there is
---                              refused). The sound is
+--                              NNNN.wav, one more than the highest in any
+--                              session's folder: recnumber.lua; a name
+--                              already there is refused). The sound is
 --                              muted and the instrument waits until it is
 --                              written (about 2 s a minute of stereo, on a
 --                              card with large clusters; half that as
@@ -40,8 +41,12 @@
 --                              file's space reserved so far, before the first
 --                              byte is written; else nil) } while saving,
 --                              writing: the file that a recording goes to
---                              as it is made (record.save = "background") };
---                              state:
+--                              as it is made (record.save = "background"),
+--                              room (seconds that a recording from a start to a
+--                              stop can still last: what the volume has free, or the
+--                              memory; nil: not known, or a loop's),
+--                              cut (the last one ended by itself: why; till
+--                              the next start) }; state:
 --                              "off", "idle", "recording", "full" (once:
 --                              the memory filled), "held" (stopped, not saved
 --                              since), "saving", "saved"
@@ -104,10 +109,13 @@ local log = util.logger("record")
 local M = {}
 
 M.MendMs = 5000                 -- after the start: a recording that the power cut off is looked for
+M.LookMs = 1000                 -- after the start: the recordings there are counted
 M.PollMs = 100                  -- how often a save and the state are looked at
+M.SayRoom = 3600                -- a start says how long there is room for, if it is less than so many seconds
 M.Root = "recordings"           -- record.naming auto and basic: the folder they are in
 M.Prefix = ""                   -- before the files' numbers: 0001.wav, ...
 M.Digits = 4                    -- (more past 9999)
+M.KeepFreeKB = 4096             -- of a volume, that a recording leaves (CGrowFile::KeepFree)
 M.BackgroundMB = 16             -- memory beside a loop's own, for the card's pauses (stereo: 43 s, and one
                                 -- on a Pi 4 paused for up to 2.7)
 
@@ -115,6 +123,7 @@ local info = ffi.new("md_record_info")
 local settings = { mode = "off" }
 local last_state = nil
 local last_file = nil
+local cut = nil                 -- { why, seconds }: the last take ended by itself (no room, a card that failed)
 local waiting = nil             -- the settings (configure's cfg) whose mode, length or memory
                                 -- waits until what is held is saved (or a start)
 local saving_file = nil
@@ -124,6 +133,7 @@ local background = false        -- record.save, as the recorder was set up
 local held_seconds = 0          -- background, a loop: what a save keeps
 local mark = 0                  -- background, a loop: the frame that a save goes back to at the most
 local recmidi = require "recmidi"
+local recnumber = require "recnumber"
 local rectake = require "rectake"
 local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
 local making = nil               -- the work that makes it (make_midi)
@@ -195,6 +205,8 @@ function M.status()
     file = last_file,
     next_file = M.next_file(),
     card_mhz = native.md_card_mhz(),
+    room = M.room(i),
+    cut = cut and cut.why,
   }
   if background then
     local open = rectake.recording()
@@ -218,6 +230,24 @@ function M.status()
                  preparing = preparing(i) }
   end
   return t
+end
+
+local volume                    -- (below)
+
+-- How long a recording that is started now, or goes on, can last: in seconds; nil: not known, or a loop
+function M.room(i)
+  if settings.mode ~= "once" then return nil end
+  i = i or status_now()
+  local rate = i.rate > 0 and i.rate or 48000
+  local most = not background and i.limit > 0 and i.limit / rate or nil
+  local vol = settings.audio and volume(settings)
+  local kb = vol and native.md_fs_free_kb(vol) or -1
+  if kb >= 0 then
+    kb = math.max(kb - M.KeepFreeKB, 0)
+    local seconds = kb * 1024 / (rate * i.channels * (settings.format == "16" and 2 or 4))
+    most = math.min(most or seconds, seconds)
+  end
+  return most
 end
 
 local function changed(state)
@@ -373,10 +403,11 @@ local function done()
   end
 end
 
-local poll, volume              -- (below)
+local poll                      -- (below)
 
 -- In the background. A take's end (rectake.lua): what is told of it, and the settings that waited
-local function take_ended(t, frames, last)
+local function take_ended(t, frames, last, why)
+  if why and last then cut = { why = why, seconds = frames / math.max(status_now().rate, 1) } end
   if frames > 0 then last_file = t.path or t.base .. (t.settings.midi ~= "off" and ".mid" or ".lua") end
   if t.window and frames == 0 then
     mark = math.min(mark, t.mark)       -- (what is still held of it can be saved again)
@@ -435,6 +466,16 @@ local function save_window(name)
 end
 
 
+local function time_text(sec) return ("%d:%02d"):format(math.floor(sec / 60), sec % 60) end
+-- A recording began: how long it can last, if that is not long
+local function begun()
+  cut = nil
+  local room = M.room()
+  if room and room < M.SayRoom then
+    say("Record", "Recording", room < 60 and ("Room: %d s"):format(room) or ("Room: %d min"):format(room / 60), 3000)
+  end
+end
+
 function M.start()
   if not ready then             -- (a script's, as the start-up performance plays: as soon as it can)
     if config.get("record.mode") == "off" then return nil, "recording is off (record.mode)" end
@@ -446,6 +487,7 @@ function M.start()
     if waiting and not rectake.busy() then apply_waiting() end
     if background then
       local ok, why = start_take()
+      if ok then begun() end
       changed(state_of(status_now()))
       return ok, why
     end
@@ -459,6 +501,7 @@ function M.start()
   end
   if not begin() then return nil, "no memory for recording" end
   saved = false
+  begun()
   changed("recording")
   return true
 end
@@ -519,6 +562,9 @@ function volume(settings)
   return "SD:"
 end
 
+-- The folder of the sessions' folders (record.naming auto)
+local function sessions() return M.Root .. "/" .. require("hardware").name() end
+
 -- The folder on the volume: by record.naming. A custom path: its parts as
 -- names are (letters, digits, "-", "_", ".", " "), none ".." or empty.
 local function folder(settings)
@@ -533,31 +579,36 @@ local function folder(settings)
     return M.Root
   end
   local hardware = require "hardware"
-  return M.Root .. "/" .. hardware.name() .. "/" .. (hardware.session_name or "session")
+  return sessions() .. "/" .. (hardware.session_name or "session")
 end
 
 -- A recording's files: NAME.wav, NAME.mid, NAME.lua, NAME-end.lua
-local Extensions = { wav = true, mid = true, lua = true }
 local Endings = { ".wav", ".mid", ".lua", rectake.AtEnd }
 
--- The next free NNNN in a folder, from the highest there (any of
--- its files: a .mid alone, with record.audio off, takes its number too)
+-- The highest NNNN there is: of a folder (any of its files: a .mid alone, with record.audio off, takes its number
+-- too), and of the other sessions' (recnumber.lua, as far as it has looked)
 -- (remembered: a save adds one; a change of folder or volume asks again)
-local next_cache = {}            -- dir = the highest number there
-local function next_name(dir)
+local next_cache = {}            -- dir = the highest number there, or taken
+local function top_of(settings, dir)
   local top = next_cache[dir]
   if not top then
     top = 0
-    local pattern = "^" .. M.Prefix:gsub("%p", "%%%0") .. "(%d+)%.(%a+)$"
     -- (no folder yet, or a card error: M.save steps past what is there)
-    local _ = lfs.each(dir, function(name)
-      local num, ext = name:match(pattern)
-      local n = num and #num <= 9 and tonumber(num)  -- (longer: not one of ours; a double loses count)
-      if n and n > top and Extensions[ext:lower()] then top = n end
-    end)
+    local _ = lfs.each(dir, function(name) top = math.max(top, recnumber.of(name) or 0) end)
     next_cache[dir] = top
   end
-  return ("%s%0" .. M.Digits .. "d"):format(M.Prefix, top + 1)
+  if settings.naming == "auto" then
+    local all = dir:match("^(.*)/")
+    top = math.max(top, recnumber.top(all))
+    for other, n in pairs(next_cache) do        -- (a session that was renamed since the look)
+      if n > top and other:match("^(.*)/") == all then top = n end
+    end
+  end
+  return top
+end
+local function took_next(settings, dir) next_cache[dir] = top_of(settings, dir) + 1 end
+local function next_name(settings, dir)
+  return ("%s%0" .. M.Digits .. "d"):format(M.Prefix, top_of(settings, dir) + 1)
 end
 
 -- The first file a save writes: .wav, or with record.audio off .mid,
@@ -582,7 +633,7 @@ function M.next_file()
   local vol, why = volume(settings)
   if not vol then return nil, why end
   local dir = vol .. "/" .. folder(settings)
-  return dir .. "/" .. next_name(dir) .. (first_extension(settings) or ".wav")
+  return dir .. "/" .. next_name(settings, dir) .. (first_extension(settings) or ".wav")
 end
 
 -- A new file's path without its extension, its folder made; its volume, its folder and that extension; or nil and why. name: nil for the next number
@@ -594,15 +645,15 @@ local function new_file(settings, name)
   lfs.mkdirs(dir)
   local ext = first_extension(settings)
   if not ext then return nil, "nothing to save (record.audio, record.midi and record.patch are off)" end
-  local base = ("%s/%s"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
+  local base = ("%s/%s"):format(dir, (name or next_name(settings, dir)):gsub("%.[Ww][Aa][Vv]$", ""))
   -- (a numbered name is never one there: files put in since it was asked)
   while true do
     local is, unread = taken(base)
     if not is then break end
     if unread then return nil, unread end
     if name then return nil, base .. " is there already" end
-    next_cache[dir] = (next_cache[dir] or 0) + 1
-    base = ("%s/%s"):format(dir, next_name(dir))
+    took_next(settings, dir)
+    base = ("%s/%s"):format(dir, next_name(settings, dir))
   end
   return base, vol, dir, ext
 end
@@ -610,7 +661,7 @@ end
 -- (rectake.lua's: the number is taken with it)
 local function place(settings, name)
   local base, vol, dir = new_file(settings, name)
-  if base and not name then next_cache[dir] = (next_cache[dir] or 0) + 1 end
+  if base and not name then took_next(settings, dir) end
   return base, vol
 end
 rectake.place = place
@@ -686,7 +737,7 @@ function M.save(name)
       for _, e in ipairs(Endings) do os.remove(base .. e) end     -- (none was there before)
       return nil, ("save %s: not written"):format(path)
     end
-    if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
+    if numbered then took_next(settings, dir) end
     last_file = path
     log("saved %s (%.1f s, no audio: record.audio)", path, i.frames / math.max(i.rate, 1))
     say("Record", "Saved", path:match("[^/]*$"), 3000)
@@ -713,7 +764,7 @@ function M.save(name)
     log.error("%s", text)
     return nil, text
   end
-  if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
+  if numbered then took_next(settings, dir) end
   -- the MIDI and the patch of the same window (the recorder stopped now:
   -- what is held is fixed), written when the WAV is
   patch_pending, patch_end_pending = patch_file(base), patch_end_file(base)
@@ -799,8 +850,16 @@ end
 
 M.poll = poll                   -- (tests: the poll at once)
 
+-- The recordings of all sessions counted, where the next would go
+local function count()
+  local vol = settings.mode ~= "off" and settings.naming == "auto" and volume(settings)
+  if vol then recnumber.look(vol .. "/" .. sessions()) end
+end
+
 -- A drive plugged in or taken out: its folders' numbers asked again
 hooks.on("storage.changed", function(volume)
+  recnumber.forget(volume)
+  if ready then count() end
   for dir in pairs(next_cache) do
     if dir:sub(1, #volume) == volume then next_cache[dir] = nil end
   end
@@ -816,7 +875,6 @@ end)
 -- The Record menu, in the main menu when record.mode is not off (at the
 -- boot: a mode set while running shows it after a reset)
 local Ways = config.row("record.save").choices
-local function time_text(sec) return ("%d:%02d"):format(math.floor(sec / 60), sec % 60) end
 local function save_text(sec) return ("Save %s?"):format(time_text(sec)) end
 hooks.on("menu.build", function(menus)
   local mode = ((config.current or {}).record or {}).mode
@@ -837,7 +895,9 @@ hooks.on("menu.build", function(menus)
       if not ok then say("Record", "Not done", why, 3000) end
     end, live = true, format = function()
       local st = M.status()
-      if st.state == "idle" or st.state == "saved" then return "Select: record" end
+      if st.state == "idle" or st.state == "saved" then
+        return cut and (cut.why == rectake.Full and "Full at " or "Cut at ") .. time_text(cut.seconds) or "Select: record"
+      end
       if (st.state == "held" or st.state == "full") and M.unsaved() then return save_text(st.seconds) end
       return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
     end },
@@ -898,6 +958,7 @@ function M.boot(cfg)
     if not ok then fault.warn("record", "the start asked for at the start-up: " .. tostring(why)) end
   end
   sched.every(M.PollMs, function() fault.call("record", poll) end)
+  sched.after(M.LookMs, function() fault.call("record", count) end)
   sched.after(M.MendMs, function() rectake.mend("SD:") end)
 end
 
