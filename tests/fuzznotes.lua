@@ -87,7 +87,8 @@ local Examples = {
                 { "bass", { "Off", "-1 Oct", "-2 Oct" } }, { "strum", 120 }, { "strum_dir", { "Up", "Down", "Alternate" } } } },
   { "arpeggio", { { "mode", { "Off", "Up", "Down", "Up/Down", "Random", "Played" } }, { "steps", 4 }, { "octaves", 4 }, { "gate", 100 } } },
   { "chiptune", { { "chord", { "Held", "Held", "Off", "Major" } }, { "shape", { "Off", "Trill" } }, { "each_note", { "Off", "Up" } },
-               { "chord_channel", 2 }, { "frames", 200 } } },
+               { "chord_channel", 2 }, { "frames", 200 }, { "octaves", 3 }, { "vibrato", 200 }, { "stutter", { "Off", "Half" } },
+               { "echo", 2 }, { "echo_time", 250 }, { "echo_channel", 2 } } },
 }
 local sources = {}              -- [name] = its text, or false (read once)
 local function source(name)
