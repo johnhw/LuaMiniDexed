@@ -28,6 +28,7 @@ local fault = require "fault"
 local sched = require "sched"
 local fuzzlib = require "tests.fuzzlib"
 local config = require "config"
+local console = require "console"
 local screen = require "screen"
 local panels = require "panels"
 local scripts = require "scripts"
@@ -59,7 +60,7 @@ local Unsafe = { [0x2E] = true, [0x33] = true, [0x2F] = true, [0x30] = true, [0x
 
 local stats = { reports = 0, notes = 0, layouts = 0, ticks = 0, slowest = 0, emitted = 0 }
 local slow = {}
-local task, stop_at, memory0, faults0, slow_ms
+local task, stop_at, memory0, faults0, slow_ms, cancel
 local finished                  -- the task came to its end
 local report = ffi.new("uint8_t[8]")
 local down = {}                 -- codes held now
@@ -256,6 +257,9 @@ function M.start(seconds, seed, per_tick, verbose)
   -- (a widget stopped for being slow is tested by test panels; here a busy
   -- host, QEMU's, would stop the menu now and then)
   slow_ms, panels.SlowMs = panels.SlowMs, 1000
+  -- (Ctrl+C in the screen's console drops the commands that wait, and with them the one that asks for this
+  -- report: counted here, no more. Test screencon has what it does)
+  cancel, console.cancel = console.cancel, function() stats.cancels = (stats.cancels or 0) + 1 end
   stop_at = sched.now() + (seconds or 60) * 1e6
   finished = false
   task = sched.own.every(5, function()       -- (own: a System Reset, from a fuzz beside it, does not cancel it)
@@ -282,6 +286,7 @@ end
 
 function M.report(log)
   if slow_ms then panels.SlowMs, slow_ms = slow_ms, nil end
+  if cancel then console.cancel, cancel = cancel, nil end
   log = log or print
   local fails = {}
   local function need(ok, what) if not ok then fails[#fails + 1] = what end end

@@ -38,7 +38,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export async function startBrowser(path) {
 	const folder = mkdtempSync(`${tmpdir()}/editor-browser-`);
-	const child = spawn(path, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${folder}`, '--no-sandbox', '--disable-gpu', '--autoplay-policy=no-user-gesture-required', 'about:blank'],
+	const child = spawn(path, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${folder}`, '--no-sandbox', '--disable-gpu', '--autoplay-policy=no-user-gesture-required',
+		'--mute-audio', 'about:blank'],	// (muted: the page makes its sound all the same, and nobody hears each test's notes)
 		{ stdio: ['ignore', 'ignore', 'pipe'] });
 	const address = await new Promise((resolve, reject) => {
 		let said = '';
