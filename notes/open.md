@@ -108,10 +108,21 @@ The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, t
 3. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
    (tried: the dashboard, the menus and the help page can be read). As a `./box tv` for P2, P6, P9, P11, P12, P18 and P21 it is ten lines, with the code page and the highlight to put into words. It shows no picture: colours, fonts, what flickers.
 
-## Found by walking as P24 Harry (28 December 2026)
+## Found by walking as P24 Harry (28 and 30 December 2026)
 
-All that the walks found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen in two more evenings played on the simulated Pi. What was done:
-[`design/scenarios.md`](design/scenarios.md#what-the-walks-found). Not yet: the walks played again as Harry, nor any of it on a Pi. To try there: the lock with real knobs, and a drone retuned as it sounds, by ear.
+All that the walks of 28 December found is mended, but for one: 0.17 s of silence in the puppet's recording (F10), not seen since. [Walked again](design/scenarios.md#p24-harry-again-30-december-2026)
+on 30 December, on the simulated Pi, to the end. What that found, the worst first; what needs an answer from the user is in [`design/priorities.md`](design/priorities.md#worth-doing):
+
+1. **Record: Saving set to Background, then Mode to Start to stop,** and Yes to "Lose 0:11?": the old loop runs on all the same, and the press on Rec/Stop that is to begin the take ends it, saved the old way: muted, the held drone gone, nothing recording.
+   The first change waits for what is held (`M.configure` in [`record.lua`](../src/lua/record.lua)), and the second then waits too, though its loss was agreed to. Only the log says so. Mode first is right. Played, and tried again from a new card.
+2. **The page's `drone.lua` is silent when it is turned On:** it starts at `performance.applied`, so only once the performance is loaded again. The example, or a line in [`playing_together.md`](../docs/playing_together.md). Played.
+3. **A scale's file with a mistake** shows its name in the TG's menu, and the display does not say that it does not play. Tried.
+4. **Each session's first recording is `0001.wav`:** fetched into one folder of a computer, the second writes over the first. Played.
+5. **For the docs:** in the first sound all eight TGs are on Omni, so turn the others off before two scales are heard; a voice that lasts, by name, for a drone; two loops from one channel have one sound; what a scale plays without a mapping; where Scale
+   is in the menu (the table in [`configuring.md`](../docs/configuring.md) has it right after Detune).
+6. **Small:** *New* offers a name that a performance has already.
+
+Not on a Pi yet. To try there: the lock with real knobs, a drone retuned as it sounds, by ear, an hour on a stick, and an evening with real players and a visitor's clock.
 
 ## Circle 51 on a Pi: what is left to see
 
