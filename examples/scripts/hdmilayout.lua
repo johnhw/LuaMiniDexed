@@ -453,7 +453,7 @@ local Configuration = { name = "configuration", title = "Configuration", align =
   P.row(conf("Polyphony", setting("engine.polyphony")),
         conf("Also HDMI", yes_no("sound.also_hdmi"))),
   P.row(conf("CPU guard", yes_no("engine.cpu_guard")),
-        conf("Volume", setting("sound.master_volume"))),
+        conf("Start volume", setting("sound.master_volume"))),
   P.gap(),
   P.row(conf("MIDI baud", setting("midi.baud_rate")),
         conf("Network", when("network.enabled", "network.type"))),

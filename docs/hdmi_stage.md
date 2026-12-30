@@ -48,7 +48,8 @@ rows for its font and enough columns for the longest label you expect.
 All six fonts cover uppercase and lowercase Latin letters, digits, and common
 punctuation. Letters take up different widths, while the digits are all the
 same width within a font. The height includes space for descenders. When the
-text is too long, the widget stops at the last whole letter that fits. Leave
+text is too long, it ends in two dots; `smaller = { "compact" }` names fonts, no higher than
+the first, to try before that. The stage dashboard's performance name does so. Leave
 `fg` unset to keep the shadow font's palette.
 
 The following widgets can go inside a panel's `widgets` list. For example,

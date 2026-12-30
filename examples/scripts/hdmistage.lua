@@ -23,7 +23,7 @@ assert(P.show {
   rows = {
     { name = "set", title = "Performance", weight = 4, widgets = {
       P.gap(4),
-      assert(P.big_text(performance.name, { font = "block", fg = "bright_white", align = "centre" })),
+      assert(P.big_text(performance.name, { font = "block", smaller = { "compact" }, fg = "bright_white", align = "centre" })),
       P.gap(3),
       P.row(
         assert(P.indicator("RUNNING", tempo.running, {

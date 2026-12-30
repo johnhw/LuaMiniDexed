@@ -392,6 +392,23 @@ function M.run(log)
     check(fast_reads > f0, "the widget beside it goes on")
     check(fault.last and tostring(fault.last.error):find("stopped", 1, true) ~= nil,
           "the stop reported")
+    -- its panel's title says so; it is tried again, and goes on once it is quick
+    local slow_panel = panels.get("slow")
+    local function title()
+      return (screen.background:read(slow_panel.x, slow_panel.y, slow_panel.w)):find("slow (stopped)", 1, true) ~= nil
+    end
+    check(title(), "its panel's title says so")
+    local reports, retry = fault.problem_count, panels.RetryMs
+    panels.update(math.ceil(retry / 33) + 1)
+    check(slow_reads == stopped_at + 1 and title(), "tried again, still too slow: stopped")
+    check(fault.problem_count == reports, "that is not reported again")
+    panels.update(math.ceil(retry / 33) + 1)
+    check(slow_reads == stopped_at + 1, "the next try: after twice as long")
+    panels.SlowMs = 1000
+    panels.update(math.ceil(retry / 33) + 1)
+    check(slow_reads == stopped_at + 2 and not title(), "quick enough: the title as it was")
+    panels.update(1)
+    check(slow_reads == stopped_at + 3, "and it goes on")
     panels.SlowMs = slow_ms
 
     -- 8. a table: headings, a cell formatted and drawn only when it
@@ -778,7 +795,36 @@ function M.run(log)
          "an imported colour, a black background and an ignored ANSI blink bit")
     art = assert(screenfont.render(imported, "AAA", { width = 4, align = "right" }))
     same(art.rows[2][1], "  ab", "whole glyph clipping and right alignment")
+    art = assert(screenfont.render(imported, "AAAA", { width = 9, more = "A" }))
+    check(art.cut and art.w == 9, "a text that is cut says so")
+    check(not screenfont.render(imported, "AA", { width = 5 }).cut, "one that fits does not")
     check(not panels.big_text("A", { font = "unknown" }), "unknown font refused")
+    check(not panels.big_text("A", { font = "compact", smaller = { "tall" } }), "smaller: a higher font refused")
+    local name = ""
+    ok, err = panels.show { name = "long", pad = 0, widgets = {
+      assert(panels.big_text(function() return name end, { font = "block", smaller = { "compact" }, every = 0 })),
+      panels.row(panels.label("A name of many letters", { width = 12 }), panels.label("Short", { width = 4 })) } }
+    check(ok, "a long name: " .. tostring(err))
+    local function drawn(text, font, o)
+      name = text
+      panels.update(1)
+      local want = assert(screenfont.render(screenfont.load(font), text, o))
+      local pane, first = screen.pane("long.widgets"), math.floor((7 - want.h) / 2)
+      for k = 1, want.h do
+        if (pane:read(0, first + k - 1, want.w)) ~= want.rows[k][1] then return false end
+      end
+      return true
+    end
+    local cols = panels.get("long").iw
+    check(drawn("SHORT", "block"), "large text that fits: its font")
+    local n = 1
+    while not screenfont.render(screenfont.load("block"), ("N"):rep(n), { width = cols }).cut do n = n + 1 end
+    check(drawn(("N"):rep(n), "compact"), "that does not fit: the smaller font")
+    check(drawn(("N"):rep(60), "compact", { width = cols, more = ".." }), "nor in that: cut, with dots")
+    local pane = screen.pane("long.widgets")
+    same(pane:read(0, 7, 12), "A name of m\175", "a label that is cut: marked")
+    local row = (pane:read(0, 7, 30))
+    check(row:find("Shor", 1, true) and not row:find("Sho\175", 1, true), "a narrow one: not")
 
     local active, text = false, "AA"
     local function on() return active end

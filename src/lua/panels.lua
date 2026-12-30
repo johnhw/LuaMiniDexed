@@ -84,7 +84,9 @@
 --                           (those left go first in the next frame)
 --   panels.SlowMs           a widget whose update takes longer than this,
 --                           fault.SlowTimes times in a row, is stopped (the
---                           main loop runs it: MIDI waits)
+--                           main loop runs it: MIDI waits), and its panel's title says so
+--   panels.RetryMs, RetryMost   it is tried again after this long, each time twice as long, to
+--                           RetryMost: quick enough again, it goes on
 --
 -- The tree:
 --   { cols = { part, ... } }, { rows = { part, ... } }   a split; each part a
@@ -110,8 +112,9 @@
 -- table's cell: its value or colour, so a format is of the value alone);
 -- fn is a function, called at the widget's rate (every, in ms; 0: every
 -- frame). A source that fails shows "err" in the error colour (reported:
--- the menu's Problems). A widget whose drawing fails, or that is too slow
--- (SlowMs), is stopped until the next layout, the others go on (its
+-- the menu's Problems). A widget whose drawing fails is stopped until the next layout,
+-- one that is too slow (SlowMs) until it is quick enough again (RetryMs); the others go on, and
+-- its panel's title has M.StoppedText after it, in the error colour (its
 -- script is told, hooks.failed, but not unloaded for it). Options are
 -- checked as a widget is made: one that is not known, or of the wrong
 -- kind, raises; a number out of range is clamped. A widget goes in one
@@ -120,11 +123,12 @@
 --           widget's in a row. text { left, centre, right }: three, each at
 --           its place (those at the sides left out where there is no room)
 --   panels.gap(rows)                         blank rows (default 1)
---   panels.big_text(text, { font, fg, bg, align, width, gap, every, highlight })
+--   panels.big_text(text, { font, smaller, fg, bg, align, width, gap, every, highlight })
 --           large CP437 lettering. text is a string, number, or fn() returning
 --           one (nil: blank). font: a bundled name (default "compact"), an
---           SD:/ path or a loaded screenfont. A glyph that does not fit and
---           the rest of the line are omitted. every: ms (default 80).
+--           SD:/ path or a loaded screenfont. smaller: a list
+--           of other fonts, no higher, for a text that does not fit in it: the first
+--           it fits in, else the last, where it ends in "..". every: ms (default 80).
 --           Returns nil and why when a font cannot be loaded.
 --   panels.indicator(label, fn, { off_text, fg, bg, off_fg, off_bg, align, width,
 --           font, every, highlight })
@@ -275,6 +279,9 @@ local floor, max, min = math.floor, math.max, math.min
 local M = {}
 
 M.SlowMs = 20
+M.RetryMs, M.RetryMost = 5000, 60000
+M.StoppedText = " (stopped)"
+M.Cut, M.CutLeast = "\175", 8     -- » at the end of a text that is cut, in so many columns or more
 M.StepMs = 25                   -- the widgets' updates of a frame, together; those
                                 -- left over go first in the next (SC6)
 
@@ -759,33 +766,43 @@ local function draw_now(w, s, col, row, width)
   if w.update then w.update(w, s, 0) end
 end
 
--- A widget that throws (an option or a value its drawing cannot take), or
--- that is too slow, is stopped until the panels are laid out again: the
--- others go on. Its drawing runs as the layout's owner's (w.owner), its
+-- A widget that throws (an option or a value its drawing cannot take) is stopped until the
+-- panels are laid out again, one that is too slow until a try again (w.retry: the ms to it) is
+-- quick: the others go on. Its drawing runs as the layout's owner's (w.owner), its
 -- script told of a failure (w.timed false: hooks.call does not time it;
 -- tick times its updates)
 local function draw(w, s, col, row, width)
-  w.row, w.broken, w.slow, w.timed = row, nil, nil, false
+  w.row, w.broken, w.slow, w.timed, w.retry, w.try_every = row, nil, nil, false, nil, nil
   if not hooks.call(w, w.where, draw_now, w, s, col, row, width) then w.broken = true end
 end
 
 -- w's update, if every ms have passed
 local function tick(w, s, ms)
-  if w.broken or ms <= 0 then return end
+  if w.broken and not w.retry or ms <= 0 then return end
   w.since = w.since + ms
-  if w.since < w.every then return end
+  if w.since < (w.retry or w.every) then return end
   local t0 = fault.clock()
   -- (fault.call, not hooks.call: no garbage each frame; the task runs as
   -- the layout's owner's already)
   local ok = fault.call(w.where, w.update, w, s, w.since)
   w.since = 0
   local why
+  if ok and w.retry then                -- (tried again. Too slow still: said already)
+    if fault.clock() - t0 > M.SlowMs * 1000 then
+      w.try_every = min(2 * w.try_every, max(M.RetryMost, M.RetryMs))
+      w.retry = w.try_every
+    else w.broken, w.retry = nil, nil end
+    return
+  end
+  w.retry = nil
   if not ok then
     why = "its update failed"
   elseif not w.parts and fault.slow(w, fault.clock() - t0, M.SlowMs) then      -- (a row's parts: each its own)
     why = ("stopped: its update took over %d ms, %d times in a row"):format(M.SlowMs,
                                                                             fault.SlowTimes)
     fault.report(w.where, why)
+    w.try_every = M.RetryMs
+    w.retry = w.try_every
   end
   if why then
     w.broken = true
@@ -802,11 +819,12 @@ end
 
 local indent = screen.indent             -- the columns before a thing n wide, aligned in width
 
--- text as width cells, aligned
+-- text as width cells, aligned; what is cut ends in M.Cut, where there is room for more than that
 local function fit(text, width, align)
   width = max(0, width)
   if #text > 4 * width then text = text:sub(1, 4 * width) end     -- (a cell: 4 bytes at most)
   local s = screen.cells(text)
+  if #s > width and width >= M.CutLeast then return screen.raw(s:sub(1, width - 1) .. M.Cut) end
   if #s >= width then return screen.raw(s:sub(1, width)) end
   local l = indent(#s, width, align)
   return screen.raw((" "):rep(l) .. s .. (" "):rep(width - #s - l))
@@ -887,15 +905,17 @@ local function draw_text(w, s, text, fg, bg, ink)
     s:put(w.at, w.row, fit(text, w.span, w.align), fg, bg)
     return
   end
-  local art, why = screenfont.render(w.font, text, {
-    width = w.span, gap = w.gap, align = w.align, fg = ink, default_fg = fg, bg = bg,
-  })
+  local o = { width = w.span, height = w.rows, gap = w.gap, align = w.align, fg = ink, default_fg = fg, bg = bg, more = ".." }
+  local art, why = screenfont.render(w.font, text, o)
+  for _, font in ipairs(w.smaller or {}) do
+    if art and art.cut then art, why = screenfont.render(font, text, o) end
+  end
   if not art then fail("%s: %s", w.kind, why) end
   screen.blit(s.pane, s.ox + w.at, s.oy + w.row, art)
 end
 
 local BigText = kind("big_text", {
-  font = Any, fg = Colour, bg = Colour, align = Align, width = whole(1),
+  font = Any, smaller = Any, fg = Colour, bg = Colour, align = Align, width = whole(1),
   gap = whole(0, 32), every = { Ms, 80 }, highlight = Highlight,
 })
 
@@ -907,7 +927,18 @@ function M.big_text(text, o)
   local w = widget("big_text", o, { text = text })
   if source == "function" then w.fn = text end
   if not w.fn and not w.highlight then w.update = nil end
-  return set_font(w, w.font or "compact")
+  local why
+  w, why = set_font(w, w.font or "compact")
+  if not w or not w.smaller then return w, why end
+  if type(w.smaller) ~= "table" then bad("big_text", "smaller", w.smaller, "a list of fonts") end
+  local fonts = {}
+  for i, name in ipairs(w.smaller) do
+    fonts[i], why = screenfont.load(name)
+    if not fonts[i] then return nil, why end
+    if fonts[i].height > w.rows then return nil, ("big_text: smaller: font %d is higher than the first"):format(i) end
+  end
+  w.smaller = fonts
+  return w
 end
 
 function BigText.draw(w, s, col, row, width)
@@ -1920,9 +1951,38 @@ local function build(tree)
   return list, panes, by_name
 end
 
+-- A panel's frame and title: "Menu (stopped)", in the error colour, while a widget of it is
+local function draw_frame(panel)
+  local title = panel.spec.title
+  if panel.stopped then title = (title or panel.spec.name or "") .. M.StoppedText
+  elseif title and panel.disabled then title = title .. " (off)" end
+  screen.box(panel.x, panel.y, panel.w, panel.h,
+             { style = panel.border, fg = panel.border_fg, bg = panel.border_bg, join = false,
+               title = title, align = panel.spec.align or "centre",
+               title_fg = panel.stopped and panel.error or panel.title_fg })
+end
+
+local function is_stopped(w)
+  if w.broken then return true end
+  if w.parts then
+    for _, p in ipairs(w.parts) do if is_stopped(p) then return true end end
+  end
+  return false
+end
+
+-- The title again, if a widget of the panel was stopped or goes on
+local function look_at(panel)
+  local stopped = false
+  for _, pl in ipairs(panel.placed) do stopped = stopped or is_stopped(pl.w) end
+  if stopped == (panel.stopped or false) then return end
+  panel.stopped = stopped
+  draw_frame(panel)
+end
+
 local function draw_widgets(panel, s)
   local width = panel.iw - 2 * panel.pad
   for _, pl in ipairs(panel.placed) do draw(pl.w, s, 0, pl.row, width) end
+  look_at(panel)
 end
 
 -- Frames, titles and (on a panel with no text pane) the widgets, on the
@@ -1930,11 +1990,7 @@ end
 -- (panels share no frame line: each drawn over what is there)
 local function draw_background()
   for _, panel in ipairs(shown.list) do
-    local s = panel.spec
-    screen.box(panel.x, panel.y, panel.w, panel.h,
-               { style = panel.border, fg = panel.border_fg, bg = panel.border_bg, join = false,
-                 title = s.title and (panel.disabled and (s.title .. " (off)") or s.title),
-                 align = s.align or "centre", title_fg = panel.title_fg })
+    draw_frame(panel)
     local blank = (" "):rep(panel.iw)
     for r = 0, panel.ih - 1 do screen.text(panel.ix, panel.iy + r, blank, panel.fg, panel.bg) end
     if panel.background then draw_widgets(panel, panel.background) end
@@ -1976,7 +2032,9 @@ local function step(ms, all_now)
   while done < n do
     local e = all[(next_at - 1 + done) % n + 1]
     done = done + 1
+    local was = is_stopped(e.w)
     tick(e.w, e.s, e.owed)
+    if is_stopped(e.w) ~= was then look_at(e.panel) end
     e.owed = 0
     if not all_now and fault.clock() - t0 > M.StepMs * 1000 and done < n then
       if not layout.warned then         -- (once a layout)
@@ -2018,7 +2076,7 @@ local function take_on(list, by_name, tree, owner)
       local s = surface(panel, panel.text_pane, panel.pad, 0)
       panel.surface = s
       for _, pl in ipairs(panel.placed) do
-        if pl.w.update then updates[#updates + 1] = { w = pl.w, s = s, owed = 0 } end
+        if pl.w.update then updates[#updates + 1] = { w = pl.w, s = s, owed = 0, panel = panel } end
       end
     else
       panel.background = surface(panel, screen.background, panel.ix + panel.pad, panel.iy)

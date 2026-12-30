@@ -112,6 +112,17 @@ function M.run(log)
     check("the keys'", keys.c.down, screen.colour(panels.KeyColours.down))
     check("no names: the default", titled.fg, screen.colour("red"))
 
+    -- every theme here has the same names: what a log's older lines are drawn with stays the theme's
+    local function names_of(t)
+      local names = {}
+      for name in pairs(t.define or {}) do names[#names + 1] = name end
+      table.sort(names)
+      return table.concat(names, " ")
+    end
+    for _, name in ipairs { "plain", "midnight", "neon", "ember" } do
+      check("the same names: " .. name, names_of(themes[name]), names_of(themes[themes.Default]))
+    end
+
     -- two scripts' themes, over MiniDexed's own (none), the panels shown
     local function by(owner, name) return select(2, hooks.as(owner, panels.set_theme, name)) end
     local function frame() return panels.get("audio").border_fg end

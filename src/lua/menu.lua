@@ -569,6 +569,8 @@ end
 --           r.title, r.label   the LCD's lines 1 and 2, if not the TG (or the
 --                     part, or menu) it is in, and its name
 --           r.less, r.more     the LCD's arrows
+--           r.whole   all of a text that the LCD shows a part of: a view shows that, on as many
+--                     rows as it takes
 --           r.value, r.p       of a value: its number, and how it steps (M.value's record)
 --           r.cursor  the cursor's place in a name typed
 --     own = true  it is a screen of its own: a view shows it only while that is open
@@ -1825,7 +1827,8 @@ H.problems = { own = true,
       r.title, r.label, r.at, r.text = "", "No problems", "None.", "Select: log"
       return r
     end
-    local width = math.max(display.columns() - 2, 1)    -- (the arrows)
+    -- (the arrows; with no display each is whole in a view, and a step goes to the next)
+    local width = config.get("display.type") == "none" and math.huge or math.max(display.columns() - 2, 1)
     local all = {}
     for i, p in ipairs(list) do
       for _, text in ipairs(util.wrap(p.text, width)) do all[#all + 1] = { i, p.where, text } end
@@ -1837,6 +1840,7 @@ H.problems = { own = true,
     local when = time >= 60 and ("  %d:%02d:%02d"):format(time / 3600, time / 60 % 60, time % 60) or ""
     r.title, r.label, r.text = ("%d/%d%s"):format(i, #list, when), where, text
     r.at = ("%s, %s:"):format(r.title, where)
+    r.whole = r.at .. " " .. list[i].text
     r.less, r.more = problem_page > 1, problem_page < #all
     return r
   end,

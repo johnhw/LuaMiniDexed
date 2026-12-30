@@ -870,14 +870,17 @@ to an end. `align` and `recolour` are as `picture`'s.
 A source that fails shows `err` in the panel's error colour, and is reported in the
 menu's Problems. A widget whose drawing fails, or whose update is slow (over
 `panels.SlowMs`, 20 ms, `fault.SlowTimes` times in a row: the main loop runs it, so MIDI
-waits), is stopped until the next layout and reported in Problems; the other widgets go
-on, and its script stays loaded.
+waits), is stopped and reported in Problems, and its panel's title says `(stopped)`; the other widgets go
+on, and its script stays loaded. One that was slow is tried again after 5 seconds (`panels.RetryMs`), then after 10, 20, up to
+60, and goes on once it is quick enough; one that failed waits for the next layout.
+
+A text too long for its place ends in `»` where it has 8 columns or more.
 
 `P.keys()` is a keyboard of the 88 keys (`first`, `last`: others), drawn as a piano over
 `rows` rows (2 by default; a white key takes 2 columns or more, so 104 columns at the
 least, or the keys go in one row, a column each). Each key shows what its note is doing
-in the TGs: green while its key is down, blue while a pedal holds it, amber while it
-sounds after its key came up, dimming as it dies. It shows every TG's notes, or
+in the TGs, in three colours of the theme's: its key is down (yellow in the default theme), a pedal holds
+it (teal), or it sounds after its key came up (orange), dimming as it dies. It shows every TG's notes, or
 `P.keys { channel = 1 }` those on a MIDI channel, `P.keys { tgs = { 1, 2 } }` those of
 some TGs, or `source = fn` notes from elsewhere.
 

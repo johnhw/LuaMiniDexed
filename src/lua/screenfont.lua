@@ -8,6 +8,8 @@
 --       align: left (default), centre or right. gap: extra cells between glyphs.
 --       fg: colour for every glyph. By default use the font's own colours, or
 --           default_fg (white by default) for a monochrome font.
+--       height: at least this many rows, the text in their middle.
+--       more: a text that does not fit ends in this (".."); the picture's cut is true either way.
 --       bg: the canvas colour, also used wherever a font specifies black background.
 --
 -- A font file returns { height, space, gap, glyphs }. Keys in glyphs are single
@@ -94,6 +96,7 @@ function M.render(font, text, o)
   if getmetatable(font) ~= Font then return nil, "load the font first" end
   if o ~= nil and type(o) ~= "table" then return nil, "font options must be a table" end
   o = o or {}
+  if o.height ~= nil and not whole(o.height, 0, MaxHeight) then return nil, "invalid font height" end
   local limit, gap, align = o.width or MaxWidth, o.gap or font.gap, o.align or "left"
   if not whole(limit, 0, MaxWidth) or not whole(gap, 0, MaxGap) or not screen.Aligns[align] then
     return nil, "invalid font width, gap or alignment"
@@ -108,22 +111,41 @@ function M.render(font, text, o)
   end
 
   local text_cells = screen.cells(tostring(text or ""):sub(1, 4 * limit))
-  local entries, count, used = {}, 0, 0
   local blank = { width = font.space, rows = {} }
-  for i = 1, #text_cells do
-    local ch = text_cells:sub(i, i)
-    local glyph = blank
-    if ch ~= " " then glyph = font.glyphs[ch] or font.glyphs[ch:upper()] or font.glyphs["?"] or blank end
-    local left = i == 1 and 0 or gap
-    if used + left + glyph.width > limit then break end
-    used, count = used + left + glyph.width, count + 1
-    entries[count] = glyph
+  -- The glyphs of cells that fit, how many, how wide
+  local function lay(cells)
+    local entries, count, used = {}, 0, 0
+    for i = 1, #cells do
+      local ch = cells:sub(i, i)
+      local glyph = blank
+      if ch ~= " " then glyph = font.glyphs[ch] or font.glyphs[ch:upper()] or font.glyphs["?"] or blank end
+      local left = i == 1 and 0 or gap
+      if used + left + glyph.width > limit then break end
+      used, count = used + left + glyph.width, count + 1
+      entries[count] = glyph
+    end
+    return entries, count, used
+  end
+  local entries, count, used = lay(text_cells)
+  local cut = count < #text_cells
+  if cut and o.more then
+    for n = count - 1, 1, -1 do
+      local short = text_cells:sub(1, n):gsub(" +$", "") .. o.more
+      local e, c, u = lay(short)
+      if c == #short then
+        entries, count, used = e, c, u
+        break
+      end
+    end
   end
 
   local width = o.width or used
   local left = screen.indent(used, width, align)
   local right = width - left - used
   local rows = {}
+  local height = math.max(font.height, o.height or 0)
+  local above = math.floor((height - font.height) / 2)
+  for k = 1, height do rows[k] = { (" "):rep(width), plain:rep(width) } end
   for row = 1, font.height do
     local chars, attrs = { (" "):rep(left) }, { plain:rep(left) }
     for i = 1, count do
@@ -137,9 +159,9 @@ function M.render(font, text, o)
       attrs[i + 1] = (colours and colours:gsub(".", attr) or plain:rep(#cells)) .. plain:rep(pad)
     end
     chars[count + 2], attrs[count + 2] = (" "):rep(right), plain:rep(right)
-    rows[row] = { table.concat(chars), table.concat(attrs) }
+    rows[above + row] = { table.concat(chars), table.concat(attrs) }
   end
-  return { w = width, h = font.height, colours = 256, rows = rows }
+  return { w = width, h = height, colours = 256, rows = rows, cut = cut }
 end
 
 return M

@@ -66,6 +66,7 @@ local fault = require "fault"
 local hooks = require "hooks"
 local menu = require "menu"
 local screen = require "screen"
+local util = require "util"
 
 local floor, max, min = math.floor, math.max, math.min
 
@@ -260,7 +261,10 @@ end
 ---------------------------------------------------------------------------
 -- The outline
 
--- An item's rows (1 or 2): its label (and widget, inline), its widget. o
+-- A text shown whole (menu.lua's r.whole) in width columns from indent: its lines
+local function whole_lines(text, indent, width) return util.wrap(text, max(1, width - indent - 1)) end
+
+-- An item's rows (1 or 2, or more for a text shown whole): its label (and widget, inline), its widget. o
 -- says how it is shown (Shown, below): indent, mode (2 edited, 1
 -- highlighted, 0 neither), lw the labels' width (inline); f the number
 -- field open on it
@@ -278,7 +282,7 @@ local function item_rows(it, r, st, width, o, f)
   end
   local name = cells(it.name)
   local mark = it == BackItem and M.Left or it.menu and M.Sub or " "
-  if st.inline and r then
+  if st.inline and r and not r.whole then
     label:add(mark .. name, fg, bg):pad(indent + 1 + lw + 1, bg):add(" ")
     if f then field(label, f.ed, f.error, st, width) else widget(label, r, st, width, editing) end
     out[1] = label:done()
@@ -287,7 +291,11 @@ local function item_rows(it, r, st, width, o, f)
   label:add(mark .. name, fg, bg)
   if highlight then label:pad(width, bg) end
   out[1] = label:done()
-  if r then
+  if r and r.whole then
+    for i, line in ipairs(whole_lines(r.whole, indent, width)) do
+      out[i + 1] = new_row(width, st.fg, st.bg):add((" "):rep(indent + 1)):add(cells(line), editing and st.bar_edit):done()
+    end
+  elseif r then
     local row = new_row(width, st.fg, st.bg)
     row:add((" "):rep(indent + 1))
     if f then field(row, f.ed, f.error, st, width) else widget(row, r, st, width, editing) end
@@ -376,7 +384,7 @@ local Failed = { text = "err", kind = "text" }  -- (an item whose value cannot b
 -- What an item's rows show (item_rows' o): they are made again when one
 -- of these changed
 local Shown = { "has", "value", "text", "cursor", "kind", "default", "mode", "indent", "lw",
-                "ftext", "fpos", "ferror" }
+                "ftext", "fpos", "ferror", "whole" }
 local o = {}                    -- (filled for each item in view)
 
 -- (What is not in the list is a few rows, made again at each redraw: less than
@@ -436,7 +444,7 @@ function outline(width, height, st, state)
     for _, i in ipairs(l.shown) do lw = max(lw, #cells(l.items[i].name)) end
     lw = min(lw, floor(cw / 2))
   end
-  -- each item's height (1, or 2 with a value under it; inline 1), known
+  -- each item's height (1, or 2 with a value under it; inline 1; more for a text shown whole), known
   -- without reading its value: whether it has one is kept by item (and
   -- corrected as items in view are read)
   local has = state.has or setmetatable({}, { __mode = "k" })
@@ -449,7 +457,7 @@ function outline(width, height, st, state)
       fault.report("menu view", v)
       v = Failed
     end
-    has[l.items[i]] = v ~= nil
+    has[l.items[i]] = v ~= nil and (v.whole and #whole_lines(v.whole, indent, cw) or 1)
     return v
   end
   local back = M.has_back(l)
@@ -459,7 +467,7 @@ function outline(width, height, st, state)
     local it = l.items[i]
     local hl = i == l.highlight and not on_back
     if has[it] == nil or hl then value(i) end   -- (a screen of its own shows something only while it is open)
-    local h = has[it] and not st.inline and 2 or 1
+    local h = has[it] and (not st.inline or has[it] > 1) and 1 + has[it] or 1
     heights[n] = h
     if hl then hl_from, hl_to = total + 1, total + h end
     total = total + h
@@ -483,6 +491,7 @@ function outline(width, height, st, state)
     -- (the edit colours: a screen of its own, a name typed, a number field)
     o.mode = editing and (not v or v.own or v.cursor ~= nil or f ~= nil) and 2 or hl and 1 or 0
     o.value, o.text, o.cursor = v and v.value, v and v.text or it.name, v and v.cursor
+    o.whole = v and v.whole
     o.kind, o.default = v and v.kind, v and v.default
     o.ftext, o.fpos, o.ferror = f and f.ed.text, f and f.ed.pos, f and f.error
     local d = drawn[it]

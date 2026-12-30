@@ -12,6 +12,8 @@
 --      menu.shown hook), else at the widget's rate (every 10 frames).
 --   4. Scrolling: the highlight kept in view, ▲ ▼ where there is more.
 --   5. An effect's choices; a menu not last in its panel refused.
+--   6. The Problems: one longer than a row is there whole, on more rows; with no
+--      display, a step goes to the next.
 -- The hash covers the cells after each part.
 
 local N = require "native"
@@ -178,6 +180,31 @@ function M.run(log)
     menu.dismiss()
     panels.update(1)
     check(not line("short", 11):find("Saved", 1, true), "and gone: " .. line("short", 11))
+
+    -- the Problems: whole
+    local fault, dcfg = require "fault", require("config").current.display
+    local kept, display_type = fault.problems, dcfg.type
+    local long = "a problem of so many words that no row of a menu has the room for all of them, to the last"
+    fault.problems = { { where = "one", text = "the first", time = 0 }, { where = "two", text = long, time = 0 } }
+    dcfg.type = "none"
+    menu.go("/Problems")
+    for _ = 1, 9 do menu.event("down") end
+    menu.event("up")
+    panels.update(1)
+    for _, name in ipairs { "menu", "inline" } do
+      local rows = {}
+      for r = 0, 40 do
+        local there, l = pcall(function() return (pane(name):read(1, r, name == "inline" and 58 or W)) end)
+        if there and l then rows[#rows + 1] = l end
+      end
+      local text = table.concat(rows, " "):gsub("%s+", " ")
+      check(text:find(long, 1, true) ~= nil, "a long problem, whole in " .. name .. ": " .. text)
+    end
+    menu.event("down")
+    panels.update(1)
+    check(dump("menu"):find("the first", 1, true) ~= nil, "no display: a step, a problem: " .. dump("menu"))
+    dcfg.type, fault.problems = display_type, kept
+    menu.event("home")
 
     local ok2, e2 = panels.show { widgets = { panels.menu(), panels.gap() } }
     check(not ok2 and tostring(e2):find("is its last", 1, true), "a menu not last refused: " .. tostring(e2))

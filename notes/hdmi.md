@@ -139,7 +139,8 @@ the [stage layout](../examples/scripts/hdmistage.lua) and check its screen in QE
 - Widgets update from one task. Each has its own rate, keeps what it showed, and writes
   only on a change. Times and falls are in ms, not frames.
 - **Each widget runs under `fault.call`.** One that throws or is slow is stopped and said
-  once, and the others go on. Values are clamped, since one infinity once held a meter up
+  once, and the others go on. Its panel's title says "(stopped)", as a menu that stood still looked like one that did not hear its keys;
+  one that was slow is tried again, each time after twice as long. Values are clamped, since one infinity once held a meter up
   for good. A keys source from a script gets Lua tables, never C++'s memory.
 - **The recorder's state has one colour whatever the theme** (red recording, yellow kept but not
   saved, cyan saving, green done): the bar at the foot of the Audio panel, and the file in the
@@ -147,7 +148,8 @@ the [stage layout](../examples/scripts/hdmistage.lua) and check its screen in QE
 - **The scroller** moves a picture by whole cells, in Lua: C++ scrolls log panes alone, and a step changes fewer
   cells than a frame may draw. A row's cells are made as it first comes up, as a tall picture's all at once would
   hold up the notes. 78 x 20 cells at a row a frame took 0.4 ms a frame in QEMU; not timed on a Pi.
-- Colours go by role, from the theme (`screen.theme`; `ember` is the default).
+- Colours go by role, from the theme (`screen.theme`; `ember` is the default). All four name the same palette places, `plain` too: a place
+  given back and taken by another colour recolours the lines a log has already.
 - [`hdmilayout.lua`](../examples/scripts/hdmilayout.lua) follows the user's sketch, `hdmi-layout/pilayout-wide` (REXPaint `.xp`,
   text, screendump): a rough guide, not a drawing to copy.
 

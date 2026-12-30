@@ -48,6 +48,10 @@ new card in a session.
 
 ### What is new
 
+- **The HDMI screen has a menu, Screen:** the dashboard, the colour theme, the blanking and the margins, kept from one start to the next ([HDMI screen](configuring.md#hdmi-screen)).
+- **Ctrl+C on a PC keyboard is a panic,** whatever the screen shows: every note off.
+- **On the HDMI screen:** a panel that was stopped because it was too slow says so in its title and goes on by itself, where the Menu could stand still with no word; the log keeps its colours when the theme
+  changes to `plain`; a problem is there whole, however long; a name too long for its place is marked `»`, and is smaller on the stage dashboard; the start volume is named so.
 - **A recording keeps the performance as you leave it too:** `0001.lua` is as it was when recording started, as before, and if you changed anything since, `0001-end.lua` is as it is at the save.
 - **A power cut while a recording is saved** leaves what was written until then, where it left an empty file. A recording in the background had that already.
 - **A press on a performance in Load says "Loaded: play",** where it did nothing: turned to, it plays already.

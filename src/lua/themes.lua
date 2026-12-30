@@ -43,20 +43,14 @@
 -- their own by RGB (bg, edge, raised, text, label, dim, white), defined as
 -- theme_bg, theme_edge, ..., and wired to the panels, the menu and the
 -- keys alike (Dark); t gives the accents and what it changes. A new dark
--- theme is seven RGBs and its accents. (The same names in each: a switch
--- between them recolours the same palette places.)
+-- theme is seven RGBs and its accents. (The same names in each, plain too: a switch
+-- between them recolours the same palette places, and so the lines a log has already.)
 
 local util = require "util"
 
 local M = {}
 
 M.Default = "ember"
-
--- panels.lua's and menuview.lua's own colours (grey)
-M.plain = {
-  roles = { settings = { bg = 17 } },
-  names = { title = "bright_red", title_shade = "red", subtitle = 32 },
-}
 
 -- How a dark theme's own colours are used: under what the theme gives
 local Dark = {
@@ -84,6 +78,14 @@ local function dark(colours, t)
   for k, rgb in pairs(colours) do t.define["theme_" .. k] = rgb end
   return under(t, Dark)
 end
+
+-- panels.lua's and menuview.lua's own colours (grey), by the dark themes' names
+M.plain = dark({ bg = 0x1C1C1C, edge = 0x000000, raised = 0x00005F, text = 0xFFFFFF,
+                 label = 0x767676, dim = 0x444444, white = 0xC6C6C6 }, {
+  panel = { off = 237 },
+  menu = { path = 245, bar_bg = 235, bar_empty = 239, choice = 250 },
+  names = { title = "bright_red", title_shade = "red", subtitle = 32 },
+})
 
 -- navy, an accent a role
 M.midnight = dark({ bg = 0x101830, edge = 0x0A0F1E, raised = 0x17223F, text = 0xE6ECFF,
