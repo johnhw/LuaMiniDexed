@@ -22,7 +22,7 @@
 --                          is nothing to set; else a parameter { any, set } and its value:
 --                          set(value), if any (once, for a channel a TG listens to), else set(tg, value)
 --                          for each TG of the channel
---   nrpn.takes(ch, cc, from)   whether it would take that CC now
+--   nrpn.takes(ch, cc, from)   whether that CC is a parameter's now, known here or not (MIDI learn leaves it)
 --   nrpn.chosen(ch, from)  the parameter chosen on ch, as a text to show ("NRPN 1:20"), or nil
 --   nrpn.reset([ch [, device]])   none is chosen: on ch, or all; by the device (Reset All Controllers), or by any
 --                          (System Reset)
@@ -169,7 +169,10 @@ local function current(c)
 end
 
 function M.takes(ch, cc, from)
-  return Selects[cc] or Values[cc] and current((from or M.from())[ch]) ~= nil or false
+  if Selects[cc] then return true end
+  if not Values[cc] then return false end
+  local c = (from or M.from())[ch]
+  return c.high[c.rpn] * 128 + c.low[c.rpn] ~= None
 end
 
 function M.chosen(ch, from)

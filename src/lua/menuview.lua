@@ -64,6 +64,7 @@
 local display = require "display"
 local fault = require "fault"
 local hooks = require "hooks"
+local learn = require "learn"
 local menu = require "menu"
 local screen = require "screen"
 
@@ -285,6 +286,7 @@ local function item_rows(it, r, st, width, o, f)
     return out
   end
   label:add(mark .. name, fg, bg)
+  if o.learn then label:add("  Learn", fg, bg) end
   if highlight then label:pad(width, bg) end
   out[1] = label:done()
   if r then
@@ -376,7 +378,7 @@ local Failed = { text = "err", kind = "text" }  -- (an item whose value cannot b
 -- What an item's rows show (item_rows' o): they are made again when one
 -- of these changed
 local Shown = { "has", "value", "text", "cursor", "kind", "default", "mode", "indent", "lw",
-                "ftext", "fpos", "ferror" }
+                "ftext", "fpos", "ferror", "learn" }
 local o = {}                    -- (filled for each item in view)
 
 -- (What is not in the list is a few rows, made again at each redraw: less than
@@ -482,6 +484,7 @@ function outline(width, height, st, state)
     o.has, o.indent, o.lw = v ~= nil, indent, lw
     -- (the edit colours: a screen of its own, a name typed, a number field)
     o.mode = editing and (not v or v.own or v.cursor ~= nil or f ~= nil) and 2 or hl and 1 or 0
+    o.learn = editing and learn.mode() and learn.listening()
     o.value, o.text, o.cursor = v and v.value, v and v.text or it.name, v and v.cursor
     o.kind, o.default = v and v.kind, v and v.default
     o.ftext, o.fpos, o.ferror = f and f.ed.text, f and f.ed.pos, f and f.error

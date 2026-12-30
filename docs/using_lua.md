@@ -184,7 +184,9 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `screen.reset` | none: `screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`) | |
 | `print` | `text`: a line printed, also when the log is off (the screen's Lua console shows them). Keep it short; what a handler prints runs no handler | |
 | `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
-| `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
+| `learn.several` | none: several controls moved while learning, and it was not plain which was meant; nothing was learnt | |
+| `learn.refused` | `why, channel, cc`: a control moved while learning that is not learnt: `why` is `"nrpn"` (it sends NRPNs or RPNs) or `"menu"` (learn mode: its CC works the menus) | |
+| `learn.waits` | `target, tg, value`: a learnt knob, at `value` (0-127), waits to reach the value of its target (`midi.learn_pickup`), on TG `tg` (nil: not a TG's) | |
 | `storage.changed` | `volume, mounted`: a USB drive plugged in or taken out (`"USB:"`, `"USB2:"`, `"USB3:"`); `mounted` true, false (not mountable) or nil (taken out) | |
 | `record.changed` | `state, status`: recording's state changed (`"off"`, `"idle"`, `"recording"`, `"full"`, `"held"`, `"saving"`, `"saved"`); `status` as `record.status()` gives it | |
 | `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |

@@ -34,7 +34,7 @@ function M.run(log)
   local menus_own = {}
   for _, point in ipairs { "learn.learnt", "learn.several" } do
     for _, e in ipairs(hooks.lists[point] or {}) do
-      if e.name == "menu.shown_edits" then
+      if e.name == "menu.learn" then
         menus_own[point] = e.fn
         hooks.off(point, e.fn)
       end
@@ -208,7 +208,7 @@ function M.run(log)
   actions.run("learn_mode")
   check("learn_mode action off", learn.mode(), false)
 
-  -- The Learnt CCs list: shown in turn; Select forgets the one shown
+  -- The Learnt CCs list: shown in turn; Select asks, No first, and forgets the one shown at a Yes
   if multi then
     menu.event("home")
     menu.go("/MIDI/Learnt CCs")
@@ -216,6 +216,12 @@ function M.run(log)
     menu.event("up")
     check("list: next", row1:match("CC%d+ ch%d+"), "CC31 ch3")
     n = learn.count()
+    menu.event("select")
+    check("list: asks", row1:match("^%s*(.-)%s*$"), "Forget CC31?")
+    menu.event("select")
+    check("list: No", learn.count(), n)
+    menu.event("select")
+    menu.event("up")
     menu.event("select")
     check("list: forgets", learn.count(), n - 1)
     check("list: that one", learn.mapped(3, 31), nil)
@@ -346,7 +352,7 @@ function M.run(log)
   hooks.off("learn.learnt", on_learnt)
   hooks.off("learn.several", on_several)
   for point, fn in pairs(menus_own) do
-    hooks.on(point, fn, { name = "menu.shown_edits", owner = false })
+    hooks.on(point, fn, { name = "menu.learn", owner = false })
   end
   learn.start()
   S.set(1, "volume", saved.volume)

@@ -933,7 +933,7 @@ function H.menu(event)
 
   if s.current then
     learn.hidden()                      -- a list: nothing to learn
-    learn.disarm()
+    learn.left()
     local wrap = goes_round(s.current)
     if on_back() then return screen(item_name(), "", BackItem.name, true, wrap) end
     local it = at(s.current, s.selection)
@@ -1468,10 +1468,10 @@ end
 -- DAW's automation, made every key end the message and do no more: the
 -- menus could not be moved while it ran.)
 local keys_until = 0
-local function edit_message(menu, param, value, record)
+local function edit_message(menu, param, value, record, ms)
   if sched.now() < keys_until then return end
   local shown, _, _, passive = M.message_text()
-  display.message(menu, param, value, M.MessageTime, not shown or passive, record)
+  display.message(menu, param, value, ms or M.MessageTime, not shown or passive, record)
 end
 
 -- The record also lets an auxiliary display show the number in its own base.
@@ -1485,14 +1485,30 @@ function M.target_value(path, r)
   return r, e
 end
 
+-- (label: of what e is, value: the line under it)
+local function say_edit(e, label, value, record, ms)
+  local where = where_of(e)
+  if where == "" then where, label = label, "" end
+  edit_message(where, label, value, record, ms)
+end
+
+-- (the last one: { path, text, before = the text before that, at, till = when its message ends (us) })
+local edit = { at = 0, till = 0 }
 local function show_edit(path)
   local on = learn.shown()
   if on and on.path == path then return end
   local r, e = M.target_value(path)
   if not r then return end
-  local where, label = where_of(e), r.label
-  if where == "" then where, label = label, "" end
-  edit_message(where, label, r.text, r)
+  -- one that is as it was, or goes to and fro between two values (a pot that jitters), does not keep its message up, nor
+  -- bring it back
+  local now = sched.now()
+  local still = edit.path == path and now - edit.at < 2e6 and (r.text == edit.text or r.text == edit.before)
+  if edit.path ~= path then edit.path, edit.text, edit.before = path, r.text, nil
+  elseif r.text ~= edit.text then edit.text, edit.before = r.text, edit.text end
+  edit.at = now
+  if not still then edit.till = now + M.MessageTime * 1000
+  elseif now >= edit.till then return end
+  say_edit(e, r.label, r.text, r, (edit.till - now) / 1000)
 end
 
 -- A voice parameter that SysEx (an editor) changed (display.show_midi_edits)
@@ -1523,10 +1539,11 @@ do
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
     show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
-    next_valid = next_valid, redraw = redraw, set_sound = set_sound,
+    next_valid = next_valid, redraw = redraw, set_sound = set_sound, say = say_edit,
+    hush = function(ms) keys_until = math.max(keys_until, sched.now() + ms * 1000) end,
     menu = M,
   }
-  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take" } do
+  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take", "menu.learn" } do
     require(name).install(H, E)
   end
 end
@@ -1746,71 +1763,6 @@ H.randomize = { own = true,
     M.message(randomized(it, tg), it.name, all and "Done" or S.voice_name(first))
   end,
 }
-
-local LearnModeP = { min = 0, max = 1, step = 1, format = F.on_off }
--- MIDI learn (learn.lua): the item's param says which of these it is
-local learn_index = 1           -- (of the list's)
-H.learn = { by = {
-  -- Select waits for a control to move, for the parameter last shown in the menus
-  learn = { own = true,
-    get = function(r, it)
-      local t = learn.current()
-      if not t then r.text = "Edit one first"
-      elseif learn.armed() then
-        r.at, r.text = "Move a control:", t.name
-        r.title, r.label = "", "Move a control"
-      else
-        r.at, r.text = "Select:", t.name
-        r.title, r.label = it.name, r.at
-      end
-      return r
-    end,
-    select = function() if learn.current() then learn.arm() end end,
-  },
-  -- learn mode, On or Off (Select flips it): then each parameter shown learns the control moved
-  mode = { aside = true,
-    get = function(r)
-      local v = learn.mode() and 1 or 0
-      r.p, r.value, r.text = LearnModeP, v, F.on_off(v)
-      return r
-    end,
-    set = function() return function(v) learn.set_mode(v == 1) end end,
-    select = function() learn.set_mode(not learn.mode()) end,
-  },
-  -- each CC learnt in turn; Select forgets the one shown
-  list = { own = true,
-    get = function(r)
-      local list = learn.list()
-      learn_index = util.clamp(learn_index, 1, math.max(#list, 1))
-      local e = list[learn_index]
-      if not e then r.text = "None" return r end
-      r.at, r.text = ("CC%d ch%d"):format(e.cc, e.channel), e.name
-      r.title, r.label = r.at, e.mode and "rel" or ""
-      r.less, r.more = learn_index > 1, learn_index < #list
-      return r
-    end,
-    step = function(more) learn_index = learn_index + (more and 1 or -1) end,
-    select = function()
-      local e = learn.list()[learn_index]
-      if not e then return end
-      learn.forget(e.channel, e.cc)
-      M.message("CC" .. e.cc, "Forgotten", card.mode() ~= "normal" and "Till power off" or e.name)
-    end,
-  },
-  -- Select forgets every CC learnt
-  forget = { own = true,
-    get = function(r)
-      r.text = learn.count() .. " learnt"
-      return r
-    end,
-    select = function(it)
-      local menu = parent_name()
-      learn.forget()
-      handle(Back)
-      M.message(menu, it.name, card.mode() ~= "normal" and "Till power off" or "Done")
-    end,
-  },
-} }
 
 -- The problems (fault.problems: a setting, a performance or a script not
 -- valid, an error), oldest first, to see without a serial console: turn
@@ -2500,6 +2452,7 @@ function M.tick()
     if columns then handle(Update) end
     columns = display.columns()
   end
+  M.show_waits()                        -- (first: one that moved is what one hears)
   if cc_edit then show_cc_edit() end
   M.programs()
   if sched.now() - live_at >= 1e6 and not M.message_text() and not s.current then
@@ -2529,26 +2482,12 @@ do
   function M.configure(cfg)
     subscribe(cfg.display.show_midi_edits, "voice.edited", show_voice_edit)
     subscribe(cfg.display.show_cc_edits, "target.moved", cc_moved)
+    subscribe(cfg.display.show_cc_edits, "learn.waits", M.knob_waits)
   end
-
-  -- What was learnt, and what the CC did before (if anything). Line 1: the
-  -- CC and "Learnt" (or what it did before), line 2: what it moves now
-  local function learnt(ch, cc, t, previous, mode)
-    S.parameter_changed()               -- (Learn CC's screen, under the message: it waits no more)
-    local rel = (mode == "relative" or mode == "offset") and " rel" or ""
-    if previous and previous ~= t.name then
-      M.message("CC" .. cc, "was " .. previous, t.name .. rel)
-    else
-      M.message(("CC%d ch%d"):format(cc, ch), "Learnt", t.name .. rel)
-    end
-  end
-  local function several() M.message("", "Several moved", "Move just one") end
 
   function M.start(cfg)
     display.configure(cfg)
     M.configure(cfg)
-    subscribe(true, "learn.learnt", learnt)
-    subscribe(true, "learn.several", several)
     M.reset()
     ui.set_menus(M)
     welcome.start(cfg.display.welcome)

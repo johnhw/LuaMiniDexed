@@ -130,6 +130,7 @@ edit).
 | [`menu/notes`](menu/notes.lua) | The menus' note limits, shift and filter |
 | [`menu/text`](menu/text.lua) | The menus' text entry |
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
+| [`menu/learn`](menu/learn.lua) | MIDI learn in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, and what the display says of it |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
 | [`menu/unison`](menu/unison.lua) | The menus' unison: a TG and the next ones play its voice, detuned and spread |
 | [`menu/programs`](menu/programs.lua) | The program changes that come in over MIDI for the TGs: a step to undo, and said on the display |
