@@ -29,7 +29,12 @@ public:
     ~EngineMkI() {};
     static bool initDone;
     
-    void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) override;
+    void render_dx7(const Note *notes, int n, int algorithm) override {      // MiniDexed: (one by one)
+      for (int k = 0; k < n; k++)
+        render(notes[k].output, notes[k].params, algorithm, notes[k].fb_buf, notes[k].fb_shift);
+    }
+    using FmCore::render;
+    void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift);
     
     void compute(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add);
     

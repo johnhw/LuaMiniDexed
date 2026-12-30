@@ -62,15 +62,17 @@ struct FmOpTables {
 // and 2 * over back, so that the feedback sounds as at 1x. buf then has the
 // last 2 * over samples, a ring by the sample's number.
 struct FmLast {
-  int32_t y0, y, *const buf;
+  int32_t y0, y, *buf;
+  FmLast() {}
   FmLast(int32_t *b, int) : y0(b[0]), y(b[1]), buf(b) {}
   int32_t sum(int) const { return y0 + y; }
   void next(int, int32_t v) { y0 = y; y = v; }
   void done() { buf[0] = y0; buf[1] = y; }
 };
 struct FmLastOver {
-  int32_t *const buf;
-  const int over;
+  int32_t *buf;
+  int over;
+  FmLastOver() {}
   FmLastOver(int32_t *b, int n) : buf(b), over(n) {}
   int32_t sum(int i) const { i &= over - 1; return buf[i] + buf[i + over]; }
   void next(int i, int32_t v) { i &= over - 1; buf[i] = buf[i + over]; buf[i + over] = v; }
@@ -135,26 +137,12 @@ class FmOpKernel {
                                 int32_t freq, int32_t gain1, int32_t gain2,
                                 int32_t *fb_buf, int32_t fb_shift, bool add,
                                 FmNoise *noise = NULL, uint8_t width = 0, int over = 1);
-    // MiniDexed: whether compute_fb_wave takes compute_fb (the sine) for
-    // these, and compute_fb (not adding) for n notes' operators at once,
-    // their samples interleaved: each note's feedback is a chain of
-    // dependent steps, so one at a time keeps the core waiting. The same
-    // results as compute_fb, one by one. Job k's output must be job 0's
-    // plus k * _N_.
-    static bool is_sine_fb(uint8_t wave, uint8_t amount, const FmOpTables *tables, const FmNoise *noise);
-    struct FbJob {
-      int32_t *output;
-      int32_t phase, freq, gain1, gain2;
-      int32_t *fb_buf;
-      int32_t fb_shift;
-    };
-    static void compute_fb_many(const FbJob *jobs, int n);
     // MiniDexed: a feedback loop through n operators (1..6), a sample at a
-    // time (FmCore's extended algorithms): ops[0]'s phase takes the last
+    // time (FmCore's extended algorithms): op[0]'s phase takes the last
     // operator's output as compute_fb takes its own (the average of its
     // last two samples, >> fb_shift + 1; none if fb_shift >= 16) and its
     // input; each next operator the one before's output and its input. Each
-    // operator with its own wave, as compute_wave plays it. The last's
+    // operator with its own wave, as compute_fb_wave plays it. The last's
     // output goes to output (added to it if add); fb_buf as compute_fb's.
     struct LoopOp {
       uint8_t wave, amount, width;
@@ -163,21 +151,21 @@ class FmOpKernel {
       const int32_t *input;               // NULL: none
       int32_t phase, freq, gain1, gain2;
     };
-    static void compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
-                             int32_t *fb_buf, int32_t fb_shift, int over = 1);
-    // MiniDexed: compute_loop (not adding) of operators on the sine with no
-    // inputs, for several loops at once (FmCore::loop_jobs: the notes of a
-    // group, and each note's loops), their samples interleaved four loops
-    // at a time, as compute_fb_many: each loop is a chain of dependent
-    // steps a sample long. The same results as compute_loop, one by one.
-    struct LoopJob {
+    struct Loop {
+      int n;
+      LoopOp op[6];
       int32_t *output;
+      bool add;
       int32_t *fb_buf;
       int32_t fb_shift;
-      uint8_t n;
-      int32_t phase[6], freq[6], gain1[6], gain2[6];
     };
-    static void compute_loop_many(const LoopJob *jobs, int count);
+    // count loops, each its own (the notes of a group, an operator with
+    // feedback each, say). Each is a chain of dependent steps, which keeps the
+    // core waiting: so those with waves of the same kinds are played side by
+    // side, four at once, with the samples that each has alone
+    static void compute_loops(const Loop *loops, int count, int over = 1);
+    static void compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
+                             int32_t *fb_buf, int32_t fb_shift, int over = 1);
     // A note's noise state from seed (any value: a different one for each
     // note and operator gives a different noise)
     static void seed_noise(FmNoise *noise, uint64_t seed);

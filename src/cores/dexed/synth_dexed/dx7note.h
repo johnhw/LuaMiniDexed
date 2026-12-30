@@ -129,37 +129,27 @@ class Dx7Note {
     Dx7Note();
     void init(const uint8_t patch[156], int midinote, int velocity, int srcnote, int porta, const Controllers *ctrls);
 
-    // Note: this _adds_ to the buffer. Interesting question whether it's
-    // worth it...
+    // A block of this note alone (the tests), added to buf
     void compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
-    // MiniDexed: compute in two: the operators' parameters this block, then
-    // the engine's render; between them, its feedback operator's job
-    // (FmCore::fb_job) into *job with output out (-1: none)
+    // MiniDexed: the operators' parameters this block, for the engine's render of several
+    // notes at once (FmCore::render)
     // (refreshExt first, once for a block or two)
     void refreshExt();
     void prepare(BlockMod &mod, const Controllers *ctrls);
-    void render(int32_t *buf, const Controllers *ctrls) {
-      sideData(ctrls);
-      ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
-    }
-    int fbJob(int32_t *out, FmOpKernel::FbJob *job, const Controllers *ctrls) {
-      sideData(ctrls);
-      return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
+    // MiniDexed: the note as the engine renders it (FmCore::render), added to buf
+    FmCore::Note toRender(int32_t *buf) {
+      return { buf, params_, algorithm_, fb_buf_, fb_shift_, tables_, noise_, NULL };
     }
     // MiniDexed: the same oversampled, 1 << lg_over times: prepareRuns, then
-    // renderPart for each _N_ samples of the block, in order
+    // for each _N_ samples of the block, in order, partToRender (what the engine
+    // renders; run: kept until it has)
     void prepareRuns(BlockMod &mod, const Controllers *ctrls, NoteRuns &runs);
-    void renderPart(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over);
+    FmCore::Note partToRender(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over,
+                              FmCore::Run &run);
+    void endRuns(const Controllers *ctrls, const NoteRuns &runs);       // (and after the last)
     // the feedback's last samples then (FmLastOver): OverState(over) of them
     static int OverState(int over) { return 2 * over * FmCore::ExtLoops; }
     void setOver(int32_t *fb_over, int over) { fb_over_ = fb_over; over_ = over; }
-    // MiniDexed: on an algorithm past the DX7's 32 (perhaps extended:
-    // FmCore::loop_jobs), and its loops' jobs this block
-    bool pastClassic() const { return algorithm_ >= FmCore::ClassicAlgorithms; }
-    int loopJobs(int32_t *out, FmOpKernel::LoopJob *jobs, FmCore::ExtAhead *ahead, const Controllers *ctrls) {
-      sideData(ctrls);
-      return ctrls->core->loop_jobs(params_, algorithm_, fb_buf_, fb_shift_, out, jobs, ahead);
-    }
 #ifdef FM_FAST
     // MiniDexed: whether the quick path can play it (FastUnit; the msfa
     // engine only: the caller's to know), as refreshExt left it, and its
@@ -172,12 +162,6 @@ class Dx7Note {
     template <int Over>
     void planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over);
 #endif
-    // MiniDexed: the engine told where this note's tables and noise are
-    void sideData(const Controllers *ctrls) {
-      ctrls->core->op_tables = tables_;
-      ctrls->core->op_noise = noise_;
-    }
-
     void keyup();
 
     // TODO: some way of indicating end-of-note. Maybe should be a return

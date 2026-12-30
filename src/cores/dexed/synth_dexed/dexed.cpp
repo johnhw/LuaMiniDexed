@@ -90,7 +90,6 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
     // MiniDexed: the notes together, each on whole cache lines (every
     // block reads each live note's state, from memory with many TGs)
     notes_mem = new uint8_t[NoteStride * max_notes + 63];
-    loop_work = new LoopWork;
     if (over > 1)
     {
       fb_over = new int32_t[max_notes * Dx7Note::OverState(over)];
@@ -150,7 +149,6 @@ Dexed::~Dexed()
     voices[note].dx7_note->~Dx7Note();
   delete[] notes_mem;
   delete[] fb_over;
-  delete loop_work;
   delete[] voices;
   delete engineMsfa;
   delete engineMkI;
@@ -472,15 +470,12 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
   for (uint16_t i = 0; i < n_samples; i += MaxBlocks * _N_)
   {
     const int nb = (n_samples - i) >= MaxBlocks * _N_ ? MaxBlocks : 1;
-    AlignedBuf<int32_t, _N_> audiobuf;
     // MiniDexed: the notes at full gain summed as integers, each limited as
     // below, then scaled once: the same sum (every note's samples are whole
     // multiples of 1 / 32768, which a float adds exactly up to 512)
     AlignedBuf<int32_t, _N_ * MaxBlocks> sum;
     bool summed[MaxBlocks] = { false };
 
-    for (uint8_t j = 0; j < _N_; ++j)
-      audiobuf.get()[j] = 0;
     for (int j = 0; j < _N_ * MaxBlocks; ++j)
       sum.get()[j] = 0;
 
@@ -536,12 +531,11 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     }
 #endif
 
-    // MiniDexed: the others four at a time: their parameters, then their
-    // feedback operators together (FmOpKernel::compute_fb_many), then each
-    // note's render and mix as before
+    // MiniDexed: the others four at a time: their parameters, then they are
+    // rendered together (FmCore::render), then each note's mix as before
     for (int at = 0; at < slow; )
     {
-      static const int Group = 4;
+      static const int Group = FmCore::Together;
       const uint8_t *group = slow_notes + at;
       const int n = slow - at < Group ? slow - at : Group;
       at += n;
@@ -550,13 +544,9 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
       {
         float *out = buffer + i + b * _N_;
         int32_t *s = sum.get() + b * _N_;
-        AlignedBuf<int32_t, _N_ * Group> fbout;
-        FmOpKernel::FbJob jobs[Group];
-        int fbop[Group], fbjob[Group], njobs = 0;
-        // MiniDexed: an extended algorithm's loops, the same way
-        // (FmCore::loop_jobs; a note past the DX7's 32 only: loop_work)
-        bool past[Group];
-        int nljobs = 0;
+        AlignedBuf<int32_t, _N_ * Group> audiobuf;
+        FmCore::Note notes[Group];
+        memset(audiobuf.get(), 0, n * _N_ * sizeof(int32_t));
         for (int k = 0; k < n; k++)
         {
           // the state of the note a group on, on its way to the L2 cache
@@ -569,61 +559,26 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
             for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
               __builtin_prefetch(q + o, 0, 2);
           }
-          Dx7Note *dx7 = voices[group[k]].dx7_note;
-          dx7->prepare(mod[b], &controllers);
-          past[k] = dx7->pastClassic();
-          if (past[k])
-          {
-            LoopWork &w = *loop_work;
-            w.ahead[k].ext = -1;
-            if (nljobs <= FmCore::MaxLoopJobs - FmCore::ExtLoops)
-              nljobs += dx7->loopJobs(w.out.get() + nljobs * _N_, &w.jobs[nljobs], &w.ahead[k], &controllers);
-          }
-          // (a note on a script's algorithm has no feedback job of the DX7's
-          // kind, unless loop_jobs found none defined: algorithm 1's then)
-          fbop[k] = past[k] && loop_work->ahead[k].ext != 0 ? -1
-                    : dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
-          fbjob[k] = njobs;
-          if (fbop[k] >= 0)
-            njobs++;
+          voices[group[k]].dx7_note->prepare(mod[b], &controllers);
+          notes[k] = voices[group[k]].dx7_note->toRender(audiobuf.get() + k * _N_);
         }
-        if (njobs > 0)
-          FmOpKernel::compute_fb_many(jobs, njobs);
-        if (nljobs > 0)
-          FmOpKernel::compute_loop_many(loop_work->jobs, nljobs);
+        controllers.core->render(notes, n);
 
         for (int k = 0; k < n; k++)
         {
           uint8_t note = group[k];
-          controllers.core->fb_op = fbop[k];
-          controllers.core->fb_out = fbout.get() + fbjob[k] * _N_;
-          if (past[k])
-            controllers.core->ext_ahead = &loop_work->ahead[k];
-          voices[note].dx7_note->render(audiobuf.get(), &controllers);
-          controllers.core->fb_op = -1;
-          controllers.core->fb_out = NULL;
-          if (past[k])
-            controllers.core->ext_ahead = NULL;
-
+          const int32_t *a = notes[k].output;
           float g0 = voices[note].gain_now, g1 = voices[note].gain;
           if (g0 == 1.0f && g1 == 1.0f && by_note[b])
           {
             for (uint8_t j = 0; j < _N_; ++j)
-            {
-              out[j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
-              audiobuf.get()[j] = 0;
-            }
+              out[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0;
           }
           else if (g0 == 1.0f && g1 == 1.0f)
           {
-            int32_t *a = audiobuf.get();
+            // (>> 13: as signed_saturate_rshift(x >> 4, 24, 9), which has nothing to limit in 32 bits)
             for (uint8_t j = 0; j < _N_; ++j)
-            {
-              int32_t v = a[j] >> 13;   // signed_saturate_rshift(a >> 4, 24, 9)
-              v = v < -(1 << 23) ? -(1 << 23) : (v > (1 << 23) - 1 ? (1 << 23) - 1 : v);
-              s[j] += v;
-              a[j] = 0;
-            }
+              s[j] += a[j] >> 13;
             summed[b] = true;
           }
           else
@@ -633,8 +588,7 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
             for (uint8_t j = 0; j < _N_; ++j)
             {
               g0 += step;
-              out[j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0 * g0;
-              audiobuf.get()[j] = 0;
+              out[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0 * g0;
             }
             voices[note].gain_now = g1;
           }
@@ -751,18 +705,27 @@ void Dexed::notesOver(float *out)
     }
 #endif
 
-  for (int i = 0; i < slow; i++)
+  for (int at = 0; at < slow; at += FmCore::Together)
   {
-    ProcessorVoice &voice = voices[slow_notes[i]];
-    NoteRuns runs;
-    voice.dx7_note->prepareRuns(mod, &controllers, runs);
+    const int n = slow - at < FmCore::Together ? slow - at : (int) FmCore::Together;
+    NoteRuns runs[FmCore::Together];
+    for (int k = 0; k < n; k++)
+      voices[slow_notes[at + k]].dx7_note->prepareRuns(mod, &controllers, runs[k]);
     for (int part = 0; part < over; part++)
     {
-      AlignedBuf<int32_t, _N_> buf;
-      memset(buf.get(), 0, _N_ * sizeof(int32_t));
-      voice.dx7_note->renderPart(buf.get(), &controllers, runs, part, lg_over);
-      addRun(voice, buf.get(), part * _N_, _N_, sum, out);
+      AlignedBuf<int32_t, _N_ * FmCore::Together> buf;
+      FmCore::Note notes[FmCore::Together];
+      FmCore::Run run[FmCore::Together];
+      memset(buf.get(), 0, n * _N_ * sizeof(int32_t));
+      for (int k = 0; k < n; k++)
+        notes[k] = voices[slow_notes[at + k]].dx7_note->partToRender(buf.get() + k * _N_, &controllers, runs[k],
+                                                                     part, lg_over, run[k]);
+      controllers.core->render(notes, n);
+      for (int k = 0; k < n; k++)
+        addRun(voices[slow_notes[at + k]], notes[k].output, part * _N_, _N_, sum, out);
     }
+    for (int k = 0; k < n; k++)
+      voices[slow_notes[at + k]].dx7_note->endRuns(&controllers, runs[k]);
   }
   for (int j = 0; j < size; j++)
     out[j] += sum[j] * (1.0f / 32768.0f);

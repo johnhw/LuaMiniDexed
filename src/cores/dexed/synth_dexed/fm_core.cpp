@@ -69,7 +69,21 @@ FmCore::ExtAlgorithm FmCore::ext_[FmCore::Algorithms - FmCore::ClassicAlgorithms
 uint32_t FmCore::ext_ver_[FmCore::Algorithms - FmCore::ClassicAlgorithms];
 uint8_t FmCore::ext_heard_[FmCore::Algorithms - FmCore::ClassicAlgorithms];
 int FmCore::fb_more_offset = 0;
-bool FmCore::loop_ahead = true;
+int FmCore::together = FmCore::Together;
+
+void FmCore::render(const Note *notes, int n)
+{
+  while (n > 0) {
+    const int algorithm = notes->algorithm;
+    int same = 1;
+    while (same < n && same < together && notes[same].algorithm == algorithm)
+      same++;
+    if (algorithm < ClassicAlgorithms || !render_ext(notes, same))
+      render_dx7(notes, same, algorithm < ClassicAlgorithms ? algorithm : 0);
+    notes += same;
+    n -= same;
+  }
+}
 
 bool FmCore::set_extended(int n, const ExtAlgorithm *a)
 {
@@ -186,7 +200,7 @@ static inline int32_t loop_shift(const FmCore::ExtStep &st, int32_t fb_shift) {
 }
 
 // A step that could not be played safely (set_extended refuses one: this
-// is for whatever a program holds), passed by in loop_jobs and render_ext
+// is for whatever a program holds), passed by in render_ext
 static inline bool step_bad(const FmCore::ExtStep &st) {
   bool bad = st.n < 1 || st.n > 6 || st.out == 0 || (st.out & 0x80);
   for (int k = 0; k < st.n && !bad; k++)
@@ -201,152 +215,88 @@ static inline int32_t *loop_state(int32_t *fb_buf, int j, int over = 1) {
   return j == 0 ? fb_buf : fb_buf + FmCore::fb_more_offset + 2 * (j - 1);
 }
 
-int FmCore::loop_jobs(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t fb_shift,
-                      int32_t *out, FmOpKernel::LoopJob *jobs, ExtAhead *ahead)
+bool FmCore::render_ext(const Note *notes, int count)
 {
-  ahead->ext = -1;
-  if (!loop_ahead || algorithm < ClassicAlgorithms || algorithm >= Algorithms)
-    return 0;
-  const ExtAlgorithm *a = &ahead->prog;
-  ext_program(algorithm - ClassicAlgorithms, &ahead->prog);
-  ahead->ext = a->steps > 0;
-  int count = 0, loop = 0;
-  int steps = a->steps > 6 ? 6 : a->steps;
-  for (int i = 0; i < steps; i++) {
-    const ExtStep &st = a->step[i];
-    ahead->out[i] = NULL;
-    if (!st.loop || step_bad(st))
-      continue;
-    int32_t *state = loop_state(fb_buf, loop++);
-    int32_t shift = loop_shift(st, fb_shift);
-    if (st.n == 1 && shift >= 16)        // (render_ext: compute_wave)
-      continue;
-    FmOpKernel::LoopJob &j = jobs[count];
-    bool ok = true, audible = false;
-    for (int k = 0; k < st.n && ok; k++) {
-      int op = st.ops[k];
-      FmOpParams &p = params[op];
-      ok = st.in[k] == 0 && FmOpKernel::is_sine_fb(p.wave, p.amount, op_table(op, p.wave), &op_noise[op]);
-      int32_t g1 = ext_gain1(p), g2 = Exp2::lookup(p.level_in - (14 * (1 << 24)));
-      audible = audible || g1 >= kExtLevelThresh || g2 >= kExtLevelThresh;
-      j.phase[k] = p.phase;
-      j.freq[k] = p.freq;
-      j.gain1[k] = g1;
-      j.gain2[k] = g2;
-    }
-    if (!ok || !audible)
-      continue;
-    j.n = st.n;
-    j.output = out + count * _N_;
-    j.fb_buf = state;
-    j.fb_shift = shift;
-    ahead->out[i] = j.output;
-    count++;
-  }
-  return count;
-}
-
-bool FmCore::render_ext(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t fb_shift)
-{
-  int idx = algorithm - ClassicAlgorithms;
+  int idx = notes->algorithm - ClassicAlgorithms;
   if (idx < 0 || idx >= Algorithms - ClassicAlgorithms)
     return false;
-  // the program: loop_jobs' copy, or one of its own (a whole one: ext_program)
-  const ExtAhead *ah = ext_ahead != NULL && ext_ahead->ext >= 0 ? ext_ahead : NULL;
-  ExtAlgorithm own;
-  if (!ah)
-    ext_program(idx, &own);
-  const ExtAlgorithm &a = ah ? ah->prog : own;
+  ExtAlgorithm a;                       // (a whole one, the same for these notes: ext_program)
+  ext_program(idx, &a);
   if (a.steps == 0)
     return false;
-  AlignedBuf<int32_t, _N_> sig[ExtSignals], tmp;
-  bool has[1 + ExtSignals] = { true };
+  // What each note holds between the steps: its signals, and which are there (bit
+  // 0, the output, always)
+  struct Held {
+    AlignedBuf<int32_t, _N_> sig[ExtSignals], tmp;
+    unsigned has;
+    int32_t *at(int to, const Note &note) { return to == 0 ? note.output : sig[to - 1].get(); }
+  } held[Together];
+  for (int k = 0; k < count; k++)
+    held[k].has = 1;
   int loop = 0;
   int steps = a.steps > 6 ? 6 : a.steps;
   for (int i = 0; i < steps; i++) {
     const ExtStep &st = a.step[i];
     if (step_bad(st))
       continue;
-    int32_t *state = NULL, shift = 16;
-    if (st.loop) {
-      state = loop_state(fb_buf, loop++, over);
-      shift = loop_shift(st, fb_shift);
+    const int state = st.loop ? loop++ : 0;
+    // to one place, added there (or started); to several, by way of tmp
+    const bool several = (st.out & (st.out - 1)) != 0;
+    const int to = __builtin_ctz(st.out);
+    FmOpKernel::Loop loops[Together];   // (the notes' loops, played together)
+    int nloops = 0;
+    unsigned sounds = 0;                // (a bit a note)
+    for (int k = 0; k < count; k++) {
+      const Note &note = notes[k];
+      Held &h = held[k];
+      FmOpKernel::Loop &l = loops[nloops];
+      bool audible = false;
+      for (int o = 0; o < st.n; o++) {
+        const int op = st.ops[o], in = st.in[o];
+        FmOpParams &p = note.params[op];
+        const int32_t g1 = ext_gain1(p), g2 = note.gain2(op);
+        p.gain_out = gain_scale == 0 ? g2 : ~g2;
+        audible = audible || g1 >= kExtLevelThresh || g2 >= kExtLevelThresh;
+        l.op[o] = { p.wave, p.amount, p.width, note.table(op), &note.noise[op],
+                    in && (h.has >> in & 1) ? h.sig[in - 1].get() : NULL, p.phase, p.freq, g1, g2 };
+        p.phase = (int32_t) ((uint32_t) p.phase + ((uint32_t) p.freq << LG_N));  // (it wraps)
+      }
+      if (!audible) {
+        h.has &= ~(unsigned) st.fresh;
+        continue;
+      }
+      sounds |= 1 << k;
+      l.n = st.n;
+      l.output = several ? h.tmp.get() : h.at(to, note);
+      l.add = !several && (h.has & ~st.fresh & st.out);
+      l.fb_shift = st.loop ? loop_shift(st, note.fb_shift) : 16;
+      if (st.n == 1 && l.fb_shift >= 16 && (!st.loop || l.op[0].input == NULL)) {
+        const FmOpKernel::LoopOp &p = l.op[0];
+        FmOpKernel::compute_wave(p.wave, p.amount, p.tables, l.output, p.input, p.phase, p.freq,
+                                 p.gain1, p.gain2, l.add, p.noise, p.width, over);
+      } else {
+        l.fb_buf = loop_state(note.fb_buf, state, over);
+        nloops++;
+      }
     }
-    int32_t g1[6], g2[6];
-    bool audible = false;
-    for (int k = 0; k < st.n; k++) {
-      FmOpParams &p = params[st.ops[k]];
-      g1[k] = ext_gain1(p);
-      g2[k] = gain2(params, st.ops[k]);
-      p.gain_out = gain_scale == 0 ? g2[k] : ~g2[k];
-      audible = audible || g1[k] >= kExtLevelThresh || g2[k] >= kExtLevelThresh;
-    }
-    if (audible) {
-      // to one place, added there (or started); to several, by way of tmp
-      bool several = (st.out & (st.out - 1)) != 0;
-      int to = __builtin_ctz(st.out);
-      int32_t *dst = several ? tmp.get() : (to == 0 ? output : sig[to - 1].get());
-      bool add = !several && (to == 0 || (has[to] && !(st.fresh & (1 << to))));
-      const int32_t *pre = ah ? ah->out[i] : NULL;
-      if (pre) {                        // (done ahead: loop_jobs)
-        if (add) {
-          for (int j = 0; j < _N_; j++) dst[j] += pre[j];
+    if (nloops > 0)
+      FmOpKernel::compute_loops(loops, nloops, over);
+    for (int k = 0; k < count; k++) {
+      if (!(sounds >> k & 1))
+        continue;
+      Held &h = held[k];
+      for (int t = 0; several && t <= ExtSignals; t++) {
+        if (!(st.out & (1 << t)))
+          continue;
+        int32_t *d = h.at(t, notes[k]);
+        const int32_t *x = h.tmp.get();
+        if (h.has & ~st.fresh & (1 << t)) {
+          for (int j = 0; j < _N_; j++) d[j] += x[j];
         } else {
-          for (int j = 0; j < _N_; j++) dst[j] = pre[j];
+          for (int j = 0; j < _N_; j++) d[j] = x[j];
         }
-      } else if (!st.loop || (st.n == 1 && shift >= 16 && !(st.in[0] && has[st.in[0]]))) {
-        int op = st.ops[0];
-        FmOpParams &p = params[op];
-        int in = st.in[0];
-        FmOpKernel::compute_wave(p.wave, p.amount, op_table(op, p.wave), dst,
-                                 in && has[in] ? sig[in - 1].get() : NULL, p.phase, p.freq,
-                                 g1[0], g2[0], add, &op_noise[op], p.width, over);
-      } else if (st.n == 1 && !(st.in[0] && has[st.in[0]])) {
-        int op = st.ops[0];
-        FmOpParams &p = params[op];
-        FmOpKernel::compute_fb_wave(p.wave, p.amount, op_table(op, p.wave), dst, p.phase, p.freq,
-                                    g1[0], g2[0], state, shift, add, &op_noise[op], p.width, over);
-      } else {
-        FmOpKernel::LoopOp lo[6];
-        for (int k = 0; k < st.n; k++) {
-          int op = st.ops[k], in = st.in[k];
-          FmOpParams &p = params[op];
-          lo[k].wave = p.wave;
-          lo[k].amount = p.amount;
-          lo[k].width = p.width;
-          lo[k].tables = op_table(op, p.wave);
-          lo[k].noise = &op_noise[op];
-          lo[k].input = in && has[in] ? sig[in - 1].get() : NULL;
-          lo[k].phase = p.phase;
-          lo[k].freq = p.freq;
-          lo[k].gain1 = g1[k];
-          lo[k].gain2 = g2[k];
-        }
-        FmOpKernel::compute_loop(st.n, lo, dst, add, state, shift, over);
       }
-      if (several) {
-        for (int t = 0; t <= ExtSignals; t++) {
-          if (!(st.out & (1 << t)))
-            continue;
-          int32_t *d = t == 0 ? output : sig[t - 1].get();
-          const int32_t *x = tmp.get();
-          if (t == 0 || (has[t] && !(st.fresh & (1 << t)))) {
-            for (int j = 0; j < _N_; j++) d[j] += x[j];
-          } else {
-            for (int j = 0; j < _N_; j++) d[j] = x[j];
-          }
-          has[t] = true;
-        }
-      } else {
-        has[to] = true;
-      }
-    } else {
-      for (int t = 1; t <= ExtSignals; t++)
-        if (st.fresh & (1 << t)) has[t] = false;
-    }
-    for (int k = 0; k < st.n; k++) {
-      FmOpParams &p = params[st.ops[k]];
-      p.phase = (int32_t) ((uint32_t) p.phase + ((uint32_t) p.freq << LG_N));  // (it wraps)
+      h.has |= st.out;
     }
   }
   return true;

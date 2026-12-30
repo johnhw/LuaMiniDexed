@@ -25,7 +25,6 @@ class EngineMsfa : public FmCore {
   public:
     EngineMsfa() {};
     ~EngineMsfa() {};
-    void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) override;
-    int fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift,
-               int32_t *out, FmOpKernel::FbJob *job) override;
+  protected:
+    void render_dx7(const Note *notes, int n, int algorithm) override;
 };

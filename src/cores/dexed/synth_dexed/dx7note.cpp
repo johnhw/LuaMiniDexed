@@ -372,7 +372,8 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
   refreshExt();
   BlockMod mod(lfo_val, lfo_delay, ctrls);
   prepare(mod, ctrls);
-  render(buf, ctrls);
+  const FmCore::Note note = toRender(buf);
+  ctrls->core->render(&note, 1);
 }
 
 // MiniDexed: the operator gains (0.75 dB a step) on the levels prepare set.
@@ -447,7 +448,7 @@ void Dx7Note::refreshExt() {
     plain_ = plain_ && params_[op].wave == 0;
     noise = noise || params_[op].wave == FmOpKernel::WaveNoise;
     // (its table: kept apart, written only for a table wave; the
-    // engine reads it only then: op_tables)
+    // engine reads it only then: FmCore::Note)
     if (params_[op].wave >= FmOpKernel::FirstTableWave) {
       tables_[op].a = FmOpKernel::table(op_table_[5 - op]);
       const FmTableSeq *seq = op_seq_ != NULL ? &op_seq_[5 - op] : NULL;
@@ -620,11 +621,11 @@ void Dx7Note::prepareRuns(BlockMod &m, const Controllers *ctrls, NoteRuns &runs)
   }
 }
 
-void Dx7Note::renderPart(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over) {
+FmCore::Note Dx7Note::partToRender(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over,
+                                   FmCore::Run &r) {
   FmCore &core = *ctrls->core;
   const int lg_run = LG_N + 1, lg_runs = lg_over - 1;   // (LongestRun)
   const int run = part >> 1, in = (part & 1) * _N_;     // (the run, and where in it these start)
-  FmCore::Run r;
   r.sounding = 0;
   for (int op = 0; op < 6; op++) {
     FmOpParams &p = params_[op];
@@ -643,17 +644,17 @@ void Dx7Note::renderPart(int32_t *buf, const Controllers *ctrls, const NoteRuns 
     if (p.wave >= FmOpKernel::FirstTableWave)
       tables_[op].runs = (1 << lg_over) - part;
   }
-  sideData(ctrls);
-  core.run = &r;
-  core.render(buf, params_, algorithm_, fb_over_, fb_shift_);
-  core.run = NULL;
-  if (part + 1 == 1 << lg_over)         // (as a block at 1x leaves them)
-    for (int op = 0; op < 6; op++) {
-      params_[op].phase = (int32_t) ((uint32_t) runs.phase[op] + ((uint32_t) runs.freq[op] << LG_N));
-      params_[op].freq = runs.freq[op];
-      if (core.gain_scale == 0)
-        params_[op].gain_out = runs.gain2[op];
-    }
+  return { buf, params_, algorithm_, fb_over_, fb_shift_, tables_, noise_, &r };
+}
+
+// The operators as a block at 1x leaves them
+void Dx7Note::endRuns(const Controllers *ctrls, const NoteRuns &runs) {
+  for (int op = 0; op < 6; op++) {
+    params_[op].phase = (int32_t) ((uint32_t) runs.phase[op] + ((uint32_t) runs.freq[op] << LG_N));
+    params_[op].freq = runs.freq[op];
+    if (ctrls->core->gain_scale == 0)
+      params_[op].gain_out = runs.gain2[op];
+  }
 }
 
 #ifdef FM_FAST

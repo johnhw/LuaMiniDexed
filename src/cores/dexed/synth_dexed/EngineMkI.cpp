@@ -445,11 +445,6 @@ void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, i
 
 void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
     const int32_t kLevelThresh = ENV_MAX-100;
-    if (algorithm >= ClassicAlgorithms) {   // MiniDexed: a script's (FmCore::set_extended)
-      if (render_ext(output, params, algorithm, fb_buf, feedback_shift))
-        return;
-      algorithm = 0;        // (none defined there)
-    }
     FmAlgorithm alg = algorithms[algorithm];
     // MiniDexed: an operator the extended path played last (its gain kept
     // inverted: FmCore::gain_scale) starts the block at its level now, in
