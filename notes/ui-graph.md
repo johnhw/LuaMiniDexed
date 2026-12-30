@@ -2,10 +2,10 @@
 
 > **Read it** before you change the menus' structure or what a control does in them, and when [`tools/uigraph`](../tools/uigraph/README.md) says something you
 > do not follow. Who the menus are for is another matter: [`design/`](design/README.md).
-> **State:** built, 28 December 2026. Four recommendations are done, the others for later.
+> **State:** built, 28 December 2026. Five recommendations are done, the others for later.
 > **In short:** the tool walks the real menus and measures the graph of their screens, after Thimbleby. One can get everywhere and back, but not
-> back by turning and clicking alone; an item is 12 actions away, now that every list goes round; what writes over a file asks
-> first, and two commands forget learnt CCs unasked. Try a change with `-c` before making it, and compare the reports.
+> back by turning and clicking alone; an item is 12 actions away, now that every list goes round; what writes over a file, or
+> forgets learnt CCs, asks first. Try a change with `-c` before making it, and compare the reports.
 
 **Parts:** [The model](#the-model), [The measures](#the-measures), [What it found](#what-it-found), [Recommendations](#recommendations),
 [What it leaves out](#what-it-leaves-out), [Sources](#sources).
@@ -72,8 +72,8 @@ With 32 TGs, a Pi 4's: the same places, 12.5 actions away (22.2 before). With on
 
 **The dodgy places, worst first, as they are now:**
 
-1. **What was learnt, forgotten unasked.** One click, and nothing brings it back, undo neither: MIDI, *Learnt CCs* (the one shown) and *Forget CCs* (all) act on the same click that
-   opened them: click, wait, click again, and it is done. (Overwrite, Use at start and Store did so with a file until 29 December 2026.)
+1. **What was learnt, forgotten unasked: done.** *Learnt CCs* and *Forget CCs* acted on the same click that opened them, with no undo, until 30 December 2026; they ask now, No first.
+   (Overwrite, Use at start and Store did so with a file until 29 December.)
 2. **Screens with nothing in them: rude.** Note Limits, *Filter Pos* (13 actions) can only be 0 until Filter, the item before it, is set, and does not say so. Library, Find, *Found* is "None" until one has looked. With no MIDI device plugged in,
    a TG's *Device*, *Thru In* and *Thru Out* turn and do nothing; *Learn CC* says "Edit one first", after 7. Load, Delete and Bank go to an empty bank and then say that there is no performance 1 in it; Delete asks about the first performance, and then
    refuses. With one TG nothing is rude: what needs more is not in the menus, which is the way to do it.
@@ -114,7 +114,7 @@ that one longer for all that comes after.
 | a Back row in each list, and a click on a value goes back | 21.7 | 10.3 | 95% |
 | the pitch EG and the LFO as menus of their own in Edit Voice | 21.1 | 11.0 | 0% |
 
-1. **Forget CCs and Learnt CCs ask too.** Nobody of the persona review met them.
+1. **Forget CCs and Learnt CCs ask too:** done, 30 December 2026.
 2. **What cannot be, not in the menus:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
 3. **A save before the restart that unlocks the card:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
 4. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.

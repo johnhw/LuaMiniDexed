@@ -37,6 +37,9 @@ new card in a session.
 - **On an LCD or a small display, every list but the top one ends with a Back row,** as on the HDMI screen: one step back from the first item is Back, and the last item is the step after. **A click on a value goes
   back to its list;** it did nothing. A long press and a double click do as before. A script that steps through a list by `menu.event` meets the row: `menu.list().on_back` tells.
 
+- **Learn Mode leaves the pedals, wheels, expression and bank select alone,** so that you can play while it is on. To give one of them another job, use *Learn CC*. A control is learnt once it has moved 4 steps of 127 or
+  more (or an encoder three clicks), where one message was enough: a program that sends a CC once to have it learnt must send a sweep. What you have learnt stays as it is.
+
 ### Guides for the new features
 
 | If you want to | Start here |
@@ -58,7 +61,10 @@ new card in a session.
 - **A box for a class:** an example [`startup.lua`](../examples/startup/classroom.lua) takes Overwrite, Use at start and SD Card out of the menus. `layout.remove` can take out one of several items of a screen (`"@save overwrite"`).
 - **A program change says what it did:** the display names the voice that came, and undo has the sounds before it, edits and all. One for the performance that plays no longer loads it over changes that are not
   saved (a DAW sends one at each Play); with none, it loads as before.
-- **A learnt knob need not jump:** *Knob Pickup* in the MIDI menu, on for a new card. Yours stays as it is (`midi.learn_pickup`).
+- **A learnt knob need not jump:** *Knob Pickup* in the MIDI menu, on for a new card. Yours stays as it is (`midi.learn_pickup`). A knob that waits says so, with the value and where the knob is: `50, knob 78`. A button does not wait.
+- **MIDI learn takes the control you turn,** not a worn one beside it that jitters, nor what was moving before you pressed Select. It knows slow and accelerating encoders, those that send 65 for a step down, and
+  knobs that send a fine value on a second CC. It says why a control is not learnt (it sends NRPNs, or works the menus). *Learnt CCs* and *Forget CCs* ask before they forget. On the HDMI screen the value that
+  listens says *Learn*. A learnt knob that jitters no longer covers the menus with its value.
 - **A script that fails while it plays says so,** on the display and in `script status`, which said "loaded".
 - **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty
   place is stored in at once. The card has its first sound, First Light, in bank 127 too.
