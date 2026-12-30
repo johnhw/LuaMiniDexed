@@ -37,7 +37,7 @@ The mod wheel gives vibrato; any controller can move the width instead (Modulati
 | a buzzing bass | Osc 2 a triangle of width 1 with 4 bits, *gate*, and some cents of `fine` between the two |
 | an echo's or a chorus's thickness | two pulses, 5 to 10 cents apart |
 
-Arpeggios and tunes are not the synth's: a script plays them ([`docs/using_lua.md`](../../../docs/using_lua.md)).
+Arpeggios and tunes are not the synth's: a script plays them: [`chiptune.lua`](../../../examples/scripts/chiptune.lua), or your own ([`docs/using_lua.md`](../../../docs/using_lua.md)).
 
 ## How it sounds, and what it costs
 
