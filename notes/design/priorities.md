@@ -1,7 +1,7 @@
 # What to change first, from the persona review
 
 > **Read it** before you choose what to do next for the people of [`personas.md`](personas.md), and before you add what one of them asked for: it may be under [Not to be done](#not-to-be-done).
-> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Fourteen more, of 30 December, are done too. Under [Worth doing](#worth-doing) is what is still for the user to decide.
+> **State:** the ten things to do first are done, and the volume as it was left, as the user decided, on 29 December 2026. Fourteen more, of 30 December, are done too, and five that Harry asked. Under [Worth doing](#worth-doing) is what is still for the user to decide.
 > **In short:** the features are there. What failed was telling: a box that forgot without a word, said "Saved" where it did not fit, warned of what is no fault, and wrote over work at one press.
 > That is mended; what is left is decided and waits, needs an answer first, or is not to be done, and why.
 
@@ -58,16 +58,22 @@ On 30 December 2026, by the letters under which the user decided them:
 | **M** | Beside a recording is the performance as it began, and as it is at Save if it is another. A save that a power cut ended is mended at the next start, as a background one is | [`recording.md`](../recording.md#the-files) |
 | **N** | An example `startup.lua` takes Overwrite, *Use at start* and SD Card out of the menus; the console, FTP and MIDI do as before | [`classroom.lua`](../../examples/startup/classroom.lua) |
 
+And of what [Harry's second walk](scenarios.md#p24-harry-again-30-december-2026) asked, on the same day:
+
+| | What is so now | Where |
+|---|---|---|
+| **Loops with a Device** | A loop goes to the TGs that heard the keys: each note keeps its input (`midi.input`'s `from`), and still comes from `looper`, so that nobody records it or takes it for the keyboard. One saved without inputs plays as before | [`looper.lua`](../../examples/scripts/looper.lua) |
+| **A piece's number** | *Keep*, and `set script.NAME.KEY VALUE` on the console. Piece still goes to 999999 | [`chance.lua`](../../examples/scripts/chance.lua) |
+| **Room to record** | A word at the start if it is under an hour; *Full at 6:29* on Rec/Stop till the next start. Not a time that counts down. Of an exFAT volume nothing is said, as counting what is free there takes long | [`record.lua`](../../src/lua/record.lua) |
+| **Numbers** | On from the highest of any session, looked for in the background: no start waits for it | [`recnumber.lua`](../../src/lua/recnumber.lua) |
+| **Inputs by names** | The USB product's in 14 characters, plain words for the rest; no mark at the one that played last. The files keep `umidi1` | [`inputnames.lua`](../../src/lua/inputnames.lua) |
+
 ## Worth doing
 
 Not decided: each with the question to be answered first.
 
 | What | Who | The question |
 |---|---|---|
-| **Loops with a Device.** A TG that is given a Device no longer plays the looper's notes, and the page advises both | P24; read | does a loop go to the TGs that heard the keys? The line for it is in [`playing_together.md`](../../docs/playing_together.md) |
-| **A piece's number, to have again.** Chance's Piece goes a click a number to 999999, the number drawn is not saved, and `set script.chance.piece` is "not a setting" (the action `set:` takes it) | P24; played, 30 December: given up with the knobs, done in the file | an item *Keep* that puts the number that plays into Piece, numbers to 999, or both? And is `set` to take a script's settings? |
-| **How long there is room to record.** Nothing says it, at the start or later: an hour ended at 6:29 with a message that nobody saw | P24, P9, P13; played, 30 December | the time left on Rec/Stop, or a word at the start only if it is less than, say, an hour? |
-| **Inputs by names that people know.** Device lists `ttyS1`, `umidi1`, `umidi2` | P24; played, 30 December | the USB product's name in 16 columns, or a mark at the one that played last? |
 | **The editor makes a bank of 32,** and says that a TG's filter and an operator that is off are lost in it | P2, P14; read, and played on the page (29 December): it asks about a wave, and says nothing of those two | the list to fill: the library's? The words first |
 | **Something to hear before having one.** The editor online has one performance, E.PIANO 1 on all eight TGs, and one bank: "tries several performances" cannot be done | P11, P6; played on the page | the card's performances in it as JSON: how many, and how much larger may the one file (1.2 MB) be? |
 | **A performance sent from the editor keeps its name, and says where it was saved.** Sent, "Beat One" is "Default" when it is got back. Saved, the page says "as a new performance", not that it is number 123 of bank 1, which a program change needs. The box's display says nothing of either | P2, P8; played on the page | the name on the box is that of the file that Save writes over: a performance with a name and no file, what does Save do with it? The number can go into the answer to the last message |

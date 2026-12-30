@@ -94,6 +94,7 @@ return function(repo, out, card, options)
   end
   local devices = { "umidi1", "ttyS1" }
   function N.md_ev_device_name(i) return text(devices[i] or "") end
+  function N.md_ev_device_product() return text("") end
   function N.md_audio_failed() return 0 end
 
   -- (the TGs: which synth, their parameters and voices)

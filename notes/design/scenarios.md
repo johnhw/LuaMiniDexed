@@ -1023,7 +1023,10 @@ them a real hour of S2), the examples to read, and scores, which the method does
 | safety | 4 | 2 | 4 | 4 | 4 |
 | left in peace | 5 | 4 | 5 | 5 | 4 |
 
-What it found is in [`open.md`](../open.md#found-by-walking-as-p24-harry-28-and-30-december-2026) (faults) and in [`priorities.md`](priorities.md#worth-doing) (what needs an answer). Nothing of 28 December's list was seen to come back; F10 could not be judged, as this
+**Mended the same day, with tests, and not walked again:** the scores above are of before. Saving and then Mode; Rec/Stop's end for want of room, and a word at the start; numbers that go on from session to session; "Saved" only once all of it is;
+*Keep* in chance; loops for a TG with a Device; the inputs' names; a faulty scale said on the display; the page's drone, which sounds as it is turned On, with a voice that lasts (PIPES 1, held for an hour of the simulated Pi's clock: no tenth of a second silent); a new name for *New*; and in
+[`playing_together.md`](../../docs/playing_together.md) the TGs to turn off first, where a scale starts, `perf_reload` on a button, whole beats, one channel one sound. The user's decisions are in [`priorities.md`](priorities.md#done). What is left is in
+[`open.md`](../open.md#found-by-walking-as-p24-harry-28-and-30-december-2026). Nothing of 28 December's list was seen to come back; F10 could not be judged, as this
 evening has pauses between its notes, but the hour has no gap.
 
 ### P24, 28 December 2026

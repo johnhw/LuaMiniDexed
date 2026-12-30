@@ -1058,7 +1058,7 @@ to follow a complete task.
 | **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
 | **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
-| **Channel**, **Device** | the MIDI channel, and the inputs the TG plays from |
+| **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI](#midi)) |
 | **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm, the pitch envelope and the LFO. Name; Store, into a bank; Keep, into your favourites; Randomize |
 | **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Filter, Filter Pos), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
@@ -1357,6 +1357,11 @@ The device names are:
 - `udp`: MIDI over UDP;
 - `ble`: MIDI over Bluetooth ([an experiment](#midi-over-bluetooth), in no release);
 - `ukbd1`: a USB PC keyboard.
+
+These go in the files. The menus (a TG's Device, Thru In and Thru Out) show names that people know: a USB keyboard's own, such as
+*Keystation 49*, or *MIDI DIN* for `ttyS1`, *Network MIDI*, *UDP MIDI*, *Bluetooth*, *PC keyboard*. Two alike have their
+number after them: *Keystation 2* is `umidi2`. A USB device that does not say what it is stays *umidi1*. `umidi1` is whichever was
+found first, so with several keyboards look at Device again after you plug them in anew.
 
 **Plug in before you play.** While a USB device is being set up, the notes wait: 0.2 s for a
 keyboard, 0.3 s for a drive (up to 2 s for a slow one), 0.5 s for a PS4 pad, most of a second for a hub

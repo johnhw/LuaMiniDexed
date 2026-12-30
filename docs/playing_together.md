@@ -118,7 +118,7 @@ print(r(1, 6), r(1, 6), r())    -- a die, twice; and a number from 0 to 1
 
 ## Several people at one box
 
-1. **A TG for each player.** Every keyboard is often on channel 1: in each TG's menu, **Device** says which one it hears.
+1. **A TG for each player.** Every keyboard is often on channel 1: in each TG's menu, **Device** says which one it hears. A USB keyboard shows by its own name, the DIN input as *MIDI DIN*.
 2. **What one player sends should stay theirs:**
 
 ```lua

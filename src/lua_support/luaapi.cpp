@@ -151,6 +151,7 @@ static const unsigned EventReserve = 64;
 
 static const unsigned MaxDeviceName = 32;
 static char s_DeviceNames[MaxDevices][MaxDeviceName];
+static char s_DeviceProducts[MaxDevices][MaxDeviceName];
 static unsigned s_nDevices = 0;
 
 // SHARED: interrupts, tasks and the main loop push, Lua takes; guard: irq off
@@ -197,6 +198,19 @@ unsigned CLuaAPI::RegisterDevice (const char *pName)
 	strncpy (s_DeviceNames[s_nDevices], pName, MaxDeviceName - 1);
 
 	return s_nDevices++;
+}
+
+void CLuaAPI::SetDeviceProduct (const char *pName, const char *pProduct)
+{
+	assert (pName != 0);
+
+	for (unsigned i = 0; i < s_nDevices; i++)
+	{
+		if (strcmp (s_DeviceNames[i], pName) == 0)
+		{
+			strncpy (s_DeviceProducts[i], pProduct != 0 ? pProduct : "", MaxDeviceName - 1);
+		}
+	}
 }
 
 bool CLuaAPI::PushMIDI (unsigned nDevice, const uint8_t *pMessage,
@@ -386,6 +400,11 @@ unsigned md_ev_read_long (uint8_t *pBuffer, unsigned nSize)
 const char *md_ev_device_name (unsigned nDevice)
 {
 	return nDevice < s_nDevices ? s_DeviceNames[nDevice] : "";
+}
+
+const char *md_ev_device_product (unsigned nDevice)
+{
+	return nDevice < s_nDevices ? s_DeviceProducts[nDevice] : "";
 }
 
 unsigned md_ev_dropped (void)

@@ -144,6 +144,14 @@ unsigned md_test_use_memory (unsigned nLeaveKB)
 	return (unsigned) (pMemory->GetHeapFreeSpace (HEAP_LOW) >> 10);
 }
 
+void md_test_device_product (const char *pName, const char *pProduct)
+{
+	if (pName != 0)
+	{
+		CLuaAPI::SetDeviceProduct (pName, pProduct);
+	}
+}
+
 void md_test_task_fail (int bStack)
 {
 	s_pHaltHook = g_pHaltHook;

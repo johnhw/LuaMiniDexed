@@ -162,6 +162,32 @@ function M.run(log)
   midi.input("looper", 0x80, 62, 0)
   synth.set(3, "device", "")
 
+  -- The inputs by the names people know; what is kept is the device's
+  do
+    local label, events = require("inputnames").label, require "events"
+    local usb = {}
+    for _, name in ipairs(events.devices()) do if name:find("^umidi") then usb[#usb + 1] = name end end
+    local function say(...)
+      for i, name in ipairs(usb) do native.test.md_test_device_product(name, (select(i, ...))) end
+    end
+    check(#usb >= 2, "two USB inputs", #usb)
+    say("", "")
+    check(label(usb[1]) == "umidi1" and label("ttyS1") == "MIDI DIN" and label("ukbd1") == "PC keyboard"
+          and label("ukbd2") == "PC keyboard 2" and label("left") == "left", "inputs' names", label("ukbd2"))
+    say("Keystation 49 ", "KeyLab  mkII \195\169 88-key controller, black")
+    check(label(usb[1]) == "Keystation 49" and label(usb[2]) == "KeyLab mkII 88", "a USB keyboard's own name", label(usb[2]))
+    say("Keystation 49 MK3", "Keystation 49 MK3")
+    check(label(usb[1]) == "Keystation 1" and label(usb[2]) == "Keystation 2", "two alike", label(usb[2]))
+    say("Keystation 49")
+    synth.set(2, "device", usb[1])
+    menu.go("/TG2/Device")
+    local shown = table.concat({ menu.shown_text() }, "|")
+    check(shown:find("Keystation 49", 1, true) ~= nil and synth.get(2, "device") == "umidi1", "in the menu, and umidi1 in the file", shown)
+    menu.event("home")
+    say("", "")
+    synth.set(2, "device", "")
+  end
+
   -- The volume and mute are said; turned up, it is heard
   local volume = synth.master_volume()
   synth.set_master_volume(60)
