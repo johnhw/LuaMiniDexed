@@ -21,15 +21,14 @@ network.ftp = true           -- to send the scripts
 network.telnet = true        -- to see how each reload went; --sync needs it
 ```
 
-FTP and telnet are off as the card comes.
+FTP and telnet start off on a new card. Both send traffic without
+encryption. Telnet has no password. Use these services on a trusted
+network.
 
-For Wi-Fi, the card also needs `wpa_supplicant.conf` with your network's
-name and password (see [Network](configuring.md#network)). When the network
-is up, the display shows the Pi's IP address for a moment. On most networks
-the name `MiniDexed.local` works too.
-
-FTP and telnet have no encryption, and telnet no password: use them on a
-network you trust.
+For Wi-Fi, fill in your network's details in `wpa_supplicant.conf`,
+then restart. Watch for the IP address on the display or read it in the
+dashboard's Network panel. You can also try `MiniDexed.local`.
+[Wi-Fi setup](quickstart.md#wi-fi)
 
 On the computer, open a terminal in the extracted release folder that
 contains `tools/`, or in the source checkout. Run the commands below from
@@ -86,9 +85,11 @@ lua/scripts/pattern.lua (412 bytes)
 script pattern: loaded
 ```
 
-You can also upload to `lua/scripts/` with an FTP client. Delete the file
-from that folder to stop and remove the script. The file in that folder
-would otherwise load again at the next boot.
+You can also upload to `lua/scripts/` with an FTP client. Stop the
+watcher before deleting the file or it can send another copy on your
+next edit. Use `script unload pattern` at the console to stop it for this
+session. Delete `pattern.lua` from the Pi's `lua/scripts/` to stop it
+and keep it from loading at the next boot.
 
 ## On the beat
 

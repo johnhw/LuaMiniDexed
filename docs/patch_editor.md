@@ -12,14 +12,18 @@ part of the performance, with its own voice and MIDI channel.
 1. [Open the editor online](https://johnhw.github.io/patch_editor/index.html)
    or download `minidexed-editor.html` from [Releases](https://github.com/johnhw/LuaMiniDexed/releases)
    and open it in Chrome or Edge. The standalone download works offline.
-2. Click in the page to let the browser start sound. Check that
-   **Sound on** shows in the header. Press **Z** to play a note or use the
-   other [computer keyboard controls](#playing). With a MIDI keyboard
-   connected to the computer, click **MIDI in** and allow access.
-3. Open **TG 1** and choose a different **Voice** to try it. Use **S**
-   on that tab to hear the part on its own. For a whole layer, clear solo.
-   The first visit opens an electric piano demo with eight parts in unison.
-4. Use **Export…** in the header when you want a file you can keep.
+2. Click or tap in the page to start audio. Check that **Sound on**
+   shows in the header. In the phone layout, open **Menu** to see the
+   audio and MIDI controls.
+3. Play the supplied electric piano sound with **Z** on a computer
+   keyboard. With a MIDI keyboard connected, choose **MIDI in** and
+   allow access. On a touch-only device, open **MIDI file…** in **Menu**,
+   choose a `.mid` file you have, then tap **Play**.
+   [More ways to play](#playing)
+4. Open **TG 1** and choose a different **Voice**. Use **S** to hear
+   just that part, or clear it to hear the whole layer. If you imported
+   voices into **Library…**, tap a result with **Hear each** on to audition it.
+5. Use **Export…** in the header when you want a file you can keep.
    The browser remembers your edits between visits, subject to its storage
    limits. [What the browser keeps](#undo)
 
@@ -30,7 +34,8 @@ If you have the separate site files, use a web server or run
 folder to open them locally.
 
 If the editor is silent, check **Sound on**, the browser tab and system
-volume, and whether the current TG is muted. Click out of a text field
+volume, and the TG's **M** and **S** buttons. Solo on a different TG can
+silence the part you are editing. Click out of a text field
 before playing from the computer keyboard. For silence on the Pi itself,
 start with [Troubleshooting](troubleshooting.md#the-pi-starts-but-i-hear-no-sound).
 
@@ -55,8 +60,9 @@ start with [Troubleshooting](troubleshooting.md#the-pi-starts-but-i-hear-no-soun
 ### A TG's tab
 
 - **Synth**, first: which synth the TG plays, the DX7 unless you choose another ([Other synths](#other-synths)). What follows is the DX7's tab.
-- **Library…** finds a voice among your DX7 files ([The library](#the-library)); **Compare** and
-  **Mark** play the voice as it was ([Levels](#levels-and-comparing)).
+- **Library…** finds a voice among your DX7 files. **Mark** keeps the
+  current voice as a reference and **Compare** switches which version
+  you hear. [Library](#the-library) · [Compare by ear](#levels-and-comparing)
 - **Import…**, **Export TG…**, **Export voice…**, **Unison**, **Copy**
   and **Paste** (see [Files](#files), [Unison](#unison) and
   [Copy and paste](#copy-and-paste)).

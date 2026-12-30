@@ -17,7 +17,7 @@ bank 127 if you want it again.
 | What you want | Which option to use |
 |---|---|
 | Make this the power-on sound | **Performance → Save → Use at start**, then confirm **Yes**. It writes the current setup to the startup slot on the card. |
-| Keep a separate version in the bank | **Performance → Save → New**. Give it a name you can find again, and note the bank and number shown. If the bank is full, **New** finds the next bank with space. |
+| Keep a separate version in the bank | **Performance → Save → New**. Give it a name you can find again. If the bank is full, **New** finds a bank with space. Look up the result under **Performance → Load** or with `perf` on the console. |
 | Update the saved version you loaded | **Performance → Save → Overwrite**, then confirm **Yes**. |
 | Keep one FM voice for another setup | **Tone → TG … → Edit Voice → Keep** puts it in the Favourites bank. For the whole setup, use one of the performance options above. |
 
@@ -77,6 +77,9 @@ That can replace the sound of every TG listening on that channel.
 MIDI numbers on the wire start at 0. For example, to recall performance 1
 from bank 2, send Bank Select MSB 0 and LSB 1, then Program Change 0.
 Check whether your controller or DAW labels the first program **0** or **1**.
+After sending the messages, verify the performance name on the box or
+with `perf` on the console. A program change recalls a numbered slot from
+1 to 128 in the selected bank.
 To prevent incoming program changes from changing sounds, set
 `midi.program_change = false` in `minidexed.lua`. Leave it enabled if you need
 recall from a sequencer or foot controller. [Bank and program settings](configuring.md#midi)
@@ -118,7 +121,7 @@ first. Telnet has no password and is intended for a trusted local network.
 | Pick a bank and list its sounds | `perf bank 127` selects bank 127 for browsing, if present. Then type `perf list`. |
 | Load a sound from that bank | `perf load 1` loads number 1. Wait for the result before playing. |
 | Set the master volume | `set sound.master_volume 40` sets the level on a scale of 0–127. Start low. |
-| Save edits to the current performance | `perf save` writes over the current performance without asking. Read the console response for the result and file path. |
+| Save edits to the current performance | If the current performance has a file, `perf save` overwrites it without asking. Wait for the result and file path. Use export for a separate copy. |
 | Export a separate copy | `perf export SD:/my-performance.json` writes a JSON copy to the card on a writable setup. |
 
 [Performance file locations and format](configuring.md#performances)

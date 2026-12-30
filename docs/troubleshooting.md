@@ -124,9 +124,13 @@ keep a working configuration. [Choose a wiring check](wiring.md#choose-a-wiring-
 - **Silence while saving** is expected in the default saving mode.
   Wait for **Record** to show completion. Choose **Saving → Background**
   for the next take on a supported Pi if you need the sound to continue.
-- **Can't find the take?** Check both the SD card and the USB drive if one
-  was connected. **Record → File** shows the next path and helps locate the
-  session folder. In a read-only mode, use a writable USB drive that the
+- **Can't find the take?** Check both the SD card and any USB drive
+  you had connected. Start in `recordings/` and look under your unit
+  and session folders. The **Saved** message gives the filename. While
+  writing, the dashboard's **Configuration** panel shows the session
+  folder and filename. Afterward, look for the recorder's **saved** line
+  in the log for the full path. **Record → File** shows just the name,
+  such as `0001`. In a read-only mode, use a writable USB drive that the
   mode allows.
 - **A save stopped or failed?** If the instrument is still on and the recorder
   is holding the take, check the free space and destination, then choose

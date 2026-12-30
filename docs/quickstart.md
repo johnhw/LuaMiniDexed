@@ -48,8 +48,13 @@ Using an unusual card size or updating an existing setup? See [The files zip](#t
    headphone jack or HDMI for sound, check [Other sound outputs](#other-sound-outputs).
 3. Connect power. A small display shows a welcome or the sound's name when
    the instrument is ready. On an HDMI screen, the dashboard appears.
-4. Play a few notes. On the release card, the starting sound **First Light**
-   listens on any MIDI channel. Try the sustain pedal or mod wheel if you have one.
+4. Try a sound with the control you plugged in.
+
+   | You have | Do this |
+   |---|---|
+   | A MIDI keyboard | Play a note. **First Light**, the starting sound on the release card, listens on any MIDI channel. |
+   | A computer keyboard | Press **Z**. The Z row plays notes, with the Q row an octave higher. |
+   | A gamepad | Hold **X** on an Xbox or Switch Pro pad, or **Square** on a PlayStation pad. You should hear a chord. |
 
 **If the sound is quiet**, turn up the volume knob slowly. With one knob,
 press and hold it to go back, or double-click to reach the top menu.
@@ -86,7 +91,8 @@ A USB computer keyboard works the menus too, and plays notes:
 | Key | Does |
 |---|---|
 | ↑ and ↓ | as the knob turned: move, or change a value |
-| → or Enter, ← or Esc | choose (go in), go back |
+| → or Enter | Open the highlighted item. |
+| ← or Esc | Go back. |
 | Home | the top menu |
 | Page Up, Page Down | change program |
 | Tab, Shift+Tab | the next TG, the one before |
@@ -104,7 +110,9 @@ Plug in an Xbox, PlayStation or Switch Pro pad by its lead ([which pads](configu
 | LB, RB (L1, R1), then X | hear it with the sound before, the next |
 | Left stick, while it sounds | bend the pitch; up: the mod wheel |
 | LT (L2) | let it ring on (the sustain pedal) |
-| D-pad, A, B | go through the menus, choose, go back |
+| D-pad | Move through the menus and change values. |
+| A (Cross) | Open or choose the highlighted item. |
+| B (Circle) | Go back. |
 | Start | stop every note |
 
 These are the default bindings. To change what a button plays or to use
@@ -181,12 +189,15 @@ Your keyboard's mod wheel and sustain pedal already have assignments.
 Use MIDI Learn to give an extra knob or fader a job. For example, you can
 make a knob change the cutoff of TG 1 while you play.
 
-1. In the menus, open MIDI → Learn Mode and turn it On.
-2. Open any value in the menus (TG1 → Cutoff, Effects → Reverb → Size,
-   an operator's level...).
-3. Move a knob. The display shows what it controls now.
-4. Open the next value and move the next knob, and so on.
-5. Turn Learn Mode Off.
+1. Open **MIDI → Learn Mode** and turn it **On**.
+2. Open **Tone**. If you see groups of parts, open **TG1-8**.
+   Then open **TG1 → Cutoff** and move the MIDI knob you want to use.
+   The display names the assignment.
+3. Turn **Learn Mode** back **Off**. Play a note and turn the controller
+   knob to check that it moves the cutoff.
+
+To assign several knobs, open each target value and move its knob before
+you close Learn Mode.
 
 **MIDI → Learnt CCs** lists the saved assignments. Select one there to
 forget it. On a writable card, mappings are kept between power cycles.
@@ -271,10 +282,10 @@ how to find the logs if you need help.
   system), and copy the files in `sdcard/` onto it;
 - set up a card your own way.
 
-It also holds the patch editor ([`patch_editor/`](../patch_editor/), as does the
-`-editor.zip`; to use it, `minidexed-editor.html` from the release is all you need). Both release ZIPs include the documentation (`docs/`),
-example scripts ([`examples/`](../examples/)) and the source of every built-in Lua module
-(`lua-modules/`).
+The files ZIP and the editor ZIP include `minidexed-editor.html` in
+`patch_editor/`. See [Starting the patch editor](patch_editor.md#starting).
+Both the image and files ZIPs include the guides in `docs/`, example
+scripts in `examples/` and the Lua module sources in `lua-modules/`.
 
 ### Updating to a newer release
 
@@ -334,9 +345,10 @@ python3 tools/ini2lua.py sd /path/to/old/card
 
 The converter writes `minidexed.lua`, `performance.lua` and a `.lua`
 beside each performance `.ini`. Read the conversion report, then copy
-the converted files and your `sysex/voice/` folder to a new card. If a bank
-number conflicts with one supplied on the new card, give one of the banks a
-different number before booting.
+the converted files and your `sysex/voice/` folder to a new card. If you
+have a voice library under `sysex/library/`, copy that too. If a bank number
+conflicts with one supplied on the new card, give one of the banks a different
+number before booting.
 
 Try a few familiar performances. In particular, check left and right
 balance and effects sends, which can sound different after migration.

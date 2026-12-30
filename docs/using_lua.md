@@ -64,14 +64,30 @@ two-way MIDI connection you can also load the same file without restarting:
 python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
 ```
 
-`--store` also saves it to the card (`--library` saves it to `SD:/lua/library/`
-instead: see [Scripts a performance needs](#scripts-a-performance-needs)).
-`tools/lua-sysex.py unload quiet --delete` removes it again. `tools/lua-sysex.py perf
-FILE.json` sends a performance (the patch editor's JSON) the same way: it plays at once,
-and `--store` saves it as a new performance. `tools/lua-sysex.py get --port "MiniDexed"`
-fetches the current performance as the same JSON. Without `--port`, `-o quiet.syx`
-writes a SysEx file to send with any MIDI tool. The patch editor's **Pi over MIDI…**
-sends performances and scripts, and gets the performance, the same way.
+Replace `MiniDexed` with your MIDI port name if it differs. Without
+`--store`, the script runs until it is unloaded or the Pi restarts.
+With `--store`, it is saved in `lua/scripts/` and starts again on boot.
+Use `--library` to save a script for a particular performance instead.
+[Scripts a performance needs](#scripts-a-performance-needs)
+
+To stop the script and keep the card copy, run
+`python3 tools/lua-sysex.py unload quiet --port "MiniDexed"`.
+To remove the saved copy as well, add `--delete`. This can remove
+`quiet.lua` from both `lua/scripts/` and `lua/library/`.
+
+You can use the same port to transfer a performance in the patch
+editor's JSON format.
+
+```sh
+python3 tools/lua-sysex.py perf FILE.json --port "MiniDexed"
+python3 tools/lua-sysex.py get --port "MiniDexed" -o current.json
+```
+
+Add `--store` to the first command to save a new performance on the card.
+To make a SysEx file for another MIDI tool, use
+`python3 tools/lua-sysex.py load quiet.lua -o quiet.syx`.
+The editor's **Pi over MIDI…** dialog also sends scripts and transfers
+performances.
 
 ### Asking the synth over MIDI
 

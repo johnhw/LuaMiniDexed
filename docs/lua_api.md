@@ -40,8 +40,9 @@ full signatures and return values, read the header of its file in
 - **A handler that returns `true`** consumes the event on hooks that
   allow it. Notification hooks run all their handlers.
   [Which hooks allow this](using_lua.md#hook-points)
-- **Setters return `true`, or `nil` and the reason.** They don't raise
-  errors for a bad value.
+- Check each setter's documented return values. Many return `true` or
+  `nil, reason`. For a queued load or save, check the completion callback
+  for the result.
 - **Everything a script makes belongs to it:** hooks, tasks, curves,
   modulation routes and sources, actions, console commands, named curves,
   waves and SysEx handlers all go when the script is unloaded or replaced.

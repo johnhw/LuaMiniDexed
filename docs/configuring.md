@@ -1021,7 +1021,7 @@ to follow a complete task.
 
 | In the top menu | |
 |---|---|
-| **Tone** | a menu for each TG, in groups of eight: below |
+| **Tone** | the menu for each TG. When groups such as **TG1-8** appear, open the group first. |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
 | **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
@@ -1633,9 +1633,9 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
 
   Each file's Broadcast WAV description names the Pi and the session too ("MiniDexed
   recording, mix, tiger, acre-ruby"), so a file copied out of its folder still says where
-  it came from. The next file's name shows in the Record menu (File; the menu is
-  there if `record.mode` was not `"off"` at the boot) and in the HDMI screen's Configuration
-  panel. A file is never overwritten: numbering continues from the highest
+  it came from. **Record → File** shows the name without its extension, such as `0001`.
+  The HDMI dashboard's **Configuration** panel shows the folder and file name.
+  A file is never overwritten: numbering continues from the highest
   in the folder, and a script's name that is there already is refused.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at

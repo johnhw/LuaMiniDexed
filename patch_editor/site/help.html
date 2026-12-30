@@ -6,14 +6,16 @@
 <ol><li>
 <a href="https://johnhw.github.io/patch_editor/index.html" target="_blank" rel="noopener">Open the editor online</a> or download <code>minidexed-editor.html</code> from <a href="https://github.com/johnhw/LuaMiniDexed/releases" target="_blank" rel="noopener">Releases</a> and open it in Chrome or Edge. The standalone download works offline.
 </li><li>
-Click in the page to let the browser start sound. Check that <strong>Sound on</strong> shows in the header. Press <strong>Z</strong> to play a note or use the other <a href="#playing">computer keyboard controls</a>. With a MIDI keyboard connected to the computer, click <strong>MIDI in</strong> and allow access.
+Click or tap in the page to start audio. Check that <strong>Sound on</strong> shows in the header. In the phone layout, open <strong>Menu</strong> to see the audio and MIDI controls.
 </li><li>
-Open <strong>TG 1</strong> and choose a different <strong>Voice</strong> to try it. Use <strong>S</strong> on that tab to hear the part on its own. For a whole layer, clear solo. The first visit opens an electric piano demo with eight parts in unison.
+Play the supplied electric piano sound with <strong>Z</strong> on a computer keyboard. With a MIDI keyboard connected, choose <strong>MIDI in</strong> and allow access. On a touch-only device, open <strong>MIDI file…</strong> in <strong>Menu</strong>, choose a <code>.mid</code> file you have, then tap <strong>Play</strong>. <a href="#playing">More ways to play</a>
+</li><li>
+Open <strong>TG 1</strong> and choose a different <strong>Voice</strong>. Use <strong>S</strong> to hear just that part, or clear it to hear the whole layer. If you imported voices into <strong>Library…</strong>, tap a result with <strong>Hear each</strong> on to audition it.
 </li><li>
 Use <strong>Export…</strong> in the header when you want a file you can keep. The browser remembers your edits between visits, subject to its storage limits. <a href="#undo">What the browser keeps</a>
 </li></ol>
 <p>For the downloaded Live page, put <code>minidexed-live.html</code> beside <code>minidexed-editor.html</code>. They are both in the release's editor ZIP. If you have the separate site files, use a web server or run <code>python3 patch_editor/serve.py</code> from beside the extracted <code>patch_editor</code> folder to open them locally.</p>
-<p>If the editor is silent, check <strong>Sound on</strong>, the browser tab and system volume, and whether the current TG is muted. Click out of a text field before playing from the computer keyboard. For silence on the Pi itself, start with Troubleshooting.</p>
+<p>If the editor is silent, check <strong>Sound on</strong>, the browser tab and system volume, and the TG's <strong>M</strong> and <strong>S</strong> buttons. Solo on a different TG can silence the part you are editing. Click out of a text field before playing from the computer keyboard. For silence on the Pi itself, start with Troubleshooting.</p>
 <h2 id="the-page">The page</h2>
 <ul><li>
 <strong>The header,</strong> in two rows:
@@ -31,7 +33,7 @@ Use <strong>Export…</strong> in the header when you want a file you can keep. 
 <ul><li>
 <strong>Synth</strong>, first: which synth the TG plays, the DX7 unless you choose another (<a href="#other-synths">Other synths</a>). What follows is the DX7's tab.
 </li><li>
-<strong>Library…</strong> finds a voice among your DX7 files (<a href="#the-library">The library</a>); <strong>Compare</strong> and <strong>Mark</strong> play the voice as it was (<a href="#levels-and-comparing">Levels</a>).
+<strong>Library…</strong> finds a voice among your DX7 files. <strong>Mark</strong> keeps the current voice as a reference and <strong>Compare</strong> switches which version you hear. <a href="#the-library">Library</a> · <a href="#levels-and-comparing">Compare by ear</a>
 </li><li>
 <strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison</strong>, <strong>Copy</strong> and <strong>Paste</strong> (see <a href="#files">Files</a>, <a href="#unison">Unison</a> and <a href="#copy-and-paste">Copy and paste</a>).
 </li><li>

@@ -57,7 +57,8 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | the patch editor, the live page | [`patch_editor.md`](patch_editor.md); [`docs/editor_format.md`](../docs/editor_format.md) | [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh); host `generated` |
 | a test, or the host kernel | [`tests/README.md`](../tests/README.md#adding-a-test); [`tests/hostkernel/README.md`](../tests/hostkernel/README.md); [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead) | the test, seen to fail on the fault; host `doclists` |
 | the build, tools, CI | [`build.md`](build.md); [`tools/README.md`](../tools/README.md) | a build in a fresh clone; host `deploy`, `release`, `ini2lua` |
-| only notes or docs | [Keeping them neat](#keeping-them-neat) | host `doclists`, `doclinks` |
+| user-facing documentation | [`doc-writing.md`](doc-writing.md) | host `doclinks`, `doclists`, `docsamples`, `generated`, `release` as applicable |
+| development notes | [Keeping them neat](#keeping-them-neat) | host `doclists`, `doclinks` |
 
 ## How it is built
 
@@ -91,6 +92,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 |---|---|
 | [`agents.md`](agents.md) | for agents: the rules, the working loop, what to run, tips and traps |
 | [`coding.md`](coding.md) | the coding standard, Lua and C++ |
+| [`doc-writing.md`](doc-writing.md) | write and review user guides, with a checklist for prose, behaviour and release files |
 | [`build.md`](build.md) | building for QEMU and every Pi, refreshing a Pi, debugging |
 | [`testing.md`](testing.md) | what to test when, and the rules for the real Pi |
 | [`performance.md`](performance.md) | the speed rule, the tools, every measurement |

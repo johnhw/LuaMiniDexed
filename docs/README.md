@@ -21,16 +21,7 @@ The documentation in a release ZIP describes that release. The source tree
 can be ahead of it. Use the [development notes](../notes/README.md) to build
 or contribute to LuaMiniDexed.
 
-## Before a change
-
-- Use plain English and British spelling. Keep menu names and file paths as
-  the instrument shows them. Add user-visible changes to [`changes.md`](changes.md).
-- Run the host documentation checks. `doclinks` checks local links and
-  headings, `doclists` checks reference lists, and `docsamples` checks Lua
-  examples and menu coverage. `generated` checks the generated settings
-  and hook tables. The user guides ship with releases.
-- After editing the patch editor guide, run
-  [the Help tab generator](../tools/md2html.py) and commit its output.
+For work on the guides, see the [documentation writing checklist](../notes/doc-writing.md).
 
 Images used in the guides:
 
