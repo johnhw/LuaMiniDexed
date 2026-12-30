@@ -1,8 +1,8 @@
 # Troubleshooting LuaMiniDexed
 
-Start with what you can see or hear. If the problem began after an edit,
-make a copy of the SD card before changing anything else. Keep your current
-card intact if you try a fresh image on a spare card.
+Pick the symptom you have now. If the problem began after changing
+settings, check **Problems** or copy the log before editing the card
+again. Use a spare card if you need to try a fresh image.
 
 | What happens | Where to start |
 |---|---|
@@ -89,7 +89,7 @@ settings.
 | HDMI picture is blank but the synth plays | Check the monitor input and cable, connect before power-on, then check `screen.enabled` and the boot mode. [HDMI screen](configuring.md#hdmi-screen) |
 | Segment display stays blank or shows the wrong digits | Check the board type, address and display contents, including the selected display test. A segment display is usually a secondary display. [Segment display setup](segments.md#connect-one) |
 | Knob moves the wrong way or does nothing | Check **Lock**, the selected board preset, and whether the wiring uses GPIO numbers or physical pin numbers. Compare clock and data with the encoder table. [Wiring knobs, buttons and pedals](wiring.md#knobs-buttons-and-pedals) |
-| USB MIDI device is missing or drops out | Try a direct connection with a known data cable. Connect it before booting, especially in a restricted boot mode. If several USB devices are unreliable on a Pi 4, check its bootloader using a spare card. [Raspberry Pi bootloader instructions](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#bootloader) |
+| USB MIDI device is missing or drops out | Try a direct connection with a known data cable. Connect it before booting, especially in a restricted boot mode. If several USB devices are unreliable on a Pi 4, check its bootloader using a spare card. [Raspberry Pi bootloader instructions](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#reset-the-raspberry-pi-bootloader) |
 
 For a new build or a fault involving several pins, start with the wiring
 guide. **Pinsafe** can produce a report you can read on a computer.
@@ -157,8 +157,8 @@ keep a working configuration. [Choose a wiring check](wiring.md#choose-a-wiring-
 1. Open **Problems** near the end of the top menu. Start with the first
    message. Press **Select** while viewing Problems to write a fresh
    `minidexed.log` on the card. A read-only card cannot write that file.
-   With no display, use [the text console](using_lua.md#the-serial-console)
-   if one is available.
+   With no display, type `log save` at the
+   [text console](using_lua.md#the-serial-console) if one is available.
 2. After a crash, let the Pi restart by itself before switching off.
    The next boot can write `minidexed-crash.log`. If the card is read-only,
    try `blackbox last` on the console. [Crash recovery](configuring.md#after-a-crash)

@@ -2,9 +2,14 @@
 
 <!-- Made by tools/generate.lua from src/lua/configschema.lua: change a setting's text there. -->
 
-What `minidexed.lua` may have: each setting, its default and what it may be. `false` for a pin, an address or another
-setting with no default takes a [board's](configuring.md#board-presets) away. How to use them, with examples, is in
-[Configuring](configuring.md). A nil below means that the file does not set it.
+Look up names, defaults and allowed values for the SD card's
+`minidexed.lua` file. Search for the full name of a setting, such as
+`sound.device`, or jump to its section below. For examples and the steps
+to edit the file, see [The settings file](configuring.md#the-settings-file).
+
+A selected [board preset](configuring.md#board-presets) can supply its own
+values. A default of *not set* means the setting is optional or can be
+inferred. To remove a board's pin or address, set the value to `false`.
 
 **In this page:** [board](#board), [unit](#unit), [boot](#boot), [sound](#sound), [engine](#engine), [synth](#synth), [reverb](#reverb), [delay](#delay), [chorus](#chorus), [eq](#eq), [stereo](#stereo), [compressor](#compressor), [drive](#drive), [phaser](#phaser), [midi](#midi), [tempo](#tempo), [performance](#performance), [record](#record), [display](#display), [screen](#screen), [hd44780](#hd44780), [ssd1306](#ssd1306), [spi](#spi), [st7789](#st7789), [controls](#controls), [network](#network), [bluetooth](#bluetooth), [usb](#usb), [gamepad](#gamepad), [lua](#lua), [reset_button](#reset_button), [midi_led](#midi_led), [fault_led](#fault_led), [tuning](#tuning), [debug](#debug), [modules](#modules).
 

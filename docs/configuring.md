@@ -1,13 +1,18 @@
-# Configuring MiniDexed
+# Configuring LuaMiniDexed
 
-MiniDexed reads two kinds of file from the SD card:
+Use this guide to look up a setting, change the hardware or edit a
+performance file. If you are setting up the instrument for the first time,
+start with the [Quick start](quickstart.md). For menu-based tasks such as
+a split or a set list, see [Play and organise performances](performances.md).
 
-- **Settings:** `minidexed.lua`. This covers the hardware, MIDI, controls, network and
-  effects. It is read at boot.
-- **Performances:** `performance.lua` and `performance/*/*.lua`. These say what each tone
-  generator (TG) plays. You switch between them while playing.
+| What you are changing | Where it lives |
+|---|---|
+| How the instrument starts and what is connected | `minidexed.lua` on the SD card. It holds board, sound, MIDI, display, network and boot settings, including the default effects. |
+| What you play | The startup sound in `performance.lua`, and other performances in numbered banks under `performance/`. These hold the individual parts (TGs), their voices, mix and performance effects. |
+| What you leave set between sessions | The instrument writes settings such as volume and MIDI clock source to `as-left.lua`. It also keeps MIDI Learn assignments and venue EQ in their own files. [What is kept](#the-menus) |
 
-Both are plain Lua, but you don't need to know Lua to edit them.
+The card's Lua files are plain text. You can edit a setting by copying the
+line for it below or in the [settings reference](settings.md).
 
 **In this page**
 
@@ -24,48 +29,41 @@ Both are plain Lua, but you don't need to know Lua to edit them.
 | write a program that talks to it | [SysEx](#sysex), [Identity Request](#identity-request), [operator waves over SysEx](#operator-waves-over-sysex) |
 | come from an older version | [Converting old `.ini` files](#converting-old-ini-files) |
 
-Performance → Load is an item of [the menus](#the-menus); `sound.device` is a setting.
+Menu paths in this guide look like **Performance → Load**. Settings
+you can put in a file look like `sound.device`.
 
 ## The settings file
 
-`minidexed.lua` is a list of `section.name = value` lines:
+1. Turn off the instrument when it has finished saving and put the SD card
+   in your computer. Copy `minidexed.lua` somewhere safe before editing.
+2. Open `minidexed.lua` in a plain text editor. Add the setting you want at
+   the end. If you edit an existing example line instead, remove the initial
+   `--` so the setting takes effect.
+3. Save the file as plain text with its original name, eject the card,
+   put it back in the Pi and restart. Check **Problems** if the change
+   did not take effect.
+
+For example, to select an I²S audio board and set a quiet starting level:
 
 ```lua
 sound.device = "i2s"
-sound.master_volume = 100
-engine.tone_generators = 24
-network.enabled = true
-network.dhcp = false                    -- a fixed address, not the router's
-network.ip_address = "192.168.1.20"
+sound.master_volume = 40
 ```
 
-Rules:
-
-- **Leaving a setting out** gives its default. The shipped file lists every setting with
-  its default as a comment (`-- sound.master_volume = 27`): to change one, take the two dashes
-  before it away and write your value. [Every setting](settings.md) has the same list to read.
-- **Text** goes in plain quotes (not curly ones), and `true`/`false` are bare words, in small
-  letters. `--` starts a comment.
-- **A whole section** can be set as one table:
-  `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, so a line
-  such as `sound.master_volume = 100` goes **below** it. The files of releases up to lua-1.6 have
-  every section so: add your lines at the file's end.
-- **A wrong value** is logged, and its default used (or your [board](#board-presets)'s); a number out of its range becomes the
-  nearest in it (but `sound.master_volume`, whose default is used: 300 is not
-  meant as full volume). In `midi.cc`, `controls.buttons`
-  and `controls.encoders`, only the entry that is wrong is left out: the others
-  still work. A few seconds after boot the
-  display says how many problems there were and shows the first, the log is written
-  to `minidexed.log` on the card, and the Problems menu shows each one (see
-  [Safety](#safety)).
-- **A syntax error** makes MiniDexed use the last file that worked
-  (`minidexed.last-good.lua`, kept once a boot has run 10 minutes), so a typo doesn't
-  cost you the sound or the display. A setting that crashes the system is caught
-  too, after two boots (see [Safety](#safety)).
-- **Conditions work** because the file is Lua:
-  `if platform.MultiCore then engine.tone_generators = 16 end`.
-
-Restart after editing.
+- Use straight quotes around text, numbers without quotes, and
+  `true` or `false` for switches. Text after `--` is a comment.
+- An omitted setting uses the board preset's value, if supplied, or the
+  built-in default. A whole-section assignment such as
+  `sound = { device = "i2s" }` replaces earlier assignments for that section.
+  Add any per-setting overrides below it.
+- An invalid value appears in **Problems**. The instrument can clamp a number
+  to its permitted range, replace an invalid value with the applicable
+  default, or ignore a bad entry in a control list. A syntax error can
+  cause the whole file to fall back to `minidexed.last-good.lua`.
+  [Recover from a settings error](troubleshooting.md#the-wrong-sound-plays-or-a-save-does-not-stick)
+- You can use a Lua condition to share one file across different models.
+  For example, `if platform.MultiCore then engine.tone_generators = 16 end`
+  sets the part count only on multicore Pis.
 
 ### Board presets
 
@@ -136,38 +134,49 @@ engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
 The last five are [oversampled](#oversampling), and named TGs x notes x oversampling x kHz.
 The release's card has `"16x32x2x48"` for a Pi 4, from its board (`boards/luaminidexed.lua`).
 
-Names are matched in any case. `"default"` is what a Pi 4 or 5 does with no preset. A
-higher rate costs as much more CPU (96 kHz twice 48 kHz), so 16 TGs at 192 kHz and 32 at
-96 kHz play 16 notes a TG, unless you set more. With 32 notes each, every effect on and
-every note struck at once, they and 64 TGs of 32 notes (`"risky"`) take about 80% of a Pi
-4's time with plain DX7 voices, and more with other waves; the CPU guard sheds notes
-before the sound can break up. With
-`sound.device = "hdmi"` or `quad_dac_8chan`, the device's own chunk size is kept. The
-presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add a row there for one of your own.
+Preset names are case-insensitive. `"default"` selects the Pi 4 and Pi 5
+defaults without the release board preset. Higher rates use more CPU. For a
+setup that crackles under load, start with a conservative preset such as
+`"TG16 48kHz safe"` on a Pi 4. A larger audio chunk gives the CPU more time,
+at the cost of more latency. The HDMI and eight-channel DAC outputs use
+their own chunk sizes. [Preset definitions](../src/lua/tgpresets.lua)
 
 ### Sound
 
-`sound.device` is where the sound goes: `"pwm"` (the headphone jack), `"i2s"` (a DAC) or `"hdmi"`; `sound.master_volume`
-how loud a new card starts ([the volume](#the-volume)). If left and right come out the wrong way round, set `sound.channels_swapped`.
-The rest, with every default and range, is in [Every setting](settings.md#sound); what
-`sound.chunk_size` costs and gains is under [Audio latency](#audio-latency).
+Set `sound.device` to the output where your speakers or amp are connected.
+
+| Output | Setting | What to check |
+|---|---|---|
+| I²S DAC | `"i2s"` | The release board preset uses this. A Pi 5 can also use an eight-channel DAC setup with eight TGs and `sound.quad_dac_8chan`. |
+| Built-in headphone jack | `"pwm"` | Use this on a Pi that has the jack fitted. |
+| TV or monitor speakers | `"hdmi"` | Set the TV to the correct input and turn up its volume. LuaMiniDexed has HDMI video on a Pi 5, and needs a separate audio output on that model. |
+| USB interface alone | `"null"` and `sound.also_usb = true` | See the [experimental USB audio support](#a-usb-audio-interface) and its requirements. |
+
+To use HDMI alongside the DAC or headphone jack on a supported model,
+set `sound.also_hdmi = true`. If left unset, it follows `screen.enabled`
+where HDMI mirroring is supported. Set `sound.channels_swapped = true`
+if your audio channels are reversed.
+[Sound settings and ranges](settings.md#sound)
 
 #### The volume
 
-**The Pi starts at the volume it was left at.** A new card starts at `sound.master_volume` (27 of 127, quiet). Then the volume is kept
-on the card, in `as-left.lua`, however it was moved (the knob, the menus, MIDI, OSC): about ten seconds after the last change, and only once no
-note sounds, as a card can hold the notes up while it is written. A volume of 0 is not kept, nor a mute.
+**Master Volume** sets the overall output. The release starts at
+`sound.master_volume = 27` out of 127 on a new card.
 
-- **Not louder than `sound.start_limit`** (64, half way: -12 dB): a box turned up on one stage must not hurt in the next room. If `sound.master_volume` is
-  more, that is the limit: you have asked for it. `sound.start_limit = 127` takes the limit away.
-- **`sound.start_limit = 0`: always at `sound.master_volume`,** whatever it was left at.
-- **The later one counts.** Change `sound.master_volume` in the settings file, and the next start has that; turn the volume afterwards, and it is
-  the one you left again. The same goes for the settings that the menus change ([what is kept](#the-menus)).
+| What you want at power-on | What to set |
+|---|---|
+| Resume the volume you left, up to a limit | `sound.start_limit = 64` is the default. The limit is at least as high as your configured `sound.master_volume`. |
+| Always start at the same level | Set `sound.master_volume` to that level and `sound.start_limit = 0`. |
+| Allow any previous level | Set `sound.start_limit = 127`. |
 
-With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
-exactly as before. HDMI gets the same mix, resampled very slightly to follow HDMI's own
-clock, which can run a few parts per million away from the device's. HDMI's sound is
-about 8 ms behind the device's. It costs about 15 us of every 2.7 ms chunk.
+A volume change is saved in `as-left.lua` after about ten seconds, once
+no notes are sounding. A mute or volume of 0 is temporary. An edit to
+`sound.master_volume` on the card overrides the previous saved level at
+the next boot. Turning the volume up again records a new saved level.
+
+When the same mix is sent to HDMI and the DAC or headphone jack, the
+HDMI stream is resampled to follow the screen's audio clock and arrives
+about 8 ms later.
 
 #### A USB audio interface
 
@@ -215,7 +224,8 @@ at 48 kHz.
 DX7's arithmetic is done: `"msfa"`, the modern way and the default, `"mki"`, as the first DX7 (the Mark I), or `"opl"`, as an OPL sound chip. The rest is in
 [Every setting](settings.md#engine), with the defaults for each Pi.
 
-The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
+Defaults depend on the Pi model. The Pi 4 was used for performance measurements
+(the table is
 `ModelDefaults` in [`configschema.lua`](../src/lua/configschema.lua)). With no `engine.polyphony`, many TGs
 share a budget of notes: a Pi 4 or 5 gives each of up to 48 TGs 32 notes, and more
 TGs 1536 / TGs (56 TGs: 27, 64 TGs: 24); a Pi 2 or 3 gives up to 8 TGs 16 notes, and
@@ -1004,8 +1014,10 @@ by weight, so it fits any screen size and margins.
 
 ### The menus
 
-They are the same on an LCD or OLED and on the HDMI screen. [Quick start](quickstart.md#3-find-your-way-round)
-says how to get about them; what each has:
+The front panel and HDMI screen offer the same menu items, with different
+navigation controls. Use [the Quick start](quickstart.md#3-find-your-way-round)
+to learn the buttons and keys, or [Performance workflows](performances.md)
+to follow a complete task.
 
 | In the top menu | |
 |---|---|
@@ -1230,10 +1242,18 @@ midi.program_out = "ttyS1"       -- send menu voice changes out here
 performance.select_channel = 16  -- program changes on ch 16 pick performances ("omni", "off")
 ```
 
-**Program changes and banks.** On a TG's channel a program change picks a voice: 0-31 one of the bank's 32, and 32-127 those of
-the next three banks (`midi.expand_pc_across_banks = false`: 0-31 only). Bank select, CC 0 and CC 32, picks the bank first: bank 1 is
-0 and 0, bank 2 is 0 and 1. On the channel `performance.select_channel`, a program change picks a performance instead (0 the
-first), bank select the performance bank, and CC 7 is the master volume.
+**Program changes and banks.** To select a voice, send Bank Select
+(CC 0 and CC 32) and Program Change on the TG's channel. Bank 1 uses
+0 and 0, bank 2 uses 0 and 1. Program numbers 0–31 choose a voice in
+the selected bank. By default, 32–127 continue into the next three
+banks. Set `midi.expand_pc_across_banks = false` to limit selection to
+the 32 voices of the chosen bank.
+
+To select a whole performance, send on the channel you set in
+**Performance → PCCH** (`performance.select_channel`). On that
+channel, Bank Select chooses the performance bank, Program Change 0
+chooses its first performance and CC 7 sets Master Volume. The setting
+defaults to `"off"`. [Walk through MIDI recall](performances.md#recall-with-midi)
 
 **What CCs do.** As it comes:
 
@@ -1416,45 +1436,33 @@ What MiniDexed understands, from any input, besides [its own messages](#operator
 
 ### Network
 
-```lua
-unit.name = "tiger"        -- this Pi's name: empty (the default) for its animal
-```
+For a wireless setup, follow [Wi-Fi in the Quick start](quickstart.md#wi-fi).
+The card needs the `firmware/` folder and a completed
+`wpa_supplicant.conf`. For a wired setup, set
+`network.type = "ethernet"` and connect the cable before booting.
 
-`unit.name` names the Pi: on the network it is then always `MiniDexed-tiger.local` (with
-`network.hostname = "MiniDexed"`), and its recordings go in `recordings/tiger/`. Empty, the
-Pi takes an animal's name from its serial number, used on the network only when another
-unit already has the hostname.
-
+Use `network.enabled = true` to start the network. It is already on in the
+release card's settings. Enable the services you intend to use. For example,
+these lines turn on two services for live coding over a wired connection.
 
 ```lua
 network.enabled = true
-network.type = "wlan"            -- or "ethernet"
-network.ftp = true               -- user admin, password admin
-network.udp_midi = true          -- MIDI over UDP, port 1999
-network.telnet = true            -- the console over the network: telnet MiniDexed.local
+network.type = "ethernet"
+network.ftp = true
+network.telnet = true
 ```
 
-Wi-Fi also needs `wpa_supplicant.conf` (your network name and password) and the
-`firmware/` folder on the card. Set the file's `country=` line to your country's two
-letters (`country=GB` as it comes): with the wrong one, or none,
-the Pi may not join the network at all, even at 2.4 GHz. While the file still says
-`my-ssid`, as it comes, Wi-Fi is not started. With FTP on, you can copy files to the card without
-taking it out.
+By default, DHCP gives the Pi an address. It announces the hostname
+`MiniDexed.local`. The display and dashboard's Network panel show the name
+or address once connected. Use the address if your computer can't resolve
+a `.local` hostname.
 
-The Pi takes its address by DHCP and announces itself as `network.hostname`
-(`"MiniDexed"`, so `MiniDexed.local`).
-
-**Two or more units on one network.** Each unit checks first that no other host has
-its name. If another does, the unit takes its own animal: one of 256, chosen from the
-Pi's serial number, so the same unit always gets the same animal (`MiniDexed-Rabbit.local`).
-If that name is taken too, the last 8 digits of the serial are added
-(`MiniDexed-Rabbit-cc1c64ca.local`). A unit that finds its name claimed while it runs
-moves on to the next name in the same way.
-- The name chosen is logged and shown on the display as the network comes up, and
-  the HDMI dashboard shows it.
-- Which unit keeps the plain name depends on which one starts first. For fixed names,
-  give each unit its own `network.hostname`.
-- DHCP always uses `network.hostname`.
+**Several instruments on one network.** Give each a different
+`network.hostname` for predictable names. You can set `unit.name = "tiger"`
+to give a unit a visible suffix such as `MiniDexed-tiger.local` and a
+matching `recordings/tiger/` folder. If two claim the same name, the one
+that starts later appends an animal based on its serial number. If needed,
+it also appends part of the serial number. DHCP uses `network.hostname`.
 
 For a fixed address:
 
@@ -1481,16 +1489,13 @@ its own switch, so you can run only what you need:
 
 Their ports, addresses and passwords are in [Every setting](settings.md#network).
 
-**The Pi has no access to the Internet, and the Internet none to it.** It speaks only to
-its own network: the addresses that `network.subnet_mask`, or the router's DHCP, says are on it.
-Nothing is sent to the router to pass on, and what came through the router is dropped
-unanswered, even if the router lets it in. This holds for every service, and for scripts.
-Nothing in MiniDexed needs the Internet: it fetches no updates and asks no time server.
-- **It does not guard against your own network:** whoever is on it, by cable or on your Wi-Fi, can use
-  each service you have turned on. Turn on what you need, and give FTP a password of your own.
-- **If your computer is on another subnet than the Pi,** as in some studios and offices, it cannot
-  reach the Pi. Put them on the same one, or set `network.local_only = false` and restart: the Pi then
-  uses the router like any computer, and only the router keeps the Internet out.
+By default, `network.local_only` limits services and scripts to the
+Pi's own subnet. If your computer is on a separate subnet, put both on
+the same one, or set `network.local_only = false` and restart to allow
+traffic through the router. LuaMiniDexed works without internet access.
+
+Devices on the same network can reach the services you enable. Use a
+trusted network and set an FTP password if you enable file transfer.
 
 With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of
 [`docs/using_lua.md`](using_lua.md) over the network: the log, and every command, `lua` included. There is
@@ -1575,9 +1580,17 @@ DX7's notes that sound keep theirs, and new ones have it ([more](playing_togethe
 
 ### Recording
 
-MiniDexed can record its output: the whole mix, after the effects, as it plays. The
-recording is kept in memory, and written to a WAV file when it stops; or, if you choose so, it
-is written [while you play](#recording-in-the-background).
+The recorder can save a WAV of the whole mix, plus MIDI and a copy of
+the performance. Choose how much to keep before you begin.
+
+| What you want to keep | Where to start |
+|---|---|
+| Something you just played | On a new release card, the recorder is already in loop mode. Choose **Record → Save**, check the duration and confirm. The built-in default without the release configuration is off. |
+| A take with a clear beginning and end | In **Record → Mode**, choose **Start to stop**. Use **Rec/Stop** to begin and end the take. |
+| A long take or a save while you play | On a supported Pi, choose **Record → Saving → Background** before starting the take. [Background recording](#recording-in-the-background) |
+
+If the **Record** menu is missing, check `record.mode` on the card and
+restart in a mode that supports recording.
 
 ```lua
 record.mode = "once"          -- off (the default), once or loop
@@ -1670,7 +1683,7 @@ plays it through its own performance and records it again, to hear a take with a
 changed sound, or record it without the noise of playing it live
 ([Using Lua: Playing a MIDI file](using_lua.md#playing-a-midi-file)).
 
-**While a file is written, the sound is muted and the instrument waits.** The display
+**When saving in stop mode, the instrument mutes until the file is written.** The display
 shows the save's progress. On a card with 32 KB clusters a minute of stereo takes about
 2 seconds as float, 1 as 16-bit. A panic message (All Sound Off, All Notes Off, System
 Reset) or `record_abort` stops a save; its file is removed, and the recording is kept
@@ -1700,8 +1713,9 @@ it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.cha
 
 #### Recording in the background
 
-With `record.save = "background"` (or Saving in the Record menu) nothing is muted, and nothing waits for a file. It is
-new, and off until you ask for it.
+Set `record.save = "background"` or choose **Background** under
+**Record → Saving**. That setting applies from the next recording.
+You can keep playing while the file is written.
 
 - **once:** the file is begun at the start and written as you play, so a recording is as long as the card has room:
   `record.seconds` is not used, nor is `save_on_stop`: a stop ends the file, and it is complete a moment later. A
@@ -1743,10 +1757,9 @@ all: it sounds as it was saved, and the log has a line on it.
 Sound that came late (a click or a gap) and input that was lost are problems too, the first time;
 after that they are lines in the log, at most one a minute.
 
-**MiniDexed never stays down.** The chip's watchdog runs from the first moment of the
-boot, and anything that stops the system (a crash in C++ or a driver, a hang) restarts
-the Pi 2 seconds later, the panic shown on the screen meanwhile. If a setting, a device
-or a script crashes it at every boot, the next boots are safe ones:
+After a crash or hang, the watchdog normally restarts the Pi. Give it
+time to restart on its own so it can recover diagnostics. A problem that
+repeats during startup can trigger a more restricted boot:
 
 | After | The boot |
 |---|---|
@@ -1995,9 +2008,11 @@ the changed settings.
 
 ## Performances
 
-A performance holds every TG's voice, MIDI channel, volume, pan and so on, plus any
-effect settings that differ from the settings file, or from the built-in defaults. The menus load and save them (Performance → Load / Save). You can also
-edit the files by hand.
+A performance is a playable setup. It sets each TG's voice, MIDI input
+and mix, and any effects that differ from the defaults in your settings.
+Use **Performance → Load** and **Save** to work from the panel, or edit
+a Lua or JSON performance file on the card.
+[Save, organise and recall performances](performances.md)
 
 ### Where they live
 
@@ -2007,8 +2022,10 @@ SD:/performance/001_My Bank/000002_Pad.lua  bank 1, performance 2, "Pad"
 SD:/performance/002_Live/000001_Lead.lua    bank 2, performance 1
 ```
 
-The numbers in the file names set the order. Program changes on
-`performance.select_channel` pick performances.
+The numbers at the start of folder and file names are the bank and
+performance numbers. Keep each number unique within its list.
+Program changes on `performance.select_channel` can recall a performance.
+[MIDI recall example](performances.md#recall-with-midi)
 
 A performance may also be a `.json` file (`000003_Pad.json`): the patch editor's
 format, [docs/editor_format.md](editor_format.md). It loads like any other, and
@@ -2550,8 +2567,15 @@ each operator, OP1 first (the DX7's own order is OP6 first):
 
 ## Converting old `.ini` files
 
-```
-python3 tools/ini2lua.py sd /path/to/card          # everything on a card
+Run the converter on a copy of the old card. The first command converts the
+card's settings and performances together. The other commands convert one
+file at a time.
+
+```sh
+python3 tools/ini2lua.py sd /path/to/card
 python3 tools/ini2lua.py config minidexed.ini -o minidexed.lua
 python3 tools/ini2lua.py performance performance.ini -o performance.lua
 ```
+
+Review the converter's output, then follow the [migration steps](quickstart.md#upgrading-from-an-older-minidexed)
+to copy the result and check it by ear.

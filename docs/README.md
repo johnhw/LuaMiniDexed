@@ -14,7 +14,8 @@
 | Look up a setting, menu item, or file | [`configuring.md`](configuring.md) and [`settings.md`](settings.md) |
 | Run an included script or write your own | [Example scripts](../examples/scripts/README.md), [`using_lua.md`](using_lua.md) and [`lua_api.md`](lua_api.md) |
 | Change a script while the instrument is playing | [`live_coding.md`](live_coding.md) |
-| Update a card or move from the original MiniDexed | [Update](quickstart.md#updating-to-a-newer-release) or [migrate](quickstart.md#upgrading-from-an-older-minidexed) and [`changes.md`](changes.md) |
+| Update a card or move from the original MiniDexed | [Update an existing card](quickstart.md#updating-to-a-newer-release) or [convert an original MiniDexed card](quickstart.md#upgrading-from-an-older-minidexed) |
+| Check what changed in a release | [`changes.md`](changes.md) |
 
 The documentation in a release ZIP describes that release. The source tree
 can be ahead of it. Use the [development notes](../notes/README.md) to build

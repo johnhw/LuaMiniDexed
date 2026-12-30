@@ -79,7 +79,7 @@ B. From the files (for tinkering: to update a card, or to use the whole card)
 Then, on the card:
 
    - Choose your hardware in minidexed.lua, a text file. The card is set up
-     for the README's pinout (a DAC on I2S, a 16x2 LCD on an I2C backpack at
+     for the pinout in docs/wiring.md (a DAC on I2S, a 16x2 LCD on an I2C backpack at
      0x27, two encoders) by one line in minidexed.lua, board =
      "luaminidexed", which names the file boards/luaminidexed.lua. If your
      board has a file there too, put its name in that line. Else add your own
@@ -87,8 +87,8 @@ Then, on the card:
      sound.device = "pwm" for the headphone jack or "hdmi" (a Pi 5 needs a
      DAC), display.type, controls.encoders.
    - It starts quiet: sound.master_volume = 64 there starts it louder.
-   - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
-     folder it makes onto the card.
+   - Copy your own DX7 banks to sysex/voice/ or browse a collection in
+     sysex/library/. See docs/quickstart.md, More sounds.
    - For Wi-Fi, put your network's name and password in wpa_supplicant.conf,
      and your country's two letters after country= (with the wrong one the Pi
      may not join). The network is on, and waits for that. RTP-MIDI is on too;
@@ -151,9 +151,14 @@ examples/scripts/ has complete scripts to start from: examples/scripts/README.md
 says what each does. Copy one to SD:/lua/scripts/ to try it.
 
 Documentation (docs/ in the zip; plain text, any text editor reads it):
-   docs/quickstart.md    getting started, the menus, when something goes wrong
-   docs/wiring.md        finding wiring faults (docs/lcd_guide.md: with only
-                         a small display)
+   docs/quickstart.md       prepare a card, connect and play your first sound
+   docs/troubleshooting.md  fix common problems and find the logs
+   docs/features.md         see what you can do with the instrument
+   docs/performances.md     save sounds, split and layer, or set up a gig or DAW
+   docs/wiring.md           pinout, controls and wiring checks
+   docs/lcd_guide.md        wiring walkthrough prompts for a small display
+   docs/segments.md         connect and set up HT16K33 segment displays
+   docs/playing_together.md tunings, drones, loops and several players
    docs/configuring.md   how to use the settings, the menus, performances,
                          voices, operator waves, response curves, modulation
    docs/settings.md      every setting in minidexed.lua, its default and range

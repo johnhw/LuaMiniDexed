@@ -1,7 +1,13 @@
 # Board presets
 
-The settings of ready-made boards: sound device, display, buttons and encoders. `board = "NAME"` in `minidexed.lua` applies
-`NAME.lua` before the user's own settings, which win ([`docs/configuring.md`](../docs/configuring.md) says how). They are on the card as `SD:/boards/`.
+Choose the preset that matches your board to set its audio output,
+display, knobs and buttons together. Open `minidexed.lua` on the SD
+card and set `board` to the filename below without `.lua`. For example,
+use `board = "pirate_audio"` for a Pimoroni Pirate Audio board. Restart
+after saving.
+
+The presets are stored in `boards/` on the card. You can override any
+preset setting in `minidexed.lua`. [Board preset options](../docs/configuring.md#board-presets)
 
 | File | Board |
 |---|---|

@@ -1,14 +1,19 @@
 <!-- Made by tools/md2html.py from patch_editor.md: do not edit. -->
 <h1 id="the-patch-editor">The patch editor</h1>
-<p>The patch editor edits a whole MiniDexed performance in a web browser: every TG's voice and settings, and the effects. It runs the Pi's own sound engine (compiled to WebAssembly), so what you hear while you edit is what the Pi plays. When you are done, you send the performance to the Pi over MIDI, or export it as a file and copy it there.</p>
-<p>The editor does not follow the Pi as you edit: a performance goes across when you send it (<strong>Pi over MIDI…</strong>), or as a file on the SD card or over FTP. To change the Pi's sound itself as it plays, open the <a href="#the-live-page">live page</a>.</p>
+<p>Use the patch editor to audition and design voices in a browser, compare edits, and build a performance. You can start with the browser's own sound engine and transfer your work to a Pi when you are ready. A <strong>TG</strong> is a part of the performance, with its own voice and MIDI channel.</p>
+<p><a href="#starting">Hear the demo</a> · <a href="#a-tgs-tab">Edit a part</a> · <a href="#levels-and-comparing">Compare edits</a> · <a href="#files">Choose a file format</a> · <a href="#to-and-from-the-pi">Connect to the Pi</a></p>
 <h2 id="starting">Starting</h2>
-<p>The editor is one file, <strong><code>minidexed-editor.html</code></strong>, a download of its own in each release (from lua-1.7 on). Open it in Chrome or Edge, from the disk: a double click will do. It needs no installation, no server and no network. Its Live page is <code>minidexed-live.html</code>: put it in the same folder, as each links to the other. Both are also in the release's <code>MiniDexed-VERSION-editor.zip</code> and in the files zip, in the folder <code>patch_editor</code>.</p>
-<p><strong>As a site,</strong> for a web server of your own or to change the editor: the folder <code>site</code> in those zips, <code>patch_editor/site</code> in MiniDexed's source, is the same editor in its separate files. A browser can't open those straight from the disk, so they come with a small launcher, for Python 3 (Ctrl-C stops it):</p>
-<pre><code>python3 patch_editor/serve.py</code></pre>
-<p>The first time, it opens a demo performance: E.PIANO 1 on all eight TGs, in unison (detuned between -6 and +6 cents), with no effects. After that it opens where you left off: the browser keeps your edit, the undo history aside, between visits.</p>
-<p><strong>Sound:</strong> a browser only starts sound after a click or a key, so the editor opens with <strong>Sound off</strong>. The first click or key anywhere in the page starts it (the button then reads <strong>Sound on</strong>); from then on only the button turns it off and on again: a note played, from the keyboard or MIDI, does not.</p>
-<p>At rest the sound sleeps, so an open editor costs next to nothing: after a second of silence the engine stops running, and five seconds later the browser's audio is paused too. The next note, edit, key or click wakes it in a few milliseconds, and the button still reads <strong>Sound on</strong>. A MIDI file playing keeps it awake.</p>
+<ol><li>
+<a href="https://johnhw.github.io/patch_editor/index.html" target="_blank" rel="noopener">Open the editor online</a> or download <code>minidexed-editor.html</code> from <a href="https://github.com/johnhw/LuaMiniDexed/releases" target="_blank" rel="noopener">Releases</a> and open it in Chrome or Edge. The standalone download works offline.
+</li><li>
+Click in the page to let the browser start sound. Check that <strong>Sound on</strong> shows in the header. Press <strong>Z</strong> to play a note or use the other <a href="#playing">computer keyboard controls</a>. With a MIDI keyboard connected to the computer, click <strong>MIDI in</strong> and allow access.
+</li><li>
+Open <strong>TG 1</strong> and choose a different <strong>Voice</strong> to try it. Use <strong>S</strong> on that tab to hear the part on its own. For a whole layer, clear solo. The first visit opens an electric piano demo with eight parts in unison.
+</li><li>
+Use <strong>Export…</strong> in the header when you want a file you can keep. The browser remembers your edits between visits, subject to its storage limits. <a href="#undo">What the browser keeps</a>
+</li></ol>
+<p>For the downloaded Live page, put <code>minidexed-live.html</code> beside <code>minidexed-editor.html</code>. They are both in the release's editor ZIP. If you have the separate site files, use a web server or run <code>python3 patch_editor/serve.py</code> from beside the extracted <code>patch_editor</code> folder to open them locally.</p>
+<p>If the editor is silent, check <strong>Sound on</strong>, the browser tab and system volume, and whether the current TG is muted. Click out of a text field before playing from the computer keyboard. For silence on the Pi itself, start with Troubleshooting.</p>
 <h2 id="the-page">The page</h2>
 <ul><li>
 <strong>The header,</strong> in two rows:
@@ -95,8 +100,8 @@ Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The li
 <tr><td>Ctrl + mouse wheel</td><td>A step (Ctrl+Shift: 10)</td></tr>
 <tr><td>A digit</td><td>Starts typing. Tab goes on to the next value.</td></tr>
 </tbody></table>
-<p>When typing you can write sums: <code>64-12</code>, <code>(1+2)*3</code>. Starting with <code>+</code>, <code>*</code> or <code>/</code> changes the current value: <code>+5</code>, <code>*2</code>, <code>/2</code> (<code>-5</code> is just -5). <code>k</code> means thousands (<code>2.5k</code>), and the unit may follow (<code>375 ms</code>). Nothing typed is the default. Enter sets it, Escape cancels.</p>
-<p>On a touch screen, slide a finger along a value to change it, or up and down to scroll the page. A tap types a value.</p>
+<p>Enter a plain number, a value with units such as <code>375 ms</code>, or an expression such as <code>(1+2)*3</code>. Use <code>+5</code> to add five, <code>*2</code> to double or <code>/2</code> to halve the current value. A negative number such as <code>-5</code> sets that number. An empty field resets the default. Press <strong>Enter</strong> to apply or <strong>Esc</strong> to cancel.</p>
+<p>On a touch screen, drag along a value to change it or tap to type. Swipe vertically to scroll.</p>
 <h3 id="envelopes">Envelopes</h3>
 <p>Each operator's envelope and the pitch envelope are drawn as the engine plays them, with a handle at the end of each of the four segments:</p>
 <ul><li>
@@ -160,8 +165,15 @@ The up and down arrows, or a click, put each voice in the TG as you come to it, 
 <strong>Use it</strong> (Enter) keeps the voice, and what it replaced is kept as above. <strong>Back</strong> (Esc) puts the TG's own voice back.
 </li></ul>
 <h2 id="levels-and-comparing">Levels and comparing</h2>
-<p><strong>Match levels</strong> on the Performance tab makes the TGs that play as loud as each other. Each is measured by itself, playing a few notes in its range, by the standard that broadcasters use (LUFS), which weighs how the ear hears highs and lows and takes a slow pad and a pluck as they seem. Then their volumes are set, as one step to undo. They come out as loud as they were on average, or as loud as the softest can go. A layer meant to be quieter needs its volume turned down again.</p>
-<p><strong>Compare</strong> on a TG's tab plays the voice as it was when it came to the TG (picked, imported or pasted), at a volume that makes it as loud as it is now, as the louder of two always seems the better. Press it again to go back, or just go on editing. <strong>Mark</strong> makes the voice as it is now the one to compare with.</p>
+<p>If you want to compare an edit by ear, use this sequence:</p>
+<ol><li>
+On the TG's tab choose <strong>Mark</strong> to set your reference sound. If you skip this, <strong>Compare</strong> uses the voice as it was last picked, imported or pasted into that TG.
+</li><li>
+Make an edit and play a short phrase. Press <strong>Compare</strong>, then play the same phrase to hear the reference at a matched loudness.
+</li><li>
+Press <strong>Compare</strong> again to return to the edited version. Continue editing or export the version you want to keep.
+</li></ol>
+<p>Use <strong>Match levels</strong> on the Performance tab to balance the active TGs in a layer. The editor measures each with a few notes from its range and adjusts its volume using perceived loudness (LUFS). Lower any part you intend to sit behind the rest. Undo treats the whole level match as one edit.</p>
 <h2 id="unison">Unison</h2>
 <p><strong>Unison</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -7 and +7 cents in a random order: a thick, chorused layer from one voice. Undo puts the other TGs back, and the performance as it was is kept in the list.</p>
 <p>Each note's oscillators start at a random phase (the TG setting Phase, Random), so the copies chorus from the first note on. With Phase set to Sync on every TG, they start each note together, in phase: a harder attack, then the beating of the detune.</p>
@@ -177,20 +189,25 @@ The up and down arrows, or a click, put each voice in the TG as you come to it, 
 <table><thead><tr><th>Button</th><th>Where</th><th>Does</th></tr></thead><tbody>
 <tr><td><strong>Import…</strong></td><td>Header</td><td>Opens a performance file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export…</strong></td><td>Header</td><td>Saves the performance as a performance file (<code>.json</code>)</td></tr>
-<tr><td><strong>Export bank…</strong></td><td>Header</td><td>Saves the eight TGs' voices (TG 1 to TG 8) as a DX7 bank (<code>.syx</code>)</td></tr>
+<tr><td><strong>Export bank…</strong></td><td>Header</td><td>Writes the eight TG voices to slots 1–8 of a DX7 bank (<code>.syx</code>), with INIT VOICE in the remaining slots</td></tr>
 <tr><td><strong>Pi over MIDI…</strong></td><td>Header</td><td>Sends the performance to the Pi over MIDI, gets the Pi's, or sends it a script (<a href="#to-and-from-the-pi">below</a>)</td></tr>
 <tr><td><strong>Import…</strong></td><td>A TG's tab</td><td>Opens a TG file (<code>.json</code>: the TG's settings and voice), a DX7 voice (<code>.syx</code>, into this TG), or a DX7 bank (<code>.syx</code>, into the bank list)</td></tr>
 <tr><td><strong>Export TG…</strong></td><td>A TG's tab</td><td>Saves this TG as a TG file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export voice…</strong></td><td>A TG's tab</td><td>Saves this TG's voice as a DX7 single voice (<code>.syx</code>)</td></tr>
 </tbody></table>
-<p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift, the key curves, random pitch, the pitch EG's range and velocity), nor a script's algorithm (33-128: a bank has algorithm 1 in its place). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
+<p>Choose <strong>JSON</strong> to keep the whole performance or TG, including its filter, mixer and extended voice settings. Choose <strong>DX7 SysEx</strong> for a voice or bank you want to use on a DX7 or in another DX7 tool. That format stores DX7 voice data. TG settings and operator enable switches are outside the standard, as are extended waves, TX81Z frequencies, EG shift, key curves, random pitch, extended pitch EG options and script algorithms. The editor warns about supported extensions before exporting. Audition the <code>.syx</code> on its destination before you rely on it.</p>
 <p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range. What the file had goes back into it when you export, unless you have changed that value: a newer version's settings and a script's waves pass through the editor unharmed.</p>
 <p>A TG that plays a synth which the editor does not have (a newer version's) has the synth's name on its tab. Only the Pi plays it: its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The <a href="#the-live-page">live page</a> has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.</p>
 <p>The editor has eight TGs. A performance with more opens with its first eight; if any of the others plays, the editor says which. It doesn't show or play them, but keeps them, and exports and sends them back unchanged. So it does the other parts of a performance it doesn't edit (the modulation matrix, what scripts saved). On the Pi, TGs that a file leaves out are off.</p>
 <h2 id="to-and-from-the-pi">To and from the Pi</h2>
-<p><strong>Over MIDI:</strong> <strong>Pi over MIDI…</strong> talks to a Pi connected to this computer. Pick the Pi's MIDI output. The Pi must be connected both ways (USB, or a MIDI interface with both cables), since it answers each message; the browser asks first for MIDI with SysEx (Chrome, Edge and Firefox have it).</p>
+<table><thead><tr><th>What you want</th><th>Which tool to use</th></tr></thead><tbody>
+<tr><td>Design on the computer, then send the whole setup</td><td><strong>Pi over MIDI… → Send this one</strong></td></tr>
+<tr><td>Edit the sound now playing on the Pi</td><td><a href="#the-live-page">Live</a></td></tr>
+<tr><td>Transfer a performance without a MIDI connection</td><td>Export a JSON file and copy it to the Pi's card</td></tr>
+</tbody></table>
+<p>For <strong>Pi over MIDI…</strong>, connect to the Pi in both directions. Use a USB connection with the Pi in gadget mode on a supported Pi, or a MIDI interface wired for input and output. Choose the port that sends to the Pi. The browser must allow MIDI with SysEx, which carries the performance data. Check both cable directions if the editor gets no reply.</p>
 <ul><li>
-<strong>Send this one</strong> sends the performance, and it plays there at once. Tick <strong>When sent, also save it on the Pi's card</strong> to keep it too, as a new performance in the bank the Pi shows, with the performance's name. A demo-sized performance is about 140 messages: a moment over USB, about 10 s over a MIDI cable.
+<strong>Send this one</strong> sends the performance, and it plays there at once. Tick <strong>When sent, also save it on the Pi's card</strong> to keep a new copy in the bank selected on the Pi. Check the editor's confirmation and find it under <strong>Performance → Load</strong> if you need its slot for MIDI recall. A transfer can take several seconds over DIN MIDI.
 </li><li>
 Before a performance with <a href="#other-synths">another synth</a> goes, the editor asks the Pi which synths it has. If one is missing it says which TGs play it, and sends only if you say so: the Pi plays a DX7 voice there in its place, and keeps the sound in the performance.
 </li><li>
@@ -201,7 +218,7 @@ Before a performance with <a href="#other-synths">another synth</a> goes, the ed
 <p>The Pi takes all of this as it takes scripts over SysEx: <code>lua.script_sysex = false</code> refuses it, and from network MIDI only <code>lua.script_sysex_network = true</code> accepts it. From a command line, <code>tools/lua-sysex.py</code> does the same: <code>perf FILE.json --port NAME [--store]</code>, <code>get --port NAME [-o FILE.json]</code> and <code>load FILE.lua --port NAME [--store | --library]</code>.</p>
 <p><strong>Scripts</strong> (the Performance tab) names the scripts the performance needs, apart by spaces: <code>arpeggio autochord</code>. The Pi loads them with the performance and unloads them when the next performance doesn't name them, so a sound that is "this voice with this arpeggio" is one performance. A release's card has the example scripts in <code>lua/library</code>. The editor itself doesn't run scripts: here the field is only kept with the performance.</p>
 <h3 id="the-live-page">The live page</h3>
-<p><strong>Live</strong> (the header, or <code>live.html</code>) shows the synth on the Pi as it is at this moment, and changes it: what you move is heard on the Pi at once, and what changes there (its knobs and menus, a CC, a script) moves here. Pick the Pi's MIDI output and press <strong>Connect</strong>; as above, it must be connected both ways.</p>
+<p>Open <strong>Live</strong> in the editor's header to control the sound already playing on the Pi. Choose the Pi's MIDI output and press <strong>Connect</strong>. Turn a control in the browser to hear it on the Pi. Turn the Pi's own control and you will see the value update in the browser. To keep these edits, save the performance on the Pi.</p>
 <ul><li>
 The page asks the Pi what it has, so it shows the parameters of whatever synth is in its kernel, not only the DX7's, with your own labels and ranges (<code>synth.params</code> in <code>minidexed.lua</code>). It needs a LuaMiniDexed newer than 1.6.
 </li><li>

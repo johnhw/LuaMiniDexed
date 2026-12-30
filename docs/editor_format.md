@@ -1,15 +1,14 @@
 # The patch editor's files (JSON)
 
-The patch editor ([`patch_editor/`](../patch_editor/)) and MiniDexed exchange performances and
-single TGs as JSON files. A file is a performance file's table
-([configuring.md, Performances](configuring.md#performances)), written as
-JSON, with three fields first. The fields, their names, units and nesting
-are the performance file's, so everything that page says about a setting
-holds here too.
+Use this reference to write a tool that exchanges performances or
+individual parts with the patch editor. For opening, saving and moving
+files as a player, follow the [patch editor guide](patch_editor.md#files).
 
-MiniDexed's own format stays the Lua performance file. JSON is for moving
-performances between the editor and the Pi, and for other programs to
-write.
+The JSON fields use the same names and units as the
+[Lua performance format](configuring.md#the-format). Add three fields
+to identify the document: `format`, `kind` and `version`. A document
+of kind `performance` can hold the complete setup. A document of kind
+`tg` describes one tone generator (a part).
 
 ## A performance
 
@@ -38,9 +37,10 @@ write.
 - `format` is always `"minidexed"`.
 - `kind` is `"performance"` (the TGs, the effects and the performance's
   own settings) or `"tg"` (one TG).
-- `version` is 1. A later version adds fields only, which version 1 readers
-  ignore. A change that older readers can't follow raises the version, and
-  both MiniDexed and the editor refuse a version newer than they know.
+- `version` is 1. Optional fields can be added in version 1. Readers
+  ignore fields they do not recognise and preserve them on export where
+  possible. An incompatible format uses a higher version number, which
+  older readers reject.
 - `name` is the performance's name. On the Pi the file's name gives the
   name, as for any performance.
 - `tg` is a list of TGs, TG 1 first. Each TG holds its settings
@@ -68,11 +68,11 @@ The TG's settings and `voice_data`, at the top level:
 
 ## The voice
 
-`voice_data` is always a voice table ([configuring.md, Voices as
-tables](configuring.md#voices-as-tables)): never a bank and number, which
-only the Pi could look up, and another Pi would find another voice at. A file
-carries its voices. So a TG loaded from one is at bank 1, voice 1: a step of its
-Voice item goes on from there.
+Put the voice itself in `voice_data` so the result sounds the same even
+on a card with different banks. Use the
+[voice table format](configuring.md#voices-as-tables). An embedded
+DX7 voice uses bank 1, voice 1 as the starting point if you step to another
+voice from the Pi's menu.
 
 - The operators are a list of six, OP1 first.
 - Each operator's extension is in its table: `wave` and the wave's
@@ -95,17 +95,15 @@ a number.
 
 ## What a file may leave out
 
-As in a performance file, a field left out has its default, and so does a
-TG left out. INIT VOICE gives what a voice table leaves out. An effect's
-parameter left out is different: it takes the value the Pi's *settings*
-give it (`reverb`, `delay`, `eq` and the other effects' sections of
-`minidexed.lua`), not the engine's default, so the same file can sound
-different on two Pis. The editor writes every setting of every TG, and
-every effect's parameter, so its files are easy to read and to compare,
-and play the same on any Pi. MiniDexed writes only what
-differs from the defaults, but every effect's parameter in what it sends the
-editor or exports. (A performance that it saves as `.json` has only the effects that differ
-from its settings, as its `.lua` ones do.)
+Missing TG fields use their defaults. A performance with missing TGs
+leaves those parts off. Missing voice fields use INIT VOICE defaults.
+Missing effects settings inherit from the destination Pi's
+`minidexed.lua`, so the same file can have a different mix on two cards.
+
+Editor exports and the Pi's **Export JSON** include the full effects
+settings. When the Pi saves directly into a bank as `.json`, it writes
+only the effects settings that differ from the card's defaults, as it
+does for `.lua` performances.
 
 A value that isn't valid is warned of and its default used. A number past
 its range is kept to the range. MiniDexed and the editor check values the
@@ -116,9 +114,9 @@ its number from 0; a number past its range is kept to it without a
 warning. One that is none of these is warned of as `effects.reverb.type:
 not an effect parameter, or not a value of it: ignored`.
 
-Nothing of such a file is lost: what isn't understood (a newer version's setting, a
-script's wave) is written again as it was, unless that value was changed
-since. Both the editor and the Pi do so.
+The editor and the Pi pass through unrecognised values, such as a
+script's wave, when you export them without editing those fields.
+Keep the original file if you are moving between releases.
 
 ## On the Pi
 

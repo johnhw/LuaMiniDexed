@@ -1,16 +1,18 @@
 # Live coding
 
-MiniDexed can be played by code that you change while it runs. Edit a Lua
-script on your computer and save it: a moment later the Pi is running the
-new version, without a reboot and without stopping the sound. If the new
-version has a mistake, the old one keeps playing.
+Edit a Lua script on your computer and send each saved version to the
+instrument while it is playing. You can hear a pattern change as you
+work, or time a reload to a bar line.
 
-This page gets you started. [Using Lua](using_lua.md) covers what scripts
-can do, and [Lua API](lua_api.md) lists the functions.
+This guide uses the release's `tools/live.py` script and Python 3. To
+write your first Lua script or look up a function, see [Using Lua](using_lua.md)
+and [Lua API](lua_api.md).
 
 ## Set up
 
-The scripts go to the Pi over the network, so turn it on in `minidexed.lua`:
+Put your computer and the Pi on the same trusted network. In
+`minidexed.lua`, enable FTP to send files and telnet to see each reload's
+result or schedule it on a bar line.
 
 ```lua
 network.enabled = true
@@ -29,8 +31,9 @@ the name `MiniDexed.local` works too.
 FTP and telnet have no encryption, and telnet no password: use them on a
 network you trust.
 
-On the computer you need Python 3 and the [`tools/`](../tools/) folder from the
-release's image or files zip, or the source.
+On the computer, open a terminal in the extracted release folder that
+contains `tools/`, or in the source checkout. Run the commands below from
+that folder. Replace the sample IP address with your Pi's address.
 
 **If you have given FTP a name and password of your own** (`network.ftp_user`,
 `network.ftp_password`), [`live.py`](../tools/live.py) takes them from the environment. On a Mac or Linux:
@@ -68,10 +71,11 @@ Then:
 python3 tools/live.py --ip 192.168.1.50 --watch pattern.lua
 ```
 
-It plays on MIDI channel 1. Now change something (the notes, `1/4` to
-`1/8`, the velocity) and save: [`live.py`](../tools/live.py) sends it again, and the new
-version takes over. Ctrl-C stops watching; the script goes on playing.
-Without `--watch`, `live.py` sends the file once.
+Set a part to listen on MIDI channel 1 if you hear nothing. Change a note
+or the velocity and save in your editor. You should hear the new pattern
+and see a reload message if telnet is available. Press Ctrl-C to stop
+watching. The last script you sent stays on the Pi and keeps playing.
+Run without `--watch` to send the file once.
 
 With telnet on, [`live.py`](../tools/live.py) shows how each reload went:
 
@@ -82,15 +86,14 @@ lua/scripts/pattern.lua (412 bytes)
 script pattern: loaded
 ```
 
-Any FTP client works too: copy the file into `lua/scripts/` on the Pi.
-(lua-1.5 and earlier reboot when the client disconnects
-with `QUIT`, as most do.)
-Deleting it there stops the script.
+You can also upload to `lua/scripts/` with an FTP client. Delete the file
+from that folder to stop and remove the script. The file in that folder
+would otherwise load again at the next boot.
 
 ## On the beat
 
-By default a new version starts as soon as it arrives. To have each one
-start on the next bar line instead:
+Use sync when a change should land on the beat instead of partway through
+a phrase. With telnet enabled, start watching with a four-beat bar.
 
 ```
 python3 tools/live.py --ip 192.168.1.50 --watch --sync 4 --bpm 110 pattern.lua
@@ -106,12 +109,13 @@ the same is `require("live").sync(4, 110)`; the setting is
 
 ## When it goes wrong
 
-A mistake in what you just sent does not silence what was playing:
+Watch the reload message while trying a new version. What happens
+depends on when the script fails.
 
 - **The new version doesn't compile:** it is refused, and the old one goes
   on.
-- **It fails while loading,** or **a handler or task of it fails in its
-  first 5 seconds:** the old version is loaded again, from its start.
+- **It fails while loading, or in the first five seconds:** the prior
+  version, if available, is loaded again and starts from the beginning.
 - **It fails later than that:** the part that failed stops, and stays stopped; the rest goes on. Send the script again to have it back. So play each branch of new code
   once, soon after you send it.
 
@@ -120,8 +124,9 @@ on the display (`ERROR: kept`), and the fault LED lights. The last version
 that worked is kept on the card as `NAME.lua.bak`, and is loaded at boot if
 `NAME.lua` is broken.
 
-If things get out of hand, All Notes Off silences the notes that are
-sounding. MIDI System Reset goes further: it also stops the scripts' tasks and
+Use panic or **All Sound Off** (CC 120) if notes stick. To recover from
+a script problem, check `script status NAME` or the log before reloading.
+[Stop the sound and collect logs](troubleshooting.md) MIDI System Reset goes further: it also stops the scripts' tasks and
 loads the scripts on the card (and the performance's) again from their start. A script sent with
 [`live.py`](../tools/live.py) is on the card, so it starts again too. To stop one, delete it
 from `lua/scripts/` over FTP, or type `script unload pattern` on the

@@ -19,6 +19,8 @@ Connect your instrument, hear a sound and choose one you want to keep. You can d
 | A way to play | Use a USB MIDI keyboard, a USB computer keyboard or a [supported wired gamepad](#play-with-a-game-pad). |
 | A way to see the menus (optional) | Use the unit's small display and menu knob, or connect a monitor or TV over HDMI. For a new hardware build, see the [pinout and board presets](wiring.md#pinout). |
 
+If you already have a different Pi, check the [audio options](#other-sound-outputs)
+and [synth engine defaults](configuring.md#synth-engine) for your model.
 See the [feature map](features.md) for other ways to play and connect.
 
 ## 1. Make the SD card
@@ -70,8 +72,8 @@ assigned differently.
 | Long press | Back |
 | Double click | Back to the top |
 | Turn while pressed | In a TG's menus, go to the same item of the next TG (an operator's: of the next operator). In Performance → Load, change bank |
-| **The other knob:** turn, click | The volume; mute, and heard again |
-| **The other knob:** long press | **Panic: every note off.** For a note that hangs, or a loop that will not stop |
+| **Volume knob:** turn or click | Turn to set the overall level. Click to mute or unmute. Turning up also unmutes. |
+| **Volume knob:** hold | Panic. Stop a stuck note, a loop or an arpeggio. |
 | Turn while pressed, in a list | To the left: undo the last change made in the menus, wherever it was; to the right: make it again. The display says which it was |
 
 At the top menu, **Performance** is where you load and save whole sounds.
@@ -105,7 +107,8 @@ Plug in an Xbox, PlayStation or Switch Pro pad by its lead ([which pads](configu
 | D-pad, A, B | go through the menus, choose, go back |
 | Start | stop every note |
 
-Each button can play [other notes](configuring.md#game-controllers), or do something else.
+These are the default bindings. To change what a button plays or to use
+a different pad, see [Game controller settings](configuring.md#game-controllers).
 
 ### The menus on an HDMI screen
 
@@ -174,10 +177,9 @@ and [Recording in the background](configuring.md#recording-in-the-background).
 
 ## 6. Use your knobs (MIDI learn)
 
-Many controllers already do something: the mod wheel, volume (CC 7), pan
-(10), expression (11), sustain (64), filter resonance (71) and cutoff (74),
-reverb (91) and detune (94). To give your keyboard's knobs and faders other
-jobs:
+Your keyboard's mod wheel and sustain pedal already have assignments.
+Use MIDI Learn to give an extra knob or fader a job. For example, you can
+make a knob change the cutoff of TG 1 while you play.
 
 1. In the menus, open MIDI → Learn Mode and turn it On.
 2. Open any value in the menus (TG1 → Cutoff, Effects → Reverb → Size,
@@ -186,13 +188,16 @@ jobs:
 4. Open the next value and move the next knob, and so on.
 5. Turn Learn Mode Off.
 
-MIDI → Learnt CCs lists them; choosing one forgets it. They are kept on the
-card. See [MIDI learn](configuring.md#midi) for endless encoders and for
-knobs that jump.
+**MIDI → Learnt CCs** lists the saved assignments. Select one there to
+forget it. On a writable card, mappings are kept between power cycles.
+If a knob jumps to its physical value when moved, look up MIDI Learn pickup.
+[MIDI learn, pickup and endless encoders](configuring.md#midi)
 
 ## Wi-Fi
 
-The network is on, and needs only your Wi-Fi's name and password:
+You can play without a network. Set up Wi-Fi when you want network
+MIDI, file transfer or live coding. The release card enables networking
+and waits for you to fill in the Wi-Fi details.
 
 1. Put the card in your computer and open `wpa_supplicant.conf` in a text editor.
 2. Put your network's name for `my-ssid` and its password for `my-password`. Keep the
@@ -206,38 +211,36 @@ hides its name, which needs a line `scan_ssid=1` as well, below the `ssid` line.
 half a minute: check the name, the password and the country. A Pi with a network cable
 instead: in `minidexed.lua`, add the line `network.type = "ethernet"` at the end.
 
-The Pi is then `MiniDexed.local` on your network. A Mac, an iPad or a PC with rtpMIDI finds
-it as a network MIDI device. To copy files to and from the card without taking it out, set
-`network.ftp = true` as well, and choose a password of your own (`network.ftp_password`):
-anyone on your network can use it. See [Network](configuring.md#network) for the rest.
+Try `MiniDexed.local` or use the address shown on the dashboard.
+A Mac, iPad or PC with rtpMIDI can connect for network MIDI. For file
+transfer, set `network.ftp = true` and choose your own
+`network.ftp_password`. Use FTP on a trusted local network.
+[Network and service settings](configuring.md#network)
 
 ## Other sound outputs
 
-The card is set up for the [wiring guide's pinout](wiring.md#pinout): a DAC and a
-16x2 LCD on an I2C backpack at 0x27 (the board preset
-`boards/luaminidexed.lua`, which `minidexed.lua` names). For the headphone
-socket, HDMI alone or another display, change a setting or two on the card:
+The release card uses an I²S DAC and a 16×2 LCD at address `0x27`, set
+by `board = "luaminidexed"`. If you have a known ready-made board, change
+`board` to its [preset name](configuring.md#board-presets) to apply the
+audio, display and control settings together.
 
-1. Put the card in your computer. It shows as a drive.
-2. Open `minidexed.lua` in a text editor (Notepad, TextEdit). Lines starting
-   with `--` are notes: every setting there is, with its default. To set one, add a line of your
-   own at the end of the file, or take the two dashes before it away and change it. What the file
-   sets counts over the board's.
-3. The headphone socket: `sound.device = "pwm"`. HDMI alone: `sound.device = "hdmi"` (not on a Pi 5, which
-   is silent then). Keep the quotes.
-4. Another display: `display.type = "ssd1306"` (a small OLED), `"st7789"`, or
-   `"none"`. A 16x2 LCD at another I2C address: `hd44780.i2c_address = 0x3F`, say; one wired
-   to the pins, not I2C: `hd44780.i2c_address = false`.
-5. Save, put the card back in the Pi and power it on.
+To change a single option, put the card in a computer and open
+`minidexed.lua` in a plain text editor. Add the line you need at the end,
+then save, eject the card and restart the Pi.
 
-Some ready-made boards have a preset in `boards/` on the card that sets all
-of this at once: near the top of `minidexed.lua`, change `board = "luaminidexed"` to
-`board = "pirate_audio"` (for example).
+| What you use | What to add |
+|---|---|
+| A Pi with a built-in headphone jack | `sound.device = "pwm"` |
+| A TV or monitor for audio on a supported Pi | `sound.device = "hdmi"`. A Pi 5 can show the dashboard and needs a separate audio output. |
+| A small I²C OLED | `display.type = "ssd1306"` |
+| An SPI colour display | `display.type = "st7789"` and the matching SPI pins. [Display setup](configuring.md#displays) |
+| A character LCD at a different address | For example, `hd44780.i2c_address = 0x3F`. Use the address of your own board. |
+| A parallel character LCD | `hd44780.i2c_address = false` and the matching GPIO settings. [Display setup](configuring.md#displays) |
+| No small display | `display.type = "none"`. This leaves the HDMI dashboard available. |
 
-A mistake in the file doesn't stop MiniDexed: it uses the last settings that
-worked, and says what was wrong (below). The shipped `minidexed.lua` lists every
-setting; [Configuring](configuring.md) explains them, including the pins for a
-knob, buttons and displays.
+If an edit causes a syntax error, LuaMiniDexed can start using the last
+good settings. Check **Problems** to see which file failed.
+[Edit the settings file](configuring.md#the-settings-file)
 
 ## If something goes wrong
 
@@ -278,12 +281,14 @@ example scripts ([`examples/`](../examples/)) and the source of every built-in L
 Writing the new image erases the card. To keep what is yours, copy files to it instead, from the
 new release's `MiniDexed-VERSION-files.zip`:
 
-1. Copy your card to a folder on your computer first, in case.
-2. Copy the `kernel*.img` files from the zip's `sdcard/` over the card's. That is the program.
-3. Copy `lua/library/` and `boards/` too, unless you have changed files in them: the dashboard,
-   the example scripts and the board presets are there.
-4. Leave `minidexed.lua`, `performance.lua`, `performance/`, `sysex/` and `wpa_supplicant.conf`
-   as they are: they are yours. A new setting has its default until you add it.
+1. Back up the whole card to a folder on your computer. Read the
+   new release's README for any extra update steps.
+2. Copy `kernel*.img` from the new ZIP's `sdcard/` folder to the card.
+3. Update the bundled scripts and presets from `lua/library/` and
+   `boards/`. Keep copies of anything you customised in those folders.
+4. Keep your settings, performances, voices, recordings, scripts and Wi-Fi
+   file. Boot the new version and check that the usual startup sound,
+   controls and output still work.
 
 [What changed](changes.md) says what is new.
 
@@ -319,26 +324,31 @@ And what MiniDexed writes there as you use it:
 
 ### Upgrading from an older MiniDexed
 
-This version doesn't read the `.ini` files of older versions. Convert a copy
-of the old card with:
+The original MiniDexed keeps its settings and performances in INI files.
+LuaMiniDexed reads the converted Lua files. Back up the old card and
+run the converter on the copy.
 
 ```
 python3 tools/ini2lua.py sd /path/to/old/card
 ```
 
-This writes `minidexed.lua`, `performance.lua` and a `.lua` beside each
-performance `.ini`. Copy them to the new card, and your voice banks, `sysex/voice/`, with them. The new card's `performance/`
-has banks 001 to 004, 127 and 128 already: give yours other numbers, or take those away. Of two with one number, one is left out.
+The converter writes `minidexed.lua`, `performance.lua` and a `.lua`
+beside each performance `.ini`. Read the conversion report, then copy
+the converted files and your `sysex/voice/` folder to a new card. If a bank
+number conflicts with one supplied on the new card, give one of the banks a
+different number before booting.
+
+Try a few familiar performances. In particular, check left and right
+balance and effects sends, which can sound different after migration.
+Save any new balance to the converted performance.
 
 ### Without a display
 
-The log and a command console are on the Pi's serial port: put
-`logdev=ttyS1` in `cmdline.txt` and connect a 3.3 V serial adapter to GPIO
-14 and 15 at 115200 baud (type `help`). With the network on, the same
-console is on telnet, once `network.telnet = true` is set: it is off as the card comes, as it has no password. See [Using Lua](using_lua.md#the-serial-console).
+You can play over MIDI with no display. To browse sounds, adjust volume
+or read the instrument's messages, connect a computer to the
+[serial or telnet console](using_lua.md#the-serial-console). It works as a
+text terminal, including with a screen reader.
 
-
-If you use a screen reader or have no front panel, you can browse the
-current bank with `perf list`, hear a performance with `perf load N`, and
-check its name and number with `perf`. For banks, saving and volume, see
-[Use the console](performances.md#use-the-console-without-a-display).
+Try `perf list` to browse the current bank, `perf load N` to play one
+of its performances, and `perf` to confirm its name and number.
+[Console commands for playing and saving](performances.md#use-the-console-without-a-display)

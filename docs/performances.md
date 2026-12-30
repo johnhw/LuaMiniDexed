@@ -9,9 +9,9 @@ You can play it from one keyboard, or give each part its own MIDI track.
 
 ## Keep a favourite or an edit
 
-Load a sound from **Performance → Load** and play. The name you hear as you
-browse is the performance already playing, unless your unit is set to load
-only after a press. Find the original release sound, **First Light**, in
+Open **Performance → Load** and play a few notes as you browse. By
+default, highlighting a name loads that performance. If you have enabled
+load on selection, press the knob or **Enter** first. Find the original release sound, **First Light**, in
 bank 127 if you want it again.
 
 | What you want | Which option to use |
@@ -39,9 +39,8 @@ you have finished saving.
    Use **Fade** in **Note Limits** if you want the parts to blend.
 4. Save as **New**, then load it again to check the result.
 
-A TG's volume affects just that part. **Master Volume** affects the whole
-instrument. Save the performance to keep the balance you made between its
-parts. [Note limits and soft layers](configuring.md#soft-layers)
+Use each TG's **Volume** control to balance the parts, then save the
+performance. Use **Master Volume** to adjust the room level afterward. [Note limits and soft layers](configuring.md#soft-layers)
 
 ## Set up parts for a DAW
 
@@ -91,9 +90,14 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   to browse by turning and load with a press. Use **Lock** to prevent
   panel changes while playing. Hold the menu knob for two seconds to unlock
   without triggering panic on the volume knob.
-- **Put sounds in order.** Load the included set-list script if you want to
-  step through a show with a footswitch instead of browsing banks.
-  [Set-list script](../examples/scripts/README.md) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
+- **Put sounds in order.** Copy the included `setlist.lua` script from
+  `lua/library/` to `lua/scripts/` so it loads at boot. Make a separate
+  `setlist.lua` at the root of the card containing the songs, for example
+  `return { { bank = 127, perf = 1, name = "Opener" } }`. Add one entry per
+  song in playing order. Use the **Set List** menu to step through the
+  songs or assign `song_next` and `song_prev` to a pedal. At the next
+  boot, choose the first song again.
+  [Set-list example and actions](../examples/scripts/setlist.lua) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
 - **Decide where work should be saved.** For a shared classroom, keep a backup
   of the common card. In normal mode pupils can save their work with **New**
   or export it. If you run in a read-only mode, test the save or export route
@@ -110,7 +114,7 @@ first. Telnet has no password and is intended for a trusted local network.
 
 | What you want | What to type |
 |---|---|
-| Hear the name of the performance now playing | `perf` prints its name, number and bank. |
+| Check the name of the performance now playing | `perf` prints its name, number and bank. |
 | Pick a bank and list its sounds | `perf bank 127` selects bank 127 for browsing, if present. Then type `perf list`. |
 | Load a sound from that bank | `perf load 1` loads number 1. Wait for the result before playing. |
 | Set the master volume | `set sound.master_volume 40` sets the level on a scale of 0–127. Start low. |

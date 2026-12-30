@@ -6,10 +6,15 @@ if you are moving from the original MiniDexed.
 
 ## lua-1.7 (since lua-1.6)
 
-**If you are upgrading:**
+### Before you update
 
-- **The network:** the Pi answers only its own network. A computer on another subnet (a second router, a VPN) no longer reaches it: set `network.local_only = false` for that ([configuring.md](configuring.md#network)). A second program on the same computer is refused an RTP-MIDI session while the first has it.
-- **Your settings file counts over a board's,** also where it gives the default: with `board = ...`, a `display.type`, `sound.device` or pin that you set is used now. A file of an earlier release, which lists every setting, works as before; one written by hand may now turn off what the board turned on.
+Back up your card and follow the [update steps](quickstart.md#updating-to-a-newer-release).
+If you use a custom board file, custom Lua modules, external MIDI control
+or a performance tuned by ear, check the changes below before using the
+new card in a session.
+
+- **Network access:** by default the Pi accepts connections from its own subnet. A computer on another subnet (a second router, a VPN) no longer reaches it: set `network.local_only = false` for that ([configuring.md](configuring.md#network)). A second program on the same computer is refused an RTP-MIDI session while the first has it.
+- **Board settings:** an explicit value in your `minidexed.lua` can override a board preset, even when it equals the built-in default. Check any changes you made to the display, sound device or pins. [Board presets and older files](configuring.md#board-presets)
 - **Copies of modules on the card** that you never edited are no longer used once the kernel is updated: the built-in ones are. One you edited is used, as before. `BUILD` and `MANIFEST` need not be copied any more.
 - **Knobs and CCs:** a choice under a CC (an LFO's wave, a reverb's type) has equal parts of its travel, so a knob learnt for one may switch a little earlier or later. A TG's note filter now holds for `synth.note_on` too.
 - **The plate reverb at 88.2 kHz and up** is as long and as bright as at 48 kHz: a performance set by ear there should be set again.
@@ -25,9 +30,16 @@ if you are moving from the original MiniDexed.
 - **PCCH, Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
   `minidexed.lua` afterwards, that counts.
 
-**What is new:**
+### Guides for the new features
 
-- **Getting started and getting help.** The [Quick start](quickstart.md) takes you from connecting the box to a first sound. [Troubleshooting](troubleshooting.md) covers common symptoms and how to report a problem. [Play and organise performances](performances.md) explains saving sounds, splits and layers, MIDI recall and using the text console.
+| If you want to | Start here |
+|---|---|
+| Play a first sound or try a gamepad | [Quick start](quickstart.md) |
+| Save favourites, prepare a live set or recall performances from a DAW | [Play and organise performances](performances.md) |
+| Diagnose a problem or get a log | [Troubleshooting](troubleshooting.md) |
+| Use the editor, new displays or the looper | [Feature map](features.md) |
+
+### What is new
 
 - **What writes over your work asks first:** Overwrite and Use at start in Performance > Save, and Store where the place has a voice, as Delete did: turn to Yes, and press. An empty
   place is stored in at once. The card has its first sound, First Light, in bank 127 too.

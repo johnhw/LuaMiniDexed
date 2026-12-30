@@ -1,6 +1,6 @@
 # LuaMiniDexed
 
-![luaminidexed](docs/images/Mercury_LuaMiniDexed.png)
+![A LuaMiniDexed build with a small display, two knobs and audio and MIDI sockets](docs/images/Mercury_LuaMiniDexed.png)
 
 **Turn a Raspberry Pi into a DX7-style FM synthesizer.** Play classic DX7 voices,
 layer sounds from several synth parts and shape them with effects and modulation.

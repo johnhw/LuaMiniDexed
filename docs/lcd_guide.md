@@ -1,29 +1,36 @@
-# New hardware, with only a small display
+# Check new hardware with a small display
 
-Have this beside you, on a phone or on paper, while MiniDexed tries your new build with you. The display has room for a few
-words only: find them here for the rest. You need no monitor, keyboard or network.
-
-On a phone: `github.com/johnhw/LuaMiniDexed`, then `docs`, `lcd_guide.md`.
+Use this guide beside your instrument if you are running the interactive
+wiring check on an LCD or OLED. Look up the words shown on its two lines.
+For a larger monitor or a report you can read later, see
+[Wiring checks](wiring.md#choose-a-wiring-check).
 
 ## Start
 
-1. On a computer, open `minidexed.lua` on the SD card in a plain editor (Notepad will do). Add this as the last line, and save:
+1. Turn the Pi off and open the card on a computer. In a plain text editor,
+   add this line to the end of `minidexed.lua` and save it.
 
    ```lua
    debug.walkthrough = true
    ```
-2. Put the card in the Pi, and switch it on. After ten seconds or so the display says `Menu knob`.
-3. Do what the second line says. That is all.
+2. Put the card back, turn the Pi on and wait for the first prompt, such as
+   `Menu knob`. The lower line tells you what to do.
+3. Turn or press the requested control. If a device is missing or you want
+   to check it later, skip it when offered. At the end choose what to keep.
+   [Finishing and saving](#at-the-end)
 
-You have two minutes to begin, then a minute for each part, and longer while you do something. **Switch off before you touch
-a wire.** You can switch off at any time: nothing breaks, and it begins again at the next start.
+You have two minutes to begin. Each part normally waits a minute, longer
+while you use its controls. Switch off before you move any wires.
 
 ## The display shows nothing, or nonsense
 
-- **Not lit:** it has no power. Switch off, and look at its VCC and GND wires.
+- **No backlight on an LCD:** check the module's power and ground with
+  the Pi switched off. OLED modules can stay dark until they are set up.
 - **An LCD that is lit, but empty or with a row of blocks:** turn the small screw on the board behind it, slowly, until there
   are letters.
-- **Still nothing:** its SDA goes to pin 3, its SCL to pin 5. If they are swapped, swap them.
+- **An I²C display is still blank:** check SDA on physical pin 3 and
+  SCL on physical pin 5. Check the selected display type and address as
+  well. [Display settings](configuring.md#displays)
 - **An OLED with half the picture, or shifted:** go on without reading. Turn the menu knob five clicks to the right, then
   press it. Wait three seconds. Now it asks whether you can read it: turn the knob **one click to the right**, and press. It
   tries another way to drive the display, each time you do that.
@@ -59,7 +66,7 @@ Nothing happens? See [its wires](#the-wires).
 - `Plug in a` `USB keyboard,` `and play it` Into any of the Pi's large USB sockets.
 - `Play some notes` Under `USB MIDI`: on the USB keyboard. Under `MIDI IN`: on a keyboard joined to the round socket.
 - `Damaged bytes` Something comes in at the round socket, but garbled: look at its circuit.
-- `None? Wait` You have no such thing? It goes on by itself in half a minute.
+- `None? Wait` If this input is unused, wait about half a minute for the next test.
 
 ### When it is stuck, more lines come
 
@@ -111,30 +118,34 @@ The questions:
 
 ## At the end
 
-If all works:
+If every part works, the display asks `Keep all this?`.
 
-- `Keep all this?`
-  - `Keep` It is saved on the card, and from now on it starts normally: `Keep, all done`.
-  - `Redo` All of it once more: `All once more`.
-  - `No` Nothing is saved, and it asks again at the next start: `Keep nothing`.
+| Answer | Message and result |
+|---|---|
+| `Keep` | `Keep, all done` saves the settings and returns to normal startup. |
+| `Redo` | `All once more` starts the checks again. |
+| `No` | `Keep nothing` leaves your settings as they were. |
 
-If not, `Not working:` names the parts that do not work yet, one after another, and then:
+If a part still needs attention, `Not working:` lists it and the display
+asks `Keep the rest?`.
 
-- `Keep the rest?`
-  - `Keep` What works is saved, and it runs again at the next start, for the others: `Keep, ask again`.
-  - `Redo` All of it once more, now.
-  - `End` What works is saved, and it starts normally from now on: `Keep, all done`. Choose this if you do not have the others at all.
+| Answer | Result |
+|---|---|
+| `Keep` | `Keep, ask again` saves what works and checks the remaining parts at the next startup. |
+| `Redo` | `All once more` starts the checks again now. |
+| `End` | `Keep, all done` saves what works and boots normally next time. Use this if the other devices are intentionally absent. |
 
-Then it says how it ended:
+The last message tells you what to do next.
 
-- `All done: play!` That is it.
-- `Fix the others` Switch off, look at the wires of what was named, and switch on again.
-- `Asks next time` Nothing was saved.
-- `Could not save` The SD card could not be written.
-- `Restarting...` For the DAC. Wait.
-- `Stopped:` `no one there` Nothing came from you for a long time. The Pi plays as it is. Switch off and on to begin again.
+- `All done: play!` Try a sound with the controls you just checked.
+- `Fix the others` Turn the Pi off and check the parts it named.
+- `Asks next time` The walkthrough will run again at startup.
+- `Could not save` Check that the SD card is writable.
+- `Restarting...` Wait for the DAC settings to take effect.
+- `Stopped:` `no one there` The walkthrough timed out. To begin again
+  reboot with the walkthrough setting still enabled.
 
-Put the card in your computer if you want to know more: `WIRING-REPORT.txt` has the whole story.
+Read `WIRING-REPORT.txt` on the card for the detailed results.
 
 ## The wires
 

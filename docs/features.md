@@ -10,7 +10,9 @@ LuaMiniDexed turns a Raspberry Pi into a playable FM instrument. Plug in a MIDI 
 
 ## How the pieces fit
 
-A **voice** is a sound, such as an electric piano. A **tone generator** (**TG**) is a playable part with its own voice, MIDI input and mix settings. A **performance** saves the parts together, along with shared effects and other playing settings.
+A **voice** is a sound, such as an electric piano. A **tone generator** (**TG**)
+is a playable part. It gives the voice a MIDI input and a place in the mix.
+Save the parts and effects together as a **performance**.
 
 ```mermaid
 flowchart LR
@@ -118,7 +120,7 @@ Try the included arpeggiator, chord player, four-track MIDI phrase looper, voice
 | Situation | What helps |
 |---|---|
 | A new build or ready-made board | Start with a board preset, or run the wiring walkthrough to try the controls, displays, MIDI and sound step by step. Get a wiring report for issues you need to investigate. [Board presets](configuring.md#board-presets) · [Wiring](wiring.md) |
-| Hanging notes, a faulty script or an overloaded Pi | Use a panic action to release notes. Script fault handling and the CPU guard help keep playback going. The Problems menu and logs report faults, and safe boot can recover from repeated startup failures. [Safety](configuring.md#safety) · [Troubleshooting](troubleshooting.md) |
+| Sounds stick, go quiet or break up | Use panic if a note is stuck. If you hear gaps or have startup trouble, open **Problems** or read the log from the card. [Troubleshooting](troubleshooting.md) |
 | A stage setup with fewer moving parts | Choose read-only or a restricted boot mode. Run with the card's files in RAM if you need to reduce SD card access, and check when changes are written back. [Boot modes](configuring.md#read-only-iron-and-lockdown) · [The card in RAM](configuring.md#the-card-in-ram) |
 | Moving from MiniDexed or updating this build | Keep your DX7 banks and convert older INI settings and performances. Check the notes for your release when updating. [MiniDexed migration](../README.md#coming-from-minidexed) · [Release changes](changes.md) |
 

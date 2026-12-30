@@ -1,10 +1,18 @@
-# MiniDexed user scripts
+# Example scripts
 
-A user script is a Lua file that hooks into MiniDexed while it runs: it can change or
-consume incoming MIDI, add menu items, add keys to performance files, react to button
-events, or run code on every main-loop pass.
+Add chords, an arpeggio, a looper or a set list to your instrument. The
+scripts below ship in `lua/library/` on the release card and include
+instructions at the top of each Lua file.
 
 ## Loading a script
+
+To try a bundled script with a sound, open **Performance → Scripts**,
+find the script and set it to **On**. Its controls usually appear near
+the end of the top menu. Try the script before you save. For example,
+open **Arpeggio**, pick **Mode → Up** and hold a chord. Save the performance
+to recall the same script with it.
+
+You can also load scripts in these ways:
 
 - **From the SD card:** put `NAME.lua` in `SD:/lua/scripts/`. Every script there loads at
   boot, in name order (use `10-first.lua`, `20-second.lua` to set the order). Set
@@ -45,7 +53,8 @@ MIDI handling go on.
 The hook points, their arguments and what a true result means are listed in
 [Hook points](../../docs/using_lua.md#hook-points).
 
-Some tips:
+When adapting the examples, check which kinds of MIDI events they handle.
+
 - **Changing a message:** a MIDI handler may change the message's bytes in place
   (`msg.data[1] = note + 12`).
 - **Making notes:** `require("midi").note_on(ch, note, vel)`, `note_off(ch, note)` and

@@ -1,7 +1,10 @@
 # Wiring and hardware setup
 
-Use the release's pinout to connect a front panel, then check it with LuaMiniDexed's
-interactive walkthrough or its wiring report.
+Use this guide when adding a display, knob, pedal or other hardware
+to your Pi. Start with the board preset and pinout that match your build.
+Then choose an interactive check or a report you can read on a computer.
+If a working instrument has developed a fault, start with
+[Troubleshooting](troubleshooting.md#a-display-or-control-does-not-work).
 
 [Pinout](#pinout) · [Knobs, buttons and pedals](#knobs-buttons-and-pedals) ·
 [Other connections](#displays-leds-and-midi-sockets) ·
@@ -17,15 +20,16 @@ All of these GPIO devices are optional. If you use a different board or display,
 pin assignments before using a pin marked free. [Board presets](configuring.md#board-presets)
 
 ![Raspberry Pi 40-pin header. Labels show both physical pin numbers and GPIO numbers for the two encoders, the DAC, MIDI, I²C, SPI and spare connections.](images/gpio-pinmap.svg)
-<!-- images/gpio-pinmap.svg is drawn by tools/gpio-pinmap.py from the pins of hwconfig/luaminidexed.lua. -->
 
 The release card selects `board = "luaminidexed"` in `minidexed.lua`. This preset chooses
 an I²S DAC and a 16×2 I²C LCD at address `0x27`. On a card without the preset, the default
 menu encoder uses GPIO 10, 9 and 11. Those pins overlap SPI, so use another encoder pin
 assignment with an SPI display. [Preset file](../hwconfig/luaminidexed.lua)
 
-GPIO numbers identify signals in the settings. Physical pin numbers tell you where to
-put the wires on the header. For example, GPIO 5 is physical pin 29.
+Use **GPIO numbers in the settings** and **physical pin numbers to
+find the contacts on the header**. For example, GPIO 5 is physical pin 29.
+Find pin 1 before counting along the header. If you are using a different
+preset, use the diagram for your own board's assignments.
 
 ## Knobs, buttons and pedals
 
@@ -91,25 +95,28 @@ Use a monitor, a small display, or a serial or telnet console for the prompts.
 The guide first surveys the wiring, then waits for you to operate controls or
 answer questions. If you have no way to read the prompts, use the report-only check.
 
-**Only a small display?** That is enough. It says each thing in a few words (`Turn right >>`), and the
-**[guide for a small display](lcd_guide.md)** has the rest of each: open it on a phone, or print it.
+If the front panel is all you have, put the
+[small display guide](lcd_guide.md) beside you. It gives the full instructions
+for messages such as `Turn right >>`.
 
-1. Put the SD card in your computer, and open `minidexed.lua` in a plain editor (Notepad will do).
-2. Add this line at the end, and save:
+1. With the Pi off, open `minidexed.lua` on the SD card in a plain text editor.
+   Add this at the end and save the file.
 
    ```lua
    debug.walkthrough = true
    ```
-3. Put the card back, and switch the Pi on. It looks at the wiring first, then asks you to try one thing after another, and says
-   for each which GPIO and which pin of the header its wires belong on:
-   - **knobs:** turn to the right, then press;
-   - **buttons:** press;
-   - **MIDI:** play some notes, over USB and then through the MIDI IN socket;
-   - **LEDs:** is it lit?
-   - **the display:** read the prompt. For an HT16K33 segment display, check that every segment lights
-     and the digits appear in order. Confirm an unknown address only if you know the device is an
-     HT16K33. [Segment display setup](segments.md#connect-one)
-   - **the sound:** do you hear the scale?
+2. Put the card back and start the Pi. Wait for the first prompt. The
+   walkthrough shows the expected GPIO numbers and header pins for each
+   part.
+3. Try each part when asked.
+
+   | Part | What to do |
+   |---|---|
+   | Knob or button | Turn the knob clockwise and press it when asked. For a separate button, press and release it. |
+   | MIDI | Play a few notes over USB or the DIN input, whichever it asks for. |
+   | LED or small display | Check that the light comes on or the test text is readable. |
+   | HT16K33 display | Check that all segments light and the digits appear in order. Confirm an address only if you know the device uses an HT16K33. [Segment display test](segments.md#connect-one) |
+   | Audio output | Listen for the test scale. |
 
 What it can see by itself is ticked off at once. For the rest there are three answers:
 
@@ -132,8 +139,9 @@ in `minidexed.before.lua`. If a part still needs work, you can keep the parts th
 work and run the guide again at the next start. For a normal boot, finish the guide
 or turn off `debug.walkthrough` in the settings. Check `WIRING-REPORT.txt` before rewiring.
 
-- **Nothing is rushed, and nothing is lost.** The first step waits two minutes, each other one a minute, and longer while you do something. A part that may not be there is
-  passed over sooner. If nothing at all comes from you for three steps, it stops, and the Pi plays as it is.
+- The walkthrough waits two minutes for the first input and usually one
+  minute per part after that. If no input arrives for three steps, it stops
+  and the instrument returns to normal operation.
 - **To leave it,** press Esc on a PC keyboard or enter `pinsafe off` on the console.
   The guide writes the report as it goes. See `minidexed.log` for the full log.
 - **To begin again** while the Pi runs: `pinsafe walk` on a console.

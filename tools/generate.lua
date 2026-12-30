@@ -167,9 +167,14 @@ Files[4] = { "docs/settings.md", make = function()
 
 <!-- Made by tools/generate.lua from src/lua/configschema.lua: change a setting's text there. -->
 
-What `minidexed.lua` may have: each setting, its default and what it may be. `false` for a pin, an address or another
-setting with no default takes a [board's](configuring.md#board-presets) away. How to use them, with examples, is in
-[Configuring](configuring.md). A nil below means that the file does not set it.
+Look up names, defaults and allowed values for the SD card's
+`minidexed.lua` file. Search for the full name of a setting, such as
+`sound.device`, or jump to its section below. For examples and the steps
+to edit the file, see [The settings file](configuring.md#the-settings-file).
+
+A selected [board preset](configuring.md#board-presets) can supply its own
+values. A default of *not set* means the setting is optional or can be
+inferred. To remove a board's pin or address, set the value to `false`.
 ]] }
   local links = {}
   for i, section in ipairs(schema.sections) do links[i] = ("[%s](#%s)"):format(section[1], section[1]) end
