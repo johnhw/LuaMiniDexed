@@ -39,12 +39,15 @@
 --  13. A meter's attack and peak_release.
 --  14, 15. A bar with no label; squares with two colours.
 --  16. A scroller: round and round, with a gap, down, once, to and fro, its pause and speed.
--- The hash covers the cells after each part, and the pixels once.
+--  17. Large text, imported colour glyphs and highlighting for stage cues.
+-- The hash covers selected cells and pixels. Other parts check cells directly.
 
 local N = require "native"
 local T = N.test
 local screen = require "screen"
 local panels = require "panels"
+local screenfont = require "screenfont"
+local scripts = require "scripts"
 local config = require "config"
 local fault = require "fault"
 local actions = require "actions"
@@ -514,7 +517,6 @@ function M.run(log)
 
     -- 9. the default dashboard (hdmilayout.lua) with its panels not shown
     -- (a screen too small): its load fails, saying why, nothing of it left
-    local scripts = require "scripts"
     local source = io.open(scripts.LibraryDir .. "/hdmilayout.lua", "rb")
     check(source ~= nil, "hdmilayout.lua in the library")
     if source then
@@ -731,6 +733,86 @@ function M.run(log)
           { rows = letters }, { rows = 3, loop = "twice" }), "no rows, or a loop not known: refused")
     pic, why = panels.scroller("SD:/no/such.lua", { rows = 3 })
     check(pic == nil and tostring(why):find("such", 1, true), "a scroller's file not there: nil, why")
+
+    -- 17. Large text, an imported colour glyph, and two ways to highlight a badge.
+    for _, style in ipairs {
+      { "compact", 5, 4 }, { "block", 5, 7 }, { "wide", 10, 4 },
+      { "tall", 5, 11 }, { "outline", 15, 7 }, { "shadow", 6, 8 },
+    } do
+      local font = assert(screenfont.load(style[1]))
+      local rendered = assert(screenfont.render(font, "a", { fg = "bright_cyan" }))
+      same(rendered.w .. "x" .. rendered.h, style[2] .. "x" .. style[3], style[1] .. " size")
+      check(rendered.rows[1][1]:find("[^ ]") ~= nil, style[1] .. " has ink")
+    end
+    local path = "SD:/test/panels-font.lua"
+    local f = assert(io.open(path, "wb"))
+    f:write([=[return { height = 2, space = 1, gap = 1, glyphs = {
+      A = { { "\xDB#", "\x2C\x8F" }, "ab" }, ["?"] = { "+-" },
+    } }]=])
+    f:close()
+    local imported = assert(screenfont.load(path))
+    os.remove(path)
+    local art = assert(screenfont.render(imported, "az", { bg = 4 }))
+    same(art.rows[1][1], "\xDB# +-", "uppercase fallback and missing glyph")
+    same(art.rows[1][2], "\12\2\15\4" .. ("\7\4"):rep(3),
+         "an imported colour, a black background and an ignored ANSI blink bit")
+    art = assert(screenfont.render(imported, "AAA", { width = 4, align = "right" }))
+    same(art.rows[2][1], "  ab", "whole glyph clipping and right alignment")
+    check(not panels.big_text("A", { font = "unknown" }), "unknown font refused")
+
+    local active, text = false, "AA"
+    local function on() return active end
+    check(panels.show {
+      name = "stage_test", pad = 0, fg = 7, bg = 0, widgets = {
+        panels.row(
+          assert(panels.big_text(function() return text end, {
+            font = imported, width = 5, every = 0, highlight = { when = on, fg = 1, bg = 6 },
+          })),
+          panels.indicator("RUN", on, {
+            width = 5, off_text = "STOP", fg = 0, bg = 2, off_fg = 7, every = 0,
+            highlight = { fg = 6, bg = 1, period = 600 },
+          })
+        ),
+        assert(panels.indicator("?", on, {
+          font = imported, width = 2, off_text = "A", off_fg = 7, fg = 0, bg = 2, every = 0,
+        })),
+      },
+    }, "show large text and indicator together")
+    local function spot(x, y, chars, attr, what)
+      local pane = screen.pane("stage_test.widgets")
+      local got, colours = pane:read(x, y, #chars)
+      same(got, chars, what)
+      check(colours[1] == attr, what .. " colour")
+    end
+    spot(0, 0, "\xDB# \xDB#", 12 + 2 * 256, "imported text on screen")
+    spot(5, 0, "STOP ", 7, "stopped badge")
+    spot(0, 3, "ab", 7, "large badge draws all rows when off")
+    active = true
+    panels.update(1)
+    spot(0, 0, "\xDB# \xDB#", 1 + 2 * 256, "steady highlight")
+    spot(5, 0, " RUN ", 6 + 256, "flash starts highlighted")
+    spot(0, 2, "+-", 2 * 256, "large badge switches label and colour")
+    spot(0, 3, "  ", 2 * 256, "large badge clears the previous label's bottom row")
+    panels.update(10)
+    spot(5, 0, " RUN ", 2 * 256, "flash returns to the normal lit colour")
+    text = "A"
+    panels.update(10)
+    spot(0, 1, "ab   ", 1 + 6 * 256, "shorter text clears the old glyph and updates its background")
+    spot(5, 0, " RUN ", 6 + 256, "flash repeats")
+    active = false
+    panels.update(1)
+    spot(0, 0, "\xDB#   ", 12 + 2 * 256, "original font colours restored")
+    active = true
+    panels.update(1)
+    spot(5, 0, " RUN ", 6 + 256, "flash restarts on the next cue")
+
+    local example = assert(io.open("SD:/examples/hdmistage.lua", "rb"))
+    local stage = example:read("*a")
+    example:close()
+    check(scripts.load("hdmistage-test", stage), "stage example loads")
+    check(screen.pane("beat.widgets") ~= nil, "stage BPM panel present")
+    check(scripts.unload("hdmistage-test"), "stage example unloads")
+    check(screen.pane("stage_test.widgets") ~= nil, "previous layout restored")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

@@ -9,6 +9,7 @@
 # Usage: ansi-test.py LUAJIT
 
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -164,6 +165,32 @@ with tempfile.TemporaryDirectory() as d:
         made = os.path.join(d, name)
         check(os.path.exists(made) and open(made, "rb").read() == open(os.path.join(pics, name), "rb").read(),
               "examples/pictures/%s: as make.sh makes it" % name)
+
+# Convert a synthetic TheDraw API response. The test needs no network or third-party fonts.
+importer = runpy.run_path(os.path.join(HERE, "..", "..", "..", "tools", "fetch-ansi-font.py"))
+font = {"type": 2, "spacing": 1, "glyphs": {"65": {"w": 3, "h": 2, "rows": [[[219, 44], [34, 15]]]}}}
+with tempfile.TemporaryDirectory() as d:
+    out = os.path.join(d, "font.lua")
+    with open(out, "w") as stream:
+        stream.write(importer["font_lua"](font, "test.TDF", 0, 2))
+    lua = """local f = dofile(arg[0])
+    assert(f.height == 2 and f.gap == 1 and f.space == 2)
+    local row = f.glyphs.A[1]
+    assert(row[1] == string.char(219, 34, 32) and row[2] == string.char(44, 15, 7))
+    """
+    got = subprocess.run([sys.argv[1], "-e", lua, out], capture_output=True, text=True)
+    check(got.returncode == 0, "TheDraw API colour bytes survive conversion: " + got.stderr)
+font["type"] = 1
+font["glyphs"]["65"]["rows"] = [[[219, None]]]
+result = importer["font_lua"](font, "test.TDF", 0, 2)
+check('      "\\xDB  ",' in result, "TheDraw block fonts use the screen foreground")
+font["glyphs"]["65"]["h"] = 33
+try:
+    importer["font_lua"](font, "test.TDF", 0, 2)
+except ValueError:
+    pass
+else:
+    check(False, "TheDraw rejects fonts taller than the runtime limit")
 
 print("ansi2lua: %d pictures, %s" % (len(cases), "%d checks failed" % failed if failed else "all passed"))
 sys.exit(1 if failed else 0)

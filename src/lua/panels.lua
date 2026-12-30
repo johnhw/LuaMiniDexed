@@ -120,6 +120,25 @@
 --           widget's in a row. text { left, centre, right }: three, each at
 --           its place (those at the sides left out where there is no room)
 --   panels.gap(rows)                         blank rows (default 1)
+--   panels.big_text(text, { font, fg, bg, align, width, gap, every, highlight })
+--           large CP437 lettering. text is a string, number, or fn() returning
+--           one (nil: blank). font: a bundled name (default "compact"), an
+--           SD:/ path or a loaded screenfont. A glyph that does not fit and
+--           the rest of the line are omitted. every: ms (default 80).
+--           Returns nil and why when a font cannot be loaded.
+--   panels.indicator(label, fn, { off_text, fg, bg, off_fg, off_bg, align, width,
+--           font, every, highlight })
+--           a badge: label when fn() is truthy, off_text otherwise (default:
+--           label). The badge fills its width (or the space allotted to it).
+--           By default it uses the panel's 'on' colour as the lit background.
+--           font: optional large lettering as in panels.big_text. nil, why if
+--           the font cannot be loaded.
+--   highlight = { when, fg, bg, period } for either widget: while when()
+--           is truthy, highlight in these colours (default: swap fg and bg).
+--           With no when, highlight big text whenever shown or a badge when lit.
+--           period in ms: omit for steady highlight, otherwise alternate
+--           highlighted and normal colours, half a period each. The highlighted
+--           phase comes first whenever the condition turns on.
 --   panels.picture(art, { align, recolour })   a picture (screen.picture's
 --           table, or its path), as many rows as it has, cut at the
 --           panel's width; align "left" (default), "centre" or "right".
@@ -244,6 +263,7 @@ local native = require "native"
 local synth = require "synth"
 local channels = require "channels"
 local themes = require "themes"
+local screenfont = require "screenfont"
 local menuview = require "menuview"
 local screenconsole = require "screenconsole"
 local pckeyboard = require "pckeyboard"
@@ -823,6 +843,110 @@ function Label.draw(w, s, col, row, width)
   if #screen.cells(w.text) + 2 * (side + 1) > width then return end
   s:put(col, row, w.left, w.fg)
   s:put(col + width - #screen.cells(w.right), row, w.right, w.fg)
+end
+
+local function Highlight(v, what, key)
+  if type(v) ~= "table" then bad(what, key, v, "a table") end
+  return options({ when = Fn, fg = Colour, bg = Colour, period = number(400, 60000) },
+                 v, what .. " highlight")
+end
+
+local function highlighted(w, ms, active, fg, bg)
+  local h = w.highlight
+  if h and h.when then active = call(w, h.when) end
+  if not h or not active then
+    w.phase = nil
+    return fg, bg
+  end
+  if h.period then
+    w.phase = w.phase and (w.phase + ms) % h.period or 0
+    if w.phase >= h.period / 2 then return fg, bg end
+  end
+  return h.fg or bg, h.bg or fg, true
+end
+
+local function text_place(w, col, width)
+  w.at, w.span = col, min(w.width or width, width)
+  w.phase, w.last_text, w.last_fg, w.last_bg, w.last_ink = nil, nil, nil, nil, nil
+end
+
+-- The widget's font fixes its height before the layout is made.
+local function set_font(w, name)
+  local font, why = screenfont.load(name)
+  if not font then return nil, why end
+  w.font, w.rows = font, font.height
+  return w
+end
+
+local function draw_text(w, s, text, fg, bg, ink)
+  if text == w.last_text and fg == w.last_fg and bg == w.last_bg and ink == w.last_ink then
+    return
+  end
+  w.last_text, w.last_fg, w.last_bg, w.last_ink = text, fg, bg, ink
+  if not w.font then
+    s:put(w.at, w.row, fit(text, w.span, w.align), fg, bg)
+    return
+  end
+  local art, why = screenfont.render(w.font, text, {
+    width = w.span, gap = w.gap, align = w.align, fg = ink, default_fg = fg, bg = bg,
+  })
+  if not art then fail("%s: %s", w.kind, why) end
+  screen.blit(s.pane, s.ox + w.at, s.oy + w.row, art)
+end
+
+local BigText = kind("big_text", {
+  font = Any, fg = Colour, bg = Colour, align = Align, width = whole(1),
+  gap = whole(0, 32), every = { Ms, 80 }, highlight = Highlight,
+})
+
+function M.big_text(text, o)
+  local source = type(text)
+  if source ~= "string" and source ~= "number" and source ~= "function" then
+    bad("big_text", "text", text, "text, a number or a function")
+  end
+  local w = widget("big_text", o, { text = text })
+  if source == "function" then w.fn = text end
+  if not w.fn and not w.highlight then w.update = nil end
+  return set_font(w, w.font or "compact")
+end
+
+function BigText.draw(w, s, col, row, width)
+  text_place(w, col, width)
+  if not w.update then draw_text(w, s, w.text, w.fg or s.fg, w.bg or s.bg, w.fg) end
+end
+
+function BigText.update(w, s, ms)
+  local text, err = w.text, nil
+  if w.fn then text, err = call(w, w.fn) end
+  local fg, bg, active = w.fg or s.fg, w.bg or s.bg, false
+  if err then fg = s.error
+  else fg, bg, active = highlighted(w, ms, true, fg, bg) end
+  draw_text(w, s, err and "ERR" or text or "", fg, bg, (active or err) and fg or w.fg)
+end
+
+local Indicator = kind("indicator", {
+  off_text = Text, fg = Colour, bg = Colour, off_fg = Colour, off_bg = Colour, font = Any,
+  align = { Align, "centre" }, width = whole(1), every = { Ms, 80 }, highlight = Highlight,
+})
+
+function M.indicator(label, fn, o)
+  local what = "indicator " .. tostring(label)
+  local w = widget("indicator", o, { rows = 1, text = tostring(label), fn = Fn(fn, what, "fn") }, what)
+  if w.font then return set_font(w, w.font) end
+  return w
+end
+
+function Indicator.draw(w, s, col, row, width) text_place(w, col, width) end
+
+function Indicator.update(w, s, ms)
+  local on, err = call(w, w.fn)
+  local text = err and "ERR" or (not on and w.off_text) or w.text
+  local fg, bg
+  if err then fg, bg = s.error, s.bg
+  elseif on then fg, bg = w.fg or s.bg, w.bg or s.on
+  else fg, bg = w.off_fg or s.off, w.off_bg or s.bg end
+  if not err then fg, bg = highlighted(w, ms, on, fg, bg) end
+  draw_text(w, s, text, fg, bg, fg)
 end
 
 local Gap = kind("gap")

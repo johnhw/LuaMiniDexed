@@ -8,6 +8,7 @@
 | Save sounds, layer or split a keyboard, or prepare a gig or DAW project | [`performances.md`](performances.md) |
 | Connect a new board, display, encoder, button or pedal | [`wiring.md`](wiring.md) |
 | Follow the wiring walkthrough on a small LCD or OLED | [`lcd_guide.md`](lcd_guide.md) |
+| Build a large-text stage display for HDMI | [`hdmi_stage.md`](hdmi_stage.md) |
 | Set up a numeric or alphanumeric LED display | [`segments.md`](segments.md) |
 | Edit or audition sounds in a browser | [`patch_editor.md`](patch_editor.md) and [`editor_format.md`](editor_format.md) |
 | Set up drones, alternate tunings, loops or several players | [`playing_together.md`](playing_together.md) |
@@ -26,5 +27,6 @@ For work on the guides, see the [documentation writing checklist](../notes/doc-w
 Images used in the guides:
 
 - [`dashboard.png`](images/dashboard.png) and [`patch_editor.png`](images/patch_editor.png) in the feature map
+- [`hdmi_stage.png`](images/hdmi_stage.png) and [`hdmi_fonts.png`](images/hdmi_fonts.png) in the stage display guide
 - [`gpio-pinmap.svg`](images/gpio-pinmap.svg) in the wiring guide
 - [`Mercury_LuaMiniDexed.png`](images/Mercury_LuaMiniDexed.png) in the main README

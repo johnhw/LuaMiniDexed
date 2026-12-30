@@ -73,6 +73,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | [`editor-single.py`](editor-single.py) | the patch editor as one HTML file a page, to open from a disk with no server: in a release's editor zip, and `docker/mdx editor`'s |
 | [`md2html.py`](md2html.py) | the patch editor's Help tab, from [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`gpio-pinmap.py`](gpio-pinmap.py) | the README's pin map |
+| [`fetch-ansi-font.py`](fetch-ansi-font.py) | Fetch a TheDraw font from MOTD ANSI Logo Maker and convert it for the [HDMI stage display](../docs/hdmi_stage.md) |
 | [`ansi2lua.py`](ansi2lua.py), [`ans2png.py`](ans2png.py), [`cp437.py`](cp437.py), [`psf2c.py`](psf2c.py), [`pngfile.py`](pngfile.py) | the HDMI screen's pictures and font |
 | [`hear/`](hear/README.md) | a synth core's voices played on the host, into a WAV file |
 | [`render/`](render/README.md) | a performance and a score played on the host, into a WAV file |

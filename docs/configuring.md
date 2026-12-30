@@ -666,6 +666,10 @@ screen.theme = ""          -- the panels' colours: plain, midnight, neon or embe
 screen.blank_after_ms = 0  -- black after this long with no input (0: never)
 ```
 
+For a small monitor or a stage setup, try the [stage dashboard](hdmi_stage.md).
+It shows the performance and tempo in large text with clock and transport indicators.
+The guide covers making your own layout with bundled or imported fonts.
+
 With `screen.splash = "SD:/pictures/logo.lua"` (the logo, on the release's card) or a picture
 of your own, the screen shows it by itself at power on, centred across the screen, fading in
 from pure white. There is none by default, as the synth waits for it. Many monitors take a few seconds to show a picture after the

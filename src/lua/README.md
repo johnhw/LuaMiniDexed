@@ -144,7 +144,9 @@ edit).
 | Module | What it does |
 |---|---|
 | [`screen`](screen.lua) **S** | The text screen: panes, colours, the log |
-| [`panels`](panels.lua) **S** | Panels of widgets on it: layouts, meters, tables |
+| [`panels`](panels.lua) **S** | Layouts, meters, tables, large text and indicators |
+| [`screenfont`](screenfont.lua) **S** | Load a cell font and render text as a picture for HDMI |
+| [`ansifonts`](ansifonts.lua) | The original stage alphabet and its six styles |
 | [`themes`](themes.lua) | The panels' colour themes |
 | [`menuview`](menuview.lua), [`menukeys`](menukeys.lua) | The menus as an outline on the screen, and the PC keyboard's keys on them |
 | [`screenui`](screenui.lua) | Which dashboard is shown, blanking, paging the log |

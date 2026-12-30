@@ -82,7 +82,7 @@ Bluetooth LE MIDI is experimental and requires a compatible Pi and a custom buil
 |---|---|
 | **A compact front panel** | Use a character LCD, OLED or SPI colour display with encoders or buttons. Edit sounds and browse performances from the menus, with undo for menu edits. [Displays](configuring.md#displays) · [Menu controls](quickstart.md#3-find-your-way-round) |
 | **A number or short label beside a control** | An HT16K33 segment display can show a value, name, TG number, tempo or status. Combine boards for longer text, or let a Lua script draw its own display. [Segment displays](segments.md) |
-| **A full dashboard** | An HDMI monitor can show searchable menus, levels, playing notes, MIDI and OSC activity, recording status, logs and a Lua console. Change the layout or theme. [HDMI screen](configuring.md#hdmi-screen) |
+| **A full dashboard** | An HDMI monitor can show searchable menus, levels, playing notes, MIDI and OSC activity, recording status, logs and a Lua console. Change the layout or theme, or show large text and status badges on a stage monitor. [HDMI screen](configuring.md#hdmi-screen) · [Stage dashboard](hdmi_stage.md) |
 | **A headless sound module** | Play and recall sounds over MIDI, or use a text terminal to read and change the current performance. [Use the console](performances.md#use-the-console-without-a-display) |
 | **An audio connection to an amp, mixer or monitor** | Choose an I²S DAC, the headphone socket or HDMI audio, depending on your Pi. USB audio output is experimental. Check the model-specific options before choosing hardware. [Other sound outputs](quickstart.md#other-sound-outputs) · [USB audio](configuring.md#a-usb-audio-interface) |
 

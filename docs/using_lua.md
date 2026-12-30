@@ -1503,6 +1503,8 @@ setting's again; when a script goes, the layout before its own is back), [`lua/p
 role) and [`lua/keycodes.lua`](../src/lua/keycodes.lua) (a PC keyboard's key codes by name). Whatever a script lays
 out or colours goes when it is unloaded.
 
+For large text, status badges and flashing colours, see [Make a stage display](hdmi_stage.md).
+
 ### Hardware of your own: GPIO, I2C and SPI
 
 `gpio.read(pin)` and `gpio.write(pin, level)` work single pins: extra buttons, LEDs, a
