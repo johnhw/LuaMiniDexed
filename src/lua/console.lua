@@ -52,6 +52,7 @@ local menu = require "menu"
 local modmatrix = require "modmatrix"
 local net = require "net"
 local perffile = require "perffile"
+local targets = require "targets"
 local tempo = require "tempo"
 local ui = require "ui"
 local sched = require "sched"
@@ -673,6 +674,28 @@ commands.net = { function(args)
 end, "[link down|up|real]",
    "the network bring-up (lua/net.lua); force the link state (tests)" }
 
+-- "set script.chance.piece 142444": a script's setting (performance.script_settings), kept with the performance as
+-- its menu item's is. default: the script's own
+local function script_set(path, text)
+  local target, why = targets.find(path)
+  if not target then return nil, why end
+  why = targets.missing(path)
+  if why then return nil, why end
+  if text and text ~= "" then
+    local value = targets.script_row(path)[3]
+    if text ~= "default" then
+      value, why = lua_value(text, "value")
+      if value == nil then return nil, why or text .. " is not a value (a string needs quotes; default: the script's)" end
+    end
+    local ok
+    ok, why = target.set(nil, value)
+    if not ok then return nil, why end
+    log("%s = %s (applied; saved with the performance)", path, datafile.serialize(target.get()))
+    return
+  end
+  log("%s = %s", path, datafile.serialize(target.get()))
+end
+
 commands.set = { function(args, rest)
   local path = args[1]
   if not path then
@@ -691,6 +714,7 @@ commands.set = { function(args, rest)
     return
   end
   local text = rest:match("^%S+%s+(.-)%s*$")
+  if path:find("^script%.") then return script_set(path, text) end
   if not text or text == "" then
     log("%s = %s (%s)", path, datafile.serialize(config.get(path)), config.whose(path))
     return
@@ -708,7 +732,7 @@ commands.set = { function(args, rest)
       how == "live" and (path == "sound.master_volume" and "applied"           -- (kept as it is left: asleft.lua)
       or "applied, till power off: to keep it, set it in SD:/minidexed.lua")
       or "not applied: read only at boot; set it in SD:/minidexed.lua")
-end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
+end, "[PATH [VALUE|default]]", "show or change a setting while running, a script's too: script.NAME.KEY (no PATH: those changed)" }
 
 -- Lua code run (the API block above)
 function M.eval(text, name, env, brief)

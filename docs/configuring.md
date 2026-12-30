@@ -2038,7 +2038,8 @@ are read only at boot, and `set` does not write the file: `set` takes them (and 
 applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
 `set PATH` says what a setting is and where that comes from (the default, the board, the settings file, a script), and
 `set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
-the changed settings.
+the changed settings. `set script.chance.piece 668` sets a script's setting (`script.`, the script's name and the
+setting's): that is part of the performance, and saved with it.
 
 ## Performances
 

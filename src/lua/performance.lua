@@ -221,11 +221,23 @@ local function free_number()
   end
 end
 
--- The name offered for a new performance: TG 1's voice's, or "Perf000005" if that has none
+-- The name offered for a new performance: TG 1's voice's, or "Perf000005" if that has none; with a number after it
+-- if one in the bank is called that already ("BRASS   1 2")
 local safe_name                 -- (below)
 function M.new_name()
   local name = safe_name(S.voice_name(1)):match("^%s*(.-)%s*$")
-  return name ~= "" and name or ("Perf%06d"):format(free_number() or st.perfs.last + 1)
+  if name == "" then name = ("Perf%06d"):format(free_number() or st.perfs.last + 1) end
+  local there = {}
+  for id = 1, perf.PerBank do
+    if valid(id) then there[M.name(id):lower()] = true end
+  end
+  local free, n = name, 1
+  while there[free:lower()] do
+    n = n + 1
+    local number = " " .. n
+    free = name:sub(1, M.NameSize - #number):match("^(.-)%s*$") .. number
+  end
+  return free
 end
 
 local startup = false           -- the start-up performance waits to be applied (M.apply_startup)

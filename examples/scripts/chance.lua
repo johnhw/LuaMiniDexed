@@ -3,7 +3,9 @@
 --
 -- Menu: Chance (at the end of the main menu)
 --   Play      Select: start (from the piece's first note), or stop; the line shows the piece's number
---   Piece     0: a new one each time it starts; else its number, 1 to 999999 (the one played is said as it starts)
+--   Keep      Select: the piece that plays, or was the last to, goes into Piece: it plays again from now on, and
+--             is saved with the performance
+--   Piece     0, New: another each time it starts; else its number, 1 to 999999 (the one played is said as it starts)
 --   Density   how many of the steps have a note, %
 --   Step      a step's length, in beats
 --   Low, High the lowest and the highest note
@@ -66,6 +68,12 @@ local function toggle()
   menu.message("Chance", "Playing", "Piece " .. piece)
 end
 
+local function keep()
+  if not piece then menu.message("Chance", "Not kept", "None has played") return end
+  cfg.piece = piece
+  menu.message("Chance", "Kept", "Piece " .. piece)
+end
+
 actions.register("chance", toggle)
 hooks.on("midi.panic", function(ch) if ch == nil or ch == cfg.channel then stop() end end)
 
@@ -73,6 +81,11 @@ hooks.on("menu.build", function(menus)
   menu.add(menus.main, menu.settings("Chance", cfg, {
     menu.command_item { name = "Play", run = toggle, live = true,
       format = function() return task and "Stop " .. piece or "Select: play" end },
+    menu.command_item { name = "Keep", run = keep, live = true,
+      format = function()
+        if not piece then return "None has played" end
+        return (cfg.piece == piece and "Kept: " or "Keep ") .. piece
+      end },
   }))
 end)
 

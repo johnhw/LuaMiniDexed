@@ -63,6 +63,8 @@ function M.run(log)
   local before = fault.problem_count
   synth.set(1, "tuning", "players-none.scl")
   check(fault.problem_count == before + 1 and a4(1) == equal and synth.get(1, "tuning") == "players-none.scl", "a scale that is not there")
+  local _, bad, which = menu.message_text()
+  check(bad == "Bad scale" and which == "players-none", "and said on the display", bad)
   synth.set(1, "tuning", Name)
   -- a script's goes over it, and goes with the script
   scripts.load("players_t", 'local t = require "tuning" local hz = t.equal() hz[70] = 500 t.set(1, hz) t.set(2, hz)')
@@ -83,6 +85,32 @@ function M.run(log)
   settle()
   check(a4(3) == 480 and a4(1) == own and tuning.given(1) == nil, "a checkpoint has them", a4(3))
   tuning.clear("all")
+
+  -- A new performance's name: none that is there
+  do
+    local voice_name = synth.voice_name
+    local first = performance.name(1):sub(1, performance.NameSize)
+    synth.voice_name = function() return first end
+    check(performance.new_name() == first:sub(1, performance.NameSize - 2):match("^(.-)%s*$") .. " 2", "a new name, with a number",
+          performance.new_name())
+    synth.voice_name = function() return "Unheard  " end
+    check(performance.new_name() == "Unheard", "a new name, not there yet", performance.new_name())
+    synth.voice_name = voice_name
+  end
+
+  -- A script's setting, by the console's set
+  do
+    scripts.load("players_s", 'require("performance").script_settings("players_s", ' ..
+      '{ { "piece", "number", 7, min = 0, max = 999999 }, { "way", "choice", "Up", choices = { "Up", "Down" } } })')
+    local console = require "console"
+    console.execute("set script.players_s.piece 142444")
+    console.execute('set script.players_s.way "Down"')
+    local cfg = require("scriptdata").find("players_s")
+    check(cfg.piece == 142444 and cfg.way == "Down", "set script.NAME.KEY VALUE", cfg.piece)
+    console.execute("set script.players_s.piece default")
+    check(cfg.piece == 7, "set script.NAME.KEY default", cfg.piece)
+    scripts.unload("players_s")
+  end
 
   -- All Notes Off by device: two players on channel 1
   synth.set(1, "channel", 1) synth.set(2, "channel", 1) synth.set(3, "channel", 1)
