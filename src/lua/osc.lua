@@ -28,9 +28,13 @@
 --   /midi/poly_aftertouch ch note value
 --   /midi/raw bytes...            a MIDI message: ints, or an OSC MIDI (m)
 --       Each plays as MIDI from the device "osc": the hooks, the CC map,
---       MIDI learn and the modulation matrix see it as any other. The
+--       MIDI learn and the modulation matrix see it as any other. (No MIDI
+--       clock: Start, Stop and Clock bytes here do not move the beat.) The
 --       notes and pedals it holds are let go when the network goes down,
 --       and when OSC is turned off or moved (their ends would not come).
+--       A sender that vanishes while the network stays up is not noticed:
+--   /midi/release [press]         lets go what OSC holds (all its senders'),
+--                                 and nothing that came another way
 --   /tg/N/PATH value              a TG's setting, voice parameter or
 --                                 control, as targets.lua names them
 --                                 ("/tg/1/cutoff 70", "/tg/2/op3/level",
@@ -61,6 +65,11 @@
 --                                 no value: on, then off after osc.NoteMs
 --   { action = "perf:3" }                       an action, on a press
 --   function(args, msg)                         anything
+-- What a script puts there is its own: when it is unloaded, its addresses go, and
+-- those it replaced or took away are back; its functions run as its own code (what they start
+-- goes with it). What the console or startup.lua puts there stays. Write
+-- osc.map[address] in full each time: whose an entry is, is seen by who asked for
+-- osc.map last. msg is { address, args, types, ip, port }, the last two its sender's.
 -- For example, a TouchOSC page in SD:/lua/scripts/touchosc.lua:
 --   local osc = require "osc"
 --   osc.map["/1/fader1"] = { target = "tg1.cutoff", norm = true }
@@ -77,8 +86,13 @@
 --                                 whole (else a float), osc.float(v) a
 --                                 float always, a string a string, a
 --                                 boolean T or F
---   osc.send(ip, port, address, ...)   sends one (ip as md_net_ip): true,
---                                 or nil and why
+--   osc.send(ip, port, address, ...)   sends one from network.osc_port (network.osc must be on);
+--                                 ip: "192.0.2.5", or a number as msg.ip: true, or nil and why.
+--                                 (True: sent. UDP does not say whether it arrived)
+--   osc.reply(msg, address, ...)  the same to who sent msg: its address, and its port or
+--                                 network.osc_reply_port. A script may keep msg, to tell
+--                                 that tablet later what happened
+--   osc.release()                 lets go the notes and pedals that came by OSC and are held (/midi/release)
 --   osc.addresses()               those there are (for Tab: complete.lua), but the
 --                                 settings' and the actions'
 --   osc.run(address, ...)         what a message from outside with these
@@ -114,7 +128,6 @@ M.MaxUnknown = 64               -- the unknown addresses logged (each once)
 M.LogRate = 5                   -- lines a second, at most, of the sender's errors
 M.MaxDepth = 8                  -- bundles in bundles
 M.NoteMs = 200                  -- a note button without a value
-M.map = {}
 M.handle_ = nil                 -- the socket (md_udp_open), once open
 M.counts = { packets = 0, messages = 0, errors = 0, unknown = 0 }
 
@@ -331,17 +344,35 @@ end
 local send_buf = ffi.new("uint8_t[?]", MaxSize)
 
 function M.send(ip, port, address, ...)
-  if not M.handle_ then return nil, "OSC is not open" end
+  local to, why = ip, nil
+  if type(ip) == "string" then
+    to, why = net.parse_ip(ip)
+    if not to then return nil, "osc.send: " .. why end
+  end
+  -- (a wrong kind would be an error of the FFI's)
+  if type(to) ~= "number" or not (to > 0 and to < 2^32) or to % 1 ~= 0 then
+    return nil, ("osc.send: %s: not an address"):format(tostring(ip))
+  end
+  local to_port = tonumber(port)
+  if not to_port or not (to_port >= 1 and to_port <= 65535) or to_port % 1 ~= 0 then
+    return nil, ("osc.send: port %s: not 1-65535"):format(tostring(port))
+  end
+  if type(address) ~= "string" or sub(address, 1, 1) ~= "/" then
+    return nil, ("osc.send: %s: an OSC address begins with /"):format(tostring(address))
+  end
+  if not M.handle_ then return nil, "osc.send: OSC is not open (network.osc, and a network)" end
   local m = M.message(address, ...)
-  if #m > MaxSize then return nil, "too long" end
+  if #m > MaxSize then return nil, "osc.send: too long" end
   ffi.copy(send_buf, m, #m)
-  if native.md_udp_send(M.handle_, ip, port, send_buf, #m) < 0 then return nil, "send failed" end
+  if native.md_udp_send(M.handle_, to, to_port, send_buf, #m) < 0 then return nil, "osc.send: not sent" end
   return true
 end
 
 -- To the sender of msg
 local function reply(msg, address, ...)
-  if not msg.ip then return end
+  if type(msg) ~= "table" or not msg.ip then
+    return nil, "osc.reply: no sender (a message that did not come over the network)"
+  end
   local port = M.reply_port ~= 0 and M.reply_port or msg.port
   return M.send(msg.ip, port, address, ...)
 end
@@ -352,8 +383,14 @@ M.reply = reply
 
 local function midi_in(...) return midi.input("osc", ...) end
 
+local down = {}                 -- [address] = status, note: the osc.map note buttons held (status * 128 + note)
+
 -- What the senders hold is let go: the notes off and pedals up to come are lost
-local function release() midi.release("osc") end
+local function release()
+  for address in pairs(down) do down[address] = nil end
+  midi.release("osc")
+end
+M.release = release
 hooks.on("net.down", release, { name = "osc", owner = false })
 
 -- A MIDI value: an int as it is, a float 0-1 (or a boolean) to 0-max
@@ -389,6 +426,7 @@ local function pressed(msg)
 end
 
 local Midi = {
+  release = function(msg) if pressed(msg) then release() end end,
   note = function(msg)
     local c, note = chan(msg.args[1]), data(msg.args[2])
     if not c or not note then return false end
@@ -570,19 +608,101 @@ local Spaces = {
   end,
 }
 
+---------------------------------------------------------------------------
+-- osc.map: a plain table, that anybody writes in, and that remembers whose each entry is. A write
+-- in it is not seen, but asking for it is (M's __index, below): what changed since then is by who
+-- asked. That is settled when another asks, and before the map is used.
+
+local map = {}
+local entries = {}              -- [address] = { spec (nil: taken away), owner, replaced } as last settled
+local asker, unsettled = nil, false             -- who asked for the map last, and that it may have changed since
+
+-- A note button that is down is let go, as its map entry goes: its end would do nothing
+local function let_go(address)
+  local held = down[address]
+  if not held then return end
+  down[address] = nil
+  hooks.as(false, midi_in, floor(held / 128) - 0x10, held % 128, 0)
+end
+
+local function put(address, top)
+  while top and top.spec == nil and not top.replaced do top = nil end     -- (nothing taken away from nobody)
+  entries[address] = top
+end
+
+local function changed(address, top, spec)
+  -- (unsettled: asker's. Else by a script that kept the table: most likely the one whose it was)
+  local owner
+  if unsettled then owner = asker else owner = top and top.owner end
+  let_go(address)
+  if owner then
+    put(address, { spec = spec, owner = owner, replaced = util.unstack(top, owner) })
+  else
+    put(address, { spec = spec })               -- (the console's, say: it is as they say, whoever goes)
+  end
+end
+
+local function settle()
+  for address, spec in pairs(map) do
+    local top = entries[address]
+    if not top or top.spec ~= spec then changed(address, top, spec) end
+  end
+  for address, top in pairs(entries) do
+    if top.spec ~= nil and map[address] == nil then changed(address, top, nil) end
+  end
+  unsettled = false
+end
+
+setmetatable(M, {
+  __index = function(_, name)
+    if name ~= "map" then return nil end
+    local owner = hooks.owner_now()
+    if not unsettled or owner ~= asker then settle() end        -- (what a script that kept the table wrote, too)
+    asker, unsettled = owner, true
+    return map
+  end,
+  __newindex = function(_, name, value)
+    if name ~= "map" then rawset(M, name, value) return end
+    assert(type(value) == "table", "osc.map: not a table")
+    settle()
+    map, asker, unsettled = value, hooks.owner_now(), true
+  end,
+})
+
+-- A script that goes: its entries, and what they replaced back
+hooks.on_release("osc.map", function(owner)
+  settle()
+  for address, top in pairs(entries) do
+    local rest = util.unstack(top, owner)
+    if rest ~= top then
+      let_go(address)
+      map[address] = rest and rest.spec
+    end
+    put(address, rest)
+  end
+end)
+
 -- The addresses there are, but for the settings' (/tg/N/..., /param/...) and the actions'
 function M.addresses()
   local out = { "/ping" }
   for name in pairs(Midi) do out[#out + 1] = "/midi/" .. name end
   for name in pairs(Tempo) do out[#out + 1] = "/tempo/" .. name end
-  for address in pairs(M.map) do out[#out + 1] = address end
+  for address in pairs(map) do out[#out + 1] = address end
   table.sort(out)
   return out
 end
 
--- A control of osc.map
-local function control(spec, msg)
-  if type(spec) == "function" then return spec(msg.args, msg) end
+local function results(ok, ...)
+  if not ok then error((...), 0) end    -- (reported by who called: M.handle, M.run)
+  return ...
+end
+
+-- A control of osc.map; owner: the script whose it is
+local function control(spec, msg, owner)
+  if type(spec) == "function" then
+    if owner then return results(hooks.as(owner, spec, msg.args, msg)) end
+    return spec(msg.args, msg)
+  end
   if spec.target then
     return set(spec.target, spec.norm, msg.args[1], sub(msg.types, 1, 1))
   end
@@ -611,7 +731,9 @@ local function control(spec, msg)
       if not vel then return end        -- (NaN: not a velocity)
       if vel < 1 then vel = 1 end
       midi_in(0x90 + c, spec.note, vel)
+      if not hooks.current then down[msg.address] = (0x90 + c) * 128 + spec.note end
     else
+      down[msg.address] = nil
       midi_in(0x80 + c, spec.note, 0)
     end
   elseif spec.action then
@@ -628,9 +750,11 @@ function M.dispatch(msg)
   M.counts.messages = M.counts.messages + 1
   local address = msg.address
   if hooks.lists["osc.message"] and hooks.run("osc.message", address, msg.args, msg) then return true end
-  local spec = M.map[address]
+  if unsettled then settle() end
+  local spec = map[address]
   if spec ~= nil then
-    if control(spec, msg) ~= false then return true end
+    local entry = entries[address]
+    if control(spec, msg, entry and entry.owner) ~= false then return true end
   else
     local segs = {}
     -- ("/tg1/cutoff" as "/tg/1/cutoff")

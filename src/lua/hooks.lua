@@ -202,6 +202,8 @@ M.Builtin = {
     "every pass of the main loop. Keep it short. `now_us` is for differences alone: `sched.now()` is another clock" },
   { "tempo.start tempo.stop tempo.continue", "tell", "",
     "the transport (MIDI or `tempo.start()`)" },
+  { "tempo.clock", "tell", "state, device, before",
+    "the MIDI clock: `\"coming\"` as a device's is followed (`before`: the device that was until then, if another), `\"lost\"` when none has come from it for half a second" },
   { "osc.message", "used", "address, args, msg",
     "an OSC message, before `osc.map` and the built-in addresses" },
   { "file.changed", "tell", "path, op",

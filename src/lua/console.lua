@@ -413,7 +413,17 @@ commands.tempo = { function(args)
   end
   log("tempo: %.1f bpm, %s, beat %.2f, %s, %d tasks", tempo.bpm(), tempo.source(),
       tempo.beat(), tempo.running() and "running" or "stopped", #tempo.list())
-end, "[BPM|start|stop|continue]", "the tempo and beat (tempo.lua); set the bpm, or start or stop" }
+  local device, coming, ms = tempo.follows()
+  if coming then
+    log("tempo: the MIDI clock is %s's%s", device, not tempo.moving() and ", and the beat waits (stopped)"
+        or not tempo.running() and "; no Start or Continue from it yet, so its bar is not known" or "")
+  elseif device then
+    log("tempo: no MIDI clock from %s for %.1f s: %s", device, ms / 1000,
+        tempo.source() == "midi" and "the beat waits" or "the internal tempo goes on")
+  else
+    log("tempo: no MIDI clock%s", config.get("tempo.source") == "internal" and " is followed (tempo.source)" or " has come")
+  end
+end, "[BPM|start|stop|continue]", "the tempo and beat, and whose MIDI clock is followed (tempo.lua); set the bpm, or start or stop" }
 
 commands.mod = { function(args, rest)
   local what = args[1]

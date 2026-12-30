@@ -1333,7 +1333,12 @@ tempo.clock_out = "ttyS1"  -- send the internal clock out (24 a beat, start/stop
 ```
 
 The MIDI menu has *Tempo* and *Clock* (the source). The console's `tempo` command shows
-the tempo and the beat, and sets the bpm or starts and stops the transport.
+the tempo and the beat, whose MIDI clock is followed and whether it still arrives, and sets the bpm or
+starts and stops the transport. The log says when a clock comes, is lost, or another device's takes over.
+`running` there is the last Start or Stop: a cable pulled out sends no Stop.
+
+A clock alone gives the tempo and not the place in the song. When MiniDexed is started, or plugged in, while the sequencer
+runs, press Start on it again, or Stop and Continue on one that sends its Song Position.
 
 With `"auto"`, a clock coming in from the `clock_out` device is ignored: it is our own
 clock echoed back (a DAW's MIDI thru, a merge box), which would otherwise take the beat
@@ -1556,7 +1561,8 @@ addresses follow the names used everywhere else:
 | `/midi/program` | `ch program` | a program change (0-127) |
 | `/midi/bend` | `ch value` | pitch bend: a float -1 to 1, or an int -8192 to 8191 |
 | `/midi/aftertouch`, `/midi/poly_aftertouch` | `ch [note] value` | pressure |
-| `/midi/raw` | bytes, or an OSC MIDI argument | any MIDI message |
+| `/midi/raw` | bytes, or an OSC MIDI argument | a MIDI message, but for the clock: Start, Stop and Clock bytes do not move the beat (`/tempo/...` does, while the internal tempo drives) |
+| `/midi/release` | `[press]` | lets go the notes and pedals that OSC holds, and no others |
 | `/tg/1/cutoff` | `value` | a TG's setting or voice parameter, in its own units (`/tg/2/op3/level`, `/tg/all/...`); `/tg1/cutoff` is the same |
 | `/param/reverb/size` | `value` | any other parameter (effects, `master_volume`) |
 | `.../norm` | `0-1` | either, as 0-1 over the parameter's range (`/tg/1/cutoff/norm`) |
@@ -1572,6 +1578,12 @@ see them like any other MIDI. Answers go back to the sender's address and port, 
 `network.osc_reply_port` if set (TouchOSC listens on 9000). A bundle's messages run as
 they arrive, and its time tag is ignored.
 
+**A note left on.** When the network goes down, or OSC is turned off, what OSC holds is let go. A tablet that drops off
+the Wi-Fi while the network stays up cannot be told from one that nobody touches: a note or a pedal it held sounds
+on. Send `/midi/release` (from the tablet once it is back, or `send_osc("/midi/release")` on the console): it ends what came by OSC,
+from every OSC sender, and leaves the MIDI inputs' notes alone, where a panic ends everybody's. Give OSC a MIDI channel of its own: a
+note is one note, so the same key held on the same channel by a keyboard ends with it.
+
 To give a control surface's own addresses a meaning, map them in a script:
 
 ```lua
@@ -1580,7 +1592,17 @@ osc.map["/1/fader1"] = { target = "tg1.cutoff", norm = true }  -- 0-1 over the r
 osc.map["/1/rotary1"] = { cc = 74 }                              -- CC 74, channel 1
 osc.map["/1/push1"] = { note = 60 }                              -- held: on; let go: off
 osc.map["/1/push2"] = { action = "perf:2" }
+osc.map["/1/xy"] = function(args, msg)                           -- two values from one control
+  osc.run("/tg/1/cutoff/norm", osc.float(args[1]))
+  osc.run("/tg/1/resonance/norm", osc.float(args[2]))
+end
+osc.map["/1/hello"] = function(args, msg)                        -- an answer to who asked
+  osc.reply(msg, "/1/label", "here")
+end
 ```
+
+A script's addresses go when it is unloaded, and those it replaced are back. `osc.reply` answers the sender of a message;
+`osc.send("192.0.2.5", 9000, "/1/label", "hello")` sends to an address you name. Both return `true`, or `nil` and why.
 
 `tools/osc.py --ip HOST /tg/1/cutoff 70` sends a message from a computer. OSC can change
 anything, so like the console it is for a network you trust.

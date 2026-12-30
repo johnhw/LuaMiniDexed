@@ -192,6 +192,62 @@ function M.run(log)
   check(starts == 1, "the first silent: the other is heard")
   hooks.off("tempo.start", "test")
 
+  -- whose clock is followed, and whether it still comes: asked, and told once by the hook
+  for _, source in ipairs { "auto", "midi" } do
+    fresh()
+    t.source_set = source
+    local told = {}
+    local function took() local r = table.concat(told, "; ") told = {} return r end
+    hooks.on("tempo.clock", function(state, device, before)
+      told[#told + 1] = ("%s %s %s"):format(state, tostring(device), tostring(before))
+    end, "test")
+    local function clocks(n, device)
+      for _ = 1, n do now = now + period t:run() t:midi(0xF8, now, nil, nil, device) end
+    end
+    local function state() return ("%s %s"):format(tostring((t:follows())), tostring(select(2, t:follows()))) end
+    check(state() == "nil false", source .. ": no clock yet")
+    t:midi(0xFA, now, nil, nil, "ttyS1")
+    clocks(48, "ttyS1")
+    check(state() == "ttyS1 true" and took() == "coming ttyS1 nil", source .. ": a clock comes, told once")
+    now = now + tempo.ClockTimeout * 1000 - 1000
+    t:run()
+    check(state() == "ttyS1 true" and took() == "", source .. ": a clock late, not lost")
+    now = now + 2000
+    t:run() t:run()
+    local lost = took()
+    check(state() == "ttyS1 false" and lost == "lost ttyS1 nil", source .. ": lost, told once: " .. lost)
+    check(t:running() and t:moving() == (source == "auto"), source .. ": ... still running, by its last word")
+    check(t:source() == (source == "auto" and "internal" or "midi"), source .. ": ... what drives then")
+    now = now + 3e6
+    t:run()
+    check(select(3, t:follows()) >= 3500, source .. ": ... for how long")
+    clocks(2, "ttyS1")
+    check(state() == "ttyS1 true" and took() == "coming ttyS1 nil", source .. ": back")
+    clocks(3, "udp")
+    now = now + tempo.ClockTimeout * 1000 + 1
+    t:midi(0xF8, now, nil, nil, "udp")
+    local other = took()
+    check(state() == "udp true" and other == "coming udp ttyS1", source .. ": another device takes over: " .. other)
+    t.source_set = "internal"
+    t:run()
+    check(state() == "nil false" and took() == "lost udp nil", source .. ": set to internal")
+    hooks.off("tempo.clock", "test")
+  end
+  -- (no garbage for a clock that is followed)
+  fresh()
+  local function clocks()
+    collectgarbage() collectgarbage "stop"
+    local kb = collectgarbage "count"
+    for _ = 1, 2000 do now = now + period t:midi(0xF8, now, nil, nil, "ttyS1") t:run() t:follows() end
+    kb = collectgarbage "count" - kb
+    collectgarbage "restart"
+    return kb
+  end
+  clocks()                              -- (compiled: what the compiler keeps is no garbage)
+  local kb = math.min(clocks(), clocks())
+  check(kb < 4, "no garbage for each clock")
+  if kb >= 4 then log(("%.1f KB for 2000 clocks"):format(kb)) end
+
   -- a keyboard's Play and Stop buttons, with no clock: on the internal beat, with no gap in it
   fresh()
   sent = {}

@@ -12,6 +12,10 @@
 --   tempo.moving()               whether the beat moves on by itself: always with the internal clock
 --                                (tempo.stop() stops no beat), with MIDI's while its clocks come
 --                                and no Stop holds it (it may have started before we did)
+--   tempo.follows()              the device whose MIDI clock is followed (nil: none came yet, or
+--                                tempo.source is "internal"), whether its clocks still
+--                                arrive, and the ms since the last one. running() says what
+--                                the transport said last: a cable pulled out sends no Stop
 --   tempo.start(), tempo.stop(), tempo.continue()
 --                                the transport, as MIDI's Start, Stop and
 --                                Continue; start goes back to beat 0. Only
@@ -69,10 +73,13 @@
 -- drives, 24 clocks a beat go out of it, and Start, Stop and Continue.
 --
 -- Hooks: tempo.start, tempo.stop, tempo.continue (no arguments), from MIDI
--- or from the functions above.
+-- or from the functions above; tempo.clock (state, device, before): state "coming" as a device's clock is
+-- followed (its first, one back after a silence, or another device that has taken over: before is
+-- the one until then), "lost" when none has come for tempo.ClockTimeout. The log says the same
+-- (at most tempo.ClockLines a minute).
 --
--- For tests, tempo.new(clock, send) makes a tempo of its own: clock returns
--- microseconds, send(status) sends a clock message.
+-- For tests, tempo.new(clock, send [, news]) makes a tempo of its own: clock returns
+-- microseconds, send(status) sends a clock message, news is given what the hook tempo.clock is.
 
 local hooks = require "hooks"
 local sched = require "sched"
@@ -81,6 +88,7 @@ local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
 local perffile = require "perffile"
+local log = util.logger("tempo")
 -- Menu and midi are required where used: they require this module.
 
 local M = {}
@@ -90,6 +98,7 @@ M.ClockTimeout = 500            -- ms without a MIDI clock before "auto" goes in
 M.StartWait = 200               -- ms from a Start to its first clock, at most: that clock is then beat 0
 M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured over
 M.Change, M.Drift = 0.02, 0.005 -- (the steady tempo's: parts of it)
+M.ClockLines = 6                -- log lines a minute, at most, about the clock coming and going
 M.Pause = 3                     -- (a clock this many times late is one that had stopped)
 
 -- The tempo's range and the sources are the settings' (tempo.bpm,
@@ -117,10 +126,10 @@ local function clamp_bpm(bpm)
   return util.clamp(bpm, BPM.min, BPM.max)
 end
 
-function M.new(clock, send)
+function M.new(clock, send, news)
   local now = clock()
   return setmetatable({
-    clock = clock, send = send,
+    clock = clock, send = send, news = news or function() end,
     set = config.default("tempo.bpm"), source_set = config.default("tempo.source"),
     swing = config.default("tempo.swing"), out = false,
     driving = "internal",
@@ -130,6 +139,7 @@ function M.new(clock, send)
     from = nil,                 -- when the beat was at the last clock's
     halted = false,                     -- MIDI Stop: the clocks do not move the beat
     leader = nil, led = nil,            -- the device whose clock is followed, and when its last came
+    coming = false,                     -- (and whether they come, as last told: tempo.clock)
     cue = nil, cued = nil,              -- internal: the beat a Start or a Song Position said, and when
     gaps = {}, gap_i = 0, gap_sum = 0, gap_n = 0,
     running_ = false,
@@ -185,6 +195,17 @@ end
 function Tempo:moving(now)
   if self.driving == "internal" then return true end
   return not self.halted and self.last ~= nil and (now or self.clock()) - self.last < M.ClockTimeout * 1000
+end
+
+function Tempo:follows(now)
+  if not self.led or self.source_set == "internal" then return nil, false end
+  local us = math.max((now or self.clock()) - self.led, 0)
+  return self.leader or "?", us <= M.ClockTimeout * 1000, us / 1000
+end
+
+function Tempo:tell_clock(state, before)
+  self.news(state, self.leader, before)
+  if hooks.lists["tempo.clock"] then hooks.run("tempo.clock", state, self.leader, before) end
 end
 
 function Tempo:ms(beats)
@@ -429,8 +450,10 @@ function Tempo:midi(status, t, d1, d2, device)
   -- out; it went back to internal after M.ClockTimeout, and so on)
   if self.source_set == "auto" and device and device == self.out then return end
   if self.leader and device ~= self.leader and t - self.led < M.ClockTimeout * 1000 then return end
+  local before, first = self.leader, false
   if status == Clock then
-    self.leader, self.led = device, t
+    first = not self.coming or device ~= before
+    self.leader, self.led, self.coming = device, t, true
   elseif self.source_set == "auto" and self.driving == "internal" then
     return self:midi_transport(status, t, d1, d2)
   end
@@ -452,6 +475,7 @@ function Tempo:midi(status, t, d1, d2, device)
     if not self.halted then
       self.count, self.from = self.count + 1, t
     end
+    if first then self:tell_clock("coming", before ~= device and before or nil) end
   elseif status == Start then
     local from = self:beat(t)
     self.base, self.count, self.halted = 0, -1, false
@@ -479,6 +503,10 @@ function Tempo:run()
   if self.driving == "midi" and self.source_set == "auto"
      and (not self.seen or now - self.seen > M.ClockTimeout * 1000) then
     self:release_midi(now)
+  end
+  if self.coming and (now - self.led > M.ClockTimeout * 1000 or self.source_set == "internal") then
+    self.coming = false
+    self:tell_clock("lost")
   end
   local pos = self:beat(now)
 
@@ -533,11 +561,31 @@ local function send_out(status)
   require("midi").send(device, out_buf, 1)
 end
 
-local default = M.new(sched.now, send_out)
+-- The clock's comings and goings in the log: a loose cable must not fill it
+local lines, minute, left_out = 0, nil, 0
+local function news(state, device, before)
+  local now = sched.now() / 60e6
+  if not minute or now - minute >= 1 then
+    if left_out > 0 then log("the MIDI clock came or went %d more times", left_out) end
+    lines, minute, left_out = 0, now, 0
+  end
+  if lines >= M.ClockLines then left_out = left_out + 1 return end
+  lines = lines + 1
+  device = device or "?"
+  if state == "coming" then
+    log("the MIDI clock is %s's%s", device, before and (" now (it was %s's)"):format(before) or "")
+  elseif M.default.source_set == "midi" then
+    log("no MIDI clock from %s any more: the beat waits for one", device)
+  elseif M.default.source_set == "auto" then
+    log("no MIDI clock from %s any more: the internal tempo goes on", device)
+  end
+end
+
+local default = M.new(sched.now, send_out, news)
 M.default = default
 
 for _, name in ipairs { "bpm", "set_bpm", "source", "beat", "running", "ms",
-      "moving", "steady", "every", "at", "after", "cancel", "release",
+      "moving", "follows", "steady", "every", "at", "after", "cancel", "release",
       "cancel_all", "list" } do
   M[name] = function(...) return default[name](default, ...) end
 end

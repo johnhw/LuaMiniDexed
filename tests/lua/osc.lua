@@ -14,6 +14,9 @@ local hooks = require "hooks"
 local actions = require "actions"
 local targets = require "targets"
 local tempo = require "tempo"
+local midi = require "midi"
+local native = require "native"
+local scripts = require "scripts"
 
 local M = {}
 
@@ -57,8 +60,8 @@ function M.run(log)
   local blob = be32(3) .. "xyz\0"
   local h64 = be32(1) .. be32(2)                                        -- 2^32 + 2
   local d64 = be32(0x3FF80000) .. be32(0)                       -- 1.5
-  local midi = string.char(0, 0x90, 60, 100)
-  m = osc.parse(raw("/t", "bhdmNIc", blob .. h64 .. d64 .. midi .. be32(65)))
+  local m4 = string.char(0, 0x90, 60, 100)
+  m = osc.parse(raw("/t", "bhdmNIc", blob .. h64 .. d64 .. m4 .. be32(65)))
   m = m and m[1]
   check("blob", m and m.args[1], "xyz")
   check("int64", m and m.args[2], 4294967298)
@@ -245,6 +248,34 @@ function M.run(log)
   osc.reply_port = 0
   osc.send = send_
 
+  -- osc.send: the address as text or a number; what is wrong is said, never an error
+  local out = {}
+  local handle, at = osc.handle_, nil
+  for i = 1, 20 do if debug.getupvalue(osc.send, i) == "native" then at = i end end
+  debug.setupvalue(osc.send, at, { md_udp_send = function(_, ip, port, _, n)
+    out[#out + 1] = ("%d:%d %d"):format(ip, port, n)
+    return n
+  end })
+  osc.handle_ = 0
+  check("osc.send: text", osc.send("192.0.2.5", 9000, "/x", 1), true)
+  check("osc.send: a number", osc.send(192 + 2 * 0x10000 + 5 * 0x1000000, 9000, "/x", 1), true)
+  check("osc.send: as the natives have it", table.concat(out, ", "), "84017344:9000 12, 84017344:9000 12")
+  for _, bad in ipairs { { "192.0.2", 9000, "/x" }, { "192.0.2.256", 9000, "/x" }, { "tablet", 9000, "/x" }, { "", 9000, "/x" }, { nil, 9000, "/x" },
+                         { true, 9000, "/x" }, { 0, 9000, "/x" }, { 1.5, 9000, "/x" }, { 0 / 0, 9000, "/x" }, { 2^40, 9000, "/x" },
+                         { "192.0.2.5", 0, "/x" }, { "192.0.2.5", 70000, "/x" }, { "192.0.2.5", nil, "/x" }, { "192.0.2.5", 9000, "x" },
+                         { "192.0.2.5", 9000, nil } } do
+    local fine, ok, why = pcall(osc.send, bad[1], bad[2], bad[3])
+    check(("osc.send: %s, %s, %s: refused"):format((tostring(bad[1]):gsub("-nan", "nan")), tostring(bad[2]), tostring(bad[3])),
+          fine and ok == nil and type(why) == "string", true)
+  end
+  check("osc.send: nothing more sent", #out, 2)
+  check("osc.reply", osc.reply({ ip = 84017344, port = 9000 }, "/x", 1), true)
+  check("osc.reply: no sender", (osc.reply({ args = {} }, "/x")), nil)
+  debug.setupvalue(osc.send, at, native)
+  osc.handle_ = nil
+  check("osc.send: closed", (osc.send("192.0.2.5", 9000, "/x")), nil)
+  osc.handle_ = handle
+
   -- 5. Actions and the tempo
   local ran = {}
   hooks.current = "t_osc"
@@ -315,6 +346,110 @@ function M.run(log)
   osc.configure({ network = { osc = false, osc_port = net.osc_port, osc_reply_port = 0 } })
   check("OSC off: let go", table.concat(heard, "; "), gone)
   osc.configure(config.current)
+
+  -- ... or by asking, what came another way going on; the network up meanwhile
+  hold()
+  midi.input("umidi1", 0x90, 72, 100)
+  heard = {}
+  send("/midi/release", 0)
+  check("/midi/release, the button let go: nothing", table.concat(heard, "; "), "")
+  send("/midi/release", 1)
+  check("/midi/release: OSC's alone", table.concat(heard, "; "), gone)
+  heard = {}
+  midi.release("umidi1")
+  check("... the other's was still held", table.concat(heard, "; "), "note_off 1 72 0 umidi1")
+  hold()
+  osc.release()
+  check("osc.release()", table.concat(heard, "; "), gone)
+
+  -- osc.map: whose each entry is. A script's go with it, and what was there is back
+  local seen
+  local function script(name, code)
+    check(name .. " loads", scripts.load(name, "local osc = require 'osc'\n" .. code), true)
+  end
+  local function value(address)
+    seen = nil
+    send(address, 1)
+    return seen
+  end
+  _G.t_osc_seen = function(v) seen = v end
+  osc.map["/m/kept"] = function() seen = "kept" end
+  osc.map["/m/over"] = function() seen = "settings" end
+  osc.map["/m/away"] = function() seen = "settings" end
+  local A = [[
+    osc.map["/m/new"] = function() t_osc_seen "A" end
+    osc.map["/m/over"] = function() t_osc_seen "A" end
+    osc.map["/m/away"] = nil
+    osc.map["/m/page"] = function()
+      t_osc_seen "page 1"
+      osc.map["/m/page"] = function() t_osc_seen "page 2" end
+      osc.map["/m/late"] = { note = 50 }
+      require("tempo").at(1e9, function() end)
+    end
+  ]]
+  local function all()
+    local out = {}
+    for _, name in ipairs { "new", "over", "away", "kept" } do out[#out + 1] = tostring(value("/m/" .. name)) end
+    return table.concat(out, " ")
+  end
+  local tasks = #tempo.list()
+  script("t_osc_a", A)
+  check("map: a script's", all(), "A A nil kept")
+  script("t_osc_a", A)
+  check("map: the script loaded again", all(), "A A nil kept")
+  check("map: changed in a handler", tostring(value("/m/page")) .. ", " .. tostring(value("/m/page")), "page 1, page 2")
+  check("map: a handler's task is its script's", #tempo.list() - tasks, 1)
+  check("map: made in a handler", sent("/m/late", 1), "note_on 1 50 100 osc")
+  heard = {}
+  scripts.unload("t_osc_a")
+  check("map: a button held as its script goes: let go", table.concat(heard, "; "), "note_off 1 50 0 osc")
+  check("map: unloaded, the others back", all(), "nil settings settings kept")
+  check("map: ... and a handler's gone", tostring(value("/m/page")) .. " " .. tostring(osc.map["/m/late"]), "nil nil")
+  check("map: ... and its task", #tempo.list(), tasks)
+  -- two scripts over one another, gone in either order; one that clears its own as it goes
+  local B = [[
+    osc.map["/m/over"] = function() t_osc_seen "B" end
+    return { unload = function() osc.map["/m/over"] = nil end }
+  ]]
+  script("t_osc_a", A) script("t_osc_b", B)
+  check("map: the last loaded", value("/m/over"), "B")
+  scripts.unload("t_osc_a")
+  check("map: the first gone, the last stays", value("/m/over"), "B")
+  script("t_osc_a", A) script("t_osc_b", B)
+  scripts.unload("t_osc_b")
+  check("map: the last gone, the first is back", value("/m/over"), "A")
+  -- the console's word is the last one; a script that fails as it loads leaves none; one that keeps the table
+  osc.map["/m/over"] = function() seen = "console" end
+  scripts.unload("t_osc_a")
+  check("map: the console's stays", value("/m/over"), "console")
+  -- (as scripts.load does it, without its line in the log)
+  check("map: a script that fails", (hooks.as("t_osc_a", function() osc.map["/m/bad"] = { cc = 1 } error("on purpose") end)), false)
+  hooks.release("t_osc_a")
+  check("map: ... leaves none", osc.map["/m/bad"], nil)
+  script("t_osc_a", [[
+    local map = osc.map
+    map["/m/own"] = function() map["/m/own"] = { cc = 5 } end
+  ]])
+  check("map: it is there", osc.map["/m/own"] ~= nil, true)
+  send("/m/own", 1)
+  script("t_osc_b", "osc.map['/m/b'] = { cc = 1 }")      -- (another asks for it meanwhile)
+  scripts.unload("t_osc_b")
+  check("map: a kept table's", sent("/m/own", 1), "cc 1 5 1 osc")
+  scripts.unload("t_osc_a")
+  check("map: ... goes too", osc.map["/m/own"], nil)
+  -- a whole table in its place, and the plain table it still is
+  local own = { ["/m/whole"] = function() seen = "whole" end }
+  local was = osc.map
+  osc.map = own
+  check("map: another table", tostring(value("/m/whole")) .. " " .. tostring(value("/m/kept")), "whole nil")
+  osc.map = was
+  check("map: ... and back", value("/m/kept"), "kept")
+  local names = {}
+  for address in pairs(osc.map) do if address:sub(1, 3) == "/m/" then names[#names + 1] = address end end
+  table.sort(names)
+  check("map: pairs goes through it", table.concat(names, " "), "/m/away /m/kept /m/over")
+  for _, address in ipairs(names) do osc.map[address] = nil end
+  _G.t_osc_seen = nil
 
   -- 7. The osc.message hook: true, used up
   hooks.on("osc.message", function(address, args)

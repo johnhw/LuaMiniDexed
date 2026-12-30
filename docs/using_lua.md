@@ -175,6 +175,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `performance.save` | `perf, extra`: before a performance is written: put your own data in `extra` (`extra.myscript = { rate = 4 }`: numbers, strings, booleans, tables of them) | |
 | `tick` | `now_us`: every pass of the main loop. Keep it short. `now_us` is for differences alone: `sched.now()` is another clock | |
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
+| `tempo.clock` | `state, device, before`: the MIDI clock: `"coming"` as a device's is followed (`before`: the device that was until then, if another), `"lost"` when none has come from it for half a second | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
 | `net.up` | `ip, name`: the network came up, came back, or its name or address changed; or Lua was reset with it up (`ip` as text; `name` as `net.name()`) | |
@@ -427,10 +428,13 @@ end)
 | `tempo.ms(beats)` | how long that is now, in ms (for gates) |
 | `tempo.source()` | `"internal"` or `"midi"`: what drives the beat now |
 | `tempo.start()`, `stop()`, `continue()`, `running()` | the transport (sent out of `tempo.clock_out`) |
+| `tempo.follows()` | the device whose MIDI clock is followed (`nil`: none), whether its clocks still arrive, and the ms since the last: `local device, coming = tempo.follows()` |
 | `tempo.moving()` | whether the beat moves on by itself: not while a MIDI Stop holds it, nor when `"midi"` is the source and no clock comes |
 
 The hooks `tempo.start`, `tempo.stop` and `tempo.continue` run on the transport, from MIDI
-or from the functions. `tempo.swing` (50-75) delays every second step of a task that
+or from the functions; `tempo.clock` when a MIDI clock comes, is lost, or is another device's.
+A task made with `tempo.at` waits for its beat through a Stop, and a Start puts the beat back to 0: what a
+script has queued from before then plays when that beat comes round, unless it cancels it on `tempo.start`. `tempo.swing` (50-75) delays every second step of a task that
 runs on eighths, sixteenths or thirty-seconds. A performance can keep its own tempo.
 Tasks run from the main loop, like `sched`'s; unloading the script, or a MIDI System
 Reset, cancels them. [`examples/scripts/arpeggio.lua`](../examples/scripts/arpeggio.lua) steps on the beat.

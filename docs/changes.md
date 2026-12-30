@@ -55,6 +55,9 @@ new card in a session.
 - **Ctrl+C on a PC keyboard is a panic,** whatever the screen shows: every note off.
 - **On the HDMI screen:** a panel that was stopped because it was too slow says so in its title and goes on by itself, where the Menu could stand still with no word; the log keeps its colours when the theme
   changes to `plain`; a problem is there whole, however long; a name too long for its place is marked `»`, and is smaller on the stage dashboard; the start volume is named so.
+- **OSC, for a tablet on stage:** `osc.send` takes an address as text (`"192.0.2.5"`), and says what is wrong with one where it stopped the script. What a script puts in `osc.map` goes when the script is unloaded, and what
+  it replaced is back; what its functions start (tasks, notes) goes with it too. `/midi/release` lets go the notes and pedals that OSC holds, and nobody else's.
+- **Whose MIDI clock is it?** The console's `tempo` and the log say which device is followed, when its clock is lost and when another takes over; scripts have `tempo.follows()` and the hook `tempo.clock`.
 - **The sampler, mono:** a key played legato has its own sample, where the first key's was stretched to it (in a drum kit it was the same drum again).
 - **The synth `retro`:** with Key Track off a note still follows the pitch that a script or an MPE controller gives it.
 - **A recording keeps the performance as you leave it too:** `0001.lua` is as it was when recording started, as before, and if you changed anything since, `0001-end.lua` is as it is at the save.

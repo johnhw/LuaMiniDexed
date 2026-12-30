@@ -177,6 +177,16 @@ function M.format_ip(n)
     math.floor(n / 0x10000) % 256, math.floor(n / 0x1000000) % 256)
 end
 
+-- net.format_ip's inverse: "192.0.2.5" as the natives have an address, or nil and why
+function M.parse_ip(text)
+  local a, b, c, d = tostring(text):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+  a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
+  if not a or a > 255 or b > 255 or c > 255 or d > 255 then
+    return nil, ('"%s": not an address such as "192.0.2.5"'):format(tostring(text))
+  end
+  return a + b * 0x100 + c * 0x10000 + d * 0x1000000
+end
+
 local function on(s)
   return not s.setting or cfg.network[s.setting]
 end

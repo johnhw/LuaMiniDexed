@@ -77,6 +77,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo (`set_bpm` gives the tempo set, held to the range) |
 | `tempo.ms(beats)` | How long that is now, in ms |
 | `tempo.start()`, `stop()`, `continue()`, `running()`, `source()` | The transport; `"internal"` or `"midi"` |
+| `tempo.moving()`, `tempo.follows()` | Whether the beat moves; the device whose MIDI clock is followed, whether its clocks still arrive, and the ms since the last |
 
 ## MIDI: `midi`
 
@@ -229,6 +230,10 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `card.locked()`, `card.mode()` | Whether the SD card is read-only ([`boot.mode`](configuring.md#read-only-iron-and-lockdown)), and this boot's mode. A script that saves by itself should look first; `io.open` to write returns nil and why, and tells the user |
 | `card.reboot(mode, minutes)` | Restarts into that mode, for that boot only (nil: as the settings have it); with minutes, that boot ends by itself after so long |
 | `config.has(name)` | Whether this boot's mode leaves a part of MiniDexed on: `"network"`, `"display"`, ... (the names in [`bootmodes.lua`](../src/lua/bootmodes.lua)) |
-| `osc.map[address] = { target, norm }`, `osc.send(ip, port, address, ...)` | OSC in and out |
+| `osc.map[address] = { target =, norm = }`, `{ cc = }`, `{ note = }`, `{ action = }` or `function(args, msg)` | What an OSC address does. A script's go when it is unloaded, and what they replaced is back. `msg` has `address`, `args`, `types`, and the sender's `ip` and `port` |
+| `osc.reply(msg, address, ...)` | Answers who sent `msg` (at `network.osc_reply_port`, if set). Keep `msg` to tell the same tablet something later |
+| `osc.send(ip, port, address, ...)` | Sends a message: `osc.send("192.0.2.5", 9000, "/cue", "verse", osc.float(1))`; `ip` as text, or a number as `msg.ip`. A whole number goes as an int, `osc.float(v)` always as a float. `true`, or `nil` and why |
+| `osc.run(address, ...)` | Does what that message would do if it came in |
+| `osc.release()` | Lets go the notes and pedals that came by OSC and are held, and no others |
 | `mdns.publish(net.name(), "_http._tcp", 80, "path=/")`, `mdns.unpublish(name)` | Tells the local network of a service your script has (withdrawn when it is unloaded). Before the network is up, it waits for it |
 | `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time, and logged at boot |
