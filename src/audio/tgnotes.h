@@ -42,6 +42,7 @@
 //	void StartNote (unsigned i, bool bIdle)		note i starts (bIdle: it was silent)
 //	float GetLevel (unsigned i)			how loud it is now, 1 the most
 //	void ReleaseNote (unsigned i)			if it is to know: its key and pedals let it go
+//	void LegatoNote (unsigned i)			if more than its pitch is to change: it goes on at another key
 //	void StopNote (unsigned i)			the same: it is given up (below)
 //	void OnClear (void)				if it has more than its notes to forget, a filter
 //							after them: every note has ended (ClearSound)
@@ -202,6 +203,7 @@ public:
 		});
 	}
 	// What a core may leave out
+	void LegatoNote (unsigned i) {}
 	void ReleaseNote (unsigned i) {}
 	void StopNote (unsigned i) {}
 	void OnClear (void) {}
@@ -573,7 +575,7 @@ private:
 		static_cast<TPlayed &> (rN) = rPlayed;
 		rN.uchVelocity = uchVelocity;
 		rN.fGain = rN.fKeyGain * rN.fOwn;
-		if (bLegato) return;
+		if (bLegato) { Synth ()->LegatoNote (i); return; }
 		const bool bIdle = rN.State == NoteOff;
 		rN.State = NoteOn;
 		if (bNoteMod) m_Mod.Start (m_NoteMod[i], bIdle, rN.uchKey, rN.uchVelocity);
