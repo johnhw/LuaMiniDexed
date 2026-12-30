@@ -19,7 +19,8 @@
 --
 -- It records the keys you play, and plays them back through the other
 -- scripts, so with autochord or arpeggio on, the loop plays chords or
--- arpeggios too, as they are set when it plays. The bar lines and the
+-- arpeggios too, as they are set when it plays. Each note goes to the TGs that heard it when it was
+-- played: one whose Device is another keyboard stays out of it. The bar lines and the
 -- tempo are tempo.lua's (MIDI menu > Tempo, or a MIDI clock).
 --
 -- Menu: Looper (at the end of the main menu)
@@ -58,21 +59,22 @@ local cfg = performance.script_settings("looper", {
   { "beats", "number", 0, min = 0, max = 64, format = function(v) return v == 0 and "As Bars" or tostring(v) end },
   { "track", "number", 1, min = 1, max = Tracks },
   { "free", "bool", false },
-  { "loops", "data" },          -- [track] = { length, { t, note, vel, ch } ... }: vel 0: let go
+  { "loops", "data" },          -- [track] = { length, { t, note, vel, ch, from } ..., from = { device, ... } }: vel 0: let go;
+                                -- from: which of those it was played on (none: a loop saved before there was one)
 }, function() loaded() end)
 
 -- A loop. Its state: empty, armed, recording, playing, overdub or stopped
 local loops = {}
 for n = 1, Tracks do
   loops[n] = {
-    n = n, state = "empty", from = {},  -- (from: the inputs whose notes are in it, [name] = true)
+    n = n, state = "empty", from = {},  -- (from: the inputs whose notes are in it: { name, ..., [name] = its place })
     start = 0,                  -- the beat it started on
     length = 8,                 -- in beats
-    events = {},                -- { t (beats into the loop), on, ch, note, vel, skip }, by t
+    events = {},                -- { t (beats into the loop), on, key, vel, skip }, by t
     nexti = 1,                  -- the next event to play
     last = nil,                 -- its position at the last pass
-    held = {},                  -- [ch * 128 + note] = true: keys down while recording
-    sounding = {},              -- [ch * 128 + note] = true: notes it is playing
+    held = {},                  -- [key] = true: keys down while recording (key_of)
+    sounding = {},              -- [key] = true: notes it is playing
   }
 end
 
@@ -88,20 +90,27 @@ end
 
 ---------------------------------------------------------------------------
 -- Playing: as keys that come in from a device "looper", so through the
--- other scripts too (not this one's hooks)
+-- other scripts too (not this one's hooks), and for the TGs that hear the input it was played on
 
-local function play(L, on, ch, note, vel)
-  local key = ch * 128 + note
-  if on and L.sounding[key] then play(L, false, ch, note) end   -- (struck again: one note on at a time)
+-- A key of one of the inputs in the loop: from is its place in L.from (0: not known)
+local function key_of(from, ch, note) return (from * 16 + ch - 1) * 128 + note end
+local function parts(key)
+  local place = math.floor(key / 128)
+  return math.floor(place / 16), place % 16 + 1, key % 128
+end
+
+local function play(L, on, key, vel)
+  if on and L.sounding[key] then play(L, false, key) end        -- (struck again: one note on at a time)
   L.sounding[key] = on or nil
-  midi.input("looper", (on and 0x90 or 0x80) + ch - 1, note, on and vel or 0)
+  local from, ch, note = parts(key)
+  midi.input("looper", (on and 0x90 or 0x80) + ch - 1, note, on and vel or 0, L.from[from])
 end
 
 -- Every note it plays now, let go
 local function release(L)
   local keys = {}
   for key in pairs(L.sounding) do keys[#keys + 1] = key end
-  for _, key in ipairs(keys) do play(L, false, math.floor(key / 128), key % 128) end
+  for _, key in ipairs(keys) do play(L, false, key) end
 end
 
 ---------------------------------------------------------------------------
@@ -113,8 +122,10 @@ local function keep()
     if L.state == "playing" or L.state == "stopped" then
       local t = { L.length }
       for i, e in ipairs(L.events) do
-        t[i + 1] = { math.floor(e.t * 1e5 + 0.5) / 1e5, e.note, e.on and e.vel or 0, e.ch }
+        local from, ch, note = parts(e.key)
+        t[i + 1] = { math.floor(e.t * 1e5 + 0.5) / 1e5, note, e.on and e.vel or 0, ch, from > 0 and from or nil }
       end
+      if L.from[1] then t.from = { unpack(L.from) } end
       all = all or {}
       all[n] = t
     end
@@ -131,11 +142,16 @@ function loaded()
     local t = cfg.loops[n]
     if type(t) == "table" and number(t[1], 1, 1024) then
       L.length, L.state = t[1], "stopped"
+      for i, name in ipairs(type(t.from) == "table" and t.from or {}) do
+        if type(name) ~= "string" then break end
+        L.from[i], L.from[name] = name, i
+      end
       for i = 2, #t do
         local e = t[i]
         if type(e) == "table" and number(e[1], 0, t[1]) and number(e[2], 0, 127) and number(e[3], 0, 127)
            and number(e[4], 1, 16) then
-          L.events[#L.events + 1] = { t = e[1], on = e[3] > 0, ch = e[4], note = e[2], vel = e[3] }
+          L.events[#L.events + 1] = { t = e[1], on = e[3] > 0, vel = e[3],
+            key = key_of(type(e[5]) == "number" and L.from[e[5]] and e[5] or 0, e[4], e[2]) }
         end
       end
       table.sort(L.events, function(a, b)
@@ -151,15 +167,14 @@ end
 
 -- Adds an event at the position now, after those there already. It was
 -- just played by hand: overdubbing, it is skipped this time round
-local function add(L, on, ch, note, vel, device)
+local function add(L, on, key, vel)
   local t = (tempo.beat() - L.start) % L.length
   if L.state == "recording" and tempo.beat() < L.start then t = 0 end       -- (early)
   local events = L.events
   local i = #events + 1
   while i > 1 and events[i - 1].t > t do i = i - 1 end
-  local e = { t = t, on = on, ch = ch, note = note, vel = vel }
+  local e = { t = t, on = on, key = key, vel = vel }
   table.insert(events, i, e)
-  if device then L.from[device] = true end
   if i < L.nexti then L.nexti = L.nexti + 1
   elseif L.state == "overdub" then e.skip = true end
 end
@@ -171,6 +186,16 @@ end
 
 local function next_bar()
   return math.ceil(tempo.beat() / BeatsABar) * BeatsABar
+end
+
+-- The place in the loop of the input that a key came from
+local function place(L, device)
+  if not device then return 0 end
+  if not L.from[device] then
+    L.from[#L.from + 1] = device
+    L.from[device] = #L.from
+  end
+  return L.from[device]
 end
 
 local function recording(L)
@@ -186,17 +211,18 @@ hooks.on("midi.note_on", function(ch, note, vel, m)
       show(L)
     end
     if recording(L) then
-      add(L, true, ch, note, vel, m.device)
-      L.held[ch * 128 + note] = true
+      local key = key_of(place(L, m.device), ch, note)
+      add(L, true, key, vel)
+      L.held[key] = true
     end
   end
 end, { order = -100 })          -- (before the scripts that use keys up)
 
 hooks.on("midi.note_off", function(ch, note, _, m)
   if m.device == "looper" then return end
-  local key = ch * 128 + note
   for _, L in ipairs(loops) do
-    if recording(L) and L.held[key] then add(L, false, ch, note, 0) end
+    local key = key_of(L.from[m.device] or 0, ch, note)
+    if recording(L) and L.held[key] then add(L, false, key, 0) end
     L.held[key] = nil
   end
 end, { order = -100 })
@@ -204,8 +230,7 @@ end, { order = -100 })
 -- Keys still down when recording ends: let go at the loop's end
 local function close(L)
   for key in pairs(L.held) do
-    local ch, note = math.floor(key / 128), key % 128
-    L.events[#L.events + 1] = { t = L.length - 1e-6, on = false, ch = ch, note = note, vel = 0 }
+    L.events[#L.events + 1] = { t = L.length - 1e-6, on = false, key = key, vel = 0 }
   end
   L.held = {}
 end
@@ -220,7 +245,7 @@ local function fire(L, from, to)        -- (from, to]
     local e = events[L.nexti]
     L.nexti = L.nexti + 1
     if e.skip then e.skip = nil
-    elseif e.t > from or from < 0 then play(L, e.on, e.ch, e.note, e.vel) end
+    elseif e.t > from or from < 0 then play(L, e.on, e.key, e.vel) end
   end
 end
 
@@ -366,7 +391,7 @@ hooks.on("midi.panic", function(ch, cc, device)
   local own = cc == 123 and device ~= nil and device ~= "script" and config.get("midi.notes_off_by_device")
   for _, L in ipairs(loops) do
     local mine = ch == nil
-    for _, e in ipairs(L.events) do mine = mine or e.ch == ch end
+    for _, e in ipairs(L.events) do mine = mine or select(2, parts(e.key)) == ch end
     mine = mine and (not own or L.from[device] ~= nil)
     if mine then
       release(L)

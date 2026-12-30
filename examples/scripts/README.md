@@ -82,8 +82,8 @@ The other examples:
 | [`morph.lua`](morph.lua) | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
 | [`scenes.lua`](scenes.lua) | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
 | [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev`; it keeps its place over a restart, and follows a program change (menu: Set List) |
-| [`looper.lua`](looper.lua) | A phrase looper in time with the tempo, with four tracks: record, play, overdub, stop, clear, from one button; each track with a length of its own in beats, to drift apart; saved with the performance (menu: Looper) |
-| [`chance.lua`](chance.lua) | Notes of a range at random, in time with the tempo; each piece has a number, and the number has it again (menu: Chance) |
+| [`looper.lua`](looper.lua) | A phrase looper in time with the tempo, with four tracks: record, play, overdub, stop, clear, from one button; each track with a length of its own in beats, to drift apart; each note back to the TGs that heard it (their Device); saved with the performance (menu: Looper) |
+| [`chance.lua`](chance.lua) | Notes of a range at random, in time with the tempo; each piece has a number, and the number has it again; Keep saves the one that plays (menu: Chance) |
 | [`feedback.lua`](feedback.lua) | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
 | [`twoknobs.lua`](twoknobs.lua) | Two encoders: one moves through the menu items, the other changes the value shown |
 | [`dx7eg.lua`](dx7eg.lua) | The DX7's envelopes worked out in Lua: each operator's EG opened up, and its gain (`opN.gain`) moved along the curve the voice's EG would give, with the engine's own arithmetic; each note on a TG of its own, for polyphony (menu: DX7 EG) |

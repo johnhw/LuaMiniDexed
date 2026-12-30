@@ -1052,8 +1052,9 @@ to follow a complete task.
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
 | **Volume**, **Pan**, **Reverb-Send**, **Delay-Send**, **Detune** | the mix |
+| **Overdrive** | the TG's own drive |
 | **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
-| **Overdrive**, **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
+| **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
 | **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
 | **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
@@ -1598,8 +1599,8 @@ tuning.offset = 0                                -- cents, every TG (a MIDI Syst
 ```
 
 These are for every TG. **A TG can have a scale of its own,** saved with the performance: Scale in its menu, from the `.scl` files in the card's folder `tuning`, or
-`tuning = "harry7.scl"` in the performance's file (`"harry7.scl, keys.kbm"` with a mapping, `"equal"` for equal temperament; empty, as the settings). A file that is not there is said in
-Problems, and the settings' scale plays. The notes that sound go to the new pitch as you turn Scale. After a change of `tuning.scale`, `tuning.offset` or a script's tuning the
+`tuning = "harry7.scl"` in the performance's file (`"harry7.scl, keys.kbm"` with a mapping, `"equal"` for equal temperament; empty, as the settings). With no mapping the scale's 1/1 is on middle C (key 60), and key 69 is 440 Hz.
+A file that is not there, or has a mistake, is said on the display (*Bad scale*) and in Problems, and the settings' scale plays. The notes that sound go to the new pitch as you turn Scale. After a change of `tuning.scale`, `tuning.offset` or a script's tuning the
 DX7's notes that sound keep theirs, and new ones have it ([more](playing_together.md)).
 
 ### Recording

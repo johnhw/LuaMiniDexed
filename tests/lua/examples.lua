@@ -1308,6 +1308,65 @@ function M.run(log)
       actions.run("loop_all")
     end
     config.set("tempo.source", nil)
+    -- two players, each with a TG for their own keyboard: the loop plays what each played on it, and nothing on the other's
+    scriptdata.set({})
+    scriptdata.apply()
+    for track = 1, 2 do set("track=" .. track) actions.run("loop_clear") end
+    local was = {}
+    for tg = 1, 3 do was[tg] = { synth.get(tg, "channel"), synth.get(tg, "device") } synth.set(tg, "channel", 1) end
+    synth.set(1, "device", "left") synth.set(2, "device", "right") synth.set(3, "device", "umidi9")
+    local native = require "native"
+    local keys, pedals = require("ffi").new("unsigned[1]"), require("ffi").new("unsigned[1]")
+    local function held(all)
+      local t = {}
+      for tg = 1, 3 do native.md_tg_voice_count(tg, keys, pedals) t[tg] = keys[0] end
+      return table.concat(t, " ")
+    end
+    local function round() -- the most keys that are down on each in a round
+      local most = { 0, 0, 0 }
+      local from = tempo.beat()
+      pump(3000, nil, function()
+        for tg = 1, 3 do native.md_tg_voice_count(tg, keys, pedals) most[tg] = math.max(most[tg], keys[0]) end
+        return tempo.beat() >= from + 4.5
+      end)
+      return table.concat(most, " ")
+    end
+    set("track=1") set("beats=4")
+    actions.run("loop")
+    local bar = math.ceil(tempo.beat() / 4) * 4
+    pump(3000, nil, function() return tempo.beat() >= bar + 0.5 end)
+    midi.input("left", 0x90, 60, 100) midi.input("right", 0x90, 60, 90) midi.input("right", 0x90, 67, 90)
+    pump(60)
+    midi.input("right", 0x80, 60, 0)
+    check("looper: two keyboards' keys", held(), "1 1 0")
+    pump(60)
+    midi.input("left", 0x80, 60, 0) midi.input("right", 0x80, 67, 0)
+    pump(3000, nil, function() return tempo.beat() >= bar + 4.05 end)
+    check("looper: two keyboards, each its own TG", round(), "1 2 0")
+    local both = performance.capture().scripts.looper.loops
+    check("looper: and kept so", table.concat(both[1].from or {}, " "), "left right")
+    pump(3000, nil, function() return held() ~= "0 0 0" end)
+    actions.run("loop_stop")
+    check("looper: two keyboards, stopped", held(), "0 0 0")
+    scriptdata.set({ looper = { loops = both } })
+    scriptdata.apply()
+    actions.run("loop_all")
+    check("looper: two keyboards, loaded", round(), "1 2 0")
+    config.set("midi.notes_off_by_device", true)
+    midi.input("umidi9", 0xB0, 123, 0)
+    check("looper: another's All Notes Off, loaded", round(), "1 2 0")
+    midi.input("left", 0xB0, 123, 0)
+    config.set("midi.notes_off_by_device", nil)
+    check("looper: its own, loaded", round(), "0 0 0")
+    -- (one saved before loops had their inputs: as it was, for the TGs that hear any)
+    both = { { 4, { 0.5, 60, 100, 1 }, { 1, 60, 0, 1 }, { 2, 64, 100, 1, 1 }, { 3, 64, 0, 1, "left" } } }
+    scriptdata.set({ looper = { loops = both } })
+    scriptdata.apply()
+    synth.set(2, "device", "")
+    actions.run("loop_all")
+    check("looper: one saved without its inputs", round(), "0 1 0")
+    actions.run("loop_all")
+    for tg = 1, 3 do synth.set(tg, "channel", was[tg][1]) synth.set(tg, "device", was[tg][2]) end
     -- what the performance has is there, stopped, when it comes back
     scriptdata.set({ looper = { loops = kept } })
     scriptdata.apply()

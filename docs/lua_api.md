@@ -85,7 +85,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `midi.note_on(ch, note, vel [, delay_ms])`, `midi.note_off(ch, note [, delay_ms])` | Plays a note as if it came in, without the hooks; the delay is sample-accurate |
 | `midi.control(ch, cc, value)` | A control change, the same way |
 | `midi.play(status, d1, d2 [, delay_ms])` | Any message, from its bytes |
-| `midi.input(device, status, d1, d2)`, `midi.input(device, bytes)` | A message through the hooks, as if from `device` |
+| `midi.input(device, status, d1, d2 [, from])`, `midi.input(device, bytes)` | A message through the hooks, as if from `device`. `from`: the input it was first played on, for what plays again: a TG that hears only that input hears it too (the hooks: `m.from`) |
 | `midi.release(device)` | What came in by `midi.input(device, ...)` and is still held, let go |
 | `midi.release_own()` | Every note and pedal the calling script holds, let go (a stop); as at its unload |
 | `send.midi{ note_on = 64, length = 500 }`, `send.osc("/tg1/cutoff", 70)` | A MIDI message by name, or an OSC one, as if it came in; `send_midi` and `send_osc` in the screen's Lua consoles ([in a line](using_lua.md#midi-and-osc-to-the-synth-in-a-line)) |

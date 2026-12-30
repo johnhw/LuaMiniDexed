@@ -27,7 +27,9 @@
 --                                  it is unloaded or something of it fails, those of
 --                                  midi.input and synth.note_on too
 --   midi.input(device, status, d1, d2), midi.input(device, bytes)   a message as if it came in
---                                  from device, with the hooks (below)
+--                                  from device, with the hooks (below). A fifth argument, after d2: the input
+--                                  it was first played on, for what plays again (a looper): a TG that hears
+--                                  only that input hears it too. The hooks have it in m.from
 --   midi.release(device)           what came in by midi.input(device, ...), not from a script, and is
 --                                  still held, let go: for a bridge that has lost its other end (osc.lua)
 --   midi.release_own()             what the script calling it holds (its notes still on and pedals down, by
@@ -608,6 +610,7 @@ end
 -- Routing by device: [tg] = { [device name] = true }, or nil (any device).
 -- Messages played by scripts ("script") and the panic CCs reach every TG.
 local tg_devices = S.devices
+local origin = nil              -- the input that the message at hand was first played on, if it plays again (M.input's from)
 local PanicCC = { [120] = true, [121] = true, [123] = true }
 
 -- midi.tg_device(tg, text): the TG takes channel messages only from these
@@ -673,7 +676,7 @@ local function base(device, data, n, cable)
     return tg_sysex(data, n, device, cable)
   end
 
-  local any_device = device == "script"
+  local any_device, first = device == "script", origin or device
   local param, value
   if kind == ControlChange and n >= 3 and not M.cc[data[1]] and not M.cc_any[data[1]] then
     param, value = nrpn.cc(ch, data[1], data[2], from)  -- (an RPN's or an NRPN's: nrpn.lua)
@@ -685,12 +688,12 @@ local function base(device, data, n, cable)
     local tgch = tg_channel(tg)
     local only = tg_devices[tg]
     if (tgch == ch or tgch == Omni)
-       and (only == nil or any_device or only[device])
+       and (only == nil or any_device or only[device] or only[first])
        and param then
       if param.any then return param.set(value) end
       param.set(tg, value)
     elseif (tgch == ch or tgch == Omni)
-       and (only == nil or any_device or only[device])
+       and (only == nil or any_device or only[device] or only[first])
        and tg_message(tg, tgch, kind, ch, data, n) == "system"
        and not checked then
       -- The CCs for any channel work on the channels that
@@ -738,7 +741,7 @@ local function typed(device, data, n, cable)
     msg = {}
     msgs[msg_depth] = msg
   end
-  msg.device, msg.data, msg.n, msg.cable = device, data, n, cable
+  msg.device, msg.data, msg.n, msg.cable, msg.from = device, data, n, cable, origin
   local r
   if status >= 0xF0 then
     r = run(point, msg)
@@ -1032,7 +1035,7 @@ end
 -- After the watchdog stopped a pass (main.interrupted): what play and the
 -- hooks put back as they end
 function M.recover()
-  play_delay, depth, msg_depth, panicking = 0, 0, 0, false
+  play_delay, depth, msg_depth, panicking, origin = 0, 0, 0, false, nil
 end
 
 -- midi.play's messages by channel (1-16), as everywhere in Lua: n the note or the
@@ -1134,29 +1137,41 @@ local function handle(event, data, n)
   message(device, data, n, event.cable)
 end
 
--- midi.input(device, status, d1, d2) or midi.input(device, bytes): a
+-- midi.input(device, status, d1, d2 [, from]) or midi.input(device, bytes): a
 -- message handled as if it came in from device ("virtual" if nil): the
 -- panic handling, midi.in and the other hooks, then the built-in handling,
 -- as for a MIDI input (midi.play skips the hooks). bytes: a string, for
 -- SysEx. For bridges from other protocols, scripts whose notes other
 -- scripts should see, and tests.
 local inputs, input_names = {}, {}      -- [device] = { its place in input_names }: who holds what is no script's
-local function let_go_input(place, status, d1) M.input(input_names[place], status, d1, 0) end
+local again = {}                        -- [from] = such a list, of what came with a from
+local function let_go_input(place, status, d1)
+  local name = input_names[place]
+  M.input(name[1], status, d1, 0, name[2])
+end
 
 local function input(device, data, n)
   captured(device, native.md_clock_us() % 4294967296, data, n)
   message(device, data, n, 0)
   if n ~= 3 then return end
-  local who = inputs[device]
+  local list = inputs
+  if origin then
+    list = again[origin] or {}
+    again[origin] = list
+  end
+  local who = list[device]
   if not who then
     who = { #input_names + 1 }
-    input_names[who[1]], inputs[device] = device, who
+    input_names[who[1]], list[device] = { device, origin }, who
   end
   keep(hooks.current or who, let_go_input, who[1], data)
 end
 
 function M.release(device)
   if inputs[device] then let_go(inputs[device]) end
+  for _, list in pairs(again) do
+    if list[device] then let_go(list[device]) end
+  end
 end
 
 function M.release_own()
@@ -1165,8 +1180,16 @@ function M.release_own()
   let_go(owner)
   return true
 end
-function M.input(device, status, d1, d2)
+function M.input(device, status, d1, d2, from)
   device = device or "virtual"
+  if from ~= origin and type(status) ~= "string" then
+    local outer = origin
+    origin = from
+    local ok, err = pcall(with_message, input, device, status, d1, d2)
+    origin = outer
+    if not ok then error(err, 0) end
+    return
+  end
   if type(status) == "string" then
     local n = #status
     if n == 0 then return end
