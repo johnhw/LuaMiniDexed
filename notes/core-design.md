@@ -52,25 +52,12 @@ A kernel may have several cores since 26 December 2026. **The rule: whoever has 
 
 ## What the DX7 has, and the others
 
-Looked through on 28 December 2026, in the code: what the DX7's core does that is not of FM itself, and whether every other synth has it. **Host:** done once for all, a core writes nothing.
+What the DX7's core does that is not of FM itself, every other synth has too, or an exception is written down with its reason: the rule, the features, how a core gets each, and the exceptions there are, are in
+[`common.md`](../src/cores/common.md).
 
-| What | The others |
-|---|---|
-| glides, glissando, their modes; mono and legato; the bend and its steps; detune, tunings; the pedals; polyphony, which note is given up, no click at it; each note's own gain, pitch and pressure; soft layers | host ([`tgnotes.h`](../src/audio/tgnotes.h)). In mono the DX7 plays the highest key held, the others the last struck |
-| oversampling ([`oversampling.md`](oversampling.md)); the way down asleep once a TG is silent | host |
-| **the overdrive** | host, since this review. The DX7's runs at the oversampled rate, before its filter; theirs at the audio rate, after the notes' filters |
-| **Store and Keep: voices of your own on the card** | host, since this review ([`ownvoices.lua`](../src/lua/ownvoices.lua)); before, a voice could be kept in a performance alone |
-| **the wheel's vibrato** | host, since this review (`Vibrato`): each core had written it |
-| the LFO, a pitch envelope, velocity and key scaling, random detune, in time with the tempo | host, for each note ([below](#what-moves-each-note)); the square, the least there is, has none |
-| the wheel, foot, breath and pressure: pitch, amplitude, EG bias | host. What each is there is the core's: the pad, the SID and the sampler have vibrato and cutoff, `retro` vibrato and width. Their tremolo is a route (`lfo1` by `mod_wheel` to `level`), or the matrix's to `volume` |
-| velocity's and the controllers' curves, the matrix, macros, curves at audio rate, CCs, NRPNs, MIDI learn, OSC, undo, copy, Randomize, unison (over TGs), pan, sends, the delay | host |
-| **the TG's filter, one for all its notes** | host, since 29 December 2026 ([below](#the-tgs-filter-and-compressor)); the square has none, by the user's word. The pad, the SID and the sampler have one for each note as well |
-| **the TG's compressor** | host, the same; off by default, where the DX7's is on |
-| `phase`: notes started at zero, for a unison | only the DX7's and the pad's notes start anywhere; the square's, `retro`'s, the SID's and the sampler's always begin at the wave's beginning |
-| the library; voices over SysEx in the DX7's own form; voice edits by its SysEx | the DX7's: it has forty years of files. The others' voices go by [`remote.md`](remote.md), with the performance, and their files are banks |
-| blending two voices ([`morph.lua`](../examples/scripts/morph.lua)) | the DX7's bytes only ([`open.md`](open.md#synth-cores)) |
-| the editor, the live page, asking over MIDI | host, from the description |
-| what every core's test checks | [`everycore.h`](../tests/host/cores/everycore.h), [`core.lua`](../tests/lua/core.lua) |
+- **What two cores would write goes to the host.** A review of the DX7's core against the others, on 28 December 2026, moved three things there: the overdrive ([`tgnotes.h`](../src/audio/tgnotes.h)), the wheel's vibrato, which each core had written, and Store and
+  Keep ([`ownvoices.lua`](../src/lua/ownvoices.lua)): before, a voice of another synth could be kept in a performance alone. The TG's filter and compressor came the day after ([below](#the-tgs-filter-and-compressor)).
+- **What is common is checked for every core** by [`everycore.h`](../tests/host/cores/everycore.h) and [`core.lua`](../tests/lua/core.lua).
 
 The other way round, the DX7 has not: a key's own pressure as a source for its note (`expression.poly_pressure` swells it), stereo, a filter for each note.
 

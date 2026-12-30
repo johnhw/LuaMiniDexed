@@ -142,6 +142,7 @@ something (an `expf`, a filter's coefficients) there, and use the result in the 
 
 The host has a set of controls that every keyboard synth may obey: the bend, glides, mono, detune, tunings, the pedals, each note's own gain and pitch, the overdrive. With `CTGNotes` and `NotePitch` all of them work without any code, and
 there is nothing to say. A synth in which one does not lists those that do in `uses`: the others have no menu, in place of a menu that does nothing.
+**A new core respects all that the synths have in common, or writes down why not:** the list to work through, and the exceptions there are, are in [`common.md`](common.md).
 
 **The TG's filter and compressor are there without a word too,** as the DX7 has them, after all your notes ([`api.md`](api.md#filter-and-compressor)). So do not write a filter for the whole TG, nor an amplifier's distortion.
 What belongs in your core is what each note has by itself: a filter that follows the key, the velocity or an envelope. Call it something else than *Filter* in your labels (`label = "Note Filter"`), so that a player can tell the two apart.
@@ -306,6 +307,7 @@ A core is a `draft` as long as its paths, kinds and defaults may change. Everybo
 - the host test and `run-core.sh` pass, alone and beside the DX7;
 - its cost is measured on the Pi, and written in [`notes/engines.md`](../../notes/engines.md);
 - its `README.md` says what it sounds like, what each group of parameters does, and what it cannot do;
+- [`common.md`](common.md) has been worked through, and each exception is in its table with the reason;
 - somebody else has played it.
 
 Then [`api.md`](api.md#what-every-core-must-do) has the two steps.

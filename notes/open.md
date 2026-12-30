@@ -322,7 +322,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - lists in a voice (steps, drawbars), the planned kind `data`;
 - a parameter's name is written three times: in the description, in `VoiceParamName` and as the C++'s own constant.
 
-**What the DX7 has and the others not** (the whole table: [`core-design.md`](core-design.md#what-the-dx7-has-and-the-others); 28 December 2026), not done, with a judgement:
+**What the DX7 has and the others not** (what is common, and each core's exceptions: [`common.md`](../src/cores/common.md); 28 December 2026), not done, with a judgement:
 
 - **Which key plays in mono** (last, highest, lowest) as a setting: the DX7 has the highest, the others the last. Easy for the others, a change in `Dexed` for the DX7. Nobody has asked.
 - **Blending two voices** for every synth ([`morph.lua`](../examples/scripts/morph.lua) knows the DX7's bytes only): `S.voice_random` in [`synthcore.lua`](../src/lua/synthcore.lua) does it already between two voices of a described synth, at random. With a place given in place of chance it is a small function for scripts; the script needs a branch for it.

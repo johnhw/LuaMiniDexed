@@ -134,7 +134,7 @@ The danger of this way is a copy that sounds *nearly* right, with nobody able to
 | 2 Cut | `engine/`, by the rules, still with the original's arithmetic and sample rate | **the same samples as the reference,** the test `corecode` passes |
 | 3 Cost | a small loop on the real Pi: a note, a block | under 5 us a note for 64 frames, or a known way to get there. If not, stop here: little is lost |
 | 4 Rate | any sample rate, and floats if they are quicker | at the original's rate within a stated error of step 2; at others the same pitch, decay and spectrum, measured |
-| 5 Wrap | [`tools/new-core.sh`](../tools/new-core.sh), then the class and the description, `draft = true` | the core's host test ([`everycore.h`](../tests/host/cores/everycore.h)), `run-core.sh` alone and beside the DX7 |
+| 5 Wrap | [`tools/new-core.sh`](../tools/new-core.sh), then the class and the description, `draft = true` | the core's host test ([`everycore.h`](../tests/host/cores/everycore.h)), `run-core.sh` alone and beside the DX7; what all synths have in common is there, or its exception written ([`common.md`](../src/cores/common.md)) |
 | 6 Voices | factory voices, levels, menus, its README | heard on a Pi, and beside the original |
 | 7 Release | by [`guide.md`](../src/cores/guide.md#releasing) (Releasing) | the user takes `draft` away |
 

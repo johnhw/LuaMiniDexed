@@ -94,6 +94,7 @@ Hear it again. A name that only one side has stops `hear.sh` and says which; so 
 ## What next
 
 - **[`guide.md`](guide.md)** for a synth that is not this one: how to choose its parameters, what `RenderBlock` may cost, files that take long to load.
+- **[`common.md`](common.md)** for what every synth does alike, and yours too, unless you write down why not.
 - **[`faq.md`](faq.md)** when it clicks, hangs or is refused.
 - **[`api.md`](api.md)** for every field and function.
 - The cores that are there, as examples: [`sid`](sid/) (another's engine wrapped), [`sampler`](sampler/) (files), [`pad`](pad/) (something made in steps before it plays).
