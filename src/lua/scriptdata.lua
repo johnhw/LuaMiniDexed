@@ -112,9 +112,13 @@ end
 
 local function read_settings(s)
   local saved = type(data[s.name]) == "table" and data[s.name] or {}
+  s.unread = {}                         -- (of a later version of the script, say: a save has it again, while its default stands)
   for _, row in ipairs(s.rows) do
     local v = valid(row, saved[row[1]])
-    if v == nil then v = util.copy(row[3]) end
+    if v == nil then
+      s.unread[row[1]] = saved[row[1]]
+      v = util.copy(row[3])
+    end
     s.cfg[row[1]] = v
   end
 end
@@ -245,7 +249,8 @@ function M.gather(p)
     for _, row in ipairs(s.rows) do
       local v = s.cfg[row[1]]
       out[row[1]] = nil
-      if not util.same(v, row[3]) then out[row[1]] = util.copy(v) end
+      if util.same(v, row[3]) then v = s.unread[row[1]] end
+      if v ~= nil then out[row[1]] = util.copy(v) end
     end
     if next(out) ~= nil then extra[s.name] = out
     elseif type(own) == "table" and next(own) ~= nil then extra[s.name] = nil end

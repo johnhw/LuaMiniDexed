@@ -15,6 +15,7 @@
 --                            M.RebootWait at most; asked again meanwhile: at once
 --   card.reboot_asked()      C++ was asked for a reboot (a SysEx, FTP, the reset
 --                            button; the mode is set): the same
+--   card.reset_asked()       a full reset comes: what waits to be written is written, at once
 --   card.on_card(path)       true if path is on the SD card
 --   card.refusal(path, show) nil if path may be written; else why not, a
 --                            sentence, which the display shows too if show
@@ -33,6 +34,7 @@ local M = {}
 M.Modes = require("bootmodes").names()          -- (CBootMode::TMode, from 0)
 M.MostMinutes = 1440
 M.ShowTime = 4000                               -- ms the display says a write was refused
+M.ResetWait = 3                                 -- seconds
 M.RebootWait = native.constants.RebootLatest - 30       -- s (300: C++ waits no longer than RebootLatest)
 
 -- (kept: the card is locked, or not, for the whole boot. Only its first
@@ -100,6 +102,17 @@ local function when_saved(go)
 end
 
 function M.reboot_asked() when_saved(native.md_reboot) end
+
+-- A full reset comes (kernel.cpp): what waits to be written is written first, at once, for M.ResetWait at most
+function M.reset_asked()
+  local fault, jobs, asleft = require "fault", require "jobs", package.loaded.asleft
+  if type(asleft) == "table" and asleft.finish then fault.call("card", asleft.finish) end
+  local latest = native.md_clock_us() + M.ResetWait * 1e6
+  while jobs.busy() and native.md_clock_us() < latest do
+    native.md_watchdog_kick()
+    fault.call("card", jobs.tick)
+  end
+end
 
 function M.reboot(mode, minutes)
   minutes = minutes or 0

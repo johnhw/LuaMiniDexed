@@ -85,6 +85,13 @@ local function keep()
   performance.write_file(PlacePath, text, function() end)       -- (a card that is read-only: not kept)
 end
 
+-- A list sent while one is played: the song that was on, wherever it is now
+local function read_again()
+  local s = songs[pos]
+  read()
+  if s and not is_song(pos, s.bank, s.perf) then pos = find(s.bank, s.perf) or pos end
+end
+
 local function resume()
   kept = datafile.read(PlacePath)
   local t = kept and datafile.run(kept, PlacePath, {})
@@ -124,8 +131,10 @@ local function choose(n)
     menu.message("Set List", "Missing", tostring(s.perf))
     return
   end
-  performance.select(s.perf, nil, nil, s.bank)
-  announce = true
+  -- (one that does not load: the next step goes past it, and another load is not taken for it)
+  local asked = {}
+  announce = asked
+  performance.select(s.perf, function(ok) if not ok and announce == asked then announce = false end end, nil, s.bank)
   show()
 end
 
@@ -144,7 +153,7 @@ end)
 
 hooks.on("file.changed", function(path)
   if path:lower() == Path:lower() then
-    read()
+    read_again()
     menu.message("Set List", "Read", #songs .. " songs")
   end
 end)

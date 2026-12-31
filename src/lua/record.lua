@@ -682,10 +682,13 @@ end
 local function patch_file(base)         -- (the patch's, the same)
   return patch_text and { path = base .. ".lua", bytes = patch_text } or false
 end
-local function patch_end_file(base)     -- (and as it is now, if it is another)
+-- And as it is now, if it is another: what gives its file (one that is being loaded is there once it is loaded)
+local function patch_end_file(base)
   local t = {}
   if settings.patch then take_patch(0, t, "text") end
-  return t.text and t.text ~= patch_text and { path = base .. rectake.AtEnd, bytes = t.text } or false
+  return function()
+    return t.text and t.text ~= patch_text and { path = base .. rectake.AtEnd, bytes = t.text } or false
+  end
 end
 
 -- midi_pending made in the next passes (what is left of it, at the save's end)
@@ -733,7 +736,7 @@ function M.save(name)
   if not settings.audio then
     -- no WAV: the window fixed (stopped), the files written now
     native.md_record_stop()
-    if not write_files({ midi_file(base, native.md_watchdog_kick), patch_file(base), patch_end_file(base) }) then
+    if not write_files({ midi_file(base, native.md_watchdog_kick), patch_file(base), patch_end_file(base)() }) then
       for _, e in ipairs(Endings) do os.remove(base .. e) end     -- (none was there before)
       return nil, ("save %s: not written"):format(path)
     end
@@ -802,7 +805,7 @@ function poll()
     if i.save == 2 then
       last_file = saving_file
       if making then making:finish() end
-      local all = write_files({ midi_pending or false, patch_pending or false, patch_end_pending or false })
+      local all = write_files({ midi_pending or false, patch_pending or false, patch_end_pending and patch_end_pending() or false })
       if not all then
         fault.warn("record", ("%s: saved, but not its MIDI file or patch"):format(saving_file))
       end

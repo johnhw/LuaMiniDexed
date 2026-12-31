@@ -1483,6 +1483,20 @@ function M.run(log)
     actions.run("song_prev")
     idle()
     check("setlist: then the one before", performance.current(), there[1])
+    -- a list with a song more is sent while one is on; a song that does not load, then another load
+    f = io.open(SetList, "wb")
+    f:write(("return { { bank = %d, perf = %d }, { bank = %d, perf = %d }, { bank = %d, perf = %d }, { bank = %d, perf = %d } }\n")
+      :format(bank, there[2], bank, current, bank, there[1], bank, there[2]))
+    f:close()
+    hooks.run("file.changed", SetList, "write")
+    check("setlist: a list sent: the song that is on", shown(), "3/4")
+    local select = performance.select
+    performance.select = function(_, done) if done then done(nil, "made up") end return true end
+    actions.run("song_next")
+    performance.select = select
+    performance.select(current)
+    idle()
+    check("setlist: a song that did not load, then another: where that is", shown(), "2/4")
   end)
   main.settled = settled
   performance.select(current)

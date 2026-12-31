@@ -8,6 +8,7 @@
 --   curves         a slot's curve moved to another target puts the first back
 --   ownfile        a file sent over FTP is taken, or put aside, and not written over
 --   performance    its file sent, renamed or half loaded: a save loses nothing
+--   tempo, checkpoint, script settings, reset   what is the performance's own, or waits to be written, is not lost
 --
 -- Leaves TG 1 as the performance had it.
 
@@ -196,6 +197,75 @@ function M.run(log)
     end
     performance.apply_table(cp, from)
     pump.settle(pass)
+  end
+
+  -- a performance's own tempo and time signature stay as the settings change
+  do
+    local config, tempo = require "config", require "tempo"
+    local bpm, sig = config.get "tempo.bpm", config.get "tempo.time_signature"
+    local was_bpm, was_sig = tempo.saved(), tempo.saved_signature()
+    tempo.apply(91) tempo.apply_signature("3/4")
+    config.set("tempo.bpm", 104) config.set("tempo.time_signature", "6/8")
+    check(tempo.saved() == 91 and tempo.time_signature() == "3/4", "a performance's own tempo: stays")
+    tempo.apply(0) tempo.apply_signature("settings")
+    check(tempo.time_signature() == "6/8", "the settings': as they are now")
+    config.set("tempo.bpm", 103)
+    check(tempo.saved() == 0, "the settings' tempo: followed")
+    config.set("tempo.bpm", bpm) config.set("tempo.time_signature", sig)
+    tempo.apply(was_bpm) tempo.apply_signature(was_sig)
+  end
+
+  -- a checkpoint saved twice in a row, and restored: the second
+  do
+    local checkpoint, S = require "checkpoint", require "synth"
+    local dir, volume = checkpoint.Dir, S.get(1, "volume")
+    checkpoint.Dir = "SD:/test-checkpoints"
+    local jobs = require "jobs"
+    local step_us = jobs.StepUs
+    jobs.StepUs = 0                     -- (a TG a pass)
+    S.set(1, "volume", 11)
+    checkpoint.save "hunt6"
+    for _ = 1, 3 do performance.tick() end      -- (the first is being made)
+    S.set(1, "volume", 22)
+    checkpoint.save "hunt6"
+    checkpoint.load "hunt6"
+    pump.settle(pass)
+    check(S.get(1, "volume") == 22, "a checkpoint saved twice: not the first restored")
+    S.set(1, "volume", 33)
+    checkpoint.load "hunt6"
+    pump.settle(pass)
+    check(S.get(1, "volume") == 22, "the second is what is kept")
+    jobs.StepUs = step_us
+    os.remove(checkpoint.Dir .. "/hunt6.lua") os.remove(checkpoint.Dir)
+    checkpoint.Dir = dir
+    S.set(1, "volume", volume)
+  end
+
+  -- a script's setting that this version of it does not know: saved again
+  do
+    local cp = performance.capture()
+    local with = performance.capture()
+    with.scripts = { ["hunt6-set"] = { bars = 16, track = 2 } }
+    scripts.load("hunt6-set", [[
+      local cfg = require("performance").script_settings("hunt6-set", { { "bars", "choice", 4, choices = { 2, 4, 8 } }, { "track", "number", 1, min = 1, max = 4 } })
+    ]])
+    performance.apply_table(with)
+    pump.settle(pass)
+    local own = (performance.capture().scripts or {})["hunt6-set"] or {}
+    check(own.track == 2 and own.bars == 16, "a script's setting not understood: kept")
+    scripts.unload "hunt6-set"
+    performance.apply_table(cp)
+    pump.settle(pass)
+  end
+
+  -- what waits to be written is, before a full reset
+  do
+    local card, datafile = require "card", require "datafile"
+    local path = "SD:/test-reset6.lua"
+    require("ownfile").save(path, "return {}")
+    if card.reset_asked then card.reset_asked() end
+    check(datafile.read(path) == "return {}", "a full reset: what waited is written first")
+    os.remove(path)
   end
   return checks.done()
 end

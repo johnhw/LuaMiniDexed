@@ -256,6 +256,30 @@ function M.run(log)
   record.poll()
   check("length: then taken", record.status().max_seconds, 2)
 
+  -- Saved while a performance loads: the performance as it ended is beside it all the same
+  do
+    local performance, sched, synth = require "performance", require "sched", require "synth"
+    local pump, S = require("tests.pump"), { pan = synth.get(1, "pan") }
+    local cp, from = performance.capture(), performance.where()
+    record.configure(cfg({ patch = true }))
+    record.start()
+    sched.run()
+    wait_ms(100)
+    record.stop()
+    performance.apply_table((function() local t = performance.capture() t.tg[1].pan = S.pan == 20 and 30 or 20 return t end)())
+    performance.tick()
+    ok, path = record.save()
+    check("while one loads: a save begun", tostring(ok) .. tostring(performance.loading()), "truetrue")
+    pump.settle(sched.run)
+    wait_ms(50)
+    sched.run()
+    finish_save()
+    record.poll()
+    check("while one loads: as it ended", exists((tostring(path):gsub("%.wav$", "-end.lua"))), true)
+    performance.apply_table(cp, from)
+    pump.settle(sched.run)
+  end
+
   -- Once, filling the memory
   record.configure(cfg({ seconds = 0.2 }))
   record.start()

@@ -63,7 +63,7 @@ M.Dir = "SD:/checkpoints"
 
 local slots = {}                -- [slot] = a checkpoint, as kept
 -- SHARED: a save that waits and a restore asked for meanwhile (2: restored once it is made); guard: one context: the main loop
-local making = {}               -- [slot] = 1: one is being made; 2: and is to be restored then
+local making = {}               -- [slot] = the latest that is being made: {}, or { restore = true }: and is to be restored then
 
 function M.take(o)
   local cp = {
@@ -120,17 +120,17 @@ function M.save(slot)
   local file
   slot, file = path(slot)
   if not slot then return nil, file end
-  making[slot] = 1
+  local this = {}
+  making[slot] = this
   return jobs.write_file(file, function()
     local cp = M.take { step = jobs.pause "checkpoint" }
     slots[slot] = cp
-    local restore = making[slot] == 2
-    making[slot] = nil
-    if restore then M.restore(cp) end
+    if making[slot] == this then making[slot] = nil end
+    if this.restore then M.restore(cp) end
     files.beside(lfs.mkdirs, M.Dir)
     return M.text(cp)
   end, function(ok)
-    making[slot] = nil
+    if making[slot] == this then making[slot] = nil end
     if not ok then fault.warn("checkpoint", file .. ": not written (kept until the next reset)") end
   end)
 end
@@ -140,7 +140,7 @@ function M.load(slot)
   slot, file = path(slot)
   if not slot then return nil, file end
   if making[slot] then                  -- (asked for right after the save: that one)
-    making[slot] = 2
+    making[slot].restore = true
     return true
   end
   local cp = slots[slot]

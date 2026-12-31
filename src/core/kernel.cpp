@@ -517,6 +517,10 @@ void CKernel::Run (void)
 		CLuaEngine::TResetRequest Request = m_Lua.TakeResetRequest ();
 		if (Request != CLuaEngine::ResetNone)
 		{
+			if (!IsArmed (DeadlineLuaFailed))
+			{
+				CLuaAPI::CallHook ("card", "reset_asked");	// (what waits to be written)
+			}
 			Reset (Request == CLuaEngine::ResetSafe);
 		}
 		if (m_Lua.TakeRebootRequest ())

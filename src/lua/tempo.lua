@@ -710,10 +710,15 @@ function M.configure_source(source)
   end
 end
 
-config.on_change("tempo.bpm", M.configure)
+-- (what plays follows a setting unless it is the performance's own, which a save has to have still)
+config.on_change("tempo.bpm", function(cfg)
+  if M.saved() == 0 then return M.configure(cfg) end
+  settings_bpm = cfg.tempo.bpm
+end)
 config.on_change("tempo.time_signature", function(cfg)
+  local own = M.saved_signature() ~= "settings"
   settings_signature = cfg.tempo.time_signature
-  M.set_time_signature(settings_signature)
+  if not own then M.set_time_signature(settings_signature) end
 end)
 config.on_change({ "tempo.source", "tempo.swing", "tempo.clock_out" }, configure_rest)
 
