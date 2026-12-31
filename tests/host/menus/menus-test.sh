@@ -14,8 +14,7 @@
 . "$REPO/tests/host/luajit.sh"
 
 need_cores dexed pad sid sampler square
-g++ -std=c++17 -w -I"$OUT" -I"$SRC" -I"$SRC/core" -o "$OUT/api" "$HERE/api.cpp"
-"$OUT/api" > "$OUT/api.lua"
+make_api
 
 status=0
 if [ $# -lt 2 ]; then

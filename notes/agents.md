@@ -213,7 +213,7 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
 
 - **A failed `assert`, a data abort or a panic stops the synth.** Everything from Lua, MIDI, a file
   or a packet is checked before it is used ([`coding.md`](coding.md#the-natives-lua_support), The natives).
-- **A new native** is one row in [`lua_support/luaapi.h`](../src/lua_support/luaapi.h), which both sides read. A type and a
+- **A new native** is one row in [`lua_support/luaapi.h`](../src/lua_support/luaapi.h), which both sides read; so is a number that both must agree on. A type and a
   function there cannot share a name; nor can a row lack its trailing backslash.
 - **Circle is not a C library:** its `CString::Format` lacks `%.*s` and more, `strdup` is not there,
   and Circle's own code has no `snprintf`.

@@ -19,6 +19,9 @@ tests/host/run.sh waves eq        # these
 - **Circle is stood in for.** The common stubs are in [`tools/render/hostinc/`](../../tools/render/hostinc/). A test that needs more has an `inc/` of its own, which comes first on the
   include path: a fake pin, bus, timer or USB controller that notes what is done to it. Tests of our patches take Circle's committed files and put the diffs on a copy.
 
+- **Two tests run all of the Lua over a made-up Pi,** each its own way: [`menus/world.lua`](menus/world.lua), [`perfs/world.lua`](perfs/world.lua) (`saves` too). What
+  is so of any Pi they share: [`world/natives.lua`](world/natives.lua), and [`world/api.cpp`](world/api.cpp), which prints it from the C++.
+
 ## To add one
 
 Copy the nearest: [`eq/`](eq/) for sound, [`hd44780/`](hd44780/) for a driver, [`i2c.sh`](i2c.sh) with [`i2c.lua`](i2c.lua) for a Lua module. The steps, and the table it

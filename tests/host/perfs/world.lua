@@ -100,51 +100,17 @@ return function(repo, out, files, cores, task)
   _G.loadfile = function(path, ...) return load_file(path and real(path), ...) end
 
   ---------------------------------------------------------------------------
-  -- The natives: 0 or nothing, but for those here
-  local api = dofile(out .. "/api.lua")
-  ffi.cdef(api.cdef)
-  local strings = {}
-  local function text(s)                -- (kept: C has a pointer to it)
-    strings[s] = strings[s] or ffi.new("char[?]", #s + 1, s)
-    return ffi.cast("const char *", strings[s])
-  end
-  local constants = { ChannelOmni = 16, ChannelDisabled = 17, MaxSysEx = 4104, CurveStep = 0, CurveLinear = 1,
-    CurveCubic = 2, CurveMaxPoints = 32, CurveSlots = 256, FXFlagLog = 2, FXFlagWhole = 4, LogSize = 4096, LongBufferSize = 16384, MaxPads = 4,
-    PaletteSize = 256, ScreenMaxText = 224, ScreenSourceWidth = 12, BlockFrames = 64, DisplayMaxColumns = 40,
-    DisplayMaxRows = 8, trace = { synth = 1, midi = 2, lcd = 4, menu = 8, event = 16, display = 32, net = 64, gpio = 128 } }
-  local N = { constants = setmetatable(constants, { __index = function() return 16 end }), safe = false,
-              test = setmetatable({}, { __index = function() return function() return 0 end end }) }
-  for _, f in ipairs(api.funcs) do
-    local pointer, void = f[2]:find("*", 1, true), f[2] == "void"
-    N[f[1]] = function() if not pointer and not void then return 0 end end
-  end
-
+  -- The natives
+  local pi = dofile(repo .. "/tests/host/world/natives.lua")(repo, out, cores)
+  local N, text = pi.native, pi.text
   local clock = 1e6
   N.md_clock_us = function() clock = clock + 1 return clock end
-  N.md_core_name = function(i) return cores[i] and text(cores[i]) or nil end
-  N.md_core_tone = function() return 1 end
-  N.md_voice_param_name = function(c, i)
-    local names = require("corespec").names(require(cores[c]))
-    return names[i + 1] and text(names[i + 1]) or nil
-  end
   N.md_tg_core_set = function() return world.no_memory and 0 or 1 end
   N.md_tg_count = function() return world.tgs end
   N.md_tg_max = function() return world.tgs end
-  N.md_tg_param_info = function(core, i, p)
-    local r = api.params[i + 1]
-    if not r then return 0 end
-    p.name, p.min, p.max, p.def, p.setting = text(r[1]), r[2], r[3], r[4], r[5]
-    local tone = require(cores[core]).tone     -- (GetTGDefault)
-    if type(tone) == "table" and tone[r[1]] ~= nil then p.def = tone[r[1]] and 1 or 0 end
-    return 1
-  end
-  local controls = { "sustain", "sostenuto", "hold", "panic", "notes_off", "mod_wheel", "breath_control", "foot_control",
-                     "aftertouch", "refresh" }
-  N.md_tg_control_name = function(i) return controls[i + 1] and text(controls[i + 1]) or nil end
   N.md_tg_control = function(tg, control)
     if control == 3 or control == 4 then world.keys[tg] = {} end        -- (panic, notes off)
   end
-  N.md_tg_voices = function() return 16 end
   N.md_tg_voice_count = function(tg, down, playing)
     local n = 0
     for _ in pairs(world.keys[tg] or {}) do n = n + 1 end
@@ -153,50 +119,6 @@ return function(repo, out, files, cores, task)
     return n
   end
   N.md_fade_get = function() return 1 end
-  N.md_wave_table_slots = function() return 32 end
-  N.md_curve_target_info = function(i, p)
-    local names = { "tg_param", "master_volume", "fx", "voice_param" }
-    for k = 1, 6 do names[#names + 1] = ("op%d.amount"):format(k) end
-    for k = 1, 6 do names[#names + 1] = ("op%d.gain"):format(k) end
-    if not names[i] then return 0 end
-    p.name, p.min, p.max, p.per_tg = text(names[i]), -99, 99, 1
-    return 1
-  end
-  N.md_curve_eval = function(_, _, _, _, v) return v[0] end
-  local effects = dofile(src .. "lua/fxparams.lua")
-  N.md_fx_name = function(e) return effects[e + 1] and text(effects[e + 1].name) or nil end
-  N.md_fx_section = function(e) return text(effects[e + 1].section) end
-  N.md_fx_kind = function(e) return (effects[e + 1].routed and 1 or 0) + (effects[e + 1].insert and 2 or 0) end
-  N.md_fx_param_info = function(e, p, i)
-    local r = effects[e + 1].params[p + 1]
-    if not r then return 0 end
-    i.name, i.min, i.max, i.def, i.step, i.unit = text(r.name), r.min, r.max, r.default, 1, text ""
-    i.choices = r.choices and text(r.choices) or nil
-    i.flags = 0
-    return 1
-  end
-  local buses = { "main", "reverb", "delay" }
-  N.md_fx_bus_name = function(b) return buses[b + 1] and text(buses[b + 1]) or nil end
-  N.md_fx_route_set = function() return 1 end
-
-  -- the DX7's voices
-  local voices = {}
-  local function voice(tg)
-    voices[tg] = voices[tg] or ffi.new("uint8_t[156]")
-    return voices[tg]
-  end
-  N.md_tg_voice_get = function(tg, p) ffi.copy(p, voice(tg), 156) end
-  N.md_tg_voice_load = function(tg, p) ffi.copy(voice(tg), p, 156) end
-  N.md_tg_voice_write = function(tg, offset, p, n) ffi.copy(voice(tg) + offset, p, n) end
-  local most = {}
-  local of_op = { 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 3, 3, 7, 3, 7, 99, 1, 31, 99, 14 }
-  for op = 0, 5 do for i, v in ipairs(of_op) do most[op * 21 + i - 1] = v end end
-  for i, v in ipairs { 99, 99, 99, 99, 99, 99, 99, 99, 31, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48 } do most[125 + i] = v end
-  for i = 145, 154 do most[i] = 127 end
-  most[155] = 63
-  local ext_most = { 127, 99, 99, 7, 2, 63, 15, 7, 3, 16, 7, 3, 1 }     -- (Dexed::getOpExtMax)
-  N.md_op_ext_max = function(i) return ext_most[i + 1] or 0 end
-  N.md_voice_byte_max = function(i) return most[i] or 0 end
 
   -- files and folders
   ffi.cdef [[
@@ -249,8 +171,6 @@ return function(repo, out, files, cores, task)
   -- the same for the jobs (support/filework.cpp), a step each time its result is asked for
   if task then
     local works = { "write", "read", "list", "stat", "mkdir", "remove", "replace" }
-    constants.files = { Full = 100, Large = 101 }
-    for i, name in ipairs(works) do constants.files[name] = i - 1 end
     local now                           -- { step = coroutine, result = , data = }
     local steps = {}
     local function part() coroutine.yield() end
@@ -310,27 +230,24 @@ return function(repo, out, files, cores, task)
     function N.md_file_size() return now and now.data and #now.data or 0 end
     function N.md_file_drop() if now and now.result then now = nil end end
     N.md_loop_pass = function() return world.passes or 0 end
+  else
+    N.constants.files = nil             -- (files.lua then does all at once)
   end
 
   -- the rest of the Pi
   N.md_log = function(level, line) if world.log then world.log(level, ffi.string(line)) end end
   N.md_lcd_chunk_get = function() return 8 end
-  N.md_gpio_read = function() return 1 end
   N.md_ev_device_name = function(i) return text(({ [0] = "ui", "ttyS1", "umidi1" })[i] or "") end
   N.md_boot_reason = function() return text "" end
-  N.md_record_save_file = function() return text "" end
   package.preload.native = function() return N end
   world.native = N
 
   ---------------------------------------------------------------------------
   -- The boot (main.lua's steps that matter here), and the main loop
-  N.restarted = false
   local config = require "config"
-  local platform = { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true, SafeLevel = 0, ThruRoutes = 32,
-                     MaxEncoders = 16, MaxPanes = 16, BlockFrames = 64 }
-  local cfg = config.resolve({}, platform)
+  local cfg = config.resolve({}, pi.platform)
   cfg.display.type, cfg.display.welcome, cfg.controls.encoders = "hd44780", "", {}
-  config.current, config.loaded, config.platform = cfg, cfg, platform
+  config.current, config.loaded, config.platform = cfg, cfg, pi.platform
 
   local synth, performance = require "synth", require "performance"
   local menu, midi, ui = require "menu", require "midi", require "ui"

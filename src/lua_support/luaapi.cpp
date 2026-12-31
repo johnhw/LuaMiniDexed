@@ -29,6 +29,10 @@
 #include "filework.h"
 #include "net/ftpworker.h"
 #include "net/telnet.h"
+#include "gamepad.h"
+#include "midiparser.h"
+#include "minidexed.h"
+#include "screenconsole.h"
 #include <circle/device.h>
 #include <circle/koptions.h>
 #include <circle/startup.h>
@@ -51,20 +55,19 @@ extern "C"
 
 LOGMODULE ("luaapi");
 
-// The event queue's devices, and its ring for long messages (SysEx): Lua
-// has the ring's size as a constant (LongBufferSize)
+// The event queue's devices, and its ring for long messages (SysEx)
 static const unsigned MaxDevices = 16;
-static const unsigned LongBufferSize = 16384;		// power of 2
+static const unsigned LongBufferSize = CLuaAPI::LongBufferSize;
 
 // ---------------------------------------------------------------------------
 // Registration
 
-// The trace categories (trace.h's bits) by name: the lines' prefix, and
-// Lua's (native.constants.trace)
+// The trace categories by name: the lines' prefix
 static const struct { unsigned nBit; const char *pName; } TraceCategories[] =
 {
-	{TraceSynth, "synth"}, {TraceMIDI, "midi"}, {TraceLCD, "lcd"}, {TraceMenu, "menu"},
-	{TraceEvent, "event"}, {TraceDisplay, "display"}, {TraceNet, "net"}, {TraceGPIO, "gpio"},
+#define TRACE_CATEGORY(name, bit)	{bit, #name},
+	LUAAPI_TRACE_CONSTANTS (TRACE_CATEGORY)
+#undef TRACE_CATEGORY
 };
 
 void CLuaAPI::Register (lua_State *L)
@@ -92,44 +95,22 @@ void CLuaAPI::Register (lua_State *L)
 	lua_setfield (L, -2, "test");
 #undef LUAAPI_ENTRY
 
-	// The numbers Lua must agree with C++ on, by name
 	lua_newtable (L);
-	lua_pushnumber (L, LOGGER_BUFSIZE);	// md_log_read's most
-	lua_setfield (L, -2, "LogSize");
-	lua_pushnumber (L, LongBufferSize);	// the longest message queued (SysEx)
-	lua_setfield (L, -2, "LongBufferSize");
+#define LUAAPI_NUMBER(name, value)					\
+	lua_pushnumber (L, value);					\
+	lua_setfield (L, -2, #name);
+	LUAAPI_CONSTANTS (LUAAPI_NUMBER)
+	lua_newtable (L);
+	LUAAPI_TRACE_CONSTANTS (LUAAPI_NUMBER)
+	lua_setfield (L, -2, "trace");
+	lua_newtable (L);
+	LUAAPI_FILE_CONSTANTS (LUAAPI_NUMBER)
+	lua_setfield (L, -2, "files");
+#undef LUAAPI_NUMBER
 	lua_pushstring (L, RecoveryTempSuffix);	// (ftpworker.h)
 	lua_setfield (L, -2, "RecoveryTempSuffix");
 	lua_pushstring (L, RecoveryOldSuffix);
 	lua_setfield (L, -2, "RecoveryOldSuffix");
-	lua_newtable (L);			// trace = { synth = 1, ... } (lua/trace.lua)
-	for (const auto &C : TraceCategories)
-	{
-		lua_pushnumber (L, C.nBit);
-		lua_setfield (L, -2, C.pName);
-	}
-	lua_setfield (L, -2, "trace");
-	lua_pushnumber (L, CBlackBox::Events + CBlackBox::AudioEvents);	// md_box_events' and md_box_log's most
-	lua_setfield (L, -2, "BoxEvents");
-	lua_pushnumber (L, CBlackBox::LogSize);
-	lua_setfield (L, -2, "BoxLogSize");
-	lua_pushnumber (L, CLuaEngine::RebootLatestSeconds);	// s; card.lua's RebootWait is within it
-	lua_setfield (L, -2, "RebootLatest");
-	// (md_file_ask's nWork, and the results that are not FatFs's: lua/files.lua)
-	static const struct { const char *pName; int nValue; } FileNames[] =
-	{
-		{"write", CFileWork::WorkWrite}, {"read", CFileWork::WorkRead}, {"list", CFileWork::WorkList},
-		{"stat", CFileWork::WorkStat}, {"mkdir", CFileWork::WorkMakeDir}, {"remove", CFileWork::WorkRemove},
-		{"replace", CFileWork::WorkReplace}, {"Full", -CFileWork::ErrorFull}, {"Large", -CFileWork::ErrorLarge},
-	};
-	lua_newtable (L);
-	for (const auto &F : FileNames)
-	{
-		lua_pushnumber (L, F.nValue);
-		lua_setfield (L, -2, F.pName);
-	}
-	lua_setfield (L, -2, "files");
-	SetConstants (L);
 	lua_setfield (L, -2, "constants");
 
 	lua_setglobal (L, "_NATIVE");
