@@ -3,6 +3,8 @@
 --
 --   storage.mounted(volume)    true if mounted ("USB:"); false and why if
 --                              plugged in but not mountable; nil if absent
+--   storage.label(volume)      a mounted drive's name, "MYTAKES", as a computer shows it; nil: it has none
+--   storage.named(name)        the mounted drive of that name (capitals or not): its volume; the first, if two have it; or nil
 --   storage.first()            the first drive that is mounted: its volume, or nil
 --   storage.hold(volume, on)   a file is being written there (record.lua's
 --                              save): it is not let go meanwhile
@@ -13,6 +15,7 @@
 -- mounted true, false (plugged in, not mountable: unformatted, or a file
 -- system FatFs does not read) or nil (taken out).
 
+local ffi = require "ffi"
 local native = require "native"
 local hooks = require "hooks"
 local sched = require("sched").own
@@ -35,6 +38,7 @@ local InUse = -16
 -- SHARED: the poll mounts and lets go, a recording holds a drive over many passes; guard: one context: the main loop
 local state = {}                -- volume = true (mounted), false (not mountable)
 local why = {}                  -- volume = why it was not mountable
+local label = {}                -- volume = its name
 local held = {}                 -- volume = true while a file is written there
 
 function M.mounted(volume)
@@ -46,6 +50,14 @@ end
 function M.first()
   for _, d in ipairs(M.Drives) do
     if state[d.volume] then return d.volume end
+  end
+end
+
+function M.label(volume) return label[volume] end
+function M.named(name)
+  for _, d in ipairs(M.Drives) do
+    local its = state[d.volume] and label[d.volume]
+    if its and its:upper() == name:upper() then return d.volume end
   end
 end
 
@@ -67,7 +79,9 @@ function M.poll()
       if r ~= InUse then
         state[v] = r == 1
         if r == 1 then
-          log("%s mounted (%s)", v, d.device)
+          local text = ffi.new("char[?]", 36)
+          label[v] = native.md_fs_label(v, text) == 1 and ffi.string(text) or nil
+          log("%s mounted (%s%s)", v, d.device, label[v] and ", " .. label[v] or "")
           -- (exFAT: counted, a second at most; then a recording knows how long there is room for)
           if native.md_fs_free_kb(v) < 0 then
             jobs.add { kind = "space", where = v, fn = function()
@@ -84,7 +98,7 @@ function M.poll()
       end
     elseif not present and state[v] ~= nil and not held[v] then
       if not state[v] or native.md_fs_mount(v, 0) ~= InUse then
-        state[v], why[v] = nil, nil
+        state[v], why[v], label[v] = nil, nil, nil
         log("%s taken out", v)
         changed(v)
       end

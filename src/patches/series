@@ -48,5 +48,6 @@ circle-fatfs-trim.diff
 circle-fatfs-grow.diff
 circle-sdhost-yield.diff
 circle-fatfs-lost.diff
+circle-fatfs-label.diff
 circle-usb-pads.diff
 stdlib-newlib-O2.diff

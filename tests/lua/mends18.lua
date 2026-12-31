@@ -33,11 +33,16 @@ function M.run(log)
 
   -- drives: two that are there, then the first taken out
   local there, present, mount, free = {}, native.md_device_present, native.md_fs_mount, native.md_fs_free_kb
+  local names, label = {}, native.md_fs_label
   local cfg = require("util").copy(config.current)
   local ok, err = pcall(function()
     native.md_device_present = function(name) return there[name] and 1 or 0 end
     native.md_fs_mount = function() return 1 end
     native.md_fs_free_kb = function() return 1000 end
+    native.md_fs_label = function(volume, text)
+      if names[volume] then require("ffi").copy(text, names[volume]) end
+      return names[volume] and 1 or 0
+    end
     local function file(target)
       storage.poll()
       cfg.record.target, cfg.record.mode, cfg.record.naming = target, "off", "basic"
@@ -51,6 +56,23 @@ function M.run(log)
     check(file("auto") == "USB:", "two drives: the first")
     check(file("USB2:") == "USB2:", "two drives: the second, if it is asked for")
     check(file("SD:") == "SD:", "two drives: the card, if it is asked for")
+    -- by its name, whichever port it is in
+    names["USB:"], names["USB2:"] = "MYTAKES", "Other"
+    there.umsd1, there.umsd2 = nil, nil
+    check(file("MYTAKES") == "no USB drive called MYTAKES", "a drive by its name, not there: refused, and why", file("MYTAKES"))
+    there.umsd1, there.umsd2 = true, true
+    check(file("mytakes") == "USB:" and file("OTHER") == "USB2:", "a drive by its name, capitals or not")
+    names["USB:"], names["USB2:"] = "Other", "MYTAKES"
+    there.umsd1, there.umsd2 = nil, nil
+    storage.poll()
+    there.umsd1, there.umsd2 = true, true
+    check(file("MYTAKES") == "USB2:", "the drives the other way round: that name still")
+    names["USB:"] = "MYTAKES"
+    there.umsd1 = nil
+    storage.poll()
+    there.umsd1 = true
+    check(file("MYTAKES") == "USB:", "two of one name: the first")
+    names["USB:"] = nil
     there.umsd1 = nil
     check(file("auto") == "USB2:", "the first taken out: the one that is left")
     check(not file("USB:"):find("^%w+:$"), "the first taken out, and asked for: none")
@@ -58,6 +80,7 @@ function M.run(log)
     check(file("auto") == "SD:", "both taken out: the card")
   end)
   native.md_device_present, native.md_fs_mount, native.md_fs_free_kb = present, mount, free
+  native.md_fs_label = label
   storage.poll()
   record.configure(config.current)
   check(ok, "drives: " .. tostring(err))

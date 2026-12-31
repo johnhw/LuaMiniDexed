@@ -206,7 +206,7 @@ check "pulled out while it is recorded: the next goes to the card" "$LOG" "AGAIN
 
 # Two drives: the second is recorded to if record.target says so
 IMG2=$OUT/usbdrive2.img
-for i in "$IMG" "$IMG2"; do rm -f "$i"; truncate -s 64M "$i"; mkfs.vfat -F 32 -n USBTEST "$i" >/dev/null; done
+for i in "$IMG:USBTEST" "$IMG2:MYTAKES"; do rm -f "${i%:*}"; truncate -s 64M "${i%:*}"; mkfs.vfat -F 32 -n "${i##*:}" "${i%:*}" >/dev/null; done
 cat > "$OUT/usbdrive-two.cmd" <<EOF
 wait until 30000 require("storage").mounted("USB:") and require("storage").mounted("USB2:")
 lua local r=require("record") local c=require("util").copy(require("config").current.record) c.mode, c.seconds, c.target, c.naming, c.save_on_stop = "once", 10, "USB2:", "basic", false r.configure({record=c}) r.start()
@@ -214,10 +214,13 @@ wait until 60000 require("record").status().seconds > 1
 lua local r=require("record") r.stop() _G.OK, _G.PATH = r.save()
 wait until 100000 require("record").status().state == "saved"
 lua print("TWO", _G.OK, _G.PATH)
+lua local r=require("record") local c=require("util").copy(require("config").current.record) c.mode, c.target, c.naming = "once", "MyTakes", "basic" r.configure({record=c}) print("NAMED", r.status().next_file) c.target = "Nobody" r.configure({record=c}) print("NOBODY", r.next_file())
 quit 0
 EOF
 RUN_OPTS="-u $IMG -u $IMG2" "$TESTS/run-qemu.sh" -t 200 "$OUT/usbdrive-two.cmd" >/dev/null 2>&1 || true
 check "two drives: saved to the second" "$OUT/usbdrive-two.log" "TWO	true	USB2:/recordings/0001.wav"
+check "two drives: one by its name" "$OUT/usbdrive-two.log" "NAMED	USB2:/recordings/0002.wav"
+check "two drives: a name that none has: refused, and why" "$OUT/usbdrive-two.log" "NOBODY	nil	no USB drive called Nobody"
 check "two drives: read back on the host" <(mdir -i "$IMG2" -b ::/recordings 2>&1) "0001.wav"
 rm -f "$IMG2"
 

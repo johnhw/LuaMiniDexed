@@ -208,6 +208,15 @@ int main (void)
 	{
 		const vector<uint8_t> Blank = Format (F);
 		const bool bExFAT = F.nType == FM_EXFAT;
+		// the drive's name (circle-fatfs-label.diff): none, given, and another
+		Mount ();
+		for (const char *pName : { "", "MYTAKES", "ELEVEN CHAR" })
+		{
+			char Name[36] = "?";
+			if (*pName) Check (f_setlabel ((string ("SD:") + pName).c_str ()) == FR_OK, string (F.pName) + ": f_setlabel");
+			Check (f_getlabel ("SD:", Name, 0) == FR_OK && !strcmp (Name, pName), string (F.pName) + ": the name \"" + pName + "\", got \"" + Name + "\"");
+		}
+		Unmount ();
 		long nCuts = 0, nTorn = 0;
 		for (int nCase = 0; nCase < 2 * 16; nCase++)	// (with an old file, and without; a sector has 16 entries)
 		{

@@ -13,6 +13,7 @@ if you are moving from the original MiniDexed.
 - **A script that is always there:** Performance → Scripts has *Always* beside On and Off. The script is there whatever performance plays, and after a restart (`lua.always_load`).
 - **Tap tempo:** the action `tap`, for a button, a key, a pad's button or a CC (`midi.cc[20] = "action:tap"`). Tapped in time, it sets the tempo that the arpeggiator, the LFOs and the delay keep to. While a MIDI clock drives, it changes nothing.
 - **A second USB drive** can be recorded to: `record.target = "USB2:"` (or `"USB3:"`). `"auto"` takes the first that is plugged in, whichever port or order it came in.
+- **A recording's drive by its name:** `record.target = "MYTAKES"`, or Record → Drive, records to the USB drive of that name, whichever port it is in.
 - **An exFAT drive's free space** is known, so a recording says how long there is room for, as on FAT32.
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
 - **Fixed:** a save could be refused ("not enough memory") just after a script had taken all the memory. A script that changed a table it had given to `config.set` changed the setting, unchecked.

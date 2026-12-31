@@ -1046,7 +1046,7 @@ to follow a complete task.
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
 | **Lock** | the knobs, buttons and menus do nothing, but a button for `panic`, until one of them is held for two seconds: for a box [among strangers](playing_together.md#several-people-at-one-box) |
 | **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
-| **Record** | only if `record.mode` was not `"off"` at the start: Save, Rec/Stop (once it has stopped, it saves what is not saved yet, then starts again), Mode (from a start to a stop, or always the last `record.seconds`; it asks before it lets go what is not saved), Next file, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
+| **Record** | only if `record.mode` was not `"off"` at the start: Save, Rec/Stop (once it has stopped, it saves what is not saved yet, then starts again), Mode (from a start to a stop, or always the last `record.seconds`; it asks before it lets go what is not saved), Drive (Auto, the SD card, or a USB drive by its name: `record.target`), Next file, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
 
 | In a TG's menu | |
 |---|---|
@@ -1678,7 +1678,8 @@ record.save = "stop"          -- stop: the sound is muted while a file is writte
 record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
 record.source = "mix"         -- mix: the output; dry: the TGs before the effects
-record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:", "USB2:"
+record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:", "USB2:",
+                             -- or a drive's name, "MYTAKES"
 record.naming = "auto"        -- auto: recordings/NAME/SESSION/; basic: recordings/; custom: record.path/
 record.path = "recordings"    -- (custom)
 record.audio = true           -- the WAV file (false: only the MIDI file and the patch)
@@ -1797,7 +1798,10 @@ A WAV file holds at most 4 GB (about 3 hours of stereo float).
 as `USB:`, and the HDMI screen's Disk light comes on; the log says if it cannot be read
 (unformatted, or NTFS). With `record.target = "auto"` (the default) recordings go to it
 while it is plugged in, else to the card. A second and a third drive are `USB2:` and `USB3:`:
-`record.target = "USB2:"` records to the second. Don't pull it out while a file is being saved to
+`record.target = "USB2:"` records to the second. Which is which goes by the port and the order they came in, so better
+is **a drive's name,** as your computer shows it: `record.target = "MYTAKES"` records to that drive whichever port it is in (11
+characters at most, letters without accents, capitals or not; of two with one name, the first). While it is not there, nothing is recorded to another in its place: the
+display says `No drive`. **Record → Drive** chooses among those plugged in, by their names, and is remembered. Don't pull it out while a file is being saved to
 it (the save fails, and the recording is kept to save again). A drive that stops answering is
 given up after 5 seconds or so, and used again once it is taken out and put back. Scripts can read and write
 it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.

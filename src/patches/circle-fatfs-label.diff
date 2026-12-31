@@ -1,0 +1,24 @@
+circle-fatfs-label: FatFs tells a drive's name
+
+`f_getlabel` is compiled in (`FF_USE_LABEL`): off, there is no such function.
+
+Why: `record.target = "MYTAKES"` records to the USB drive of that name, whichever port it is in
+(`storage.lua`, `md_fs_label`).
+
+Checked by: host test `fatfs` (names given and read back, on FAT32 and exFAT), and `run-usbdrive.sh`.
+
+diff --git a/addon/fatfs/ffconf.h b/addon/fatfs/ffconf.h
+--- a/addon/fatfs/ffconf.h
++++ b/addon/fatfs/ffconf.h
+@@ -51,9 +51,10 @@
+ /  (0:Disable or 1:Enable) Also FF_FS_READONLY needs to be 0 to enable this option. */
+ 
+ 
+-#define FF_USE_LABEL	0
++#define FF_USE_LABEL	1
+ /* This option switches volume label API functions, f_getlabel() and f_setlabel().
+ /  (0:Disable or 1:Enable) */
++/* MiniDexed: a USB drive's name, for record.target (md_fs_label). */
+ 
+ 
+ #define FF_USE_FORWARD	0

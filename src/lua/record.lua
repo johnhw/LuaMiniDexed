@@ -551,6 +551,10 @@ function volume(settings)
   if want == "auto" then
     local drive = storage.first()
     if drive then return drive end
+  elseif want ~= "SD:" and not want:find(":", 1, true) then        -- (a drive by its name)
+    local drive = storage.named(want)
+    if drive then return drive end
+    return nil, ("no USB drive called %s"):format(want)
   elseif want ~= "SD:" then
     local mounted, why = storage.mounted(want)
     if mounted then return want end
@@ -881,6 +885,7 @@ end)
 -- The Record menu, in the main menu when record.mode is not off (at the
 -- boot: a mode set while running shows it after a reset)
 local Ways = config.row("record.save").choices
+local Places = require("configschema").RecordPlaces
 local function save_text(sec) return ("Save %s?"):format(time_text(sec)) end
 hooks.on("menu.build", function(menus)
   local mode = ((config.current or {}).record or {}).mode
@@ -931,6 +936,30 @@ hooks.on("menu.build", function(menus)
       local f = st.writing or (st.saving and st.saving.file) or st.next_file
       return f and f:match("[^/]*$"):gsub("%.%a+$", "") or "-"
     end },
+    -- record.target: the card, a drive by its name (whichever port it is in then), or by its port if it has none
+    menu.value_item { name = "Drive", min = 1, max = #Places, kept = true,
+      get = function()
+        local want = config.current.record.target
+        for i, place in ipairs(Places) do if place == want then return i end end
+        local storage = require "storage"
+        local drive = storage.named(want)
+        for i, place in ipairs(Places) do if place == drive then return i end end
+        return 0
+      end,
+      set = function(n)
+        if n == 0 then return end
+        local storage = require "storage"
+        local name = storage.label(Places[n])
+        if name and storage.named(name) ~= Places[n] then name = nil end        -- (another has the name too)
+        local ok, why = asleft.set("record.target", name or Places[n])
+        if not ok then say("Record", "Not set", tostring(why), 4000) end
+      end,
+      format = function(n)
+        if n == 0 then return config.current.record.target .. "?" end   -- (a name, and it is not there)
+        if n == 1 then return "Auto" elseif n == 2 then return "SD card" end
+        local storage, place = require "storage", Places[n]
+        return storage.label(place) or place .. (storage.mounted(place) and " no name" or " none")
+      end },
     -- record.save: whether the sound waits for a file, or the file for nobody
     menu.value_item { name = "Saving", min = 1, max = #Ways, kept = true,
       get = function() return config.current.record.save == Ways[2] and 2 or 1 end,

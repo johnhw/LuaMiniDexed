@@ -165,6 +165,9 @@ M.sections = {
 --   live:    true for a setting read each time it is used, so config.set
 --            changes it at once with no module's on_change to apply it
 --
+-- record.target's places; any other is a drive's name
+M.RecordPlaces = { "auto", "SD:", "USB:", "USB2:", "USB3:" }
+
 -- The controls' default: the menu encoder (a KY-040) with its switch
 local MENU_ENCODERS = {
   { clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press",
@@ -417,7 +420,12 @@ M.schema = {
     end },
   { "record.format",                    "choice", "float",      "float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time", choices = { "float", "16" } },
   { "record.source",                    "choice", "mix",        "mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start", choices = { "mix", "dry" } },
-  { "record.target",                    "choice", "auto",       "where files go: auto, the first USB drive if one is plugged in, else the card; SD:, USB:, USB2: (a second drive) or USB3: only that", choices = { "auto", "SD:", "USB:", "USB2:", "USB3:" } },
+  { "record.target",                    "string", "auto",       "where files go: auto, the first USB drive if one is plugged in, else the card; \"SD:\", \"USB:\", \"USB2:\" (a second drive) or \"USB3:\", only that; or a USB drive's name, \"MYTAKES\" (11 characters at most, capitals or not): that drive, whichever port it is in",
+    fix = function(v)
+      for _, place in ipairs(M.RecordPlaces) do if place:lower() == v:lower() then return place end end
+      if v == "" or v:find(":", 1, true) then return "auto", ("%s is no drive: auto is used"):format(v == "" and "(empty)" or v) end
+      return v, #v > 11 and ("a drive's name has 11 characters at most, so none is called %s"):format(v) or nil
+    end },
   { "record.naming",                    "choice", "auto",       "the files' folder: auto, recordings/NAME/SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: recordings/tiger/acre-ruby/); basic, recordings/; custom, record.path/. Files are 0001.wav, 0002.wav, ...: one more than the highest there; with auto, than in any session's folder", choices = { "auto", "basic", "custom" } },
   { "record.path",                      "string", "recordings", "record.naming = \"custom\": the folder, on record.target's volume, made if it is missing" },
   { "record.midi",                      "choice", "both",       "a MIDI file beside each recording (0001.mid), timed to fit the WAV: in, what came in (every device, before scripts and routing: track 1); out, what each TG was given after them (a track each); both; or off", choices = { "both", "in", "out", "off" } },

@@ -911,6 +911,14 @@ int md_fs_mount (const char *pVolume, int bMount)
 	return -FR_INVALID_DRIVE;
 }
 
+int md_fs_label (const char *pVolume, char *pName)
+{
+	if (pVolume == 0 || pName == 0) return -FR_INVALID_DRIVE;
+	pName[0] = 0;
+	const FRESULT Result = f_getlabel (pVolume, pName, 0);
+	return Result != FR_OK ? -(int) Result : pName[0] != 0;
+}
+
 double md_fs_free_kb (const char *pVolume)
 {
 	const FATFS *pFS = 0;

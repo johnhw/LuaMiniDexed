@@ -386,6 +386,8 @@ extern "C"
 	/* (bMount; 1 if it is already) or let go (after it is taken out): */ \
 	/* 1, or -FRESULT (-16, FR_LOCKED: a task is using it: try again) */ \
 	X (int, md_fs_mount, (const char *pVolume, int bMount)) \
+	/* A mounted volume's name (its label) into pName, 36 bytes at least: 1; 0, it has none; or -FRESULT */ \
+	X (int, md_fs_label, (const char *pVolume, char *pName)) \
 	/* The SD card's bus clock in MHz: 50 with cmdline.txt's sdfast=1 and */ \
 	/* a card that can, else 25; 0: no card */ \
 	X (unsigned, md_card_mhz, (void)) \
