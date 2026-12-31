@@ -113,6 +113,9 @@ local function apply_performance(root)
 end
 
 local function go(path)
+  for name in path:gmatch("[^/]+") do   -- (16 columns, with the marker: as menuwalk asks of the menus' own)
+    if #name > 14 then return name .. ": more than 14 letters" end
+  end
   local ok, err = menu.go(path)
   return ok or err
 end
@@ -1690,7 +1693,7 @@ function M.run(log)
     text, said = add(code)
     check("setlist: a list made by code: refused", said, "|Not added|File has code")
     check("setlist: and as it was", text, code)
-    check("setlist: in the Performance menu", go("/Performance/Add to Set List"), true)
+    check("setlist: in the Performance menu", go("/Performance/Add to Setlist"), true)
   end)
   os.remove(SetList .. ".bak")
   main.settled = settled
@@ -1705,6 +1708,11 @@ function M.run(log)
     local name
     for _, x in ipairs(scripts.library()) do if x == "transpose" or x == "setlist" then name = name or x end end
     local was, need = config.get("lua.always_load"), performance.load_scripts
+    local asleft = require "asleft"             -- (what the menus keep, in a file of the test's: the next test starts without)
+    local file = asleft.File
+    asleft.File = "SD:/test-examples-asleft.lua"
+    os.remove(asleft.File)
+    asleft.start()
     check("always: one in the library", name ~= nil, true)
     if name then
       check("always: its item", go("/Performance/Scripts/" .. name), true)
@@ -1729,6 +1737,9 @@ function M.run(log)
       config.set("lua.always_load", was)
       performance.set_load_scripts(need)
     end
+    os.remove(asleft.File)
+    asleft.File = file
+    asleft.start()
   end
   -- (the performance loaded again: TG 1 on channel 1, the rest off)
   for tg = 1, synth.tg_count() do synth.set(tg, "channel", tg == 1 and 1 or "off") end

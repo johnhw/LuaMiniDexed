@@ -21,7 +21,7 @@
 -- menus, moves the place to it, so that the next step goes on from there.
 --
 -- Menu: Set List (at the end of the main menu): up and down step through
--- the songs, loading each. Performance > Add to Set List puts the performance
+-- the songs, loading each. Performance > Add to Setlist puts the performance
 -- that plays at the end of the list, and says where that is ("12: Ballad"). The
 -- file stays as you wrote it but for the new line, and SD:/setlist.lua.bak is the one
 -- before. If it has code that makes it impossible to add a line, it is left as it is.
@@ -267,7 +267,7 @@ hooks.on("menu.build", function(menus)
     end,
   })
   menu.add(menus.performance, menu.command_item {
-    name = "Add to Set List", run = add_this,
+    name = "Add to Setlist", run = add_this,
     format = function()
       local where, name = this()
       return where and ("%d: %s"):format(#songs + 1, name) or name

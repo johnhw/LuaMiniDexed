@@ -104,7 +104,7 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   without triggering panic on the volume knob.
 - **Put sounds in order.** Set **Performance → Scripts → setlist** to *Always*.
   Load each song's performance in playing order, and press
-  **Performance → Add to Set List** (it says which place: `12: Ballad`; a performance that
+  **Performance → Add to Setlist** (it says which place: `12: Ballad`; a performance that
   was never saved must be saved first). To take a song out, or move one, edit the list: `setlist.lua` at the
   root of the card, for example `return { { bank = 127, perf = 1, name = "Opener" } }`.
   What you wrote there stays, comments too; `setlist.lua.bak` is the list before the last
