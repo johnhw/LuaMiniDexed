@@ -64,9 +64,23 @@ jobs_ok() {
 	[[ $1 =~ ^[1-9][0-9]*$ ]] || { echo "$(basename "$0"): -j takes a number of jobs, 1 or more, not \"$1\"" >&2; exit 2; }
 }
 
+# A trace without the TG parameters (lines "synth NAME tg=N v=V") that the expected one ($1) knows nothing of, if each stayed at one
+# value: a parameter that is new since the freeze, sent with all the others at each load. Which they are goes to stderr
+without_new() {
+	awk 'NR == FNR { if ($1 == "synth") known[$2]; next }
+		$1 == "synth" && NF == 4 && $3 ~ /^tg=/ && $4 ~ /^v=/ && !($2 in known) {
+			if (!($2 in value)) value[$2] = $4; else if (value[$2] != $4) moved[$2]
+			line[FNR] = $0; new[FNR] = $2; last = FNR; next }
+		{ line[FNR] = $0; last = FNR }
+		END {
+			for (i = 1; i <= last; i++) if (!(i in new) || new[i] in moved) print line[i]
+			for (n in value) if (!(n in moved)) print n > "/dev/stderr"
+		}' "$1" "$2"
+}
+
 expect() {
 	local name=$1 file=$2 label=$3
-	local exp=$EXPECTED/$name.gz
+	local exp=$EXPECTED/$name.gz new
 	if [ -n "$FREEZE" ]; then
 		# (what a run that failed left is no output to freeze)
 		if [ "${STATUS:-0}" != 0 ]; then
@@ -88,6 +102,8 @@ expect() {
 	fi
 	if cmp -s <(zcat "$exp") "$file"; then
 		echo "$label: as expected ($(wc -l < "$file") lines)"
+	elif new=$(cmp -s <(zcat "$exp") <(without_new <(zcat "$exp") "$file" 2>/dev/null) && without_new <(zcat "$exp") "$file" 2>&1 >/dev/null) && [ -n "$new" ]; then
+		echo "$label: as expected, but for what is new since it was frozen: $(echo $new)"
 	else
 		echo "$label: DIFFERS from $name" >&2
 		if [ -n "$KEEP" ]; then
