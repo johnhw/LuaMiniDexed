@@ -36,3 +36,4 @@ can be done to a voice.
 | [`waves`](lua/waves.lua) **S** | The operators' waves and their harmonic tables |
 | [`algorithms`](lua/algorithms.lua) **S** | FM algorithms of a script's own (33-128) |
 | [`tx81z`](lua/tx81z.lua) | An operator's TX81Z frequency, and the DX7 frequency nearest it |
+| [`dx7swap`](lua/dx7swap.lua) | voices and banks to a real DX7 and from one, from a TG's menu (DX7 Exchange) |

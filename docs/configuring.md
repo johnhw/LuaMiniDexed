@@ -1535,6 +1535,21 @@ What MiniDexed understands, from any input, besides [its own messages](#operator
 | MIDI Tuning Standard: a bulk dump, or changes of single notes | tunes every TG, until a System Reset |
 | Identity Request | [answered](#identity-request) |
 
+#### With a real DX7
+
+A TG's menu **DX7 Exchange** sends its voice, or the 32 of its bank, to a DX7, and gets them from one. **This has been checked by the messages alone, not yet with a real
+DX7:** try it first with a sound that you have a copy of.
+
+Connect MIDI out to the DX7's in, and its out to an input here. Set *Port* (`midi.voice_dump_device`) and *Channel* (`midi.dx7_channel`), the DX7's MIDI
+channel. On the DX7, make system information available ("SYS INFO AVAIL", with the MIDI functions) and switch its memory protection off; it refuses voices otherwise.
+
+- **Send Voice:** what a DX7 has not (operator waves, TX81Z tuning, key curves, the filter, the overdrive) is asked about first: "Lose waves?". It would sound different
+  there. An operator that is off is sent with an output level of 0, which sounds the same.
+- **Send Bank** sends the bank as it is stored, all 32 voices, **over those in the DX7's memory**. Save them first, with Get Bank.
+- **Get Voice, Get Bank** ask the DX7. Some answer (the TX7's manual describes it); for the first DX7 no manual that we found says so. After a second and a half the display says "Send it now": send
+  it from the DX7's own panel within a minute. The next voice that comes, on any channel, goes to this TG, and Undo has the one before back. A bank is
+  saved as a new one, and its number is shown. Select again stops the waiting.
+
 ### Network
 
 For a wireless setup, follow [Wi-Fi in the Quick start](quickstart.md#wi-fi).

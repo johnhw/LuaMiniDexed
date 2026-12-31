@@ -170,6 +170,8 @@ return function(M, S)
   -- own: ext_sysex). One that no TG takes is logged once, not once a TG.
   local plays = require("cores").by.dexed.plays
   local function tg_sysex(data, n, device, cable)
+    local swap = package.loaded.dx7swap         -- (one that the menus asked a DX7 for)
+    if swap and swap.take(data, n) then return end
     local ext = is_ext_sysex(data, n)
     local channel = band(data[ext and 5 or 2], 15) + 1
     local refused, refusals

@@ -483,6 +483,9 @@ local function voices_undo(first, last)
   end, set_sounds
 end
 
+-- change() changes TG tg's sound: one step to undo (for what comes later than its item's Select: a voice asked for)
+function M.sound_step(tg, change) changing(change, voices_undo(tg)) end
+
 -- A performance loaded is undone with a checkpoint, and where the performance was (Save goes
 -- on writing to its file once the load is undone). It is taken by the load's own job, as it
 -- begins: all of it is then of one moment, before the scripts, the TGs past this Pi's count or

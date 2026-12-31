@@ -626,7 +626,7 @@ function M.build(H, L)
   local function fill(menu, list)
     if type(list) == "function" then list = list() end
     menu.wrap, menu.part = list.wrap, list.part
-    menu.fill = list.fill and H[list.fill]
+    menu.fill = type(list.fill) == "function" and list.fill or H[list.fill]      -- (a core's own is a function)
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}
       if (multi or not o.multi) and (locked or not o.locked) and (has_screen or not o.screen) and (cores.several or not o.several) and (not o.uses or L.core.uses(o.uses)) then

@@ -168,7 +168,8 @@
 -- midi.notes_off_by_device = false         -- true: All Notes Off (CC 123) from one MIDI input ends the notes only of TGs that hear that input (a TG's device): for several players, each at a keyboard, or a drone on a TG whose channel is off; false: of every TG on its channel, and of those whose channel is off
 -- midi.ignore_all_notes_off = false        -- true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not
 -- midi.auto_voice_dump_on_pc = false       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
--- midi.voice_dump_device = "ttyS1"         -- the device auto_voice_dump_on_pc sends it out of
+-- midi.voice_dump_device = "ttyS1"         -- the device auto_voice_dump_on_pc sends it out of, and a TG's menu DX7 Exchange its voices and banks
+-- midi.dx7_channel = 1                     -- 1 to 16; the MIDI channel of the DX7 at that device (DX7 Exchange)
 -- midi.headerless_sysex_voices = false     -- true: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too. Read at boot
 -- midi.program_out = nil                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
 -- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; docs/configuring.md, MIDI) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; any of these with a - before it, the other way round; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel

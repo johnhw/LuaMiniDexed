@@ -126,4 +126,53 @@ return function(M)
   end
   gather("Pitch EG", "^pitch_eg")
   gather("LFO", "^lfo%.", "pitch_mod_sens")
+
+  -- DX7 Exchange: voices and banks to a real one and from it (dx7swap.lua)
+  M.insert(Menus.tg, "edit_voice", { "DX7 Exchange", menu = "dx7_exchange" })
+  Menus.dx7_exchange = { fill = function(m)
+    for i = #m, 1, -1 do m[i] = nil end
+    local config, menu, swap = require "config", require "menu", require "dx7swap"
+    local events = require "events"
+    local function send(name, what, ask)
+      return menu.command_item { name = name, format = function() return "to the DX7" end, ask = ask, run = function()
+        local tg = menu.tg()
+        local ok, why = swap["send_" .. what](tg)
+        menu.message(name, ok and "Sent" or "Not sent", ok and (what == "voice" and synth.voice_name(tg) or "32 voices") or why)
+      end }
+    end
+    local function get(name, what)
+      return menu.command_item { name = name, live = true,
+        format = function() return swap.waits() == what and "Waiting: stop?" or "from the DX7" end, run = function()
+          if swap.waits() == what then return swap.stop() end
+          menu.message(name, "Asking", "", swap.AskMs, true)
+          swap.get(menu.tg(), what, function(how, more)
+            if how == "wait" then menu.message(name, more and "Came damaged" or "No answer", more and "Send it again" or "Send it now", 6000, true)
+            else menu.message(name, how and "Got it" or "Nothing", more, nil, true) end
+          end)
+        end }
+    end
+    -- (what a DX7 has not, asked first: it would sound another there)
+    m[1] = send("Send Voice", "voice", function()
+      local lacks = swap.lacks(menu.tg())
+      if #lacks > 0 then return ("Lose %s%s?"):format(lacks[1], #lacks > 1 and " +" .. #lacks - 1 or "") end       -- (16 columns)
+    end)
+    m[2] = get("Get Voice", "voice")
+    m[3] = send("Send Bank", "bank")
+    m[4] = get("Get Bank", "bank")
+    local ports, at = {}, config.get "midi.voice_dump_device"
+    for _, name in ipairs(events.devices()) do
+      if name ~= "ui" and not name:match("^ukbd") and not name:match("^upad") then ports[#ports + 1] = name end
+    end
+    local there = false
+    for _, name in ipairs(ports) do there = there or name == at end
+    if not there then table.insert(ports, 1, at) end
+    local asleft = require "asleft"
+    m[5] = menu.value_item { name = "Port", choices = ports, kept = true,
+      get = function() return config.get "midi.voice_dump_device" end,
+      set = function(v) asleft.set("midi.voice_dump_device", v) end,
+      format = function(v) return require("inputnames").label(v) end }
+    m[6] = menu.value_item { name = "Channel", min = 1, max = 16, kept = true,
+      get = function() return config.get "midi.dx7_channel" end,
+      set = function(v) asleft.set("midi.dx7_channel", v) end }
+  end }
 end
