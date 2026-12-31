@@ -28,6 +28,6 @@ For work on the guides, see the [documentation writing checklist](../notes/doc-w
 Images used in the guides:
 
 - [`dashboard.png`](images/dashboard.png) and [`patch_editor.png`](images/patch_editor.png) in the feature map
-- [`hdmi_stage.png`](images/hdmi_stage.png) and [`hdmi_fonts.png`](images/hdmi_fonts.png) in the stage display guide
+- [`hdmi_stage.png`](images/hdmi_stage.png), [`hdmi_fonts.png`](images/hdmi_fonts.png) and [`hdmi_fonts_more.png`](images/hdmi_fonts_more.png) in the stage display guide
 - [`gpio-pinmap.svg`](images/gpio-pinmap.svg) in the wiring guide
 - [`Mercury_LuaMiniDexed.png`](images/Mercury_LuaMiniDexed.png) in the main README
