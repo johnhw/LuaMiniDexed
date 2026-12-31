@@ -192,7 +192,7 @@ A Pi 4 has three cores for the sound. A chunk of 128 frames plays for 2667 µs, 
 |---|---|---|
 | the DX7, six operators | 1.2 µs | 0.09% |
 | the sampler, one region | 2 µs | 0.15% |
-| the pad, stereo, at twice the rate | 4.8 µs | 0.36% |
+| the pad, stereo, at twice the rate | 3.0 µs | 0.22% |
 | the SID, a chip for each note | 7 to 9 µs | 0.6% |
 
 That is without oversampling: at 2x the DX7 and the sampler take nearly twice as long, and the pad and the SID as long as here, being at 2x already.
