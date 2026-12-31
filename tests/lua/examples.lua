@@ -1180,6 +1180,15 @@ function M.run(log)
     actions.run("loop")                 -- overdub
     inject(0x90, 64, 100)
     pump(100)
+    -- (another track cleared while it is overdubbed, a key down: a save has the loop still, and the key let go)
+    inject(0x90, 67, 100)
+    actions.run("loop_next") actions.run("loop_clear")
+    for _ = 1, 3 do actions.run("loop_next") end
+    local kept = (performance.capture().scripts.looper or {}).loops
+    local offs = 0
+    for i, e in ipairs(kept and kept[1] or {}) do if i > 1 and e[2] == 67 and e[3] == 0 then offs = offs + 1 end end
+    check("looper: saved while overdubbing", offs, 1)
+    inject(0x80, 67, 0)
     inject(0x80, 64, 0)
     actions.run("loop")                 -- playing
     local now = tempo.beat()

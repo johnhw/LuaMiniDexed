@@ -119,11 +119,15 @@ end
 local function keep()
   local all
   for n, L in ipairs(loops) do
-    if L.state == "playing" or L.state == "stopped" then
+    if L.state == "playing" or L.state == "stopped" or L.state == "overdub" then
       local t = { L.length }
       for i, e in ipairs(L.events) do
         local from, ch, note = parts(e.key)
         t[i + 1] = { math.floor(e.t * 1e5 + 0.5) / 1e5, note, e.on and e.vel or 0, ch, from > 0 and from or nil }
+      end
+      for key in pairs(L.held) do       -- (keys down as it is saved, overdubbing: let go at the loop's end, as close does)
+        local from, ch, note = parts(key)
+        t[#t + 1] = { L.length - 1e-6, note, 0, ch, from > 0 and from or nil }
       end
       if L.from[1] then t.from = { unpack(L.from) } end
       all = all or {}

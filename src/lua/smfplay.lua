@@ -537,7 +537,8 @@ local function play(what, opts)
   for _, t in ipairs(song.tracks) do st.ticks = math.max(st.ticks, t.ends) end
   listen()
   if not patch then return begin_after_save() end
-  return performance.apply_table(patch, nil, function(ok, err)
+  -- (nobody's, as what plays is: the script that asked may go before it is loaded)
+  return hooks.as(false, performance.apply_table, patch, nil, function(ok, err)
     if st.state ~= "loading" or st.list ~= list then return end         -- (stopped meanwhile)
     if ok then ok, err = begin_after_save() end
     if not ok then

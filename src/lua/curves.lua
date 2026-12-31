@@ -94,6 +94,7 @@ M.Interp = { step = native.constants.CurveStep, linear = native.constants.CurveL
 
 local owners = {}               -- [slot] = owner, for the slots Lua started
 local scales = {}               -- [slot] = its target's scale (M.state's values)
+local moves = {}                -- [slot] = { target, tg, arg }, what its curve moves
 local claimed = {}              -- [slot] = true: a module's (M.claim)
 
 local function arrays(points, scale)
@@ -167,16 +168,19 @@ function M.play(spec)
   if owners[slot] ~= nil and owners[slot] ~= owner then
     return nil, ("curve %s is %s's"):format(tostring(slot), tostring(owners[slot] or "MiniDexed"))
   end
+  -- (the slot's curve before moved something else: that goes back to its setting)
+  local before = moves[slot]
+  if before and (before[1] ~= target or before[2] ~= tg or before[3] ~= arg) then native.md_curve_stop(slot, 1) end
   if native.md_curve_start(slot, target, tg, arg, interp, spec.loop and 1 or 0,
          n, times, values) == 0 then
     return nil, "bad curve (times from 0, ascending; numbers)"
   end
-  owners[slot], scales[slot] = owner, scale
+  owners[slot], scales[slot], moves[slot] = owner, scale, { target, tg, arg }
   return slot
 end
 
 function M.stop(slot, keep)
-  owners[slot], claimed[slot] = nil, nil
+  owners[slot], claimed[slot], moves[slot] = nil, nil, nil
   return native.md_curve_stop(slot, keep and 0 or 1) ~= 0
 end
 

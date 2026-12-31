@@ -11,14 +11,16 @@
 --   sched.reset()              every task but those marked task.keep
 --                              (System Reset does this)
 --   sched.own                  the same functions, but what after, every and at make goes
---                              on through a System Reset: for MiniDexed's own work (the CPU
---                              guard, the network's start): local sched = require("sched").own
+--                              on through a System Reset, and is nobody's, whichever script happened to
+--                              call: for MiniDexed's own work (the CPU guard, the network's start, a
+--                              save that waits): local sched = require("sched").own
 --   sched.work(fn, done [, us])   long work in the background, a part in each pass: fn(step) runs
 --                              as a coroutine and calls step() every so often, which ends the
 --                              part once it has taken us (sched.StepUs). At its end done(true, its
 --                              results ...), or done(false, error); no done: an error is a fault's.
 --                              Returns the work: work:go() does a part now (true: ended),
---                              work:finish() all the rest, work:cancel() drops it
+--                              work:finish() all the rest, work:cancel() drops it. It is the caller's
+--                              (a script's goes with it); sched.own.work's is nobody's
 --   sched.budget(pause [, us]) a step() of that kind: pause() once us have gone since the last
 --   sched.list()               the pending tasks, soonest first
 --   sched.run()                runs the tasks due (main.tick)
@@ -293,7 +295,7 @@ M.own = setmetatable({}, { __index = M })
 for _, name in ipairs { "after", "every", "at" } do
   M.own[name] = function(...)
     local t = default[name](default, ...)
-    t.keep = true
+    t.keep, t.owner = true, nil         -- (a script's went with it, and what waited for it waited for ever)
     return t
   end
 end
@@ -338,10 +340,16 @@ function Work:cancel()
   self.task:cancel()
 end
 
-function M.work(fn, done, us)
+function M.own.work(fn, done, us)
   local work = setmetatable({ done = done }, Work)
   work.co = coroutine.create(function() return fn(M.budget(coroutine.yield, us)) end)
   work.task = M.own.every(1, function() return not work:go() end)
+  return work
+end
+
+function M.work(fn, done, us)
+  local work = M.own.work(fn, done, us)
+  work.task.owner = hooks.owner_now()
   return work
 end
 

@@ -11,7 +11,7 @@ local config = require "config"
 local device = require "segments.device"
 local fault = require "fault"
 local hooks = require "hooks"
-local sched = require "sched"
+local sched = require("sched").own
 local util = require "util"
 local view = require "segments.view"
 
