@@ -10,7 +10,7 @@
 | | What | Size |
 |---|---|---|
 | 1 | **Mends** left from lua-1.7: the parts "For lua-1.8" of [`open.md`](open.md) | small to medium |
-| 2 | **Small features:** Init Voice for the DX7, tap tempo, a TG's mute and solo, mono note priority (the default as it is), the performance that plays added to the set list | small |
+| 2 | **Small features:** Init Voice for the DX7, tap tempo, a TG's mute and solo, mono note priority (the default as it is), the performance that plays added to the set list, a recording's drive by its name ([below](#a-drive-by-its-name)) | small |
 | 3 | **Sharing** ([below](#sharing)) | medium to large |
 | 4 | **Real DX7s:** voices and banks to one and from one ([below](#real-dx7s)) | small to medium |
 | 5 | **Modulation:** an LFO's rate and a route's depth as targets; the tempo that plays, by a CC; scripts' settings by a route; an operator's pitch that glides; 8 envelopes, not 4. Not 16 of everything | medium |
@@ -39,6 +39,14 @@ This is an instrument with a DX7 at its root, and what we build ourselves should
 - its names and its ranges (0 to 99) for what is the same thing, as [`ui-design.md`](ui-design.md) says, and its order of menus.
 
 Not where it would harm: a soundfont brings its own envelopes, and a synth of somebody else's keeps what makes its sound.
+
+## A drive by its name
+
+`record.target = "MYTAKES"`: the drive with that volume name, whichever of `USB:`, `USB2:` and `USB3:` it is (the user, 31 December 2026). As drafted:
+
+- a name has 11 characters at most, on FAT32 and exFAT alike, and capitals count for nothing: a longer one in the setting is said to be too long;
+- not plugged in: refused, and why is said, as for `"USB:"` now; not another drive or the card without a word;
+- two of one name: the first; the names of the drives are shown where one chooses the target in the menus.
 
 ## Sharing
 
