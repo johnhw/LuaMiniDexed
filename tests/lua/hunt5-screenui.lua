@@ -90,6 +90,7 @@ function M.run(log)
   end)
 
   section("pins", function()
+    if cfg.hd44780.i2c_address then return log("not tested: the display's pins: this one is on I2C") end
     config.set("display.type", "none")
     config.set("controls.buttons", { { pin = 22, click = "back" } })
     config.set("midi_led.pin", 24)

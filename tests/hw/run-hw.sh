@@ -204,17 +204,20 @@ for name in "${NAMES[@]}"; do
 done
 
 # (what does not match on a Pi for a known reason: tests/hw/known.txt)
-New=()
+New=() NoScreen=()
 for name in $(printf '%s\n' "${FAILED[@]}" | sed -E 's/^test //; s/ (trace|stats)$//' | sort -u); do
 	read -r _ how why < <(grep -m 1 "^$name " "$HERE/known.txt") || how=
 	log=$OUT/test-$name.log
 	[ "$how" = boot ] && how=
 	[ "$how" = differs ] && [ -f "$TESTS/lua/$name.lua" ] && ! grep -q "test $name: PASS" "$log" && how=
+	# (no monitor, and no hdmi_force_hotplug in config.txt: nothing to test, and that is said. Not of the simulated Pi)
+	if [ -z "$SIM$how" ] && grep -q "test $name: no screen (" "$log" 2>/dev/null; then NoScreen+=("$name"); continue; fi
 	if [ -n "$how" ]; then echo "$name: $how, as known: $why"; else New+=("$name"); fi
 done
 FAILED=("${New[@]}")
+[ ${#NoScreen[@]} -eq 0 ] || echo "NOT TESTED, the Pi has no screen (a monitor, or hdmi_force_hotplug=1 in config.txt): ${NoScreen[*]}"
 if [ ${#FAILED[@]} -eq 0 ]; then
-	echo "HARDWARE TESTS PASSED (${#NAMES[@]})"
+	echo "HARDWARE TESTS PASSED ($((${#NAMES[@]} - ${#NoScreen[@]})))"
 else
 	echo "FAILED: ${FAILED[*]}"
 	exit 1

@@ -79,7 +79,10 @@ function M.run(log)
   config.set("controls.buttons", { { pin = 22, press = "back" } })
   check("a button", cfg.controls.buttons and #cfg.controls.buttons, 1)
   config.set("display.type", "hd44780")
-  check("a button on the display's pin", cfg.controls.buttons and #cfg.controls.buttons, 0)
+  -- (a Pi whose display is on I2C: that has no pins)
+  local wired = not cfg.hd44780.i2c_address
+  if not wired then log("not tested: a button on the display's pin: this one is on I2C") end
+  check("a button on the display's pin", wired and #cfg.controls.buttons or 0, 0)
   config.set("controls.buttons", was)
 
   -- As the file has it (the display opened again: display.ReopenMs later too)

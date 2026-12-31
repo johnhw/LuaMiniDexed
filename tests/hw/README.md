@@ -17,5 +17,5 @@ reachable, which are binding.
 
 - **Put back what you change.** A script that changes the card's files uses `lib.sh`, and marks its settings with the line that `lib.sh` looks for.
 - **Compare speeds in one session,** old and new kernel by turns: a Pi differs from day to day. Results go in [`notes/performance.md`](../../notes/performance.md).
-- **What `run-hw.sh`'s Pi needs:** a monitor, or `hdmi_force_hotplug=1`, `hdmi_group=1`, `hdmi_mode=16` in `config.txt` (else 19 tests end at "no screen", or for want of one), and no display on I2C in its settings (`displays` and `hunt5-screenui` want the display's pins taken). Its card has the tests' files on it afterwards: `examples`, `test`, `lua/tests` and others.
+- **What `run-hw.sh`'s Pi needs for all of them:** a monitor, or `hdmi_force_hotplug=1`, `hdmi_group=1`, `hdmi_mode=16` in `config.txt`. Without, the tests of the screen are NOT TESTED, and it says so. On a Pi whose display is on I2C two tests leave out the display's pins. Its card has the tests' files on it afterwards: `examples`, `test`, `lua/tests` and others.
 - They need `MINIDEXED_IP`. Some are in the medium and full tranches ([`tests/tranches.txt`](../tranches.txt)); none is run by GitHub.
