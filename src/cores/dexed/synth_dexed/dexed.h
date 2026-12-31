@@ -182,7 +182,6 @@ class Dexed
 
     // Global methods
     void activate(void);
-    void deactivate(void);
     bool getMonoMode(void);
     void setMonoMode(bool mode);
     // MiniDexed: the phase each note's oscillators start at. PhaseRandom
@@ -199,25 +198,17 @@ class Dexed
     void doRefreshVoice(void);
     void clearSound(void);      // MiniDexed: the filters, drive and compressor from silence
     void setOPAll(uint8_t ops);
-    bool decodeVoice(uint8_t* data, uint8_t* encoded_data);
-    bool encodeVoice(uint8_t* encoded_data);
     bool getVoiceData(uint8_t* data_copy);
     void setVoiceDataElement(uint8_t address, uint8_t value);
     uint8_t getVoiceDataElement(uint8_t address);
     void loadInitVoice(void);
     void loadVoiceParameters(uint8_t* data);
     uint8_t getNumNotesPlaying(void);
-    uint32_t getXRun(void);
-    uint16_t getRenderTimeMax(void);
-    void resetRenderTimeMax(void);
     void ControllersRefresh(void);
     void setVelocityScale(uint8_t offset, uint8_t max);
-    void getVelocityScale(uint8_t* offset, uint8_t* max);
     void setVelocityScale(uint8_t setup);
     void setMaxNotes(uint8_t n);
     void setEngineType(uint8_t engine);
-    uint8_t getEngineType(void);
-    FmCore* getEngineAddress(void);
 #ifndef TEENSYDUINO
     void setCompressor(bool comp);
     bool getCompressor(void);
@@ -226,13 +217,8 @@ class Dexed
     void setCompressorRelease_sec(float release_sec);
     void setCompressorThresh_dBFS(float thresh_dBFS);
     void setCompressionRatio(float comp_ratio);
-    float getCompressorPreGain_dB(void);
-    float getCompressorAttack_sec(void);
-    float getCompressorRelease_sec(void);
-    float getCompressorThresh_dBFS(void);
     float getCompressionRatio(void);
 #endif
-    int16_t checkSystemExclusive(const uint8_t* sysex, const uint16_t len);
 
     // Sound methods
     void keyup(uint8_t pitch);
@@ -258,12 +244,11 @@ class Dexed
     void resetOpExt(void);
     // MiniDexed: the table (FmOpKernel::build_table's slot; -1: none) an
     // operator plays, if its wave is a table wave (op 0..5 is OP1..OP6)
-    void setOpTable(uint8_t op, int slot);
     int8_t getOpTable(uint8_t op) { return op < 6 ? op_table[op] : -1; }
     // MiniDexed: an operator's tables, n of them (at most FmTableSeq::Most;
     // up to the first slot there is not): with 2 or more, a table wave
     // morphs from the first through them to the last by its amount
-    // (FmOpTables). setOpTable: one alone
+    // (FmOpTables)
     void setOpTables(uint8_t op, const int8_t *slots, int n);
     const FmTableSeq *getOpTables(uint8_t op) { return op < 6 ? &op_seq[op] : NULL; }
     // whether an operator has this slot among its tables
@@ -279,7 +264,6 @@ class Dexed
     void setSustain(bool sustain);
     bool getSustain(void);
     void setSostenuto(bool sostenuto);
-    bool getSostenuto(void);
     void setHold(bool hold);
     bool getHold(void);
     void panic(void);
@@ -294,28 +278,21 @@ class Dexed
     void setPortamentoMode(uint8_t portamento_mode);
     uint8_t getPortamentoMode(void);
     void setPortamentoSwitch(bool on);
-    bool getPortamentoSwitch(void);
     void setPortamentoGlissando(uint8_t portamento_glissando);
     uint8_t getPortamentoGlissando(void);
     void setPortamentoTime(uint8_t portamento_time);
     uint8_t getPortamentoTime(void);
-    void setPBController(uint8_t pb_range, uint8_t pb_step);
     void setMWController(uint8_t mw_range, uint8_t mw_assign, uint8_t mw_mode);
     void setFCController(uint8_t fc_range, uint8_t fc_assign, uint8_t fc_mode);
     void setBCController(uint8_t bc_range, uint8_t bc_assign, uint8_t bc_mode);
     void setATController(uint8_t at_range, uint8_t at_assign, uint8_t at_mode);
     void setModWheel(uint8_t value);
-    uint8_t getModWheel(void);
     void setBreathController(uint8_t value);
-    uint8_t getBreathController(void);
     void setFootController(uint8_t value);
-    uint8_t getFootController(void);
     void setAftertouch(uint8_t value);
-    uint8_t getAftertouch(void);
     void setPitchbend(uint8_t value1, uint8_t value2);
     void setPitchbend(int16_t value);
     void setPitchbend(uint16_t value);
-    int16_t getPitchbend(void);
     void setPitchbendRange(uint8_t range);
     uint8_t getPitchbendRange(void);
     void setPitchbendStep(uint8_t step);
@@ -324,11 +301,9 @@ class Dexed
     uint8_t getModWheelRange(void);
     void setModWheelTarget(uint8_t target);
     uint8_t getModWheelTarget(void);
-    void setFootControllerRange(uint8_t range);
     uint8_t getFootControllerRange(void);
     void setFootControllerTarget(uint8_t target);
     uint8_t getFootControllerTarget(void);
-    void setBreathControllerRange(uint8_t range);
     uint8_t getBreathControllerRange(void);
     void setBreathControllerTarget(uint8_t target);
     uint8_t getBreathControllerTarget(void);
@@ -355,70 +330,8 @@ class Dexed
     float getGain(void);
 
     // Voice configuration methods
-    void setOPRateAll(uint8_t rate);
-    void setOPLevelAll(uint8_t level);
-    void setOPRateAllCarrier(uint8_t step, uint8_t rate);
-    void setOPLevelAllCarrier(uint8_t step, uint8_t level);
-    void setOPRateAllModulator(uint8_t step, uint8_t rate);
-    void setOPLevelAllModulator(uint8_t step, uint8_t level);
-    void setOPRate(uint8_t op, uint8_t step, uint8_t rate);
-    uint8_t getOPRate(uint8_t op, uint8_t step);
-    void setOPLevel(uint8_t op, uint8_t step, uint8_t level);
-    uint8_t getOPLevel(uint8_t op, uint8_t step);
-    void setOPKeyboardLevelScalingBreakPoint(uint8_t op, uint8_t level);
-    uint8_t getOPKeyboardLevelScalingBreakPoint(uint8_t op);
-    void setOPKeyboardLevelScalingDepthLeft(uint8_t op, uint8_t depth);
-    uint8_t getOPKeyboardLevelScalingDepthLeft(uint8_t op);
-    void setOPKeyboardLevelScalingDepthRight(uint8_t op, uint8_t depth);
-    uint8_t getOPKeyboardLevelScalingDepthRight(uint8_t op);
-    void setOPKeyboardLevelScalingCurveLeft(uint8_t op, uint8_t curve);
-    uint8_t getOPKeyboardLevelScalingCurveLeft(uint8_t op);
-    void setOPKeyboardLevelScalingCurveRight(uint8_t op, uint8_t curve);
-    uint8_t getOPKeyboardLevelScalingCurveRight(uint8_t op);
-    void setOPKeyboardRateScale(uint8_t op, uint8_t scale);
-    uint8_t getOPKeyboardRateScale(uint8_t op);
-    void setOPAmpModulationSensity(uint8_t op, uint8_t sensitivity);
-    uint8_t getOPAmpModulationSensity(uint8_t op);
-    void setOPKeyboardVelocitySensity(uint8_t op, uint8_t sensitivity);
-    uint8_t getOPKeyboardVelocitySensity(uint8_t op);
-    void setOPOutputLevel(uint8_t op, uint8_t level);
-    uint8_t getOPOutputLevel(uint8_t op);
-    void setOPMode(uint8_t op, uint8_t mode);
-    uint8_t getOPMode(uint8_t op);
-    void setOPFrequencyCoarse(uint8_t op, uint8_t frq_coarse);
-    uint8_t getOPFrequencyCoarse(uint8_t op);
-    void setOPFrequencyFine(uint8_t op, uint8_t frq_fine);
-    uint8_t getOPFrequencyFine(uint8_t op);
-    void setOPDetune(uint8_t op, uint8_t detune);
-    uint8_t getOPDetune(uint8_t op);
-    void setPitchRate(uint8_t step, uint8_t rate);
-    uint8_t getPitchRate(uint8_t step);
-    void setPitchLevel(uint8_t step, uint8_t level);
-    uint8_t getPitchLevel(uint8_t step);
     void setAlgorithm(uint8_t algorithm);
-    uint8_t getAlgorithm(void);
-    void setFeedback(uint8_t feedback);
-    uint8_t getFeedback(void);
-    void setOscillatorSync(bool sync);
-    bool getOscillatorSync(void);
-    void setLFOSpeed(uint8_t speed);
-    uint8_t getLFOSpeed(void);
-    void setLFODelay(uint8_t delay);
-    uint8_t getLFODelay(void);
-    void setLFOPitchModulationDepth(uint8_t depth);
-    uint8_t getLFOPitchModulationDepth(void);
-    void setLFOAmpModulationDepth(uint8_t delay);
-    uint8_t getLFOAmpModulationDepth(void);
-    void setLFOSync(bool sync);
-    bool getLFOSync(void);
-    void setLFOWaveform(uint8_t waveform);
-    uint8_t getLFOWaveform(void);
-    void setLFOPitchModulationSensitivity(uint8_t sensitivity);
-    uint8_t getLFOPitchModulationSensitivity(void);
     void setTranspose(uint8_t transpose);
-    uint8_t getTranspose(void);
-    void setName(char name[11]);
-    void getName(char buffer[11]);
 
     ProcessorVoice* voices;
     // MiniDexed: where the notes are (Dexed::Dexed), and each one's size
@@ -445,7 +358,7 @@ class Dexed
     OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
     int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
     int8_t op_gain[8] __attribute__((aligned(8)));  // MiniDexed: setOpGain (6; 2 kept 0: one word)
-    int8_t op_table[6];             // MiniDexed: setOpTable
+    int8_t op_table[6];             // MiniDexed: the first of setOpTables
     // MiniDexed: counts the changes to the three above (never 0: the notes
     // set their operators' waves and amounts again on a change)
     uint32_t op_ext_serial = 1;

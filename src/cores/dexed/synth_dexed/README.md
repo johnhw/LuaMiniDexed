@@ -6,6 +6,7 @@ since 27 December 2026:** edit it as any code here. It came as a submodule with 
 - **What is ours** is below, by subject. The first commit of this folder has upstream's files at a02b5c0 (5 August 2025), unchanged, and each of the next 26 is one of the subjects, so
   `git log`, `git blame` and `git diff 3f4a1200 -- src/cores/dexed/synth_dexed` say what differs, and why.
 - **A newer upstream:** in a clone of it, `git diff --relative=src a02b5c0 NEW -- src > new.diff`; here `git apply -3 --directory=src/cores/dexed/synth_dexed new.diff`, and write the new commit down here.
+  Upstream's 87 methods that nothing here called are not in our copy (31 December 2026): leave out what `new.diff` has for them.
   Its three commits after a02b5c0 (to September 2025) are not taken: a make-up gain, and two things that we have in another form.
 - **The rule for speed** is the project's ([`performance.md`](../../../../notes/performance.md#the-rule-the-users-22-december-2026)). New state goes at the end of `Dexed`: a field in its middle cost 0.5%.
 
@@ -137,7 +138,7 @@ Lua applies them as each note starts.
 ### `waves`: the operator extension
 
 **What:** the largest change. Each operator gains an extension beyond the DX7 voice
-(`setOpExt`, `getOpExt`, `resetOpExt`; tables with `setOpTable`, modulation with
+(`setOpExt`, `getOpExt`, `resetOpExt`; tables with `setOpTables`, modulation with
 `setOpAmountOffset`). It covers:
 
 - its **wave**: the TX81Z's W1–W8 in every engine (msfa, mki, opl). On msfa there are
