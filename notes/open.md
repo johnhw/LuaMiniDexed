@@ -108,7 +108,9 @@ The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, t
 1. **The walks with the patch editor, by puppets:** P2.S1, P2.S3, P11.S2 and P8.S1's part were played by hand on 29 December, and what they found is in [`design/priorities.md`](design/priorities.md#worth-doing). No puppet has had the page in its hands
    yet (`tests/personas/run.py P2 P11`), and no walk was played on the Phone layout (P13.S3). The page in the Docker image: written, on the branch `w-simeditor-docker`, not built.
 2. **A Docker tranche:** written, on the branch `w-testdocker` (`~/build/w-testdocker`), and waiting for a faster network.
-3. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
+3. **The Docker image has no Chromium,** so its `light` skips one test, the patch editor worked in a browser on the simulated Pi (`tests/run-editor.sh`), and says so (31 December 2026: the image, a Pi 4 card and the
+   other 134 kernel tests are right). To add to `docker/Dockerfile`, or to leave and say so in its README.
+4. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
    (tried: the dashboard, the menus and the help page can be read). As a `./box tv` for P2, P6, P9, P11, P12, P18 and P21 it is ten lines, with the code page and the highlight to put into words. It shows no picture: colours, fonts, what flickers.
 
 ## Found by walking as P24 Harry (28 and 30 December 2026)
