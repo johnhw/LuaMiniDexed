@@ -171,6 +171,8 @@ new card in a session.
   - A full reset (`reset`) writes first what waits to be written. A recording saved while a performance loads has the performance it ended with beside it.
   - A performance's own tempo and time signature stay as you change the settings, and a checkpoint saved twice in a row is the second.
   - A performance stops the looper's loops as it loads: one with none of its own left them playing, and a save wrote them into it.
+  - A locked panel locks a PC keyboard's and a game pad's keys too, but for the notes they play and a panic. Press and turn to a TG that plays another synth
+    opens that synth's menu. A list of voices open on the screen is not used on another bank or TG than it was made for.
   - A sequencer's Stop holds the loops, the cues and the sequences until it goes on, also if its clock stops with it: they began again by themselves
     half a second later. **Loop** plays them on without it.
   - What you overdub is in a save at once. With *Free* on, a busy moment no longer moves the loops off the bar.

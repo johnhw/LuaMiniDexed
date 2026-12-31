@@ -339,6 +339,7 @@ end
 local function press(n, name, down)
   local what, m, default, with = bound(n, name, down)
   if hooks.run("ui.input", "gamepad", what or nil) then return end
+  if not m and what and require("ui").locked() and not require("ui").let_through(what) then return end
   -- (with another held it is no key, but for a page)
   local code = (not with or pckeyboard.focus) and M.MenuKeys[name]
   local used, again

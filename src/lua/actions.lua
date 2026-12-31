@@ -408,7 +408,7 @@ builtin = {
   set = set_value,
   ["goto"] = function(_, _, path)
     local ok, err = require("menu").go(path or "")
-    if not ok then warn("goto: " .. tostring(err)) end
+    if ok == nil then warn("goto: " .. tostring(err)) end
   end,
   perf = select_performance,
   perf_bank = select_bank,

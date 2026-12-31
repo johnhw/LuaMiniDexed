@@ -253,6 +253,20 @@ menu.undo()
 check("the filter undone", synth.get(1, "note_filter.every") .. " " .. synth.get(1, "note_filter.offset"), "3 2")
 synth.set(1, "note_filter.every", 1)
 
+-- press and turn to a TG that plays another synth: its own menu, and back again
+synth.play_synth(2, "sid")
+for _, from in ipairs { "/TG1/Volume", "/TG1/Edit Voice/Transpose", "/TG1/Phase" } do
+  go(from)
+  menu.event "press_up"
+  check(from .. ": on to a SID", (menu.path():gsub("/Tone/TG1%-8", "")):sub(1, 4), "/TG2")
+  while select(2, menu.current()) do menu.event "back" end
+  while not menu.list().items.of_tg do menu.event "back" end
+  local names = " "
+  for _, it in ipairs(menu.list().items) do names = names .. it.name .. "," end
+  check(from .. ": the SID's own menu", names:find("Phase", 1, true), nil)
+end
+synth.play_synth(2, "dexed")
+
 synth.play_synth(1, "sid")
 synth.play_synth(3, "sid")
 synth.set(3, "sid.chip", "8580")

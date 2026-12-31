@@ -503,6 +503,67 @@ function M.run(log)
     menu.event("home")
   end
 
+  -- the second hunt of 31 December, A
+  do
+    local fault, keycodes, menu, pckeyboard, ui = require "fault", require "keycodes", require "menu", require "pckeyboard", require "ui"
+    local actions, fx, synth = require "actions", require "fx", require "synth"
+    local pump = require "tests.pump"
+    -- 1: an amount is typed as it is shown
+    local keys = require "menukeys"
+    check(keys.parse("75%") == 75, "a number typed with its per cent")
+    if menu.go("/Effects/Reverb/Level") then
+      local p = menu.value().p
+      check(p.shown_by == 100 and p.format(0.75) == "75%", "Reverb Level: the text is a hundred times the value")
+    end
+    -- 5 and 7: goto with an old name, and to an item not shown now
+    check(menu.go("/All TGs/Reverb-Send") and menu.go("/All TGs/Delay-Send"), "All TGs: the sends by their old names")
+    synth.set(1, "note_filter.every", 1)
+    local problems = fault.problem_count
+    actions.run("goto:/TG1/Note Limits/Filter Pos")
+    check(fault.problem_count == problems and select(3, menu.message_text()) == "No use now", "goto an item not shown now: said, and no problem")
+    -- 6: a script comes while an item that has just been hidden is shown
+    synth.set(1, "note_filter.every", 3)
+    menu.go("/TG1/Note Limits/Which Nth")
+    synth.set(1, "note_filter.every", 1)
+    scripts.load("hunt6_menu", 'require("hooks").on("menu.build", function() end)')
+    check(menu.path():find("Note Limits", 1, true) ~= nil, "a script comes: still in the item's list: " .. menu.path())
+    scripts.unload("hunt6_menu")
+    -- 4: a list of voices made for one bank, or one TG, is not used on another
+    menu.go("/TG1/Voice")
+    local list, voice = menu.choices(), synth.get(1, "voice")
+    if synth.set and list then
+      local bank = synth.get(1, "bank")
+      local other = synth.bank_next(bank, true, 1)
+      if other ~= bank then
+        synth.set(1, "bank", other)
+        list.choose(voice == 5 and 6 or 5)
+        check(synth.get(1, "voice") == voice, "a list of voices, its bank gone: nothing loaded")
+        synth.set(1, "bank", bank)
+      end
+      if require("native").md_tg_count() > 1 then
+        list = menu.choices()
+        menu.event("press_up")
+        list.choose(voice == 5 and 6 or 5)
+        check(synth.get(1, "voice") == voice, "... and its TG gone: neither")
+      end
+    end
+    -- 3: the panel locked: a PC keyboard's keys too, but for notes
+    menu.event("home")
+    local K, played = keycodes, 0
+    local board = pckeyboard.new(function() played = played + 1 end)
+    local volume = synth.master_volume()
+    if ui.lock() then
+      pump.press(board, K.KeypadMinus)
+      check(synth.master_volume() == volume, "locked: a PC keyboard leaves the volume")
+      pump.press(board, K.Down)
+      check(menu.path() == "/" or menu.path():find("^/[^/]*$") ~= nil, "... and the menus")
+      pump.press(board, K.letter "Z")
+      check(played > 0, "... and plays")
+      ui.unlock()
+    else check(false, "the panel can be locked here") end
+    menu.dismiss()
+  end
+
   return checks.done()
 end
 

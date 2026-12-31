@@ -170,6 +170,8 @@ end
 --   range = fn(p, tg, n, get) -> p, the range now, if another value decides it
 --           (n: which part, an operator's number)
 --   to_number, from_number   (above)
+--   shown_by = 100, shown_from = 1   the number in the text is the value times this, and this more: so it is typed
+--           (menukeys.lua) and on a segment display
 local CentsFormats = {}         -- [cents a step] = its format
 local function volume_step() return synth.VolumeStep end        -- (a constant a user may change)
 M.Looks = {
@@ -182,6 +184,7 @@ M.Looks = {
     local cents = cores.of(tg).DetuneCents
     p.format = CentsFormats[cents] or function(v) return kinds.with_unit(to_signed(v * cents), "ct") end
     CentsFormats[cents] = p.format
+    p.shown_by = cents
     return p
   end },
   ["pitch_bend.range"] = { format = F.semitones }, ["pitch_bend.step"] = { format = F.semitones },
@@ -191,7 +194,7 @@ M.Looks = {
   ["note_filter.offset"] = { range = function(p, tg)
     local every = synth.get(tg, "note_filter.every")
     p.max = every - 1
-    p.format = function(v) return ("%d of %d"):format(v + 1, every) end
+    p.format, p.shown_from = function(v) return ("%d of %d"):format(v + 1, every) end, 1
     return p
   end },
   synth = { format = function(i)
@@ -249,6 +252,7 @@ local function make_range(L, t, name)
     p.step, p.default, p.name = not param.log and param.step or nil, param.default, label(t.param)
     p.next = function(v, up) return fx.step(param, v, up) end
     p.format = param.name == "ratio" and function(v) return F.ratio(fx.text(param, v)) end or function(v) return fx.text(param, v) end
+    p.shown_by = fx.percent(param) and 100 or nil
   elseif field then
     p.name, p.format = field[3], F[field.format] or type(field.format) == "function" and field.format or nil
     p.step = field.step or p.step
@@ -501,7 +505,7 @@ M.Menus = {
   all_tgs = { prefix = "all.",
     { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" },
     { "Synth", "synth", several = true }, "volume", "pan",
-    "reverb_send", "delay_send", { false, "detune", uses = "detune" },
+    { false, "reverb_send", was = "Reverb-Send" }, { false, "delay_send", was = "Delay-Send" }, { false, "detune", uses = "detune" },
     { false, "pitch_bend.range", uses = "pitch_bend" },
     { "Porta Time", "portamento.time", uses = "portamento" },
     { false, "mono", uses = "mono" }, "polyphony", "channel",

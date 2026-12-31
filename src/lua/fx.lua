@@ -466,10 +466,15 @@ M.Labels, M.label = kinds.Labels, kinds.label
 
 -- A value as the display shows it: a choice's name, else the number (as
 -- many places as the step has; log steps: 3 figures) and the unit
+-- Whether v shows in per cent: an amount, 1 = 100% (the files have the number)
+function M.percent(param)
+  return not param.switch and not param.choices and not param.log and param.unit == "" and param.step < 1
+end
+
 function M.text(param, v)
   if param.switch then return v >= 0.5 and "On" or "Off" end
   if param.choices then return M.label(param.choices[v + 1] or tostring(v)) end
-  if not param.log and param.unit == "" and param.step < 1 then    -- (an amount, 1 = 100%; the files have the number)
+  if M.percent(param) then
     return kinds.with_unit(("%.4g"):format(v * 100), "%")
   end
   local text

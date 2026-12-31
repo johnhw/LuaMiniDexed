@@ -83,6 +83,7 @@ local keycodes = require "keycodes"
 local sched = require "sched"
 local fault = require "fault"
 local util = require "util"
+local ui = require "ui"
 
 local M = {}
 
@@ -310,8 +311,17 @@ function M.new(emit)
       if ok == nil then fault.warn("pckeyboard", why) end
       return
     end
-    if used(code, give(M.focus, code, mods)) then return end
     local with = modifiers(mods)
+    if ui.locked() then                 -- (the panel's: what plays goes on, the rest says that it is locked)
+      local action = binding(M.Bindings, with, code) or binding(M.BeforeMenus, with, code)
+      if action and not ui.let_through(action) then return end
+      if not action and with ~= "ctrl" and with ~= "ctrl_shift" then return note_on(code) end
+      local ok, why = true, nil
+      if action then ok, why = actions.run(action) end
+      if ok == nil then fault.warn("pckeyboard", why) end
+      return
+    end
+    if used(code, give(M.focus, code, mods)) then return end
     local before = not (M.menus and M.menus.modal()) and binding(M.BeforeMenus, with, code)
     if before and actions.run(before) then return end   -- (false: nothing to do)
     if used(code, give(M.menus, code, mods)) then return end

@@ -115,7 +115,7 @@ local shown = {}                -- (menu.value's record, filled again for each k
 -- What a typed value means (the patch editor's expr.js)
 
 function M.parse(text, current)
-  local s = tostring(text):match("^%s*(.-)%s*$")
+  local s = tostring(text):match("^%s*(.-)[%s%%]*$")
   -- a unit after it is dropped ("300 ms", "2k Hz"); a k after a digit stays
   local head, word = s:match("^(.-)%s*(%a+)$")
   if word and word:lower() ~= "k" then
@@ -230,7 +230,10 @@ local function field_key(code, mods)
   if code == Esc then
     close()
   elseif code == Enter or code == KeypadEnter then
-    local v, err = M.parse(ed.text, r.value)
+    -- (as it is shown: 75 is 75%, which is 0.75)
+    local by, from = r.p.shown_by or 1, r.p.shown_from or 0
+    local v, err = M.parse(ed.text, r.value * by + from)
+    v = v and (v - from) / by
     if v and (v < r.p.min or v > r.p.max) then v, err = nil, "out of range" end
     if v then v, err = menu.set_value(v) end
     if v then view.field = nil else f.error = err end

@@ -63,7 +63,7 @@ local function picture(v, now)
   if value == nil then return only and ("-"):rep(n) or label end
   if not only and n == 4 and now < v.until_us then return label end
   local function shown(width)
-    if type(value) == "number" then return format.number(value, width, s, r.p) end
+    if type(value) == "number" then return format.number(value * (r.p and r.p.shown_by or 1) + (r.p and r.p.shown_from or 0), width, s, r.p) end
     return tostring(value)
   end
   if not only and n == 8 then

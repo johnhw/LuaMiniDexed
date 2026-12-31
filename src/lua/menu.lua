@@ -20,7 +20,8 @@
 -- loaded) are done in M.tick().
 --
 --   menu.event(name)         a menu event (M.Events), as a button sends it
---   menu.go(path)            goes to an item by name: true, or nil and why
+--   menu.go(path)            goes to an item by name: true, or nil and why; false and why, in its list, if it is not
+--                            shown as it would do nothing now (and it is said on the display)
 --   menu.current()           the item shown and true, or the one highlighted
 --                            and false
 --   menu.tg()                the TG whose menus are open, else 1
@@ -317,6 +318,7 @@ end
 local function is_shortcut(event)
   return event == PressAndStepDown or event == PressAndStepUp
 end
+local to_menu                           -- (below: a TG's menu, as its synth has it)
 local function shortcut(event)
   local by = event == PressAndStepDown and -1 or 1
   local part = part_menu()
@@ -341,6 +343,7 @@ local function shortcut(event)
     for k = 0, d - 1 do params[k] = s.stack[k].parameter end
     local parent, _, item = open_path(path, params)
     s.stack[d].parent, s.stack[d].item, s.stack[d].parameter = parent, item, tg
+    if tg_menu(tg) ~= s.stack[d].menu then to_menu(tg, d) end   -- (it plays another synth)
     handle(Update)
   end
 end
@@ -1331,9 +1334,11 @@ H.program = {
     end, voices_undo(tg))
   end,
   choices = function(_, _, tg)
-    local names, ids = voices_of(tg, S.get(tg, "bank"))
-    return { names = names, ids = ids, current = place(ids, S.get(tg, "voice")),
+    local bank = S.get(tg, "bank")
+    local names, ids = voices_of(tg, bank)
+    return { names = names, ids = ids, bank = bank, current = place(ids, S.get(tg, "voice")),
       choose = function(k)
+        if S.get(tg, "bank") ~= bank then return redraw(Update) end     -- (a bank select since: they are another's)
         changing(function()
           tg_set(tg, "voice", ids[k])
           midi.send_program(tg)
@@ -1781,6 +1786,7 @@ H.all_voice = { own = true,
   choices = function(it)
     local c = H[it.param == "voice" and "program" or "voice_bank"].choices(nil, nil, 1)
     c.choose = function(k)
+      if c.bank and S.get(1, "bank") ~= c.bank then return redraw(Update) end
       changing(function()
         tg_set(1, it.param, c.ids[k])
         all_as_tg1()
@@ -2023,11 +2029,7 @@ end
 
 -- A TG plays another synth: its settings are others, and so is its menu. If that is open, the same item
 -- of the new one (the one that chose the synth is in both), else its start
-cores.on_change(function(tg)
-  bound, places = {}, {}
-  local open, d = tg_frame()
-  if s.current and s.current.of_tg then open, d = s.parameter, nil end
-  if open ~= tg or not built[cores.first] then return end
+function to_menu(tg, d)                 -- (d: its frame, if an item of it or a menu below it is open)
   local menu = tg_menu(tg)
   local was = d and at(s.stack[d].menu, s.stack[d].selection) or at(s.current, s.selection)
   local i = 1
@@ -2042,6 +2044,12 @@ cores.on_change(function(tg)
     s.parent, s.item, s.parameter = f.parent, f.item, f.parameter
     s.current, s.selection = menu, i
   end
+end
+cores.on_change(function(tg)
+  bound, places = {}, {}
+  local open, d = tg_frame()
+  if s.current and s.current.of_tg then open, d = s.parameter, nil end
+  if open == tg and built[cores.first] then to_menu(tg, d) end
 end)
 
 -- Handles a menu event
@@ -2194,6 +2202,11 @@ function M.go(path)
       for i, it in ipairs(menu) do
         if it.name == names[1] then target, length = i, #names[1] end
       end
+    end
+    local hidden = not target and menu.all and item_for(menu.all, rest)
+    if hidden then
+      M.message("", menu.all[hidden].name, "No use now", nil, true)
+      return false, menu.all[hidden].name .. ": does nothing now, so it is not shown"
     end
     if not target then return nil, ("no %s in %s"):format(rest:match("^[^/]*"), item_name()) end
     rest = rest:sub(length + 2)
@@ -2496,7 +2509,13 @@ function M.choices()
   local V = described(it)
   if V and V.choices then
     local c = V.choices(it, up, tg)
-    if c then c.title, c.choose = it.name, users(c.choose) end
+    local choose = c and c.choose
+    if c then
+      c.title, c.choose = it.name, users(function(k)
+        if this_tg() ~= tg then return redraw(Update) end       -- (the knob has gone on to another TG since)
+        return choose(k)
+      end)
+    end
     return c
   end
   local r = M.value()
@@ -2538,7 +2557,10 @@ local function rebuild()
     if select(name) then H.menu(Select) end
     if s.depth == depth then
       s.input_active, back = nil, false
-      home()
+      -- (an item that is only not shown now, H.fx_fill: its list; else it has gone)
+      local hidden = false
+      for _, it in ipairs(s.current and s.current.all or {}) do hidden = hidden or it.name == name end
+      if not hidden then home() end
       break
     end
   end

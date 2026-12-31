@@ -110,12 +110,16 @@ function M.lock()
   say("Locked", "Hold to unlock")
   return true
 end
--- Whether an action is let through; one that is not is told why
+-- Whether an action is let through; one that is not is told why (a PC keyboard's and a game pad's keys ask too. What
+-- moves the keyboard's own notes is playing)
+local Playing = { panic = true, unlock = true, octave_up = true, octave_down = true }
 local function let_through(action)
-  if not locked or action == "panic" or action == "unlock" then return true end
+  if not locked or Playing[action] then return true end
   say("Locked", "Hold to unlock")
   return false
 end
+
+M.let_through = let_through
 
 -- A menu event (menu.lua's M.Events), unless a ui.event hook uses it up
 -- (hooks.lua). None where boot.mode has no menus: a CC of a controller's that
