@@ -15,6 +15,8 @@
 -- The hash covers the kinds of check, not the items: an item added does
 -- not change it.
 
+local asleft = require "asleft"
+local config = require "config"
 local display = require "display"
 local menu = require "menu"
 local native = require "native"
@@ -44,6 +46,12 @@ function M.run(log)
     end
   end
   local before = performance.text()
+  -- (what stepping through Screen, Clock and the like leaves is in a file of the test's own, and goes at the end)
+  local file, changed = asleft.File, {}
+  for path in pairs(config.changes()) do changed[path] = true end
+  asleft.File = "SD:/test-walk-asleft.lua"
+  os.remove(asleft.File)
+  asleft.start()
 
   -- The value of the item shown, tried at its ends and stepped
   local function try(where)
@@ -131,6 +139,13 @@ function M.run(log)
   for text, path in pairs(cut) do check("fits 16 columns", Long[text:match("^[^|]*|[^|]*")], path, text) end
   check("fits 16 columns", true)
   menu.event("home")
+  for path in pairs(config.changes()) do if not changed[path] then config.set(path, nil) end end
+  os.remove(asleft.File)
+  asleft.File = file
+  asleft.start()
+  local left = 0
+  for path in pairs(config.changes()) do if not changed[path] then left = left + 1 end end
+  check("the settings as before", left == 0, "at the end", left)
   local after, now = performance.text(), nil
   if after ~= before then       -- (from the first character that is not as it was)
     local at = 1
