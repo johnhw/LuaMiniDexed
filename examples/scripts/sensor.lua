@@ -24,8 +24,9 @@ local silent = false
 
 sched.every(Every, function()
   local bytes, why = i2c.write_read(Address, { 0x00 }, 2)       -- the last conversion of A0
-  if bytes then _, why = i2c.write(Address, { 0x01, 0xC3, 0x83 }) end   -- (and the next begins)
-  if why then
+  local begun
+  if bytes then begun, why = i2c.write(Address, { 0x01, 0xC3, 0x83 }) end       -- (and the next begins)
+  if not begun then
     if not silent then fault.warn("sensor", ("nothing at 0x%02X: %s"):format(Address, why)) end
     silent = true               -- (said once, till it is back)
     return

@@ -33,6 +33,7 @@ local pckeyboard = require "pckeyboard"
 local S = require "synth"
 local waves = require "waves"
 local fault = require "fault"
+local hooks = require "hooks"
 local keycodes = require "keycodes"
 
 local M = {}
@@ -249,8 +250,21 @@ function M.run(log)
     check("steps in one pass: the last loaded", performance.current(), want)
     check("steps in one pass: shown", (select(2, menu.shown_text())):match("%d+$"), ("%03d"):format(want))
     local to = performance.where()
+    -- (what was set since, and is not the load's: the volume, a setting. And what a script is told in the hook)
+    local volume, across = S.master_volume(), config.get("midi.expand_pc_across_banks")
+    S.set_master_volume(volume > 20 and volume - 20 or volume + 20)
+    local turned = S.master_volume()
+    config.set("midi.expand_pc_across_banks", not across)
+    local told
+    local hook = hooks.on("performance.applied", function() told = performance.where().path end)
     check("a load done: undo at once", menu.undo(), true)
     settle()
+    hooks.off("performance.applied", hook)
+    check("load undone: the volume stays", S.master_volume(), turned)
+    check("load undone: a setting stays", config.get("midi.expand_pc_across_banks"), not across)
+    check("load undone: a script is told which", told == from.path, true)
+    S.set_master_volume(volume)
+    config.set("midi.expand_pc_across_banks", across)
     check("load undone: its file", performance.where().path == from.path
           and performance.current() == from.id, true)
     menu.redo()

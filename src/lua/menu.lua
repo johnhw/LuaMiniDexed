@@ -487,6 +487,9 @@ local function whole_now(cp)
   checkpoint = checkpoint or require "checkpoint"
   local now = checkpoint.take { step = jobs.pause("checkpoint") }
   now.where = perfs.where()
+  -- (what a load does not change stays as it is set since: the volume turned down would jump up, and a
+  -- changed record.mode would let the recording go)
+  now.settings, now.master_volume, now.tune_offset = nil, nil, nil
   for k, v in pairs(now) do cp[k] = v end
 end
 local function apply_whole(cp, now)

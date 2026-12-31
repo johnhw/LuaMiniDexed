@@ -1351,13 +1351,14 @@ end
 
 local function do_apply(arg)
   local where = arg.where
-  apply(prepare(arg.root, "performance", true))
-  ensure_playable()
-  if where then
+  local p = prepare(arg.root, "performance", true)
+  if where then                         -- (before apply: its hooks ask which one plays, as after a load)
     if where.bank ~= st.bank then set_bank(where.bank) end
     st.now = { bank = where.bank, id = where.id, name = where.name or M.name(where.id), title = where.title, path = where.path }
-    S.display_changed()
   end
+  apply(p)
+  ensure_playable()
+  if where then S.display_changed() end
   return true
 end
 
