@@ -219,6 +219,77 @@ void Dexed::deactivate(void)
   panic();
 }
 
+// MiniDexed: the others four at a time: their parameters, then they are
+// rendered together (FmCore::render), then each note's mix, as playQuick; summed: the
+// blocks with any in sum. (Not in line: its buffers on getSamples' stack are in the quick path's way)
+__attribute__ ((noinline))
+void Dexed::playSlow(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
+                     int32_t *sum, bool *summed, float *out)
+{
+  for (int at = 0; at < count; )
+  {
+    static const int Group = FmCore::Together;
+    const uint8_t *group = notes + at;
+    const int n = count - at < Group ? count - at : Group;
+    at += n;
+
+    for (int b = 0; b < nb; b++)
+    {
+      float *to = out + b * _N_;
+      int32_t *s = sum + b * _N_;
+      AlignedBuf<int32_t, _N_ * Group> audiobuf;
+      FmCore::Note play[Group];
+      memset(audiobuf.get(), 0, n * _N_ * sizeof(int32_t));
+      for (int k = 0; k < n; k++)
+      {
+        // the state of the note a group on, on its way to the L2 cache
+        // while these play (one note's at a time: a group's at once
+        // fills the queue of misses and some are dropped). Measured on
+        // the Pi 4 at 64 TGs: into L1, or two groups on, is slower.
+        if (b == 0 && at + k < count)
+        {
+          const char *q = (const char *) voices[notes[at + k]].dx7_note;
+          for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
+            __builtin_prefetch(q + o, 0, 2);
+        }
+        voices[group[k]].dx7_note->prepare(mod[b], &controllers);
+        play[k] = voices[group[k]].dx7_note->toRender(audiobuf.get() + k * _N_);
+      }
+      controllers.core->render(play, n);
+
+      for (int k = 0; k < n; k++)
+      {
+        uint8_t note = group[k];
+        const int32_t *a = play[k].output;
+        float g0 = voices[note].gain_now, g1 = voices[note].gain;
+        if (g0 == 1.0f && g1 == 1.0f && by_note[b])
+        {
+          for (uint8_t j = 0; j < _N_; ++j)
+            to[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0;
+        }
+        else if (g0 == 1.0f && g1 == 1.0f)
+        {
+          // (>> 13: as signed_saturate_rshift(x >> 4, 24, 9), which has nothing to limit in 32 bits)
+          for (uint8_t j = 0; j < _N_; ++j)
+            s[j] += a[j] >> 13;
+          summed[b] = true;
+        }
+        else
+        {
+          // MiniDexed: the note's gain, from where the last block ended
+          float step = (g1 - g0) / _N_;
+          for (uint8_t j = 0; j < _N_; ++j)
+          {
+            g0 += step;
+            to[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0 * g0;
+          }
+          voices[note].gain_now = g1;
+        }
+      }
+    }
+  }
+}
+
 #ifdef FM_FAST
 // MiniDexed: count notes (in order) for nb blocks the quick way (FastUnit),
 // four at a time, each four's blocks one after the other: added to sum (Q15
@@ -230,7 +301,8 @@ void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, co
                       int32_t *sum, float *out)
 {
   AlignedBuf<int32_t, _N_ * 3> bus;
-  FastUnit units[2], *now = NULL, *next = &units[0];
+  typedef FastUnitFor<1, Waves> Unit;
+  Unit units[2], *now = NULL, *next = &units[0];
   int now_b = 0;
   const uint8_t *now_notes = NULL;
   for (int at = 0, b = 0; ; )
@@ -256,21 +328,24 @@ void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, co
         voices[notes[at + k]].dx7_note->plan<Waves>(mod[b], &controllers, *next, shapes, !by_note[b]);
       }
       next->start();
-      if (Waves)
+      if constexpr (Waves)
         next->playLoops();
     }
     if (now != NULL)
     {
-      FastUnit *ahead = more ? next : NULL;
-      if (Waves && !by_note[now_b])
-        for (int k = 0; k < now->notes; k++)
-          now->playWaved(k, sum + now_b * _N_, ahead, bus.get());
-      else if (!by_note[now_b])
-        now->play(0, now->notes, sum + now_b * _N_, ahead, bus.get());
+      Unit *ahead = more ? next : NULL;
+      if (!by_note[now_b])
+      {
+        if constexpr (Waves)
+          for (int k = 0; k < now->notes; k++)
+            now->playWaved(k, sum + now_b * _N_, ahead, bus.get());
+        else
+          now->play(0, now->notes, sum + now_b * _N_, ahead, bus.get());
+      }
       else
         for (int k = 0; k < now->notes; k++)
         {
-          if (Waves)
+          if constexpr (Waves)
             now->playWaved(k, NULL, ahead, bus.get());
           else
             now->play(k, k + 1, NULL, ahead, bus.get());
@@ -298,7 +373,7 @@ template <int Over, bool Waves>
 void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note,
                           int32_t *sum, float *out)
 {
-  typedef FastUnitOver<Over> Unit;
+  typedef FastUnitFor<Over, Waves> Unit;
   AlignedBuf<int32_t, Unit::Run * 3> bus;
   Unit units[2], *now = NULL, *next = &units[0];
   FastRuns runs[FastUnit::Notes];
@@ -311,7 +386,8 @@ void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool b
     if (more)
     {
       next->clear();
-      next->run = run;
+      if constexpr (Waves)
+        next->run = run;
       shapes.unit++;
       for (int k = 0; k < n; k++)
       {
@@ -328,21 +404,24 @@ void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool b
         voices[notes[at + k]].dx7_note->planRun<Over, Waves>(*next, runs[k], shapes, !by_note, lg_over);
       }
       next->start();
-      if (Waves)
+      if constexpr (Waves)
         next->playLoops();
     }
     if (now != NULL)
     {
       Unit *ahead = more ? next : NULL;
-      if (Waves && !by_note)
-        for (int k = 0; k < now->notes; k++)
-          now->playWaved(k, sum + now_run * Unit::Run, ahead, bus.get());
-      else if (!by_note)
-        now->play(0, now->notes, sum + now_run * Unit::Run, ahead, bus.get());
+      if (!by_note)
+      {
+        if constexpr (Waves)
+          for (int k = 0; k < now->notes; k++)
+            now->playWaved(k, sum + now_run * Unit::Run, ahead, bus.get());
+        else
+          now->play(0, now->notes, sum + now_run * Unit::Run, ahead, bus.get());
+      }
       else
         for (int k = 0; k < now->notes; k++)
         {
-          if (Waves)
+          if constexpr (Waves)
             now->playWaved(k, NULL, ahead, bus.get());
           else
             now->play(k, k + 1, NULL, ahead, bus.get());
@@ -556,70 +635,8 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     }
 #endif
 
-    // MiniDexed: the others four at a time: their parameters, then they are
-    // rendered together (FmCore::render), then each note's mix as before
-    for (int at = 0; at < slow; )
-    {
-      static const int Group = FmCore::Together;
-      const uint8_t *group = slow_notes + at;
-      const int n = slow - at < Group ? slow - at : Group;
-      at += n;
-
-      for (int b = 0; b < nb; b++)
-      {
-        float *out = buffer + i + b * _N_;
-        int32_t *s = sum.get() + b * _N_;
-        AlignedBuf<int32_t, _N_ * Group> audiobuf;
-        FmCore::Note notes[Group];
-        memset(audiobuf.get(), 0, n * _N_ * sizeof(int32_t));
-        for (int k = 0; k < n; k++)
-        {
-          // the state of the note a group on, on its way to the L2 cache
-          // while these play (one note's at a time: a group's at once
-          // fills the queue of misses and some are dropped). Measured on
-          // the Pi 4 at 64 TGs: into L1, or two groups on, is slower.
-          if (b == 0 && at + k < slow)
-          {
-            const char *q = (const char *) voices[slow_notes[at + k]].dx7_note;
-            for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
-              __builtin_prefetch(q + o, 0, 2);
-          }
-          voices[group[k]].dx7_note->prepare(mod[b], &controllers);
-          notes[k] = voices[group[k]].dx7_note->toRender(audiobuf.get() + k * _N_);
-        }
-        controllers.core->render(notes, n);
-
-        for (int k = 0; k < n; k++)
-        {
-          uint8_t note = group[k];
-          const int32_t *a = notes[k].output;
-          float g0 = voices[note].gain_now, g1 = voices[note].gain;
-          if (g0 == 1.0f && g1 == 1.0f && by_note[b])
-          {
-            for (uint8_t j = 0; j < _N_; ++j)
-              out[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0;
-          }
-          else if (g0 == 1.0f && g1 == 1.0f)
-          {
-            // (>> 13: as signed_saturate_rshift(x >> 4, 24, 9), which has nothing to limit in 32 bits)
-            for (uint8_t j = 0; j < _N_; ++j)
-              s[j] += a[j] >> 13;
-            summed[b] = true;
-          }
-          else
-          {
-            // MiniDexed: the note's gain, from where the last block ended
-            float step = (g1 - g0) / _N_;
-            for (uint8_t j = 0; j < _N_; ++j)
-            {
-              g0 += step;
-              out[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0 * g0;
-            }
-            voices[note].gain_now = g1;
-          }
-        }
-      }
-    }
+    if (slow > 0)
+      playSlow(slow_notes, slow, mod, nb, by_note, sum.get(), summed, buffer + i);
     for (int b = 0; b < nb; b++)
     {
       if (summed[b])

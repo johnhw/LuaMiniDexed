@@ -83,8 +83,8 @@ void FastUnitOver<Over>::finish() {
 
 // Samples n * _N_ and on of operator op of note k, a block for a wave's kernel
 template <int Over>
-inline FmOpKernel::LoopOp FastUnitOver<Over>::part(int k, int op, int n, const int32_t *in) const {
-  const Op &s = note[k].op[op];
+inline FmOpKernel::LoopOp WavedUnitOver<Over>::part(int k, int op, int n, const int32_t *in) const {
+  const FastUnitBase::Op &s = this->note[k].op[op];
   const FmOpParams &p = waved[k].params[op];
   FmOpTables *const tables = p.wave >= FmOpKernel::FirstTableWave ? waved[k].tables + op : NULL;
   if (tables != NULL && Over > 1)
@@ -95,13 +95,13 @@ inline FmOpKernel::LoopOp FastUnitOver<Over>::part(int k, int op, int n, const i
 }
 
 template <int Over>
-void FastUnitOver<Over>::playLoops() {
+void WavedUnitOver<Over>::playLoops() {
   for (int n = 0; n < Run / _N_ && loops > 0; n++) {
     FmOpKernel::Loop play[Notes];
     for (int i = 0; i < loops; i++) {
       play[i].n = 1;
       play[i].op[0] = part(loop[i].note, loop[i].op, n, NULL);
-      play[i].output = rare[Notes - 1 - i] + n * _N_;
+      play[i].output = loop_out[i] + n * _N_;
       play[i].add = false;
       play[i].fb_buf = loop[i].fb_buf;
       play[i].fb_shift = loop[i].fb_shift;
@@ -111,14 +111,14 @@ void FastUnitOver<Over>::playLoops() {
 }
 
 template <int Over>
-void FastUnitOver<Over>::playWaved(int k, int32_t *mix, FastUnitOver *next, int32_t *bus) {
-  Note &own = note[k];
+void WavedUnitOver<Over>::playWaved(int k, int32_t *mix, Base *next, int32_t *bus) {
+  FastUnitBase::Note &own = this->note[k];
   const FastShape *const shape = own.shape;
   auto at = [&] (int i) { return i == FastShape::FbOut ? own.fbout : bus + i * Run; };
   for (const FastShape::Step *s = shape->step; ; s++) {
     if (s->kind < FastShape::End) {             // (the loops, up to the next wave)
       own.shape = (const FastShape *) s;
-      play(k, k + 1, mix, next, bus);
+      this->play(k, k + 1, mix, next, bus);
       while (s->kind < FastShape::End)
         s++;
     }
@@ -126,7 +126,7 @@ void FastUnitOver<Over>::playWaved(int k, int32_t *mix, FastUnitOver *next, int3
       break;
     const bool add = (s->kind & FastShape::Add) != 0;
     for (int n = 0; n < Run / _N_; n++) {
-      const FmOpKernel::LoopOp o = part(k, s->at / sizeof(Op), n, s->kind & FastShape::In ? at(s->in) + n * _N_ : NULL);
+      const FmOpKernel::LoopOp o = part(k, s->at / sizeof(FastUnitBase::Op), n, s->kind & FastShape::In ? at(s->in) + n * _N_ : NULL);
       FmOpKernel::compute_wave(o.wave, o.amount, o.tables, at(s->out) + n * _N_, o.input, o.phase, o.freq,
                                o.gain1, o.gain2, add, o.noise, o.width, Over);
     }
@@ -135,11 +135,17 @@ void FastUnitOver<Over>::playWaved(int k, int32_t *mix, FastUnitOver *next, int3
 }
 
 template struct FastUnitOver<1>;
+template struct WavedUnitOver<1>;
 template struct FastUnitOver<2>;
+template struct WavedUnitOver<2>;
 template struct FastUnitOver<4>;
+template struct WavedUnitOver<4>;
 template struct FastUnitOver<8>;
+template struct WavedUnitOver<8>;
 template struct FastUnitOver<16>;
+template struct WavedUnitOver<16>;
 template struct FastUnitOver<32>;
+template struct WavedUnitOver<32>;
 
 // As EngineMsfa::render walks the algorithm
 void FastShape::make(uint32_t k) {

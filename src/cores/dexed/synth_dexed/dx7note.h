@@ -160,12 +160,12 @@ class Dx7Note {
     // Waves: for notes of which some have waves (hasWaves)
     bool hasWaves() const { return waves_ != 0; }
     template <bool Waves>
-    void plan(BlockMod &mod, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix);
+    void plan(BlockMod &mod, const Controllers *ctrls, FastUnitFor<1, Waves> &unit, FastShapes &shapes, bool mix);
     // the same oversampled: planRuns, then planRun for each run of the
     // block, in order (as prepareRuns and renderPart)
     void planRuns(BlockMod &mod, const Controllers *ctrls, FastRuns &runs, int lg_over);
     template <int Over, bool Waves>
-    void planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over);
+    void planRun(FastUnitFor<Over, Waves> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over);
 #endif
     void keyup();
 

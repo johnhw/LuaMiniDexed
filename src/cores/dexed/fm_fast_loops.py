@@ -356,7 +356,7 @@ Next = """
 
 Play = """
 	.text
-	.balign 64
+	{Place}
 	.global fm_fast_play{Over}
 	.type fm_fast_play{Over}, %function
 // x0, x1: the notes, from and to; x2: the mix; x3: the chains to move on, or
@@ -534,7 +534,8 @@ def main():
         out.append(t)
     alone = {}                          # (the steps without the chains, by their length: whose)
     for over in Overs:
-        text(Play, over)
+        # (4 KB past a 16 KB boundary, where the cache has them beside Dx7Note::plan, not in its place)
+        text(Play, over, Place='.balign 16384\n\t.skip 4096' if over == 1 else '.balign 64')
         whose = alone.setdefault(run(over), over)
         for kind in range(16):
             for ticks in (False, True) if whose == over else (True,):

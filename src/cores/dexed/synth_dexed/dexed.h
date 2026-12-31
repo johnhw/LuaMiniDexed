@@ -459,6 +459,8 @@ class Dexed
     // MiniDexed: whether notes play the quick way where they can (FastUnit);
     // false: as every other note (the tests: the same samples either way)
     bool use_quick = true;
+    void playSlow(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
+                  int32_t *sum, bool *summed, float *out);
 #ifdef FM_FAST
     template <bool Waves>
     void playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,

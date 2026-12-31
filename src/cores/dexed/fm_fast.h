@@ -21,6 +21,7 @@
 #ifndef FM_FAST_H
 #define FM_FAST_H
 
+#include <type_traits>
 #include "fm_core.h"
 
 #if defined(__ARM_NEON) && defined(__aarch64__)
@@ -47,20 +48,23 @@ struct FastShape {
   struct Step { uint8_t at, kind, in, out; };   // (at: Op, the operator's place in a Note)
   enum Kind { In = 1, Add = 2, Ramp = 4, Sum = 8, Copy = 16, Mix = 17, End = 18,
               Wave = 24 };      // (with In and Add; to the loops, an End)
-  enum { FbOut = 3, Silent = 0xff };
+  enum { FbOut = 3, Silent = 7 };
   Step step[8];
-  uint32_t key;                 // the algorithm (bits 0-4), the operators sounding
+  // (in one word: a Dexed has eight of these in its middle, and what comes after them is
+  // to stay where it is: notes/performance.md, Traps)
+  uint32_t key : 22;            // the algorithm (bits 0-4), the operators sounding
                                 // (5-10), feedback (11), adding to the mix (12), 1 (15),
                                 // the operators with a wave (16-21)
-  int8_t fb;                    // the operator with feedback (-1: none)
-  uint8_t heard;                // the bus with the output (Silent: none, or in the mix)
+  uint32_t heard : 3;           // the bus with the output (Silent: none, or in the mix)
+  int32_t fb : 4;               // the operator with feedback (-1: none)
   void make(uint32_t key);
 };
+static_assert(sizeof(FastShape) == 36, "FastShape: Dexed's members move");
 struct FastShapes {
   FastShape shape[8];
   uint32_t used[8];             // the unit each was last used in
   uint32_t unit;                // the units so far
-  FastShapes() : unit(2) { for (int i = 0; i < 8; i++) shape[i].key = used[i] = 0; }
+  FastShapes() : unit(2) { for (int i = 0; i < 8; i++) shape[i].key = 0, used[i] = 0; }
   // The shape for key; made in spare if its place's is in use, in this unit
   // or the one before (which is yet to play)
   const FastShape &get(uint32_t key, FastShape &spare) {
@@ -114,15 +118,9 @@ struct FastUnitOver : FastUnitBase {
     int32_t *state[Notes];
     int32_t out[Notes][Stride] __attribute__ ((aligned(16)));
   } chains;
-  int32_t rare[Notes][Run + Last];      // (chains compute_fb plays: chain; and the
-                                        // loops' outputs, from the end on)
-  // For notes with waves: what their kernels need, and the feedback operators with one
-  struct Waved { const FmOpParams *params; FmOpTables *tables; FmNoise *noise; } waved[Notes];
-  struct WavedLoop { int note, op; int32_t *fb_buf; int32_t fb_shift; } loop[Notes];
-  int loops;
-  int run;                      // (which of the block's Runs)
+  int32_t rare[Notes][Run + Last];      // (chains compute_fb plays: chain)
 
-  void clear() { notes = 0; chains.count = 0; loops = 0; }
+  void clear() { notes = 0; chains.count = 0; }
   // Operator s as a feedback chain: returns its output
   inline int32_t *chain(const Op &s, int32_t *fb_buf, int32_t fb_shift);
   void start();                 // the chains, once every note is planned
@@ -134,25 +132,44 @@ struct FastUnitOver : FastUnitBase {
                                   : Over == 8 ? fm_fast_play8 : Over == 16 ? fm_fast_play16 : fm_fast_play32;
     Play(note + from, note + to, mix, next != NULL ? &next->chains : NULL, consts, table, bus);
   }
-  // Note k alone, with waves or without; and before, the unit's feedback operators with one
-  void playWaved(int k, int32_t *mix, FastUnitOver *next, int32_t *bus);
-  void playLoops();
-  // Note k's operator op as one of those: returns its output
-  int32_t *addLoop(int k, int op, int32_t *fb_buf, int32_t fb_shift) {
-    loop[loops] = { k, op, fb_buf, fb_shift };
-    return rare[Notes - ++loops];
-  }
   // Note k's output (NULL: silent, or in the mix)
   const int32_t *heard(int k, const int32_t *bus) const {
     const uint8_t at = note[k].shape->heard;
     return at == FastShape::Silent ? NULL : at == FastShape::FbOut ? note[k].fbout : bus + at * Run;
   }
 private:
-  FmOpKernel::LoopOp part(int k, int op, int n, const int32_t *in) const;
   int32_t *chainRare(const Op &s, int32_t *fb_buf, int32_t fb_shift, int k);
 };
 
 typedef FastUnitOver<1> FastUnit;
+
+// A unit of which some notes have waves. (A type of its own: the sine's notes carry
+// nothing of it)
+template <int Over>
+struct WavedUnitOver : FastUnitOver<Over> {
+  typedef FastUnitOver<Over> Base;
+  enum { Notes = Base::Notes, Run = Base::Run };
+  // What each note's kernels need, and the feedback operators with a wave
+  struct Waved { const FmOpParams *params; FmOpTables *tables; FmNoise *noise; } waved[Notes];
+  struct WavedLoop { int note, op; int32_t *fb_buf; int32_t fb_shift; } loop[Notes];
+  int32_t loop_out[Notes][Run];
+  int loops;
+  int run = 0;                  // (which of the block's Runs)
+
+  void clear() { Base::clear(); loops = 0; }
+  // Note k's operator op as one of those: returns its output
+  int32_t *addLoop(int k, int op, int32_t *fb_buf, int32_t fb_shift) {
+    loop[loops] = { k, op, fb_buf, fb_shift };
+    return loop_out[loops++];
+  }
+  void playLoops();             // those, once every note is planned
+  // Note k alone, with waves or without (as play)
+  void playWaved(int k, int32_t *mix, Base *next, int32_t *bus);
+private:
+  FmOpKernel::LoopOp part(int k, int op, int n, const int32_t *in) const;
+};
+template <int Over, bool Waves>
+using FastUnitFor = typename std::conditional<Waves, WavedUnitOver<Over>, FastUnitOver<Over>>::type;
 
 template <int Over>
 inline int32_t *FastUnitOver<Over>::chain(const Op &s, int32_t *fb_buf, int32_t fb_shift) {
