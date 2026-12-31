@@ -1266,6 +1266,7 @@ end
 -- not set (valid). The TG's voice of the same number in it loads, as a
 -- bank select and program change (sent out too: midi.send_program) do.
 local function set_bank(tg, bank)
+  if bank == S.get(tg, "bank") then return end          -- (turned at the end: the performance's own voice stays)
   tg_set(tg, "bank", bank)
   tg_set(tg, "voice", S.get(tg, "voice"))
   midi.send_program(tg)

@@ -2,7 +2,7 @@
 // (js/ui/expr.js), and the state with its undo (js/state.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse } from '../site/js/ui/expr.js';
+import { parse, shownBy } from '../site/js/ui/expr.js';
 import { createState, scope } from '../site/js/state.js';
 
 test('typed values', () => {
@@ -16,6 +16,19 @@ test('typed values', () => {
 	];
 	for (const [text, current, unit, want] of cases)
 		assert.equal(parse(text, current, unit), want, text);
+});
+
+test('a share shown in per cent is typed so', () => {
+	const typed = (text, now, shown, most) => {
+		const by = shownBy(shown, most);
+		return parse(text, now * by, by > 1 ? '%' : '') / by;
+	};
+	assert.equal(typed('60', 0, '0%', 4), 0.6);
+	assert.equal(typed('30%', 0.5, '50%', 0.95), 0.3);
+	assert.equal(typed('+5', 0.5, '50%', 0.95), 0.55);
+	assert.equal(typed('60', 50, '50%', 100), 60);		// (kept in per cent)
+	assert.equal(typed('0.5', 1, '1.0', 2), 0.5);
+	assert.equal(typed('2', 1, undefined, 4), 2);
 });
 
 test('typed values that mean nothing are refused', () => {

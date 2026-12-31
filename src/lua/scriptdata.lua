@@ -117,7 +117,7 @@ local function read_settings(s)
     local v = valid(row, saved[row[1]])
     if v == nil then
       s.unread[row[1]] = saved[row[1]]
-      v = util.copy(row[3])
+      v = valid(row, row[3])            -- (a choice's name as it is in the list, whatever its case here)
     end
     s.cfg[row[1]] = v
   end

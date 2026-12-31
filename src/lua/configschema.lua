@@ -358,7 +358,7 @@ M.schema = {
                                                                   local most = math.floor(d.notes / d.polyphony)
                                                                   return most <= 1 and tostring(d.polyphony)
                                                                     or ("%d (%d / TGs above %d TGs)"):format(d.polyphony, d.notes, most)
-                                                                end), min = 0,
+                                                                end) .. "; fewer with engine.oversampling (32 TGs at 2: 24)", min = 0,
     init = function(c, platform)
       return M.default_polyphony(platform, c.engine.tone_generators, c.engine.oversampling)
     end,

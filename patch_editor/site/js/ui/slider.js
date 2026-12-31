@@ -46,7 +46,7 @@
 //                    in bold (its OSC address at the foot); default
 //                    names.js's for path (null: none)
 
-import { parse } from './expr.js';
+import { parse, shownBy } from './expr.js';
 import { Formats } from './formats.js';
 import { clamp } from '../util.js';
 import { luaName, oscAddress } from '../names.js';
@@ -116,10 +116,14 @@ export function slider(spec, state, path) {
 		return clamp(Number(q.toFixed(decimals(step))), min, max);
 	}
 
+	let by = 1;			// (a number as shown, and typed, is so many times that kept: per cent)
 	function format(n) {
 		if (choices) return n < 0 ? spec.custom?.(state.get(path)) ?? Custom : pretty(choices[n]);
 		const shown = shownAs?.(n, spec.get);
-		if (shown !== undefined) return shown;
+		if (shown !== undefined) {
+			by = shownBy(shown, max);
+			return shown;
+		}
 		let text, unit = spec.unit ?? '';
 		if (log) {
 			let x = n;
@@ -391,7 +395,7 @@ export function slider(spec, state, path) {
 		input.spellcheck = false;
 		if (min >= 0) input.inputMode = 'decimal';	// (a phone's number keys: no minus)
 		const n = number();
-		input.value = initial ?? (log ? String(n) : n.toFixed(decimals(step)));
+		input.value = initial ?? (log ? String(n) : by > 1 ? String(+(n * by).toFixed(2)) : n.toFixed(decimals(step)));
 		el.append(input);
 		input.focus();
 		if (initial === undefined) input.select();
@@ -401,7 +405,7 @@ export function slider(spec, state, path) {
 			if (commit) {
 				let v;
 				try {
-					v = input.value.trim() === '' ? toNumber(def) : parse(input.value, number(), spec.unit ?? '');
+					v = input.value.trim() === '' ? toNumber(def) : parse(input.value, number() * by, by > 1 ? '%' : spec.unit ?? '') / by;
 				} catch (err) {
 					input.classList.remove('bad');
 					void input.offsetWidth;		// (the shake again)

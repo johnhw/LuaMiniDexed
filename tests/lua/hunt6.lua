@@ -655,6 +655,27 @@ function M.run(log)
     end
   end
 
+  -- the personas of 31 December: a default in another case, and the bank that a TG has already
+  do
+    local menu, S = require "menu", require "synth"
+    rawset(_G, "hunt6_fn", function()
+      local cfg = performance.script_settings("hunt6case", { { "mode", "choice", "random", choices = { "Up", "Random" } } })
+      check(cfg.mode == "Random", "a default in another case is the choice's name: " .. tostring(cfg.mode))
+    end)
+    scripts.load("hunt6-case", "hunt6_fn()")
+    scripts.unload("hunt6-case")
+    rawset(_G, "hunt6_fn", nil)
+
+    menu.event "home"
+    S.set(1, "bank", 1)
+    S.set(1, "voice", 5)
+    S.set_voice_name(1, "MY OWN")
+    menu.go("/TG1/Bank")
+    menu.set_value(1)                   -- (as a turn does on a card with one bank)
+    check(S.voice_name(1):find("MY OWN", 1, true) ~= nil, "the bank it has already, chosen: the voice stays: " .. S.voice_name(1))
+    menu.event "home"
+  end
+
   -- the second hunt of 31 December, B: voices kept beside those that came by FTP
   do
     local lfs, datafile, synth, voices = require "lfs", require "datafile", require "synth", require "voices"

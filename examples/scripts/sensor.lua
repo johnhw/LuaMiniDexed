@@ -39,4 +39,4 @@ sched.every(Every, function()
 end)
 
 modmatrix.source("sensor1", function() return value end)
-modmatrix.route { source = "sensor1", target = "cutoff", depth = 40, tg = 1 }
+assert(modmatrix.route { source = "sensor1", target = "cutoff", depth = 40, tg = 1 })     -- (assert: a target spelt wrong is a Problem)

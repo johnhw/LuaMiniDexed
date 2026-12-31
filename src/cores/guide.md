@@ -295,7 +295,8 @@ send it wild values (NaN, infinity, 1e30, -1) for every parameter while notes pl
 QEMU has no real time, no sound and no NEON worth measuring. On a Pi, by [`notes/build.md`](../../notes/build.md):
 
 1. **The first start of a new kernel** by `tools/deploy.py try`, which goes back to the old one if it does not come up.
-2. **[`tests/hw/chunkbench.lua`](../../tests/hw/chunkbench.lua):** what every factory voice costs with all its notes.
+2. **[`tests/hw/chunkbench.lua`](../../tests/hw/chunkbench.lua):** what every factory voice costs with all its notes. In a kernel with several synths, say which first, as each TG
+   keeps the one it plays otherwise: `lua chunkbench = { synth = "reed" }`.
 3. **[`tests/hw/notelag.lua`](../../tests/hw/notelag.lua):** how long a note waits while voices and files are loaded.
 4. **Ears:** a slow glide, a held chord with the filter moved by a knob, thirty quick program changes under held notes, the sustain pedal with more notes than there are.
 

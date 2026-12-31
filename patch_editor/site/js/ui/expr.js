@@ -7,6 +7,10 @@
 // parse(text, current, unit) is the number, or throws an Error saying
 // what is wrong.
 
+// How much more a number is as it is shown than as it is kept: 100 for a share of 1 that is shown in per cent ("55%" for 0.55), which
+// is typed so too. text: as shown; most: the greatest as kept
+export const shownBy = (text, most) => (/%$/.test(text ?? '') && most <= 10 ? 100 : 1);
+
 export function parse(text, current = 0, unit = '') {
 	let s = text.trim();
 	if (unit && s.toLowerCase().endsWith(unit.toLowerCase()))

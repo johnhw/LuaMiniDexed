@@ -160,8 +160,8 @@ all of them.**
    a name: it offers that of TG 1's voice. The display says where it went, `Saved 001:123`: bank 1, number 123.
    **Overwrite** updates the current file after you confirm.
    A sound that is saved is not yet the one the Pi starts with: **Use at start** says which that is (`Now: ...`).
-4. To put one sound of your own on every part, or build a split from nothing, begin with **INIT-Multitim.** or **pure DX7** in
-   bank 1. The other performances have parts, channels and effects of their own.
+4. To put one sound of your own on every part, or build a split from nothing, begin with **INIT-Multitim.** (eight parts, each on
+   a channel of its own) or **pure DX7**, numbers 1 and 3 of bank 128, `Laboratory`. The other performances have parts, channels and effects of their own.
 
 A **performance** is a whole setup, with its sounds, parts and effects. A
 **tone generator** (**TG**) is one part, such as the bass in a split or a

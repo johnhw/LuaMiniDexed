@@ -1656,7 +1656,7 @@ says in Problems when the converter does not answer.
 local modmatrix = require "modmatrix"
 local level = 0                                    -- 0 to 1: set it where the ADC is read, x / 32767
 modmatrix.source("cv1", function() return level end)
-modmatrix.route { source = "cv1", target = "op2.gain", depth = 12, tg = 1 }
+assert(modmatrix.route { source = "cv1", target = "op2.gain", depth = 12, tg = 1 })    -- (assert: a target spelt wrong is a Problem)
 ```
 
 `i2c.write`, `i2c.read(address, n)` and `i2c.write_read(address, bytes, n)` return nil
