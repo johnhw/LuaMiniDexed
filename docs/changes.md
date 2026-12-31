@@ -157,6 +157,14 @@ new card in a session.
   - A save says where it went, `Saved 001:123`. The display says `MUTED` as long as it is, and `Not recording` where it said "Select: record".
   - A MIDI clock that is lost is said, and the beat goes on at the tempo it had, not the performance's.
   - If a board's file has gone from `boards/`, its last settings are used, so that the display and the sound stay.
+- **Your work is not lost where two things meet:**
+  - Learnt CCs, the venue EQ and a synth's own voices that you send over FTP are taken at once; they were written over by the next change on the box.
+    If the performance that plays was sent, a save says so and does not write over it; if it was renamed, the save goes to the new name.
+  - Undo of a load leaves the volume, the settings and a recording as they are. A load that failed half way is not saved over the performance.
+  - A full reset (`reset`) writes first what waits to be written. A recording saved while a performance loads has the performance it ended with beside it.
+  - A performance's own tempo and time signature stay as you change the settings, and a checkpoint saved twice in a row is the second.
+  - The looper keeps a loop that is being overdubbed, and the set list the song that is on as you send a new list.
+  - What a script asked for (a reboot, the voice library, the venue EQ) is done though the script has gone, and the segment displays go on after a System Reset.
 - **Undo and Panic are in the main menu,** and a press on the performance that plays asks `Reload it?` if you have changed it.
 - **MIDI learn:** two USB controllers that send the same CC are told apart by their names. *Learnt CCs* can say that a control is an
   encoder, or is not. Learn Mode turns itself off after two minutes. The first click or step after the start is used up by the welcome, no more.
