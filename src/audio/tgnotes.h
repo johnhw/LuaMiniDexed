@@ -349,10 +349,11 @@ protected:
 	void ApplyGain (float *pBuffer, unsigned nFrames)
 	{
 		const float fTo = m_fGain, fStep = (fTo - m_fGainNow) / nFrames;
-		for (unsigned c = 0; c < TCore::Channels; c++, pBuffer += nFrames)
+		float f = m_fGainNow;
+		for (unsigned i = 0; i < nFrames; i++)
 		{
-			float f = m_fGainNow;
-			for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= f += fStep;
+			f += fStep;
+			for (unsigned c = 0; c < TCore::Channels; c++) pBuffer[c * nFrames + i] *= f;
 		}
 		m_fGainNow = fTo;
 	}
@@ -518,7 +519,8 @@ private:
 		float Work[TCore::Channels * MaxFrames] __attribute__ ((aligned (16)));
 		memset (Work, 0, TCore::Channels * nWork * sizeof *Work);
 		Synth ()->RenderBlock (Work, nWork, nWork);
-		for (unsigned c = 0; c < TCore::Channels; c++) m_Down[c].Process (Work + c * nWork, pOut + c * nStride, nFrames, m_nTimes);
+		const unsigned r = TCore::Channels - 1;
+		CDownsample::ProcessTwo (m_Down[0], m_Down[r], Work, Work + r * nWork, pOut, pOut + r * nStride, nFrames, m_nTimes);
 	}
 
 	// A controller, 0 to 1, by its response; or uchOwn, if that is more

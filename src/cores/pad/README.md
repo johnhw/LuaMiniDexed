@@ -66,7 +66,8 @@ The Note Filter above is another: it is each note's.
 | [`lua/pad.lua`](lua/pad.lua) | the description, and the factory voices |
 | [`lua/samples.lua`](lua/samples.lua) | the card's files; and what a wave is made with, given to [`wave.cpp`](wave.cpp) step by step by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
 | [`wave.cpp`](wave.cpp) | a wave: the file read, its pitch and harmonics, the tables |
-| [`tonegenerator.cpp`](tonegenerator.cpp) | a note: the table read, the filter. Its envelopes and first LFO are [`audio/dx7notes.h`](../../audio/dx7notes.h). Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)), and so is what all of them go through ([`audio/tgtone.h`](../../audio/tgtone.h)) |
+| [`tonegenerator.cpp`](tonegenerator.cpp) | a note: what moves it, and the block it makes, two notes at a time. Its envelopes and first LFO are [`audio/dx7notes.h`](../../audio/dx7notes.h). Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)), and so is what all of them go through ([`audio/tgtone.h`](../../audio/tgtone.h)) |
+| [`loops.h`](loops.h) | its loops over samples: the table read, the filter, the gains, the width. Quick ones: what each does, in plain lines, is in the [test](../../../tests/host/pad/loops-test.cpp) |
 | [`editor/`](editor/) | the patch editor's part: [`layout.json`](editor/layout.json), the order of its panel, and [`code.js`](editor/code.js), what [`samples.lua`](lua/samples.lua) says of a wave, in JavaScript |
 | [`coreapi.cpp`](coreapi.cpp) | the natives that [`samples.lua`](lua/samples.lua) uses |
 

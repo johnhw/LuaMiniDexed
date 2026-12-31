@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # The core pad (src/cores/pad): the waves that it makes (their harmonics, a file's pitch, damaged files,
-# memory) and the notes that play them, with the address and undefined behaviour sanitisers. Its
+# memory), the notes that play them, and the loops that make these (loops-test.cpp), with the address and undefined behaviour sanitisers. Its
 # description's names are its C++'s.
 #	RENDER=FILE.wav		only the factory voices, a phrase of each, to listen to; and
 #				each one's peak and loudness
@@ -49,5 +49,8 @@ w.writeframes(sys.stdin.buffer.read()); w.close()' "$RENDER"; }
 fi
 "$OUT/pad-test" "${DAMAGED:-200}" || exit 1
 "$OUT/pad-test" nomemory || exit 1
+# (its loops, each against the plain lines)
+g++ -O2 -std=c++14 -Wall -Wno-psabi $SAN -Icores/pad -o "$OUT/pad-loops-test" "$HERE/loops-test.cpp" || exit 1
+"$OUT/pad-loops-test" || exit 1
 # shellcheck disable=SC2086
 "$LUAJIT" "$REPO/tools/corecheck.lua" . pad $NAMES || { echo "FAILED: its names"; exit 1; }

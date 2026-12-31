@@ -90,6 +90,31 @@ static void parts(const Sound &x, double f, double &harmonics, double &rest, std
 	}
 }
 
+// 300 blocks of 1 to 70 frames through CHalving's DownTwo and Down, and through DownPlain
+template <unsigned N> static bool two_as_plain() {
+	CHalving<N> two[2], one, plain[2];
+	for (auto *h : { &two[0], &two[1], &one, &plain[0], &plain[1] }) h->Clear();
+	float c[N];
+	uint32_t r = N;
+	auto chance = [&] { r = r * 1664525 + 1013904223; return (int32_t) r / 2147483648.0f; };
+	for (unsigned k = 0; k < N; k++) c[k] = (k + 0.5f + 0.3f * chance()) / N;
+	bool same = true;
+	for (unsigned b = 0; b < 300; b++) {
+		const unsigned n = b % 70 + 1;
+		float in[2][140], out[2][70], alone[70], want[2][70];
+		for (auto &x : in) for (float &f : x) f = b % 90 < 80 ? chance() : 0;
+		if (n >= (N + 1) / 2) CHalving<N>::DownTwo(c, two[0], two[1], in[0], in[1], out[0], out[1], n);
+		else for (int k = 0; k < 2; k++) two[k].Down(c, in[k], out[k], n);
+		one.Down(c, in[0], alone, n);
+		for (int k = 0; k < 2; k++) {
+			plain[k].DownPlain(c, in[k], want[k], n);
+			same = same && !memcmp(want[k], out[k], n * sizeof(float));
+		}
+		same = same && !memcmp(want[0], alone, n * sizeof(float));
+	}
+	return same;
+}
+
 static double pitch(int note) { return 440 * pow(2, (note - 69) / 12.0); }
 
 int main() {
@@ -127,6 +152,8 @@ int main() {
 			for (double off : { -20000.0, -13000.0, -700.0, 700.0, 9000.0, 20000.0 })
 				if (k * 48000 + off < high / 2) fold[lg] = std::max(fold[lg], through(k * 48000 + off).second);
 	}
+	// two sounds at once, the stages one behind the other: as each alone, a section after another, to the bit
+	check(two_as_plain<7>() && two_as_plain<3>() && two_as_plain<2>() && two_as_plain<1>(), "the way down of two at once: the same samples as the plain way's");
 	snprintf(what, sizeof what, "the way down: 0.5 to 19.9 kHz within %.4f dB", pass);
 	check(pass < 0.01, what);
 	for (int lg = 1; lg <= 5; lg++) {

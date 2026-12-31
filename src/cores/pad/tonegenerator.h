@@ -27,6 +27,7 @@
 
 #include "tgnotes.h"
 #include "dx7notes.h"
+#include "loops.h"
 
 namespace pad
 {
@@ -74,8 +75,6 @@ private:
 		int nTable;
 		uint32_t nPhase[2];	// left, right
 	};
-	typedef float V2 __attribute__ ((vector_size (8)));
-	typedef float V4 __attribute__ ((vector_size (16)));
 	struct TPad
 	{
 		TSource Source[2];		// what it plays; what it came from
@@ -85,13 +84,16 @@ private:
 		float fGainNow;
 		V4 z[3];			// the filter's two stages, left and right of each; and what they gave
 		float fCoeff[2][3];		// theirs, as last rendered
+		float fCutoff, fResonance, fScale, fDamping;	// what they were made of, and with
+		unsigned nType;
 		bool bFilter;			// they are of the filter that is there
 	};
 
 	void SetPhases (TSource &rSource);
 	void ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned nFrames);
-	void Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCutoff, float fResonance);
-	void RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float fShared);
+	void SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, float fCutoff, float fResonance);
+	void ReadNote (unsigned i, TRun &rRun, unsigned nFrames, float fShared);
+	template <unsigned N> void RenderNotes (const uint8_t *pNote, V2 *pWork, V2 (*Sound)[MaxFrames + 64], unsigned nFrames, float fShared);
 
 	const CWave *m_pWave;
 	TPad m_Pad[MaxVoices];

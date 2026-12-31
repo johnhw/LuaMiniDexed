@@ -23,9 +23,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#ifdef __ARM_NEON
-#include <arm_neon.h>
-#endif
 
 namespace pad
 {
@@ -34,31 +31,6 @@ static const float NoteLevel = 0.283f;		// a table's full scale: a note's mean i
 static const float WheelCutoff = 48;		// what the controllers add to the cutoff at the most, semitones
 static const float FadeSeconds = 0.06f;		// from one wave, or table, to the next
 static const float QuickSeconds = 0.004f;	// from a table that the pitch has left behind
-// Numbers done at once: NEON's on every Pi but the first
-typedef float V4 __attribute__ ((vector_size (16)));
-typedef int32_t I4 __attribute__ ((vector_size (16)));
-typedef uint32_t U4 __attribute__ ((vector_size (16)));
-
-// Four samples of each of four places: the first of each, the second, the third, the fourth
-static inline void Four (const int16_t *p0, const int16_t *p1, const int16_t *p2, const int16_t *p3, V4 &a, V4 &b, V4 &c, V4 &d)
-{
-#ifdef __ARM_NEON				// (the compiler does this one sample at a time)
-	const int16x4x2_t p = vzip_s16 (vld1_s16 (p0), vld1_s16 (p2)), q = vzip_s16 (vld1_s16 (p1), vld1_s16 (p3));
-	const int16x4x2_t r = vzip_s16 (p.val[0], q.val[0]), s = vzip_s16 (p.val[1], q.val[1]);
-	a = vcvtq_f32_s32 (vmovl_s16 (r.val[0]));
-	b = vcvtq_f32_s32 (vmovl_s16 (r.val[1]));
-	c = vcvtq_f32_s32 (vmovl_s16 (s.val[0]));
-	d = vcvtq_f32_s32 (vmovl_s16 (s.val[1]));
-#else
-	a = (V4) { (float) p0[0], (float) p1[0], (float) p2[0], (float) p3[0] };
-	b = (V4) { (float) p0[1], (float) p1[1], (float) p2[1], (float) p3[1] };
-	c = (V4) { (float) p0[2], (float) p1[2], (float) p2[2], (float) p3[2] };
-	d = (V4) { (float) p0[3], (float) p1[3], (float) p2[3], (float) p3[3] };
-#endif
-}
-
-enum { FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, FilterTypes };
-
 const char *const CToneGenerator::VoiceParamName[ParamCount] =
 {
 	"wave.file",
@@ -149,35 +121,14 @@ void CToneGenerator::ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned 
 	const unsigned nShift = pWave->GetPhaseShift ();
 	float fStep = fHz / (m_fSampleRate * pWave->GetCycles (rSource.nTable));	// (of the whole table)
 	if (!(fStep < 0.1f)) fStep = 0.1f;
-	const uint32_t nStep = (uint32_t) (fStep * 4294967296.0f), nMask = (1u << nShift) - 1;
-	const float fPart = 1.0f / (1u << nShift);
-	uint32_t nPhase[2] = { rSource.nPhase[0], rSource.nPhase[1] };
-	for (unsigned c = 0; c < 2; c++) rSource.nPhase[c] += nFrames * nStep;
-	const U4 Steps = { 0, nStep, 2 * nStep, 3 * nStep };
-	for (unsigned k = 0; k < nFrames; k += 4)	// (pOut has room for a few more)
-	{
-		V4 y[2];
-		for (unsigned c = 0; c < 2; c++)
-		{
-			const uint32_t n = nPhase[c];
-			nPhase[c] = n + 4 * nStep;
-			const V4 t = __builtin_convertvector ((I4) ((n + Steps) & nMask), V4) * fPart;
-			V4 a, b, d, e;
-			Four (pTable + (n >> nShift) - 1, pTable + ((n + nStep) >> nShift) - 1, pTable + ((n + 2 * nStep) >> nShift) - 1,
-			      pTable + ((n + 3 * nStep) >> nShift) - 1, a, b, d, e);
-			const V4 fSum = a + d;
-			const V4 c0 = (1.0f / 6) * fSum + (2.0f / 3) * b, c1 = 0.5f * (d - a), c2 = 0.5f * fSum - b,
-				 c3 = (1.0f / 6) * (e - a) + 0.5f * (b - d);
-			y[c] = ((c3 * t + c2) * t + c1) * t + c0;
-		}
-		const V4 z[2] = { __builtin_shuffle (y[0], y[1], (I4) { 0, 4, 1, 5 }), __builtin_shuffle (y[0], y[1], (I4) { 2, 6, 3, 7 }) };
-		memcpy (pOut + k, z, sizeof z);
-	}
+	const uint32_t nStep = (uint32_t) (fStep * 4294967296.0f);
+	ReadLoop (pTable, nShift, rSource.nPhase, nStep, pOut, nFrames);
+	for (uint32_t &rPhase : rSource.nPhase) rPhase += nFrames * nStep;
 }
 
-// Andrew Simper's state variable filter, one or two of it, its numbers going to the new
+// A note's filter for a block: Andrew Simper's state variable filter, one or two of it, its numbers going to the new
 // ones over the block
-void CToneGenerator::Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCutoff, float fResonance)
+void CToneGenerator::SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, float fCutoff, float fResonance)
 {
 	const unsigned nType = (unsigned) (Param (ParamFilterType, 0, FilterTypes - 1) + 0.5f);
 	if (nType == FilterOff)
@@ -185,6 +136,16 @@ void CToneGenerator::Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCu
 		rPad.bFilter = false;
 		return;
 	}
+	if (rPad.bFilter && fCutoff == rPad.fCutoff && fResonance == rPad.fResonance && nType == rPad.nType)
+	{
+		rRun.bMoves = false;
+		rRun.fScale = rPad.fScale, rRun.fDamping = rPad.fDamping;
+		const float (&c)[2][3] = rPad.fCoeff;
+		for (unsigned n = 0; n < 3; n++) rRun.a[n] = (V4) { c[0][n], c[0][n], c[1][n], c[1][n] }, rRun.d[n] = All (0);
+		return;
+	}
+	rPad.fCutoff = fCutoff, rPad.fResonance = fResonance, rPad.nType = nType;
+	rRun.bMoves = true;
 	float fHz = Hz (fCutoff < 0 ? 0 : fCutoff > 136 ? 136 : fCutoff);
 	const float fMost = 0.45f * m_fSampleRate;
 	if (fHz > fMost) fHz = fMost;
@@ -214,54 +175,18 @@ void CToneGenerator::Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCu
 	if (nStages == 1) memcpy (rPad.fCoeff[1], rPad.fCoeff[0], sizeof rPad.fCoeff[0]);	// (the type may change)
 	rPad.bFilter = true;
 
-	// Both stages at once, left and right: the second takes what the first gave a sample ago
-	V4 a[3], d[3];
 	for (unsigned n = 0; n < 3; n++)
 	{
 		const unsigned s = nStages - 1;
-		a[n] = (V4) { Now[0][n], Now[0][n], Now[s][n], Now[s][n] };
-		d[n] = (V4) { Step[0][n], Step[0][n], Step[s][n], Step[s][n] };
+		rRun.a[n] = (V4) { Now[0][n], Now[0][n], Now[s][n], Now[s][n] };
+		rRun.d[n] = (V4) { Step[0][n], Step[0][n], Step[s][n], Step[s][n] };
 	}
-	V4 z1 = rPad.z[0], z2 = rPad.z[1], fLow = rPad.z[2];
-	if (nStages == 2)
-	{
-		for (unsigned k = 0; k < nFrames; k++)
-		{
-			for (unsigned n = 0; n < 3; n++) a[n] += d[n];
-			V4 x;
-			memcpy (&x, pSound + k, sizeof x);		// (the next one, too)
-			x = __builtin_shuffle (x * fScale, fLow, (I4) { 0, 1, 4, 5 });
-			const V4 v3 = x - z2;
-			const V4 v1 = a[0] * z1 + a[1] * v3;
-			fLow = z2 + a[1] * z1 + a[2] * v3;
-			z1 = v1 + v1 - z1;
-			z2 = fLow + fLow - z2;
-			const V4 y = __builtin_shuffle (fLow, fLow, (I4) { 2, 3, 2, 3 });
-			memcpy (pSound + k, &y, sizeof pSound[k]);
-		}
-	}
-	else
-	{
-		// (what comes out: the input, the band and the low, each times one of these)
-		const float m0 = nType == FilterHigh ? 1 : 0, m1 = nType == FilterHigh ? -fDamping : nType == FilterBand ? 1 : 0,
-			    m2 = nType == FilterHigh ? -1 : nType == FilterBand ? 0 : 1;
-		for (unsigned k = 0; k < nFrames; k++)
-		{
-			for (unsigned n = 0; n < 3; n++) a[n] += d[n];
-			const V4 x = { pSound[k][0] * fScale, pSound[k][1] * fScale, 0, 0 }, v3 = x - z2;
-			const V4 v1 = a[0] * z1 + a[1] * v3;
-			fLow = z2 + a[1] * z1 + a[2] * v3;
-			z1 = v1 + v1 - z1;
-			z2 = fLow + fLow - z2;
-			const V4 y = m0 * x + m1 * v1 + m2 * fLow;
-			pSound[k][0] = y[0], pSound[k][1] = y[1];
-		}
-	}
-	rPad.z[0] = z1, rPad.z[1] = z2, rPad.z[2] = fLow;
+	rRun.fScale = rPad.fScale = fScale;
+	rRun.fDamping = rPad.fDamping = fDamping;
 }
 
-// Adds note i to pWork. fShared: the semitones that all have
-void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float fShared)
+// Note i before its filter, into rRun.pSound, and how it goes on from there. fShared: the semitones that all have
+void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, float fShared)
 {
 	TPad &rPad = m_Pad[i];
 	const TNote &rNote = m_Note[i];
@@ -290,11 +215,12 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 	}
 	// (A pitch that jumps up leaves a table behind: it goes no higher than it can, and is soon gone)
 	auto Within = [fHz] (const TSource &rSource) { return fminf (fHz, CWave::GetMostHz (rSource.nTable)); };
-	V2 Sound[MaxFrames + 4];
+	V2 *const Sound = rRun.pSound;
+	rRun.z = rPad.z;
 	ReadTable (rNow, Within (rNow), Sound, nFrames);
 	if (rPad.fFade < 1)
 	{
-		V2 Before[MaxFrames + 4];
+		V2 Before[MaxFrames];
 		ReadTable (rWas, Within (rWas), Before, nFrames);
 		const float fSeconds = Within (rNow) < fHz || Within (rWas) < fHz ? QuickSeconds : FadeSeconds;
 		const float fTo = rPad.fFade + nFrames / (m_fSampleRate * fSeconds), f1 = fTo < 1 ? fTo : 1;
@@ -311,7 +237,7 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 		rPad.fFade = f1;
 	}
 
-	Filter (rPad, Sound, nFrames,
+	SetFilter (rPad, rRun, nFrames,
 		  Limit (p[ParamCutoff], -136, 272) + (rPad.fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f
 		+ (rPad.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff,
 		Limit (p[ParamResonance], 0, 99));
@@ -319,35 +245,47 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 	const float fLevel = exp2f (Limit (p[ParamLevel], -96, 24) * (1 / 6.0206f));
 	const float fGain = NoteLevel * EnvelopeLevel (i) * fLevel * rNote.fGain;
 	const float fStep = (fGain - rPad.fGainNow) * (1.0f / 32768.0f) / nFrames;
-	float f = rPad.fGainNow * (1.0f / 32768.0f);
-	for (unsigned k = 0; k < nFrames; k++)
-	{
-		f += fStep;
-		pWork[k] += Sound[k] * f;
-	}
+	rRun.fGain = rPad.fGainNow * (1.0f / 32768.0f);
+	rRun.fGainStep = fStep;
 	rPad.fGainNow = fGain;
 	if (IsNoteOver (i)) End (i);
+}
+
+// One note, or two side by side, added to pWork
+template <unsigned N> void CToneGenerator::RenderNotes (const uint8_t *pNote, V2 *pWork, V2 (*Sound)[MaxFrames + 64],
+							unsigned nFrames, float fShared)
+{
+	TRun Run[N];
+	const unsigned nType = (unsigned) (Param (ParamFilterType, 0, FilterTypes - 1) + 0.5f);
+	for (unsigned i = 0; i < N; i++) Run[i].pSound = Sound[i], ReadNote (pNote[i], Run[i], nFrames, fShared);
+	if (nType == FilterLow24) (Run[0].bMoves || Run[N - 1].bMoves ? Low24<N, true> : Low24<N, false>) (Run, nFrames);
+	else if (nType != FilterOff)
+	{
+		bool bTwo = false;
+		for (const TRun &r : Run) for (unsigned n = 0; n < 3; n++) if (r.z[n][2] != 0 || r.z[n][3] != 0) bTwo = true;
+		if (bTwo) for (TRun &r : Run) OneOfTwo (r, nFrames, nType);
+		else OneStage (Run[0], Run[N - 1], nFrames, nType);
+	}
+	Mix<N> (pWork, Run, nFrames);
 }
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 {
 	const float fShared = SharedPitch ();
-	V2 Work[MaxFrames];
+	// (512 bytes apart by the last 12 bits of the address, by which the processor takes a read for one of what was just written)
+	V2 Buffer[3][MaxFrames + 64], *const Work = Buffer[0];
 	memset (Work, 0, n * sizeof *Work);
-	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, Work, n, fShared);
+	uint8_t uchOn[MaxVoices];
+	unsigned nOn = 0, k = 0;
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) uchOn[nOn++] = i;
+	for (; k + 2 <= nOn; k += 2) RenderNotes<2> (uchOn + k, Work, Buffer + 1, n, fShared);
+	if (k < nOn) RenderNotes<1> (uchOn + k, Work, Buffer + 1, n, fShared);
 
 	// The width. The sides have nothing in common: as loud, whatever it is
 	const float fWidth = Param (ParamWidth, 0, 100) * 0.01f;
 	const float fSide = 0.5f * fWidth, fMid = 0.5f * sqrtf (2 - fWidth * fWidth);
 	const float fSideStep = (fSide - m_fSideNow) / n, fMidStep = (fMid - m_fMidNow) / n;
-	for (unsigned k = 0; k < n; k++)
-	{
-		m_fSideNow += fSideStep;
-		m_fMidNow += fMidStep;
-		const float m = (Work[k][0] + Work[k][1]) * m_fMidNow, s = (Work[k][0] - Work[k][1]) * m_fSideNow;
-		pOut[k] = m + s;
-		pOut[nStride + k] = m - s;
-	}
+	WidthLoop (Work, pOut, pOut + nStride, m_fMidNow, fMidStep, m_fSideNow, fSideStep, n);
 	m_fSideNow = fSide;
 	m_fMidNow = fMid;
 }

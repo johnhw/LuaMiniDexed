@@ -21,7 +21,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`arctan`](arctan.h) | the arctangent of the classic filter, for one side or two at once |
 | [`beats`](beats.h) | the notes that the delay and the LFOs may be in time with |
 | [`overdrive`](overdrive.h) (`.cpp`) | one channel of the overdrive: each TG's in the DX7's engine, and the drive on the whole mix |
-| [`halfband`](halfband.h) | the way down from an oversampled TG, 2 to 32 times the rate, every core's (`tgnotes.h` and the DX7's engine use it); and from twice the rate and up again, for the plate |
+| [`halfband`](halfband.h) | the way down from an oversampled TG, 2 to 32 times the rate, every core's (`tgnotes.h` and the DX7's engine use it); and from twice the rate and up again, for the plate. Down, two sounds take the time of one (`DownTwo`; what it does, in plain lines, is `DownPlain`) |
 | [`effect_mixer`](effect_mixer.hpp) | the TGs summed by gain and pan; also the sends |
 | [`effect_platervbstereo`](effect_platervbstereo.h) and [`effect_plate`](effect_plate.h), which runs it at any rate, [`effect_dattorro`](effect_dattorro.h) | the two reverbs; [`effect_reverb`](effect_reverb.h) is the one that the route has, which plays either |
 | [`effect_drive`](effect_drive.h), [`effect_phaser`](effect_phaser.h) | the overdrive and the phaser or flanger, first on the mix |
