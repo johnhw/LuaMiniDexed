@@ -921,6 +921,7 @@ end
 -- true, or nil and an error (the .syx may be written even so: the error
 -- says).
 -- STEPS: 1 the new bank to .md-tmp, 2 the old voice's part out of the sidecar, 3 the bank in place, 4 the new voice's part in; cut after 2: the voice there has no extension; retry: if 3 fails 2 is put back, if 4 does it is said
+local numbers_there
 function M.store(banks, bank, n, voice, ops, algorithm)
   if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
     return nil, "no such bank or voice"
@@ -935,6 +936,12 @@ function M.store(banks, bank, n, voice, ops, algorithm)
     local free, why = lfs.absent(dir .. "/" .. file)
     if not free then
       return nil, why or dir .. "/" .. file .. ": there already, and not listed (reset to list it)"
+    end
+    -- (nor beside one of that number that came over FTP: at the next start it would be the bank, not this)
+    local there, err = numbers_there()
+    if not there then return nil, err end
+    if there[bank] then
+      return nil, ("%s/%s: bank %d, and not listed (reset to list it)"):format(M.Dir, there[bank], bank)
     end
   end
   local old, leftover = {}, false
@@ -992,6 +999,19 @@ function M.set_ops(banks, bank, ops)
   return write_sidecar(banks, bank, ops, nil, banks.own and banks.own[bank] or {})
 end
 
+-- The bank files in M.Dir now, those not listed too: [number] = file; or nil and why
+function numbers_there()
+  local there = {}
+  if lfs.absent(M.Dir) then return there end
+  local ok, err = lfs.each(M.Dir, function(file)
+    if file:sub(-4):lower() == ".syx" or file:sub(-#M.SidecarSuffix):lower() == M.SidecarSuffix then
+      there[scan_number(file) or 0] = file
+    end
+  end)
+  if not ok then return nil, err end
+  return there
+end
+
 -- Adds a bank (4096 bytes of voice data) as a new file in M.Dir, at the
 -- first bank number free after the highest: "NNNNNN_name.syx". Returns its
 -- number, or nil and an error.
@@ -1010,16 +1030,9 @@ function M.add(banks, data, name)
   -- (nor a number a file on the card has: one that proved not a bank,
   -- listed again at the next boot, hid the bank received; nor one of a
   -- file that came over FTP since they were listed)
-  local taken = {}
+  local taken, err = numbers_there()
+  if not taken then return nil, err end
   for i in pairs(banks.taken or {}) do taken[i] = true end
-  if not lfs.absent(M.Dir) then
-    local ok, err = lfs.each(M.Dir, function(file)
-      if file:sub(-4):lower() == ".syx" or file:sub(-#M.SidecarSuffix):lower() == M.SidecarSuffix then
-        taken[scan_number(file) or 0] = true
-      end
-    end)
-    if not ok then return nil, err end
-  end
   local bank = math.max(banks.highest, 1) + 1
   while taken[bank] do bank = bank + 1 end
   if bank > M.MaxBank then
@@ -1045,7 +1058,13 @@ function M.keep(banks, voice, ops, algorithm)
   local packed, own = M.pack(voice), own_of(voice, algorithm)
   local want, free = M.Favourites:lower(), nil
   for _, bank in ipairs(M.numbers(banks)) do
-    local data = M.bank_name(banks, bank):lower():sub(1, #want) == want and banks.data[bank]
+    -- (as its file is now: one that was sent since has other voices, in places that were free)
+    local data, why = nil, nil
+    if banks.file[bank] and M.bank_name(banks, bank):lower():sub(1, #want) == want then
+      data, why = bank_data(banks, bank)
+      if data then banks.data[bank] = data
+      elseif not lfs.absent(banks.dir[bank] .. "/" .. banks.file[bank]) then return nil, why end    -- (gone: not a favourites' bank)
+    end
     if data then
       for n = 1, M.PerBank do
         local one = data:sub((n - 1) * M.PackedSize + 1, n * M.PackedSize)

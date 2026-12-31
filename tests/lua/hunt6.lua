@@ -564,6 +564,42 @@ function M.run(log)
     menu.dismiss()
   end
 
+  -- the second hunt of 31 December, B: voices kept beside those that came by FTP
+  do
+    local lfs, datafile, synth, voices = require "lfs", require "datafile", require "synth", require "voices"
+    local dir = voices.Dir
+    local bank, n = synth.keep_voice(1)
+    check(bank and n, "a voice kept")
+    if bank then
+      local path
+      lfs.each(dir, function(name) if tonumber(name:match("^%d+")) == bank and name:find("%.syx$") then path = dir .. "/" .. name end end)
+      local f = io.open(path, "rb")
+      local text = f:read("*a")
+      f:close()
+      -- another voice in the next place, as a librarian would send it
+      local at = 6 + n * 128
+      local voice = text:sub(at + 1, at + 118) .. "SENT SINCE"
+      local all = text:sub(7, at) .. voice .. text:sub(at + 129, 6 + 4096)
+      local sum = 0
+      for i = 1, #all do sum = (sum + all:byte(i)) % 128 end
+      datafile.write(path, text:sub(1, 6) .. all .. string.char((128 - sum) % 128, 0xF7))
+      synth.set_voice_name(1, "ANOTHER")
+      local _, place = synth.keep_voice(1)
+      check(place == n + 2, "kept after the one that was sent: " .. tostring(place))
+      f = io.open(path, "rb")
+      check(f:read("*a"):find("SENT SINCE", 1, true) ~= nil, "... which is still there")
+      f:close()
+      os.remove(path)
+    end
+    -- (a card with no bank of that number when they were listed)
+    local none = { file = {}, dir = {}, data = {}, highest = 1, count = 0, name = {} }
+    local ok, why = voices.store(none, 1, 3, voices.get_voice(none, 1, 3, require("ffi").new("uint8_t[?]", voices.VoiceSize)))
+    local first = {}
+    lfs.each(dir, function(name) if name:match("^0*1_.*%.syx$") then first[#first + 1] = name end end)
+    check(#first == 0 or ok == nil and not table.concat(first, " "):find("_user", 1, true), "no other bank 1 beside one that is there: " .. table.concat(first, " ") .. " " .. tostring(why))
+    if ok then os.remove(dir .. "/000001_user.syx") end
+  end
+
   return checks.done()
 end
 
