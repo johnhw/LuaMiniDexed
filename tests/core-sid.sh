@@ -90,7 +90,7 @@ write("order", own.replace('"off", "triangle", "saw"', '"off", "saw", "triangle"
 write("default", own.replace('"cutoff", "number", 1024', '"cutoff", "number", 200'))
 write("another", open(cores + "/dexed/lua/dexed.lua").read())
 # (one from before the filter's cutoff was a parameter)
-older = re.sub(r'\n +\{ "cutoff", "number", 1024.*', '', re.sub(r'\n  cc = .*', '', own))
+older = re.sub(r'\n +\{ "cutoff", "number", 1024.*', '', re.sub(r'\n  (cc|feel) = .*', '', own))
 older = re.sub(r'\bcutoff = \d+(, )?(?=[^\n]*\})', '', older)
 older = re.sub(r'(,\s*)?filter = \{ *\}', '', older).replace('target = "filter.cutoff"', 'target = "fine"')
 write("older", older)
