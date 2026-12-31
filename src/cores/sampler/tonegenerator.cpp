@@ -325,24 +325,39 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 	float Work[2 * MaxFrames];
 	memset (Work, 0, 2 * n * sizeof *Work);
 	m_bSounds = false;
-	for (unsigned k = 0; k < SampleVoices; k++)
+	for (unsigned k = 0; k < SampleVoices;)		// (four at a time take less than one after another)
 	{
-		TVoice &rVoice = m_pVoice[k];
-		if (!IsOn (rVoice)) continue;
-		if (rVoice.nNote >= 0)			// (else as it was)
+		TVoice *pVoice[4];
+		tsf *pSynth[4];
+		struct tsf_voice *pV[4];
+		unsigned nVoices = 0;
+		for (; k < SampleVoices && nVoices < 4; k++)
 		{
-			// (a glide or a tuning as the region's keys are tuned: a drum, not at all)
-			const TMove &r = Move[rVoice.nNote];
-			rVoice.V.move.pitch = (r.fPlayed - rVoice.uchKey) * rVoice.V.region->pitch_keytrack + r.fPitch;
-			rVoice.V.move.filterFc = r.fCutoff;
-			rVoice.V.move.filterQ = r.fQ;
-			rVoice.V.move.gain = r.fGain;
+			TVoice &rVoice = m_pVoice[k];
+			if (!IsOn (rVoice)) continue;
+			if (rVoice.nNote >= 0)			// (else as it was)
+			{
+				// (a glide or a tuning as the region's keys are tuned: a drum, not at all)
+				const TMove &r = Move[rVoice.nNote];
+				rVoice.V.move.pitch = (r.fPlayed - rVoice.uchKey) * rVoice.V.region->pitch_keytrack + r.fPitch;
+				rVoice.V.move.filterFc = r.fCutoff;
+				rVoice.V.move.filterQ = r.fQ;
+				rVoice.V.move.gain = r.fGain;
+			}
+			pVoice[nVoices] = &rVoice;
+			pSynth[nVoices] = const_cast<tsf *> (rVoice.pFont->GetSynth ());
+			pV[nVoices++] = &rVoice.V;
 		}
-		tsf_voice_render (const_cast<tsf *> (rVoice.pFont->GetSynth ()), &rVoice.V, Work, n);
-		if (rVoice.nNote >= 0 && m_Note[rVoice.nNote].State == NoteEnding) rVoice.V.playingPreset = -1;
-		if (!IsOn (rVoice)) continue;
-		m_bSounds = true;
-		if (rVoice.nNote >= 0) Has[rVoice.nNote] = true;
+		if (nVoices == 0) break;
+		tsf_voices_render (pSynth, pV, nVoices, Work, n);
+		for (unsigned i = 0; i < nVoices; i++)
+		{
+			TVoice &rVoice = *pVoice[i];
+			if (rVoice.nNote >= 0 && m_Note[rVoice.nNote].State == NoteEnding) rVoice.V.playingPreset = -1;
+			if (!IsOn (rVoice)) continue;
+			m_bSounds = true;
+			if (rVoice.nNote >= 0) Has[rVoice.nNote] = true;
+		}
 	}
 	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i) && !Has[i]) End (i);
 

@@ -1,5 +1,5 @@
 diff --git a/tsf.h b/tsf.h
-index 5066d145f0..c0e55200a8 100644
+index 5066d145f0..02d2fcd07a 100644
 --- a/tsf.h
 +++ b/tsf.h
 @@ -438,7 +438,9 @@ static void tsf_hydra_read_shdr(struct tsf_hydra_shdr* i, struct tsf_stream* str
@@ -57,13 +57,108 @@ index 5066d145f0..c0e55200a8 100644
  		else e->level += (e->slope * numSamples);
  	}
  	if ((e->samplesUntilNextSegment -= numSamples) <= 0)
-@@ -1306,6 +1318,56 @@ static void tsf_voice_calcpitchratio(struct tsf_voice* v, float pitchShift, floa
- 	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0) * outSampleRate);
+@@ -1246,6 +1258,97 @@ static float tsf_voice_lowpass_process(struct tsf_voice_lowpass* e, double In)
+ 	return (float)(0.5 * (z2 + e->z2));
  }
  
++// Two or four numbers at once
++typedef double tsf_two __attribute__ ((vector_size (16)));
++typedef float tsf_four __attribute__ ((vector_size (16)));
++typedef int tsf_places __attribute__ ((vector_size (16)));
 +#ifdef __aarch64__
 +#include <arm_neon.h>
 +#endif
++
++// a + b * c, rounded once where the processor can
++static inline tsf_two tsf_muladd(tsf_two a, tsf_two b, tsf_two c)
++{
++#ifdef __aarch64__
++	return vfmaq_f64(a, b, c);
++#else
++	return a + b * c;
++#endif
++}
++static inline tsf_four tsf_muladdf(tsf_four a, tsf_four b, tsf_four c)
++{
++#ifdef __aarch64__
++	return vfmaq_f32(a, b, c);
++#else
++	return a + b * c;
++#endif
++}
++
++// Four samples of each of four voices to four voices' of each of four samples, or back
++static inline void tsf_turn(tsf_four* x)
++{
++	const tsf_places first = { 0, 4, 1, 5 }, second = { 2, 6, 3, 7 };
++	const tsf_four a = __builtin_shuffle(x[0], x[2], first), b = __builtin_shuffle(x[0], x[2], second);
++	const tsf_four c = __builtin_shuffle(x[1], x[3], first), d = __builtin_shuffle(x[1], x[3], second);
++	x[0] = __builtin_shuffle(a, c, first), x[1] = __builtin_shuffle(a, c, second);
++	x[2] = __builtin_shuffle(b, d, first), x[3] = __builtin_shuffle(b, d, second);
++}
++
++// tsf_voice_lowpass_process for up to four voices, a block of each (up to three samples more are worked out than numSamples):
++// in each a sample waits for the last one, and the processor for all four
++static void tsf_lowpass_four(struct tsf_voice_lowpass* const* e, float* const* block, int voices, int numSamples)
++{
++	float none[TSF_RENDER_EFFECTSAMPLEBLOCK]; // (what is not there is silent, so that there are always four to load)
++	float* at[4];
++	double a[4] = { 0 }, b[4] = { 0 }, c[4] = { 0 }, z1[4] = { 0 }, z2[4] = { 0 };
++	tsf_two a2[2], b2[2], c2[2], y1[2], y2[2];
++	const tsf_two half = { 0.5, 0.5 };
++	int i, k, n;
++	for (k = 0; k != voices; k++) a[k] = e[k]->a, b[k] = e[k]->b, c[k] = e[k]->c, z1[k] = e[k]->z1, z2[k] = e[k]->z2;
++	for (k = 0; k != 4; k++) at[k] = (k < voices ? block[k] : none);
++	if (voices != 4) TSF_MEMSET(none, 0, sizeof none);
++	#pragma GCC unroll 2
++	for (k = 0; k != 2; k++)
++	{
++		a2[k] = (tsf_two) { a[2 * k], a[2 * k + 1] }, b2[k] = (tsf_two) { b[2 * k], b[2 * k + 1] }, c2[k] = (tsf_two) { c[2 * k], c[2 * k + 1] };
++		y1[k] = (tsf_two) { z1[2 * k], z1[2 * k + 1] }, y2[k] = (tsf_two) { z2[2 * k], z2[2 * k + 1] };
++	}
++	for (i = 0; i < numSamples; i += 4)
++	{
++		tsf_four x[4];
++		#pragma GCC unroll 4
++		for (k = 0; k != 4; k++) TSF_MEMCPY(&x[k], at[k] + i, sizeof x[k]);
++		tsf_turn(x);
++		#pragma GCC unroll 4
++		for (n = 0; n != 4; n++)
++		{
++			tsf_two in[2], out[2];
++#ifdef __aarch64__
++			in[0] = vcvt_f64_f32(vget_low_f32(x[n])), in[1] = vcvt_high_f64_f32(x[n]);
++#else
++			in[0] = (tsf_two) { x[n][0], x[n][1] }, in[1] = (tsf_two) { x[n][2], x[n][3] };
++#endif
++			#pragma GCC unroll 2
++			for (k = 0; k != 2; k++)
++			{
++				const tsf_two before = y2[k], in2 = in[k] - before;
++				y2[k] = tsf_muladd(tsf_muladd(before, b2[k], y1[k]), c2[k], in2);
++				y1[k] = tsf_muladd(b2[k] * in2, a2[k], y1[k]);
++				out[k] = half * (before + y2[k]);
++			}
++#ifdef __aarch64__
++			x[n] = vcvt_high_f32_f64(vcvt_f32_f64(out[0]), out[1]);
++#else
++			x[n] = (tsf_four) { (float)out[0][0], (float)out[0][1], (float)out[1][0], (float)out[1][1] };
++#endif
++		}
++		tsf_turn(x);
++		#pragma GCC unroll 4
++		for (k = 0; k != 4; k++) TSF_MEMCPY(at[k] + i, &x[k], sizeof x[k]);
++	}
++	for (k = 0; k != voices; k++) e[k]->z1 = y1[k / 2][k % 2], e[k]->z2 = y2[k / 2][k % 2];
++}
++
+ static void tsf_voice_lfo_setup(struct tsf_voice_lfo* e, float delay, int freqCents, float outSampleRate)
+ {
+ 	e->samplesUntil = (int)(delay * outSampleRate);
+@@ -1306,6 +1409,53 @@ static void tsf_voice_calcpitchratio(struct tsf_voice* v, float pitchShift, floa
+ 	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0) * outSampleRate);
+ }
+ 
 +// b and what the cubic adds to it at x. Said which products are rounded by themselves, for tsf_cubic_four has to do the same
 +static inline float tsf_cubic(float b, float slope, float square, float cube, float x)
 +{
@@ -114,7 +209,7 @@ index 5066d145f0..c0e55200a8 100644
  // The next blockSamples samples of a voice at its pitch, in out: a cubic (Catmull-Rom) through the
  // four about the position, those past the loop's end being the loop's first. How many there were
  static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double pitchRatio, float* out, int blockSamples)
-@@ -1320,17 +1382,23 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
+@@ -1320,17 +1470,23 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
  	unsigned int first = (isLooping && v->looped ? loopStart + 1 : 1), plain = (last > first + 2 ? last - 2 - first : 0);
  	int i;
  	if (pitchRatio > 4096.0) pitchRatio = 4096.0;
@@ -143,7 +238,7 @@ index 5066d145f0..c0e55200a8 100644
  			unsigned int prev = (pos ? pos - 1 : 0), next = pos + 1, next2 = pos + 2;
  			if (isLooping)
  			{
-@@ -1344,9 +1412,9 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
+@@ -1344,9 +1500,9 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
  				if (next2 > end) next2 = end;
  			}
  			a = (float)input[prev], b = (float)input[pos], c = (float)input[next], d = (float)input[next2];
@@ -155,66 +250,275 @@ index 5066d145f0..c0e55200a8 100644
  
  		position += pitchRatio;
  		if (isLooping && position >= loopEndDbl)
-@@ -1360,6 +1428,18 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
+@@ -1360,126 +1516,173 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
  	return i;
  }
  
-+// A block added to both sides, at a gain that goes in a line
-+static inline void tsf_mix_two(const float* __restrict block, float* __restrict outL, float* __restrict outR, int samples, float gain, float gainStep, float panLeft, float panRight)
+-static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, int numSamples)
++// A voice as it is rendered: what stays for the call, and its last block
++struct tsf_rendering
+ {
+-	struct tsf_region* region = v->region;
+-	float* outL = outputBuffer;
+-	float* outR = (f->outputmode == TSF_STEREO_UNWEAVED ? outL + numSamples : TSF_NULL);
+-
+-	// Cache some values, to give them at least some chance of ending up in registers.
+-	TSF_BOOL updateModEnv = (region->modEnvToPitch || region->modEnvToFilterFc);
+-	TSF_BOOL updateModLFO = (v->modlfo.delta && (region->modLfoToPitch || region->modLfoToFilterFc || region->modLfoToVolume));
+-	TSF_BOOL updateVibLFO = (v->viblfo.delta && (region->vibLfoToPitch));
+-	struct tsf_voice_lowpass tmpLowpass = v->lowpass;
+-
+-	TSF_BOOL dynamicLowpass = (region->modLfoToFilterFc || region->modEnvToFilterFc);
+-	double pitchInputTimecents = v->pitchInputTimecents + v->move.pitch;
+-	float filterFc = (float)region->initialFilterFc + v->move.filterFc, filterQ = (float)region->initialFilterQ + v->move.filterQ;
+-	float tmpSampleRate = f->outSampleRate, tmpInitialFilterFc, tmpModLfoToFilterFc, tmpModEnvToFilterFc;
+-
+-	TSF_BOOL dynamicPitchRatio = (region->modLfoToPitch || region->modEnvToPitch || region->vibLfoToPitch);
+-	double pitchRatio;
+-	float tmpModLfoToPitch, tmpVibLfoToPitch, tmpModEnvToPitch;
+-
+-	TSF_BOOL dynamicGain = (region->modLfoToVolume != 0);
+-	float noteGain = 0, tmpModLfoToVolume;
++	tsf* f;
++	struct tsf_voice* v;
++	double pitchInputTimecents, pitchRatio;
++	float filterFc, noteGain, gain, gainStep;
++	int samplesRead;
++	float block[TSF_RENDER_EFFECTSAMPLEBLOCK];
++};
+ 
++static void tsf_rendering_begin(struct tsf_rendering* r, tsf* f, struct tsf_voice* v)
 +{
-+	int i;
-+	for (i = 0; i < samples; i++)
++	const struct tsf_region* region = v->region;
++	float filterQ = (float)region->initialFilterQ + v->move.filterQ;
++	r->f = f, r->v = v;
++	r->filterFc = (float)region->initialFilterFc + v->move.filterFc;
+ 	if (filterQ < 0.0f) filterQ = 0.0f;
+-	if (filterFc != v->lowpass.Fc || filterQ != v->lowpass.Q)
++	if (r->filterFc != v->lowpass.Fc || filterQ != v->lowpass.Q)
+ 	{
+-		float lowpassFc = (filterFc <= 13500 ? tsf_cents2Hertz(filterFc < 0.0f ? 0.0f : filterFc) / f->outSampleRate : 1.0f);
+-		tmpLowpass.Fc = filterFc; tmpLowpass.Q = filterQ;
+-		tmpLowpass.QInv = 1.0 / TSF_POW(10.0, filterQ / 200.0);
+-		tmpLowpass.active = (lowpassFc < 0.499f);
+-		if (tmpLowpass.active) tsf_voice_lowpass_setup(&tmpLowpass, lowpassFc);
+-		v->lowpass = tmpLowpass;
++		float lowpassFc = (r->filterFc <= 13500 ? tsf_cents2Hertz(r->filterFc < 0.0f ? 0.0f : r->filterFc) / f->outSampleRate : 1.0f);
++		v->lowpass.Fc = r->filterFc; v->lowpass.Q = filterQ;
++		v->lowpass.QInv = 1.0 / TSF_POW(10.0, filterQ / 200.0);
++		v->lowpass.active = (lowpassFc < 0.499f);
++		if (v->lowpass.active) tsf_voice_lowpass_setup(&v->lowpass, lowpassFc);
+ 	}
++	r->pitchInputTimecents = v->pitchInputTimecents + v->move.pitch;
++	r->pitchRatio = tsf_known_timecents2Secsd(&v->pitchFactor, r->pitchInputTimecents) * v->pitchOutputFactor;
++	r->noteGain = tsf_known_decibelsToGain(&v->noteFactor, v->noteGainDB);
++}
+ 
+-	if (dynamicLowpass) tmpInitialFilterFc = filterFc, tmpModLfoToFilterFc = (float)region->modLfoToFilterFc, tmpModEnvToFilterFc = (float)region->modEnvToFilterFc;
+-	else tmpInitialFilterFc = 0, tmpModLfoToFilterFc = 0, tmpModEnvToFilterFc = 0;
+-
+-	if (dynamicPitchRatio) pitchRatio = 0, tmpModLfoToPitch = (float)region->modLfoToPitch, tmpVibLfoToPitch = (float)region->vibLfoToPitch, tmpModEnvToPitch = (float)region->modEnvToPitch;
+-	else pitchRatio = tsf_timecents2Secsd(pitchInputTimecents) * v->pitchOutputFactor, tmpModLfoToPitch = 0, tmpVibLfoToPitch = 0, tmpModEnvToPitch = 0;
+-
+-	if (dynamicGain) tmpModLfoToVolume = (float)region->modLfoToVolume * 0.1f;
+-	else noteGain = tsf_decibelsToGain(v->noteGainDB), tmpModLfoToVolume = 0;
++// The voice's next blockSamples samples, as they are read, and their gains; its envelopes and LFOs moved on
++static void tsf_rendering_block(struct tsf_rendering* r, int blockSamples)
++{
++	struct tsf_voice* v = r->v;
++	const struct tsf_region* region = v->region;
++	const float sampleRate = r->f->outSampleRate;
++	float gainEnd;
+ 
+-	while (numSamples)
++	if (region->modLfoToFilterFc || region->modEnvToFilterFc)
+ 	{
+-		float block[TSF_RENDER_EFFECTSAMPLEBLOCK], gain, gainEnd, gainStep;
+-		int i, samplesRead;
+-		int blockSamples = (numSamples > TSF_RENDER_EFFECTSAMPLEBLOCK ? TSF_RENDER_EFFECTSAMPLEBLOCK : numSamples);
+-		numSamples -= blockSamples;
+-
+-		if (dynamicLowpass)
+-		{
+-			float fres = tmpInitialFilterFc + v->modlfo.level * tmpModLfoToFilterFc + v->modenv.level * tmpModEnvToFilterFc;
+-			float lowpassFc = (fres <= 13500 ? tsf_cents2Hertz(fres) / tmpSampleRate : 1.0f);
+-			tmpLowpass.active = (lowpassFc < 0.499f);
+-			if (tmpLowpass.active) tsf_voice_lowpass_setup(&tmpLowpass, lowpassFc);
+-		}
++		float fres = r->filterFc + v->modlfo.level * (float)region->modLfoToFilterFc + v->modenv.level * (float)region->modEnvToFilterFc;
++		float lowpassFc = (fres <= 13500 ? tsf_cents2Hertz(fres) / sampleRate : 1.0f);
++		v->lowpass.active = (lowpassFc < 0.499f);
++		if (v->lowpass.active) tsf_voice_lowpass_setup(&v->lowpass, lowpassFc);
++	}
++	if (region->modLfoToPitch || region->modEnvToPitch || region->vibLfoToPitch)
++		r->pitchRatio = tsf_known_timecents2Secsd(&v->pitchFactor, r->pitchInputTimecents + (v->modlfo.level * (float)region->modLfoToPitch + v->viblfo.level * (float)region->vibLfoToPitch + v->modenv.level * (float)region->modEnvToPitch)) * v->pitchOutputFactor;
++	if (region->modLfoToVolume)
++		r->noteGain = tsf_known_decibelsToGain(&v->noteFactor, v->noteGainDB + (v->modlfo.level * ((float)region->modLfoToVolume * 0.1f)));
+ 
+-		if (dynamicPitchRatio)
+-			pitchRatio = tsf_timecents2Secsd(pitchInputTimecents + (v->modlfo.level * tmpModLfoToPitch + v->viblfo.level * tmpVibLfoToPitch + v->modenv.level * tmpModEnvToPitch)) * v->pitchOutputFactor;
++	// The gain goes in a line from where the last block left it to where this one ends
++	r->gain = v->gainRendered;
++	if (r->gain < 0.0f) r->gain = r->noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
+ 
+-		if (dynamicGain)
+-			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
++	// Update EG.
++	tsf_voice_envelope_process(&v->ampenv, blockSamples, sampleRate);
++	if (region->modEnvToPitch || region->modEnvToFilterFc) tsf_voice_envelope_process(&v->modenv, blockSamples, sampleRate);
+ 
+-		// The gain goes in a line from where the last block left it to where this one ends
+-		gain = v->gainRendered;
+-		if (gain < 0.0f) gain = noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
++	// Update LFOs.
++	if (v->modlfo.delta && (region->modLfoToPitch || region->modLfoToFilterFc || region->modLfoToVolume)) tsf_voice_lfo_process(&v->modlfo, blockSamples);
++	if (v->viblfo.delta && region->vibLfoToPitch) tsf_voice_lfo_process(&v->viblfo, blockSamples);
+ 
+-		// Update EG.
+-		tsf_voice_envelope_process(&v->ampenv, blockSamples, tmpSampleRate);
+-		if (updateModEnv) tsf_voice_envelope_process(&v->modenv, blockSamples, tmpSampleRate);
++	gainEnd = r->noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
++	r->gainStep = (gainEnd - r->gain) / blockSamples;
++	v->gainRendered = gainEnd;
+ 
+-		// Update LFOs.
+-		if (updateModLFO) tsf_voice_lfo_process(&v->modlfo, blockSamples);
+-		if (updateVibLFO) tsf_voice_lfo_process(&v->viblfo, blockSamples);
++	r->samplesRead = tsf_voice_read(r->f->fontSamples, v, r->pitchRatio, r->block, blockSamples);
++}
+ 
+-		gainEnd = noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
+-		gainStep = (gainEnd - gain) / blockSamples;
+-		v->gainRendered = gainEnd;
++// Blocks of up to four voices added to both sides, one after another, each at its gain
++static void tsf_mix_four(const struct tsf_rendering* r, int voices, float* outL, float* outR, int numSamples)
++{
++	const tsf_four four = { 4, 4, 4, 4 };
++	tsf_four gain[4], step[4], panL[4], panR[4], count = { 1, 2, 3, 4 };
++	int i, k;
++	for (k = 0; k != voices; k++)
 +	{
-+		const float val = block[i] * (gain + gainStep * (i + 1));
-+		outL[i] += val * panLeft;
-+		outR[i] += val * panRight;
++		const float l = r[k].v->panFactorLeft, h = r[k].v->panFactorRight;
++		gain[k] = (tsf_four) { r[k].gain, r[k].gain, r[k].gain, r[k].gain };
++		step[k] = (tsf_four) { r[k].gainStep, r[k].gainStep, r[k].gainStep, r[k].gainStep };
++		panL[k] = (tsf_four) { l, l, l, l }, panR[k] = (tsf_four) { h, h, h, h };
++	}
++	for (i = 0; i < numSamples; i += 4)
++	{
++		tsf_four l, h;
++		TSF_MEMCPY(&l, outL + i, sizeof l);
++		TSF_MEMCPY(&h, outR + i, sizeof h);
++		#pragma GCC unroll 4
++		for (k = 0; k < voices; k++)
++		{
++			tsf_four x;
++			TSF_MEMCPY(&x, r[k].block + i, sizeof x);
++			x *= tsf_muladdf(gain[k], step[k], count);
++			l = tsf_muladdf(l, x, panL[k]);
++			h = tsf_muladdf(h, x, panR[k]);
++		}
++		TSF_MEMCPY(outL + i, &l, sizeof l);
++		TSF_MEMCPY(outR + i, &h, sizeof h);
++		count += four;
 +	}
 +}
-+
- static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, int numSamples)
- {
- 	struct tsf_region* region = v->region;
-@@ -1399,10 +1479,10 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
- 	else tmpInitialFilterFc = 0, tmpModLfoToFilterFc = 0, tmpModEnvToFilterFc = 0;
  
- 	if (dynamicPitchRatio) pitchRatio = 0, tmpModLfoToPitch = (float)region->modLfoToPitch, tmpVibLfoToPitch = (float)region->vibLfoToPitch, tmpModEnvToPitch = (float)region->modEnvToPitch;
--	else pitchRatio = tsf_timecents2Secsd(pitchInputTimecents) * v->pitchOutputFactor, tmpModLfoToPitch = 0, tmpVibLfoToPitch = 0, tmpModEnvToPitch = 0;
-+	else pitchRatio = tsf_known_timecents2Secsd(&v->pitchFactor, pitchInputTimecents) * v->pitchOutputFactor, tmpModLfoToPitch = 0, tmpVibLfoToPitch = 0, tmpModEnvToPitch = 0;
+-		samplesRead = tsf_voice_read(f->fontSamples, v, pitchRatio, block, blockSamples);
++// Up to four voices, each of its own font (of one rate and output mode), added to the buffer one after another
++static void tsf_voices_render(tsf* const* f, struct tsf_voice* const* v, int voices, float* outputBuffer, int numSamples)
++{
++	const enum TSFOutputMode mode = f[0]->outputmode;
++	float *outL = outputBuffer, *outR = (mode == TSF_STEREO_UNWEAVED ? outL + numSamples : TSF_NULL);
++	struct tsf_rendering r[4];
++	int i, k;
++	for (k = 0; k != voices; k++) tsf_rendering_begin(&r[k], f[k], v[k]);
  
- 	if (dynamicGain) tmpModLfoToVolume = (float)region->modLfoToVolume * 0.1f;
--	else noteGain = tsf_decibelsToGain(v->noteGainDB), tmpModLfoToVolume = 0;
-+	else noteGain = tsf_known_decibelsToGain(&v->noteFactor, v->noteGainDB), tmpModLfoToVolume = 0;
+-		// Low-pass filter.
+-		if (tmpLowpass.active) for (i = 0; i != samplesRead; i++) block[i] = tsf_voice_lowpass_process(&tmpLowpass, block[i]);
++	while (numSamples && voices)
++	{
++		const int blockSamples = (numSamples > TSF_RENDER_EFFECTSAMPLEBLOCK ? TSF_RENDER_EFFECTSAMPLEBLOCK : numSamples);
++		numSamples -= blockSamples;
++		for (k = 0; k != voices; k++) tsf_rendering_block(&r[k], blockSamples);
  
- 	while (numSamples)
- 	{
-@@ -1420,10 +1500,10 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
- 		}
- 
- 		if (dynamicPitchRatio)
--			pitchRatio = tsf_timecents2Secsd(pitchInputTimecents + (v->modlfo.level * tmpModLfoToPitch + v->viblfo.level * tmpVibLfoToPitch + v->modenv.level * tmpModEnvToPitch)) * v->pitchOutputFactor;
-+			pitchRatio = tsf_known_timecents2Secsd(&v->pitchFactor, pitchInputTimecents + (v->modlfo.level * tmpModLfoToPitch + v->viblfo.level * tmpVibLfoToPitch + v->modenv.level * tmpModEnvToPitch)) * v->pitchOutputFactor;
- 
- 		if (dynamicGain)
--			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
-+			noteGain = tsf_known_decibelsToGain(&v->noteFactor, v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
- 
- 		// The gain goes in a line from where the last block left it to where this one ends
- 		gain = v->gainRendered;
-@@ -1458,12 +1538,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
- 				break;
- 
- 			case TSF_STEREO_UNWEAVED:
+-		switch (f->outputmode)
++		if (mode == TSF_STEREO_UNWEAVED && blockSamples % 4 == 0)
+ 		{
+-			case TSF_STEREO_INTERLEAVED:
 -				for (i = 0; i != samplesRead; i++)
 -				{
 -					float val = block[i] * (gain + gainStep * (i + 1));
+-					*outL++ += val * v->panFactorLeft;
+-					*outL++ += val * v->panFactorRight;
+-				}
+-				break;
+-
+-			case TSF_STEREO_UNWEAVED:
+-				for (i = 0; i != samplesRead; i++)
++			struct tsf_voice_lowpass* lowpass[4];
++			float* block[4];
++			int filters = 0;
++			for (k = 0; k != voices; k++)
++			{
++				for (i = r[k].samplesRead; i < blockSamples; i++) r[k].block[i] = 0.0f;
++				if (r[k].v->lowpass.active) lowpass[filters] = &r[k].v->lowpass, block[filters++] = r[k].block;
++			}
++			if (filters) tsf_lowpass_four(lowpass, block, filters, blockSamples);
++			// (a voice that has ended is not heard on in its filter)
++			for (k = 0; k != voices; k++) for (i = r[k].samplesRead; i < blockSamples; i++) r[k].block[i] = 0.0f;
++			tsf_mix_four(r, voices, outL, outR, blockSamples);
++			outL += blockSamples, outR += blockSamples;
++		}
++		else
++		{
++			// As it is meant, a voice and a sample after another
++			const int step = (mode == TSF_STEREO_INTERLEAVED ? 2 : 1);
++			for (k = 0; k != voices; k++)
++			{
++				struct tsf_voice* p = r[k].v;
++				for (i = 0; i != r[k].samplesRead; i++)
+ 				{
+-					float val = block[i] * (gain + gainStep * (i + 1));
 -					outL[i] += val * v->panFactorLeft;
 -					outR[i] += val * v->panFactorRight;
--				}
-+				tsf_mix_two(block, outL, outR, samplesRead, gain, gainStep, v->panFactorLeft, v->panFactorRight);
- 				outL += samplesRead, outR += samplesRead;
- 				break;
++					float val = (p->lowpass.active ? tsf_voice_lowpass_process(&p->lowpass, r[k].block[i]) : r[k].block[i]);
++					val *= r[k].gain + r[k].gainStep * (i + 1);
++					if (mode == TSF_MONO) { outL[i] += val; continue; }
++					outL[i * step] += val * p->panFactorLeft;
++					(mode == TSF_STEREO_UNWEAVED ? outR : outL + 1)[i * step] += val * p->panFactorRight;
+ 				}
+-				outL += samplesRead, outR += samplesRead;
+-				break;
+-
+-			case TSF_MONO:
+-				for (i = 0; i != samplesRead; i++) *outL++ += block[i] * (gain + gainStep * (i + 1));
+-				break;
++			}
++			outL += blockSamples * step;
++			if (outR) outR += blockSamples;
+ 		}
  
-@@ -1705,6 +1780,8 @@ static void tsf_voice_start(tsf* f, struct tsf_voice* voice, struct tsf_region*
+-		if (samplesRead != blockSamples || v->ampenv.segment == TSF_SEGMENT_DONE)
++		// (those that have ended make room)
++		for (i = k = 0; k != voices; k++)
+ 		{
+-			tsf_voice_kill(v);
+-			return;
++			if (r[k].samplesRead != blockSamples || r[k].v->ampenv.segment == TSF_SEGMENT_DONE) tsf_voice_kill(r[k].v);
++			else if (i++ != k) r[i - 1] = r[k];
+ 		}
++		voices = i;
+ 	}
++}
+ 
+-	if (tmpLowpass.active || dynamicLowpass) v->lowpass = tmpLowpass;
++static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, int numSamples)
++{
++	tsf_voices_render(&f, &v, 1, outputBuffer, numSamples);
+ }
+ 
+ TSFDEF tsf* tsf_load(struct tsf_stream* stream)
+@@ -1705,6 +1908,8 @@ static void tsf_voice_start(tsf* f, struct tsf_voice* voice, struct tsf_region*
  	// Offset/end.
  	voice->sourceSamplePosition = region->offset;
  	voice->gainRendered = -1.0f;

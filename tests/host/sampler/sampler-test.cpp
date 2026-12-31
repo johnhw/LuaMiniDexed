@@ -183,6 +183,63 @@ static void Quick (void)
 	Check (bKept, "an envelope's power kept: the same levels");
 }
 
+// Up to four voices at once (the quick filters and mix) against each alone the plain way, which the interleaved output has
+static void Four (void)
+{
+	const unsigned N = 2000;
+	static short Samples[N + 1];
+	for (short &r : Samples) r = (int) Any (65536) - 32768;
+	bool bSame = true;
+	unsigned nEnded = 0;
+	for (unsigned nCase = 0; nCase < 3000; nCase++)
+	{
+		tsf Quick, Plain;
+		memset (&Quick, 0, sizeof Quick);
+		Quick.fontSamples = Samples, Quick.outSampleRate = 48000, Quick.outputmode = TSF_STEREO_UNWEAVED;
+		Plain = Quick, Plain.outputmode = TSF_STEREO_INTERLEAVED;
+		const int nVoices = 1 + Any (4);
+		struct tsf_region Region[4];
+		struct tsf_voice x[4], y[4], *pX[4];
+		tsf *pQuick[4] = { &Quick, &Quick, &Quick, &Quick };
+		for (int k = 0; k < nVoices; k++)
+		{
+			struct tsf_region &r = Region[k];
+			memset (&r, 0, sizeof r);
+			r.offset = Any (N - 10), r.end = r.offset + 5 + Any (N - r.offset - 5);
+			r.loop_mode = Any (3), r.loop_start = r.offset + Any (r.end - r.offset), r.loop_end = r.loop_start + Any (r.end - r.loop_start + 1);
+			r.sample_rate = 44100, r.pitch_keycenter = 60, r.pitch_keytrack = 100, r.pan = Any (101) / 100.0f - 0.5f;
+			r.initialFilterFc = Any (3) ? 3000 + Any (10000) : 13600, r.initialFilterQ = Any (300);
+			r.ampenv.attack = Any (3) / 100.0f, r.ampenv.sustain = 0.8f, r.ampenv.release = 0.01f, r.modenv.decay = 0.1f;
+			if (Any (3) == 0) r.modEnvToFilterFc = (int) Any (6000) - 3000;
+			if (Any (3) == 0) r.vibLfoToPitch = Any (200), r.freqVibLFO = 1000;
+			if (Any (3) == 0) r.modLfoToVolume = Any (100), r.modLfoToFilterFc = Any (2000), r.freqModLFO = 2000;
+			memset (&x[k], 0, sizeof x[k]);
+			tsf_voice_start (&Quick, &x[k], &r, 40 + Any (50), 1, 100);
+			y[k] = x[k], pX[k] = &x[k];
+		}
+		for (unsigned nChunk = 0; nChunk < 6; nChunk++)
+		{
+			const int n = 64 * (1 + Any (3));
+			float Got[384] = { 0 }, Want[384] = { 0 };
+			int nOn = 0;
+			for (int k = 0; k < nVoices; k++) if (x[k].playingPreset >= 0) pX[nOn++] = &x[k];
+			if (nOn == 0) break;
+			tsf_voices_render (pQuick, pX, nOn, Got, n);
+			for (int k = 0; k < nVoices; k++)
+			{
+				if (y[k].playingPreset >= 0) tsf_voice_render (&Plain, &y[k], Want, n);
+				bSame = bSame && x[k].playingPreset == y[k].playingPreset;
+				nEnded += y[k].playingPreset < 0;
+				if (nChunk == 2 && x[k].playingPreset >= 0) tsf_voice_end (&Quick, &x[k]), tsf_voice_end (&Quick, &y[k]);
+				x[k].move.filterFc = y[k].move.filterFc = (float) Any (2000) - 1000;
+				x[k].move.gain = y[k].move.gain = Any (100) / 100.0f;
+			}
+			for (int i = 0; i < n; i++) bSame = bSame && Got[i] == Want[2 * i] && Got[n + i] == Want[2 * i + 1];
+		}
+	}
+	Check (bSame && nEnded > 500, "one to four voices at once: the same samples as one after another", nEnded);
+}
+
 int main (int argc, char **argv)
 {
 	if (argc > 1 && !strcmp (argv[1], "loop")) return Loops (argc - 2, argv + 2);
@@ -204,7 +261,7 @@ int main (int argc, char **argv)
 		for (size_t n; (n = fread (B, 1, sizeof B, f)) > 0;) Font.insert (Font.end (), B, B + n);
 		fclose (f);
 	}
-	if (argc > 1 && strcmp (argv[1], "play")) Quick ();
+	if (argc > 1 && strcmp (argv[1], "play")) Quick (), Four ();
 	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
 	float V[CToneGenerator::VoiceParams] = { 0 };
 	V[ParamWidth] = 100, V[ParamVelocity] = 99;
