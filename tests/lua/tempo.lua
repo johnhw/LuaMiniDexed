@@ -369,6 +369,27 @@ function M.run(log)
   config.set("tempo.swing", swing)
   tempo.set_bpm(set)
 
+  -- the time signature: a bar's length, the next bar line, and which one a performance saves
+  local was = tempo.time_signature()
+  for _, x in ipairs { { "3/4", 3 }, { "6/8", 3 }, { "7/8", 3.5 }, { "4/4", 4 } } do
+    check(tempo.set_time_signature(x[1]) and tempo.bar() == x[2] and tempo.time_signature() == x[1], "signature: " .. x[1])
+  end
+  check(tempo.set_time_signature("4/5") == nil and tempo.set_time_signature(3) == nil and tempo.bar() == 4, "signature: none such")
+  tempo.set_time_signature("3/4")
+  local line, beat = tempo.next(), tempo.beat()
+  check(line % 3 == 0 and line - beat > -0.01 and line - beat <= 3, "signature: the next bar line")
+  check(tempo.saved_signature() == "3/4", "signature: saved")
+  tempo.apply_signature("settings")
+  check(tempo.bar() == 4 and tempo.saved_signature() == "settings", "signature: as the settings")
+  tempo.apply_signature("6/8")
+  config.set("tempo.swing", swing == 60 and 55 or 60)
+  check(tempo.time_signature() == "6/8", "signature: a change of swing keeps the performance's")
+  config.set("tempo.swing", swing)
+  config.set("tempo.time_signature", "5/4")
+  check(tempo.bar() == 5, "signature: the settings changed")
+  config.set("tempo.time_signature", nil)
+  tempo.set_time_signature(was)
+
   log(("hash %s"):format(h:hex()))
   return failed == 0
 end

@@ -232,6 +232,7 @@ Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performanc
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `tempo.bpm` | `120` | 20 to 300 | beats a minute of the internal clock |
+| `tempo.time_signature` | `"4/4"` | `"2/4"`, `"3/4"`, `"4/4"`, `"5/4"`, `"6/4"`, `"7/4"`, `"3/8"`, `"5/8"`, `"6/8"`, `"7/8"`, `"9/8"`, `"10/8"`, `"11/8"`, `"12/8"`, `"13/8"`, `"15/8"` | how long a bar is, for the looper, sequences, cues and live.sync; a beat stays a quarter note: a bar of 6/8 has 3. A performance may set its own (time_signature = "3/4") |
 | `tempo.source` | `"auto"` | `"auto"`, `"internal"`, `"midi"` | what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal) |
 | `tempo.swing` | `50` | 50 to 75 | % of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel |
 | `tempo.clock_out` | not set | a text | a device (e.g. "ttyS1") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent |

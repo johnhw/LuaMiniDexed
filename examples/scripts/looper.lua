@@ -26,8 +26,8 @@
 -- Menu: Looper (at the end of the main menu)
 --   Loop      Select: as the loop action; the line shows the track and its state
 --   Track     which loop the others are about, 1 to 4
---   Bars      the loop's length: 1, 2, 4 or 8 bars of 4 beats (from
---             the next recording)
+--   Bars      the loop's length: 1, 2, 4 or 8 bars, of MIDI > Time Sig
+--             (from the next recording)
 --   Beats     the length in beats instead, 1 to 64; 0: Bars
 --   Stop      Select: stop, or play again
 --   All       Select: stop every loop, or play them all
@@ -50,7 +50,6 @@ local performance = require "performance"
 local tempo = require "tempo"
 
 local Tracks = 4
-local BeatsABar = 4
 local Early = 0.125             -- beats before the start that count as on it
 
 local loaded                    -- (below)
@@ -82,7 +81,8 @@ local Names = { empty = "Empty", armed = "Armed", recording = "Recording",
     playing = "Playing", overdub = "Overdub", stopped = "Stopped" }
 
 local function length_text(L)
-  return L.length % BeatsABar == 0 and L.length / BeatsABar .. " bars" or L.length .. " beats"
+  local bars = L.length / tempo.bar()
+  return bars % 1 == 0 and bars .. " bars" or L.length .. " beats"
 end
 local function show(L)
   menu.message("Looper " .. L.n, Names[L.state], L.state == "empty" and "" or length_text(L))
@@ -184,10 +184,6 @@ local function begin_at(L, beat)
   L.start, L.events, L.held, L.nexti, L.from = beat, {}, {}, 1, {}
 end
 
-local function next_bar()
-  return math.ceil(tempo.beat() / BeatsABar) * BeatsABar
-end
-
 -- The place in the loop of the input that a key came from
 local function place(L, device)
   if not device then return 0 end
@@ -252,7 +248,7 @@ end
 local function run(L, beat)
   if L.state == "empty" or L.state == "stopped" then return end
   -- (the beat went back, as a DAW does with Song Position: the bar line waited for would not come)
-  if (L.state == "armed" or L.state == "recording") and beat < L.start - BeatsABar then begin_at(L, next_bar()) end
+  if (L.state == "armed" or L.state == "recording") and beat < L.start - tempo.bar() then begin_at(L, tempo.next()) end
   if L.state == "armed" then
     if beat < L.start then return end
     L.state = "recording"
@@ -322,8 +318,8 @@ local function loop()
   local L = now()
   local state = L.state
   if state == "empty" then
-    L.length = cfg.beats > 0 and cfg.beats or cfg.bars * BeatsABar
-    begin_at(L, next_bar())
+    L.length = cfg.beats > 0 and cfg.beats or cfg.bars * tempo.bar()
+    begin_at(L, tempo.next())
     L.last = nil
     L.state = "armed"
   elseif state == "armed" then

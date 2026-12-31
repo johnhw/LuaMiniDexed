@@ -16,6 +16,9 @@
 --                                tempo.source is "internal"), whether its clocks still
 --                                arrive, and the ms since the last one. running() says what
 --                                the transport said last: a cable pulled out sends no Stop
+--   tempo.bar()                  the beats in a bar (a beat is a quarter note: 4/4 has 4, 6/8 has 3, 7/8 has 3.5)
+--   tempo.time_signature()       its text, "4/4"; tempo.set_time_signature(text): true, or nil and why
+--   tempo.next([beats])          the next line of a grid of so many beats from beat 0, or this very beat (none given: a bar's)
 --   tempo.start(), tempo.stop(), tempo.continue()
 --                                the transport, as MIDI's Start, Stop and
 --                                Continue; start goes back to beat 0. Only
@@ -33,7 +36,7 @@
 --   tempo.release(name), tempo.cancel_all(), tempo.list()
 --
 -- The settings (minidexed.lua, section tempo; a performance may set its own
--- tempo): bpm, source, swing, clock_out.
+-- tempo and time_signature): bpm, time_signature, source, swing, clock_out.
 --
 -- Where the beat comes from (tempo.source): "internal", the tempo set;
 -- "midi", the MIDI clock that comes in (24 clocks a beat; Start goes to
@@ -87,7 +90,9 @@ local util = require "util"
 local ffi = require "ffi"
 local native = require "native"
 local config = require "config"
+local kinds = require "kinds"
 local perffile = require "perffile"
+local signature = require "signature"
 local log = util.logger("tempo")
 -- Menu and midi are required where used: they require this module.
 
@@ -105,6 +110,8 @@ M.Pause = 3                     -- (a clock this many times late is one that had
 -- tempo.source); a performance's tempo has the same range
 local BPM = config.row("tempo.bpm")
 assert(perffile.by_path.tempo.max == BPM.max, "perffile.lua: tempo: its max is not tempo.bpm's")
+
+local Signature = config.row("tempo.time_signature")
 
 local Clock, Start, Continue, Stop, SongPosition = 0xF8, 0xFA, 0xFB, 0xFC, 0xF2
 local floor, ceil = math.floor, math.ceil
@@ -623,7 +630,28 @@ function M.midi_in(status, time, d1, d2, device)
   default:midi(status, now - age, d1, d2, device)
 end
 
--- The settings: tempo.bpm, source, swing, clock_out
+-- The time signature: nothing plays by it but those who ask for the bar
+local current, settings_signature, bar = nil, config.default("tempo.time_signature"), 4
+function M.time_signature() return current end
+function M.bar() return bar end
+function M.set_time_signature(text)
+  local v = kinds.check.choice(text, Signature)
+  if not v then return nil, ("tempo.set_time_signature: %s is not %s"):format(tostring(text), kinds.expect(Signature)) end
+  current, bar = v, signature.beats(v)
+  return true
+end
+M.set_time_signature(settings_signature)
+
+function M.next(beats)
+  beats = beats or bar
+  return align(default:beat(), beats)
+end
+
+-- A performance's ("settings": the settings'), and what one saves
+function M.apply_signature(v) M.set_time_signature(v ~= "settings" and v or settings_signature) end
+function M.saved_signature() return current ~= settings_signature and current or "settings" end
+
+-- The settings: tempo.bpm, time_signature, source, swing, clock_out
 local settings_bpm = config.default("tempo.bpm")
 local function configure_rest(cfg)      -- (all but the bpm: a performance may have set that)
   local t = cfg.tempo
@@ -648,7 +676,7 @@ function M.saved()
   return default.set ~= settings_bpm and default.set or 0
 end
 
--- MIDI menu: Tempo (the internal bpm) and Clock (what drives the beat)
+-- MIDI menu: Tempo (the internal bpm), Time Sig and Clock (what drives the beat)
 hooks.on("menu.build", function(menus)
   local menu = require "menu"
   local list = menus.midi
@@ -656,6 +684,9 @@ hooks.on("menu.build", function(menus)
     name = "Tempo", min = BPM.min, max = BPM.max,
     get = function() return floor(default.set + 0.5) end,
     set = function(v) default:set_bpm(v) end,
+  }
+  list[#list + 1] = menu.value_item {
+    name = "Time Sig", choices = Signature.choices, get = M.time_signature, set = M.set_time_signature,
   }
   list[#list + 1] = menu.target_item("Clock", "tempo.source")
   list[#list].kept = true
@@ -671,6 +702,10 @@ function M.configure_source(source)
 end
 
 config.on_change("tempo.bpm", M.configure)
+config.on_change("tempo.time_signature", function(cfg)
+  settings_signature = cfg.tempo.time_signature
+  M.set_time_signature(settings_signature)
+end)
 config.on_change({ "tempo.source", "tempo.swing", "tempo.clock_out" }, configure_rest)
 
 hooks.on_release("tempo", M.release, M.cancel_all)      -- (scripts.unload)

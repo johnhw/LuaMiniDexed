@@ -409,10 +409,13 @@ commands.tempo = { function(args)
     tempo.set_bpm(tonumber(what))
   elseif what == "start" or what == "stop" or what == "continue" then
     if not tempo[what]() then return nil, "the MIDI clock drives the beat" end
+  elseif what and what:find("/", 1, true) then
+    local ok, why = tempo.set_time_signature(what)
+    if not ok then return nil, why end
   elseif what then
     return nil, Usage
   end
-  log("tempo: %.1f bpm, %s, beat %.2f, %s, %d tasks", tempo.bpm(), tempo.source(),
+  log("tempo: %.1f bpm, %s, %s, beat %.2f, %s, %d tasks", tempo.bpm(), tempo.time_signature(), tempo.source(),
       tempo.beat(), tempo.running() and "running" or "stopped", #tempo.list())
   local device, coming, ms = tempo.follows()
   if coming then
@@ -424,7 +427,7 @@ commands.tempo = { function(args)
   else
     log("tempo: no MIDI clock%s", config.get("tempo.source") == "internal" and " is followed (tempo.source)" or " has come")
   end
-end, "[BPM|start|stop|continue]", "the tempo and beat, and whose MIDI clock is followed (tempo.lua); set the bpm, or start or stop" }
+end, "[BPM|N/D|start|stop|continue]", "the tempo and beat, and whose MIDI clock is followed (tempo.lua); set the bpm or the time signature (3/4), or start or stop" }
 
 commands.mod = { function(args, rest)
   local what = args[1]

@@ -29,7 +29,7 @@
 -- MIDI System Reset cancels the waits (the scripts load from the card).
 --
 --   live.sync(beats, bpm)  the master timer: reloads wait for the next
---                    multiple of beats (default 4: a bar of 4/4); bpm, if
+--                    multiple of beats (default: a bar, tempo.bar()); bpm, if
 --                    given, sets the internal tempo, and the internal
 --                    transport starts (beat 0: now). live.sync(0): at once
 --   live.sync_beats  beats a reload waits for (0: at once)
@@ -158,7 +158,7 @@ local function changed(p, op)
 end
 
 function M.sync(beats, bpm)
-  M.sync_beats = beats or 4
+  M.sync_beats = beats or tempo.bar()
   if bpm then
     tempo.set_bpm(bpm)
     tempo.start()

@@ -1038,7 +1038,7 @@ to follow a complete task.
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
-| **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Knob Pickup, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
+| **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Knob Pickup, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo, Time Sig and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Screen** | only with an [HDMI screen](#hdmi-screen): Dashboard, Theme, Blank After (black after so many minutes with no input), Side Margin and Top Margin. Each is kept |
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
@@ -1327,15 +1327,21 @@ numbers instead of CCs.
 
 ```lua
 tempo.bpm = 120            -- the internal tempo; a performance may set its own (tempo = 96)
+tempo.time_signature = "3/4"  -- how long a bar is (as it comes: "4/4"); a performance may set its own (time_signature = "6/8")
 tempo.source = "auto"      -- "auto": the MIDI clock while one comes in, else the bpm;
                            -- "internal": the bpm only; "midi": the MIDI clock only
 tempo.swing = 50           -- 50 straight, 67 a triplet feel
 tempo.clock_out = "ttyS1"  -- send the internal clock out (24 a beat, start/stop)
 ```
 
-The MIDI menu has *Tempo* and *Clock* (the source). The console's `tempo` command shows
-the tempo and the beat, whose MIDI clock is followed and whether it still arrives, and sets the bpm or
-starts and stops the transport. The log says when a clock comes, is lost, or another device's takes over.
+**The time signature** is the length of the looper's bars, of the bar that a cue, a sequence or a script sent over FTP waits for,
+and of a sequence's loop. A beat stays a quarter note, for the bpm too: a bar of 6/8 has 3 beats, one of 7/8 has 3.5. Bars are counted
+from the Start. MIDI clock does not say which it is, so set it here, not on the sequencer alone. A MIDI file that says its own is as many of
+its own bars long.
+
+The MIDI menu has *Tempo*, *Time Sig* and *Clock* (the source). The first two are saved with the performance. The console's
+`tempo` command shows them and the beat, whose MIDI clock is followed and whether it still arrives, and sets the bpm (`tempo 96`) or the
+time signature (`tempo 3/4`), or starts and stops the transport. The log says when a clock comes, is lost, or another device's takes over.
 `running` there is the last Start or Stop: a cable pulled out sends no Stop.
 
 A clock alone gives the tempo and not the place in the song. When MiniDexed is started, or plugged in, while the sequencer

@@ -100,12 +100,12 @@ a phrase. With telnet enabled, start watching with a four-beat bar.
 python3 tools/live.py --ip 192.168.1.50 --watch --sync 4 --bpm 110 pattern.lua
 ```
 
-`--sync 4` waits for the next bar of 4 beats, and `--bpm` sets the tempo
+`--sync 4` waits for the next bar of 4 beats (3 in 3/4), and `--bpm` sets the tempo
 and starts the beat from now. The script is still checked as soon as it
 arrives, so a mistake shows at once. With MIDI clock coming in, the bar
 follows it, and while that clock is stopped a new version starts at once.
 `--sync 0` goes back to starting at once. (From a script or the console,
-the same is `require("live").sync(4, 110)`; the setting is
+the same is `require("live").sync(4, 110)`, and with no beats given a bar of the time signature; the setting is
 `lua.live_sync`.)
 
 ## When it goes wrong

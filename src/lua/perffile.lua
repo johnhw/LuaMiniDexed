@@ -33,6 +33,7 @@ local util = require "util"
 local keep = require "kept"
 local cores = require "cores"
 local layers = require "layers"
+local signature = require "signature"
 -- Perfjson is required where used: the boot does not load it, and it requires this
 -- module.
 
@@ -188,6 +189,8 @@ M.extra_schema = {
   { "midi_thru.from", "string", "", doc = "MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it; \"off\": none, whatever they have" },
   { "midi_thru.to", "string", "", doc = "e.g. \"ttyS1\"" },
   { "tempo", "real", 0, min = 0, max = 300, doc = "beats a minute for this performance (tempo.lua); 0: as the settings have it" },
+  { "time_signature", "choice", "settings", doc = "how long a bar is for this performance (tempo.lua); settings: as tempo.time_signature has it",
+    choices = { "settings", unpack(signature.Names) } },
   { "load_scripts", "string", "", doc = "the scripts this performance needs, by name, apart by spaces (\"arpeggio autochord\"): each is loaded with it, from SD:/lua/library/ (else SD:/lua/scripts/), and unloaded when the next performance does not need it" },
 }
 

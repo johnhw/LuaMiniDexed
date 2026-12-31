@@ -533,6 +533,22 @@ function M.run(log)
   s = assert(sequence.load(Path))
   check("a pedal let go on the last bar's line: its length", s.length, 4)
   check("... and it is let go each time", looped(s, true), "B0 64 127, B0 64 0, B0 64 127, B0 64 0")
+  -- the time signature: a file's own, else the music's; and the bar line to start on is the music's
+  local notes = "\0\144\60\100\24\128\60\0"
+  local waltz = "\0\255\88\4\3\2\24\8"
+  write(song(0, track(waltz, notes)))
+  check("a file in 3/4", assert(sequence.load(Path)).length, 3)
+  check("... told otherwise", assert(sequence.load(Path, { bar = 4 })).length, 4)
+  write(song(0, track(notes)))
+  tempo.set_time_signature("7/8")
+  check("a file that does not say, in 7/8", assert(sequence.load(Path)).length, 3.5)
+  s = sequence.new()
+  s:add(0, "note", 1, 60)
+  now = now + 0.1e6
+  s:play { at = "bar" }
+  check("the next bar line, in 7/8", s:state() == "waiting" and s.start % 3.5, 0)
+  s:stop()
+  tempo.set_time_signature("4/4")
   write("not a file at all")
   local ok, why = sequence.load(Path)
   check("not a MIDI file", ok == nil and why:find("not a MIDI file", 1, true) ~= nil, true)

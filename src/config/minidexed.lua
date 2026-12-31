@@ -208,10 +208,11 @@
 ---------------------------------------------------------------------------
 -- Tempo: the beat that scripts time arpeggios, sequences and LFOs by; a performance may set its own bpm
 
--- tempo.bpm = 120        -- 20 to 300; beats a minute of the internal clock
--- tempo.source = "auto"  -- what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)
--- tempo.swing = 50       -- 50 to 75; % of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel
--- tempo.clock_out = nil  -- a device (e.g. "ttyS1") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent
+-- tempo.bpm = 120               -- 20 to 300; beats a minute of the internal clock
+-- tempo.time_signature = "4/4"  -- how long a bar is, for the looper, sequences, cues and live.sync; a beat stays a quarter note: a bar of 6/8 has 3. A performance may set its own (time_signature = "3/4")
+-- tempo.source = "auto"         -- what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)
+-- tempo.swing = 50              -- 50 to 75; % of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel
+-- tempo.clock_out = nil         -- a device (e.g. "ttyS1") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent
 
 ---------------------------------------------------------------------------
 -- Performances

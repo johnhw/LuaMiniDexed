@@ -13,7 +13,7 @@
 --                      timing = "file": the file's own tempo changes kept, as beats at its first tempo
 --                      (default: a beat of the file is a beat of the transport, whatever tempo the file says; one
 --                      timed in frames has no beats, and needs "file"); bar
---   sequence.new([opts])   an empty one. opts: bar (beats, default sequence.Bar), length (beats)
+--   sequence.new([opts])   an empty one. opts: bar (beats, default tempo.bar()), length (beats)
 --
 --   seq:play([opts])   true, or nil and why. opts (all optional):
 --                        at = "bar", "beat"   from the next one (which may be this instant)
@@ -49,7 +49,8 @@
 -- length (beats), cc, value (a bend's -8192 to 8191), program (0-127), bytes, fn.
 -- seq.length: the loop's, in beats; one that does not loop lasts so long at least (math.huge: until stopped).
 -- nil: to the end of the bar of its last event. (A file's: the bars that it fills; what is no note and just on its last
--- line comes M.BeforeEnd earlier, so that a loop has it.) seq.bar: beats in a bar. seq.name; seq.bpm: a file's first tempo.
+-- line comes M.BeforeEnd earlier, so that a loop has it.) seq.bar: beats in a bar (nil: a file's own time signature, else
+-- tempo.bar()). seq.name; seq.bpm: a file's first tempo.
 --
 -- The timing. Notes for the TGs are handed to the engine M.LookAhead ms before they are due, each with
 -- its delay, so the main loop may be busy for so long and none is late. So a change to what is to come is heard
@@ -86,7 +87,6 @@ local M = {}
 M.LookAhead = 30                -- ms that notes are handed over early
 M.Late = 100                    -- ms: a note later than this is not struck
 M.BeforeEnd = 1 / 960           -- beats: how long before its end a loop has what a file has just on it
-M.Bar = 4                       -- beats in a bar, unless a sequence says
 M.Device = "sequence"           -- the device that "hooks" see (and SysEx comes from)
 M.Tempo = tempo.default         -- (whose beat is followed: another for tests)
 -- The controllers that prepare notes: sent with them, ahead. (Bank, data entry, volume, pan, sends, (N)RPN)
@@ -151,9 +151,14 @@ local function last_beat(seq)
   return list and list[#list].beat or -1
 end
 
+-- The beats in a bar: as it was told, else its file's, else the time signature's. (Where it starts, at = "bar", is the music's
+-- bar line and not its file's)
+local function bar_of(seq) return seq.bar or seq.file_bar or tempo.bar() end
+
 local function length_of(seq)
   if number(seq.length) and seq.length > 0 then return max(seq.length, 1 / 64) end
-  return (floor(max(last_beat(seq), 0) / seq.bar + Near) + 1) * seq.bar
+  local bar = bar_of(seq)
+  return (floor(max(last_beat(seq), 0) / bar + Near) + 1) * bar
 end
 
 -- The events from beat from, up to and not at beat to, into a list: how many
@@ -328,7 +333,7 @@ local function place(seq, beat)
 end
 
 local function next_start(seq, beat)
-  local at, every = seq.at, seq.at == "bar" and seq.bar or 1
+  local at, every = seq.at, seq.at == "bar" and (seq.bar or tempo.bar()) or 1
   if number(at) then return at end
   if at == "now" then return beat - seq.from end
   return ceil(beat / every - 1e-6) * every - seq.from
@@ -563,7 +568,7 @@ function M.new(opts)
   opts = opts or {}
   assert(opts.bar == nil or number(opts.bar) and opts.bar > 0, "sequence.new: bar: not a number of beats")
   return setmetatable({
-    owner = hooks.owner_now(), bar = opts.bar or M.Bar, length = opts.length,
+    owner = hooks.owner_now(), bar = opts.bar, length = opts.length,
     store = { last = -1 },
     names = {}, muted = {}, moves = {}, move_all = 0, silent = false,
     active = false, loop = false, from = 0, at = "now", run = 0, begun = false, stands = false, start = 0,
@@ -576,7 +581,7 @@ end
 function Seq:twin()
   if self.loading or self.error then return nil, self.error or "sequence: not read yet" end
   local seq = M.new { bar = self.bar, length = self.length }
-  seq.store, seq.names, seq.name, seq.bpm = self.store, self.names, self.name, self.bpm
+  seq.store, seq.names, seq.name, seq.bpm, seq.file_bar = self.store, self.names, self.name, self.bpm, self.file_bar
   return seq
 end
 
@@ -593,6 +598,7 @@ local function fill(seq, song, opts, step)
     else for t = 1, #song.tracks do chosen[t] = t end end
   end
   local bpm, count, last = song.bpm or 120, 0, 0
+  seq.file_bar = song.bar
   seq.bpm = bpm
   for _, t in ipairs(chosen) do
     local track = song.tracks[t]
@@ -631,12 +637,13 @@ local function fill(seq, song, opts, step)
     last = max(last, beat)
   end
   if file_time then last = max(last, song.length / 60000 * bpm) end
-  local length = max(ceil(last / seq.bar - 1e-6), 1) * seq.bar
+  local bar = bar_of(seq)
+  local length = max(ceil(last / bar - 1e-6), 1) * bar
   -- What is just on that line would never play in a loop: a note takes the next bar in; a pedal let go, a controller,
   -- a bend are the end of what was before, so they come just before the line
   local on_it = {}
-  for at in seq:between(length - 1e-6 * seq.bar, huge) do on_it[#on_it + 1] = at end
-  for _, at in ipairs(on_it) do if at.kind == "note" then seq.length = length + seq.bar return true end end
+  for at in seq:between(length - 1e-6 * bar, huge) do on_it[#on_it + 1] = at end
+  for _, at in ipairs(on_it) do if at.kind == "note" then seq.length = length + bar return true end end
   for _, at in ipairs(on_it) do seq:move(at, length - M.BeforeEnd) end
   seq.length = length
   return true

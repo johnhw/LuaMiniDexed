@@ -95,6 +95,7 @@ edit).
 | [`usbsound`](usbsound.lua) | What the USB audio interface does (`sound.also_usb`), or why it is not used, in words |
 | [`sched`](sched.lua) **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | [`tempo`](tempo.lua) **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
+| [`signature`](signature.lua) | The time signatures there are, and a bar's length in beats |
 | [`sequence`](sequence.lua) **S** | Notes and other events at beats, from a MIDI file or a script's, played exactly on the beat and changed as they play |
 | [`learn`](learn.lua) | MIDI learn: a CC moves the parameter the menus show |
 | [`nrpn`](nrpn.lua) | RPNs and NRPNs: the standard ones, and `midi.nrpn`'s map |

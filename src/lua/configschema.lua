@@ -13,6 +13,7 @@
 
 local cores = require "cores"
 local fxparams = require "fxparams"
+local signature = require "signature"
 local tgpresets = require "tgpresets"
 local bootmodes = require "bootmodes"
 
@@ -396,6 +397,8 @@ M.schema = {
   { "midi.nrpn",                        "nrpn_map", NONE,       "what each NRPN moves, [\"MSB:LSB\"] = what (or by its number, MSB * 128 + LSB): a setting named as in midi.cc, e.g. { [\"1:20\"] = \"cutoff\", [\"1:21\"] = \"tg2.volume\" }. (The RPNs for the bend range and the tuning need nothing here)" },
   { "midi.learn_pickup",                        "bool",   false,        "a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump" },
   { "tempo.bpm",                                "real",   120,          "beats a minute of the internal clock", min = 20, max = 300 },
+  { "tempo.time_signature",             "choice", "4/4",        "how long a bar is, for the looper, sequences, cues and live.sync; a beat stays a quarter note: a bar of 6/8 has 3. A performance may set its own (time_signature = \"3/4\")",
+    choices = signature.Names },
   { "tempo.source",                     "choice", "auto",       "what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", choices = { "auto", "internal", "midi" } },
   { "tempo.swing",                      "number", 50,           "% of each pair of 1/8, 1/16 or 1/32 steps the first takes: 50 is straight, 67 a triplet feel", min = 50, max = 75 },
   { "tempo.clock_out",                  "string", nil,          "a device (e.g. \"ttyS1\") the internal clock goes out of: 24 clocks a beat, start, stop and continue; nil: not sent" },

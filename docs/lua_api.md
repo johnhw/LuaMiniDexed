@@ -75,6 +75,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
 | `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo (`set_bpm` gives the tempo set, held to the range) |
+| `tempo.bar()`, `tempo.time_signature()`, `tempo.set_time_signature(text)` | The beats in a bar, by the time signature ("4/4") |
+| `tempo.next([beats])` | The beat of the next bar line, or of the next multiple of `beats` |
 | `tempo.ms(beats)` | How long that is now, in ms |
 | `tempo.start()`, `stop()`, `continue()`, `running()`, `source()` | The transport; `"internal"` or `"midi"` |
 | `tempo.moving()`, `tempo.follows()` | Whether the beat moves; the device whose MIDI clock is followed, whether its clocks still arrive, and the ms since the last |

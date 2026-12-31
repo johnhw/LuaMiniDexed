@@ -1,4 +1,5 @@
--- cues.lua: phrases launched from a tablet over OSC, each on the next bar of the stage clock.
+-- cues.lua: phrases launched from a tablet over OSC, each on the next bar of the stage clock
+-- (MIDI > Time Sig says how long a bar is).
 --
 -- Copy it, put your own phrases in Cues, and keep the copy in SD:/lua/scripts/: it is then loaded at
 -- each start. network.osc = true turns OSC on. A TouchOSC layout to go with it: docs/tablet_stage.md.
@@ -26,7 +27,6 @@ local sequence = require "sequence"
 local targets = require "targets"
 local tempo = require "tempo"
 
-local Bar = 4                   -- beats
 -- With a MIDI clock whose Start we have not seen (MiniDexed was started later), nobody knows where
 -- the bar is. true: no cue then, and the tablet is told to press Start; false: launched all the same
 local NeedStart = true
@@ -76,11 +76,11 @@ end
 
 for name, cue in pairs(Cues) do
   if cue.file then
-    local seq, why = sequence.load(cue.file, { bar = Bar })
+    local seq, why = sequence.load(cue.file)
     if not seq then print(("cues: %s: %s"):format(name, why)) end
     phrases[name] = seq
   else
-    local seq = sequence.new { bar = Bar }
+    local seq = sequence.new()
     for _, n in ipairs(cue.notes) do assert(seq:add(n[1], "note", cue.channel, n[2], n[4] or 100, n[3])) end
     phrases[name] = seq
   end

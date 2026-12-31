@@ -142,9 +142,9 @@ local function reader(s)
 end
 
 -- One track's events: { tick, bytes, port } (absolute ticks), its name,
--- the tempo changes { tick, us a beat }, and the ports' devices
+-- the tempo changes { tick, us a beat }, the ports' devices, its last tick, and the first time signature { tick, beats a bar }
 local function read_track(r, stop, total)
-  local events, tempos, devices = {}, {}, {}
+  local events, tempos, devices, signature = {}, {}, {}, nil
   local tick, running, port, name = 0, nil, 0, nil
   while r.pos() < stop do
     tick = tick + r.var()
@@ -156,6 +156,8 @@ local function read_track(r, stop, total)
       if kind == 0x51 and len == 3 then
         local us = data:byte(1) * 65536 + data:byte(2) * 256 + data:byte(3)
         if us > 0 then tempos[#tempos + 1] = { tick, us } end
+      elseif kind == 0x58 and len == 4 and data:byte(1) > 0 and data:byte(2) <= 6 and not signature then
+        signature = { tick, data:byte(1) * 4 / 2 ^ data:byte(2) }
       elseif kind == 0x03 and not name then
         name = data
       elseif kind == 0x21 and len == 1 then
@@ -195,7 +197,7 @@ local function read_track(r, stop, total)
     end
   end
   r.seek(stop)
-  return events, name, tempos, devices, tick
+  return events, name, tempos, devices, tick, signature
 end
 
 local function read(s)
@@ -218,14 +220,15 @@ local function read(s)
     ms_tick = 1000 / ((fps == 29 and 29.97 or fps) * tpf)
   end
   local song = { format = format, division = division, beats = beats, tracks = {} }
-  local tempos, total = {}, 0
+  local tempos, total, first = {}, 0, nil
   for t = 1, ntracks do
     if r.left() < 8 then error("track " .. t .. " missing", 0) end
     local id, len = r.bytes(4), r.num(4)
     if id ~= "MTrk" then error("track " .. t .. " has no MTrk", 0) end
     local stop = r.pos() + len
     if stop > #s + 1 then error("track " .. t .. " cut short", 0) end
-    local events, name, tt, devices, ends = read_track(r, stop, total)
+    local events, name, tt, devices, ends, signature = read_track(r, stop, total)
+    if signature and (not first or signature[1] < first[1]) then first = signature end
     total = total + #events
     for _, x in ipairs(tt) do tempos[#tempos + 1] = x end
     song.tracks[t] = { name = name, events = events, devices = devices, ends = ends }
@@ -238,6 +241,7 @@ local function read(s)
     x[3] = last[3] + (x[1] - last[1]) * last[2] / division / 1000
     map[#map + 1] = x
   end
+  song.bar = first and first[2]                 -- (nil: it does not say)
   song.bpm = 120
   for _, x in ipairs(map) do if x[1] == 0 then song.bpm = 60e6 / x[2] end end
   local length = 0

@@ -511,6 +511,9 @@ M.Sections = {
   { "tempo",            -- the performance's tempo, else the settings'
     apply = function(v) tempo.apply(v) end,
     gather = function() return tempo.saved() end },
+  { "time_signature",   -- the same of its bars
+    apply = function(v) tempo.apply_signature(v) end,
+    gather = function() return tempo.saved_signature() end },
   { "mod",              -- its modulation (none if it has none)
     apply = function(v) require("modmatrix").set(v) end,
     gather = function() return require("modmatrix").get() end },
