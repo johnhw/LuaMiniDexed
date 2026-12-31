@@ -38,17 +38,17 @@ On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua)), all it does
 
 | | |
 |---|---|
-| a note (a whole chip: three oscillators, filter), a block | 2.6-3.5 us, 0.2-0.3% of a core; 4.1-4.7 for three of the 16 factory voices |
-| with sync | 4.7 us |
-| 32 TGs of 8 notes | 747 us |
-| 32 TGs of 12 notes | 1,028 us |
-| 32 TGs of 16 notes | 1,345 us, none late |
+| a note (a whole chip: three oscillators, filter), a block | 2.5-3.7 us, 0.2-0.3% of a core; 4.2 and 4.8 for two of the 16 factory voices |
+| with sync | 3.2 us |
+| 32 TGs of 8 notes | 735 us |
+| 32 TGs of 12 notes | 1,010 us |
+| 32 TGs of 16 notes | 1,312 us, none late |
 
 So the 512 notes that 32 TGs can have fit in half the time there is, at 2 to 4 times a DX7 note each, with the aliasing 25 dB lower than `SAMPLE_FAST`'s and the
 cutoff right ([`upstream_patches.md`](upstream_patches.md)).
 
-**Quicker, the same samples** (31 December 2026; [`resid-quick.diff`](upstream_patches.md#resid-quickdiff-the-same-samples-in-less-time)). It was 7.0-8.7 us a
-note, 14.8 with sync, and 32 TGs of 16 notes took 3,117 us with chunks late. In cycles a note a block, 16 notes of one TG:
+**Quicker, the same samples** (31 December 2026; [`resid-quick.diff`](upstream_patches.md#resid-quickdiff-the-same-samples-in-less-time)). It was 7.1-8.7 us a
+note, 14.9 with sync, and 32 TGs of 16 notes took 3,117 us with chunks late. In cycles a note a block, 16 notes of one TG:
 
 | | Before | Waves and envelopes by runs | And four chips side by side |
 |---|---|---|---|
