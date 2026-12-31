@@ -3,7 +3,8 @@
 > **Read it** when the user asks for a release, and follow it from top to bottom.
 > **State:** the checklist in force. Only here are the tranches `full` and `endurance` run.
 > **In short:** all tests pass on the very commit, on the Pi 4 too; then what no script does (a cold boot under 1 s, the screen, the per-voice cost); the docs; the tag `lua-MAJOR.MINOR` on `main`; three zips by
-> [`tools/package-release.sh`](../tools/package-release.sh); a look into them. **Pushing and publishing are the user's.**
+> [`tools/package-release.sh`](../tools/package-release.sh); a look into them.
+> **Who does what:** Claude always tags and packages (2 to 4), once the user has said that the release is ready to be made. Pushing and publishing (5) are the user's.
 
 The script runs in WSL or Linux with the toolchains [`notes/build.md`](build.md) sets up. The kernels are built in a clone of their own on the Linux
 file system (default `~/build/MiniDexed`).
@@ -83,12 +84,19 @@ BRANCH below: now `main`):
 
 ## 2. Merge and tag
 
+Claude does this and the packaging (3, 4), always: do not leave them to the user as steps to type (the user, 31 December 2026). The user's word that the
+release may be made comes first; only the push and the GitHub release are theirs.
+
 ```
 git checkout main
 git merge --ff-only BRANCH        # main has nothing of its own; else a merge commit
 git tag -a VERSION -m "MiniDexed VERSION"
 git checkout BRANCH
 ```
+
+A tree with no `user.name` makes no tag ("empty ident name"). Give the last tag's (`git for-each-ref refs/tags/LAST --format='%(taggername) %(taggeremail)'`)
+for the one command, as `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL`. Commit nothing more to `main` until the package is made: the script wants the tag checked out.
+If the build clone has not the tree's submodules, do not force it up to date before its `git status` was looked at: give the script another clean clone, the one that `full` ran in (`-c CLONE`).
 
 **The record of what performances may have:** before the last commit, `luajit tools/released.lua . --write
 VERSION` prints what is new since the last release (for the release notes) and adds it to
