@@ -32,7 +32,7 @@ static void Check (bool bOK, const char *pWhat)
 	if (!bOK) s_nFailed++;
 }
 
-// Dexed, its float output public (as render.cpp's)
+// Dexed, its float output public
 class CDexed : public Dexed
 {
 public:

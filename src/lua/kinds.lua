@@ -79,9 +79,8 @@ M.check = {
     return v
   end,
   choice = function(v, s)
-    if type(v) == "string" then v = v:lower() end
-    for _, c in ipairs(s.choices) do
-      if v == c then return v end
+    for _, c in ipairs(s.choices) do    -- (a name in any case: the choice as the row has it)
+      if v == c or type(v) == "string" and type(c) == "string" and v:lower() == c:lower() then return c end
       -- (a number's choice given as text, "90": D-O9)
       if type(c) == "number" and type(v) == "string" and tonumber(v) == c then return c end
     end

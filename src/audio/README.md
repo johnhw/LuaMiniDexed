@@ -15,7 +15,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`notemod`](notemod.h) | envelopes, LFOs and routes that move the parameters of each note by itself, for a core that asks ([`cores/api.md`](../cores/api.md#what-moves-each-note)) |
 | [`dx7notes`](dx7notes.h), [`dx7tables`](dx7tables.h) | the same with a DX7's envelopes, scaling by the key and LFO, for a core whose description says `envelopes = "dx7"`; and the DX7's tables of them, which the DX7 itself plays by |
 | [`tgnotes`](tgnotes.h) | the same with notes: which voice a key takes, pedals, mono, glides, tunings. Not the DX7's, whose engine has its own |
-| [`sources.sh`](sources.sh) | which of these files whoever compiles a TG's or the engine's sound needs: one list, for the Makefile, the editor's engine, the renderer and the tests |
+| [`sources.sh`](sources.sh) | which of these files whoever compiles a TG's or the engine's sound needs: one list, for the Makefile, the editor's engine and the tests |
 | [`tgtone`](tgtone.h) | the DX7's filter and compressor, for all the notes of a TG of any other core, which `tgnotes` puts them through |
 | [`tgfilter`](tgfilter.h), [`tgcompressor`](tgcompressor.h) | those themselves, which the DX7's engine has too |
 | [`arctan`](arctan.h) | the arctangent of the classic filter, for one side or two at once |
@@ -45,7 +45,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 - **An effect's parameter is a row in its class's table.** Settings, menus, MIDI learn and the patch editor are made from it:
   run [`tools/generate.lua`](../../tools/generate.lua) after a change. A default or a range that was released is a promise.
 - **Most of it also runs elsewhere,** so it uses no more of Circle than a spin lock: in the browser
-  ([`patch_editor/wasm/`](../../patch_editor/wasm/)), in the host tests and in [`tools/render/`](../../tools/render/).
+  ([`patch_editor/wasm/`](../../patch_editor/wasm/)), in the host tests and in the simulated Pi.
 - The host tests measure the sound of each effect ([`tests/README.md`](../../tests/README.md#host-tests)). Costs are in [`notes/performance.md`](../../notes/performance.md), recording in
   [`notes/recording.md`](../../notes/recording.md).
 

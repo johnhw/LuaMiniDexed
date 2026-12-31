@@ -55,7 +55,7 @@ static void Voice (uint8_t *pVoice, bool bKeySync)
 	pVoice[139] = pVoice[140] = 0;	// no LFO depth
 }
 
-// Dexed, its float output public (as render.cpp's)
+// Dexed, its float output public
 class CDexed : public Dexed
 {
 public:

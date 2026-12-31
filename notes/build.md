@@ -325,11 +325,11 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   with
   `cd src && luajit-host/src/luajit -e 'package.path="lua/?.lua;"..package.path' test.lua`.
 * **Rendering on the host:** `tools/render/render.sh PERFORMANCE.lua SCORE.lua
-  OUT.wav` plays a score through MiniDexed's own engine, effects and Lua
-  modules into a WAV file, to design or check a sound without a Pi
-  ([`tools/render/render.lua`](../tools/render/render.lua) says what it leaves out;
-  [`tools/render/demo-score.lua`](../tools/render/demo-score.lua) is an example score). Its [`hostinc/`](../tools/render/hostinc/)
-  headers, which stand in for Circle's, also build the host tests.
+  OUT.wav` plays a score, or a MIDI file, on the simulated Pi ([`tests/hostkernel/`](../tests/hostkernel/README.md)) into a WAV file, to design
+  or check a sound without a Pi: every synth core, effect and script
+  ([`tools/render/play.lua`](../tools/render/play.lua) says how a score is written;
+  [`tools/render/demo-score.lua`](../tools/render/demo-score.lua) is an example). [`hostinc/`](../tools/render/hostinc/), beside it,
+  has the headers that stand in for Circle's in the host tests.
 
 ## Debugging
 

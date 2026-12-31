@@ -100,6 +100,7 @@ function M.run(log)
 		midi.cc = { [16] = "tg1.volume", [17] = "tg2.pan", [74] = "cutoff", [20] = { click = "mute", long_press = "panic" } }
 		performance.select_channel = 3
 		controls.midi_channel = "off"
+		record.target = "usb:"
 		reset_button.pin = 26
 		st7789.rotation = 90
 		controls.encoders = { { clock = 5, data = 6, turn = "volume", resolution = "half" } }
@@ -120,6 +121,7 @@ function M.run(log)
   check("ip table", table.concat(c.network.default_gateway, "."), "192.168.1.1")
   check("ip unset", c.network.dns_server, nil)
   check("choice, any case", c.engine.type, "mki")
+  check("choice with capitals, any case", c.record.target, "USB:")
   check("thru in", c.midi.thru[1].from, "umidi1")
   check("thru out", c.midi.thru[1].to, "ttyS1")
   check("thru 2", c.midi.thru[2].from .. ">" .. c.midi.thru[2].to, "ukbd1>umidi2")

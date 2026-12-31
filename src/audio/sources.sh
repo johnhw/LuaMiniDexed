@@ -1,7 +1,7 @@
 #!/bin/sh
 #
 # The C++ here that sound is made with, for all who compile it: src/Makefile, the patch editor's engine
-# (patch_editor/wasm/coremk.sh), the renderer (tools/render) and the host tests (tests/host/lib.sh). The effects,
+# (patch_editor/wasm/coremk.sh) and the host tests (tests/host/lib.sh). The effects,
 # effect_*.cpp, are found by their name, and the rest of the folder is the kernel's alone.
 #
 # Usage: sh sources.sh fx       what a TG's notes go through: the DX7's too

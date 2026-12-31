@@ -148,6 +148,7 @@ new card in a session.
 - **Scripts add to the menus and controls with less of their own:** a script's setting is a target, `script.NAME.KEY`, so a CC, MIDI learn, OSC and `set:` move it with no action written for it (`midi.cc[20] = "script.arpeggio.gate"` in `minidexed.lua`); `menu.settings` takes the script's own items too, in the order given; `menu.add` puts an item after another by its name; `menu.value_item` takes a list of `choices`; and `midi.release_own()` lets go of every note a script holds, for a stop ([using_lua.md](using_lua.md#saving-a-scripts-settings-in-the-performance)). The looper's Bars is saved with the performance now.
 - **A time signature** (`tempo.time_signature`, MIDI > Time Sig, saved with the performance): the looper's bars, cues, sequences and reloads on
   the bar line go by it; they took 4 beats for a bar, always ([configuring.md](configuring.md#midi)).
+- **`record.target = "SD:"` and `"USB:"` are taken** in the settings file: they were refused as no choice, and `auto` was used.
 - **A script's setting has a CC of its own** with `cc = 20` in its row ([using_lua.md](using_lua.md#saving-a-scripts-settings-in-the-performance)).
 - **`sequence.load` takes `tracks = "all"`,** as `smfplay.play` does.
 - **Every setting is documented** in one list, with its default and range: [settings.md](settings.md). 27 had been left out.
