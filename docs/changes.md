@@ -6,6 +6,7 @@ if you are moving from the original MiniDexed.
 
 ## lua-1.8 (since lua-1.7): being made
 
+- **Sounds from a USB drive:** a drive with the card's folders on it (`performance`, `sysex`, `controllers`) has its sounds there as it is plugged in: its banks from number 129 on, its voices in the Library. *Performance → USB Drive → Install* copies them to the card, over nothing that is there. Its scripts run only once you say so. The same folders in a zip are a **pack**, to pass on ([how](performances.md#share-sounds-packs-and-usb-drives)).
 - **Five macros in every performance** that has none of its own: Brighter, Longer, Reverb, Echo and Darker, in Performance → Macros. They mean the same in each, whichever synths it plays, and at 0 the sound is as it was. `brighter` and `longer` are targets too, for a knob or a route ([how](configuring.md#modulation)).
 - **Controller files:** a small file in `SD:/controllers` says what is on a keyboard ("CC 20 is knob 1"), and is used by itself when that keyboard is plugged in. Knobs 1 to 8 move the macros and faders 1 to 8 the TGs' volumes, or what `midi.controls` says. LED rings and motor faders are kept right, with `feedback = true`. MIDI → Learn → Save as File makes one of what you have learnt ([how](configuring.md#controller-files)).
 - **Init Voice for the DX7:** Edit Voice → Init Voice gives a TG the DX7's INIT VOICE, one plain sine, to build a sound from. Undo has the voice before back. The other synths had it already.

@@ -1712,7 +1712,7 @@ do
     say = say_edit, hush = function(ms) keys_until = math.max(keys_until, sched.now() + ms * 1000) end,
     menu = M,
   }
-  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take", "menu.learn",
+  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take", "menu.stick", "menu.learn",
                          "menu.screen" } do
     require(name).install(H, E)
   end

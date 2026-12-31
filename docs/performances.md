@@ -127,6 +127,43 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
 - **Practise stopping a stuck note.** On the standard panel a long press of
   the volume knob is panic; **Panic** in the main menu is on every box. [Other ways to stop the sound](troubleshooting.md#stop-the-sound-quickly)
 
+## Share sounds: packs and USB drives
+
+A **pack** is an ordinary folder, or a zip of one, that has the card's own
+folders in it and a README that says what it is and who made it:
+
+| Folder in the pack | What it holds |
+|---|---|
+| `performance/001_Name/` | a bank of performances: `000001_Name.lua` and so on |
+| `sysex/` | DX7 voice banks, `.syx`, by any name and in any folders |
+| `controllers/` | [controller files](configuring.md#controller-files): what is on a keyboard |
+| `lua/library/` | scripts that its performances need |
+| `soundfonts/`, `tuning/` | SoundFonts for the sampler; Scala scales |
+
+Leave out what you do not need. Pass it on however you like.
+
+**To play one from a USB drive,** unzip it to the top of the drive, so that
+`performance` and the others are there, and plug the drive in. Nothing is copied:
+
+- Its performance banks come after the card's own, from bank 129 on. Your
+  program changes still reach the banks that they did.
+- Its voices are in the [Library](configuring.md#the-library), in a folder with the drive's name.
+- Its controller files are used, unless the card has one for the same keyboard.
+- Its scripts do **not** run until you say so: Performance → USB Drive →
+  Scripts, each time it is plugged in. A script can do anything on the box,
+  so say yes only to those you trust. A performance that needs one plays
+  without it, and Problems says so.
+
+Take the drive out and they are gone again. What plays, plays on.
+
+**To keep it,** choose Performance → USB Drive → Install, and leave the drive in until
+it says Installed. Nothing on the card is written over: a file that is there
+already stays as it is. SoundFonts and scales can be used once installed; a file larger than 8 MB is left
+out, and Problems says so (copy that one on a computer). Scripts are copied only if you have allowed them.
+
+To install a pack without a USB drive, copy its folders to the card on a
+computer, or [over the network](configuring.md#network).
+
 ## Use the console without a display
 
 You can choose and verify sounds from a text terminal, including with a

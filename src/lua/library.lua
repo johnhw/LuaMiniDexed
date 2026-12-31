@@ -178,6 +178,7 @@ function M.new(source, play)
     end
     add_folder("Library")
     if lfs.attributes(source.dir, "mode") == "directory" then add_dir(source.dir, 1, 1) end
+    for _, d in ipairs(require("stick").dirs("sysex")) do add_dir(d.path, add_folder(d.title, 1), 2) end
 
     -- the files in the order of their names, folder by folder: so are the voices then
     local order = {}
@@ -340,6 +341,7 @@ function M.new(source, play)
   hooks.on("file.changed", function(path)
     if path:sub(1, #source.dir + 1):lower() == source.dir:lower() .. "/" then stale = true end
   end, { name = "library", owner = false })
+  hooks.on("storage.changed", function() stale = true end, { name = "library", owner = false })
 
   -------------------------------------------------------------------------
   -- What is in it

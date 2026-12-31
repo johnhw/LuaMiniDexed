@@ -492,7 +492,9 @@ M.Menus = {
     { "Bank", "@perf_bank" }, { "PC Channel", "performance.select_channel", was = "PCCH", kept = true },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
     { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
+    { "USB Drive", menu = "stick" },
   },
+  stick = { fill = "stick_fill" },      -- (a drive with sounds on it: menu/stick.lua)
   take = {                      -- (some of another performance's TGs: menu/take.lua)
     { "From", "@take", "from" }, { "TG", "@take", "tg" }, { "To", "@take", "to" }, { "Take", "@take", "take" },
   },

@@ -93,8 +93,8 @@ local function wrong(name, c)
   if c.path ~= nil and type(c.path) ~= "string" then return "path: a target's name" end
 end
 
-local function read(file)
-  local text, why = datafile.read(M.Folder .. "/" .. file)
+local function read(file, dir)
+  local text, why = datafile.read(dir .. "/" .. file)
   local t
   if text then t, why = datafile.run(text, file, {}) end
   if t and type(t.controls) ~= "table" then t, why = nil, "no controls = { ... }" end
@@ -123,12 +123,15 @@ end
 
 function M.start()
   files, by_usb, by_name = {}, {}, {}
-  for _, file in ipairs(filelist.read(M.Folder, ".lua", "controllers")) do
-    local f, why = read(file)
+  local dirs = { M.Folder }
+  for _, d in ipairs(require("stick").dirs("controllers")) do dirs[#dirs + 1] = d.path end
+  for _, dir in ipairs(dirs) do for _, file in ipairs(filelist.read(dir, ".lua", "controllers")) do
+    local f, why = read(file, dir)
     if f then
       bind(f)
       files[#files + 1] = f
-      by_name[file:gsub("%.%w+$", ""):upper()] = f
+      local name = file:gsub("%.%w+$", ""):upper()
+      by_name[name] = by_name[name] or f        -- (the card's before a USB drive's)
       for _, usb in ipairs(f.usb) do
         if by_usb[usb] then log.warn("%s: %s has that device already", file, by_usb[usb].file) end
         by_usb[usb] = by_usb[usb] or f
@@ -136,7 +139,7 @@ function M.start()
     else
       fault.warn("controllers", ("%s: %s"):format(file, why))
     end
-  end
+  end end
   choose_serial()
   if #files > 0 then log("%d files", #files) end
   M.look()
@@ -303,6 +306,7 @@ config.on_change("midi.din_controller", function()
   choose_serial()
   M.look()
 end)
+hooks.on("storage.changed", function() M.start() end, { name = "controllers", owner = false })
 hooks.on("performance.applied", function() M.look() end, { name = "controllers", owner = false })
 hooks.on("learn.learnt", function() sched.after(0, M.look) end, { name = "controllers", owner = false })
 sched.every(M.LookMs, function() if #files > 0 then M.look() end end)

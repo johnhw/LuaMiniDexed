@@ -123,6 +123,7 @@ edit).
 | [`rectake`](rectake.lua) | Recordings written while they are played (`record.save = "background"`): the files one after another, how each ended, what a power cut left |
 | [`smfplay`](smfplay.lua) **S** | Plays a MIDI file in, as if it came in |
 | [`storage`](storage.lua) | USB drives: mounted as they are plugged in |
+| [`stick`](stick.lua) | a USB drive with sounds on it: its banks, voices, controller files and scripts, there at once, and copied by Install |
 | [`fxparams`](fxparams.lua) **G** | The effects' parameter tables, from the C++ ([`tools/generate.lua`](../../tools/generate.lua)) |
 
 ## The interface
@@ -139,6 +140,7 @@ edit).
 | [`menu/screen`](menu/screen.lua) | The menus' Screen: the HDMI screen's dashboard, theme, blanking and margins |
 | [`menu/learn`](menu/learn.lua) | MIDI learn in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File, and what the display says of it |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
+| [`menu/stick`](menu/stick.lua) | The menus' USB Drive: Install, and whether its scripts may run |
 | [`menu/unison`](menu/unison.lua) | The menus' unison: a TG and the next ones play its voice, detuned and spread |
 | [`menu/programs`](menu/programs.lua) | The program changes that come in over MIDI for the TGs: a step to undo, and said on the display |
 | [`menu/welcome`](menu/welcome.lua) | What shows as the power comes on: the welcome, the network's address, the boot's problems |

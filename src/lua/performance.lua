@@ -164,7 +164,7 @@ local function valid(id)
 end
 
 local function bank_valid(b)
-  return st.banks ~= nil and b >= 1 and b <= perf.Banks and st.banks.names[b] ~= nil
+  return st.banks ~= nil and b >= 1 and b <= perf.MostBanks and st.banks.names[b] ~= nil
 end
 
 function M.current()
@@ -844,6 +844,9 @@ local function own_file()
     end
     return path
   end
+  if now.bank > perf.Banks and not bank_valid(now.bank) then
+    return nil, "the USB drive it is from is not here: save as new"
+  end
   local list = beside(perf.list_performances, st.banks, now.bank)
   -- (first those of its number or its name; then every other: both may be new)
   for _, likely in ipairs { true, false } do
@@ -1239,7 +1242,7 @@ end
 -- (nothing is loaded: what is to be saved plays on): true and what it says,
 -- or nil and why
 local function bank_with_room()
-  local from, listed, found, empty = st.bank, st.perfs, nil, nil
+  local from, listed, found, empty = math.min(st.bank, perf.Banks), st.perfs, nil, nil
   for i = 1, perf.Banks - 1 do
     local b = (from - 1 + i) % perf.Banks + 1
     if st.banks.names[b] then
@@ -1459,10 +1462,20 @@ end
 
 -- The banks on the card, and the performances of the one listed
 local function do_list()
-  st.banks = beside(perf.list_banks)
+  st.banks = beside(perf.list_banks, nil, require("stick").dirs("performance"))
   yield("list banks")
   local came = st.refused_bank
   if came and bank_valid(came) then set_bank(came) end  -- (asked for over MIDI before it was there)
+  -- (of two drives one was taken out: the other's banks have other numbers)
+  local now = st.now
+  if now.bank > perf.Banks and now.path and st.banks then
+    for b = perf.Banks + 1, st.banks.last do
+      if now.path:sub(1, #st.banks.dirs[b] + 1) == st.banks.dirs[b] .. "/" then now.bank = b end
+    end
+  end
+  if st.bank > perf.Banks and not bank_valid(st.bank) then      -- (its drive was taken out)
+    for b = 1, perf.Banks do if bank_valid(b) then set_bank(b) break end end
+  end
   if bank_valid(st.bank) then
     st.perfs = beside(perf.list_performances, st.banks, st.bank)
     S.parameter_changed()               -- (the menus show their names)
@@ -1533,6 +1546,7 @@ function M.start(cfg)
     if listing then listing:cancel() end
     listing = sched.after(M.ListWaitMs, function() listing = nil request("list", true) end)
   end, { name = "performance", owner = false })
+  hooks.on("storage.changed", function() request("list", true) end, { name = "performance", owner = false })
 end
 
 -- The settings this module reads (again when they change: config.set)

@@ -40,6 +40,7 @@ local signature = require "signature"
 local M = {}
 
 M.Banks = 128                   -- performance banks
+M.MostBanks = 256               -- ... with those of USB drives, after them (stick.lua)
 M.PerBank = 128                 -- performances in a bank
 M.MaxTGs = 64                   -- the most TGs read of a file
 M.Dir = "SD:/performance"
@@ -588,7 +589,8 @@ end
 -- name }, dirs = { [bank] = directory name }, last = highest bank, count =
 -- n }, or nil if there is no performance directory. (unread: why the
 -- directory could not be read to its end, if so: there may be more.)
-function M.list_banks(log)
+-- more: folders of a drive's banks, { { path = "USB:/performance" }, ... }: numbered from M.Banks + 1 on, in the order of their names
+function M.list_banks(log, more)
   log = log or warn
   local none, why = lfs.absent(M.Dir)
   if none then
@@ -618,6 +620,21 @@ function M.list_banks(log)
     banks.unread = err
     log(err)
   end
+  local n = M.Banks
+  for _, dir in ipairs(more or {}) do
+    local list = {}
+    local read, bad = lfs.each(dir.path, function(name, attrs)
+      if attrs.mode == "directory" and bit.band(attrs.attrib, 6) == 0 and name:find("^%d+_.") then list[#list + 1] = name end
+    end)
+    if not read then log(bad) end
+    table.sort(list)
+    for _, name in ipairs(list) do
+      if n >= M.MostBanks then break end
+      n = n + 1
+      banks.names[n], banks.dirs[n] = name:match("^%d+_(.+)$"), dir.path .. "/" .. name
+      banks.count, banks.last = banks.count + 1, n
+    end
+  end
   return banks
 end
 
@@ -628,6 +645,7 @@ function M.bank_dir(banks, bank)
   if not name then
     return M.Dir
   end
+  if bank > M.Banks then return banks.dirs[bank] end
   return M.Dir .. "/" .. (banks.dirs and banks.dirs[bank] or ("%03d_%s"):format(bank, name))
 end
 

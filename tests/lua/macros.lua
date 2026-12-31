@@ -4,7 +4,6 @@
 local ffi = require "ffi"
 local matrix = require "modmatrix"
 local native = require "native"
-local performance = require "performance"
 local pump = require "tests.pump"
 local S = require "synth"
 local targets = require "targets"

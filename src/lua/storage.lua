@@ -67,6 +67,7 @@ end
 function M.writing(volume) return held[volume] == true end
 
 local function changed(volume)
+  if package.loaded.stick then require("stick").changed(volume) end
   if hooks.lists["storage.changed"] then hooks.run("storage.changed", volume, state[volume]) end
 end
 
