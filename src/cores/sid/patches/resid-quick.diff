@@ -55,83 +55,308 @@ index 0bbe1f0d02..ae02a4aaa9 100644
  // Read the envelope generator output.
  // ----------------------------------------------------------------------------
 diff --git a/src/sid.cc b/src/sid.cc
-index d3bf9c1af5..4013222159 100644
+index d3bf9c1af5..d02c782a29 100644
 --- a/src/sid.cc
 +++ b/src/sid.cc
-@@ -1044,21 +1044,31 @@ void SID::render(float* buf, int n, cycle_count delta_t, float sample_freq)
-   const bool sync = voice[0].wave.sync || voice[1].wave.sync || voice[2].wave.sync;
+@@ -19,6 +19,10 @@
+ 
+ #include "sid.h"
+ #include <math.h>
++#include <string.h>
++#ifdef __aarch64__
++#include <arm_neon.h>
++#endif
+ 
+ // ----------------------------------------------------------------------------
+ // Constructor.
+@@ -1019,93 +1023,256 @@ int SID::clock_resample_fast(cycle_count& delta_t, short* buf, int n,
+ // ----------------------------------------------------------------------------
+ static const float one_voice = (4095*255/128.0f)*15;	// a voice's swing at full volume
+ 
++// Four chips' numbers at once, one a chip.
++typedef float four __attribute__ ((vector_size (16)));
++typedef int four_places __attribute__ ((vector_size (16)));
++
++static inline four load(const float* p)
++{
++  four x;
++  memcpy(&x, p, sizeof x);
++  return x;
++}
++
++// a + b*c, rounded once where the processor can (as the compiler does with one chip's).
++static inline four mul_add(four a, four b, four c)
++{
++#ifdef __aarch64__
++  return vfmaq_f32(a, b, c);
++#else
++  return a + b*c;
++#endif
++}
++
++// Four samples of each of four chips to four chips' of each of four samples, or back.
++static inline void turn(four (&x)[4])
++{
++  const four_places first = { 0, 4, 1, 5 }, second = { 2, 6, 3, 7 };
++  const four a = __builtin_shuffle(x[0], x[2], first), b = __builtin_shuffle(x[0], x[2], second);
++  const four c = __builtin_shuffle(x[1], x[3], first), d = __builtin_shuffle(x[1], x[3], second);
++  x[0] = __builtin_shuffle(a, c, first);
++  x[1] = __builtin_shuffle(a, c, second);
++  x[2] = __builtin_shuffle(b, d, first);
++  x[3] = __builtin_shuffle(b, d, second);
++}
++
+ void SID::render(float* buf, int n, cycle_count delta_t, float sample_freq)
+ {
+-  const float pi = 3.14159265f;
+-  int i, s;
++  SID* const chip = this;
++  float gain = 1, peak;
++  const float step = 0;
++  for (int s = 0; s < n; s++) {
++    buf[s] = 0;
++  }
++  render(&chip, 1, buf, n, delta_t, sample_freq, &gain, &step, &peak);
++}
+ 
+-  float fc = filter.f0[filter.fc];
+-  if (fc > 0.45f*sample_freq) {
+-    fc = 0.45f*sample_freq;
++// The chips' filters are at work side by side: in each, a sample waits for the
++// last one, and the processor for both.
++void SID::render(SID* const* chip, int chips, float* buf, int n, cycle_count delta_t, float sample_freq,
++		 float* gain, const float* step, float* peak)
++{
++  const float pi = 3.14159265f;
++  enum { block = WaveformGenerator::most };
++  int c, s;
++
++  // (a chip that is not there is silent)
++  float g[4] = { 0 }, k[4] = { 0 }, a[4] = { 0 }, hp[4] = { 0 }, bp[4] = { 0 }, lp[4] = { 0 }, volume[4] = { 0 };
++  float state[4][4] = { { 0 } }, now[4] = { 0 }, by[4] = { 0 };
++  for (c = 0; c < chips; c++) {
++    const SID& r = *chip[c];
++    const Filter& filter = r.filter;
++    float fc = filter.f0[filter.fc];
++    if (fc > 0.45f*sample_freq) {
++      fc = 0.45f*sample_freq;
++    }
++    g[c] = tanf(pi*fc/sample_freq);
++    k[c] = 1/(0.707f + filter.res/15.0f);
++    a[c] = 1/(1 + g[c]*(g[c] + k[c]));
++    hp[c] = filter.hp_bp_lp & 4 ? 1 : 0;
++    bp[c] = filter.hp_bp_lp & 2 ? 1 : 0;
++    lp[c] = filter.hp_bp_lp & 1 ? 1 : 0;
++    volume[c] = filter.vol/one_voice;
++    state[0][c] = r.s1;
++    state[1][c] = r.s2;
++    state[2][c] = r.s_lp;
++    state[3][c] = r.s_hp;
++    now[c] = gain[c];
++    by[c] = step[c];
+   }
+-  const float g = tanf(pi*fc/sample_freq);
+-  const float k = 1/(0.707f + filter.res/15.0f);
+-  const float a = 1/(1 + g*(g + k));
+-  const float hp = filter.hp_bp_lp & 4 ? 1 : 0;
+-  const float bp = filter.hp_bp_lp & 2 ? 1 : 0;
+-  const float lp = filter.hp_bp_lp & 1 ? 1 : 0;
+-  const float volume = filter.vol/one_voice;
++  const four g4 = load(g), k4 = load(k), a4 = load(a), hp4 = load(hp), bp4 = load(bp), lp4 = load(lp);
++  const four volume4 = load(volume), step4 = load(by), zero = { 0, 0, 0, 0 };
++  four z1 = load(state[0]), z2 = load(state[1]), z_lp = load(state[2]), z_hp = load(state[3]);
++  four gain4 = load(now), peak4 = zero;
+ 
+   // External filter: 16kHz lowpass, 16Hz highpass.
+-  float g_lp = tanf(100000/(2*(sample_freq > 80000 ? sample_freq : 80000)));
+-  g_lp /= 1 + g_lp;
+-  const float g_hp = 100/sample_freq;
+-
+-  const bool sync = voice[0].wave.sync || voice[1].wave.sync || voice[2].wave.sync;
++  float one_lp = tanf(100000/(2*(sample_freq > 80000 ? sample_freq : 80000)));
++  one_lp /= 1 + one_lp;
++  const float one_hp = 100/sample_freq;
++  const four g_lp = { one_lp, one_lp, one_lp, one_lp }, g_hp = { one_hp, one_hp, one_hp, one_hp };
++
++  float Vi[4][block], Vnf[4][block];
++  for (c = chips; c < 4; c++) {
++    memset(Vi[c], 0, sizeof Vi[c]);
++    memset(Vnf[c], 0, sizeof Vnf[c]);
++  }
  
    while (n > 0) {
 -    enum { block = 64 };
 -    float out[3][block];
-+    enum { block = WaveformGenerator::most };
-+    float out[3][block], level[3][block];
      const int m = n < block ? n : block;
- 
-+    bool sounds[3];
-+    for (i = 0; i < 3; i++) {
-+      sounds[i] = voice[i].envelope.clock(level[i], m, delta_t);
++    for (c = 0; c < chips; c++) {
++      chip[c]->render_voices(Vi[c], Vnf[c], m, delta_t);
 +    }
 +
-     if (!sync) {
-       const reg24 source[3] = { voice[2].wave.accumulator, voice[0].wave.accumulator,
- 				voice[1].wave.accumulator };
-       for (i = 0; i < 3; i++) {
++    for (s = 0; s < m; s += 4) {
++      four in[4], past[4], out[4], by_now[4];
++#pragma GCC unroll 4
++      for (c = 0; c < 4; c++) {
++	in[c] = load(Vi[c] + s);
++	past[c] = load(Vnf[c] + s);
++      }
++      turn(in);
++      turn(past);
++
++#pragma GCC unroll 4
++      for (int i = 0; i < 4; i++) {
++	// Vhp = Vbp/Q - Vlp - Vi, the bandpass output inverted as there.
++	const four v3 = -in[i] - z2;
++	const four v1 = a4*mul_add(z1, g4, v3);
++	const four v2 = mul_add(z2, g4, v1);
++	z1 = v1 + v1 - z1;
++	z2 = v2 + v2 - z2;
++	const four band = bp4*v1;
++	const four Vf = mul_add(mul_add(-band, lp4, v2), hp4, -mul_add(in[i], k4, v1) - v2);
++
++	const four d = mul_add(-z_lp, past[i] + Vf, volume4);
++	const four Vlp = mul_add(z_lp, d, g_lp);
++	z_lp = mul_add(Vlp, d, g_lp);
++	out[i] = Vlp - z_hp;
++	z_hp = mul_add(z_hp, out[i], g_hp);
++
++	const four size = out[i] < zero ? -out[i] : out[i];
++	peak4 = size > peak4 ? size : peak4;
++	gain4 += step4;
++	by_now[i] = gain4;
++      }
++      turn(out);
++      turn(by_now);
+ 
+-    if (!sync) {
+-      const reg24 source[3] = { voice[2].wave.accumulator, voice[0].wave.accumulator,
+-				voice[1].wave.accumulator };
+-      for (i = 0; i < 3; i++) {
 -	voice[i].wave.clock_mean(out[i], m, delta_t, source[i]);
-+	WaveformGenerator& wave = voice[i].wave;
-+	if (sounds[i] || wave.waveform == 0x8) {
-+	  wave.clock_mean(out[i], m, delta_t, source[i]);
-+	}
-+	else if (!wave.test) {
-+	  // (its envelope is 0)
-+	  wave.accumulator = (wave.accumulator + m*delta_t*wave.freq) & 0xffffff;
-+	}
++      four sum = load(buf + s);
++#pragma GCC unroll 4
++      for (c = 0; c < chips; c++) {
++	sum = mul_add(sum, out[c], by_now[c]);
        }
++      memcpy(buf + s, &sum, sizeof sum);
      }
-     else {
+-    else {
 -      for (s = 0; s < m; s++) {
 -	clock_sync(delta_t, out[0][s], out[1][s], out[2][s]);
--      }
-+      clock_sync(out, m, delta_t);
-     }
- 
-     // The voices, into the filter and past it.
-@@ -1071,15 +1081,19 @@ void SID::render(float* buf, int n, cycle_count delta_t, float sample_freq)
-       const float scale = 1/128.0f;
-       const float DC = voice[i].voice_DC*scale;
-       const float zero = voice[i].wave_zero;
--      EnvelopeGenerator& envelope = voice[i].envelope;
-       const bool on = filter.enabled && (filter.filt & (1 << i));
--      const bool off = !on && i == 2 && filter.voice3off;
-+      if (!on && i == 2 && filter.voice3off) {
-+	continue;
++    buf += m;
++    n -= m;
++  }
++
++  for (c = 0; c < chips; c++) {
++    SID& r = *chip[c];
++    // (A decay without end is slow arithmetic on some processors.)
++    r.s1 = fabsf(z1[c]) < 1e-12f ? 0 : z1[c];
++    r.s2 = z2[c];
++    r.s_lp = z_lp[c];
++    r.s_hp = z_hp[c];
++    gain[c] = gain4[c];
++    peak[c] = peak4[c];
++  }
++}
++
++// The next m samples, up to WaveformGenerator::most, of what goes into the filter
++// and of what goes past it.
++void SID::render_voices(float* Vi, float* Vnf, int m, cycle_count delta_t)
++{
++  enum { block = WaveformGenerator::most };
++  float out[3][block], level[3][block];
++  bool sounds[3];
++  int i, s;
++
++  for (i = 0; i < 3; i++) {
++    sounds[i] = voice[i].envelope.clock(level[i], m, delta_t);
++  }
++
++  if (voice[0].wave.sync || voice[1].wave.sync || voice[2].wave.sync) {
++    clock_sync(out, m, delta_t);
++  }
++  else {
++    const reg24 source[3] = { voice[2].wave.accumulator, voice[0].wave.accumulator,
++			      voice[1].wave.accumulator };
++    for (i = 0; i < 3; i++) {
++      WaveformGenerator& wave = voice[i].wave;
++      if (sounds[i] || wave.waveform == 0x8) {
++	wave.clock_mean(out[i], m, delta_t, source[i]);
 +      }
-       float* to = on ? Vi : Vnf;
--      for (s = 0; s < m; s++) {
++      else if (!wave.test) {
++	// (its envelope is 0)
++	wave.accumulator = (wave.accumulator + m*delta_t*wave.freq) & 0xffffff;
+       }
+     }
++  }
+ 
+-    // The voices, into the filter and past it.
+-    float Vi[block], Vnf[block];
+-    for (s = 0; s < m; s++) {
+-      Vi[s] = 0;
+-      Vnf[s] = filter.mixer_DC;
++  for (s = 0; s < m; s++) {
++    Vi[s] = 0;
++    Vnf[s] = filter.mixer_DC;
++  }
++  for (i = 0; i < 3; i++) {
++    const float scale = 1/128.0f;
++    const float DC = voice[i].voice_DC*scale;
++    const float zero = voice[i].wave_zero;
++    const bool on = filter.enabled && (filter.filt & (1 << i));
++    if (!on && i == 2 && filter.voice3off) {
++      continue;
+     }
+-    for (i = 0; i < 3; i++) {
+-      const float scale = 1/128.0f;
+-      const float DC = voice[i].voice_DC*scale;
+-      const float zero = voice[i].wave_zero;
+-      EnvelopeGenerator& envelope = voice[i].envelope;
+-      const bool on = filter.enabled && (filter.filt & (1 << i));
+-      const bool off = !on && i == 2 && filter.voice3off;
+-      float* to = on ? Vi : Vnf;
++    float* to = on ? Vi : Vnf;
++    if (!sounds[i]) {
+       for (s = 0; s < m; s++) {
 -	envelope.clock(delta_t);
 -	if (!off) {
 -	  to[s] += (out[i][s]*(1/16.0f) - zero)*static_cast<int>(envelope.output())*scale + DC;
-+      if (!sounds[i]) {
-+	for (s = 0; s < m; s++) {
-+	  to[s] += DC;
- 	}
-+	continue;
-+      }
-+      for (s = 0; s < m; s++) {
-+	to[s] += (out[i][s]*(1/16.0f) - zero)*level[i][s]*scale + DC;
+-	}
++	to[s] += DC;
        }
++      continue;
      }
- 
-@@ -1109,6 +1123,45 @@ void SID::render(float* buf, int n, cycle_count delta_t, float sample_freq)
+-
+     for (s = 0; s < m; s++) {
+-    // Vhp = Vbp/Q - Vlp - Vi, the bandpass output inverted as there.
+-    const float v3 = -Vi[s] - s2;
+-    const float v1 = a*(s1 + g*v3);
+-    const float v2 = s2 + g*v1;
+-    s1 = 2*v1 - s1;
+-    s2 = 2*v2 - s2;
+-    const float Vf = lp*v2 - bp*v1 + hp*(-Vi[s] - k*v1 - v2);
+-
+-    const float Vo = (Vnf[s] + Vf)*volume;
+-    const float d = (Vo - s_lp)*g_lp;
+-    const float Vlp = s_lp + d;
+-    s_lp = Vlp + d;
+-    buf[s] = Vlp - s_hp;
+-    s_hp += (Vlp - s_hp)*g_hp;
++      to[s] += (out[i][s]*(1/16.0f) - zero)*level[i][s]*scale + DC;
+     }
+-    buf += m;
+-    n -= m;
    }
- }
- 
++}
++
 +// The oscillators' means over m times delta_t cycles as they synchronize each
 +// other: all the samples before the next MSB toggle of a sync source at once.
 +void SID::clock_sync(float (*out)[WaveformGenerator::most], int m, cycle_count delta_t)
 +{
 +  int i, s = 0;
-+
+ 
+-  // (A decay without end is slow arithmetic on some processors.)
+-  if (fabsf(s1) < 1e-12f) {
+-    s1 = 0;
 +  while (s < m) {
 +    int whole = m - s;
 +    for (i = 0; i < 3; i++) {
@@ -162,20 +387,32 @@ index d3bf9c1af5..4013222159 100644
 +      }
 +    }
 +    s += whole;
-+  }
-+}
-+
- // The oscillators' means over delta_t cycles as they synchronize each other: as
- // clock(delta_t), in steps up to each MSB toggle of a sync source.
- void SID::clock_sync(cycle_count delta_t, float& out1, float& out2, float& out3)
+   }
+ }
+ 
 diff --git a/src/sid.h b/src/sid.h
-index c6b7b303ee..52a752d688 100644
+index c6b7b303ee..5a279a73d2 100644
 --- a/src/sid.h
 +++ b/src/sid.h
-@@ -131,6 +131,7 @@ protected:
+@@ -93,7 +93,13 @@ public:
+   // over its cycles, and the filters have no upper limit on the cutoff
+   // frequency. One voice at full volume swings by 1.
+   // Its filters have a state of their own: use either this or clock().
++  // n is a multiple of 4.
+   void render(float* buf, int n, cycle_count delta_t, float sample_freq);
++  // Up to four chips at once, in less time than one after the other: each is
++  // added to buf at its gain, which moves by its step before each sample. peak:
++  // how far each went from 0, before the gain.
++  static void render(SID* const* chip, int chips, float* buf, int n, cycle_count delta_t, float sample_freq,
++		     float* gain, const float* step, float* peak);
+   // The filters at rest, as if the voices had been silent for long: no thump
+   // when a chip that was not clocked is started.
+   void settle();
+@@ -131,6 +137,8 @@ protected:
    // External audio input.
    int ext_in;
  
++  void render_voices(float* Vi, float* Vnf, int m, cycle_count delta_t);
 +  void clock_sync(float (*out)[WaveformGenerator::most], int m, cycle_count delta_t);
    void clock_sync(cycle_count delta_t, float& out1, float& out2, float& out3);
  

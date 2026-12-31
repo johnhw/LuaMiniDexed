@@ -123,8 +123,8 @@ float CToneGenerator::GetLevel (unsigned i)
 	return nMost / 255.0f * (fGain > 0 ? fGain : 0) / NoteLevel;
 }
 
-// Adds note i to pWork. fShared: the semitones that all the notes have
-void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared)
+// Note i's registers for a block, and where its gain goes. fShared: the semitones that all the notes have
+float CToneGenerator::MoveNote (unsigned i, unsigned nFrames, float fShared)
 {
 	TChip &rChip = m_Chip[i];
 	TNote &rNote = m_Note[i];
@@ -161,31 +161,42 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 	if (rChip.bSettle) rChip.Chip.settle ();
 	rChip.bSettle = false;
 
-	float Sound[MaxFrames];
-	rChip.Chip.render (Sound, nFrames, m_nCycles, m_fSampleRate);
-
 	const float fVelocity = rNote.uchVelocity * (1.0f / 127.0f);
 	const float fDepth = Whole (p[ParamVelocity], 99) * (1.0f / 99.0f);
 	const float fGain = NoteLevel * rNote.fGain * (1 - fDepth * (1 - fVelocity * fVelocity));
 	if (rChip.fGainNow < 0) rChip.fGainNow = fGain;
-	const float fStep = (fGain - rChip.fGainNow) / nFrames;
-	float f = rChip.fGainNow, fPeak = 0;
-	for (unsigned k = 0; k < nFrames; k++)
-	{
-		f += fStep;
-		pWork[k] += Sound[k] * f;
-		fPeak = fmaxf (fPeak, fabsf (Sound[k]));
-	}
-	rChip.fGainNow = fGain;
-	// let go, its envelopes at 0, and its filters quiet
-	if (   rNote.State == NoteReleased && fPeak < Silent
-	    && (rChip.Chip.envelope (0) | rChip.Chip.envelope (1) | rChip.Chip.envelope (2)) == 0) End (i);
+	return fGain;
 }
 
-void CToneGenerator::RenderBlock (float *pOut, unsigned, unsigned n)
+// Adds the notes to pOut, four at a time
+void CToneGenerator::RenderBlock (float *pOut, unsigned, unsigned nFrames)
 {
 	const float fShared = SharedPitch ();
-	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, pOut, n, fShared);
+	for (unsigned i = 0; i < MaxVoices;)
+	{
+		SID *pChip[4];
+		unsigned Note[4], n = 0;
+		float Gain[4], Now[4], Step[4], Peak[4];
+		for (; i < MaxVoices && n < 4; i++)
+		{
+			if (!IsOn (i)) continue;
+			Gain[n] = MoveNote (i, nFrames, fShared);
+			Now[n] = m_Chip[i].fGainNow;
+			Step[n] = (Gain[n] - Now[n]) / nFrames;
+			pChip[n] = &m_Chip[i].Chip;
+			Note[n++] = i;
+		}
+		if (n == 0) return;
+		SID::render (pChip, n, pOut, nFrames, m_nCycles, m_fSampleRate, Now, Step, Peak);
+		for (unsigned k = 0; k < n; k++)
+		{
+			TChip &rChip = m_Chip[Note[k]];
+			rChip.fGainNow = Gain[k];
+			// let go, its envelopes at 0, and its filters quiet
+			if (   m_Note[Note[k]].State == NoteReleased && Peak[k] < Silent
+			    && (rChip.Chip.envelope (0) | rChip.Chip.envelope (1) | rChip.Chip.envelope (2)) == 0) End (Note[k]);
+		}
+	}
 }
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)

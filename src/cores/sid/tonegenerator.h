@@ -76,7 +76,7 @@ private:
 	};
 	static void Reset (TChip &rChip);
 	void Write (TChip &rChip, unsigned nRegister, unsigned nValue);
-	void RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared);
+	float MoveNote (unsigned i, unsigned nFrames, float fShared);
 	static unsigned Whole (float f, unsigned nMost)
 	{
 		return f <= 0 ? 0 : f >= nMost ? nMost : (unsigned) (f + 0.5f);

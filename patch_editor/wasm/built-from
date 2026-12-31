@@ -125,8 +125,8 @@ e385088b69e83cacd415381dadae4df2978d3bb7d9d11742b5185fd07136689a  src/cores/retr
 181623000a9615a3e301901474f8e2e4c6db4f5ecdfeb1fa3fe33224ffffae2f  src/cores/sampler/upstream/tsf.h
 6f508eecd3c1cdda4abfa36907ca8a601ff3b2d315ad19c53467d0f78aeed208  src/cores/sid/coreapi.cpp
 b938bdf567b3b22f0adc8ea7a1dc34419c2555a409e4407d5cc9bd11b2aaa48f  src/cores/sid/coreapi.h
-a16d4be502eb36ebbb6b97388b9daf9c6dfa50ef8526bdf6a192e6f53f8f4136  src/cores/sid/tonegenerator.cpp
-35cff5fc6b5b2bdfa8e86c75cc0de56a9dc4e0015e9a8a2d1ca7971e260de215  src/cores/sid/tonegenerator.h
+69a4ca7f98dbf6ebce175213063a82a9d3f5f11c5a617324a05a991ea2f5cfde  src/cores/sid/tonegenerator.cpp
+ec5c3a8fcec313666629e40886abc85fc79a4d068f8caf152437369eb322aac1  src/cores/sid/tonegenerator.h
 cb975ea202eca17730017b8f5b05103ebc3dfd9bd4ac0332fea612f5e86f4f90  src/cores/sid/upstream/src/envelope.cc
 02981264c9385a52540c0cede3f2275cdfa6565402c1c6a0189fcec6d6dbbd9a  src/cores/sid/upstream/src/envelope.h
 863d89ed95d02809c8706cd25e95657b11449e3352c2da0433958717b9bdf406  src/cores/sid/upstream/src/extfilt.cc
@@ -135,8 +135,8 @@ cb975ea202eca17730017b8f5b05103ebc3dfd9bd4ac0332fea612f5e86f4f90  src/cores/sid/
 9ef747882b177c75697e9e15436d2bc9b2433dab6362f04465f018d1a6e2567d  src/cores/sid/upstream/src/filter.h
 ee8443a72f7cfa69ba8906534c0db7577cddaa80c0594f891d8cfd64b7470854  src/cores/sid/upstream/src/pot.cc
 a1ab91996954732c30ced63d02299247dc422ba73135b1a3fa45de152a59de6b  src/cores/sid/upstream/src/pot.h
-01e12b845203324e9505ae841126b2cdf91ba7a1701f2081bf340d54643555b1  src/cores/sid/upstream/src/sid.cc
-82b78d4286cdc358d0e339b21c2909b2e8185ae39cc32a63a4f0388d4a4bf3e2  src/cores/sid/upstream/src/sid.h
+d4c5493853d25acb4887dbf5966bc74b7dcaacdcf1c016613833ce0380769598  src/cores/sid/upstream/src/sid.cc
+b0e1c6acf38f09236d3a5e5512b14399e772c912b2c205519299e3d4e56f6ea8  src/cores/sid/upstream/src/sid.h
 c99bb4abffae87037a3449019e4b9da77087c2b9e262385db272b64e1f579ddd  src/cores/sid/upstream/src/siddefs.h
 c4b30cd64b7f12e4c4bc9ce85089eae7c9a0d2f13137ec73382eb312a00b98f2  src/cores/sid/upstream/src/spline.h
 5a431d1900dcb18f8cc48c6cb90656ec79480b2386879fa9fab07b6d3bdedbe5  src/cores/sid/upstream/src/voice.cc

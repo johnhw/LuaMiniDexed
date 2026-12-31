@@ -87,7 +87,7 @@ static void Compare (const char *pWhat, chip_model Model, double fHz, const int 
 		S.frequency (0, nFreq);
 		S.frequency (1, lround (nFreq * fRatio));
 		S.frequency (2, nFreq);
-		float f;
+		float Four[4];
 		if (m == 0)
 		{
 			for (unsigned i = 0; i < 300000; i++) S.clock ();
@@ -96,7 +96,7 @@ static void Compare (const char *pWhat, chip_model Model, double fHz, const int 
 		}
 		else
 		{
-			for (unsigned i = 0; i < 30000; i++) S.render (&f, 1, 10, 96000);
+			for (unsigned i = 0; i < 7500; i++) S.render (Four, 4, 10, 96000);
 			X[1].resize (N);
 			S.render (&X[1][0], N, 10, 96000);
 		}
@@ -249,6 +249,76 @@ static void Quick (void)
 	Check (bLevels, "the envelopes' runs: the same levels");
 }
 
+// One chip's filters and gain, as they are meant, a sample after another (the state in f: s1, s2, s_lp, s_hp)
+static void OnePlain (SID &r, float (&f)[4], float *pOut, int n, float fRate, float &rGain, float fStep, float &rPeak)
+{
+	float Vi[WaveformGenerator::most], Vnf[WaveformGenerator::most];
+	const Filter &q = r.filter;
+	const float g = tanf (3.14159265f * fminf (q.f0[q.fc], 0.45f * fRate) / fRate), k = 1 / (0.707f + q.res / 15.0f), a = 1 / (1 + g * (g + k));
+	const float hp = q.hp_bp_lp >> 2 & 1, bp = q.hp_bp_lp >> 1 & 1, lp = q.hp_bp_lp & 1, fVolume = q.vol / (4095 * 255 / 128.0f * 15);
+	const float gl = tanf (100000 / (2 * fmaxf (fRate, 80000))), glp = gl / (1 + gl), ghp = 100 / fRate;
+	rPeak = 0;
+	for (; n > 0; n -= WaveformGenerator::most)
+	{
+		const int m = n < WaveformGenerator::most ? n : WaveformGenerator::most;
+		r.render_voices (Vi, Vnf, m, 10);
+		for (int s = 0; s < m; s++)
+		{
+			const float v3 = -Vi[s] - f[1], v1 = a * (f[0] + g * v3), v2 = f[1] + g * v1;
+			f[0] = 2 * v1 - f[0], f[1] = 2 * v2 - f[1];
+			const float d = (Vnf[s] + (lp * v2 - bp * v1 + hp * (-Vi[s] - k * v1 - v2))) * fVolume - f[2];
+			const float v = f[2] + d * glp;
+			f[2] = v + d * glp;
+			const float o = v - f[3];
+			f[3] += o * ghp;
+			rPeak = fmaxf (rPeak, fabsf (o));
+			rGain += fStep;
+			*pOut++ += o * rGain;
+		}
+	}
+	if (fabsf (f[0]) < 1e-12f) f[0] = 0;
+}
+
+// One to four chips at once, against each alone
+static void Four (void)
+{
+	unsigned nSeed = 3;
+	auto Any = [&] (unsigned nMost) { nSeed = nSeed * 1103515245 + 12345; return (nSeed >> 8) % nMost; };
+	bool bSame = true;
+	for (unsigned nCase = 0; nCase < 300; nCase++)
+	{
+		SID a[4], b[4], *p[4];
+		const int nChips = 1 + Any (4);
+		float State[4][4] = { { 0 } }, Gain[4], Alone[4];
+		for (int c = 0; c < nChips; c++)
+		{
+			p[c] = &a[c];
+			Gain[c] = Alone[c] = Any (100) / 100.0f;
+			const chip_model Model = Any (2) ? MOS6581 : MOS8580;
+			a[c].set_chip_model (Model), b[c].set_chip_model (Model);
+			for (int n = 0; n < 25; n++)
+			{
+				const int v = n % 7 == 4 && n < 21 ? Any (256) | 1 : n == 24 ? Any (128) | 15 : Any (256);
+				a[c].write (n, v), b[c].write (n, v);
+			}
+		}
+		for (int nBlock = 0; nBlock < 12; nBlock++)
+		{
+			const int n = 4 * (1 + Any (40));
+			float Got[160] = { 0 }, Want[160] = { 0 }, Step[4], Peak[4], fPeak;
+			for (int c = 0; c < nChips; c++) Step[c] = (Any (201) - 100.0f) * 1e-5f;
+			SID::render (p, nChips, Got, n, 10, 96000, Gain, Step, Peak);
+			for (int c = 0; c < nChips; c++)
+			{
+				OnePlain (b[c], State[c], Want, n, 96000, Alone[c], Step[c], fPeak);
+				bSame = bSame && fPeak == Peak[c] && Alone[c] == Gain[c];
+			}
+			bSame = bSame && memcmp (Got, Want, sizeof Got) == 0;
+		}
+	}
+	Check (bSame, "one to four chips at once: the same samples as one after another");
+}
+
 int main (int nArgs, char **ppArgs)
 {
 	typedef CToneGenerator G;
@@ -286,6 +356,7 @@ int main (int nArgs, char **ppArgs)
 	Compare ("a rung triangle", MOS8580, 220, Ring, 3, 2.5, -45);
 
 	Quick ();
+	Four ();
 
 	CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
 	Check (Play (p, 20) == 0, "silent at rest");
