@@ -195,7 +195,7 @@ Your keyboard's mod wheel and sustain pedal already have assignments.
 Use MIDI Learn to give an extra knob or fader a job. For example, you can
 make a knob change the cutoff of TG 1 while you play.
 
-1. Open **MIDI → Learn Mode** and turn it **On**.
+1. Open **MIDI → Learn → Learn Mode** and turn it **On**.
 2. Open **Tone**. If you see groups of parts, open **TG1-8**.
    Then open **TG1 → Cutoff** and turn the MIDI knob you want to use a good way.
    The display names the assignment.

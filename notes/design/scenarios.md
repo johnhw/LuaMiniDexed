@@ -74,8 +74,8 @@ Ids are never reused. A walk that no longer fits is marked *retired*, and stays.
 - **Situation:** the Pi on HDMI, her eight-knob controller. She wants a knob each for the carriers' levels, the modulator's ratio,
   and the feedback.
 - **Steps:**
-  1. Turns on MIDI → Learn Mode, opens a value, moves a knob. → The display says what the knob now controls.
-  2. Does this for eight values, then turns Learn Mode off. → MIDI → Learnt CCs lists them.
+  1. Turns on MIDI → Learn → Learn Mode, opens a value, moves a knob. → The display says what the knob now controls.
+  2. Does this for eight values, then turns Learn Mode off. → MIDI → Learn → Learnt CCs lists them.
   3. Moves the knobs while playing. → Each change is heard at once, without zipper noise.
   4. Reboots. → The knobs still do the same.
 - **Could go wrong:** a knob that jumps the value; an endless encoder read as an absolute knob; a learnt CC that clashes with
@@ -966,7 +966,7 @@ against the state after the last start; *read* is by the source alone.
 | P5 | S1, S2 | S3 | | no word for sounds; the quick start is not for one who was given a box (9) |
 | P6 | S3, by the docs | S1, S2 | | a take of 2:37 thrown away unnoticed (1); a factory sound written over (7) |
 | P7 | S2 (read) | S1 (read) | | not played. `debug.profile` repeats an old peak: [`open.md`](../open.md#known-problems) |
-| P8 | | S1 | S2 | PCCH forgotten (6); the arpeggiator |
+| P8 | | S1 | S2 | PC Channel forgotten (6); the arpeggiator |
 | P9 | | S1, S2, S3 | | a late error silences; an hour needs two settings known beforehand (9) |
 | P10 | S2 | S1 | | `perf_bank` before `perf` (8); the first press (3) |
 | P11 | | S2 (read) | S1 | nothing played, and nothing said that a note is awaited (S1 is done since, on the simulated Pi: a press of X) |
@@ -980,7 +980,7 @@ against the state after the last start; *read* is by the source alone.
 | P19 | | S1, S2 | | the walkthrough was not played here ([`tests/simusers`](../../tests/simusers/README.md) does); no log after a good start (4) |
 | P20 | | S1, S2 (read) | | not played. `chunkbench.lua` measures the DX7 in a kernel of two synths: [`open.md`](../open.md#known-problems) |
 | P21 | S1, by a workaround | S2 | | settings that cannot be learnt (8); `lua/scripts/` is not there (9) |
-| P22 | | S2 | S1 | PCCH (6); Split twice (8); the set list |
+| P22 | | S2 | S1 | PC Channel (6); Split twice (8); the set list |
 | P23 | S2, by a workaround | S1 | | an old log (4); silence on a Pi 5's `hdmi` (4) |
 | P24 | S1, S2 (read) | S3, S4, S5 (read) | | better than below. The puppet was cut off here: [walked to the end on 30 December](#p24-harry-again-30-december-2026) |
 
