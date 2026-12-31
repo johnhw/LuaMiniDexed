@@ -41,6 +41,13 @@ Tried on 31 December 2026 on two Pi 4s, with a FAT32 stick and an exFAT one. Rec
 **Not explained for certain:** on the test Pi the FAT32 stick dropped out, finished files read back as garbage, and the Pi restarted. The same files were whole on the other Pi, so they had been written right: most likely the
 test Pi's weak supply ("power dip" in its log). To be sure: the same stick there, with a better supply.
 
+## For lua-1.8: the first save after a script took all the memory
+
+It can be refused ("not enough memory", said on the display; nothing is lost, and the second one works). What the script left is garbage, but
+less than three quarters of the limit, so nothing collects it in a hurry (`CLuaEngine::Tick`, `bNear`), and the heap has no block above 64 KB
+left for the save's text. `run-memory.sh` shows it, on 31 December 2026 and not on the 30th. To try: collect too when the heap's untouched part
+is short, or let the save ask once more.
+
 ## For lua-1.8: two things valgrind named, both harmless
 
 Found by `full` on 31 December 2026, the first run of valgrind since they were written; the check passes them over (`tests/hostkernel/zeroed.h`, `valgrind.supp`). To mend at the root, and take those two out:
