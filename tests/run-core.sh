@@ -88,7 +88,8 @@ grep -a "test core: FAILED\|test remote: FAILED" "$LOG"
 check "$CORE: it starts" "$LOG" "CORE	$CORE	Default"
 if [ "$CORE" != dexed ] && [ "$CORE" = "$ALL" ]; then
 	if [ -z "$HOST" ]; then
-		n=$(grep -ciE "synth_dexed|cores/dexed|Dx7Note|FmCore|FmOpKernel" "$REPO/src/kernel8.map")
+		# (Dx7Note is Synth_Dexed's; CDX7Notes ours, src/audio/dx7notes.h, which the pad has)
+		n=$(grep -iE "synth_dexed|cores/dexed|Dx7Note|FmCore|FmOpKernel" "$REPO/src/kernel8.map" | grep -vc CDX7Notes)
 		[ "$n" = 0 ] && echo "core: $CORE: nothing of Synth_Dexed in the kernel: as expected" ||
 			{ echo "core: $CORE: nothing of Synth_Dexed in the kernel: FAILED ($n lines of kernel8.map)"; STATUS=1; }
 	fi
