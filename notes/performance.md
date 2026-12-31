@@ -380,7 +380,7 @@ loops, and the TG filters. The samples are the same to the bit. Pi 4, before and
   and otherwise once a term is a constant. `vmlaq_f32` keeps two roundings. The kernel's `atanf` has no fused sums and the toolchain's own has:
   compare with circle-stdlib's `libm.a`. 620 hashes missed both; thousands of random settings (`test filters`) did not.
 
-**The sine's own path** is all but as fast as it was: `synthbench` 1211-1212 ns, main 1207-1208 (0.3%), twice each by turns on one Pi, both 350aa0e4. That took work: at first it was
+**The sine's own path** is all but as fast as it was: `synthbench` 1211-1217 ns, main 1205-1213 (the means 0.5% apart), twice each by turns on one Pi, both 350aa0e4. That took work: at first it was
 1223-1238 with not one instruction more. The loops (55 KB) and `Dx7Note::plan` (3 KB) are more than the 48 KB of the first instruction cache, so where the linker
 puts them decides which of them take each other's place. Main itself, only moved, takes 1207-1221. They have fixed places now
 (`plan` at a 16 KB boundary, the 1x loops 4 KB past one). And the slow notes' buffers left `getSamples`' stack (`Dexed::playSlow`): about 6 ns. Compare a change with main moved
