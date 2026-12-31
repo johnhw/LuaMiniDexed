@@ -36,11 +36,12 @@ local cfg = performance.script_settings("chance", {
 })
 local Beats = { ["1/4"] = 0.25, ["1/2"] = 0.5, ["1"] = 1, ["2"] = 2, ["4"] = 4 }
 
+local run = 0                   -- counts the stops
 local task, piece, r            -- while it plays: its task, the piece's number and its numbers
 
 local function stop()
   if task then task:cancel() end
-  task = nil
+  task, run = nil, run + 1
   midi.release_own()
 end
 
@@ -50,10 +51,12 @@ local function step()
   if here > cfg.density then return end
   local low, high = math.min(cfg.low, cfg.high), math.max(cfg.low, cfg.high)
   local note = low + math.floor(place * (high - low + 1))
-  local channel = cfg.channel
+  local channel, mine = cfg.channel, run
   midi.note_on(channel, note, loud)
   -- (in ms: the beat stands still once a DAW stops)
-  sched.after(tempo.ms(long * Beats[cfg.step] * 0.9), function() midi.note_off(channel, note) end)
+  sched.after(tempo.ms(long * Beats[cfg.step] * 0.9), function()
+    if run == mine then midi.note_off(channel, note) end       -- (stopped since: the key may be a player's)
+  end)
 end
 
 local function toggle()

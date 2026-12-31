@@ -164,6 +164,10 @@ new card in a session.
   - A full reset (`reset`) writes first what waits to be written. A recording saved while a performance loads has the performance it ended with beside it.
   - A performance's own tempo and time signature stay as you change the settings, and a checkpoint saved twice in a row is the second.
   - A performance stops the looper's loops as it loads: one with none of its own left them playing, and a save wrote them into it.
+  - A sequencer's Stop holds the loops, the cues and the sequences until it goes on, also if its clock stops with it: they began again by themselves
+    half a second later. **Loop** plays them on without it.
+  - What you overdub is in a save at once. With *Free* on, a busy moment no longer moves the loops off the bar.
+  - Overwrite says whose file goes, and looks at what is in it: one that was sent, renamed or replaced since it was loaded is not written over.
   - The looper keeps a loop that is being overdubbed, and the set list the song that is on as you send a new list.
   - What a script asked for (a reboot, the voice library, the venue EQ) is done though the script has gone, and the segment displays go on after a System Reset.
   - A script that the watchdog stops as it loads gives way to the version before. Old `.ini` performances are a Problem only if they were not converted.

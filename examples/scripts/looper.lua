@@ -143,7 +143,7 @@ function loaded()
   local kept = cfg.loops or {}          -- (none: those of the performance before stop, and are not saved with this one)
   for n, L in ipairs(loops) do
     release(L)
-    L.state, L.events, L.held, L.nexti, L.last, L.from = "empty", {}, {}, 1, nil, {}
+    L.state, L.events, L.held, L.nexti, L.last, L.from, L.stood = "empty", {}, {}, 1, nil, {}, nil
     local t = kept[n]
     if type(t) == "table" and number(t[1], 1, 1024) then
       L.length, L.state = t[1], "stopped"
@@ -251,7 +251,7 @@ local function fire(L, from, to)        -- (from, to]
 end
 
 local function run(L, beat)
-  if L.state == "empty" or L.state == "stopped" then return end
+  if L.state == "empty" or L.state == "stopped" or L.stood then return end
   -- (the beat went back, as a DAW does with Song Position: the bar line waited for would not come)
   if (L.state == "armed" or L.state == "recording") and beat < L.start - tempo.bar() then begin_at(L, tempo.next()) end
   if L.state == "armed" then
@@ -286,16 +286,18 @@ local function run(L, beat)
   L.last = pos
 end
 
-local last_beat = nil
+local last_beat, jumps = nil, tempo.default.jumps
 hooks.on("tick", function()
   local beat = tempo.beat()
   local step = beat - (last_beat or beat)
   last_beat = beat
+  local jumped = tempo.default.jumps ~= jumps           -- (a long pass is no jump)
+  jumps = tempo.default.jumps
   local still = not tempo.moving()      -- (its MIDI clock went with no Stop, a cable pulled out: no note off comes)
   for _, L in ipairs(loops) do
     if still and next(L.sounding) then release(L) end
     -- (Free: a jump of the beat moves them all with it)
-    if cfg.free and (step < 0 or step > 1) and (L.state == "playing" or L.state == "overdub") then L.start = L.start + step end
+    if cfg.free and (step < 0 or jumped) and not L.stood and (L.state == "playing" or L.state == "overdub") then L.start = L.start + step end
     run(L, beat)
   end
 end)
@@ -315,13 +317,18 @@ local function now() return loops[cfg.track] end
 local function clear(L)
   release(L)
   L.events, L.held, L.nexti, L.last = {}, {}, 1, nil
-  L.state = "empty"
+  L.state, L.stood = "empty", nil
   keep()
 end
 
 local function loop()
   local L = now()
   local state = L.state
+  if L.stood then                       -- (it plays again, with no Continue)
+    L.start, L.last, L.stood = L.start + tempo.beat() - L.stood, nil, nil
+    show(L)
+    return
+  end
   if state == "empty" then
     L.length = cfg.beats > 0 and cfg.beats or cfg.bars * tempo.bar()
     begin_at(L, tempo.next())
@@ -348,7 +355,7 @@ local function stop_one(L)
   elseif L.state == "playing" or L.state == "overdub" or L.state == "recording" then
     close(L)
     release(L)
-    L.state = "stopped"
+    L.state, L.stood = "stopped", nil
     keep()
   end
 end
@@ -383,8 +390,24 @@ actions.register("loop_clear", function() clear(now()) show(now()) end)
 actions.register("loop_next", function() cfg.track = cfg.track % Tracks + 1 show(now()) end)
 actions.register("loop_all", all)
 
--- The transport stopped: the beat stands still, and the loops' note offs with it
-hooks.on("tempo.stop", function() for _, L in ipairs(loops) do release(L) end end)
+-- The transport stopped: the loops stand, from where they are, until it goes on (or Loop is pressed). The beat may go on
+-- meanwhile: the internal tempo's does, once a sequencer's clock has gone with its Stop
+hooks.on("tempo.stop", function()
+  for _, L in ipairs(loops) do
+    release(L)
+    if L.state == "playing" or L.state == "overdub" then L.stood = tempo.beat() end
+  end
+end)
+hooks.on("tempo.continue", function()
+  for _, L in ipairs(loops) do
+    if L.stood then L.start, L.last, L.stood = L.start + tempo.beat() - L.stood, nil, nil end
+  end
+end)
+hooks.on("tempo.start", function() for _, L in ipairs(loops) do L.stood = nil end end)
+
+-- What is overdubbed since the last change of state is in a save too. (Nobody's handler: with one of its own, a script says
+-- all that is saved of it, and what a later version had put there would go)
+hooks.on("performance.save", keep, { name = "looper", owner = false })
 
 -- (an All Notes Off of a channel that a loop has nothing on is not for it)
 -- (nor, with midi.notes_off_by_device, one from a keyboard that played nothing in it)
@@ -400,7 +423,7 @@ hooks.on("midi.panic", function(ch, cc, device)
         clear(L)
       elseif L.state ~= "empty" then
         close(L)                -- (keys down overdubbing: let go at the loop's end)
-        L.state = "stopped"
+        L.state, L.stood = "stopped", nil
         keep()
       end
     end
@@ -421,3 +444,5 @@ hooks.on("menu.build", function(menus)
       format = function() return #now().events .. " events" end },
   }))
 end)
+
+return { unload = function() hooks.off("performance.save", "looper", false) end }

@@ -321,6 +321,40 @@ function M.run(log)
     caught = {}
     return table.concat(list, " ")
   end
+  -- "auto", and a sequencer whose clock goes with its Stop: what it held stays so, till a Continue; one begun since plays
+  follow("auto")
+  s = notes(sequence.new(), 60, 61, 62, 63)
+  s:play { at = "bar", loop = true }
+  to(1.5, 5, clock)
+  T:midi(0xFC, now, nil, nil, "ttyS1")
+  clocking = false
+  struck()
+  wait(2300)
+  check("Stop, its clock gone: silent", T:moving() and struck() .. down(), "")
+  local late = notes(sequence.new(), 70, 71, 72, 73)
+  late:play { at = "beat" }
+  wait(700)
+  check("... one begun since plays", struck():match("^%d+"), "70")
+  late:stop()
+  struck()
+  clocking = true
+  T:midi(0xFB, now, nil, nil, "ttyS1")
+  wait(700)
+  check("... Continue: from where it stood", struck():match("^%d+"), "62")
+  s:stop()
+
+  -- a loop whose length changes between the two readers of its end: they stay together
+  fresh()
+  s = notes(sequence.new(), 60, 61, 62, 63)
+  s.length = 4
+  s:play { at = "bar", loop = true }
+  to(3.97, 1)
+  s.length = 3
+  to(4.5, 1)
+  check("a length changed at the end of a round: one start", s.now.start, s.ahead.start)
+  s:stop()
+  check("a beat too far", (s:add(2e6, "note", 1, 60, 100, 1)), nil)
+
   for _, loop in ipairs { false, true } do
     local name = loop and "looped: " or ""
     follow()

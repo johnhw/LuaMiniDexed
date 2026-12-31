@@ -109,7 +109,10 @@ function M.start()
   if why then fault.warn("as left", M.File .. ": " .. tostring(why)) end
   local was = t and type(t.instead_of) == "table" and t.instead_of or {}
   for path, value in pairs(t and type(t.left) == "table" and t.left or {}) do
-    if config.given(path) ~= was[path] then
+    if type(path) ~= "string" then
+      ownfile.keep(M.File)
+      fault.warn("as left", ("%s: [%s]: not a setting's name"):format(M.File, tostring(path)))
+    elseif config.given(path) ~= was[path] then
       log("%s: as the settings file has it now, not as it was left (%s)", path, tostring(value))
       unwritten = true
     else

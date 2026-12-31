@@ -152,6 +152,7 @@ function M.new(clock, send, news)
     cue = nil, cued = nil,              -- internal: the beat a Start or a Song Position said, and when
     gaps = {}, gap_i = 0, gap_sum = 0, gap_n = 0,
     running_ = false,
+    stops = 0, goes = 0,                -- how many Stops there were, and how many Starts and Continues: sequence.lua
     jumps = 0, jumped = 0,              -- how often the beat has jumped (Start, Song Position), and where to: sequence.lua
     tasks = {}, seq = 0, ran = 0, errors = 0,
     out_next = nil,                     -- the beat of the next clock out
@@ -342,9 +343,9 @@ end
 
 function Tempo:transport(what, now, from)
   if what == "start" or what == "continue" then
-    self.running_ = true
+    self.running_, self.goes = true, self.goes + 1
   else
-    self.running_ = false
+    self.running_, self.stops = false, self.stops + 1
   end
   if what == "start" then
     self:realign(self:beat(now), from)

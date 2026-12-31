@@ -60,7 +60,8 @@
 -- functions, and every event that goes to "hooks" or a device. A note over M.Late ms late is left out.
 --
 -- The transport. A sequence keeps to tempo.beat(): the tempo may change, and while the beat stands (a MIDI Stop,
--- a clock that is lost with tempo.source "midi") it is silent and goes on from there. Start begins it again from its top; one
+-- a clock that is lost with tempo.source "midi") it is silent and goes on from there. (After a Stop it does till a Start or a Continue, though the sequencer's clock goes with it
+-- and the internal tempo takes over; one that is begun meanwhile plays.) Start begins it again from its top; one
 -- played at a number waits for that beat. Song Position moves it along; what is jumped over is not made up. (The internal
 -- tempo's beat stands for no Stop: use the hook tempo.stop.)
 --
@@ -84,6 +85,7 @@ local tempo = require "tempo"
 
 local M = {}
 
+M.MostBeats = 1e6             -- the last place of an event (over five days at 120 bpm): the lists are walked from 0
 M.LookAhead = 30                -- ms that notes are handed over early
 M.Late = 100                    -- ms: a note later than this is not struck
 M.BeforeEnd = 1 / 960           -- beats: how long before its end a loop has what a file has just on it
@@ -312,10 +314,12 @@ end
 -- A reader up to a beat of the transport, round after round. notes: it has the notes
 local function read(seq, reader, to, wanted, notes)
   while true do
-    local last = seq.loop and length_of(seq) or huge
+    -- (the round that the other reader has ended is as long for this one: the length may have changed between)
+    local last = seq.loop and (seq.turned == reader.start and seq.turn or length_of(seq)) or huge
     local here = to - reader.start
     if here < last then return stretch(seq, reader, here, wanted) end
     if not stretch(seq, reader, last, wanted) then return false end
+    if seq.turned ~= reader.start then seq.turned, seq.turn = reader.start, last end
     reader.start, reader.next = reader.start + last, 0
     if notes then
       for i = seq.n, 1, -1 do if seq.ends[i] > reader.start then seq.ends[i] = reader.start end end
@@ -327,7 +331,7 @@ end
 local function place(seq, beat)
   local start = seq.start
   if seq.loop and seq.begun then start = start + floor((beat - start) / length_of(seq)) * length_of(seq) end
-  seq.start = start
+  seq.start, seq.turned = start, nil
   seq.now.start, seq.now.next = start, max(beat - start, seq.from)
   seq.ahead.start, seq.ahead.next = start, seq.now.next
 end
@@ -342,7 +346,7 @@ end
 -- The transport has jumped (Start, Song Position): on from there. (From the beat it jumped to: this pass may be a little after it)
 local function follow_jump(seq)
   if seq.loading or seq.jumps == M.Tempo.jumps then return end
-  seq.jumps = M.Tempo.jumps
+  seq.jumps, seq.stopped = M.Tempo.jumps, nil
   let_go(seq)
   local beat = M.Tempo.jumped
   if number(seq.at) then
@@ -358,7 +362,15 @@ local function one(seq)
   follow_jump(seq)
   if seq.heir then follow_jump(seq.heir) end
   if seq.replace and seq.replace.active then one(seq.replace) end       -- (its ends are handed over before our notes)
-  if not M.Tempo:moving() then
+  local T = M.Tempo
+  -- (a Stop holds what it met until a Start or a Continue, though the sequencer's clock goes with it and the internal
+  -- tempo's beat moves on. That beat is not the sequencer's: at a Continue we go on from where we stood)
+  if seq.stopped and T.goes ~= seq.goes then
+    local by = position - seq.stopped
+    seq.start, seq.now.start, seq.ahead.start, seq.stopped = seq.start + by, seq.now.start + by, seq.ahead.start + by, nil
+  end
+  if T.halted and not seq.stopped and T.stops ~= seq.stops then seq.stopped, seq.goes = position, T.goes end
+  if seq.stopped or not T:moving() then
     if not seq.stands then
       let_go(seq)
       seq.ahead.start, seq.ahead.next = seq.now.start, seq.now.next     -- (what was handed over and had not begun plays then)
@@ -402,7 +414,8 @@ M.run = run
 local function begin(seq)
   look()
   seq.start, seq.begun, seq.stands, seq.tail = next_start(seq, position), false, false, -huge
-  seq.jumps = M.Tempo.jumps
+  seq.jumps, seq.stops, seq.stopped = M.Tempo.jumps, M.Tempo.stops, nil
+  seq.turned = nil
   if number(seq.at) and seq.loop and position > seq.start then seq.begun = true end     -- (joined under way)
   place(seq, position)
 end
@@ -487,7 +500,7 @@ local Fields = {
 }
 
 function Seq:add(beat, kind, ...)
-  if not within(beat, 0, 1e9) then return nil, ("sequence: beat %s: not one from 0"):format(tostring(beat)) end
+  if not within(beat, 0, M.MostBeats) then return nil, ("sequence: beat %s: not one from 0"):format(tostring(beat)) end
   if type(kind) == "function" then return insert(self, { beat = beat, kind = "call", fn = kind }) end
   local first = ...
   if kind == "sysex" then
@@ -527,7 +540,7 @@ function Seq:remove(e)
 end
 
 function Seq:move(e, beat)
-  if not within(beat, 0, 1e9) then return nil, ("sequence: beat %s: not one from 0"):format(tostring(beat)) end
+  if not within(beat, 0, M.MostBeats) then return nil, ("sequence: beat %s: not one from 0"):format(tostring(beat)) end
   local ok, why = self:remove(e)
   if not ok then return nil, why end
   e.beat = beat
@@ -607,6 +620,7 @@ local function fill(seq, song, opts, step)
     local open, beat = {}, 0                    -- [status's channel * 128 + note] = the note that sounds
     for _, x in ipairs(track.events) do
       beat = file_time and x.ms / 60000 * bpm or x[1] / song.division
+      if beat > M.MostBeats then return nil, ("an event at beat %.0f: over %d"):format(beat, M.MostBeats) end
       local status, d1, d2 = x[2]:byte(1, 3)
       local kind, channel = bit.band(status, 0xF0), bit.band(status, 15) + 1
       local e = { beat = beat, part = #song.tracks > 1 and t or channel, channel = channel }

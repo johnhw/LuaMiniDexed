@@ -1196,6 +1196,12 @@ function M.run(log)
     local n64 = 0
     for _, note in ipairs(heard) do if note == 64 then n64 = n64 + 1 end end
     table.sort(heard)
+    actions.run("loop")                 -- (overdub again: a save has what was played in it so far)
+    inject(0x90, 65, 100) inject(0x80, 65, 0)
+    local layer = false
+    for _, e in ipairs(performance.capture().scripts.looper.loops[1]) do layer = layer or type(e) == "table" and e[2] == 65 end
+    check("looper: a layer still being overdubbed is saved", layer, true)
+    actions.run("loop")
     check("looper: overdubbed", table.concat(heard, " "):match("60") ~= nil
       and table.concat(heard, " "):match("64") ~= nil, true)
     check("looper: an overdubbed note, once a round", n64, 1)
@@ -1271,7 +1277,7 @@ function M.run(log)
     -- Free: the clock starts again from somewhere else, and each goes on as it was
     local beat, off = tempo.beat, 0
     tempo.beat = function() return beat() + off end
-    local function offbeats(free)       -- how far 60 comes from where its 3 beats have it, after a jump of 7.3
+    local function offbeats(free, by)   -- how far 60 comes from where its 3 beats have it, after a jump of 7.3 back (or by)
       set("free=" .. tostring(free))
       local at = {}
       local function wait()
@@ -1281,13 +1287,14 @@ function M.run(log)
         pump(100)
       end
       wait()
-      off = off - 7.3
+      off = off + (by or -7.3)
       wait()
       local d = (at[2] - at[1]) % 3
       return math.min(d, 3 - d)
     end
     check("looper: Free keeps its place through a jump", offbeats(true) < 0.15, true)
     check("looper: not free, it goes by the beat", offbeats(false) > 0.5, true)
+    check("looper: Free, the main loop held up for 1.3 beats: no jump", offbeats(true, 1.3) > 0.5, true)
     -- a note sounds and the beat jumps: the note ends if its note off was passed over, or is far off now
     local scriptdata = require "scriptdata"
     local data = scriptdata.get()
@@ -1329,6 +1336,20 @@ function M.run(log)
       check("looper: the clock stopped, silent, " .. how, down(), "")
       actions.run("loop_all")
     end
+    -- as the settings come ("auto"), a sequencer whose clock goes with its Stop: still silent, though the beat goes on
+    pump(tempo.ClockTimeout + 200)
+    config.set("tempo.source", "auto")
+    inject(0xFA)
+    actions.run("loop_all")
+    pump(5000, function() inject(0xF8) end, function() return down() == "67" end)
+    inject(0xFC)
+    pump(100)
+    local after = #heard
+    pump(tempo.ClockTimeout + 1500)
+    check("looper: a Stop and its clock gone: silent", #heard - after .. " " .. down(), "0 ")
+    actions.run("loop")
+    check("looper: ... till Loop is pressed", pump(5000, nil, function() return down() == "67" end), true)
+    actions.run("loop_all")
     config.set("tempo.source", nil)
     -- two players, each with a TG for their own keyboard: the loop plays what each played on it, and nothing on the other's
     scriptdata.set({})
@@ -1635,6 +1656,19 @@ function M.run(log)
     config.set("tempo.source", nil)
   end)
 
+  -- chance: its note's end is not a player's, who holds the same key once it is stopped
+  each("chance", function()
+    for _, what in ipairs { "low=60", "high=60", "density=100", "step=4", "piece=7" } do actions.run("set:script.chance." .. what) end
+    actions.run("chance")
+    pump(9000, nil, function() return down() == "60" end)
+    actions.run("chance")
+    inject(0x90, 60, 100)
+    local from = tempo.beat()
+    pump(20000, nil, function() return down() == "" or tempo.beat() > from + 16.5 end)
+    check("chance: stopped, a player's key stays", down(), "60")
+    inject(0x80, 60, 0)
+  end)
+
   -- cues: a tablet's cues on the bar of a sequencer's clock (docs/tablet_stage.md)
   local osc = require "osc"
   local real_send = osc.send
@@ -1717,6 +1751,16 @@ function M.run(log)
     pump(60, clock)
     check("cues: stop: nobody else's note", state() .. " " .. down(), "-, - 72")
     inject(0x80, 72, 0)
+    -- one pressed in the moment that another begins
+    send("/cue/go/chords", 1)
+    local bar = tempo.next(4)
+    to_beat(bar - 0.01)
+    pump(1000, clock, function() return down() ~= "72" and down() ~= "" end)
+    struck = {}
+    send("/cue/go/bass", 1)
+    check("cues: one begun just now plays on", state() .. " " .. down(), "chords, bass 60 63 67")
+    send("/cue/stop", 1)
+    pump(60, clock)
     -- Start clears what was waiting
     send("/cue/go/bass", 1)
     transport(0xFA)

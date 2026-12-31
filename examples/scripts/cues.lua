@@ -86,7 +86,16 @@ for name, cue in pairs(Cues) do
   end
 end
 
+-- Has the one that waits begun, or the one that plays ended?
+local function look()
+  local news = false
+  if waiting and waiting.seq:state() ~= "waiting" then playing, waiting, news = waiting, nil, true end
+  if playing and playing.seq:state() == "stopped" then playing, news = nil, true end
+  if news then tell_cues() end
+end
+
 local function cancel()
+  look()                                -- (one that has begun this moment is not waiting)
   if waiting then waiting.seq:stop() end
   waiting = nil
 end
@@ -106,13 +115,7 @@ local function go(name)
   tell_cues()
 end
 
--- Has the one that waits begun, or the one that plays ended?
-sched.every(20, function()
-  local news = false
-  if waiting and waiting.seq:state() ~= "waiting" then playing, waiting, news = waiting, nil, true end
-  if playing and playing.seq:state() == "stopped" then playing, news = nil, true end
-  if news then tell_cues() end
-end)
+sched.every(20, look)
 
 ---------------------------------------------------------------------------
 -- The tablet

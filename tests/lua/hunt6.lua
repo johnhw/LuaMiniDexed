@@ -450,6 +450,18 @@ function M.run(log)
     menu.undo_clear()
   end
 
+  -- as-left.lua with a key that is no name: the rest is kept, and it goes on being written
+  do
+    local asleft, datafile = require "asleft", require "datafile"
+    local file = asleft.File
+    asleft.File = "SD:/test-asleft6.lua"
+    datafile.write(asleft.File, "return { left = { [1] = 2 }, instead_of = {} }")
+    check(pcall(asleft.start), "as-left.lua with a number for a name: no error")
+    os.remove(asleft.File)
+    asleft.File = file
+    asleft.start()
+  end
+
   return checks.done()
 end
 
