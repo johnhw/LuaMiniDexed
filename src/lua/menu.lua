@@ -1837,8 +1837,8 @@ H.store = { own = true,
       local ok, err = S.store_voice(tg, bank, voice)
       if not ok then log.warn("store: %s", tostring(err)) end
       handle(Back)
-      M.message("TG" .. tg, ok and "Stored in bank" or "Not stored", not ok and card.locked() and "Read-only card" or
-                place .. " " .. S.voice_name(tg))
+      local what = not ok and card.locked() and "Read-only card" or place .. " " .. S.voice_name(tg)
+      if ok then M.message("Stored in bank", "", what) else M.message("TG" .. tg, "Not stored", what) end
     end
     if there == "" or D.of(cores.of(tg)).EmptyVoices[there] then return store() end
     ask(it, "Replace it?", ("Replace %s %s?"):format(place, there), store)

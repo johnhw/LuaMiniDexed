@@ -224,6 +224,8 @@ function M.run(log)
     menu.event("up") menu.event("select")
     check(S.get(1, "bank") == Own and S.get(1, "voice") == n + 2 and trim(S.bank_voice_name(Own, n + 2)) == trim(S.voice_name(1)),
           "stored from the menu, a place after the first free one", S.get(1, "voice"))
+    local told, more, where = menu.message_text()
+    check(told == "Stored in bank" and more == "" and where:match("^%d+:%d+ "), "and said, on a line of its own", told .. "/" .. more .. "/" .. where)
     -- (a place that has a voice is asked for first: No there, and back at the choice)
     local at, held = n + 2, trim(S.bank_voice_name(Own, n + 2))
     S.set_voice_name(1, "Another")
