@@ -1,6 +1,8 @@
 // The core sid (sid-test.sh): reSID's render() against the chip clocked every cycle, then
 // the TG: pitch, ends, thumps, wild values
+#define protected public		// (the chip's own steps: Quick)
 #include "tonegenerator.h"
+#undef protected
 using namespace sid;
 namespace sid { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
@@ -178,6 +180,75 @@ static void Listen (void)
 	}
 }
 
+// The chip's quick ways, a run of samples at once (resid-quick.diff), against the plain ones: a sample at a time,
+// chips by chance, to the bit
+static void Quick (void)
+{
+	unsigned nSeed = 7;
+	auto Any = [&] (unsigned nMost) { nSeed = nSeed * 1103515245 + 12345; return (nSeed >> 8) % nMost; };
+	const int Most = WaveformGenerator::most;
+	bool bWaves = true, bSync = true, bLevels = true;
+	for (unsigned nCase = 0; nCase < 4000; nCase++)
+	{
+		SID a;
+		a.set_chip_model (nCase & 1 ? MOS6581 : MOS8580);
+		for (int v = 0; v < 3; v++)
+		{
+			WaveformGenerator &w = a.voice[v].wave;
+			a.write (v * 7 + 4, Any (16) << 4 | (Any (16) == 0) << 3 | Any (2) << 2 | Any (2) << 1 | Any (2));
+			w.freq = Any (8) == 0 ? 0 : Any (4) == 0 ? Any (65536) : Any (9000);
+			w.pw = Any (8) == 0 ? Any (2) * 4095 : Any (4096);
+			w.accumulator = Any (8) == 0 ? 0xffffff : Any (0x1000000);
+		}
+		const int n = 1 + Any (Most), nCycles = 5 + Any (7);
+		float Got[3][Most], Want[3][Most];
+		for (int v = 0; v < 3; v++)
+		{
+			WaveformGenerator x = a.voice[v].wave, y = x;
+			const reg24 nSource = x.sync_source->accumulator, nStep = x.sync_source->test ? 0 : nCycles * x.sync_source->freq;
+			x.clock_mean (Got[v], n, nCycles, nSource);
+			for (int i = 0; i < n; i++) y.clock_mean (Want[v] + i, 1, nCycles, (nSource + i * nStep) & 0xffffff);
+			bWaves = bWaves && memcmp (Got[v], Want[v], n * sizeof (float)) == 0 && x.accumulator == y.accumulator
+				 && x.shift_register == y.shift_register;
+		}
+		// (a chip is not copied, as its oscillators know each other: the same one twice)
+		const WaveformGenerator Start[3] = { a.voice[0].wave, a.voice[1].wave, a.voice[2].wave };
+		a.clock_sync (Got, n, nCycles);
+		const reg24 End[3] = { a.voice[0].wave.accumulator, a.voice[1].wave.accumulator, a.voice[2].wave.accumulator };
+		for (int v = 0; v < 3; v++) a.voice[v].wave = Start[v];
+		for (int i = 0; i < n; i++) a.clock_sync (nCycles, Want[0][i], Want[1][i], Want[2][i]);
+		for (int v = 0; v < 3; v++)
+			bSync = bSync && memcmp (Got[v], Want[v], n * sizeof (float)) == 0 && End[v] == a.voice[v].wave.accumulator;
+	}
+	for (unsigned nCase = 0; nCase < 400; nCase++)
+	{
+		EnvelopeGenerator x, y;
+		for (unsigned nBlock = 0; nBlock < 200; nBlock++)
+		{
+			if (nBlock == 0 || Any (12) == 0)
+			{
+				const reg8 nAD = Any (4) << 4 | Any (6), nSR = Any (16) << 4 | Any (6), nGate = Any (3) != 0;
+				for (EnvelopeGenerator *p : { &x, &y })
+					p->writeATTACK_DECAY (nAD), p->writeSUSTAIN_RELEASE (nSR), p->writeCONTROL_REG (nGate);
+			}
+			const int n = 1 + Any (Most), nCycles = 5 + Any (7);
+			float Got[Most];
+			const bool bSounds = x.clock (Got, n, nCycles);
+			bool bAny = false;
+			for (int i = 0; i < n; i++)
+			{
+				y.clock (nCycles);
+				bAny = bAny || y.output () != 0;
+				bLevels = bLevels && Got[i] == (float) y.output ();
+			}
+			bLevels = bLevels && bSounds == bAny && x.rate_counter == y.rate_counter && x.state == y.state;
+		}
+	}
+	Check (bWaves, "the waves' runs: the same samples as one at a time");
+	Check (bSync, "synchronized, up to the next step at once: the same");
+	Check (bLevels, "the envelopes' runs: the same levels");
+}
+
 int main (int nArgs, char **ppArgs)
 {
 	typedef CToneGenerator G;
@@ -213,6 +284,8 @@ int main (int nArgs, char **ppArgs)
 		Compare ("a synchronized saw", m, 440, Sync, 1.37, 2.5, -40);
 	}
 	Compare ("a rung triangle", MOS8580, 220, Ring, 3, 2.5, -45);
+
+	Quick ();
 
 	CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
 	Check (Play (p, 20) == 0, "silent at rest");

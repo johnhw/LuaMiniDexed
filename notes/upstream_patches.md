@@ -90,6 +90,7 @@ applies and still does what it says.
 | [`resid-tables.diff`](../src/cores/sid/patches/resid-tables.diff) | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
 | [`resid-render.diff`](../src/cores/sid/patches/resid-render.diff) | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
 | [`resid-notes.diff`](../src/cores/sid/patches/resid-notes.diff) | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
+| [`resid-quick.diff`](../src/cores/sid/patches/resid-quick.diff) | reSID | `render ()` in less time, the same samples: the waves and envelopes by runs | a whole chip a note cost 6 times a DX7 note |
 | [`nimble-stale-answer.diff`](../src/ble/patches/nimble-stale-answer.diff) | NimBLE | **a fix:** an answer to an HCI command that nobody waited for is let go | noise on the serial line left one behind: the next command failed, or the host read through a null pointer (host test `ble`) |
 | [`tsf-check.diff`](../src/cores/sampler/patches/tsf-check.diff) | TinySoundFont | **a fix:** a file's tables checked before they are used, regions held inside the samples, compressed samples refused where they cannot be decoded | with a few bytes changed a file made it read and write outside its memory |
 | [`tsf-level.diff`](../src/cores/sampler/patches/tsf-level.diff) | TinySoundFont | **a fix:** the attenuation of a region in decibels, and 0.4 of it as FluidSynth has it | it was a tenth of what the format says: quiet layers were as loud as the rest |
@@ -266,6 +267,18 @@ register's 16 bits (4 kHz).
 
 For the synth core `sampler` ([`src/cores/sampler`](../src/cores/sampler/)). Checked by [`tests/host/sampler`](../tests/host/sampler/), which plays each preset of two fonts on
 upstream's file too, with the address and undefined behaviour sanitisers.
+
+### `resid-quick.diff`: the same samples in less time
+
+**What:** only how `render ()` works its samples out; each is the same to the bit.
+
+- **The waves by runs** (`clock_mean`, `above`): between two edges a pulse stays, and a saw goes straight on. How many
+  samples that is takes one division; only the sample with the edge in it is worked out as before.
+- **The envelopes by runs** (`EnvelopeGenerator::clock (out, n, cycles)`): a level stays between two steps of the rate counter,
+  and at the sustain level altogether. An oscillator whose envelope is at 0 throughout is only moved on.
+- **Synchronized**, all the samples before the next step of an oscillator that synchronizes another go at once.
+
+**Tested** ([`tests/host/sid`](../tests/host/sid/)): the runs against a sample at a time, by chance, to the bit. **Offer upstream:** with `resid-render.diff`.
 
 ### `tsf-check.diff`: a damaged file
 
