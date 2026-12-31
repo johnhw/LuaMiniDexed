@@ -35,7 +35,8 @@ sed '/^wait until /a lua local g = require "cpuguard" local f = g.sense g.sense 
 INPUT=$T
 if [ -n "$ONE_BOOT" ]; then
 	mapfile -t lines < <(grep -v "^quit" "$INPUT")
-	python3 "$HERE/../../tools/hwconsole.py" send -t "$TIMEOUT" -u "lua: one boot: done" reset "trace all off" "${lines[@]}" "echo one boot: done" &&
+	python3 "$HERE/../../tools/hwconsole.py" send -t "$TIMEOUT" -u "lua: one boot: done" \
+		'lua os.remove(require("asleft").File)' reset "trace all off" "${lines[@]}" "echo one boot: done" &&
 		echo "lua: > quit (not: one boot for all)"	# (what tests/run-qemu.sh looks for)
 	exit
 fi
