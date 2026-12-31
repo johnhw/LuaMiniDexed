@@ -370,7 +370,8 @@ Save any new balance to the converted performance.
 You can play over MIDI with no display. To browse sounds, adjust volume
 or read the instrument's messages, connect a computer to the
 [serial or telnet console](using_lua.md#the-serial-console). It works as a
-text terminal, including with a screen reader.
+text terminal, including with a screen reader. For telnet, put `network.telnet = true` in `minidexed.lua` first: it is off as it comes, and has no
+password. For program changes from a keyboard to pick performances and not voices, also `performance.select_channel = "omni"` (or a channel).
 
 Try `perf list` to browse the current bank, `perf load N` to play one
 of its performances, and `perf` to confirm its name and number.

@@ -1770,8 +1770,8 @@ script and invoke the menu callback, call
 the saved values or defaults are applied and the load callback runs.
 Saving writes the values that differ from their defaults, for example
 `scripts = { echo = { repeats = 5 } }`. If you distribute the script,
-tell the player to enable it in **Performance → Scripts** before
-reloading the sound.
+tell the player where to put it: in `lua/library/`, to turn it on in **Performance → Scripts** for each performance that is to have it (before
+reloading the sound), or in `lua/scripts/`, where it is always on.
 
 - **The kinds** are the settings file's: `number` (whole), `real`, `bool`, `choice`, `string`, `channel`; and `data`, any
   table (a pattern, a scene). A `string` and `data` have no menu item.

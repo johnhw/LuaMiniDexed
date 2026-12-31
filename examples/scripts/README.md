@@ -12,6 +12,9 @@ the end of the top menu. Try the script before you save. For example,
 open **Arpeggio**, pick **Mode → Up** and hold a chord. Save the performance
 to recall the same script with it.
 
+**On** is for that performance: the next one that was not saved with the script turns it off. For one that is always on, such as `setlist`,
+copy its file to `lua/scripts/` on the card.
+
 You can also load scripts in these ways:
 
 - **From the SD card:** put `NAME.lua` in `SD:/lua/scripts/`. Every script there loads at

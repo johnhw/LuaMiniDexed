@@ -1558,7 +1558,9 @@ end
 -- DAW's automation, made every key end the message and do no more: the
 -- menus could not be moved while it ran.)
 local keys_until = 0
+-- (it ends the welcome: a set begun by program changes from a DAW would show none of its songs. A voice or a value does not)
 function M.other_loading(id)
+  if display.welcome_lines() then M.welcome(nil) end
   if sched.now() >= keys_until then M.message("Performance", pad3(id), perfs.name(id), nil, true) end
 end
 local function edit_message(menu, param, value, record, ms)

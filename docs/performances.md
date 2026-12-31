@@ -115,7 +115,8 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   [Set-list example and actions](../examples/scripts/setlist.lua) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
 - **Start the same each time.** Copy [`classroom.lua`](../examples/startup/classroom.lua) to the card as
   `lua/startup.lua`: it takes Overwrite, Use at start and SD Card out of the menus, and leaves New, so pupils
-  can keep their work and the box starts as you set it.
+  can keep their work and the box starts with the sound you set. Venue EQ, learnt CCs, PC Channel and Clock stay as a pupil leaves them, in `venue-eq.lua`, `midi-learn.lua` and `as-left.lua`: delete
+  those to have them as they were.
 - **Decide where work should be saved.** For a shared classroom, keep a backup
   of the common card. In normal mode pupils can save their work with **New**
   or export it. If you run in a read-only mode, test the save or export route

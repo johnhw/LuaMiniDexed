@@ -674,6 +674,13 @@ function M.run(log)
     menu.set_value(1)                   -- (as a turn does on a card with one bank)
     check(S.voice_name(1):find("MY OWN", 1, true) ~= nil, "the bank it has already, chosen: the voice stays: " .. S.voice_name(1))
     menu.event "home"
+    -- a performance that MIDI loads is said over the welcome, which ends
+    local display = require "display"
+    wait(menu.EditQuiet + 100)
+    menu.welcome "Hello"
+    menu.other_loading(1)
+    check(display.welcome_lines() == nil and display.message_text() ~= nil, "a performance by MIDI ends the welcome, and is said")
+    menu.welcome(nil)
   end
 
   -- the second hunt of 31 December, B: voices kept beside those that came by FTP

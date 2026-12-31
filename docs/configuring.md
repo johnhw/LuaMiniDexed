@@ -617,7 +617,7 @@ The size in characters follows from the display: 16x2 for an HD44780, 20x2
 display has: 40x4 on an HD44780, the size above on an SSD1306. With one row, only the
 second of the menus' two lines shows: the value.
 
-`display.welcome` is shown at power on (and after a full reset), each line centred, until
+`display.welcome` is shown at power on (and after a full reset), each line centred, until a performance is loaded over MIDI or by a button, or until
 the first knob turn, button press or PC key, and the menus show as they are by then. A turn or a press
 that is the menus', or a PC key, only clears it (you could not see what it did); the volume, mute, a panic or any other
 [action](#controls) is done too. The HDMI screen's menu panel shows it
