@@ -23,7 +23,7 @@
 #                e.g. "hostfwd=tcp::2121-:21,hostfwd=udp::1999-:1999"
 #   -u IMG       a USB drive (mass storage) of the raw image IMG (a FAT32 or
 #                exFAT file system, no partition table needed): umsd1, USB:
-#                (device_del usbstick on the monitor, -m, pulls it out)
+#                (device_del usbstick on the monitor, -m, pulls it out). Given twice: a second one, usbstick2, USB2:
 #   -b SOCK      the mini UART, which goes to a Pi's Bluetooth chip, on the unix
 #                socket SOCK (tests/fakebluetooth.py, a made-up chip; a kernel of
 #                BLE=1 qemu/build.sh)
@@ -59,7 +59,8 @@ while getopts "t:l:gdm:L:i:a:n:u:k:b:" opt; do
 	a) APPEND="$APPEND $OPTARG" ;;
 	n) FWD=",$OPTARG"; [ "$OPTARG" == none ] && FWD=""
 	   EXTRA+=(-device usb-net,netdev=n0 -netdev "user,id=n0$FWD") ;;
-	u) EXTRA+=(-device usb-storage,id=usbstick,drive=usbdrive -drive "if=none,id=usbdrive,file=$OPTARG,format=raw") ;;
+	u) EXTRA+=(-device "usb-storage,id=usbstick$STICK,drive=usbdrive$STICK" -drive "if=none,id=usbdrive$STICK,file=$OPTARG,format=raw")
+	   STICK=2 ;;
 	b) EXTRA+=(-serial "unix:$OPTARG,server=on,wait=off") ;;	# (the second -serial)
 	k) EXTRA+=(-chardev "socket,id=redir,path=$OPTARG" -device usb-redir,chardev=redir) ;;
 	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 1 ;;

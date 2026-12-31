@@ -26,40 +26,18 @@ a tagged release always has QEMU's whole run, whatever the host kernel said.
 
 Tried on 31 December 2026 on two Pi 4s, with a FAT32 stick and an exFAT one. Recording to both works, at a stop and in the background, and 50 MB came back whole each time ([`recording.md`](recording.md#usb-drives)).
 
-**Known limits, to mend or to decide:**
+**Known limits, which stay:**
 
-1. **With two drives, the second (`USB2:`) cannot be chosen** in `record.target`; "auto" takes `USB:`.
-2. **An exFAT drive does not say what it has free** (-1), so a recording cannot know beforehand that there is no room. A full one has not been tried.
-3. **A very large file deleted from Lua holds the main loop:** 11 s for 815 MB, and notes wait. 2 GB would probably meet the watchdog (15 s): the Pi restarted at two such deletes, but it was the one with the weak supply.
-   By FTP 2 GB went in 27 s, with no trouble.
-4. **USB devices found at the start hold the main loop once:** 2.8 s with a drive; notes wait.
-5. **A drive cannot be formatted** by MiniDexed.
-6. **`blackbox last` says "a power cut" after an ordinary reboot too.** Found in the same tests; no matter of the drives.
+- **USB devices found at the start hold the main loop once:** up to some 1.5 s with nothing plugged in, 2.8 s with a drive; notes of the DIN input wait. It is over some 3 s after power-on.
+- **A drive cannot be formatted** by MiniDexed.
+
+Mended on 31 December 2026: a second drive can be chosen (`USB2:`), exFAT's free room is counted as the drive is mounted, a file over 256 MB is deleted by a job (`jobs.remove_file`) and not by `os.remove`.
+The last two of these were tried in QEMU only. `blackbox last` said "a power cut" after what was taken for an ordinary reboot; tried again on the test Pi it says "well", so most likely the weak supply had really failed.
 
 **Not tried on a Pi:** a drive pulled out in a save or an FTP upload (only in QEMU), an empty card reader, a write to a drive while the SD card is locked, a cheap or slow stick.
 
 **Not explained for certain:** on the test Pi the FAT32 stick dropped out, finished files read back as garbage, and the Pi restarted. The same files were whole on the other Pi, so they had been written right: most likely the
 test Pi's weak supply ("power dip" in its log). To be sure: the same stick there, with a better supply.
-
-## For lua-1.8: the first save after a script took all the memory
-
-It can be refused ("not enough memory", said on the display; nothing is lost, and the second one works). What the script left is garbage, but
-less than three quarters of the limit, so nothing collects it in a hurry (`CLuaEngine::Tick`, `bNear`), and the heap has no block above 64 KB
-left for the save's text. `run-memory.sh` shows it, on 31 December 2026 and not on the 30th. To try: collect too when the heap's untouched part
-is short, or let the save ask once more.
-
-## For lua-1.8: a setting keeps the table it is given
-
-`config.set` puts a value of `modules`, `synth.params` or `screen.panes` into the settings as it is, not a copy
-([`src/lua/config.lua`](../src/lua/config.lua), `assign` and `put`; so in lua-1.6 too). A script that writes into its table later changes the setting,
-unchecked. If it puts the table into itself, `config.changes` overflows the stack, and with it the console's `set` and the undo step of a load, until
-the setting changes. Found on 31 December 2026 by the three fuzzers together (seed 31000), which had shared their tables so. To do: `accept` gives a
-copy; a check in the test `configlua`.
-
-## For lua-1.8: two things valgrind named, both harmless
-
-Found by `full` on 31 December 2026, the first run of valgrind since they were written; the check passes them over (`tests/hostkernel/zeroed.h`, `valgrind.supp`). To mend at the root, and take those two out:
-`md_fileinfo`'s 6 bytes of padding go to Lua unfilled (`CopyFileInfo`: clear the entry first); the noise wave's spare lanes are not filled in (`loops_block` in `fm_op_kernel.cpp`: `w.lines[k]`, as its neighbours are).
 
 ## For the user to decide: tests between releases (28 December 2026)
 

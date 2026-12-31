@@ -4,6 +4,13 @@ The latest release is first. Find setup and playing guides in the
 [feature map](features.md), or follow the [migration steps](quickstart.md#upgrading-from-an-older-minidexed)
 if you are moving from the original MiniDexed.
 
+## lua-1.8 (since lua-1.7): being made
+
+- **A second USB drive** can be recorded to: `record.target = "USB2:"` (or `"USB3:"`). `"auto"` takes the first that is plugged in, whichever port or order it came in.
+- **An exFAT drive's free space** is known, so a recording says how long there is room for, as on FAT32.
+- **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
+- **Fixed:** a save could be refused ("not enough memory") just after a script had taken all the memory. A script that changed a table it had given to `config.set` changed the setting, unchecked.
+
 ## lua-1.7 (since lua-1.6)
 
 ### Before you update

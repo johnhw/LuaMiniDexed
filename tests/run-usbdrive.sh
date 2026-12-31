@@ -7,7 +7,7 @@
 # image is read on the host (mtools): the file, its size, RIFF. It is pulled
 # out while a task reads it. A save with a full reset as it begins (Lua mounted
 # the drive again under it: the file was empty) is finished, and its end said. Recordings in the
-# background: whole, cut by the power, the drive pulled out. Then a
+# background: whole, cut by the power, the drive pulled out. Two drives, the second chosen. Then a
 # drive with no file system: not mounted, the reason logged, recordings to the card.
 #
 # Usage: tests/run-usbdrive.sh   (after qemu/build.sh)
@@ -203,6 +203,23 @@ done
 rm -f "$MON"
 check "pulled out while it is recorded: told, and let go" "$LOG" "GONE	(idle|saved)	nil	.*USB:/recordings/000[3-5].wav ended early: .* It has 0:0[1-9]"
 check "pulled out while it is recorded: the next goes to the card" "$LOG" "AGAIN	true	.*SD:/recordings/0001.wav"
+
+# Two drives: the second is recorded to if record.target says so
+IMG2=$OUT/usbdrive2.img
+for i in "$IMG" "$IMG2"; do rm -f "$i"; truncate -s 64M "$i"; mkfs.vfat -F 32 -n USBTEST "$i" >/dev/null; done
+cat > "$OUT/usbdrive-two.cmd" <<EOF
+wait until 30000 require("storage").mounted("USB:") and require("storage").mounted("USB2:")
+lua local r=require("record") local c=require("util").copy(require("config").current.record) c.mode, c.seconds, c.target, c.naming, c.save_on_stop = "once", 10, "USB2:", "basic", false r.configure({record=c}) r.start()
+wait until 60000 require("record").status().seconds > 1
+lua local r=require("record") r.stop() _G.OK, _G.PATH = r.save()
+wait until 100000 require("record").status().state == "saved"
+lua print("TWO", _G.OK, _G.PATH)
+quit 0
+EOF
+RUN_OPTS="-u $IMG -u $IMG2" "$TESTS/run-qemu.sh" -t 200 "$OUT/usbdrive-two.cmd" >/dev/null 2>&1 || true
+check "two drives: saved to the second" "$OUT/usbdrive-two.log" "TWO	true	USB2:/recordings/0001.wav"
+check "two drives: read back on the host" <(mdir -i "$IMG2" -b ::/recordings 2>&1) "0001.wav"
+rm -f "$IMG2"
 
 # A drive with no file system
 rm -f "$IMG"
