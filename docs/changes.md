@@ -174,6 +174,7 @@ new card in a session.
   - A full reset (`reset`) writes first what waits to be written. A recording saved while a performance loads has the performance it ended with beside it.
   - A performance's own tempo and time signature stay as you change the settings, and a checkpoint saved twice in a row is the second.
   - The volume, and what you set in the menus, are written as you save a performance too: one saved just before the power went off kept its old volume.
+  - The arpeggio over a chord script leaves no note on: with a key held as it was switched on, struck again and let go once, the rest of the first chord stayed.
   - The looper's *Clear* asks first. Its action, `loop_clear`, for a pedal or a button, does not.
   - In the patch editor, an export while **Compare** plays the voice as it was has that voice, and says so: it had the edited one.
   - A performance stops the looper's loops as it loads: one with none of its own left them playing, and a save wrote them into it.

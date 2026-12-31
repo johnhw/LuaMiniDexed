@@ -317,6 +317,16 @@ function M.run(log)
     inject(0x81, 60, 0)
     go("/Arpeggio/Mode") menu.event("down")
   end)
+  each("autochord", function()
+    go("/Auto Chord") menu.event("up")  -- Major
+    inject(0x90, 60, 100)
+    load("arpeggio")                    -- (on as it is loaded)
+    inject(0x90, 60, 100)               -- struck again, not let go before: the arpeggio's now
+    inject(0x80, 60, 0)                 -- let go as the arpeggio sounds it
+    pump(400)
+    check("arpeggio over autochord: a key struck before it was on, and again", down(), "")
+    scripts.unload("arpeggio")
+  end)
   each("chords", function()
     inject(0x90, 60, 100)               -- a key down before it is on, struck again since
     go("/Chords/Mode") menu.event("up")         -- Fixed, 1st inversion: E G C, not the key's C
