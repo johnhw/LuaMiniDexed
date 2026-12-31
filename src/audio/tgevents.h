@@ -169,7 +169,7 @@ protected:
 	}
 
 	// Never one within another: the lock knows no owner, and the Pi hangs. What a core's Apply does is
-	// under it already, so there it calls what is below (Dexed::setMonoMode), not its own that locks
+	// under it already, so there it calls its engine's own, not its method of that name that locks
 	template <typename F> void Locked (F Do)
 	{
 		m_SpinLock.Acquire ();
