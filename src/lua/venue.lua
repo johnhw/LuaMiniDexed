@@ -94,7 +94,7 @@ function M.flat()
 end
 
 function M.start()
-  local t, why = ownfile.load(M.File)
+  local t, why = ownfile.load(M.File, M.start)
   if why then fault.warn("venue", M.File .. ": " .. tostring(why)) end
   for _, p in ipairs(M.params) do
     local v = t and t[p.name]

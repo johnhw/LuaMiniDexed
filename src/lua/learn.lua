@@ -702,7 +702,7 @@ function M.start(cfg)
     ownfile.keep(M.File)
     fault.warn(M.File:match("[^/]*$"), why)
   end
-  local list, err = ownfile.load(M.File)
+  local list, err = ownfile.load(M.File, function() M.start() end)
   if not list then
     if err then fault.warn(M.File:match("[^/]*$"), err) end
     return

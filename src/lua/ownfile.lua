@@ -1,8 +1,8 @@
 -- ownfile.lua: the files that MiniDexed writes as it is played and that people edit too: what MIDI learn
 -- learnt (learn.lua), the venue EQ (venue.lua), the box as it was left (asleft.lua).
 --
---   ownfile.load(path)         the table in it; nil if there is no such file; nil and why if there is one
---                              that cannot be read, or is not Lua
+--   ownfile.load(path [, again])   the table in it; nil if there is no such file; nil and why if there is one
+--                              that cannot be read, or is not Lua. again(): what loads it anew, as one comes over FTP
 --   ownfile.keep(path)         something in it was left out (an entry that is wrong)
 --   ownfile.save(path, text)   writes it whole, in steps (jobs.lua: 20 ms at once held up notes that
 --                              were played meanwhile). One that fails is a Problem, and is kept for again
@@ -12,7 +12,8 @@
 --
 -- A bracket left out by hand must not cost the rest of the file: one that load could not read, or with
 -- something left out, is not written over by the next save, but put aside first, as PATH.bad (PATH.bad2 ...
--- if there are some), and the user told.
+-- if there are some), and the user told. So is one that came over FTP since it was loaded, if it is not loaded anew:
+-- the next save would lose all that is in it.
 
 local datafile = require "datafile"
 local fault = require "fault"
@@ -26,12 +27,13 @@ local M = {}
 
 M.RetryMs = 60000
 
-local aside = {}                -- [path] = true: to be put aside before it is written
+local aside = {}                -- [path] = why it is to be put aside before it is written
+local loaded = {}               -- [path] = its again, or false
 
-function M.keep(path) aside[path] = true end
+function M.keep(path) aside[path] = "it had a mistake" end
 
-function M.load(path)
-  aside[path] = nil
+function M.load(path, again)
+  aside[path], loaded[path] = nil, again or false
   local text, why = datafile.read(path)
   if not text then
     if lfs.absent(path) then return nil end
@@ -59,7 +61,7 @@ local function put_aside(path)
     end
     local ok, why = lfs.replace(path, to)
     if not ok then return nil, "not written, as it could not be put aside: " .. tostring(why) end
-    fault.warn(path:match("[^/]*$"), "it had a mistake: kept as " .. to:match("[^/]*$") .. ", and a new one begun")
+    fault.warn(path:match("[^/]*$"), aside[path] .. ": kept as " .. to:match("[^/]*$") .. ", and a new one begun")
   end
   aside[path] = nil
   return true
@@ -93,5 +95,17 @@ function M.again(now)
     if now or sched.now() >= f.at then M.save(path, f.text) end
   end
 end
+
+hooks.on("file.changed", function(path, op)
+  if op ~= "write" then return end
+  for own, again in pairs(loaded) do
+    if own:lower() == path:lower() then         -- (FAT's names)
+      failed[own] = nil
+      aside[own] = "another was sent"           -- (a save that waits puts it aside too)
+      if again and not waiting[own] then again() end
+      return
+    end
+  end
+end, { name = "ownfile", owner = false })
 
 return M

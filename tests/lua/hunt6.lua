@@ -6,6 +6,8 @@
 --   library        the voice library opens after the script that opened it went while it was read
 --   segments       the displays' refresh goes on through a System Reset
 --   curves         a slot's curve moved to another target puts the first back
+--   ownfile        a file sent over FTP is taken, or put aside, and not written over
+--   performance    its file sent, renamed or half loaded: a save loses nothing
 --
 -- Leaves TG 1 as the performance had it.
 
@@ -92,6 +94,108 @@ function M.run(log)
     curves.stop(slot)
     wait(100)
     S.set(1, "volume", volume)
+  end
+
+  -- ownfile: a file that came over FTP while the box runs
+  do
+    local datafile, jobs, lfs, ownfile = require "datafile", require "jobs", require "lfs", require "ownfile"
+    local path = "SD:/test-own6.lua"
+    local function sent(text)
+      datafile.write(path, text)
+      hooks.run("file.changed", path, "write")
+    end
+    local function saved(text)
+      ownfile.save(path, text)
+      while jobs.busy() do pass() end
+    end
+    local again = 0
+    datafile.write(path, "return { 1 }")
+    ownfile.load(path, function() again = again + 1 end)
+    sent("return { 2 }")
+    check(again == 1, "a file sent: read again")
+    ownfile.load(path)
+    sent("return { 3 }")
+    saved("return { 4 }")
+    local kept = datafile.read(path .. ".bad")
+    check(datafile.read(path) == "return { 4 }" and kept == "return { 3 }", "a file sent that is read at the start only: put aside")
+    os.remove(path) os.remove(path .. ".bad")
+
+    local learn = require "learn"
+    local file = learn.File
+    learn.File = path
+    learn.start()
+    datafile.write(path, 'return { { channel = 1, cc = 20, path = "tg1.volume" }, { channel = 1, cc = 21, path = "tg1.pan" } }')
+    hooks.run("file.changed", path, "write")
+    local all = #learn.list() + 0
+    check(all == 2, "learnt CCs sent: taken")
+    os.remove(path) os.remove(path .. ".bad")
+    learn.File = file
+    learn.start()
+
+    local ownvoices = require "ownvoices"
+    local dir = ownvoices.Dir
+    ownvoices.Dir = "SD:/test-voices"
+    lfs.mkdirs(ownvoices.Dir)
+    local bank = ownvoices.open "x"
+    ownvoices.store("x", bank, 1, { name = "One" })
+    datafile.write(ownvoices.Dir .. "/x.lua", 'return { { name = "One" }, { name = "Sent" } }')
+    hooks.run("file.changed", ownvoices.Dir .. "/x.lua", "write")
+    ownvoices.keep("x", bank, { name = "Mine" })
+    local now = ownvoices.open "x"
+    check(#now.voices == 3 and now.voices[2].name == "Sent", "voices sent: kept beside those stored after")
+    os.remove(ownvoices.Dir .. "/x.lua") os.remove(ownvoices.Dir)
+    ownvoices.Dir = dir
+  end
+
+  -- the current performance's file: sent, renamed, half loaded
+  do
+    local datafile, lfs, S = require "datafile", require "lfs", require "synth"
+    local cp = performance.capture()
+    local from = performance.where()
+    local done, why
+    local function save() done = nil performance.save_as(false, function(ok, err) done, why = ok or false, err end) pump.settle(pass) end
+    performance.save_new "Hunt Six"
+    pump.settle(pass)
+    local at = performance.where()
+    if at.path ~= from.path then            -- (a card with performance banks)
+      local text = datafile.read(at.path)
+      datafile.write(at.path, text)
+      hooks.run("file.changed", at.path, "write")
+      save()
+      check(done == false and tostring(why):find("sent", 1, true), "a performance sent over: a save does not lose it")
+      performance.select(at.id)
+      pump.settle(pass)
+      save()
+      check(done == true, "loaded: saved")
+
+      local set_all, n = S.set_all, 0
+      S.set_all = function(...) n = n + 1 if n == 2 then error("made up") end return set_all(...) end
+      performance.select(at.id)
+      pcall(pump.settle, pass)
+      S.set_all = set_all
+      pump.settle(pass)
+      check(n >= 2, "a load that fails half way: failed")
+      save()
+      check(done == false, "a load that fails half way: a save is refused")
+      performance.select(at.id)
+      pump.settle(pass)
+
+      local dir = at.path:match("^(.*)/")
+      local renamed = at.path:gsub("Hunt Six", "Hunt Renamed")
+      os.rename(at.path, renamed)
+      hooks.run("file.changed", renamed, "write")
+      wait(performance.ListWaitMs + 100)
+      pump.settle(pass)
+      save()
+      local number, files = at.path:match("(%d+)_[^/]*$"), 0
+      for name in lfs.dir(dir) do if name:sub(1, #number + 1) == number .. "_" then files = files + 1 end end
+      check(done == true and files == 1, "renamed: saved there")
+      check(performance.name() == "Hunt Renamed", "renamed: its name")
+      performance.delete(at.id)
+      pump.settle(pass)
+    end
+    performance.apply_table(cp, from)
+    pump.settle(pass)
   end
   return checks.done()
 end
