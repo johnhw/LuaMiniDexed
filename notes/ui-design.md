@@ -1,6 +1,6 @@
 # How the box speaks: the rules of the user interface
 
-> **Read it** before you add or change a menu item, a message, a question, a knob's or button's use, or a script's menu. How a menu is written in Lua is in [`menu/layout.lua`](../src/lua/menu/layout.lua) and the header of
+> **Read it** before you add or change a menu item, a message, a question or a control's use. How a menu is written in Lua is in [`menu/layout.lua`](../src/lua/menu/layout.lua) and the header of
 > [`menu.lua`](../src/lua/menu.lua); how far apart things are, in [`ui-graph.md`](ui-graph.md); for whom, in [`design/`](design/README.md).
 > **State:** a guide, in force since lua-1.7, whose menus follow it. From two persona reviews and one of every menu (December 2026).
 > **In short:** name an item for what it does, in 16 columns, by a word that is used already. A turn changes, a press goes back; what would be lost has a question that starts at No, or an undo. Line 1 says whose value it is.
