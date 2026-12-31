@@ -86,7 +86,7 @@ function M.run(log)
     local I = 0
     while line("menu", I):match("^ *\26") do I = I + 1 end
     check(line("menu", 0):sub(1, 5) == "\26Tone"
-          and line("menu", I - 1):match("^ *\26TG1 ") and I == (N.md_tg_max() > 8 and 3 or 2),
+          and line("menu", I - 1):match("^ *\26TG1 ") and I == (N.md_tg_count() > 8 and 3 or 2),
           "the path: " .. line("menu", 0) .. " .. " .. line("menu", I - 1) .. ", " .. I .. " rows")
     local r = find("menu", " Cutoff")
     check(r ~= nil, "Cutoff listed")

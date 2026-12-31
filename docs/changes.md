@@ -154,6 +154,9 @@ new card in a session.
   - The start-up performance keeps its name (it was always "Default"), and *Use at start* shows which one it is; `perf start` does it on the console.
   - A program change after a bank that is not on the card loads nothing, and the display says `No bank 78`: it loaded that number of the bank before.
     A keyboard that always sends such a bank now changes nothing.
+  - The menus say more exactly what they do: while the sound is muted or Learn Mode is on, line 1 keeps the TG (`M:TG1`, `L:TG1`); *Undo* names what
+    the next press takes back; *Lock* says how to unlock; a press leaves a voice's *Name*; the names that were cut fit. With 8 TGs or fewer, **Tone** lists
+    them at once. *Algorithm* ends at 32 unless a script has more. The HDMI screen's dashboards are no longer among a performance's *Scripts*.
   - A save says where it went, `Saved 001:123`. The display says `MUTED` as long as it is, and `Not recording` where it said "Select: record".
   - A MIDI clock that is lost is said, and the beat goes on at the tempo it had, not the performance's.
   - If a board's file has gone from `boards/`, its last settings are used, so that the display and the sound stay.

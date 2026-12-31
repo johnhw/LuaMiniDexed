@@ -148,12 +148,15 @@ function M.set_chunk(n) native.md_lcd_chunk_set(n) end
 M.Chunk = { hd44780 = 8 }       -- (an I2C one's characters take 0.2-0.3 ms each)
 M.ChunkOther = 100
 
-M.ShortTitle = 4                -- (TG16)
+-- A title that says which TG or part it is ("TG16", "OP1", and marked: "M:TG16")
+function M.is_part(title) return title:find("^%u?:?%u%u+%d+$") ~= nil end
+-- The mark of a state ("MUTED", "Learn") in the title's place; a part's stays, with the mark's letter before it
+function M.marked(mark, title) return M.is_part(title) and mark:sub(1, 1) .. ":" .. title or mark end
 
 -- The two lines of a write on a display of COLUMNS columns, and what
 -- follows them. Each line is cut to the width, the first padded. What PARAM says
 -- counts more than MENU, the title, which is cut, or left out, where there is no room for both; but
--- for a title of up to M.ShortTitle letters, which says which TG it is: PARAM is cut then. VALUE is
+-- for a title that says which TG or part it is: PARAM is cut then. VALUE is
 -- cut to fit between the arrows. It may end in
 -- escape sequences (from ESC on: the tail, not cut or counted).
 function M.lines(columns, menu, param, value, down, up)
@@ -162,7 +165,7 @@ function M.lines(columns, menu, param, value, down, up)
   local function room() return #param + #menu + (#param > 0 and #menu > 0 and 1 or 0) end
   local w = marked and room() < columns and columns - 1 or columns
   if room() > w then
-    if #menu > M.ShortTitle then
+    if not M.is_part(menu) then
       menu = menu:sub(1, math.max(w - #param - 1, 0))
       if #param > 0 and #menu < 3 then menu = "" end
     end
@@ -332,7 +335,7 @@ function show(w)
   end
   if welcome then return end            -- (shown when it ends)
   -- (as long as it lasts, in the place of the menu's title: else a box that is silent looks like any other)
-  if muted == 1 and w == last then menu = "MUTED" end
+  if muted == 1 and w == last and not param:find("%?$") then menu = M.marked("MUTED", menu) end      -- (a question has the line)
   local columns = M.columns()
   local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
   local extra = nil

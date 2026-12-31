@@ -87,7 +87,7 @@ function M.run(log)
   display.lines = function(columns, title, param, value, down, up)
     local l1, l2, tail = lines(columns, title, param, value, down, up)
     local text = value:gsub("\27.*", "")
-    local fits = l1:sub(1, #param) == param and (#title > display.ShortTitle or l1:find(title, #param + 1, true) ~= nil)
+    local fits = l1:sub(1, #param) == param and (not display.is_part(title) or l1:find(title, #param + 1, true) ~= nil)
     if not fits or #text > (up and 14 or 15) and param ~= "Bank" then cut[param .. "|" .. title .. "|" .. text] = menu.path() end
     return l1, l2, tail
   end
@@ -113,7 +113,8 @@ function M.run(log)
         walk(list, where)
       else
         menu.go(path == "" and "/" or path)
-        if menu.value_at(i) then
+        local v = menu.value_at(i)
+        if v and not v.own then           -- (own: what an item says of itself, no value)
           values = values + 1
           local ok, why = menu.go(where)
           check("reached by name", ok, where, why)

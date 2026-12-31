@@ -462,6 +462,47 @@ function M.run(log)
     asleft.start()
   end
 
+  -- the menus' review of 31 December
+  do
+    local display, menu, ui, synth = require "display", require "menu", require "ui", require "synth"
+    local function lines() return table.concat({ menu.shown_text() }, "|") end
+    local function names(m)
+      local all = " "
+      for _, it in ipairs(m) do all = all .. it.name .. " " end
+      return all
+    end
+    local tone = menu.menus.tone or {}
+    if require("native").md_tg_count() <= 8 then check(tone[1] and tone[1].name == "TG1", "Tone with few TGs: them, not one group of them") end
+    if require("native").md_tg_count() > 1 then
+      check(menu.go("/Tone/TG1-8/TG1/Volume"), "... and the way through the group still goes there")
+    end
+    -- a name: a press goes back
+    if menu.go("/TG1/Edit Voice/Name") then
+      menu.event("select")
+      check(select(2, menu.current()) == false, "Name: a press goes back")
+    end
+    -- Undo says what is next, not what it has undone
+    menu.undo_clear()
+    local was = synth.get(1, "cutoff")
+    menu.go("/TG1/Cutoff")
+    menu.event(was > 50 and "down" or "up")
+    menu.event("home")
+    menu.go("/Undo")
+    menu.dismiss()
+    check(synth.get(1, "cutoff") == was and not lines():find("Cutoff", 1, true), "Undo: done, and no longer named: " .. lines())
+    -- the algorithms there are
+    if menu.go("/TG1/Edit Voice/Algorithm") then
+      local r = menu.value()
+      check(r and r.p.max == 32, "Algorithm: the DX7's 32 with no script's: " .. tostring(r and r.p.max))
+    end
+    -- no dashboard among a performance's scripts
+    local list = {}
+    menu.handlers.scripts_fill(list)
+    check(not names(list):find(" hdmi", 1, true), "Performance > Scripts: no dashboards")
+    check(display.marked("MUTED", "TG2") == "M:TG2", "muted: which TG stays")
+    menu.event("home")
+  end
+
   return checks.done()
 end
 

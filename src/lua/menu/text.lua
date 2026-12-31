@@ -124,7 +124,7 @@ function M.install(H, E)
     end,
     select = function(it)
       local kind = TextKinds[it.param]
-      if kind.done then kind.done(s.input_text) end
+      if kind.done then kind.done(s.input_text) else handle("back") end
     end,
   }
 

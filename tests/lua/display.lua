@@ -41,7 +41,7 @@ local function problem(out, columns, menu, value, down, up)
   if out:sub(1, #Head) ~= Head then return "no home" end
   local line1 = out:sub(#Head + 1, #Head + columns)
   if #line1 ~= columns then return "line 1 short" end
-  if #menu <= math.min(columns, display.ShortTitle) and line1:sub(columns - #menu + 1) ~= menu then
+  if #menu <= columns and display.is_part(menu) and line1:sub(columns - #menu + 1) ~= menu then
     return "menu not at the right"
   end
   local rest = out:sub(#Head + columns + 1)
@@ -93,6 +93,10 @@ function M.run(log)
     { true, "Dattorro", "In diffusion 1", "In diffusion 1  " },
     { true, "", "Sixteen columns.", "Sixteen columns." },
     { true, "Dattorro", "Low cut", "Low cut Dattorro" },
+    { false, "Save", "Now: First Light", "Now: First Light" },
+    { false, display.marked("MUTED", "TG16"), "Osc Key Sync", "Osc Key S M:TG16" },
+    { false, display.marked("Learn", "OP1"), "Output Level", "Output Lev L:OP1" },
+    { false, display.marked("MUTED", "Effects"), "Tone", "Tone       MUTED" },
   } do
     display.midi_activity = c[1]
     local got = display.lines(16, c[2], c[3], "", false, false)

@@ -88,7 +88,7 @@ local to_on_off = names { "Off", "On" }
 
 -- A name of a list (a file's: "full_time", "saw_down") as the menus show
 -- it, in words ("Full time", "Saw down"); M.Labels: where the words differ
-M.Labels = { sample_hold = "Sample/Hold" }
+M.Labels = { sample_hold = "Sample/Hold", midi = "MIDI", svf = "SVF", pre_gain = "Pre-gain" }
 local function label(name) return M.Labels[name] or fx.label(name) end
 -- The format of a value that is the number of a name in list (first: the
 -- number of list[1], 0 or 1)
@@ -188,7 +188,7 @@ M.Looks = {
     local c = cores.list[i + 1]
     return c and c.Label or tostring(i)
   end },
-  ["tempo.source"] = { format = names(config.row("tempo.source").choices) },    -- (as the file has them)
+  ["tempo.source"] = { format = choice(config.row("tempo.source").choices, 0) },
 }
 
 -- A macro by its own name, if the performance gives it one
@@ -236,9 +236,9 @@ local function make_range(L, t, name)
   elseif t.kind == "effect" or t.kind == "venue" then
     local param = fx.by_name[t.effect or "eq"].by[t.param]
     -- (a log step is a ratio, not a step of the grid)
-    p.step, p.default, p.name = not param.log and param.step or nil, param.default, fx.label(t.param)
+    p.step, p.default, p.name = not param.log and param.step or nil, param.default, label(t.param)
     p.next = function(v, up) return fx.step(param, v, up) end
-    p.format = function(v) return fx.text(param, v) end
+    p.format = param.name == "ratio" and function(v) return F.ratio(fx.text(param, v)) end or function(v) return fx.text(param, v) end
   elseif field then
     p.name, p.format = field[3], F[field.format] or type(field.format) == "function" and field.format or nil
     p.step = field.step or p.step
@@ -291,7 +291,7 @@ end
 -- Names the menus show
 
 -- The response shapes (response.Shapes; another shows its own name)
-M.ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = "S-Curve" }
+M.ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = "S-curve" }
 
 -- Voice names that mean an empty slot (the program steps pass over them): the
 -- core's (its menus)
@@ -306,7 +306,7 @@ M.TGGroup = 8
 -- Tone: the TGs' menus; more than TGGroup, in groups (first: a group's
 -- first TG. One whose TGs are not in use is passed over)
 local function tone()
-  local tgs, groups = native.md_tg_max(), {}
+  local tgs, groups = native.md_tg_count(), {}
   for first = 1, tgs, M.TGGroup do
     local last = math.min(first + M.TGGroup - 1, tgs)
     local group = {}
@@ -341,7 +341,7 @@ local function effects(section)
       local menu = { prefix = (effect.name == "compressor" and "master." or "") .. effect.name .. "." }
       local when = fx.When[effect.name] or {}
       for i, param in ipairs(effect.params) do
-        menu[i] = { fx.label(param.name), param.name, when = when[param.name] and { effect.name, when[param.name] } }
+        menu[i] = { label(param.name), param.name, was = fx.label(param.name), when = when[param.name] and { effect.name, when[param.name] } }
         if menu[i].when then menu.fill = "fx_fill" end
       end
       for _, other in ipairs(effects(effect.section)) do menu[#menu + 1] = other end
@@ -397,7 +397,10 @@ M.Menus = {
     { "Master Volume", "master_volume", alone = true, kept = true },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
     { "Venue EQ", menu = "venue_eq", kept = true }, { "Screen", menu = "screen", screen = true, kept = true },
-    { "Undo", "@undo", detail = function() return require("menu").undo_name() end }, { "Panic", "@panic" },
+    { "Undo", "@undo", detail = function()
+      local name = require("menu").undo_name()
+      return name ~= "" and name or "Nothing to undo"
+    end }, { "Panic", "@panic" },
     { "Problems", "@problems" }, { "Lock", "@lock" },
     { "SD Card", "@card", locked = true },
   },

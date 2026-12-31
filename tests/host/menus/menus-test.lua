@@ -643,7 +643,7 @@ menu.event "press_up"
 check("right: done again", synth.get(1, "pan"), 72)
 check("said", (menu.message_text()), "Redone")
 menu.event "press_up"
-check("no more: said", select(3, menu.message_text()), "Nothing more")
+check("no more: said", select(3, menu.message_text()), "Nothing to redo")
 menu.event "up"
 check("and the next detent moves on", item() ~= "Pan", true)
 menu.undo_clear()

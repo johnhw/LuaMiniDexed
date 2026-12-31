@@ -338,10 +338,8 @@ function M.run(log)
       menu.event("select")
       menu.event("up")
       menu.event("select")
-      check("delete: not said yet", menu.message_text(), nil)
-      settle()
       check("delete: refused, and why", (select(3, menu.shown_text())),
-            "the default performance cannot be deleted")
+            "Start-up sound")
       menu.event("back")
     end
   end

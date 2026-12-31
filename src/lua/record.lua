@@ -907,7 +907,7 @@ hooks.on("menu.build", function(menus)
         return cut and (cut.why == rectake.Full and "Full at " or "Cut at ") .. time_text(cut.seconds) or "Not recording"
       end
       if (st.state == "held" or st.state == "full") and M.unsaved() then return save_text(st.seconds) end
-      return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
+      return ("%s %s"):format(st.state:gsub("^%l", string.upper), time_text(math.floor(st.seconds)))
     end },
     -- record.mode: from a start to a stop, or always the last record.seconds
     menu.value_item { name = "Mode", min = 1, max = 2, kept = true,
@@ -936,7 +936,7 @@ hooks.on("menu.build", function(menus)
         if not ok then say("Record", "Not here", tostring(why), 4000)
         elseif waiting then say("Record", "Not yet", "Save first", 3000) end
       end,
-      format = function(n) return n == 2 and "Background" or "Mute, then save" end },
+      format = function(n) return n == 2 and "Background" or "With a mute" end },
   })
 end)
 

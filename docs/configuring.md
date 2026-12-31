@@ -1431,7 +1431,7 @@ voice or operator parameter, an effect's parameter. The MIDI menu has:
 
 | Item | What it does |
 |---|---|
-| *Learn Mode* | On: every parameter you open in the menus listens (line 1 says *Learn*). Move a control and it is learnt; go on to the next parameter and move the next control. Turn it Off when done: it turns itself off after two minutes in which nothing was learnt. It leaves alone what you play with (the sustain and other pedals, the wheels, expression, breath, bank select) and the buttons that work the menus (`action:...`): *Learn CC* takes those. |
+| *Learn Mode* | On: every parameter you open in the menus listens (line 1 says *Learn*, or `L:TG1` where it is one TG's). Move a control and it is learnt; go on to the next parameter and move the next control. Turn it Off when done: it turns itself off after two minutes in which nothing was learnt. It leaves alone what you play with (the sustain and other pedals, the wheels, expression, breath, bank select) and the buttons that work the menus (`action:...`): *Learn CC* takes those. |
 | *Learn CC* | Learns one control for the parameter you showed last: Select, then move it. |
 | *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select asks what to do with the one shown: *Keep*, *Forget*, or, if it moves the value wrongly, say what it is: *A knob*, *An encoder* (it sends 1 up, 127 or 65 down) or *Encoder from 64* (65 up, 63 down). |
 | *Forget CCs* | Select forgets them all: it asks first. |

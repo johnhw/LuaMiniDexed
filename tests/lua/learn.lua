@@ -185,7 +185,7 @@ function M.run(log)
   learn.set_mode(true)
   menu.go("/TG1/Resonance")
   check("mode: listening", learn.listening(), true)
-  check("mode: shown", row1:find("Learn", 1, true) ~= nil, true)
+  check("mode: shown", row1:sub(-#(multi and "L:TG1" or "Learn")), multi and "L:TG1" or "Learn")
   check("mode: a menu control passes", learn.cc(16, 46, 127), false)
   learnt = nil
   cc(44, 10)

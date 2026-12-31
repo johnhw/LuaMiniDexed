@@ -94,8 +94,12 @@ local locked = false
 local function say(param, value) if menus then menus.message("Panel", param, value) end end
 function M.locked() return locked end
 function M.unlock()
-  if locked then log("unlocked") say("Unlocked", "") end
+  local was = locked
   locked = false
+  if not was then return end
+  log("unlocked")
+  if menus and menus.unlocked then menus.unlocked() end
+  say("Unlocked", "")
 end
 function M.lock()
   local pin = false

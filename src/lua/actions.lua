@@ -360,7 +360,7 @@ local function record_action(what)
   local state = record.status().state
   local said = RecordSaid[what] or state == "recording" and "Recording" or state == "saving" and "Saving" or "Stopped"
   local note = not ok and why or what == "toggle" and record.unsaved() and said == "Stopped" and "Again: save it" or ""
-  if said == "Recording" and not record.next_file() then note = "No drive to save to" end
+  if said == "Recording" and not record.next_file() then note = "No drive" end
   require("menu").message("Record", ok and said or "Not done", note)
 end
 
@@ -424,7 +424,7 @@ builtin = {
   end,
   learn_mode = function()
     learn.set_mode(not learn.mode())
-    require("menu").message("MIDI", "Learn CC", learn.mode() and "On" or "Off")
+    require("menu").message("MIDI", "Learn Mode", learn.mode() and "On" or "Off")
   end,
   undo = function() undo_action("undo") end,
   redo = function() undo_action("redo") end,
@@ -443,7 +443,7 @@ builtin = {
     end
     local file = record.status().file
     local mid = file and file:gsub("%.%w+$", "") .. ".mid"
-    local ok, why = nil, "no recording saved yet"
+    local ok, why = nil, "None saved yet"
     if mid then ok, why = smfplay.play(mid) end
     menu.message("Play", ok and "Playing" or "Not played", ok and mid:match("[^/]*$") or why)
   end,

@@ -17,6 +17,16 @@ return function(M)
     local name = v > 32 and package.loaded.algorithms and package.loaded.algorithms.name(v)
     return name and ("%d %s"):format(v, name) or tostring(v)
   end
+  -- (33 to 128 only where a script has defined some, or the voice has one: they play as the DX7's nearest)
+  local algorithm
+  M.Looks["voice.algorithm"] = { range = function(p, tg)
+    algorithm = algorithm or require("targets").find "voice.algorithm"
+    local most = math.max(32, tg and tonumber(algorithm.get(tg)) or 0)
+    local a = package.loaded.algorithms
+    for n in pairs(a and a.defined or {}) do most = math.max(most, n) end
+    p.max = most
+    return p
+  end }
   F.lfo_wave = choice(voices.Waves, 1)     -- (Waves[0]: triangle)
   F.breakpoint = function(v) return to_note(v + 21) end        -- (0: A-1)
   F.curve = choice(voices.Curves, 1)
@@ -26,7 +36,7 @@ return function(M)
     return w and w.label or "?"
   end
   F.freq_system = names { "DX7", "TX81Z Ratio", "TX81Z Fixed" }
-  F.eg_shift = names { "Off", "48dB", "24dB", "12dB" }
+  F.eg_shift = names { "Off", "48 dB", "24 dB", "12 dB" }
   F.peg_range = names { "8 Oct", "2 Oct", "1 Oct", "1/2 Oct" }
   F.key_curve = function(v) return v == 0 and "DX7" or "Curve " .. v end   -- (synth.key_curve)
 

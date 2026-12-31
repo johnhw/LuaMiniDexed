@@ -168,7 +168,7 @@ local function shown_again() hooks.run("menu.shown", M.shown_text()) end
 -- Writes the screen; in learn mode a parameter's screen says "Learn" on
 -- line 1, where its menu's name goes (learn.lua: moving a control learns it)
 local function screen(menu, param, value, ...)
-  if learn.mode() and learn.listening() then menu = "Learn" end
+  if learn.mode() and learn.listening() then menu = display.marked("Learn", menu) end
   write(menu, param, value, ...)
   value_line = value
   shown_again()
@@ -577,7 +577,7 @@ local function turned_back(again)
   if move(from, to, what, true) then
     M.message(again and "Redone" or "Undone", step.path:upper():match("TG%d+") or "", step.name, nil, true)
   else
-    M.message(what, "", step and "Still loading" or "Nothing more", nil, true)
+    M.message(what, "", step and "Still loading" or again and "Nothing to redo" or "Nothing to undo", nil, true)
   end
 end
 
@@ -1104,17 +1104,28 @@ function M.command_item(spec)
 end
 
 -- Undo and Panic, to be found: a long press, or press and turn, is known to who has read of it
-H.undo = { act = function() turned_back() end }
+H.undo = { act = function()
+  turned_back()
+  redraw(Update)                -- (line 1 says what the next one takes back)
+end }
 H.panic = { act = function() actions.run("panic") end }
 
 -- The panel locked (ui.lua)
 H.lock = { own = true,
   get = function(r)
-    r.title, r.text = parent_name(), "Select: lock"
+    r.title, r.text = parent_name(), require("ui").locked() and "Hold to unlock" or "Select: lock"
     return r
   end,
-  select = function() actions.run("lock") end,
+  select = function()
+    actions.run("lock")
+    redraw(Update)
+  end,
 }
+-- The panel was unlocked (ui.lua): its screen has done its work
+function M.unlocked()
+  local it = s.parent and not s.current and at(s.parent, s.item)
+  if it and it.handler == H.lock then handle(Back) end
+end
 
 -- Performance > Scripts: those of SD:/lua/library, and what this performance has: On loads one now, and with
 -- the performance once that is saved (its load_scripts)
@@ -1145,7 +1156,9 @@ function H.scripts_fill(m)
     if not seen[name] then m[#m + 1] = { name = name, handler = H.script, param = name } end
     seen[name] = true
   end
-  for _, name in ipairs(scripts.library()) do add(name) end
+  -- (the screen's dashboards have a place of their own, Screen > Dashboard: only one that this performance has)
+  local dashboard = require("menu.screen").Dashboard
+  for _, name in ipairs(scripts.library()) do if not name:find(dashboard) then add(name) end end
   for name in perfs.load_scripts:gmatch("%S+") do add(name) end
   if #m == 0 then m[1] = M.command_item { name = "None", run = function() end, format = function() return "in SD:/lua/library" end } end
 end
@@ -1462,6 +1475,7 @@ H.performance = {
       elseif select_to_load() or value ~= perfs.wanted() then load_perf(value) end
     elseif perfs.valid(value) then
       local bank = perfs.bank()         -- (a bank select meanwhile: not deleted)
+      if bank == 1 and value == 1 then return M.message("", "Not deleted", "Start-up sound") end
       ask(it, "Delete?", ("Delete %s?"):format(perfs.name(value)), function()
         show_done("", "Delete", "Completed", function(done) return perfs.delete(value, bank, done) end)
       end)
@@ -1801,11 +1815,11 @@ H.store = { own = true,
 
 -- Randomize: Select makes it (a random voice for the TG, "voice"; for
 -- every TG, "every_tg": synth.voice_random); "init": a new voice (synth.voice_init)
-local function randomized(it, tg) return it.param == "every_tg" and "Every TG" or "TG" .. tg end
+local function randomized(it, tg) return it.param == "every_tg" and "All" or "TG" .. tg end
 H.randomize = { own = true,
   get = function(r, it, _, tg)
     r.title = randomized(it, tg)
-    r.text = it.param == "init" and "Select: start again" or "Select: random"
+    r.text = it.param == "init" and "Select: clear" or "Select: random"
     return r
   end,
   select = function(it, tg)
@@ -2141,6 +2155,10 @@ function M.go(path)
     local menu = s.current
     if not menu then return nil, rest .. ": not in a menu" end
     local target, length = item_for(menu, rest)
+    if not target and rest:match("^TG%d+%-%d+/") then   -- (a group of Tone's, where there are too few TGs for groups)
+      rest = rest:match("/(.*)")
+      target, length = item_for(menu, rest)
+    end
     local word = not target and menu == menus.main and rest:match("^(TG%d+)/?")
     local tg = word and (rest == word or rest:sub(#word + 1, #word + 1) == "/")
                and tonumber(word:sub(3))
@@ -2332,6 +2350,12 @@ function M.value_at(i, r)
   local V = it and described(it)
   local open = not s.current and i == s.item
   if V and (open or not V.own) then return record(r or {}, V, it, up, tg) end
+  if s.current and it and it.detail and i == s.selection then     -- (what the LCD's line 1 says of it)
+    r = r or {}
+    for k in pairs(r) do r[k] = nil end
+    r.text, r.kind, r.own = it.detail(), "text", true
+    return r
+  end
   if V or not open or it.handler == H.menu then return nil end
   r = r or {}                           -- (a script's own: the LCD's line)
   for k in pairs(r) do r[k] = nil end

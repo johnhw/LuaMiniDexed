@@ -439,7 +439,7 @@ hooks.on("menu.build", function(menus)
     "track", "bars", "beats",
     menu.command_item { name = "Stop", run = stop,
       format = function() return now().state == "stopped" and "Select: play" or "Select: stop" end },
-    menu.command_item { name = "All", run = all, format = function() return "Select: stop/play" end },
+    menu.command_item { name = "All", run = all, format = function() return "Stop or play" end },
     menu.command_item { name = "Clear", run = function() clear(now()) end,
       format = function() return #now().events .. " events" end },
   }))

@@ -207,6 +207,8 @@ return setmetatable(M, { __call = function(_, repo, out, options)
     written[b] = true
     return rename(a, b)
   end
+  -- (whether Load asks "Reload it?" hangs on what was changed since, which a state here does not hold: it always asks)
+  performance.ask_edited = function(done) done(nil, nil, true) end
   local restarted = false
   world.native.md_reboot = function() restarted = true end
   world.native.md_reboot_as = function() restarted = true return 1 end

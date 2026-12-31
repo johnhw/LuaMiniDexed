@@ -72,7 +72,7 @@ local function toggle()
 end
 
 local function keep()
-  if not piece then menu.message("Chance", "Not kept", "None has played") return end
+  if not piece then menu.message("Chance", "Not kept", "None played") return end
   cfg.piece = piece
   menu.message("Chance", "Kept", "Piece " .. piece)
 end
@@ -86,7 +86,7 @@ hooks.on("menu.build", function(menus)
       format = function() return task and "Stop " .. piece or "Select: play" end },
     menu.command_item { name = "Keep", run = keep, live = true,
       format = function()
-        if not piece then return "None has played" end
+        if not piece then return "None played" end
         return (cfg.piece == piece and "Kept: " or "Keep ") .. piece
       end },
   }))
