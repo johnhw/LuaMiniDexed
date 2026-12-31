@@ -10,7 +10,8 @@
 #                                     a performance (the patch editor's
 #                                     JSON): played at once; --store also
 #                                     saves it as a new performance of the
-#                                     current bank. NAME: the file's "name",
+#                                     current bank, and says its number.
+#                                     NAME: the file's "name",
 #                                     else the file's name
 #   lua-sysex.py get --port PORT [-o FILE.json]
 #                                     the Pi's current performance, as the
@@ -205,7 +206,7 @@ def wait(port, deadline, command):
 
 def ask(port, msg, timeout):
     """Sends msg and waits for MiniDexed's answer to it: the data of a SEND
-    (after its command), or None for a REPLY of ok. Exits on another status,
+    (after its command), or the number (seq) of a REPLY of ok. Exits on another status,
     or if no answer comes."""
     port.send(msg)
     d = wait(port, time.time() + timeout, msg[4])
@@ -215,13 +216,15 @@ def ask(port, msg, timeout):
         return d[6:-1]
     if d[6] != 0:
         sys.exit("MiniDexed: %s" % status_text(d[6]))
-    return None
+    return d[7] | d[8] << 7
 
 
 def send(msgs, port_name, timeout):
-    port = link(port_name)
+    """Sends them, each once the one before is answered: the last answer's number"""
+    port, last = link(port_name), 0
     for m in msgs:
-        ask(port, m, timeout)
+        last = ask(port, m, timeout)
+    return last
 
 
 def unpack(data):
@@ -438,11 +441,14 @@ def main():
         with open(a.file, "rb") as f:
             source = f.read()
         name = a.name
-        if not name:
-            try:
-                name = json.loads(source).get("name")
-            except (ValueError, AttributeError):
-                name = None
+        try:
+            d = json.loads(source)
+            if name and d.get("name") != name:		# (the Pi goes by the one in the file)
+                d["name"] = name
+                source = json.dumps(d).encode()
+            name = d.get("name")
+        except (ValueError, AttributeError):
+            pass
         msgs = load_messages(source, name or stem(a.file), a.store, perf=True)
     elif a.cmd == "unload":
         msgs = unload_messages(a.name, a.delete)
@@ -454,7 +460,9 @@ def main():
     if a.port and a.cmd in ("reset", "reboot"):
         link(a.port).send(msgs[0])	# (no answer comes back)
     elif a.port:
-        send(msgs, a.port, a.timeout)
+        at = send(msgs, a.port, a.timeout)
+        if a.cmd == "perf" and a.store and at:		# (scripts.lua: where it is saved)
+            print("saved as number %d of bank %d" % (at % 128 + 1, at // 128 + 1))
     elif a.hex:
         for m in msgs:
             print(" ".join("%02X" % b for b in m))

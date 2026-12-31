@@ -451,14 +451,15 @@ performance data. Check both cable directions if the editor gets no reply.
 
 - **Send this one** sends the performance, and it plays there at once. Tick
   **When sent, also save it on the Pi's card** to keep a new copy in the
-  bank selected on the Pi. Check the editor's confirmation and find it under
-  **Performance → Load** if you need its slot for MIDI recall. A transfer
-  can take several seconds over DIN MIDI.
+  bank selected on the Pi. The editor then says which bank and number it has,
+  as a program change needs them (a kernel older than 1.7 does not tell: look
+  under **Performance → Load**). A transfer can take several seconds over DIN MIDI.
 - Before a performance with [another synth](#other-synths) goes, the editor asks the Pi which synths it has. If one is
   missing it says which TGs play it, and sends only if you say so: the Pi plays a DX7 voice there in its place, and keeps the sound in the performance.
 - **Get the Pi's** brings the performance playing on the Pi here, as a new
   performance in the list, with every voice in it, including changes made on
-  the Pi (its knobs, menus or MIDI learn) that it has not saved.
+  the Pi (its knobs, menus or MIDI learn) that it has not saved. One that you sent
+  comes back by the name you gave it.
 - **Send a script…** sends a Lua script (`.lua`), and it loads at once. **Keep
   it** says where it stays on the card: nowhere (it lasts until the Pi
   restarts), in `lua/scripts` (loaded at every start), or in `lua/library`

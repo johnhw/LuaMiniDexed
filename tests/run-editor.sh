@@ -53,6 +53,14 @@ does change say 'lua require("targets").find("tg1.op1.level").set(1, 61)'
 ed get click "Get the Pi's"
 has "the Pi's got" "Got .* from the Pi"
 ed close click Close
+ed name set "Performance name" "Beat One"
+ed again click "Pi over MIDI"
+ed save set "When sent, also save it" on
+ed store click "Send this one"
+has "saved there: its bank and number" "Beat One. is playing on the Pi, and is saved there as number [0-9]+ of bank [0-9]+\."
+ed back click "Get the Pi's"
+has "and got back by its name" "Got .Beat One. from the Pi"
+ed closed click Close
 ed got look OP1
 has "with what was changed there" "   Level 61   "
 ed which click Import

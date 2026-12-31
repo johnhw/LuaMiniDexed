@@ -41,8 +41,8 @@ of kind `performance` can hold the complete setup. A document of kind
   ignore fields they do not recognise and preserve them on export where
   possible. An incompatible format uses a higher version number, which
   older readers reject.
-- `name` is the performance's name. On the Pi the file's name gives the
-  name, as for any performance.
+- `name` is the performance's name. One sent to the Pi over MIDI is called by it. For
+  a file on the card, the file's name gives the name, as for any performance.
 - `tg` is a list of TGs, TG 1 first. Each TG holds its settings
   (`channel`, `volume`, `pan`, `pitch_bend`, `portamento`, `response`, ...)
   and its voice in `voice_data`.

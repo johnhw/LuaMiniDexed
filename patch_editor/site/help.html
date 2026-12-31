@@ -237,11 +237,11 @@ the TG's filter, overdrive, detune (so <a href="#unison">Unison</a> too), note s
 </tbody></table>
 <p>For <strong>Pi over MIDI…</strong>, connect to the Pi in both directions. Use a USB connection with the Pi in gadget mode on a supported Pi, or a MIDI interface wired for input and output. Choose the port that sends to the Pi. The browser must allow MIDI with SysEx, which carries the performance data. Check both cable directions if the editor gets no reply.</p>
 <ul><li>
-<strong>Send this one</strong> sends the performance, and it plays there at once. Tick <strong>When sent, also save it on the Pi's card</strong> to keep a new copy in the bank selected on the Pi. Check the editor's confirmation and find it under <strong>Performance → Load</strong> if you need its slot for MIDI recall. A transfer can take several seconds over DIN MIDI.
+<strong>Send this one</strong> sends the performance, and it plays there at once. Tick <strong>When sent, also save it on the Pi's card</strong> to keep a new copy in the bank selected on the Pi. The editor then says which bank and number it has, as a program change needs them (a kernel older than 1.7 does not tell: look under <strong>Performance → Load</strong>). A transfer can take several seconds over DIN MIDI.
 </li><li>
 Before a performance with <a href="#other-synths">another synth</a> goes, the editor asks the Pi which synths it has. If one is missing it says which TGs play it, and sends only if you say so: the Pi plays a DX7 voice there in its place, and keeps the sound in the performance.
 </li><li>
-<strong>Get the Pi's</strong> brings the performance playing on the Pi here, as a new performance in the list, with every voice in it, including changes made on the Pi (its knobs, menus or MIDI learn) that it has not saved.
+<strong>Get the Pi's</strong> brings the performance playing on the Pi here, as a new performance in the list, with every voice in it, including changes made on the Pi (its knobs, menus or MIDI learn) that it has not saved. One that you sent comes back by the name you gave it.
 </li><li>
 <strong>Send a script…</strong> sends a Lua script (<code>.lua</code>), and it loads at once. <strong>Keep it</strong> says where it stays on the card: nowhere (it lasts until the Pi restarts), in <code>lua/scripts</code> (loaded at every start), or in <code>lua/library</code> (loaded only by the performances that name it in <strong>Scripts</strong>, below). The file's name is the script's: letters, digits, <code>_</code> and <code>-</code>.
 </li></ul>
