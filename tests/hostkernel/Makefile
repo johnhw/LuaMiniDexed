@@ -82,6 +82,10 @@ $(O)/panel.o: $(HERE)/panel.cpp $(O)/segment-wiring.h ; $(Compile)
 $(O)/usbpad.o: $(HERE)/usbpad.cpp ; $(Compile)
 $(O)/hostnet.o: $(HERE)/hostnet.cpp ; $(Compile)
 $(O)/%.o: %.cpp ; $(Compile)
+ifndef SAN
+$(O)/support/filework.o: private FLAGS += -include $(HERE)/zeroed.h
+$(O)/support/filework.o: $(HERE)/zeroed.h
+endif
 $(O)/%.o: %.cc ; $(Compile)
 $(O)/%.o: %.S $(filter cores/%,$(EXTRACLEAN))		# (and what a core.mk makes for one)
 	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
