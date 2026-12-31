@@ -12,7 +12,7 @@
 | 1 | **Mends** left from lua-1.7: the parts "For lua-1.8" of [`open.md`](open.md) | small to medium |
 | 2 | **Small features:** Init Voice for the DX7, tap tempo, a TG's mute and solo, mono note priority (the default as it is), the performance that plays added to the set list | small |
 | 3 | **Sharing** ([below](#sharing)) | medium to large |
-| 4 | **Real DX7s** ([below](#real-dx7s)) | medium |
+| 4 | **Real DX7s:** voices and banks to one and from one ([below](#real-dx7s)) | small to medium |
 | 5 | **Modulation:** an LFO's rate and a route's depth as targets; the tempo that plays, by a CC; scripts' settings by a route; an operator's pitch that glides; 8 envelopes, not 4. Not 16 of everything | medium |
 | 6 | **Virtual analogue** | medium to large |
 | 7 | **Scripts:** metronome, Euclidean, scale, round-robin with a humaniser in it, phasing loops, a map of what MIDI comes in, a sound cue as a performance loads | small each |
@@ -54,12 +54,14 @@ Not where it would harm: a soundfont brings its own envelopes, and a synth of so
 
 What there is: the box takes voices, banks and parameter changes from a DX7, and answers requests as a DX7 would ([SysEx](../docs/configuring.md#sysex)). What there is not: it asks for nothing and sends nothing by itself.
 
-1. **Send** a voice or a bank to an instrument on a MIDI port, from the menus; with what the instrument cannot hold said first (waves, filter, an operator that is off).
-2. **Get** the voice or the bank: asked for by the dump request, and, for an instrument that does not answer, "send it from the DX7 now".
-3. **Find** what is on the ports. A DX7 is older than the Identity Request, so it is known by its answer to a dump request on each of the 16 channels, or by its own Yamaha messages as it is played. A TX816 is then eight voices on eight channels.
-4. **Live:** an edit on the box or in the editor moves the DX7's voice too, and the other way round, without a loop between them.
+Voices and banks both ways, as a basic function (the user, 31 December 2026):
 
-To find out first: which models answer a request, and what each must have switched on (memory protection, SYS INFO). No real one has been tried, as far as the notes say.
+1. **Send** a voice or a bank from the menus, to a MIDI port and a channel that one chooses; with what the instrument cannot hold said first (waves, filter, an operator that is off).
+2. **Get** the voice or the bank: asked for by the dump request, and, if no answer comes, "send it from the DX7 now", which works already.
+
+Not in it: finding out by itself what is plugged in, and edits that go both ways as they are made. They are not necessary.
+
+**Untried for the moment,** as there is no real one to try it on: the docs say so. Which models answer a request, and what each must have switched on (memory protection, SYS INFO), is to be read up first.
 
 ## The kernels
 
