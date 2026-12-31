@@ -279,7 +279,12 @@ function M.activity(kind)
 end
 
 -- Sends the latest write, unless the display is still behind
+local muted = 0                 -- (md_mute_get's, as last shown)
 function M.flush()
+  if native.md_mute_get() ~= muted then
+    muted = native.md_mute_get()
+    rewrite()
+  end
   if mark ~= " " and sched.now() >= mark_until then
     mark = " "
     rewrite()
@@ -326,6 +331,8 @@ function show(w)
           escape(value), down and "<" or " ", up and ">" or " ")
   end
   if welcome then return end            -- (shown when it ends)
+  -- (as long as it lasts, in the place of the menu's title: else a box that is silent looks like any other)
+  if muted == 1 and w == last then menu = "MUTED" end
   local columns = M.columns()
   local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
   local extra = nil

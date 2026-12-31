@@ -270,6 +270,39 @@ function M.run(log)
     hooks.off("print", hear)
   end
 
+  -- its name, where the file has none: the start-up performance's, and what the patch editor sends
+  do
+    local file, was = perffile.DefaultFile, datafile.read(perffile.DefaultFile)
+    local called = performance.name(a)
+    performance.select(a)
+    settle()
+    performance.save_as(true)
+    settle()
+    check("start-up: called as it was", performance.name(), called)
+    check("start-up: in bank 1's list too", performance.bank() == 1 and performance.name(1), called)
+    check("start-up: in its file", perffile.load(file, 1).name, called)
+    performance.reload()
+    settle()
+    check("start-up: loaded again", performance.name(), called)
+    performance.bank_select(bank0)
+    performance.select(a)
+    settle()
+    performance.apply_table { name = "Beat One", tg = { { channel = 1 } } }
+    settle()
+    check("sent: its name", performance.name(), "Beat One")
+    check("sent: offered to a new one", performance.new_name(), "Beat One")
+    check("sent: in what is got back", performance.capture().name, "Beat One")
+    performance.save_as()
+    settle()
+    check("sent, saved over a file: called as that", performance.name() == called and perffile.load(path_a, 1).name, "")
+    if was then datafile.write(file, was) else os.remove(file) end
+    performance.select(1, nil, nil, 1)
+    settle()
+    performance.bank_select(bank0)
+    performance.select(a)
+    settle()
+  end
+
   -- a voice on a wave that a script the performance loads defines
   lfs.mkdirs(scripts.LibraryDir)
   local lib = scripts.LibraryDir .. "/t_wave.lua"

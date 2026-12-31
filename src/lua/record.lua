@@ -891,12 +891,17 @@ hooks.on("menu.build", function(menus)
       return sec and save_text(sec) or last_file and last_file:match("[^/]*$") or "Nothing held"
     end },
     menu.command_item { name = "Rec/Stop", run = function()
+      local was = M.status().state
       local ok, why = M.toggle()
-      if not ok then say("Record", "Not done", why, 3000) end
+      local now = M.status().state
+      if not ok then say("Record", "Not done", why, 3000)
+      elseif was ~= now and (now == "recording" or was == "recording") then
+        say("Record", now == "recording" and "Recording" or "Stopped", "", 1500)
+      end
     end, live = true, format = function()
       local st = M.status()
       if st.state == "idle" or st.state == "saved" then
-        return cut and (cut.why == rectake.Full and "Full at " or "Cut at ") .. time_text(cut.seconds) or "Select: record"
+        return cut and (cut.why == rectake.Full and "Full at " or "Cut at ") .. time_text(cut.seconds) or "Not recording"
       end
       if (st.state == "held" or st.state == "full") and M.unsaved() then return save_text(st.seconds) end
       return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
@@ -915,7 +920,7 @@ hooks.on("menu.build", function(menus)
       end,
       format = function(n) return n == 2 and "Last " .. time_text(config.current.record.seconds) or "Start to stop" end },
     -- where the next save goes (read only): its file's name
-    menu.command_item { name = "File", run = function() end, format = function()
+    menu.command_item { name = "Next file", was = "File", run = function() end, format = function()
       local st = M.status()
       local f = st.writing or (st.saving and st.saving.file) or st.next_file
       return f and f:match("[^/]*$"):gsub("%.%a+$", "") or "-"

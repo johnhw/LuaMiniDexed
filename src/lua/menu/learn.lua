@@ -20,6 +20,10 @@ function L.install(H, E)
   local M = E.menu
   local ModeP = { min = 0, max = 1, step = 1, format = layout.Format.on_off }
   local index = 1                       -- (of the list's)
+  -- What Select on a learnt CC offers; pick: which is shown (nil: none, the CC is). A knob or an encoder: what learning
+  -- found, by what came, may be wrong
+  local Answers = { { "Keep" }, { "A knob", "absolute" }, { "An encoder", "relative" }, { "Encoder from 64", "offset" }, { "Forget" } }
+  local pick
 
   H.learn = { by = {
     -- Select waits for a control to move, for the parameter last shown in the menus
@@ -49,8 +53,9 @@ function L.install(H, E)
       set = function() return function(v) learn.set_mode(v == 1) end end,
       select = function() learn.set_mode(not learn.mode()) end,
     },
-    -- each CC learnt in turn; Select asks, and forgets the one shown
+    -- each CC learnt in turn; Select asks what to do with the one shown
     list = { own = true,
+      begin = function(_, _, fresh) if fresh then pick = nil end end,
       get = function(r)
         local list = learn.list()
         index = util.clamp(index, 1, math.max(#list, 1))
@@ -58,17 +63,38 @@ function L.install(H, E)
         if not e then r.text = "None" return r end
         r.at, r.text = ("CC%d ch%d"):format(e.cc, e.channel), e.name
         r.title, r.label = r.at, e.mode and "rel" or ""
+        if pick then
+          r.title, r.text = "", Answers[pick][1]
+          r.label = r.at
+          r.less, r.more = pick > 1, pick < #Answers
+          return r
+        end
+        -- (one of two: whose it is counts more)
+        local near = list[index - 1]
+        if not (near and near.cc == e.cc and near.channel == e.channel) then near = list[index + 1] end
+        if near and near.cc == e.cc and near.channel == e.channel then
+          r.title, r.label = "CC" .. e.cc, e.usb or "Any other"
+        end
         r.less, r.more = index > 1, index < #list
         return r
       end,
-      step = function(more) index = index + (more and 1 or -1) end,
-      select = function(it)
+      step = function(more)
+        if pick then pick = util.clamp(pick + (more and 1 or -1), 1, #Answers)
+        else index = index + (more and 1 or -1) end
+      end,
+      select = function()
         local e = learn.list()[index]
         if not e then return end
-        E.ask(it, ("Forget CC%d?"):format(e.cc), ("Forget CC%d ch%d, %s?"):format(e.cc, e.channel, e.name), function()
-          learn.forget(e.channel, e.cc)
+        if not pick then pick = 1 return end
+        local name, mode = unpack(Answers[pick])
+        if mode then
+          learn.set(e.channel, e.cc, e.usb or false, mode)
+          M.message("CC" .. e.cc, name, kept(e.name))
+        elseif pick > 1 then
+          learn.forget(e.channel, e.cc, e.usb or false)
           M.message("CC" .. e.cc, "Forgotten", kept(e.name))
-        end)
+        end
+        pick = nil
       end,
     },
     -- Select asks, and forgets every CC learnt
@@ -92,22 +118,26 @@ function L.install(H, E)
   -- What was learnt, and what the CC did before (if anything). Line 1: the
   -- CC and "Learnt" (or what it did before), line 2: what it moves now. The value that the same turn of the
   -- knob moves next is not shown over it
-  hooks.on("learn.learnt", function(ch, cc, t, previous, mode)
+  hooks.on("learn.learnt", function(ch, cc, t, previous, mode, usb)
+    local other = learn.others(t.path, ch, cc, usb)      -- (both move it: said, as one may have been meant to go)
     S.parameter_changed()               -- (Learn CC's screen, under the message: it waits no more)
     local rel = mode ~= "absolute" and " rel" or ""
     if previous and previous ~= t.name then
       M.message("CC" .. cc, "was " .. previous, t.name .. rel)
     else
-      M.message(("CC%d ch%d"):format(cc, ch), "Learnt", t.name .. rel)
+      M.message(other and "CC" .. cc or ("CC%d ch%d"):format(cc, ch), other and "and CC" .. other.cc or "Learnt", t.name .. rel)
     end
     E.hush(M.MessageTime)
   end, { name = "menu.learn", owner = false })
   hooks.on("learn.several", function() M.message("", "Several moved", "Move just one") end,
            { name = "menu.learn", owner = false })
   hooks.on("learn.refused", function(why, _, cc)
-    if why == "nrpn" then M.message("", "Not learnt", "It sends NRPNs", nil, true)
+    if why == "note" then M.message("", "Not learnt", "Knobs only (CC)", nil, true)
+    elseif why == "nrpn" then M.message("", "Not learnt", "It sends NRPNs", nil, true)
     else M.message("CC" .. cc, "Menu key", "Use Learn CC", nil, true) end
   end, { name = "menu.learn", owner = false })
+
+  hooks.on("learn.ended", function() M.message("", "Learn Mode", "Off by itself", nil, true) end, { name = "menu.learn", owner = false })
 
   -- A knob that waits: "TG1 Cutoff", "50, knob 61", each as the menus show that value
   local waits, record = {}, {}

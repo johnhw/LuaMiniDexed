@@ -33,6 +33,7 @@ local pckeyboard = require "pckeyboard"
 local S = require "synth"
 local waves = require "waves"
 local fault = require "fault"
+local hooks = require "hooks"
 local keycodes = require "keycodes"
 
 local M = {}
@@ -213,6 +214,26 @@ function M.run(log)
   performance.capture()
   log(("a performance's capture (in the load job): %d us"):format(fault.clock() - t0))
 
+  -- a press on the one that plays: asked, if it was changed; and Undo and Panic, to be found
+  menu.go("/Performance/Load")
+  menu.event("select")
+  settle()
+  check("Load pressed: as it is on the card", (select(2, menu.message_text())), "Loaded: play")
+  menu.dismiss()
+  local as_loaded = S.get(1, "cutoff")
+  S.set(1, "cutoff", 34)
+  menu.event("select")
+  settle()
+  check("Load pressed: changed", (select(2, menu.shown_text())), "Reload it?")
+  menu.event("up")
+  menu.event("select")
+  settle()
+  check("Load pressed: loaded again", S.get(1, "cutoff"), as_loaded)
+  menu.go("/Undo")
+  settle()
+  check("Undo in the menu", S.get(1, "cutoff"), 34)
+  menu.undo_clear()
+
   -- several steps before the first is loaded; where Save goes, undone
   if performance.last() >= 4 then
     menu.undo_clear()
@@ -229,8 +250,21 @@ function M.run(log)
     check("steps in one pass: the last loaded", performance.current(), want)
     check("steps in one pass: shown", (select(2, menu.shown_text())):match("%d+$"), ("%03d"):format(want))
     local to = performance.where()
+    -- (what was set since, and is not the load's: the volume, a setting. And what a script is told in the hook)
+    local volume, across = S.master_volume(), config.get("midi.expand_pc_across_banks")
+    S.set_master_volume(volume > 20 and volume - 20 or volume + 20)
+    local turned = S.master_volume()
+    config.set("midi.expand_pc_across_banks", not across)
+    local told
+    local hook = hooks.on("performance.applied", function() told = performance.where().path end)
     check("a load done: undo at once", menu.undo(), true)
     settle()
+    hooks.off("performance.applied", hook)
+    check("load undone: the volume stays", S.master_volume(), turned)
+    check("load undone: a setting stays", config.get("midi.expand_pc_across_banks"), not across)
+    check("load undone: a script is told which", told == from.path, true)
+    S.set_master_volume(volume)
+    config.set("midi.expand_pc_across_banks", across)
     check("load undone: its file", performance.where().path == from.path
           and performance.current() == from.id, true)
     menu.redo()
@@ -431,7 +465,10 @@ function M.run(log)
   check("before a load", counts(), "1/0")
   performance.select(performance.current())     -- (as a MIDI program change)
   settle()
-  check("a load from elsewhere: cleared", counts(), "0/0")
+  check("a load from elsewhere: a step", counts(), "2/0")
+  performance.apply_table(performance.capture())        -- (as the patch editor's)
+  settle()
+  check("a performance sent: cleared", counts(), "0/0")
 
   menu.UndoRun = run
   menu.undo_clear()

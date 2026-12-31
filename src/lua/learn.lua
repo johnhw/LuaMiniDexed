@@ -19,28 +19,32 @@
 --                          learn mode: every parameter the menus show is
 --                          armed in turn, until it is turned off
 --   learn.listening()      a control moved now would be learnt
---   learn.cc(ch, cc, v, from)   from midi.lua (ch 1-16; from: nrpn.lua's), before the TGs: true if
+--   learn.cc(ch, cc, v, from, device)   from midi.lua (ch 1-16; from: nrpn.lua's; device: "umidi1"), before the TGs: true if
 --                          the CC was learnt (it moves its parameter, and
 --                          no TG gets it) or is being learnt
 --   learn.tick()           from the main loop: ends a learning that is due
 --   learn.settle()         ends it now, however little has moved (tests)
 --   learn.list()           what is learnt: { { channel, cc, path, name,
---                          mode, button }, ... }, by channel and CC
---   learn.forget([ch [, cc]]) that CC forgotten (every CC of ch without cc);
---                          with no arguments, every one
+--                          mode, button, usb }, ... }, by channel and CC
+--   learn.forget([ch [, cc [, usb]]]) that CC forgotten (every CC of ch without cc; that device's
+--                          alone with usb: its name, or false, of any); with no arguments, every one
+--   learn.set(ch, cc, usb, mode)   that one is absolute, relative or offset from now on: what learning found was wrong
+--   learn.others(path, ch, cc, usb)   another CC that moves the same: its entry of learn.list, or nil
+--   learn.no_knob(ch)      from midi.lua: a note or a pitch bend came while a control is waited for
 --   learn.count()          how many are learnt
---   learn.mapped(ch, cc)   what the CC does now (learnt, or in the midi.cc
+--   learn.mapped(ch, cc [, usb])   what the CC does now (learnt, or in the midi.cc
 --                          map), as a name to show, or nil
 --
 -- The hook points it runs (hooks.lua):
---   learn.learnt (ch, cc, t, previous, mode)   a CC was learnt (the menus
+--   learn.learnt (ch, cc, t, previous, mode, usb)   a CC was learnt (the menus
 --                          show it): t the target learnt, previous what
 --                          the CC did before (a name, or nil), mode
 --                          "absolute", "relative" or "offset"
 --   learn.several ()       several controls moved, and it was not plain which was meant;
 --                          nothing was learnt
 --   learn.refused (why, ch, cc)   a control was moved that is not learnt: why "nrpn" (its CCs
---                          are many controls'), or "menu" (learn mode: it works the menus)
+--                          are many controls'), "menu" (learn mode: it works the menus) or "note" (a note, or a bend)
+--   learn.ended ()         learn mode turned itself off: nothing was learnt for M.ModeMs
 --   learn.waits (t, tg, v) a knob (at v, 0-127) waits to reach its parameter's value (pickup)
 --
 -- Which control is learnt. One is taken for moved once
@@ -73,8 +77,13 @@
 --
 -- The CCs of RPNs and NRPNs (nrpn.lua) are not learnt while one is chosen, known here or not.
 --
+-- Two controllers may send the same CC on the same channel. MIDI says nothing of who sent it, but a USB device says what
+-- it is called (its product name, at whatever port): that is learnt with the CC (usb), and one from another USB device
+-- does something else, or nothing. If the one that it was learnt from has not been seen since the start, any device's
+-- CC moves it (a new keyboard in the place of the old). What was learnt from another input is any device's; two USB devices of one name are one.
+--
 -- What is learnt is kept in M.File, read at the start: { channel, cc, path,
--- name, mode, button }. What an entry has besides stays with it, and one that moves nothing here (a parameter of a newer version, or
+-- name, mode, button, usb }. What an entry has besides stays with it, and one that moves nothing here (a parameter of a newer version, or
 -- of a script that is not loaded) stays in the file: both until its CC is learnt again or
 -- forgotten. A file with a mistake in it is not lost: ownfile.lua.
 --
@@ -89,6 +98,7 @@ local nrpn = require "nrpn"
 local card = require "card"
 local config = require "config"
 local synth = require "synth"
+local inputnames = require "inputnames"
 local hooks = require "hooks"
 local ownfile = require "ownfile"
 local sched = require "sched"
@@ -103,20 +113,47 @@ M.Travel = 4                    -- how far apart its values are then, of 127
 M.PauseMs = 500                 -- one that moved before is taken again after so long still
 M.Clear = 8                     -- ... or so far beyond where it was
 M.StillMs = 1500                -- what a control sent is forgotten after so long; and a button's wait
+M.ModeMs = 120000               -- learn mode ends by itself, nothing learnt for so long: else a knob turned on stage is learnt
 M.pickup = false                -- midi.learn_pickup
 
 local floor, abs = math.floor, math.abs
-local idle = {}                 -- [ch * 128 + cc] = the file's entry, of a CC that moves nothing here
-local map = {}                  -- [ch * 128 + cc] = { path, name, mode, t, move = fn(v), file = its entry there, ... }
+local idle = {}                 -- the file's entries of CCs that move nothing here
+local map = {}                  -- [ch * 128 + cc] = { path, name, mode, t, move = fn(v), file = its entry there, usb, ...,
+                                -- next = the same CC's from another USB device }
 local target = nil
 local shown = false             -- the target is on the screen
 local armed = false             -- once
-local mode_on = false           -- learn mode
+local mode_on = false           -- learn mode, and since when nothing was learnt (us)
+local mode_at = 0
 local prepared = false          -- Learn CC is open
 local watching = false          -- any of these: each CC is looked at (else a CC costs this one test)
 local capture = nil             -- what is being learnt: { from, at (us: its first and last CC), due (us, or nil:
                                 -- none has moved), target, order = the CCs (heard's) }
-local heard = {}                -- [ch * 128 + cc] = what that CC sent of late, while watching: note(), below (one a CC, kept)
+local heard = {}                -- [ch * 128 + cc, + 4096 times who's number] = what that CC sent of late, while watching:
+                                -- note(), below (one a CC and a USB device, kept)
+
+-- The numbers of the USB devices' names, for heard; 0: no name
+local numbers, names = {}, {}
+local function number_of(usb)
+  if not usb then return 0 end
+  if not numbers[usb] then
+    names[#names + 1] = usb
+    numbers[usb] = #names
+  end
+  return numbers[usb]
+end
+
+-- Of e and those after it, a CC's, the one that a CC from the USB device usb (nil: another input) moves, or nil
+local function of(e, usb)
+  local any, gone
+  while e do
+    if usb and e.usb == usb then return e end
+    if not e.usb then any = e
+    elseif not inputnames.seen(e.usb) then gone = gone or e end
+    e = e.next
+  end
+  return any or gone
+end
 
 local now = sched.now            -- (us)
 
@@ -180,6 +217,7 @@ end
 function M.armed() return armed end
 function M.set_mode(on)
   mode_on = on and true or false
+  mode_at = now()
   if mode_on then
     if not armed then begin() end
     watch()
@@ -194,18 +232,40 @@ end
 
 function M.count()
   local n = 0
-  for _ in pairs(map) do n = n + 1 end
+  for _, e in pairs(map) do
+    while e do n, e = n + 1, e.next end
+  end
   return n
 end
 
+local function in_order(a, b)
+  local x, y = a.channel * 128 + a.cc, b.channel * 128 + b.cc
+  return x < y or x == y and tostring(a.usb or "") < tostring(b.usb or "")
+end
 function M.list()
   local list = {}
   for key, e in pairs(map) do
-    list[#list + 1] = { channel = floor(key / 128), cc = key % 128, path = e.path, name = e.name,
-            mode = e.mode ~= "absolute" and e.mode or nil, button = e.button }
+    while e do
+      list[#list + 1] = { channel = floor(key / 128), cc = key % 128, path = e.path, name = e.name,
+              mode = e.mode ~= "absolute" and e.mode or nil, button = e.button, usb = e.usb }
+      e = e.next
+    end
   end
-  table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
+  table.sort(list, in_order)
   return list
+end
+
+-- The entry of a CC of the USB device usb (false: any device's), and the one before it
+local function entry(ch, cc, usb)
+  local e, before = map[ch * 128 + cc], nil
+  while e and (e.usb or false) ~= (usb or false) do e, before = e.next, e end
+  return e, before
+end
+
+function M.others(path, ch, cc, usb)
+  for _, x in ipairs(M.list()) do
+    if x.path == path and not (x.channel == ch and x.cc == cc and x.usb == usb) then return x end
+  end
 end
 
 local said_locked = false
@@ -217,26 +277,47 @@ local function save()
   end
   local list = M.list()
   for i, x in ipairs(list) do           -- (from the file: as it was there, with what this version does not know)
-    list[i] = map[x.channel * 128 + x.cc].file or x
+    list[i] = entry(x.channel, x.cc, x.usb).file or x
   end
-  for key, x in pairs(idle) do if not map[key] then list[#list + 1] = x end end
-  table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
+  for _, x in ipairs(idle) do list[#list + 1] = x end
+  table.sort(list, in_order)
   ownfile.save(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
                .. datafile.serialize(list, "") .. "\n")
 end
 
-function M.forget(ch, cc)
-  if ch and cc then
-    map[ch * 128 + cc], idle[ch * 128 + cc] = nil, nil
+-- (cc nil: every one of the channel; usb nil: whoever's)
+local function forget_idle(ch, cc, usb)
+  for i = #idle, 1, -1 do
+    local x = idle[i]
+    if x.channel == ch and (cc == nil or x.cc == cc) and (usb == nil or (x.usb or false) == usb) then table.remove(idle, i) end
+  end
+end
+
+local function forget_one(ch, cc, usb)
+  local e, before = entry(ch, cc, usb)
+  if e and before then before.next = e.next elseif e then map[ch * 128 + cc] = e.next end
+  forget_idle(ch, cc, usb)
+end
+
+function M.forget(ch, cc, usb)
+  if ch and cc and usb ~= nil then forget_one(ch, cc, usb)
   elseif ch then
-    for _, t in ipairs { map, idle } do
-      for k in pairs(t) do if math.floor(k / 128) == ch then t[k] = nil end end
-    end
+    for k in pairs(map) do if floor(k / 128) == ch and (cc == nil or k % 128 == cc) then map[k] = nil end end
+    forget_idle(ch, cc)
   else
     map, idle = {}, {}
     M.disarm()
   end
   save()
+end
+
+function M.set(ch, cc, usb, mode)
+  local e = entry(ch, cc, usb)
+  if not e then return nil, "not learnt" end
+  e.mode, e.button, e.pos, e.last, e.left = mode, nil, nil, nil, nil
+  if e.file then e.file.mode, e.file.button = mode ~= "absolute" and mode or nil, nil end
+  save()
+  return true
 end
 
 -- What the midi.cc map has cc for: "menu" (an action or a MIDI button), "plays" (a control one plays with:
@@ -273,8 +354,8 @@ local function in_cc_map(ch, cc)
   return nil
 end
 
-function M.mapped(ch, cc)
-  local e = map[ch * 128 + cc]
+function M.mapped(ch, cc, usb)
+  local e = of(map[ch * 128 + cc], usb)
   return e and e.name or in_cc_map(ch, cc)
 end
 
@@ -321,13 +402,13 @@ end
 -- Whether cc may be the fine half of a 14-bit control (MIDI: of cc - 32)
 local function is_fine(cc) return cc >= 32 and cc <= 63 end
 
--- A CC's value noted in its record h: { key, n, lo, hi, last, at (us), values, ends (it sent 0 and 127
+-- A CC's value noted in its record h: { key, usb (whose), n, lo, hi, last, at (us), values, ends (it sent 0 and 127
 -- alone), same (all the same), way (its small steps: up or down), turns (how often that changed),
 -- saw (a fine half: it ran through its range, and began again), muted, was_lo, was_hi, jitter (begin), told }
-local function note(key, v, t)
+local function note(key, v, t, usb)
   local h = heard[key]
   if not h then
-    h = { key = key, n = 0, at = 0, values = {} }
+    h = { key = key, usb = usb, n = 0, at = 0, values = {} }
     heard[key] = h
   end
   local still = t - h.at
@@ -389,7 +470,7 @@ local function choose(all)
   for _, h in ipairs(capture.order) do
     if h.n > 0 and not h.muted and (all or has_moved(h)) and not coarse_of(h) then
       local d = travel(h)
-      if M.mapped(floor(h.key / 128), h.key % 128) then
+      if M.mapped(floor(h.key % 4096 / 128), h.key % 128, h.usb) then
         if d > most then best, most, rival = h, d, most
         elseif d > rival then rival = d end
       elseif d > free_most then free, free_most = h, d end
@@ -403,9 +484,9 @@ end
 -- h's CC learnt for what the learning was for
 local function learnt(h)
   local on = capture.target
-  capture, armed = nil, false
+  capture, armed, mode_at = nil, false, now()
   watch()
-  local key = h.key
+  local key, usb = h.key % 4096, h.usb
   local ch, cc = floor(key / 128), key % 128
   local mode = mode_of(h)
   h.n = 0                               -- (what it sends from now on is not that)
@@ -416,9 +497,12 @@ local function learnt(h)
   end
   e.button = h.ends and mode == "absolute" or nil
   e.held = e.button and h.last == 127   -- (down still: its 0 is no press)
-  local previous, was = M.mapped(ch, cc), map[key]
-  if not (was and was.path == e.path and was.mode == e.mode and was.button == e.button) then
-    map[key], idle[key] = e, nil
+  local previous, was = M.mapped(ch, cc, usb), of(map[key], usb)
+  e.usb = usb
+  if not (was and was.path == e.path and was.mode == e.mode and was.button == e.button and was.usb == usb) then
+    if was then forget_one(ch, cc, was.usb or false) end
+    forget_one(ch, cc, usb or false)
+    e.next, map[key] = map[key], e
     save()
   else
     was.held = e.held
@@ -430,7 +514,7 @@ local function learnt(h)
     for tg = 1, native.md_tg_count() do native.md_tg_control(tg, targets.Control[p], 0) end
   end
   log("CC%d on channel %d moves %s now (%s%s)", cc, ch, on.name, mode, previous and "; it did: " .. previous or "")
-  hooks.run("learn.learnt", ch, cc, on, previous, mode)
+  hooks.run("learn.learnt", ch, cc, on, previous, mode, usb)
 end
 
 local function several()
@@ -476,6 +560,10 @@ local function gone_still()
 end
 
 function M.tick()
+  if mode_on and now() - mode_at > M.ModeMs * 1000 then
+    M.set_mode(false)
+    hooks.run("learn.ended")
+  end
   if not capture then return end
   local t = now()
   if capture.due then
@@ -488,7 +576,7 @@ end
 -- A CC that comes while watching: true if it is used up (being learnt), false if it is a parameter number's
 -- (no learnt CC's either), nil if it does what it always does
 local refused_at = -math.huge
-local function watched(key, ch, cc, value, from)
+local function watched(key, ch, cc, value, from, device)
   local t = now()
   if capture and capture.due and t >= capture.due then settle() end
   local listening = M.listening()
@@ -499,8 +587,9 @@ local function watched(key, ch, cc, value, from)
     return false
   end
   if not armed and mode_on and role(cc) == "plays" then return nil end
-  local h = note(key, value, t)
-  local e = map[key]
+  local usb = inputnames.product(device)
+  local h = note(number_of(usb) * 4096 + key, value, t, usb)
+  local e = of(map[key], usb)
   if not armed and listening and e and e.path == target.path then return nil end
   if not armed and mode_on and menu_control(ch, cc) then
     if listening and not h.told and not h.ends and has_moved(h) then   -- (a knob, not a button)
@@ -526,7 +615,7 @@ local function watched(key, ch, cc, value, from)
   -- (a pedal seen while listening: the TGs get it too, so a pedal let go
   -- then ends its notes; but not a learnt one: they would not see it come up
   -- once the learning is over)
-  return not pedal(cc) or map[key] ~= nil
+  return not pedal(cc) or e ~= nil
 end
 
 -- The parameter's value as a CC's 0-127, or nil (not known)
@@ -585,14 +674,21 @@ local function move(e, v)
   synth.parameter_changed()   -- (synth requires this module)
 end
 
-function M.cc(ch, cc, value, from)
+function M.no_knob(ch)
+  local t = now()
+  if t - refused_at > M.StillMs * 1000 then hooks.run("learn.refused", "note", ch) end
+  refused_at = t
+end
+
+function M.cc(ch, cc, value, from, device)
   if cc >= 120 then return false end    -- (the channel mode messages)
   local key = ch * 128 + cc
   if watching then
-    local used = watched(key, ch, cc, value, from)
+    local used = watched(key, ch, cc, value, from, device)
     if used ~= nil then return used end
   end
   local e = map[key]
+  if e and (e.usb or e.next) then e = of(e, inputnames.product(device)) end
   if not e then return false end
   move(e, value)
   return true
@@ -627,11 +723,13 @@ function M.start(cfg)
       local key = x.channel * 128 + x.cc
       local e, why = bind(x.path, tostring(x.name or x.path), mode)
       if e then
-        e.file, e.button = x, x.button == true or nil
-        map[key], idle[key] = e, nil
+        e.file, e.button, e.usb = x, x.button == true or nil, type(x.usb) == "string" and x.usb or nil
+        local same, before = entry(x.channel, x.cc, e.usb)      -- (there twice: the later one)
+        if same then e.next = same.next else e.next = map[key] end
+        if before and same then before.next = e else map[key] = e end
       else
         fault.warn(M.File:match("[^/]*$"), why)
-        if not map[key] then idle[key] = x end
+        idle[#idle + 1] = x
       end
     end
   end

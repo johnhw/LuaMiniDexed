@@ -94,6 +94,7 @@ for name, v in pairs(schema) do M[name] = v end         -- (schema, sections, Ha
 
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
+M.LastGoodBoard = "SD:/board.last-good.lua"     -- the board's settings that went with it, under a line "-- its name"
 M.current = nil                 -- set when M.File is loaded
 
 -- A setting's schema row, by path (nil: none)
@@ -636,7 +637,10 @@ local function run(path, platform, text)
 end
 
 M.BoardDir = "SD:/boards"
--- The settings of board preset name (a settings file), or nil
+local board_text                -- the board's settings last read, for M.LastGoodBoard: its name and its file's text
+-- The settings of board preset name (a settings file), or nil. With its file gone, or broken, as an update may
+-- leave it, those that it had last: without, there is no display to say so, and the sound is on another output.
+-- And its text for M.LastGoodBoard, if its file was read
 local function board_settings(name, platform, warnings)
   if type(name) ~= "string" then return nil end -- (the row's check warns)
   if not name:match("^[%w_%-]+$") then
@@ -644,10 +648,14 @@ local function board_settings(name, platform, warnings)
     return nil
   end
   local path = M.BoardDir .. "/" .. name .. ".lua"
-  local root, err = run(path, platform)
+  local root, err, text = run(path, platform)
   if not root then
-    warnings[#warnings + 1] = ("board: %s %s"):format(path, err and "cannot be used: " .. err or "is not there")
-    return nil
+    text = nil
+    local kept = datafile.read(M.LastGoodBoard)
+    if kept and kept:match("^%-%- ([^\n]*)\n") == name then root = run(path, platform, kept) end
+    warnings[#warnings + 1] = ("board: %s %s%s"):format(path, err and "cannot be used: " .. err or "is not there",
+      root and ": as it was last (board.last-good.lua)" or "")
+    if not root then return nil end
   end
   for _, p in ipairs(unknown(root, known_paths())) do
     if p ~= "board" then warnings[#warnings + 1] = ("%s: %s: not a setting"):format(path, p) end
@@ -657,7 +665,7 @@ local function board_settings(name, platform, warnings)
     warnings[#warnings + 1] = path .. ": boot.mode: not a board's to set (put it in minidexed.lua): left out"
     root.boot.mode = nil
   end
-  return root
+  return root, text and ("-- %s\n%s"):format(name, text)
 end
 
 -- The settings of the TG preset name (tgpresets.lua) by path, or nil
@@ -781,7 +789,8 @@ local function resolve(root, platform, warnings, held)
   for name, v in pairs(platform or {}) do platform_now[name] = v end
   platform = platform_now
   local file = flat(root)
-  local board = board_settings(file.board, platform, warnings)
+  local board
+  board, board_text = board_settings(file.board, platform, warnings)
   if board then
     board = flat(board)
     board.board = nil
@@ -848,14 +857,18 @@ end
 
 function M.keep()
   booted = true
-  local text = unkept
+  local text, board = unkept, board_text
   unkept = nil
   if not text then return end
+  local function both()
+    keep(text, M.LastGood)
+    if board then keep(board, M.LastGoodBoard) end
+  end
   local jobs = package.loaded.jobs      -- (not in the host's tools)
-  if not jobs then return keep(text, M.LastGood) end
+  if not jobs then return both() end
   -- (a minute, or ten, into the playing: beside the main loop)
   jobs.add { kind = "write", where = M.LastGood:match("[^/]*$"), fn = function()
-    require("files").beside(keep, text, M.LastGood)
+    require("files").beside(both)
     return true
   end }
 end

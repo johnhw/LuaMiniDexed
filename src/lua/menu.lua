@@ -52,9 +52,8 @@
 --                            "\n"; display.welcome) until the first input:
 --                            a control or a PC key (the ui.input hook). The menus' own (a
 --                            turn, a click) and a PC key are used
---                            up, as are those that follow until there
---                            has been none for M.WelcomeQuiet ms (the rest
---                            of a turn); any other, the volume or a panic, acts. A PC key held down from then may
+--                            up (and, if M.WelcomeQuiet is above 0, those that follow until there
+--                            has been none for so many ms); any other, the volume or a panic, acts. A PC key held down from then may
 --                            play with the next key pressed (its press was
 --                            used up, so it counts as new). The menus go on
 --                            underneath, and show then. ""/nil: it ends. At
@@ -66,7 +65,7 @@
 --                            address put under it when the network comes
 --                            up (the net.up hook); with no welcome
 --                            showing, the address is a message
---   menu.WelcomeQuiet        (300 ms)
+--   menu.WelcomeQuiet        (0 ms: the first click or step alone is used up)
 -- For a view that shows more than the LCD (the HDMI screen's, menuview.lua;
 -- its keys, menukeys.lua):
 --   menu.list()              the list shown (below)
@@ -139,7 +138,7 @@ M.EditQuiet = 2000                      -- ms after a key that a CC's or a SysEx
                                         -- edit is not shown (the menu stays)
 M.ProblemTime = 6000                    -- ms the boot's problems message stays (M.show_problems)
 M.NetWait = 500                         -- ms after which the network's address looks again if the problems still show
-M.WelcomeQuiet = 300                    -- ms with no input after which input acts again (M.welcome)
+M.WelcomeQuiet = 0                      -- ms with no input after which input acts again (M.welcome); 0: the next acts
 
 local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
 local Disabled = channels.Disabled
@@ -361,8 +360,8 @@ end
 -- values, or a performance loaded (a checkpoint, taken by the load's job as it
 -- begins: load_step). Undo puts before back and keeps what was there instead,
 -- for redo. Every change goes through changing().
--- Steps of one kind on one item less than M.UndoRun apart are one. A
--- performance loaded otherwise (MIDI, the console) clears the history.
+-- Steps of one kind on one item less than M.UndoRun apart are one. A performance loaded otherwise (MIDI, a
+-- button, the console) is a step too (perfs.watch_load); one sent by the patch editor or a script's clears the history.
 -- What is set over MIDI by name (remote.lua) is recorded as the menus' (M.put), its path
 -- the target's, and so are program changes (midi.program); CCs, OSC and scripts are not. Undo and redo wait while a
 -- performance the menus asked for is loading.
@@ -488,6 +487,9 @@ local function whole_now(cp)
   checkpoint = checkpoint or require "checkpoint"
   local now = checkpoint.take { step = jobs.pause("checkpoint") }
   now.where = perfs.where()
+  -- (what a load does not change stays as it is set since: the volume turned down would jump up, and a
+  -- changed record.mode would let the recording go)
+  now.settings, now.master_volume, now.tune_offset = nil, nil, nil
   for k, v in pairs(now) do cp[k] = v end
 end
 local function apply_whole(cp, now)
@@ -500,22 +502,58 @@ end
 
 -- Loads a performance (ask: as applying's), as a step to undo: noted as it begins, after what
 -- was changed while it waited, and only if it does
-local function load_step(ask)
-  local path, t = M.path(), sched.now()
-  local step
-  applying(ask, function()
+local load_step
+do
+  local function load_begins(path, t)
     if joins(path, "performance", t) then return end
     local cp = {}
     whole_now(cp)
-    step = { path = path, t = t, kind = "performance", before = cp, apply = apply_whole,
-             capture = function() return {} end }       -- (filled in by apply_whole)
+    local step = { path = path, t = t, kind = "performance", before = cp, apply = apply_whole,
+                   capture = function() return {} end }   -- (filled in by apply_whole)
     push(step)
-  end, function(ok)
+    return step
+  end
+  local function load_ended(step, ok)
     if ok then return clear_redo() end
-    for i = #undo, 1, -1 do             -- (nothing changed)
+    for i = #undo, 1, -1 do               -- (nothing changed)
       if undo[i] == step then table.remove(undo, i) end
     end
-  end)
+  end
+  function load_step(ask)
+    local path, t = M.path(), sched.now()
+    local step
+    applying(ask, function() step = load_begins(path, t) end, function(ok) load_ended(step, ok) end)
+  end
+
+  -- One that the menus did not ask for (a program change, a button, a script): a step too, and its name on
+  -- the display, but not while the user is at the keys. Of these, M.OtherLoads are kept, with what is before the oldest
+  -- of them dropped: a sequencer may send one a bar, all night, and each step is a whole performance
+  M.OtherLoads = 8
+  perfs.watch_load = function(id)
+    loads = loads + 1
+    local ok, step = pcall(load_begins, "", sched.now())  -- (an error here must not leave the count up)
+    if not ok then
+      loads = loads - 1
+      return fault.warn("menu.undo", step)
+    end
+    local begun = pushed
+    if step then
+      step.other = true
+      local n = 0
+      for i = #undo, 1, -1 do
+        n = n + (undo[i].other and 1 or 0)
+        if n > M.OtherLoads then for _ = 1, i do table.remove(undo, 1) end break end
+      end
+    end
+    mine = true
+    M.other_loading(id)
+    return function(done)
+      loads, mine = loads - 1, false
+      while done and undo[#undo] and undo[#undo].number > begun do undo[#undo] = nil end
+      load_ended(step, done)
+    end
+  end
+
 end
 
 local function move(from, to, what, stay)
@@ -549,6 +587,8 @@ function M.undo() return move(undo, redo, "undo") end
 function M.redo() return move(redo, undo, "redo") end
 -- The steps that can be undone, and redone
 function M.undo_count() return #undo, #redo end
+-- What the next undo is of; "": there is none
+function M.undo_name() return undo[#undo] and undo[#undo].name or "" end
 function M.undo_clear()
   for k in pairs(undo) do undo[k] = nil end
   for k in pairs(redo) do redo[k] = nil end
@@ -1053,7 +1093,7 @@ end
 function M.command_item(spec)
   local format = spec.format or function() return "" end
   local owner = hooks.owner_now()
-  return { name = spec.name, handler = { own = true,
+  return { name = spec.name, was = spec.was, handler = { own = true,
     get = function(r)
       r.title, r.text = parent_name(), as_owner(owner, format)
       return r
@@ -1062,6 +1102,10 @@ function M.command_item(spec)
     live = spec.live,
   } }
 end
+
+-- Undo and Panic, to be found: a long press, or press and turn, is known to who has read of it
+H.undo = { act = function() turned_back() end }
+H.panic = { act = function() actions.run("panic") end }
 
 -- The panel locked (ui.lua)
 H.lock = { own = true,
@@ -1274,12 +1318,12 @@ H.program = {
 
 -- Asks for a performance's save, delete or export, and shows how it went once
 -- it is done (it takes some passes): word and name (nil: the file's), or "Error"
--- and why. ask(done) asks for it (performance.lua's requests)
+-- and why. word: a function that gives it, if it is known then only. ask(done) asks for it (performance.lua's requests)
 local function show_done(title, word, name, ask)
   local asked, refused
   local function done(ok, why)
     handle(Update)              -- (what it changed: a name, the list)
-    M.message(title, ok and word or "Error",
+    M.message(title, ok and (type(word) == "function" and word() or word) or "Error",
               ok and (why or name or asked:match("[^/]*$")) or tostring(why))
   end
   if perfs.loading() then return done(nil, "still loading") end         -- (it would be of the next one)
@@ -1297,7 +1341,8 @@ local function save_over(question, whole)
       ask(it, question, whole:format(perfs.name()), function()
         back()
         local start = it.param == "default"
-        show_done(start and "At start" or it.name, "Saved", perfs.name(), function(done) return perfs.save_as(start, done) end)
+        M.message("", "Saving", "Keep power on", 30000, true)       -- (till it is done)
+        show_done(start and "At start" or "", start and "Saved" or function() return "Saved " .. perfs.place() end, perfs.name(), function(done) return perfs.save_as(start, done) end)
       end, back)
     end,
   }
@@ -1407,7 +1452,13 @@ H.performance = {
     if it.param == "load" then
       -- (turned to, it is loaded already: the press is answered, as many ask by it whether it is)
       if not select_to_load() and value == perfs.current() and not perfs.busy() then
-        M.message("", "Loaded: play", perfs.name(value), nil, true)
+        -- (as it is on the card? else the way back to that is asked, as nothing else on the display says that it was changed)
+        perfs.ask_edited(function(_, _, edited)
+          if not is_open(it) or s.selected_perf ~= value or value ~= perfs.current() then return end
+          if not edited then return M.message("", "Loaded: play", perfs.name(value), nil, true) end
+          ask(it, "Reload it?", ("Reload %s?"):format(perfs.name(value)), function() load_perf(value) end)
+          redraw()
+        end)
       elseif select_to_load() or value ~= perfs.wanted() then load_perf(value) end
     elseif perfs.valid(value) then
       local bank = perfs.bank()         -- (a bank select meanwhile: not deleted)
@@ -1470,6 +1521,9 @@ end
 -- DAW's automation, made every key end the message and do no more: the
 -- menus could not be moved while it ran.)
 local keys_until = 0
+function M.other_loading(id)
+  if sched.now() >= keys_until then M.message("Performance", pad3(id), perfs.name(id), nil, true) end
+end
 local function edit_message(menu, param, value, record, ms)
   if sched.now() < keys_until then return end
   local shown, _, _, passive = M.message_text()
@@ -2497,8 +2551,7 @@ do
     ui.set_menus(M)
     welcome.start(cfg.display.welcome)
     handle(Update)
-    -- a performance loaded otherwise than by the menus (MIDI, the console):
-    -- what could be undone is gone
+    -- a performance put in otherwise (the patch editor's, a script's table): what could be undone is gone
     hooks.on("performance.applied", function()
       if not mine then M.undo_clear() end
     end, { name = "menu.undo", owner = false })

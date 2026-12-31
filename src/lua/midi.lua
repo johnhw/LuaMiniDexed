@@ -435,13 +435,13 @@ M.SelectChannelCCs = {
 
 -- Synth-wide handling, before the TGs. Returns true if the message was
 -- used up (no TG gets it). from: what its input has chosen (nrpn.from), a CC's
-local function global(kind, ch, data, n, from)
+local function global(kind, ch, data, n, from, device)
   local d1, d2 = data[1], data[2]
   local perf = performance.select_channel()
   if kind == ControlChange then
     if n < 3 then return false end
     -- a CC learnt (learn.lua) moves its parameter, and no TG gets it
-    if learn.cc(ch, d1, d2, from) then return true end
+    if learn.cc(ch, d1, d2, from, device) then return true end
     local fn = M.SelectChannelCCs[d1]
     if fn and matches(perf, ch) then
       fn(d2)
@@ -451,6 +451,9 @@ local function global(kind, ch, data, n, from)
     if ui.midi_button(ch, kind, d1, d2) then return true end
   elseif kind == NoteOn or kind == NoteOff then
     if n >= 3 and ui.midi_button(ch, kind, d1, d2) then return true end
+    if kind == NoteOn and learn.armed() then learn.no_knob(ch) end
+  elseif kind == PitchBend then
+    if learn.armed() then learn.no_knob(ch) end
   elseif kind == ProgramChange then
     -- on the select channel a performance; on the others, voices
     if settings.rx_program_change and matches(perf, ch) then
@@ -682,7 +685,7 @@ local function base(device, data, n, cable)
   end
 
   local from = kind == ControlChange and nrpn.from(device, cable) or nil
-  if global(kind, ch, data, n, from) then return end
+  if global(kind, ch, data, n, from, device) then return end
 
   if status == SysEx then
     return tg_sysex(data, n, device, cable)

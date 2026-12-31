@@ -156,7 +156,7 @@ function M.run(log)
   hooks.off("tempo.start", "test") hooks.off("tempo.stop", "test")
   hooks.off("tempo.continue", "test")
 
-  -- auto: the clock stops; the internal tempo goes on from the same beat
+  -- auto: the clock stops; the internal tempo goes on from the same beat, as fast as that was
   t:set_bpm(60)
   now = now + tempo.ClockTimeout * 1000 + 1
   t:run()
@@ -164,7 +164,10 @@ function M.run(log)
   local b = t:beat()
   check(near(b, 2 + 1 / 24), "where the MIDI beat had got to")
   now = now + 1e6
-  check(near(t:beat(), b + 1), "on at 60 bpm from where it was")
+  check(near(t:beat(), b + 2, 0.01) and near(t:bpm(), 120, 0.1), "on at the clock's tempo from where it was")
+  t:set_bpm(60)
+  b, now = t:beat(), now + 1e6
+  check(near(t:beat(), b + 1) and t:bpm() == 60, "at 60 bpm once that is set")
   -- internal: the clock is ignored
   t.source_set = "internal"
   t:midi(0xF8, now)

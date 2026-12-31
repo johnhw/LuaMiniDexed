@@ -89,6 +89,62 @@ function M.run(log)
   check("changed back: loaded", again(), 1)
   hooks.release("test")
 
+  -- a load by a program change is undone, with the changes that it took
+  local second
+  for id = 2, math.min(performance.last(), 128) do second = second or performance.valid(id) and id end
+  performance.bank_select(performance.bank())
+  performance.select(1)
+  settle()
+  S.set(1, "volume", 50)
+  menu.undo_clear()
+  display.dismiss()
+  program(16, second - 1)
+  settle()
+  check("another: loaded", performance.current(), second)
+  check("another: its name said", (select(3, display.message_text())), performance.name(second))
+  check("another: a step", menu.undo_count(), 1)
+  menu.undo()
+  settle()
+  check("undone: the changes too", performance.current() .. " " .. S.get(1, "volume"), "1 50")
+  menu.undo_clear()
+  for i = 1, menu.OtherLoads + 2 do
+    menu.UndoRun = 0
+    performance.select(i % 2 == 0 and 1 or second)
+    settle()
+  end
+  check("many: the last are kept", menu.undo_count(), menu.OtherLoads)
+  S.set(1, "volume", 51)
+  performance.reload()
+  settle()
+  menu.undo()
+  settle()
+  check("reload undone", S.get(1, "volume"), 51)
+  menu.UndoRun = run
+
+  -- a bank, or a number, that is not there: nothing is loaded, and it is said
+  local function bank_select(b)
+    midi.input("test", 0xBF, 0, math.floor((b - 1) / 128))
+    midi.input("test", 0xBF, 32, (b - 1) % 128)
+  end
+  local none = performance.last_bank()
+  repeat none = none + 1 until not performance.bank_valid(none)
+  local at = performance.current()
+  bank_select(none)
+  check("no bank: said", (select(2, display.message_text())), "No bank " .. none)
+  program(16, (at == 1 and second or 1) - 1)
+  settle()
+  check("no bank: nothing loaded", performance.current() .. " " .. S.get(1, "volume"), at .. " 51")
+  bank_select(performance.bank())
+  program(16, second - 1)
+  settle()
+  check("a bank that is there: loaded again", performance.current(), second)
+  local gap = 1
+  while performance.valid(gap) do gap = gap + 1 end
+  if gap <= 128 then
+    program(16, gap - 1)
+    check("no such number: said", (select(2, display.message_text())), "No number " .. gap)
+  end
+
   performance.state.select_channel = select_channel
   performance.bank_select(bank)
   settle()

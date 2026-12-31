@@ -146,6 +146,22 @@ function M.run(log)
     errors = hooks.errors
   end
 
+  do                                    -- (a converter that answers, then does not)
+    local i2c, fault, modmatrix = require "i2c", require "fault", require "modmatrix"
+    local read, write, volts = i2c.write_read, i2c.write, 0x4000
+    i2c.write_read = function(address) if address == 0x48 and volts then return { math.floor(volts / 256), volts % 256 } end return nil, "no answer" end
+    i2c.write = function() return true end
+    each("sensor", function()
+      pump(700)
+      check("sensor: half", math.abs(modmatrix.value "sensor1" - 0.5) < 0.01, true)
+      volts = nil
+      local n = fault.problem_count
+      pump(150)
+      check("sensor: gone, said once", fault.problem_count - n, 1)
+    end)
+    i2c.write_read, i2c.write = read, write
+  end
+
   each("transpose", function()
     check("transpose: menu", go("/Transpose"), true)
     menu.event("up") menu.event("up")

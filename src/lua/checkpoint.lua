@@ -20,6 +20,9 @@
 --                               settings file has them (what a script set
 --                               is not kept, and stays while it is loaded)
 --
+-- What a checkpoint leaves out (settings, master_volume, tune_offset) stays as it is: the menus' undo of a
+-- load has only what a load changes.
+--
 --   checkpoint.take([o])         the configuration now. Tens of ms with many
 --                                TGs: in a job, o.step (jobs.pause) is called
 --                                often, to do it in steps
@@ -83,8 +86,8 @@ function M.restore(cp, done, before)
   if type(cp) ~= "table" or type(cp.performance) ~= "table" then
     return nil, "not a checkpoint"
   end
-  for _, why in ipairs(config.restore(type(cp.settings) == "table" and cp.settings or {})) do
-    fault.warn("checkpoint", why)
+  if type(cp.settings) == "table" then
+    for _, why in ipairs(config.restore(cp.settings)) do fault.warn("checkpoint", why) end
   end
   if type(cp.master_volume) == "number" then
     synth.set_master_volume(math.floor(cp.master_volume))

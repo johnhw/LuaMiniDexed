@@ -31,7 +31,7 @@ function M.run(log)
   local saves, last, refused = 0, nil, nil
   ownfile.save = function(...) saves = saves + 1 return saved.save(...) end
   local function on_learnt(_, cc, t, _, mode) last = ("%d %s %s"):format(cc, t.path, mode) end
-  local function on_refused(why, _, cc) refused = why .. " " .. cc end
+  local function on_refused(why, _, cc) refused = why .. " " .. tostring(cc) end
   hooks.on("learn.learnt", on_learnt, { owner = false })
   hooks.on("learn.refused", on_refused, { owner = false })
 
@@ -320,6 +320,67 @@ function M.run(log)
   check("view: no Learn", rows():find("Cutoff  Learn", 1, true), nil)
   learn.set_mode(true) menu.event("update")
   check("view: Learn", rows():find("Cutoff  Learn", 1, true) ~= nil, true)
+
+  -- Two controllers on one channel, by the names of the USB devices; one that is not there any more
+  do
+    local native, events, inputnames = require "native", require "events", require "inputnames"
+    local usb = {}
+    for _, name in ipairs(events.devices()) do if name:find("^umidi") then usb[#usb + 1] = name end end
+    local function say(...)
+      for i, name in ipairs(usb) do native.test.md_test_device_product(name, (select(i, ...)) or "") end
+      inputnames.look_again()
+    end
+    local function turn(device, values)
+      for _, v in ipairs(values) do midi.input(device, 0xB2, 20, v) pass() end
+    end
+    begin()
+    say("Keystation 49", "nanoKONTROL2")
+    menu.go(Path) learn.arm() turn(usb[1], range(40, 64)) wait(500)
+    menu.go("/TG1/Volume") learn.arm() turn(usb[2], range(40, 64)) wait(500)
+    check("two devices: each its own", learn.count(), 2)
+    turn(usb[1], { 0 }) turn(usb[2], { 127 })
+    check("two devices: each moves its own", S.get(1, "cutoff") .. " " .. S.get(1, "volume"), "0 127")
+    menu.go("/MIDI/Learnt CCs")
+    menu.dismiss()
+    check("two devices: whose, in the list", (select(2, menu.shown_text())), "Keystation 49")
+    written()
+    learn.start()
+    turn(usb[1], { 127 }) turn(usb[2], { 0 })
+    check("two devices: after a restart", S.get(1, "cutoff") .. " " .. S.get(1, "volume"), "99 0")
+    learn.forget(3, 20, "nanoKONTROL2")
+    turn(usb[2], { 64 })
+    check("two devices: a guest's moves nothing", S.get(1, "cutoff"), 99)
+    say("nanoKONTROL2", "")                     -- (the first is not there since the start)
+    turn(usb[1], { 0 })
+    check("a new keyboard in the place of the old", S.get(1, "cutoff"), 0)
+    say("", "")
+    begin()
+    -- another CC for the same value: both move it, and it is said
+    menu.go(Path) learn.arm() play(20, 5, range(40, 64)) wait(500)
+    menu.dismiss()
+    learn.arm() play(21, 5, range(40, 64)) wait(500)
+    check("a second knob: said", said(), "CC21|and CC20|TG1 Cutoff")
+    check("a second knob: both", learn.count(), 2)
+  end
+
+  -- Learn CC waits for a knob: a key is told so
+  begin() menu.go(Path) learn.arm()
+  menu.dismiss()
+  midi.input("virtual", 0x92, 60, 100) midi.input("virtual", 0x82, 60, 0)
+  check("a key while it waits", said(), "|Not learnt|Knobs only (CC)")
+  learn.disarm()
+
+  -- Learn mode ends by itself
+  begin()
+  local most = learn.ModeMs
+  learn.ModeMs = 100
+  learn.set_mode(true)
+  menu.dismiss()
+  wait(50)
+  check("learn mode: on", learn.mode(), true)
+  wait(80)
+  check("learn mode: off by itself, and said", tostring(learn.mode()) .. " " .. said(), "false |Learn Mode|Off by itself")
+  learn.ModeMs = most
 
   -- A CC makes no garbage: one that is learnt, nor one that is watched and is not
   begin() arm()

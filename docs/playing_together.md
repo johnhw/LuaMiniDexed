@@ -58,8 +58,10 @@ if not performance.loading() then start() end   -- and as you turn it On
 return { unload = stop }                        -- Off, or another performance: silent
 ```
 
-An All Notes Off ends it. To have it back, turn the script Off and On, or load the performance again: a button does that with
-`controls.buttons = { { pin = 16, click = "perf_reload" } }` (what you changed and did not save is lost). With `midi.notes_off_by_device` ([below](#several-people-at-one-box)), and TG 8's channel off, a keyboard's does not.
+An All Notes Off ends it, and so does an All Sound Off (CC 120), whoever sends it: a guest's keyboard with a panic button silences every
+part, the drone's too. To have it back, turn the script Off and On, or load the performance again: a button does that with
+`controls.buttons = { { pin = 16, click = "perf_reload" } }` (what you changed and did not save goes, but undo brings it back). A guest's System
+Reset also empties loops that were not saved: save the performance first. With `midi.notes_off_by_device` ([below](#several-people-at-one-box)), and TG 8's channel off, a keyboard's does not.
 
 ## An hour, recorded
 
