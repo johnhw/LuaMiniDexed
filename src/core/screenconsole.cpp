@@ -537,7 +537,33 @@ void CScreenConsole::GetRect (unsigned nPane, unsigned &rX, unsigned &rY,
 	}
 }
 
-void CScreenConsole::SetCell (unsigned nRow, unsigned nCol, u8 nChar, u16 nAttr)
+// Fine tiles use a 3 x 4 mask (left to right, then top to bottom). The high
+// nibble names its CP437 approximation for pane:read. The usual CP437
+// characters stay in 0..255 and never enter the tile drawing path.
+static char ReadChar (u16 nCode)
+{
+	static const u8 Fallback[16] = { 32, 219, 223, 220, 221, 222, 176, 177,
+					32, 32, 32, 32, 32, 32, 32, 32 };
+	return nCode < 256 ? (char) nCode : (char) Fallback[nCode >> 12];
+}
+
+static const u16 *Glyph (u16 nCode, u16 *pTile)
+{
+	if (nCode < 256) return ConsoleFont[nCode];
+	static_assert (ConsoleFontWidth == 10 && ConsoleFontHeight == 18, "fine tile geometry");
+	static const u16 Bands[8] = { 0, 0xE000, 0x1E00, 0xFE00, 0x01C0, 0xE1C0, 0x1FC0, 0xFFC0 };
+	static const unsigned Heights[4] = { 4, 5, 5, 4 };
+	unsigned y = 0;
+	for (unsigned nHeight : Heights)
+	{
+		u16 nBits = Bands[nCode & 7];
+		for (unsigned i = 0; i < nHeight; i++) pTile[y++] = nBits;
+		nCode >>= 3;
+	}
+	return pTile;
+}
+
+void CScreenConsole::SetCell (unsigned nRow, unsigned nCol, u16 nChar, u16 nAttr)
 {
 	TCell &rCell = m_Cells[nRow][nCol];
 	if (rCell.Char != nChar || rCell.Attr != nAttr)
@@ -551,9 +577,9 @@ void CScreenConsole::SetCell (unsigned nRow, unsigned nCol, u8 nChar, u16 nAttr)
 // Raw bytes at a place in a pane (in the background, pane 0: the screen's
 // place, skipping the panes' cells), cut at its edge
 void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
-			  unsigned nLength, const u16 *pAttrs, unsigned nAttr)
+			  unsigned nLength, const u16 *pAttrs, unsigned nAttr, const u16 *pCodes)
 {
-	if (nPane > m_nPanes || pChars == 0)
+	if (nPane > m_nPanes || (pChars == 0 && pCodes == 0))
 	{
 		return;
 	}
@@ -568,7 +594,8 @@ void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const ch
 		unsigned x = nX + nCol + i, y = nY + nRow;
 		if (m_Owner[y][x] == nPane)
 		{
-			SetCell (y, x, (u8) pChars[i], pAttrs != 0 ? pAttrs[i] : (u16) nAttr);
+			u16 nChar = pCodes != 0 ? pCodes[i] : (u8) pChars[i];
+			SetCell (y, x, nChar, pAttrs != 0 ? pAttrs[i] : (u16) nAttr);
 		}
 	}
 }
@@ -576,7 +603,7 @@ void CScreenConsole::Put (unsigned nPane, unsigned nCol, unsigned nRow, const ch
 // What is at a place in a pane (pane 0: the screen's), cut at its edge:
 // the number of cells read
 unsigned CScreenConsole::ReadCells (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
-				    u16 *pAttrs, unsigned nLength) const
+				    u16 *pAttrs, unsigned nLength, u16 *pCodes) const
 {
 	if (nPane > m_nPanes)
 	{
@@ -592,7 +619,8 @@ unsigned CScreenConsole::ReadCells (unsigned nPane, unsigned nCol, unsigned nRow
 	for (; i < nLength && nCol + i < nW; i++)
 	{
 		const TCell &rCell = m_Cells[nY + nRow][nX + nCol + i];
-		if (pChars != 0) pChars[i] = (char) rCell.Char;
+		if (pChars != 0) pChars[i] = ReadChar (rCell.Char);
+		if (pCodes != 0) pCodes[i] = rCell.Char;
 		if (pAttrs != 0) pAttrs[i] = rCell.Attr;
 	}
 	return i;
@@ -802,7 +830,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 
 // The cells kept as they are now, or as given; the frames draw them, and once
 // they are sent out (Update), the hold begins
-void CScreenConsole::Freeze (unsigned nMillis, const char *pChars, const u16 *pAttrs)
+void CScreenConsole::Freeze (unsigned nMillis, const char *pChars, const u16 *pAttrs, const u16 *pCodes)
 {
 	CancelFreeze ();
 	if (nMillis == 0 || IsBlank ())
@@ -810,10 +838,10 @@ void CScreenConsole::Freeze (unsigned nMillis, const char *pChars, const u16 *pA
 		return;
 	}
 	memcpy (m_FreezeCells, m_Cells, sizeof m_FreezeCells);
-	for (unsigned i = 0; pChars != 0 && pAttrs != 0 && i < Rows * Columns; i++)
+	for (unsigned i = 0; pAttrs != 0 && (pChars != 0 || pCodes != 0) && i < Rows * Columns; i++)
 	{
 		TCell &rCell = m_FreezeCells[i / Columns][i % Columns];
-		rCell.Char = pChars[i];
+		rCell.Char = pCodes != 0 ? pCodes[i] : (u8) pChars[i];
 		rCell.Attr = pAttrs[i];
 	}
 	m_nFreezeMillis = nMillis < MaxFreezeMillis ? nMillis : MaxFreezeMillis;
@@ -1465,7 +1493,8 @@ void CScreenConsole::DrawRow (unsigned nRow, unsigned nX1, unsigned nX2)
 		for (unsigned x = nX1; x <= nX2; x++)
 		{
 			const TCell &Cell = pRow[x];
-			const u16 *pGlyph = ConsoleFont[Cell.Char];
+			u16 Tile[CellHeight];
+			const u16 *pGlyph = Glyph (Cell.Char, Tile);
 			u16 nFore = m_Palette[Cell.Attr & 0xFF];
 			u16 nBack = m_Palette[Cell.Attr >> 8];
 			u16 *p = pRowPixels + x * CellWidth;
@@ -1839,7 +1868,8 @@ unsigned CScreenConsole::Verify (bool bScreen)
 		for (unsigned x = 0; x < Columns; x++)
 		{
 			const TCell &Cell = m_Cells[nRow][x];
-			const u16 *pGlyph = ConsoleFont[Cell.Char];
+			u16 Tile[CellHeight];
+			const u16 *pGlyph = Glyph (Cell.Char, Tile);
 			u16 nFore = bBlack ? BlackPixel : m_Palette[Cell.Attr & 0xFF];
 			u16 nBack = bBlack ? BlackPixel : m_Palette[Cell.Attr >> 8];
 			bool bBad = false;

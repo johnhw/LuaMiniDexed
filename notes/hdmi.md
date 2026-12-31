@@ -41,9 +41,15 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 
 ### Cells and panes
 
-- A cell is a code page 437 byte and a 16-bit attribute: the foreground's place in a
-  256-colour palette, and the background's. The cells are the truth; the off-screen pixels
+- Each cell takes four bytes. Its 16-bit code is a CP437 byte or a 3 × 4 mask for
+  a tile from the built-in lettering. The other 16 bits hold foreground and
+  background palette places. The cells are the truth, the off-screen pixels
   follow them, and the screen is a copy of those.
+- The built-in letterforms are drawn at build time by `tools/make-ansifonts.lua`
+  from `tools/ansi-lettering.lua`. The mask fills 3, 4 and 3 pixels across the cell,
+  and 4, 5, 5 and 4 pixels down. Its high nibble gives a CP437 approximation for
+  `pane:read`. Covered panes and splashes keep the full codes so they can redraw
+  the same pixels. TheDraw imports and ordinary text use the CP437 font.
 - **Every write compares first.** Writing the same thing again draws nothing, so a script
   may redraw a status line every tick, and a frame drawn once is never touched again.
 - Up to 16 panes, which may not overlap: a layout that fails the check is refused whole and

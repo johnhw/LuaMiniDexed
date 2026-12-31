@@ -139,9 +139,9 @@ public:
 	// nothing stops it after
 	int SetLayout (const md_pane_spec *pSpecs, unsigned nCount);
 	void Put (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars,
-		  unsigned nLength, const u16 *pAttrs, unsigned nAttr);
+		  unsigned nLength, const u16 *pAttrs, unsigned nAttr, const u16 *pCodes = 0);
 	unsigned ReadCells (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars,
-			    u16 *pAttrs, unsigned nLength) const;
+			    u16 *pAttrs, unsigned nLength, u16 *pCodes = 0) const;
 	// A line into log pane nPane; with nKey (not 0) the same as its last
 	// line's, it takes that line's place (a value changing: in place, not
 	// a line each), if no other line came to the pane between
@@ -165,7 +165,7 @@ public:
 	// cells, the log and layouts change as ever behind it, and show when
 	// it ends (a splash)
 	// (While blanked: no freeze; while being shown again, one may start.)
-	void Freeze (unsigned nMillis, const char *pChars = 0, const u16 *pAttrs = 0);
+	void Freeze (unsigned nMillis, const char *pChars, const u16 *pAttrs, const u16 *pCodes = 0);
 	// The screen black (bBlank; burn-in on a stage TV or an OLED panel):
 	// the frames draw it black (within their budget), send that out, and
 	// then draw and send nothing; the cells, the log and layouts change as
@@ -237,9 +237,10 @@ private:
 	};
 	struct TCell
 	{
-		u8 Char;
+		u16 Char;			// CP437 byte, or a fine tile over the same cell
 		u16 Attr;
 	};
+	static_assert (sizeof (TCell) == 4, "the cell code reuses the padding of the CP437 byte");
 	struct TKept				// a log pane's state, kept for its place
 	{
 		unsigned Since;			// the history before this is cleared
@@ -303,7 +304,7 @@ private:
 	void ApplyPanes (bool bDMA);
 	void ApplyScroll (unsigned nPane, bool bDMA);
 	void GetRect (unsigned nPane, unsigned &rX, unsigned &rY, unsigned &rW, unsigned &rH) const;
-	void SetCell (unsigned nRow, unsigned nCol, u8 nChar, u16 nAttr);
+	void SetCell (unsigned nRow, unsigned nCol, u16 nChar, u16 nAttr);
 	void ClearCells (unsigned nPane, u16 nAttr);
 	void DefaultLayout (void);
 	void ResetColours (void);
