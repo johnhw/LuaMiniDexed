@@ -172,6 +172,7 @@ inkernel_limit() {
 	case $1 in
 	perffile) echo 300 ;;	# saves 816 performances, their voices as voice tables: about 90 s in QEMU
 	record|rectake) echo 300 ;;	# 17 s of sound as it is played, which a busy computer took seven times as long for
+	programs) echo 400 ;;	# loads every performance of the card, twice: 30 s on a Pi, over 120 s in QEMU
 	examples) echo 300 ;;	# 38 scripts, as they are played: 120 s was not enough on a Pi
 	*) echo 120 ;;
 	esac

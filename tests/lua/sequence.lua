@@ -664,6 +664,21 @@ function M.run(log)
     end
     return most - least, k
   end
+  -- How fast the sound runs against the clock, 1 on a Pi: the engine's time between two notes half a second apart. In
+  -- QEMU it can be half of that (its processor is a program), and then no note is on the beat, whoever sends it
+  local function pace()
+    local from = clock_us()
+    midi.note_on(1, 60, 1)
+    busy(500)
+    local took = (clock_us() - from) / 1e6
+    midi.note_on(1, 62, 1)
+    busy(100)
+    local n = math.min(native.test.md_test_tg_applied(1, applied, 64), 32)
+    midi.note_off(1, 60)
+    midi.note_off(1, 62)
+    pump(50)
+    return (applied[2 * n - 1] - applied[2 * n - 3]) / rate / took
+  end
   local bpm = tempo.bpm()
   tempo.set_bpm(150)                    -- (a sixteenth: 100 ms)
   local function by_sequence(block)
@@ -686,14 +701,20 @@ function M.run(log)
     end
   end
   for _, block in ipairs { 0, 25 } do
+    local before = pace()
     local mine, n1 = spread(by_sequence(block > 0 and block))
     local theirs, n2 = spread(by_tasks(block > 0 and block))
+    local slow = math.min(before, pace())
     log(("12 notes, the main loop held up for %d ms now and then: off the beat by %.2f ms at most; tempo.at's %.2f ms"):format(block, mine, theirs))
     check(("the engine's notes, held up %d ms: all"):format(block), n1 .. " " .. n2, "12 12")
     -- (a chunk's start, not the moment, is what a delay counts from)
     local chunk = config.current.sound.chunk_size / 2 / rate * 1000
-    check(("... on the beat, held up %d ms"):format(block), mine <= chunk + 2.7, true)
-    if block > 0 then check("... and it matters", theirs > mine + 5, true) end
+    if slow < 0.97 then
+      log(("... the sound runs at %.0f%% of its speed (QEMU): on the beat or not is not looked at"):format(slow * 100))
+    else
+      check(("... on the beat, held up %d ms"):format(block), mine <= chunk + 2.7, true)
+      if block > 0 then check("... and it matters", theirs > mine + 5, true) end
+    end
   end
   check("no key down", keys_down(), 0)
 
