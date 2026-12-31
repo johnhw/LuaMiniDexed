@@ -1909,7 +1909,9 @@ A broken script can't take the instrument down:
   Code that catches the error and goes on, or that waits in a loop for a file, is ended
   once the main loop's pass has taken 10 s, and its script is unloaded.
 - **Files, input, exit:** close the files you open (`f:close()`): one left open may keep it from
-  being saved over. There is no standard input (`io.read()` gives nil), and `os.exit()`
+  being saved over. A file over 256 MB (a long recording) is not deleted by `os.remove`, as the
+  notes would wait for seconds: `require("jobs").remove_file(path, done)` does it while
+  MiniDexed plays, then calls `done(ok, why)`. There is no standard input (`io.read()` gives nil), and `os.exit()`
   is an error: a script ends by returning.
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one

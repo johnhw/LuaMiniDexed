@@ -1675,7 +1675,7 @@ record.save = "stop"          -- stop: the sound is muted while a file is writte
 record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
 record.source = "mix"         -- mix: the output; dry: the TGs before the effects
-record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:"
+record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:", "USB2:"
 record.naming = "auto"        -- auto: recordings/NAME/SESSION/; basic: recordings/; custom: record.path/
 record.path = "recordings"    -- (custom)
 record.audio = true           -- the WAV file (false: only the MIDI file and the patch)
@@ -1793,7 +1793,8 @@ A WAV file holds at most 4 GB (about 3 hours of stereo float).
 **A USB drive** (a stick or a card reader, FAT32 or exFAT) is mounted as it is plugged in,
 as `USB:`, and the HDMI screen's Disk light comes on; the log says if it cannot be read
 (unformatted, or NTFS). With `record.target = "auto"` (the default) recordings go to it
-while it is plugged in, else to the card. Don't pull it out while a file is being saved to
+while it is plugged in, else to the card. A second and a third drive are `USB2:` and `USB3:`:
+`record.target = "USB2:"` records to the second. Don't pull it out while a file is being saved to
 it (the save fails, and the recording is kept to save again). A drive that stops answering is
 given up after 5 seconds or so, and used again once it is taken out and put back. Scripts can read and write
 it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.

@@ -163,6 +163,23 @@ int CFileWork::End (int nResult)
 	return nResult;
 }
 
+// FatFs then knows it, and keeps it right (md_fs_free_kb). FAT32 has it written down; where it has not, all of its FAT
+// would be read, which may take half a minute, with the volume held: it stays unknown
+static int CountFree (const char *pVolume)
+{
+	DIR Root;
+	FRESULT r = f_opendir (&Root, pVolume);
+	if (r != FR_OK)
+	{
+		return -(int) r;
+	}
+	const bool bLong = Root.obj.fs->fs_type == FS_FAT32;
+	f_closedir (&Root);
+	DWORD nClusters;
+	FATFS *pFS;
+	return bLong ? 1 : Result (f_getfree (pVolume, &nClusters, &pFS));
+}
+
 int CFileWork::Begin (void)
 {
 	FILINFO Info;
@@ -207,6 +224,7 @@ int CFileWork::Begin (void)
 	case WorkMakeDir:	return Result (f_mkdir (m_Path));
 	case WorkRemove:	return Result (f_unlink (m_Path));
 	case WorkReplace:	return Result (f_replace (m_Other, m_Path));
+	case WorkSpace:		return CountFree (m_Path);
 	default:		return -(int) FR_INVALID_PARAMETER;
 	}
 }

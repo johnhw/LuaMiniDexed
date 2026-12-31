@@ -1122,6 +1122,8 @@ static void loops_block(const FmOpKernel::Loop *loops, int count, int over) {
       w.m[k] = w.dm[k] = 0;
       w.k[k] = w.k[0];
       w.seq[k] = w.seq[0];
+      if (w.kind == LoopWaves::Noise)
+        w.lines[k] = w.lines[0];
     }
   }
   const size_t state = 2 * over * sizeof(int32_t);

@@ -32,7 +32,6 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | [`host.h`](host.h) | what `host.cpp`, `panel.cpp`, `usbpad.cpp` and `hostnet.cpp` share |
 | [`sim.sh`](sim.sh) | a Pi to use with no Pi: the release's card, with the panel and the network |
 | [`valgrind.supp`](valgrind.supp) | what valgrind says that is harmless |
-| [`zeroed.h`](zeroed.h) | the room for a file's or a folder's entries begins as zeros, in the plain build only: valgrind named their unused last bytes everywhere |
 | [`util.h`](inc/circle/util.h), [`synchronize.h`](inc/circle/synchronize.h) (in `inc/circle/`) | in place of Circle's: C's string functions, and no barriers |
 
 **Its clock is its own.** Time goes on when the code reads the clock, waits, or ends a pass of the main loop; audio is rendered when it is due.

@@ -74,7 +74,7 @@
 -- the session new each boot); "basic", recordings; "custom", record.path.
 --
 -- Where: record.target "auto" uses the first USB drive if one is plugged in
--- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
+-- (storage.lua mounts it), else the card; "SD:", "USB:", "USB2:" or "USB3:" that
 -- one only. While the card is read-only (boot.mode), or has no room in RAM (boot.sdram), a save needs a drive;
 -- without one it is refused, and what was recorded is kept until there is.
 --
@@ -547,12 +547,15 @@ end
 -- The volume to write to: "SD:" or a USB drive's, mounted
 function volume(settings)
   local want = settings.target
-  if want == "auto" or want == "USB:" then
-    local mounted, why = require("storage").mounted("USB:")
-    if mounted then return "USB:" end
-    if want == "USB:" then
-      return nil, mounted == false and "the USB drive: " .. tostring(why) or "no USB drive"
-    end
+  local storage = require "storage"
+  if want == "auto" then
+    local drive = storage.first()
+    if drive then return drive end
+  elseif want ~= "SD:" then
+    local mounted, why = storage.mounted(want)
+    if mounted then return want end
+    local which = want == "USB:" and "USB drive" or "USB drive " .. want
+    return nil, mounted == false and ("the %s: %s"):format(which, tostring(why)) or "no " .. which
   end
   -- (in RAM too: it would be gone at power off)
   if card.mode() ~= "normal" then return nil, "read-only SD card: plug in a USB drive" end

@@ -391,7 +391,7 @@ extern "C"
 	X (unsigned, md_card_mhz, (void)) \
 	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
 	/* md_fs_free_kb: what a volume ("SD:", "USB:") has free, as FatFs counts it: at once, with no look at the */ \
-	/* card and no wait for whoever writes there. -1: it does not know (exFAT; FAT16), or there is no such volume */ \
+	/* card and no wait for whoever writes there. -1: it does not know (exFAT and FAT16, until lfs.count_free), or there is no such volume */ \
 	X (double, md_fs_free_kb, (const char *pVolume))		\
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
@@ -1114,6 +1114,7 @@ extern "C"
 	X (mkdir, CFileWork::WorkMakeDir) \
 	X (remove, CFileWork::WorkRemove) \
 	X (replace, CFileWork::WorkReplace) \
+	X (space, CFileWork::WorkSpace) \
 	X (Full, -CFileWork::ErrorFull) \
 	X (Large, -CFileWork::ErrorLarge)
 

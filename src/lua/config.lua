@@ -1240,6 +1240,8 @@ local function accept(s, value)
   local v, warnings = nil, {}
   local looped = type(value) == "table" and cycle(value, path, {})
   if looped then return nil, ("%s contains itself"):format(looped) end
+  -- (a copy: the caller may go on writing in its own, and what is written there is not checked)
+  value = copy(value)
   if not is_none(s, value) then
     v = checked(s, value, warnings)
     if v == nil then return nil, warnings[1] end

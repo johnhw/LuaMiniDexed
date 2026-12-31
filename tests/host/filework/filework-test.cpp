@@ -361,9 +361,32 @@ static void TestRest (void)
 	Unmount ();
 }
 
+// What a volume has free: exFAT does not say it until it is counted, and then it stays right
+static void TestSpace (void)
+{
+	static BYTE Work[8192];
+	s_Disk.assign (DiskBytes, 0);
+	MKFS_PARM P = { FM_EXFAT, 1, 0, 0, 512 };
+	Check (f_mkfs ("SD:", &P, Work, sizeof Work) == FR_OK, "exFAT: f_mkfs");
+	Mount ();
+	Check (s_FS.fs_type == FS_EXFAT && s_FS.free_clst > s_FS.n_fatent, "exFAT: not known at first");
+	Check (Do (CFileWork::WorkSpace, "SD:", 0, "", 0) == 1 && s_FS.free_clst < s_FS.n_fatent - 2, "exFAT: counted");
+	const DWORD nFree = s_FS.free_clst;
+	Put ("SD:a", string (100 * 512, 'x'));
+	const DWORD nWith = s_FS.free_clst;
+	Check (nWith == nFree - 100, "exFAT: a file's room is gone");
+	Unmount ();
+	Mount ();
+	Check (Do (CFileWork::WorkSpace, "SD:", 0, "", 0) == 1 && s_FS.free_clst == nWith, "exFAT: the same, counted again");
+	Check (Do (CFileWork::WorkRemove, "SD:a", 0, "", 0) == 1 && s_FS.free_clst == nFree, "exFAT: removed, it is back");
+	Check (Do (CFileWork::WorkSpace, "USB:", 0, "", 0) < 0, "no such volume");
+	Unmount ();
+}
+
 int main (void)
 {
 	TestRest ();
+	TestSpace ();
 	TestFailures ();
 	TestPower ();
 	TestPauses ();

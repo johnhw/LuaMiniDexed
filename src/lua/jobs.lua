@@ -6,6 +6,7 @@
 --                                may pause for seconds in a write). text: a string, or a
 --                                function giving it (or nil and why), run when the write's turn
 --                                comes, in steps (it may yield). Returns true
+--   jobs.remove_file(path [, done])  deletes one, beside the main loop: a very large one takes seconds
 --   jobs.write_steps(path, text) the same within a job: true, or nil and why
 --   jobs.pause(name)             a step() for work in many small parts, to be called after each:
 --                                it ends the job's step once that has taken jobs.StepUs
@@ -153,6 +154,14 @@ function M.write_file(path, text, done)
     local ok
     ok, why = M.write_steps(path, text)
     if not ok then return nil, "cannot be written: " .. tostring(why) end
+    return true
+  end }
+end
+
+function M.remove_file(path, done)
+  return M.add { kind = "remove", where = path:match("[^/]*$"), done = done, fn = function()
+    local ok, why = files.beside(os.remove, path)
+    if not ok then return nil, "cannot be deleted: " .. tostring(why) end
     return true
   end }
 end

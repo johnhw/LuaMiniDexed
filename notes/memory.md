@@ -43,7 +43,7 @@ Lua stops 64 MB before the heap's end (`CLuaEngine::SetMemoryLimit`): a script t
 Then:
 
 1. What is garbage by now is freed (`CollectAll`), which LuaJIT does not try by itself. Near the limit it is freed before
-   anything is refused.
+   anything is refused; near what Lua had when the heap refused it, too (`s_nCeiling`): what a script left would fill the heap, and a save be refused.
 2. If that made room, the main loop goes on, as after a stop by the watchdog, without the script that was running.
 3. If three passes in a row end so, Lua stops: a full reset, which on a Pi is a restart.
 

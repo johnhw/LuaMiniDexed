@@ -107,6 +107,8 @@ static long long s_nLuaBytes = 0;	// (the new state's first blocks, not counted
 					//  in sizes, can take it a little below 0)
 static size_t s_nMemoryLimit = 0;
 static unsigned s_nRefused = 0;	// refused at the limit or the reserve
+static long long s_nCeiling = 0;	// what Lua had when it was refused a block, with that: the limit, or less when
+					//  the heap had no more. Near it the garbage is freed
 static unsigned s_nCollectedAt = 0;	// CollectAll's last end, in us
 static unsigned s_nCollectWait = 0;	// and how long till the next, near the limit
 
@@ -133,6 +135,12 @@ static size_t HeapFree (void)
 	// (LuaJIT's blocks and C++'s new come from below 1 GB, whatever the Pi
 	// has above it: HEAP_DEFAULT_MALLOC, HEAP_DEFAULT_NEW)
 	return CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_LOW);
+}
+
+static void Refused (long long nMore)
+{
+	s_nRefused++;
+	if (s_nLuaBytes + nMore < s_nCeiling) s_nCeiling = s_nLuaBytes + nMore;
 }
 
 static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t nNewSize)
@@ -176,7 +184,7 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 	}
 	if (s_nLuaBytes + (long long) nNew - (long long) nOld > (long long) s_nMemoryLimit)
 	{
-		s_nRefused++;
+		Refused ((long long) nNew - (long long) nOld);
 		return 0;
 	}
 
@@ -192,14 +200,14 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 	void *pResult = (*s_pBaseAlloc) (pParam, 0, 0, nNewSize);
 	if (pResult == 0)
 	{
-		s_nRefused++;
+		Refused ((long long) nNew - (long long) nOld);
 		return 0;
 	}
 	size_t nFree = HeapFree ();
 	if (nFree < nFreeBefore && nFree < MemoryReserve / 2)
 	{
 		(*s_pBaseAlloc) (pParam, pResult, nNewSize, 0);
-		s_nRefused++;
+		Refused ((long long) nNew - (long long) nOld);
 
 		return 0;
 	}
@@ -240,6 +248,7 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 									: MinMemoryLimit;
 	}
 
+	s_nCeiling = s_nMemoryLimit;
 	LOGNOTE ("Lua may use %u MB", (unsigned) (s_nMemoryLimit / (1024 * 1024)));
 }
 
@@ -586,9 +595,11 @@ void CLuaEngine::Tick (void)
 	// garbage by now is freed, and if that makes room it goes on, as after a
 	// stop. Three passes in a row that end so: Lua needs more than there is.
 	// Near the limit it is freed too, now and then, before anything is
-	// refused (the collector's own cycle would begin past it)
+	// refused (the collector's own cycle would begin past it). Near what it
+	// had when the heap refused it, also: what a script left would keep the
+	// heap full, and a save would be refused next
 	const bool bHungry = s_nRefused != nRefused;
-	const bool bNear =    s_nLuaBytes > (long long) s_nMemoryLimit / 4 * 3
+	const bool bNear =    s_nLuaBytes > s_nCeiling / 4 * 3
 			   && CTimer::GetClockTicks () - s_nCollectedAt > s_nCollectWait;
 	if ((bHungry || bNear) && CollectAll () && !bOK && ++m_nHungryTicks < 3)
 	{

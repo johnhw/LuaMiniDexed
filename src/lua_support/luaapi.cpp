@@ -710,6 +710,7 @@ static bool s_bDirOpen[MaxOpenDirs];
 
 void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
 {
+	memset (pInfo, 0, sizeof *pInfo);	// (its last bytes are no field's, and Lua takes them too)
 	pInfo->size = (double) pFileInfo->fsize;
 	pInfo->date = pFileInfo->fdate;
 	pInfo->time = pFileInfo->ftime;

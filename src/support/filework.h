@@ -46,6 +46,7 @@ public:
 		WorkMakeDir,
 		WorkRemove,
 		WorkReplace,		// pOther in the place of pPath (f_replace)
+		WorkSpace,		// what the volume pPath has free is counted, if that is not known
 		WorkUnknown
 	};
 

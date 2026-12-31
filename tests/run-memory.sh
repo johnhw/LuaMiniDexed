@@ -5,8 +5,7 @@
 #   - A recording longer than its part gets less; the heap has as much as before, and gives
 #     none to it. Its memory comes back when it is off, time after time.
 #   - A script that takes all it can, beside it, gets "not enough memory", caught or not; Lua
-#     goes on, notes play and a performance is saved, with no reset (at the second try at the latest:
-#     the first may be refused, if what the script left is not yet collected, and that has it collected). The same with little left
+#     goes on, notes play and a performance is saved, with no reset, at the first try. The same with little left
 #     of the heap (md_test_use_memory: a leak, say).
 #   - With nothing left C++ stops the kernel (on a Pi it restarts, 2 s later): silence, and
 #     the reason in the log.
@@ -61,7 +60,7 @@ EOF2
 	L=$OUT/memory-$kb.log
 	check "$kb KB of the heap left, recording: a script is refused the rest" "$L" "GREEDY	false	not enough memory"
 	check "$kb KB of the heap left: a note plays then, and is recorded" "$L" "PLAYS	1	true	recording"
-	check "$kb KB of the heap left: a performance is saved" "$L" "SAVED	true"
+	check "$kb KB of the heap left: a performance is saved" <(grep -a "lua: SAVED" "$L" | head -1) "SAVED	true"
 	grep -a "Full reset\|Lua stopped" "$L" && { echo "memory: $kb KB left: Lua was reset: FAILED"; STATUS=1; }
 done
 

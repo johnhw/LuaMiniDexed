@@ -21,12 +21,3 @@
    fun:cmp_lfn
    fun:dir_find
 }
-# The engine does four loops at once. With fewer, the places over have a gain of 0, and nobody takes what they give; of
-# noise's the lines are not even filled in (fm_op_kernel.cpp, loops_block)
-{
-   noise-spare-lane
-   Memcheck:Value8
-   fun:table_lookup
-   fun:lookup
-   fun:quadrature
-}

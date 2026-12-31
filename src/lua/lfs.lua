@@ -3,6 +3,9 @@
 -- like "SD:/performance". Implemented: dir, attributes, mkdir, rmdir.
 -- os.remove and os.rename work through newlib already.
 --
+-- os.remove refuses a file over lfs.LargestRemove outside a job: freeing its room would hold the main loop, and the
+-- notes, for seconds, and the Pi restarts after 15. jobs.remove_file does it beside the main loop.
+--
 -- Additions to the lfs API: lfs.entries(path) iterates over names and their
 -- attributes in one pass, and attribute tables have the FAT attribute bits
 -- (attrib) and the 8.3 name (altname, "" if the same as the name);
@@ -13,6 +16,7 @@
 -- lfs.replace(tmp, path) puts the file tmp in place of path, or of none
 -- (datafile.replace), so that a power cut leaves one or the other;
 -- lfs.error_text(code) a FatFs error code's (FRESULT's) text;
+-- lfs.count_free(volume) has the free room of an exFAT drive counted (md_fs_free_kb then knows it), in a job;
 -- lfs.read(path [, most]) and lfs.write(path, tmp, text): a whole file, within files.beside (datafile.lua's are for all).
 --
 -- Within files.beside (a job's), all of this but io's goes by a task, and the job yields meanwhile: files.lua.
@@ -71,13 +75,21 @@ local function retried(fn)
 end
 
 -- io and os too
-local beside                    -- (below)
+local M = {}
+M.LargestRemove = 256e6         -- bytes (815 MB took 11 s, on a slow stick with small clusters)
+local beside, size_of           -- (below)
 for _, name in ipairs { "remove", "rename" } do
   local fn = retried(os[name])
   os[name] = function(path, ...)
     local why = card.refusal(path)
     if why then return nil, why, 13 end         -- (EACCES)
     if name == "remove" and files.is_beside() then return beside("remove", path) end
+    if name == "remove" then
+      local size = size_of(path)
+      if size > M.LargestRemove then
+        return nil, ("%s: %d MB, too large to delete at once: use jobs.remove_file"):format(path, size / 1e6), 27  -- (EFBIG)
+      end
+    end
     return after(fn(path, ...))
   end
 end
@@ -130,11 +142,11 @@ do
   os.exit = function() error("os.exit: a script ends by returning", 2) end
 end
 
-local M = {}
-
 M.Some = 64                     -- a folder's entries read at once, if a pause is asked for (M.each)
 
 local info = ffi.new("md_fileinfo")
+
+function size_of(path) return native.md_fs_stat(path, info) == 1 and info.size or 0 end
 
 -- FatFs error codes (FRESULT), for error messages
 local errors = {
@@ -321,6 +333,11 @@ function M.rmdir(path)
   local why = card.refusal(path)
   if why then return nil, why, 10 end
   return result(native.md_fs_unlink(path), path)
+end
+
+function M.count_free(volume)
+  if not files.is_beside() then return nil, "only in a job" end
+  return beside("space", volume)
 end
 
 function M.replace(tmp, path)

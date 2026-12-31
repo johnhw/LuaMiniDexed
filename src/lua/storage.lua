@@ -3,6 +3,7 @@
 --
 --   storage.mounted(volume)    true if mounted ("USB:"); false and why if
 --                              plugged in but not mountable; nil if absent
+--   storage.first()            the first drive that is mounted: its volume, or nil
 --   storage.hold(volume, on)   a file is being written there (record.lua's
 --                              save): it is not let go meanwhile
 --   storage.writing(volume)    true while one is (held)
@@ -16,6 +17,8 @@ local native = require "native"
 local hooks = require "hooks"
 local sched = require("sched").own
 local fault = require "fault"
+local files = require "files"
+local jobs = require "jobs"
 local lfs = require "lfs"
 local util = require "util"
 local log = util.logger("storage")
@@ -40,6 +43,12 @@ function M.mounted(volume)
   return s
 end
 
+function M.first()
+  for _, d in ipairs(M.Drives) do
+    if state[d.volume] then return d.volume end
+  end
+end
+
 function M.hold(volume, on)
   held[volume] = on or nil
 end
@@ -59,6 +68,14 @@ function M.poll()
         state[v] = r == 1
         if r == 1 then
           log("%s mounted (%s)", v, d.device)
+          -- (exFAT: counted, a second at most; then a recording knows how long there is room for)
+          if native.md_fs_free_kb(v) < 0 then
+            jobs.add { kind = "space", where = v, fn = function()
+              local ok, err = files.beside(lfs.count_free, v)
+              if not ok then log.warn("%s: what it has free is not known: %s", v, tostring(err)) end
+              return true
+            end }
+          end
         else
           why[v] = lfs.error_text(-r)
           log.warn("%s (%s) not mounted: %s", v, d.device, why[v])
