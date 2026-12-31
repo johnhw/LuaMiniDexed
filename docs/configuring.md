@@ -1061,7 +1061,7 @@ to follow a complete task.
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
 | **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
 | **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI](#midi)) |
-| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest. Name; Store, into a bank; Keep, into your favourites; Randomize |
+| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest. Name; Store, into a bank; Keep, into your favourites; Init Voice, a plain sine to start from; Randomize |
 | **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Every Nth, and then Which Nth), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
 | **Output Delay** | the whole TG sounds this many ms late |

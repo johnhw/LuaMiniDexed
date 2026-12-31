@@ -110,7 +110,7 @@ Not decided: each with the question to be answered first.
 | The live page over Wi-Fi without MIDI (P13) | a second link is a second thing to keep. OSC is there; a line in [`patch_editor.md`](../../docs/patch_editor.md) |
 | All TGs → Low and High; Performance → New from nothing (P22) | Split does the first; "INIT-Multitim." is the second, once it is named |
 | The DX7's function changes over SysEx (P14) | real, but one person with one panel. A word in the docs that they are passed over |
-| Init Voice, carriers marked, operators' labels (P16) | the patch editor shows them. INIT VOICE is in [`open.md`](../open.md#synth-cores) already |
+| Carriers marked, operators' labels (P16) | the patch editor shows them |
 | Kernels with more synths in the release (P6, P8, P12) | undecided for its own reasons ([`open.md`](../open.md#synth-cores)); this review only counts three who ask |
 | The recorder writing as it plays, by default (P13) | most have mains power, and it fills the card. It is two items in the Record menu, and they stay as set (6) |
 | A mode louder than a warning when a preset is too much for the Pi (P12) | the guard acts, and he likes to find out. That it took notes could be a Problem, when next in there |

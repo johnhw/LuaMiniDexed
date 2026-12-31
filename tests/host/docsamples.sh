@@ -83,7 +83,7 @@ local function gather(path, from, to)
   end
 end
 gather("src/lua/menu/layout.lua", "\n  main = { wrap = true,", "\n}\n")
-gather("src/cores/dexed/lua/dx7menus.lua", "\n  M.insert(Menus.tg,", "\n  -- (its voice editor")
+gather("src/cores/dexed/lua/dx7menus.lua", "\n  M.insert(Menus.tg,", "\n  -- An operator's TX81Z items")
 for _, x in ipairs { { "src/lua/record.lua", "submenu_item%(\"([^\"]+)\"" }, { "src/lua/record.lua", "command_item { name = \"([^\"]+)\"" },
                      { "src/lua/tempo.lua", "target_item%(\"([^\"]+)\"" }, { "src/lua/tempo.lua", "value_item {%s+name = \"([^\"]+)\"" },
                      { "src/lua/synthcore.lua", "{ \"(Library)\", menu" } } do

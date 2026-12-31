@@ -6,7 +6,7 @@
 --      step: menu.UndoRun 0), the item shown again; a new change drops
 --      what could be redone; a step that changed nothing is not kept.
 --   2. Steps close together are one (a sweep of the encoder); set_value.
---   3. A whole voice (Randomize): back as it was, at once. A program
+--   3. A whole voice (Randomize, Init Voice): back as it was, at once. A program
 --      change: the voice before, edits and all, and its number; a bank.
 --      All TGs' value: each TG's back. A performance loaded: no undo or
 --      redo while it loads, then the edits before it back. The time each
@@ -109,6 +109,19 @@ function M.run(log)
   check("redo", menu.redo(), true)
   check("redo: the random voice", S.voice_name(1), random)
   menu.undo()
+  -- a new voice of the DX7 (Init Voice): one plain sine, and the voice before is one undo away
+  check("Init Voice is there", menu.go("/TG1/Edit Voice/Init Voice") ~= nil, true)
+  if menu.go("/TG1/Edit Voice/Init Voice") then
+    local was, level = S.voice_name(1), S.voice_get(1, "op1.level")
+    menu.event("select")
+    settle()
+    check("a new voice", S.voice_name(1), "INIT VOICE")
+    check("one sine", S.voice_get(1, "op1.level") .. " " .. S.voice_get(1, "op2.level"), "99 0")
+    menu.undo()
+    settle()
+    check("the voice before", S.voice_name(1) .. S.voice_get(1, "op1.level"), was .. level)
+  end
+
   if menu.go("/Performance/Randomize") then
     menu.undo_clear()
     t0 = fault.clock()

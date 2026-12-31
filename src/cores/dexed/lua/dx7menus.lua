@@ -126,8 +126,4 @@ return function(M)
   end
   gather("Pitch EG", "^pitch_eg")
   gather("LFO", "^lfo%.", "pitch_mod_sens")
-  -- (its voice editor is lua-1.6's: a new voice is INIT VOICE, in no bank's place)
-  for i, item in ipairs(Menus.edit_voice) do
-    if item[3] == "init" then table.remove(Menus.edit_voice, i) break end
-  end
 end

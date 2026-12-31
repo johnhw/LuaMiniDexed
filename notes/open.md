@@ -333,7 +333,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - **The core `retro`** ([`engines.md`](engines.md#retro-srccoresretro)), new on 29 December 2026, is a draft until the user has heard it: seven recordings of its chiptune effects are in `~/build/w-retro-out`. To judge: whether they sound like what they are called, how loud they are beside each other, whether `frames` and `bits` are coarse in the right way (a level's step takes 1.3 ms, a chip's
   is at once), the drums. Before it is no draft: its names and choices looked at once more, as they are promises then. **Its time on a Pi** is not measured (none answered): [`chunkbench.lua`](../tests/hw/chunkbench.lua), and Open Hat with all its notes.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
-- **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.
+- **The DX7:** its harmonic tables got ready as a font is.
 
 **Not now, as each can be added without breaking anything:** scripts with parameters of their own (tried, and works: a file keeps what it does not know), roles ("this is the brightness", for a
 knob that works with any core), a parameter shown only if another has some value, the most TGs a core can serve, a core whose sound does not come through `Render` (real SID chips), MIDI-CI.
