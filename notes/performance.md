@@ -46,6 +46,7 @@ few ns from day to day.
 | lua-1.6 | 1203-1214 | 350aa0e4 | 2026-12-24, with the Pi 4's newer firmware; `load.sh 16 32`: 24% at worst |
 | 54601a5 (no release) | 1213-1216 | 350aa0e4 | 2026-12-26, a TG's level taken in each chunk; 558fcda in turn: 1201-1209. The pad core's note as before, 4.8 us a block |
 | a synth for each TG, a kernel with the DX7 alone (no release) | 1201-1209 | 350aa0e4 | 2026-12-26; `load.sh 16 32`: 23% at worst |
+| lua-1.7 (cba39fe4, its Lua and docs not yet the last) | 1217-1220 | 350aa0e4 | 2026-12-31; lua-1.6's own kernel in the same session: 1194-1200, so 1.8% more |
 
 **Several synth cores in a kernel** (Pi 4, 26 December 2026, all five in it: 4.8 MB, 5.97 with its static data of the 6.29 there may be):
 
@@ -235,6 +236,8 @@ the others with the release's settings and performance.
 
 - **The wiring looked at** ([`design.md`](design.md#bad-wiring), Bad wiring), measured on the Pi 4, 26 December 2026: `pinguard`, at every boot, nothing that can
   be seen (the same within the 10 ms that boots differ by, on or off); `pinsafe`, with the demo only, 0.20 s (0.14 s of it the survey, before the first sound).
+- **lua-1.7** (cba39fe4, 31 December 2026, a warm reboot, the development card: 32 TGs, the HDMI screen): the start-up performance applied at 0.96 s on `boot`'s clock,
+  three times within 2 ms; with `debug.demo` on, which looks at the wiring too, 1.16 s. The largest steps: Lua's modules 0.08 s, 32 TGs applied 0.10 s.
 - **The Pi cannot see its first 4 s:** its clock starts after the boot ROM and the EEPROM's
   bootloader. The console's `boot` counts from there; [`boottime.py`](../tests/hw/boottime.py) times the rest from a PC.
 - **Every boot time given up to lua-1.5** (0.80 s for lua-1.5, 4.4 s to 0.79 s in December 2026)
