@@ -250,6 +250,8 @@ Before a performance with <a href="#other-synths">another synth</a> goes, the ed
 <h3 id="the-live-page">The live page</h3>
 <p>Open <strong>Live</strong> in the editor's header to control the sound already playing on the Pi. Choose the Pi's MIDI output and press <strong>Connect</strong>. Turn a control in the browser to hear it on the Pi. Turn the Pi's own control and you will see the value update in the browser. To keep these edits, save the performance on the Pi.</p>
 <ul><li>
+The page needs a MIDI cable or USB between the computer and the Pi, not Wi-Fi alone. From a tablet or a phone over Wi-Fi, use an OSC app: every parameter has an address there (a layout for the stage).
+</li><li>
 The page asks the Pi what it has, so it shows the parameters of whatever synth is in its kernel, not only the DX7's, with your own labels and ranges (<code>synth.params</code> in <code>minidexed.lua</code>). It needs a LuaMiniDexed newer than 1.6.
 </li><li>
 Where the kernel has several synths, a TG's tab is made for the one it plays, which you can change there.

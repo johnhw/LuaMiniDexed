@@ -35,7 +35,7 @@ way to put files on the card. Anyone on that network can send OSC, so use one of
 | A button for each cue, momentary | `/cue/go/bass` with 1 when pressed, 0 when let go | |
 | Button *Cancel* | `/cue/cancel` with 1 | |
 | Button *Stop* | `/cue/stop` with 1 | |
-| Button *Refresh* | `/cue/state` with 1 | all the rows below |
+| Button *Refresh* | `/cue/state` with 1 | *Playing*, *Waiting*, *Clock* and the XY pad; a fader has an address of its own (below) |
 | Button *Let go* | `/midi/release` with 1 | |
 | Label *Playing* | | `/cue/playing` with the cue's name, as it starts; `-`: none |
 | Label *Waiting* | | `/cue/waiting` with the cue that waits for its bar |

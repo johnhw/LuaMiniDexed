@@ -317,7 +317,7 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 		}
 		const more = list.slice(tgs), ch = S.tg.get('channel');
 		const heard = more.flatMap((t, i) => ((check(ch, t?.channel)?.[0] ?? ch.default) !== 'off' ? [tgs + 1 + i] : []));
-		const past = heard.length ? `The editor has ${tgs} TGs: TG ${heard.join(', ')} ${heard.length > 1 ? 'are' : 'is'} not shown or played here, but kept as in the file, and exported and sent with the rest.` : '';
+		const past = heard.length ? `The editor has ${tgs} TGs: TG ${heard.join(', ')} ${heard.length > 1 ? 'are' : 'is'} not shown or played here, but kept as in the file, and exported and sent with the rest: a Pi that has so many TGs plays ${heard.length > 1 ? 'them' : 'it'}.` : '';
 		const note = [foreign(tg), past].filter(Boolean).join(' ');
 		const own = {};
 		for (const f of S.performance.values()) {

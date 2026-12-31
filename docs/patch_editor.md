@@ -487,6 +487,8 @@ Turn a control in the browser to hear it on the Pi. Turn the Pi's own
 control and you will see the value update in the browser. To keep these
 edits, save the performance on the Pi.
 
+- The page needs a MIDI cable or USB between the computer and the Pi, not Wi-Fi alone. From a tablet or a phone over Wi-Fi, use an
+  [OSC](configuring.md#osc) app: every parameter has an address there ([a layout for the stage](tablet_stage.md)).
 - The page asks the Pi what it has, so it shows the parameters of whatever synth is in its
   kernel, not only the DX7's, with your own labels and ranges (`synth.params` in
   `minidexed.lua`). It needs a LuaMiniDexed newer than 1.6.

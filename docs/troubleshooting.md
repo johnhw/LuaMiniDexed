@@ -129,7 +129,7 @@ keep a working configuration. [Choose a wiring check](wiring.md#choose-a-wiring-
   and session folders. The **Saved** message gives the filename. While
   writing, the dashboard's **Configuration** panel shows the session
   folder and filename. Afterward, look for the recorder's **saved** line
-  in the log for the full path. **Record → File** shows just the name,
+  in the log for the full path. **Record → Next file** shows just the name,
   such as `0001`. In a read-only mode, use a writable USB drive that the
   mode allows.
 - **A save stopped or failed?** If the instrument is still on and the recorder

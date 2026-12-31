@@ -9,7 +9,7 @@ selected as the source, the clock badge flashes amber.
 
 ## Try it on your screen
 
-In the menus, open **Screen**, then **Dashboard**, and turn to `hdmistage`. With an LCD or another display on the box, it is
+In the menus, open **Screen**, then **Dashboard**, and turn to **Stage** (`hdmistage` in the settings). With an LCD or another display on the box, it is
 there at the next start too. With none, it lasts until power off, as this dashboard shows no menus to go back by; ↓ or Ctrl+Z takes you back.
 
 Or, in the [serial or telnet console](using_lua.md#the-serial-console), run the

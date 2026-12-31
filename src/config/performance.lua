@@ -155,6 +155,7 @@ local wind = { name = "WIND", algorithm = 32,
   } }
 
 return {
+  name = "First Light",
   tempo = 84,
   tg = {
     -- TGs 1-8: a whole sound on a Pi 2 or 3; TG 1 alone on a Pi 1

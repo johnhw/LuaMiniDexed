@@ -1463,7 +1463,7 @@ its number in `midi.nrpn`. `CC50 Menu key` means that this CC works the menus: u
 
 Endless encoders that send relative values are found as they are learnt (the screen
 says `rel`): those that send 1 up and 127 or 65 down, and those that send 65 up and 63 down.
-A knob that jumps the value when you first touch it can wait instead: *Knob Pickup* in the MIDI menu, or
+A knob that jumps the value when you first touch it can wait instead: *Knob Pickup* in MIDI, Learn, or
 in `minidexed.lua`, where a new card has it on (a card set up before 1.7 stays as it was):
 
 ```lua

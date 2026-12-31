@@ -15,7 +15,7 @@ Connect your instrument, hear a sound and choose one you want to keep. You can d
 |---|---|
 | Raspberry Pi and power supply | Start with a Pi 4 if you are choosing a board. It is the most tested model. Use a power supply rated for your model. |
 | microSD card | Use a card of 8 GB or more for the release image. Back it up first if it has files you want to keep. |
-| A way to hear it | The release is set up for an I²S DAC, a small audio board such as a PCM5102A. Connect its output to powered speakers, an amp or mixer, or use a headphone output if your unit has one. A TV with speakers or a Pi's own headphone jack can work too. Check [Other sound outputs](#other-sound-outputs) before you boot with either. |
+| A way to hear it | The release is set up for an I²S DAC, a small audio board such as a PCM5102A. Connect its output to powered speakers, an amp or mixer, or use a headphone output if your unit has one. A TV with speakers works too on a Pi 2, 3 or 4: with the screen on, as on the release card, it has the sound beside the DAC with nothing to set. A Pi 5, a Pi 1 and a Zero send no sound over HDMI. For a Pi's own headphone jack, see [Other sound outputs](#other-sound-outputs) before you boot. |
 | A way to play | Use a USB MIDI keyboard, a USB computer keyboard or a [supported wired gamepad](#play-with-a-game-pad). |
 | A way to see the menus (optional) | Use the unit's small display and menu knob, or connect a monitor or TV over HDMI. For a new hardware build, see the [pinout and board presets](wiring.md#pinout). |
 
@@ -205,10 +205,10 @@ make a knob change the cutoff of TG 1 while you play.
 To assign several knobs, open each target value and move its knob before
 you close Learn Mode.
 
-**MIDI → Learnt CCs** lists the saved assignments. Select one there to
+**MIDI → Learn → Learnt CCs** lists the saved assignments. Select one there to
 forget it, or to say that it is an encoder and not a knob. On a writable card, mappings are kept between power cycles.
 Learn Mode turns itself off after two minutes in which nothing was learnt.
-If a knob jumps to its physical value when moved, turn on **MIDI → Knob Pickup** (a new card has it on).
+If a knob jumps to its physical value when moved, turn on **MIDI → Learn → Knob Pickup** (a new card has it on).
 The knob then waits until it reaches the value, and the display says so: `50, knob 78`.
 [MIDI learn, pickup and endless encoders](configuring.md#midi)
 
@@ -253,7 +253,7 @@ then save, eject the card and restart the Pi.
 | What you use | What to add |
 |---|---|
 | A Pi with a built-in headphone jack | `sound.device = "pwm"`. If it is silent, try the other socket: the DAC board has one of its own |
-| A TV or monitor for audio on a supported Pi | `sound.device = "hdmi"`. A Pi 5, a Pi 1 and a Zero have no sound over HDMI here: they need another output. |
+| A TV or monitor for audio on a supported Pi | Nothing, with the screen on (`sound.also_hdmi`). With it off: `sound.device = "hdmi"`. A Pi 5, a Pi 1 and a Zero have no sound over HDMI here: they need another output. |
 | A small I²C OLED | `display.type = "ssd1306"` |
 | An SPI colour display | `display.type = "st7789"` and the matching SPI pins. [Display setup](configuring.md#displays) |
 | A character LCD at a different address | For example, `hd44780.i2c_address = 0x3F`. Use the address of your own board. |
