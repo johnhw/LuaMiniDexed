@@ -554,7 +554,7 @@ M.schema = {
   { "gamepad.channel",                  "number", 1,            "the channel of what a pad plays", min = 1, max = 16 },
 
   { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot; false: no user scripts", needs = "scripts" },
-  { "lua.always_load",                  "string", "",           "scripts of SD:/lua/library that are there whatever performance plays, by name, apart by spaces: \"setlist\" (Always in Performance > Scripts)", needs = "scripts" },
+  { "lua.always_load",                  "string", "",           "scripts of SD:/lua/library that are there whatever performance plays, by name, apart by spaces: \"setlist\" (Always in Performance > Scripts)", needs = "scripts", without = "" },
   { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system", needs = "script_sysex" },
   { "lua.random_seed",                  "number", 0,            "what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each", min = 0, max = 999999 },
   { "lua.live_reload",                  "bool",   true,         "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)", needs = "live_reload" },
