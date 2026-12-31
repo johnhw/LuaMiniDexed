@@ -94,6 +94,7 @@ edit).
 | [`asleft`](asleft.lua) | The box starts as it was left: the settings changed in the menus, and the volume, kept on the card |
 | [`usbsound`](usbsound.lua) | What the USB audio interface does (`sound.also_usb`), or why it is not used, in words |
 | [`sched`](sched.lua) **S** | Timed tasks: arpeggios, note delays, slow LFOs |
+| [`mutesolo`](mutesolo.lua) **S** | A TG muted or soloed while playing: no setting, never saved |
 | [`tempo`](tempo.lua) **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
 | [`signature`](signature.lua) | The time signatures there are, and a bar's length in beats |
 | [`sequence`](sequence.lua) **S** | Notes and other events at beats, from a MIDI file or a script's, played exactly on the beat and changed as they play |

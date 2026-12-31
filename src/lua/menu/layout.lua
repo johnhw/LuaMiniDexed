@@ -432,7 +432,7 @@ M.Menus = {
 
   tg = { prefix = "tg{tg}.",
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Synth", "synth", several = true }, { "Volume", "volume" },
-    { "Pan", "pan", multi = true }, { "Reverb Send", "reverb_send", was = "Reverb-Send", multi = true },
+    { "Mute/Solo", "@mute_solo", multi = true }, { "Pan", "pan", multi = true }, { "Reverb Send", "reverb_send", was = "Reverb-Send", multi = true },
     { "Delay Send", "delay_send", was = "Delay-Send", multi = true }, { "Detune", "detune", uses = "detune" },
     { "Overdrive", "overdrive", uses = "overdrive" }, { "Scale", "@tuning", uses = "tuning" },
     { "Pitch Bend", menu = "pitch_bend", uses = "pitch_bend" },

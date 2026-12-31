@@ -305,6 +305,11 @@ void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 	}
 }
 
+void md_tg_silent (unsigned nTG, int bSilent)
+{
+	if (ToIndex (nTG, CConfig::AllToneGenerators)) s_pEngine->SetTGSilent (nTG, bSilent != 0);
+}
+
 int md_tg_param_info (unsigned nCore, unsigned nParam, md_param_info *pInfo)
 {
 	if (nParam >= TGParamCount || CSynthEngine::GetCoreInfo (nCore - 1) == 0 || pInfo == 0)

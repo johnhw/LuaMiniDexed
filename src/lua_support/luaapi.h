@@ -481,6 +481,8 @@ extern "C"
 	/* The TG parameters (core/tgparam.h): md_tg_param sets one (clamped); */ \
 	/* info: 0 if there is no parameter nParam; its default is core nCore's (from 1) */ \
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
+	/* TG nTG not heard (lua/mutesolo.lua): its volume stays, and what it has in the effects rings out */ \
+	X (void, md_tg_silent, (unsigned nTG, int bSilent)) \
 	X (int, md_tg_param_info, (unsigned nCore, unsigned nParam, md_param_info *pInfo)) \
 	X (void, md_tg_midi_channel, (unsigned nTG, int nValue)) \
 	/* Notes outside nLow..nHigh are not played; nShift moves the rest */ \

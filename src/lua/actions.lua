@@ -32,6 +32,9 @@
 -- Built in (amount: its default):
 --   mute, mute_on, mute_off      the output (a full reset or System Reset
 --                                unmutes)
+--   tg_mute:N, tg_solo:N         TG N silent, or heard again; only the soloed TGs heard, or all again
+--                                (mutesolo.lua; no N: the TG whose menus are open)
+--   solo_off                     no TG soloed any more
 --   volume_up, volume_down (synth.VolumeStep)   master volume, of 127; up unmutes
 --   volume (1)                   encoder: steps x amount
 --   tune_up, tune_down (1)       tune offset (every TG), cents
@@ -250,6 +253,15 @@ local function mute(on)
   tell("Sound", on and "Muted" or "On", on and "" or "Volume " .. synth.master_volume())
 end
 
+-- A TG muted or soloed, or no more: what it is now is said
+local function tg_way(what, tg)
+  tg = tg or require("menu").tg()
+  local mutesolo = require "mutesolo"
+  local on = mutesolo[what](tg)
+  if on == nil then return tell("TG" .. tg, "Not there", "") end
+  tell("TG" .. tg, what == "mute" and "Mute" or "Solo", on and (what == "mute" and "Muted" or "Only this") or "Off")
+end
+
 local function tune(cents)
   tuning.set_offset(tuning.offset() + cents)
   local now = tuning.offset()
@@ -374,6 +386,12 @@ builtin = {
   mute = function() mute(not synth.muted()) end,
   mute_on = function() mute(true) end,
   mute_off = function() mute(false) end,
+  tg_mute = function(tg) tg_way("mute", tg) end,
+  tg_solo = function(tg) tg_way("solo", tg) end,
+  solo_off = function()
+    require("mutesolo").solo_off()
+    tell("Solo", "Off", "")
+  end,
   lock = function()
     local ok, why = require("ui").lock()
     if not ok then tell("Lock", "Not locked", why) end

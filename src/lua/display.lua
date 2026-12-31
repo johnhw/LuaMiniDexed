@@ -271,6 +271,10 @@ local function rewrite()        -- (the top layer again)
   if w then show(w) end
 end
 
+-- Written again: the title's mark (M.mark_title) is another
+function M.refresh() rewrite() end
+M.mark_title = nil              -- fn(menu) -> the title marked, or nil (mutesolo.lua)
+
 -- A MIDI message arrived ("note" or "cc"): the mark shows it
 function M.activity(kind)
   if not M.midi_activity then return end
@@ -336,7 +340,9 @@ function show(w)
   end
   if welcome then return end            -- (shown when it ends)
   -- (as long as it lasts, in the place of the menu's title: else a box that is silent looks like any other)
-  if muted == 1 and w == last and not param:find("%?$") then menu = M.marked("MUTED", menu) end      -- (a question has the line)
+  if w == last and not param:find("%?$") then   -- (a question has the line)
+    menu = muted == 1 and M.marked("MUTED", menu) or M.mark_title and M.mark_title(menu) or menu
+  end
   local columns = M.columns()
   local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
   local extra = nil

@@ -81,6 +81,10 @@ public:
 	// A TG parameter (tgparam.h): clamped, traced, stored and applied;
 	// an inactive TG's is only traced
 	void SetTGParam (unsigned nParam, int nValue, unsigned nTG);
+	void SetTGSilent (unsigned nTG, bool bSilent)	// not heard, its volume as it is; from the next chunk
+	{
+		if (nTG < m_nToneGenerators) m_bTGSilent[nTG] = bSilent;
+	}
 	// The wheels, pedals and pressure to rest (RP-015)
 	void ResetControllers (unsigned nTG);
 	// Notes and controls are queued for the TG's core (CTGEvents):
@@ -263,8 +267,9 @@ private:
 	unsigned Voices (unsigned nTG, unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
-	float TGGain (unsigned nTG) const	// its volume and expression, as applied
+	float TGGain (unsigned nTG) const	// its volume and expression, as applied; 0 if it is muted
 	{
+		if (m_bTGSilent[nTG]) return 0.0f;
 		return ReadShared (m_fTGApplied[nTG][TGParamVolume]) * ReadShared (m_fTGApplied[nTG][TGParamExpression]) / (127.0f * 127.0f);
 	}
 	void ToMono (unsigned nTG, unsigned nFrames);
@@ -352,6 +357,7 @@ private:
 	CDelayLine m_TGDelay[CConfig::AllToneGenerators][2];	// (the second for a stereo core's)
 	unsigned m_nMaxTGDelay;
 
+	CShared<bool> m_bTGSilent[CConfig::AllToneGenerators];	// SHARED: core 0 sets (SetTGSilent), the audio's cores read; guard: atomic
 	CShared<unsigned> m_nTGDelay[CConfig::AllToneGenerators];	// SHARED: core 0 sets, and core 1 for a curve, the rendering core follows (samples); guard: atomic
 	// What the audio plays: a change crossfades from the old tap to the new
 	// over TGDelayFade samples (m_nTGDelayFade left; 0: steady at To)

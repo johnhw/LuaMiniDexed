@@ -101,6 +101,7 @@ local util = require "util"
 local ffi = require "ffi"
 local config = require "config"
 local fx = require "fx"
+local mutesolo = require "mutesolo"
 local channels = require "channels"
 local log = util.logger("performance")
 -- Midi is required where used, as it requires this module; modmatrix, for its hooks are to come
@@ -788,6 +789,7 @@ end
 -- this Pi's count play nothing: a save has them from the file)
 local function apply(p)
   quiet()
+  mutesolo.clear()              -- (heard as it was saved: a mute is of the one before)
   local missing = {}
   for t = 1, native.md_tg_count() do
     apply_tg(t, p.tg[t], missing)

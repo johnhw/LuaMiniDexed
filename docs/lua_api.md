@@ -75,6 +75,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
 | `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo (`set_bpm` gives the tempo set, held to the range) |
+| `tempo.tap()` | A tap in time: from the second on the tempo is that of the last ones. Gives the tempo and how many taps it is from, or `nil` and why (a MIDI clock drives) |
 | `tempo.bar()`, `tempo.time_signature()`, `tempo.set_time_signature(text)` | The beats in a bar, by the time signature ("4/4") |
 | `tempo.next([beats])` | The beat of the next bar line, or of the next multiple of `beats` |
 | `tempo.ms(beats)` | How long that is now, in ms |
@@ -136,6 +137,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` ([`library.lua`](../src/lua/library.lua) has the rest) |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |
+| `require("mutesolo")`: `mute(tg, on)`, `solo(tg, on)`, `solo_off()`, `clear()`, `silent(tg)` | A TG muted or soloed till a performance is loaded (`on` left out: the other way round); whether it is not heard |
 | `expression.note_gain(tg, note, gain)`, `expression.note_pitch(tg, note, semitones)` | One playing note's level and pitch |
 | `expression.poly_pressure(db)` | Poly aftertouch swells each note (`nil`: off) |
 | `response.set(tg, source, curve)`, `response.get(tg, source)` | Velocity and controller curves: `"soft"`, a point table, `{ power = 2 }` |

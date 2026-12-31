@@ -1054,6 +1054,7 @@ to follow a complete task.
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
 | **Volume**, **Pan**, **Reverb Send**, **Delay Send**, **Detune** | the mix |
+| **Mute/Solo** | On; Muted: this TG is not heard; Solo: only the TGs that are at Solo are. For playing and listening: no save keeps it, and the next performance has every TG On. Line 1 says so meanwhile: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. Its notes go on unheard, so it takes as much of the processor as before |
 | **Overdrive** | the TG's own drive |
 | **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
 | **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
@@ -1148,6 +1149,7 @@ The actions:
 | Menu | `select` `back` `home` `up` `down` (a knob's step: `up` is the next item of a list, or a value more) `arrow_up` `arrow_down` (an arrow key's: `arrow_up` is the item before, or a value more) `press_up` `press_down` `program_up` `program_down` `perf_up` `perf_down` (the next performance of the bank, or the one before) `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` (every note off; mute, a panic and the volume say what they did; turned up, a muted sound is heard) |
+| One TG | `tg_mute:N`: TG N silent, or heard again; `tg_solo:N`: only it (and others soloed), or all again; without a number, the TG whose menus are open. `solo_off`: none is soloed. As Mute/Solo in [its menu](#the-menus) |
 | Tempo | `tap`: tapped in time, twice or more, it sets the tempo (Tempo in the MIDI menu, 30 to 300 bpm): the mean of the last four times between taps. After two seconds without one it begins again. While a MIDI clock drives, it changes nothing and says so. `Save` keeps the tempo with the performance |
 | The panel | `lock` `unlock`: its knobs, buttons and menus do nothing but `panic`; one held for two seconds unlocks it too |
 | Voices | `voice_keep`: the voice of the TG whose menus are open (else TG 1) into the [favourites](#the-library); `voice_keep:N`: TG N's |

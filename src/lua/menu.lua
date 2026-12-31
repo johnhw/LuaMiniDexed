@@ -130,6 +130,7 @@ local sdram = require "sdram"
 local tuning = require "tuning"
 -- The menus' data (menu/layout.lua: a card's SD:/lua/menu/layout.lua replaces it)
 local D = require "menu.layout"
+local mutesolo = require "mutesolo"
 local log = util.logger("menu")
 
 local M = {}
@@ -1760,6 +1761,11 @@ H.thru = names_item(
 H.response = names_item(function() return response.Shapes end,
   response.get, response.set,
   function(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end)
+
+-- A TG heard, muted or soloed, until a performance is loaded (mutesolo.lua)
+H.mute_solo = names_item(function() return mutesolo.Ways end,
+  function(tg) return mutesolo.way(tg) end, function(tg, _, way) mutesolo.set_way(tg, way) end,
+  function(_, text) return text end)
 
 -- The voice ("voice") or bank ("bank") of all TGs: TG1's, stepped, copied
 local function all_as_tg1()
