@@ -469,7 +469,7 @@ M.Menus = {
     { "From", "@take", "from" }, { "TG", "@take", "tg" }, { "To", "@take", "to" }, { "Take", "@take", "take" },
   },
   save = {
-    { "Overwrite", "@save", "overwrite", detail = function() return perfs.name() end },
+    { "Overwrite", "@save", "overwrite", detail = function() return perfs.file_name() end },
     { "New", "@text", "performance_name" },
     -- (what the box starts with now: a sound that was saved is not it by that)
     { "Use at start", "@save", "default", was = "Save as default", detail = function() return "Now: " .. perfs.startup_name() end },

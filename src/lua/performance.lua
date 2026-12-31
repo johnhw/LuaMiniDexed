@@ -97,6 +97,7 @@ local scriptdata = require "scriptdata"
 local scripts = require "scripts"
 local tempo = require "tempo"
 local util = require "util"
+local ffi = require "ffi"
 local config = require "config"
 local fx = require "fx"
 local channels = require "channels"
@@ -141,9 +142,9 @@ local st = {
 }
 M.state = st
 
--- The files that a save must not write over: [path] = why (one that did not load, or was sent since)
+-- The files that a save must not write over: [path] = why (one that did not load)
 local unread = {}
-local Sent = "another was sent"
+local safe_name                 -- (below)
 local HalfLoaded = "it did not load to its end"
 
 local function strace(fmt, ...)
@@ -193,6 +194,13 @@ function M.name(id)
   return name or ""
 end
 
+-- What Overwrite writes over: the current performance's file, by its name (what plays may be called otherwise: the
+-- patch editor sent it)
+function M.file_name()
+  if st.now.path == perf.DefaultFile then return M.startup_name() end
+  return safe_name(st.now.title or "") == st.now.name and st.now.title or st.now.name
+end
+
 function M.startup_name() return st.startup or perf.DefaultName end
 
 function M.bank()
@@ -233,7 +241,6 @@ end
 
 -- The name offered for a new performance: its own (the patch editor's), or TG 1's voice's, or "Perf000005" if that has none; with a number after it
 -- if one in the bank is called that already ("BRASS   1 2")
-local safe_name                 -- (below)
 function M.new_name()
   local own = st.now.title ~= M.startup_name() and st.now.title
   local name = safe_name(own or S.voice_name(1)):match("^%s*(.-)%s*$")
@@ -300,8 +307,18 @@ local ensure_playable
 
 -- What a load, or an undo of one, that failed part way leaves: heard again (the start-up's:
 -- every TG was still off)
+-- (what M.watch_load gave, told once: also by a load that an error ended)
+local watching
+local function watch(id) watching = M.watch_load and M.watch_load(id) end
+local function watched(ok)
+  local ended = watching
+  watching = nil
+  if ended then ended(ok) end
+end
+
 local function failed()
   startup = false
+  watched(false)
   S.set_fade(1, M.fade_ms)
   ensure_playable()
 end
@@ -475,6 +492,7 @@ local function set_bank(b)
   if bank_valid(b) then
     local perfs = beside(perf.list_performances, st.banks, b)
     st.bank, st.perfs = b, perfs        -- (both at once: the menus look meanwhile)
+    st.refused_bank = nil
   end
 end
 
@@ -796,6 +814,44 @@ local function read_file(path)
   return nil, "cannot be read: " .. tostring(why)
 end
 
+-- What is in the files, as they were last loaded or saved: [path] = a hash. A file may be sent, renamed or
+-- replaced at any time, over FTP too, while its performance plays or is a step to undo; a save looks here first
+local on_card = {}
+local function hash(text) return util.fnv1a(ffi.cast("const uint8_t *", text), #text) end
+
+-- Whether the file at path is another than it was
+local function is_another(path)
+  local text = on_card[path] and read_file(path)
+  return text and hash(text) ~= on_card[path] or false
+end
+
+-- The current performance's file, looked for if it is gone (renamed, or given another number: known by what is in
+-- it): where it is, or where it can be written again; or nil and why it is not to be written
+local function own_file()
+  local now, path = st.now, st.now.path
+  if not path or path == perf.DefaultFile or not beside(lfs.absent, path) then
+    if path and is_another(path) then
+      return nil, path:match("[^/]*$") .. " is another than was loaded: load it, or save as new"
+    end
+    return path
+  end
+  local list = beside(perf.list_performances, st.banks, now.bank)
+  for n, file in pairs(list.files) do
+    if n == now.id or list.names[n] == now.name then
+      local there = perf.performance_path(st.banks, list, now.bank, n)
+      local text = read_file(there)
+      if text and on_card[path] == hash(text) then
+        on_card[there] = on_card[path]
+        now.path, now.id, now.name, now.title = there, n, list.names[n], nil
+        S.display_changed()
+        return there
+      end
+    end
+  end
+  if list.files[now.id] then return nil, ("%s has its number now: save as new"):format(list.files[now.id]) end
+  return path
+end
+
 -- A performance file's table parsed (in steps), what was not as given
 -- said (where: the file's name), its scripts loaded (first: its voices may
 -- name a wave they define) and the performance.load hook run: perf.parse's
@@ -833,6 +889,7 @@ end
 local function load_file(path)
   local text, why = read_file(path)
   if not text then return nil, why end
+  on_card[path] = hash(text)
   local root, err = perf.run(text, path)
   yield("run")
   if not root then return nil, err end
@@ -1116,7 +1173,7 @@ local function save_to(path, name)
   local ok, why = jobs.write_steps(path, text)
   if ok then
     scriptdata.set(util.copy(extra))
-    unread[path] = nil
+    unread[path], on_card[path] = nil, hash(text)
   end
   return ok, why
 end
@@ -1124,16 +1181,20 @@ end
 local function do_save(default)
   local path = default and perf.DefaultFile or st.now.path
   if not path then return nil, "no file to save it to" end
-  if unread[path] and not beside(lfs.absent, path) then
+  if not default and not unread[path] then
+    local why
+    path, why = own_file()
+    if not path then return nil, why end
+  end
+  if (unread[path] or is_another(path)) and not beside(lfs.absent, path) then
     local file = path:match("[^/]*$")
     if not default then
-      if unread[path] == Sent then return nil, file .. " was sent since it was loaded: load it, or save as new" end
       return nil, file .. " did not load: it is not written over. Save as new, or mend it and load it again"
     end
     local kept = path .. ".bad"
     local ok, why = beside(lfs.replace, path, kept)
     if not ok then return nil, why end
-    fault.warn(file, (unread[path] == Sent and Sent or "did not load") .. ": kept as " .. kept)
+    fault.warn(file, (unread[path] and "did not load" or "another was there") .. ": kept as " .. kept)
   end
   -- (the start-up file's name says nothing: it has the performance's own. Another's says all but what FAT forbids)
   local name = safe_name(st.now.title or "") == st.now.name and st.now.title or nil
@@ -1288,6 +1349,7 @@ end
 -- changed in it (a DAW sends its program change at each Play). A file that does not load leaves the one loaded before as the current
 -- one (Save writes there, not over the file that failed)
 local function do_select(arg)   -- (a select asked meanwhile is done after)
+  if arg.bank then st.refused_bank = nil end    -- (one chosen since a bank that was not there)
   if arg.bank and arg.bank ~= st.bank then
     local ok, why, said = do_bank(arg.bank)
     if not ok then return nil, why, said end
@@ -1306,11 +1368,11 @@ local function do_select(arg)   -- (a select asked meanwhile is done after)
     display.message("Perf", "Edits kept", M.name(), M.KeptMs, true)
     return true
   end
-  local ended = arg.watched and M.watch_load and M.watch_load(id)
+  if arg.watched then watch(id) end
   set_performance(id)
   local ok, why, said = reload()
   if not ok then st.now = was end
-  if ended then ended(ok) end
+  watched(ok)
   return ok, why, said
 end
 
@@ -1379,20 +1441,13 @@ end
 local function do_list()
   st.banks = beside(perf.list_banks)
   yield("list banks")
+  local came = st.refused_bank
+  if came and bank_valid(came) then set_bank(came) end  -- (asked for over MIDI before it was there)
   if bank_valid(st.bank) then
     st.perfs = beside(perf.list_performances, st.banks, st.bank)
     S.parameter_changed()               -- (the menus show their names)
   end
-  -- The current one's file is gone and its number has another: it was renamed, and a save goes there
-  local now = st.now
-  if now.path and now.path ~= perf.DefaultFile and st.banks and beside(lfs.absent, now.path) then
-    local list = now.bank == st.bank and st.perfs or beside(perf.list_performances, st.banks, now.bank)
-    if list.files[now.id] then
-      now.path, now.name = perf.performance_path(st.banks, list, now.bank, now.id), list.names[now.id]
-      now.title = nil
-      S.display_changed()
-    end
-  end
+  if st.now.path and st.banks and beside(lfs.absent, st.now.path) then own_file() end    -- (renamed: its name)
   return true
 end
 
@@ -1403,9 +1458,9 @@ Do = {
   take = do_take,
   put_tgs = do_put_tgs,
   reload = function()
-    local ended = M.watch_load and M.watch_load(st.now.id)
+    watch(st.now.id)
     local ok, why, said = reload()
-    if ended then ended(ok) end
+    watched(ok)
     return ok, why, said
   end,
   edited = function() return true, nil, edited() end,
@@ -1449,8 +1504,7 @@ function M.start(cfg)
   M.configure(cfg)
   -- What came or went over FTP is listed, once no more of it has come for a moment
   local listing
-  hooks.on("file.changed", function(path, op)
-    if op == "write" and st.now.path and path:lower() == st.now.path:lower() then unread[st.now.path] = Sent end
+  hooks.on("file.changed", function(path)
     if path:sub(1, #perf.Dir + 1):lower() ~= perf.Dir:lower() .. "/" then return end
     if listing then listing:cancel() end
     listing = sched.after(M.ListWaitMs, function() listing = nil request("list", true) end)

@@ -677,6 +677,8 @@ end
 
 -- A performance's tempo (perf.tempo; 0 or nil: the settings')
 function M.apply(bpm)
+  local lost = not (bpm and bpm > 0) and default.lost or nil    -- (a lost clock's goes on till another is asked for)
+  if lost then default.set = settings_bpm return end
   default:set_bpm(bpm and bpm > 0 and bpm or settings_bpm)
 end
 
@@ -691,7 +693,7 @@ hooks.on("menu.build", function(menus)
   local list = menus.midi
   list[#list + 1] = menu.value_item {
     name = "Tempo", min = BPM.min, max = BPM.max,
-    get = function() return floor(default.set + 0.5) end,
+    get = function() return floor((default.lost or default.set) + 0.5) end,
     set = function(v) default:set_bpm(v) end,
   }
   list[#list + 1] = menu.value_item {

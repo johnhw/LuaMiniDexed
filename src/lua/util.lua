@@ -153,6 +153,16 @@ function M.logger(prefix)
   }, { __call = function(_, fmt, ...) print(prefix .. fmt:format(...)) end })
 end
 
+-- FNV-1a of n bytes (signed 32 bits)
+function M.fnv1a(p, n)
+  local h = bit.tobit(2166136261)
+  for i = 0, n - 1 do
+    h = bit.bxor(h, p[i])
+    h = bit.tobit(bit.tobit(h * 403) + bit.lshift(h, 24))
+  end
+  return h
+end
+
 function M.unstack(node, owner)
   if node == nil then return nil end
   local rest = M.unstack(node.replaced, owner)

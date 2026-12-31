@@ -25,10 +25,9 @@ M.Name = "Favourites"
 
 local function path_of(core) return ("%s/%s.lua"):format(M.Dir, core) end
 
-function M.open(core)
+local function read(core, bank)
   local path, voices = path_of(core), {}
-  local bank = { name = M.Name, voices = voices }
-  local list, why = ownfile.load(path, function() bank.voices = M.open(core).voices end)
+  local list, why = ownfile.load(path, function() read(core, bank) end)
   if why then fault.warn(path, why) end
   for n, voice in pairs(list or {}) do
     if type(voice) == "table" and type(n) == "number" and n >= 1 and n <= corespec.MostVoices and n == math.floor(n) then
@@ -38,8 +37,11 @@ function M.open(core)
       fault.warn(path, ("[%s]: not a voice (1 to %d)"):format(tostring(n), corespec.MostVoices))
     end
   end
+  bank.voices = voices
   return bank
 end
+
+function M.open(core) return read(core, { name = M.Name }) end
 
 function M.store(core, bank, n, voice)
   if type(n) ~= "number" or n < 1 or n > corespec.MostVoices or n ~= math.floor(n) then return nil, "no such voice" end

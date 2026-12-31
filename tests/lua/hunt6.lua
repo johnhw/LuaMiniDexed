@@ -10,6 +10,7 @@
 --   performance    its file sent, renamed or half loaded: a save loses nothing
 --   tempo, checkpoint, script settings, reset   what is the performance's own, or waits to be written, is not lost
 --   scripts, .ini files   a script stopped as it loads gives way to the one before; only what was not converted is said
+--   files known by their content, voices sent twice, the EQ, a load's error, a bank not there, a lost clock: the hunt of the same day
 --
 -- Leaves TG 1 as the performance had it.
 
@@ -161,10 +162,10 @@ function M.run(log)
     local at = performance.where()
     if at.path ~= from.path then            -- (a card with performance banks)
       local text = datafile.read(at.path)
-      datafile.write(at.path, text)
+      datafile.write(at.path, text .. "-- sent\n")
       hooks.run("file.changed", at.path, "write")
       save()
-      check(done == false and tostring(why):find("sent", 1, true), "a performance sent over: a save does not lose it")
+      check(done == false and tostring(why):find("another", 1, true), "a performance sent over: a save does not lose it")
       performance.select(at.id)
       pump.settle(pass)
       save()
@@ -300,6 +301,155 @@ function M.run(log)
     os.remove(perf.Dir)
     perf.Dir = dir
   end
+  -- the file of what plays is known by what is in it: one that is another now is not written over
+  do
+    local datafile, lfs = require "datafile", require "lfs"
+    local cp, from = performance.capture(), performance.where()
+    local menu = require "menu"
+    local done
+    local function idle() pump.settle(pass) end
+    local function save() done = nil performance.save_as(false, function(ok) done = ok or false end) idle() end
+    local function changed(...) for _, path in ipairs { ... } do hooks.run("file.changed", path, "write") end wait(performance.ListWaitMs + 100) idle() end
+    performance.save_new "Hunt A" idle()
+    local a = performance.where()
+    performance.save_new "Hunt B" idle()
+    local b = performance.where()
+    if a.path ~= from.path and a.path ~= b.path then      -- (a card with performance banks)
+      local dir = a.path:match("^(.*)/")
+      local function text(path) return datafile.read(path) end
+      local own_b = text(b.path)
+      -- sent while another plays, then the load undone
+      performance.select(a.id) idle()
+      performance.select(b.id) idle()
+      datafile.write(a.path, text(a.path) .. "-- sent\n")
+      changed(a.path)
+      performance.apply_table(cp, a) idle()
+      save()
+      check(done == false and text(a.path):find("-- sent", 1, true) ~= nil, "sent while another played, undone, saved: not written over")
+      -- the two change their numbers: B plays, and goes where its file went
+      performance.select(b.id) idle()
+      local na, nb = a.path:match("(%d+)_[^/]*$"), b.path:match("(%d+)_[^/]*$")
+      local a2, b2 = dir .. "/" .. nb .. "_Hunt A.lua", dir .. "/" .. na .. "_Hunt B.lua"
+      os.rename(a.path, a2) os.rename(b.path, b2)
+      changed(a2, b2)
+      save()
+      check(done == true and text(a2):find("-- sent", 1, true) ~= nil and not lfs.attributes(b.path), "numbers changed: the other is not written over")
+      check(performance.current() == a.id and performance.name() == "Hunt B", "numbers changed: B is where it went")
+      -- another in its place
+      os.remove(b2)
+      local c = dir .. "/" .. na .. "_Hunt C.lua"
+      datafile.write(c, own_b .. "-- C\n")
+      changed(c)
+      save()
+      check(done == false and text(c):find("-- C", 1, true) ~= nil, "another in its place: not written over")
+      os.remove(c)
+      -- renamed after it was left, then undone
+      os.rename(a2, a.path)
+      changed(a.path)
+      performance.select(a.id) idle()
+      local at = performance.where()
+      performance.select(1) idle()
+      local renamed = dir .. "/" .. na .. "_Hunt D.lua"
+      os.rename(a.path, renamed)
+      changed(renamed)
+      performance.apply_table(cp, at) idle()
+      save()
+      check(done == true and not lfs.attributes(a.path), "renamed since, undone, saved: to the new name")
+      -- what the editor sent plays: Overwrite names the file that goes
+      performance.select(a.id) idle()
+      local sent = performance.capture()
+      sent.name = "Warm Pad"
+      performance.apply_table(sent) idle()
+      menu.go("/Performance/Save/Overwrite")
+      check(table.concat({ menu.shown_text() }, "|"):find("Warm", 1, true) == nil, "sent: Overwrite names the file")
+      menu.event "home"
+      performance.delete(a.id) idle()
+    end
+    performance.apply_table(cp, from) idle()
+  end
+
+  check(require("perffile").check("name", ("x"):rep(40)) == ("x"):rep(40), "a name as long as SysEx takes: kept")
+
+  -- a synth's voices sent twice; the venue EQ before a full reset
+  do
+    local datafile, lfs, ownvoices = require "datafile", require "lfs", require "ownvoices"
+    local dir = ownvoices.Dir
+    ownvoices.Dir = "SD:/test-voices"
+    lfs.mkdirs(ownvoices.Dir)
+    local path = ownvoices.Dir .. "/x.lua"
+    local bank = ownvoices.open "x"
+    for n = 1, 2 do
+      datafile.write(path, ('return { { name = "Sent %d" } }'):format(n))
+      hooks.run("file.changed", path, "write")
+    end
+    check(bank.voices[1] and bank.voices[1].name == "Sent 2", "voices sent twice: the second")
+    os.remove(path) os.remove(ownvoices.Dir)
+    ownvoices.Dir = dir
+
+    local venue, card = require "venue", require "card"
+    local file, p = venue.File, venue.params[1]
+    local was = venue.get(p.name)
+    venue.File = "SD:/test-venue6.lua"
+    venue.set(p.name, p.max)
+    card.reset_asked()
+    check(lfs.attributes(venue.File) ~= nil, "a full reset: the venue EQ is written first")
+    os.remove(venue.File)
+    venue.File = file
+    venue.set(p.name, was)
+    venue.finish()
+  end
+
+  -- a load by MIDI that ends in an error: undo is there again
+  do
+    local S, menu = require "synth", require "menu"
+    local set_all = S.set_all
+    S.set_all = function() error("made up") end
+    performance.select(performance.current(), nil, nil, nil)
+    pcall(pump.settle, pass)
+    S.set_all = set_all
+    pump.settle(pass)
+    performance.select(performance.current())
+    pump.settle(pass)
+    local _, why = menu.undo()
+    check(not tostring(why):find("loading", 1, true), "a load that ended in an error: undo works")
+    pump.settle(pass)
+    menu.undo_clear()
+  end
+
+  -- a bank that is not there, then one that is: a program change is heard again
+  do
+    local config = require "config"
+    local was, bank = config.get "performance.select_channel", performance.bank()
+    config.set("performance.select_channel", 16)
+    local midi = require "midi"
+    midi.input("test", 0xBF, 0, 0) midi.input("test", 0xBF, 32, 100)
+    pump.settle(pass)
+    check(performance.state.refused_bank == 101, "a bank that is not there: refused")
+    performance.select(1, nil, nil, bank)
+    pump.settle(pass)
+    check(performance.state.refused_bank == nil, "another chosen since: forgotten")
+    config.set("performance.select_channel", was)
+  end
+
+  -- after a lost MIDI clock: its tempo till another is asked for
+  do
+    local tempo, menu = require "tempo", require "menu"
+    local clock, was, own = tempo.default, tempo.default.set, tempo.saved()
+    clock.lost = 97
+    tempo.apply(0)                      -- (a performance with none of its own)
+    check(tempo.bpm() == 97, "a lost clock: a performance with no tempo leaves it")
+    menu.go("/MIDI/Tempo")
+    menu.event "up"
+    check(tempo.bpm() == 98, "a lost clock: the menu steps on from there")
+    clock.lost = 97
+    tempo.apply(90)
+    check(tempo.bpm() == 90, "a lost clock: a performance's own")
+    clock:set_bpm(was)
+    tempo.apply(own)
+    menu.event "home"
+    menu.undo_clear()
+  end
+
   return checks.done()
 end
 

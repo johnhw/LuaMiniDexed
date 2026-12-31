@@ -68,6 +68,14 @@ local function saving()
   if type(performance) == "table" and performance.busy() then return "a file" end
 end
 
+-- What these modules save a while after its last change is asked for now
+local function finish(names)
+  for _, name in ipairs(names) do
+    local module = package.loaded[name]
+    if type(module) == "table" and module.finish then require("fault").call("card", module.finish) end
+  end
+end
+
 -- go() once nothing is being saved. (Sched, fault and the display are required
 -- where used: they load after this module.)
 local waiting                   -- the task that waits
@@ -79,10 +87,7 @@ local function when_saved(go)
   end
   -- (a recording that is written as it is made ends here: it would go on for ever. And what is saved
   -- a while after its last change is so now)
-  for _, name in ipairs { "record", "venue", "asleft" } do
-    local module = package.loaded[name]
-    if type(module) == "table" and module.finish then fault.call("card", module.finish) end
-  end
+  finish { "record", "venue", "asleft" }
   local what = not waiting and look()
   if waiting then sched.cancel(waiting) waiting = nil end
   if not what then goodbye() go() return end
@@ -105,8 +110,8 @@ function M.reboot_asked() when_saved(native.md_reboot) end
 
 -- A full reset comes (kernel.cpp): what waits to be written is written first, at once, for M.ResetWait at most
 function M.reset_asked()
-  local fault, jobs, asleft = require "fault", require "jobs", package.loaded.asleft
-  if type(asleft) == "table" and asleft.finish then fault.call("card", asleft.finish) end
+  local fault, jobs = require "fault", require "jobs"
+  finish { "venue", "asleft" }
   local latest = native.md_clock_us() + M.ResetWait * 1e6
   while jobs.busy() and native.md_clock_us() < latest do
     native.md_watchdog_kick()

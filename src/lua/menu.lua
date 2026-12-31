@@ -1338,7 +1338,7 @@ local function save_over(question, whole)
     begin = function(it, _, fresh)
       if not fresh then return end
       local function back() handle(Back) end
-      ask(it, question, whole:format(perfs.name()), function()
+      ask(it, question, whole:format(it.param == "default" and perfs.name() or perfs.file_name()), function()
         back()
         local start = it.param == "default"
         M.message("", "Saving", "Keep power on", 30000, true)       -- (till it is done)

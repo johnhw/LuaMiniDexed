@@ -774,15 +774,7 @@ M.NetworkDevices = { rtp = true, udp = true, osc = true, ble = true }   -- (RTP-
 -- STEPS: 1 begin, 2 data by number, 3 end: all there and its sum right, then loaded and stored; cut before 3: nothing has changed; retry: a new begin drops the old
 local transfer = nil    -- { name, size, store, performance, buf, got, seq }
 
--- FNV-1a, as tools/lua-sysex.py computes it (signed 32 bits)
-local function fnv1a(p, n)
-  local h = bit.tobit(2166136261)
-  for i = 0, n - 1 do
-    h = bit.bxor(h, p[i])
-    h = bit.tobit(bit.tobit(h * 403) + lshift(h, 24))
-  end
-  return h
-end
+local fnv1a = util.fnv1a         -- (as tools/lua-sysex.py computes it)
 -- A number of k 7-bit bytes from data[i]
 local function number(data, i, k)
   local v = 0

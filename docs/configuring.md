@@ -1348,7 +1348,7 @@ The MIDI menu has *Tempo*, *Time Sig* and *Clock* (the source). The first two ar
 `tempo` command shows them and the beat, whose MIDI clock is followed and whether it still arrives, and sets the bpm (`tempo 96`) or the
 time signature (`tempo 3/4`), or starts and stops the transport. The log says when a clock comes, is lost, or another device's takes over.
 **A clock that is lost** with no Stop, as when a cable comes out, is said on the display. With `"auto"` the beat goes on at the tempo that
-the clock had, until it is back, or you set another tempo or load a performance; with `"midi"` it waits.
+the clock had, until it is back, or you set another tempo or load a performance that has one of its own; with `"midi"` it waits.
 `running` there is the last Start or Stop: a cable pulled out sends no Stop.
 
 A clock alone gives the tempo and not the place in the song. When MiniDexed is started, or plugged in, while the sequencer
