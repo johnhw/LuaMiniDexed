@@ -71,7 +71,7 @@ function M.menus(L, spec)
            { "Filter", menu = "filter" })
   L.insert(Menus.tg, "delay_ms", { "Compressor", menu = "compressor" })
   L.insert(Menus.all_tgs, "detune", "cutoff", "resonance")
-  L.insert(Menus.all_tgs, "delay_send", { "Compressor", "compressor.enabled" })
+  L.insert(Menus.all_tgs, "channel", { "Compressor", "compressor.enabled" })
   Menus.filter = { prefix = "tg{tg}.",
     { "Mode", "filter.mode" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
     { "Drive", "filter.drive" }, { "Output", "filter.output" }, { "Poles", "filter.poles" },

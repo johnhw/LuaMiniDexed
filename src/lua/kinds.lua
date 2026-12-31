@@ -190,6 +190,16 @@ for _, n in ipairs { "1/16", "1/8", "1/4", "1/2" } do   -- (the notes that a del
   M.Labels[n .. "t"], M.Labels[n .. "d"] = n .. " triplet", n .. " dotted"
 end
 
+-- A number's text with its unit, as every menu writes it: "12 ms", "50%", "1 cent", "-3 semitones" (a row's unit is
+-- short: "ct", "st", "deg")
+local Units = { ct = { "cent", "cents" }, st = { "semitone", "semitones" } }
+function M.with_unit(text, unit)
+  if not unit or unit == "" then return text end
+  if unit == "%" then return text .. "%" end
+  local names = Units[unit]
+  return text .. " " .. (names and names[(text == "1" or text == "-1" or text == "+1") and 1 or 2] or unit)
+end
+
 -- "eq" and "q" in capitals
 function M.label(name)
   if M.Labels[name] then return M.Labels[name] end

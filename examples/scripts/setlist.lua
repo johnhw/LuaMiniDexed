@@ -128,7 +128,7 @@ local function choose(n)
       return
     end
   elseif not performance.valid(s.perf) then
-    menu.message("Set List", "Missing", tostring(s.perf))
+    menu.message("", "Not found", tostring(s.perf))
     return
   end
   -- (one that does not load: the next step goes past it, and another load is not taken for it)

@@ -149,7 +149,7 @@ M.Chunk = { hd44780 = 8 }       -- (an I2C one's characters take 0.2-0.3 ms each
 M.ChunkOther = 100
 
 -- A title that says which TG or part it is ("TG16", "OP1", and marked: "M:TG16")
-function M.is_part(title) return title:find("^%u?:?%u%u+%d+$") ~= nil end
+function M.is_part(title) return title:find("^%u?:?%u%u+%d+$") ~= nil or title:find("^%u?:?TG%d+ %u+%d+$") ~= nil end
 -- The mark of a state ("MUTED", "Learn") in the title's place; a part's stays, with the mark's letter before it
 function M.marked(mark, title) return M.is_part(title) and mark:sub(1, 1) .. ":" .. title or mark end
 
@@ -165,7 +165,8 @@ function M.lines(columns, menu, param, value, down, up)
   local function room() return #param + #menu + (#param > 0 and #menu > 0 and 1 or 0) end
   local w = marked and room() < columns and columns - 1 or columns
   if room() > w then
-    if not M.is_part(menu) then
+    menu = menu:gsub("TG%d+ (.)", "%1")         -- (a TG's operator: which operator, where there is no room for both)
+    if room() > w and not M.is_part(menu) then
       menu = menu:sub(1, math.max(w - #param - 1, 0))
       if #param > 0 and #menu < 3 then menu = "" end
     end

@@ -38,8 +38,8 @@ function M.install(H, E)
       done = function(name)
         handle("back")
         E.menu.message("", "Saving", "Keep power on", 30000, true)
-        E.show_done("", function() return "Saved " .. perfs.place() end, name,
-                    function(done) return perfs.save_new(name, done) end)
+        E.show_done("", "Saved", name,
+                    function(done) return perfs.save_new(name, done) end, perfs.place)
       end,
     },
     voice_name = {              -- the voice name of the TG two menus up

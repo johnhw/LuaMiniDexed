@@ -897,7 +897,7 @@ hooks.on("menu.build", function(menus)
       local was = M.status().state
       local ok, why = M.toggle()
       local now = M.status().state
-      if not ok then say("Record", "Not done", why, 3000)
+      if not ok then say("", now == "recording" and "Not stopped" or "Not recording", why, 3000)
       elseif was ~= now and (now == "recording" or was == "recording") then
         say("Record", now == "recording" and "Recording" or "Stopped", "", 1500)
       end
@@ -919,7 +919,7 @@ hooks.on("menu.build", function(menus)
       get = function() return config.current.record.mode == "loop" and 2 or 1 end,
       set = function(n)
         local ok, why = asleft.set("record.mode", n == 2 and "loop" or "once")
-        if not ok then say("Record", "Not done", tostring(why), 4000) end
+        if not ok then say("Record", "Not set", tostring(why), 4000) end
       end,
       format = function(n) return n == 2 and "Last " .. time_text(config.current.record.seconds) or "Start to stop" end },
     -- where the next save goes (read only): its file's name
@@ -933,8 +933,8 @@ hooks.on("menu.build", function(menus)
       get = function() return config.current.record.save == Ways[2] and 2 or 1 end,
       set = function(n)
         local ok, why = asleft.set("record.save", Ways[n])
-        if not ok then say("Record", "Not here", tostring(why), 4000)
-        elseif waiting then say("Record", "Not yet", "Save first", 3000) end
+        if not ok then say("Record", "Not set", tostring(why), 4000)
+        elseif waiting then say("Record", "Not set", "Save first", 3000) end
       end,
       format = function(n) return n == 2 and "Background" or "With a mute" end },
   })

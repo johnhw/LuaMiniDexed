@@ -145,7 +145,7 @@ function M.run(log)
     menu.go("/Effects/" .. effect.name)
     local first = effect.menu[1]
     local fv = menu.value_at(1)
-    local pname = fx.by_name[fname].params[1].name
+    local pname = first.path:match("[^.]*$")        -- (its switch)
     check("value_at fx", fv and fv.value, fx.get(fname, pname))
     local before = fx.get(fname, pname)
     menu.go("/Effects/" .. effect.name .. "/" .. first.name)
@@ -155,7 +155,7 @@ function M.run(log)
     menu.set_value(fmax)
     check("fx set_value", fx.get(fname, pname), fmax)
     keys.set_default()
-    check("fx default", fx.get(fname, pname), fx.by_name[fname].params[1].default)
+    check("fx default", fx.get(fname, pname), fx.by_name[fname].by[pname].default)
     fx.set(fname, pname, before)
   end
 
@@ -177,8 +177,8 @@ function M.run(log)
   fx.set("phaser", "type", "flanger")
   local as_flanger = items(phaser)
   fx.set("phaser", "type", type_before)
-  check("the phaser's menu", as_phaser, "Type,Rate,Depth,Freq,Stages,Feedback,Spread,Mix,Enabled")
-  check("the flanger's menu", as_flanger, "Type,Rate,Depth,Delay,Feedback,Spread,Mix,Enabled")
+  check("the phaser's menu", as_phaser, "On,Type,Rate,Depth,Freq,Stages,Feedback,Spread,Mix")
+  check("the flanger's menu", as_flanger, "On,Type,Rate,Depth,Delay,Feedback,Spread,Mix")
 
   -- A voice parameter counts as a voice table does
   menu.go("/TG1/Edit Voice/Algorithm")

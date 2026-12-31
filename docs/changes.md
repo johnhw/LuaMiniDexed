@@ -27,7 +27,7 @@ new card in a session.
 - **A game pad's LB and RB** are the performance before and after, and its LT and RT the sustain pedal and aftertouch: what they did (the TG, the program) is there with Y held. X plays a chord, and
   the left stick bends. To have the old ones: `gamepad.bindings = { lb = "tg_down", rb = "tg_up", lt = "program_down", rt = "program_up", x = false, left_x = false, left_y = false }`. A control that a
   performance's modulation uses plays nothing there, so that sounds as before. A trigger bound to a CC follows how far it is pulled, where it gave 127 at once.
-- **PCCH, Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
+- **PC Channel (it was PCCH), Clock, and Record's Mode and Saving stay as you set them in the menus,** in `as-left.lua` on the card; they went back at power off. When you change one of them in
   `minidexed.lua` afterwards, that counts.
 
 - **Performance is the first item of the top menu,** before Tone: whole sounds first. If you know the knob's steps by heart, each item from Tone to Master Volume is one step further on.
@@ -156,7 +156,11 @@ new card in a session.
     A keyboard that always sends such a bank now changes nothing.
   - The menus say more exactly what they do: while the sound is muted or Learn Mode is on, line 1 keeps the TG (`M:TG1`, `L:TG1`); *Undo* names what
     the next press takes back; *Lock* says how to unlock; a press leaves a voice's *Name*; the names that were cut fit. With 8 TGs or fewer, **Tone** lists
-    them at once. *Algorithm* ends at 32 unless a script has more. The HDMI screen's dashboards are no longer among a performance's *Scripts*.
+    them at once. *Edit Voice* has the pitch envelope and the LFO in menus of their own, and *MIDI* has *Learn*. Amounts are in per cent, and values have their units.
+  - **Items with new names,** as each now says what it does: *Filter* and *Filter Pos* in Note Limits are *Every Nth* and *Which Nth*; a TG's *Delay* is *Output Delay*; *PCCH* is
+    *PC Channel*; *Enabled* and *Enable* are *On*, first in each effect's menu; *P EG Rate* is *PEG Rate*. A button's `goto:` with the old name still works. What a
+    script put after *Delay* by its name (`menu.add(list, item, "Delay")`) needs the new one.
+    *Algorithm* ends at 32 unless a script has more. The HDMI screen's dashboards are no longer among a performance's *Scripts*.
   - A save says where it went, `Saved 001:123`. The display says `MUTED` as long as it is, and `Not recording` where it said "Select: record".
   - A MIDI clock that is lost is said, and the beat goes on at the tempo it had, not the performance's.
   - If a board's file has gone from `boards/`, its last settings are used, so that the display and the sound stay.

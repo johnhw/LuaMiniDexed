@@ -80,7 +80,7 @@ local function dx7()
   return {
     group("env", "Envelope", env),
     group("pitch_eg", "Pitch EG", stages({ 99, 99, 99, 99 }, { 50, 50, 50, 50 }, {
-      { "range", "choice", 8, choices = { 8, 2, 1, 0.5 }, label = "Range", doc = "octaves, from level 0 to 99; 50 is none" } })),
+      { "range", "choice", 8, choices = { 8, 2, 1, 0.5 }, unit = "Oct", label = "Range", doc = "octaves, from level 0 to 99; 50 is none" } })),
     group("eg", "EG", stages({ 99, 70, 57, 59 }, { 99, 25, 0, 0 }), M.EGs),
     { group = "lfo1", label = "LFO 1", titled = true,
       { "wave", "choice", "triangle", choices = { "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }, label = "Wave" },

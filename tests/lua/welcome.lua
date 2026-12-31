@@ -302,7 +302,7 @@ function M.run(log)
   menu.dismiss()
   menu.go("/Problems")
   local line1, line2, line3 = menu.shown_text()
-  check("no problems", ("%s|%s|%s"):format(line1, line2, line3), "|No problems|Select: log")
+  check("no problems", ("%s|%s|%s"):format(line1, line2, line3), "|No problems|Press: log")
   fault.problems = problems
   menu.event("home")
   menu.event("back")                    -- (the message goes)

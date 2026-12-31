@@ -315,7 +315,7 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
 
 The main menu's **Venue EQ** is an equalizer for the room you play in: a low shelf, three peaks and a high shelf, as the
 effect `eq` has them. It belongs to the unit, not to a performance: none changes it, and none saves it. It comes after everything else, the
-recorder too, so a recording is without it. The Pi keeps it (`SD:/venue-eq.lua`) and starts with it. *Enabled* switches it
+recorder too, so a recording is without it. The Pi keeps it (`SD:/venue-eq.lua`) and starts with it. *On* switches it
 off and on to compare. With every gain at 0 dB it is out of the way and costs nothing.
 
 Cut rather than boost: the output is already near full scale, and a boost may clip. A knob can move it, through MIDI learn or
@@ -443,7 +443,7 @@ Each effect also has `enabled` (`true` by default). `false` takes it out of the 
 path without losing its other settings.
 
 The delay is fed from each TG's delay send (`delay_send` in a performance, 50 by default;
-TG menu: Delay-Send). The reverb is fed from each TG's reverb send. A send's gain is
+TG menu: Delay Send). The reverb is fed from each TG's reverb send. A send's gain is
 the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is full.
 `delay.reverb_send` sends the echoes on into the reverb. The levels go above 1: the
 reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
@@ -1033,12 +1033,12 @@ to follow a complete task.
 
 | In the top menu | |
 |---|---|
-| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
+| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
 | **Tone** | the menu for each TG. When groups such as **TG1-8** appear, open the group first. |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
-| **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Knob Pickup, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo, Time Sig and Clock |
+| **MIDI** | Thru In and Thru Out; Learn: Learn CC, Learn Mode, Learnt CCs, Forget CCs and Knob Pickup ([MIDI learn](#midi)); Tempo, Time Sig and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Screen** | only with an [HDMI screen](#hdmi-screen): Dashboard, Theme, Blank After (black after so many minutes with no input), Side Margin and Top Margin. Each is kept |
 | **Undo** | the last change made in the menus, or the last performance loaded, put back: line 1 says which it is |
@@ -1053,7 +1053,7 @@ to follow a complete task.
 | **Voice**, **Bank** | each is loaded as you turn to it |
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
-| **Volume**, **Pan**, **Reverb-Send**, **Delay-Send**, **Detune** | the mix |
+| **Volume**, **Pan**, **Reverb Send**, **Delay Send**, **Detune** | the mix |
 | **Overdrive** | the TG's own drive |
 | **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
 | **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
@@ -1061,19 +1061,22 @@ to follow a complete task.
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
 | **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
 | **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI](#midi)) |
-| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm, the pitch envelope and the LFO. Name; Store, into a bank; Keep, into your favourites; Randomize |
-| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Filter, Filter Pos), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
+| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest. Name; Store, into a bank; Keep, into your favourites; Randomize |
+| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Every Nth, and then Which Nth), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
-| **Delay** | the whole TG sounds this many ms late |
+| **Output Delay** | the whole TG sounds this many ms late |
 | **Compressor** | the TG's own: On, Pre-gain, Threshold, Ratio, Attack, Release |
 | **Response** | [curves](#response-curves) for the velocity and each controller |
+
+**An effect's amounts are in per cent** (50% is 0.5 in a file), and what has a unit shows it: ms, Hz, dB, cents, semitones. An item that would do
+nothing now is not in its menu: Which Nth while every note plays, the TX81Z's items of a DX7 frequency, Dattorro's while the reverb is the plate.
 
 **What cannot be undone asks first:** Overwrite, Use at start, Delete, and Store where there is a voice already. It says No: turn to Yes and click, or
 click No, or go back.
 
 **What is kept.** All that you change in the TGs' menus and Effects, the macros, the tempo and the first thru route belong to the
 performance: Performance → Save keeps them, and loading another without saving loses them. Venue EQ and the CCs learnt keep
-themselves, and so do PCCH, Clock, Record's Mode and Saving, what is under Screen, and [the volume](#the-volume): in `as-left.lua` on the card. They count over the
+themselves, and so do PC Channel, Clock, Record's Mode and Saving, what is under Screen, and [the volume](#the-volume): in `as-left.lua` on the card. They count over the
 [settings file](#the-settings-file) until you change that setting there: the later one counts. Delete `as-left.lua` to go by the settings file
 alone. On a [read-only](#read-only-iron-and-lockdown) card they last until the power goes, and say so.
 
@@ -1270,7 +1273,7 @@ the 32 voices of the chosen bank. The display names the voice that came
 (with several TGs on the channel, how many), and undo has the ones before.
 
 To select a whole performance, send on the channel you set in
-**Performance → PCCH** (`performance.select_channel`). On that
+**Performance → PC Channel** (`performance.select_channel`). On that
 channel, Bank Select chooses the performance bank, Program Change 0
 chooses its first performance and CC 7 sets Master Volume. The one that
 plays is not loaded again over changes that are not saved. The setting
@@ -1427,7 +1430,7 @@ Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clo
 Not known yet: whether Wi-Fi beside it suffers (the two share an antenna), whether every host connects without pairing, and what it costs the notes from elsewhere.
 
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
-voice or operator parameter, an effect's parameter. The MIDI menu has:
+voice or operator parameter, an effect's parameter. MIDI → Learn has:
 
 | Item | What it does |
 |---|---|
@@ -1966,7 +1969,7 @@ your own can have other modes.
 What you will notice:
 
 - **In `readonly` the menus say at once what the card refuses:** Save, Delete, Store and Keep are marked "Read-only card" in their lists (on the HDMI screen, as they are chosen), and
-  do not open. Venue EQ, the learnt CCs, Master Volume, PCCH and Clock can be changed, and say "Till power off": the box starts as it was left before the card was locked. The same is said of a save in `iron` and `lockdown`, whose files are in RAM.
+  do not open. Venue EQ, the learnt CCs, Master Volume, PC Channel and Clock can be changed, and say "Till power off": the box starts as it was left before the card was locked. The same is said of a save in `iron` and `lockdown`, whose files are in RAM.
 - **Any other save in `readonly`** (a button's, a script's) says "Not saved", and that the card is read-only. An upload over FTP is refused with the same
   reason. With the files in RAM (`boot.sdram`; always in `iron` and the lockdowns), a save works, and lasts until the power goes. What MiniDexed writes by itself (the log after a boot with problems, the last good
   settings) is left out without a word.

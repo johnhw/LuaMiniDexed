@@ -14,7 +14,7 @@
 --
 -- Menu: Morph (at the end of the main menu)
 --   TG        the TG it works on
---   Keep A    Select: the TG's voice now is A (the line shows A's name)
+--   Keep A    Press: the TG's voice now is A (the line shows A's name)
 --   Keep B    the same, for B
 --   Morph     0 (A) to 100 (B)
 --   Vary      0 (none) to 100

@@ -43,7 +43,7 @@ function L.install(H, E)
       end,
       select = function() if learn.current() then learn.arm() end end,
     },
-    -- learn mode, On or Off (Select flips it): then each parameter shown learns the control moved
+    -- learn mode, On or Off: then each parameter shown learns the control moved
     mode = { aside = true,
       get = function(r)
         local v = learn.mode() and 1 or 0
@@ -51,7 +51,6 @@ function L.install(H, E)
         return r
       end,
       set = function() return function(v) learn.set_mode(v == 1) end end,
-      select = function() learn.set_mode(not learn.mode()) end,
     },
     -- each CC learnt in turn; Select asks what to do with the one shown
     list = { own = true,
@@ -109,7 +108,7 @@ function L.install(H, E)
         E.ask(it, "Forget all?", ("Forget all %d?"):format(n), function()
           learn.forget()
           E.handle "back"
-          M.message("", it.name, kept "Done")
+          M.message("", "Forgotten", kept(n .. " CCs"))
         end)
       end,
     },

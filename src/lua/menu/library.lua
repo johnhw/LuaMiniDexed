@@ -137,7 +137,7 @@ function M.install(H, E)
 
   H.keep = { own = true,
     get = function(r, _, _, tg)
-      r.at, r.text = "Select: keep", S.voice_name(tg)
+      r.at, r.text = "Press: keep", S.voice_name(tg)
       r.label = r.at
       return r
     end,

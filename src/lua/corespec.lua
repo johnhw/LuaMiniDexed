@@ -62,7 +62,7 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
   detune_cents = "number", editor = "boolean", tone = "boolean", envelopes = "string" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
+  init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
 local GroupFields = { group = 1, count = 1, label = 1, menu = 1, titled = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }

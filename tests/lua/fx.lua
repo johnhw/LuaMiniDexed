@@ -256,7 +256,7 @@ function M.run(log)
   check("choice text", fx.text(rtype, 1), "Dattorro")
   check("switch text", fx.text(enabled, 1), "On")
   local _, level = fx.find("delay", "level")
-  check("level text", fx.text(level, 0.35), "0.35")
+  check("level text", fx.text(level, 0.35), "35%")
   check("label", fx.label("mid1_q") .. "/" .. fx.label("eq"), "Mid1 Q/EQ")
 
   -- Every label fits a menu line (14 characters)

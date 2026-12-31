@@ -695,7 +695,7 @@ hooks.on("menu.build", function(menus)
   list[#list + 1] = menu.value_item {
     name = "Tempo", min = BPM.min, max = BPM.max,
     get = function() return floor((default.lost or default.set) + 0.5) end,
-    set = function(v) default:set_bpm(v) end,
+    set = function(v) default:set_bpm(v) end, format = function(v) return v .. " bpm" end,
   }
   list[#list + 1] = menu.value_item {
     name = "Time Sig", choices = Signature.choices, get = M.time_signature, set = M.set_time_signature,

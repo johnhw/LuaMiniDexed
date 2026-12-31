@@ -185,7 +185,7 @@ function M.run(log)
   end)
 
   each("autochord", function()
-    check("autochord: menu", go("/Chord"), true)
+    check("autochord: menu", go("/Auto Chord"), true)
     menu.event("up")                    -- Major
     inject(0x90, 60, 100)
     check("autochord: major", down(), "60 64 67")
@@ -319,7 +319,7 @@ function M.run(log)
     go("/Chords/Mode") menu.event("down")
   end)
   each("autochord", function()          -- two chord scripts: the first takes the key whole
-    go("/Chord") menu.event("up")               -- Major
+    go("/Auto Chord") menu.event("up")               -- Major
     load("chords")
     go("/Chords/Mode") menu.event("up")         -- Fixed, 1st inversion
     go("/Chords/Inversion") menu.event("up")
@@ -328,7 +328,7 @@ function M.run(log)
     inject(0x80, 60, 0)
     check("autochord, then chords: let go", down(), "")
     scripts.unload("chords")
-    go("/Chord") menu.event("down")
+    go("/Auto Chord") menu.event("down")
   end)
 
   each("arpeggio", function()
@@ -1022,7 +1022,7 @@ function M.run(log)
 
   -- Chord Hold: the chord goes on until the next key
   each("autochord", function()
-    go("/Chord") menu.event("up")               -- Major
+    go("/Auto Chord") menu.event("up")               -- Major
     check("chord hold: menu", go("/Chord Hold"), true)
     menu.event("up")
     inject(0x90, 60, 100)
@@ -1041,7 +1041,7 @@ function M.run(log)
     check("chord hold: a kept key again", down(), "60 64 67")
     menu.event("down")                  -- Hold off
     check("chord hold: off", down(), "")
-    go("/Chord") menu.event("down")
+    go("/Auto Chord") menu.event("down")
   end)
 
   -- morph: TG 1's voice from A to B, in place

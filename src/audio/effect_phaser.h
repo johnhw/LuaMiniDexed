@@ -54,7 +54,7 @@
 	X (Delay, "delay", 0.5f, 10.0f, 2.5f, 0.1f, "ms", 0, FlagNone, "ms, the flanger's sweep's middle") \
 	X (Stages, "stages", 2.0f, 12.0f, 6.0f, 2.0f, "", 0, FlagWhole, "the phaser's allpass stages, an even number (half as many notches): 4 is gentle, 12 deep") \
 	X (Feedback, "feedback", -0.9f, 0.9f, 0.5f, 0.05f, "", 0, FlagNone, "fed back from the output to the input: deeper notches and ringing peaks; negative turns them over") \
-	X (Spread, "spread", 0.0f, 180.0f, 90.0f, 5.0f, "", 0, FlagNone, "degrees the right channel's sweep is ahead of the left's (0: both alike)") \
+	X (Spread, "spread", 0.0f, 180.0f, 90.0f, 5.0f, "deg", 0, FlagNone, "degrees the right channel's sweep is ahead of the left's (0: both alike)") \
 	X (Mix, "mix", 0.0f, 1.0f, 0.0f, 0.05f, "", 0, FlagNone, "how much of it is heard: 0 off, 0.5 the deepest notches, 1 the wet alone (a vibrato)")
 
 class CPhaser final : public CInsert

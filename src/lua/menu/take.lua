@@ -67,7 +67,7 @@ function M.install(H, E)
 
   local function take()
     E.handle("update")                  -- (its list again)
-    E.show_done("Take TGs", "Completed", tostring(peek and peek.name or ""), function(done)
+    E.show_done("Take TGs", "Taken", tostring(peek and peek.name or ""), function(done)
       -- (read again: its file may have been saved since)
       return perfs.peek(chosen.id or 0, function(read, why)
         peek = read or false

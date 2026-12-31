@@ -24,14 +24,14 @@
 -- tempo are tempo.lua's (MIDI menu > Tempo, or a MIDI clock).
 --
 -- Menu: Looper (at the end of the main menu)
---   Loop      Select: as the loop action; the line shows the track and its state
+--   Loop      Press: as the loop action; the line shows the track and its state
 --   Track     which loop the others are about, 1 to 4
 --   Bars      the loop's length: 1, 2, 4 or 8 bars, of MIDI > Time Sig
 --             (from the next recording)
 --   Beats     the length in beats instead, 1 to 64; 0: Bars
---   Stop      Select: stop, or play again
---   All       Select: stop every loop, or play them all
---   Clear     Select: throw the loop away
+--   Stop      Press: stop, or play again
+--   All       Press: stop every loop, or play them all
+--   Clear     Press: throw the loop away
 --   Free      On: as above
 --
 -- controls.buttons = { { pin = 16, click = "loop", long_press = "loop_clear" } }
@@ -438,7 +438,7 @@ hooks.on("menu.build", function(menus)
     menu.command_item { name = "Loop", run = loop, live = true, format = function() return now().n .. " " .. Names[now().state] end },
     "track", "bars", "beats",
     menu.command_item { name = "Stop", run = stop,
-      format = function() return now().state == "stopped" and "Select: play" or "Select: stop" end },
+      format = function() return now().state == "stopped" and "Press: play" or "Press: stop" end },
     menu.command_item { name = "All", run = all, format = function() return "Stop or play" end },
     menu.command_item { name = "Clear", run = function() clear(now()) end,
       format = function() return #now().events .. " events" end },

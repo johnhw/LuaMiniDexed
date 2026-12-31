@@ -9,8 +9,8 @@
 --
 -- Menu: Scenes (at the end of the main menu)
 --   Scene     the scene Store and Go use, 1-4
---   Store     Select: the mix now is the scene
---   Go        Select: glide to the scene
+--   Store     Press: the mix now is the scene
+--   Go        Press: glide to the scene
 --   Glide     0 (at once) to 10000 ms
 --   CC        a MIDI CC (any channel) that crossfades from scene 1 (0) to
 --             scene 2 (127); 0: none
@@ -129,7 +129,7 @@ end
 local function go(n)
   local target = stored(n)
   if not target then
-    menu.message("Scenes", "Scene " .. n, "Not stored")
+    menu.message("Scenes", "Scene " .. n, "Empty")
     return
   end
   stop()
@@ -187,9 +187,9 @@ hooks.on("menu.build", function(menus)
       set = function(v) scene = v end,
       format = function(v) return v .. (stored(v) and "" or " (empty)") end },
     menu.command_item { name = "Store", run = function() store(scene) end,
-      format = function() return "Select: to " .. scene end },
+      format = function() return "Press: to " .. scene end },
     menu.command_item { name = "Go", run = function() go(scene) end,
-      format = function() return "Select: to " .. scene end },
+      format = function() return "Press: to " .. scene end },
     menu.setting_item(cfg, "glide"),
     menu.setting_item(cfg, "cc"),
   }))

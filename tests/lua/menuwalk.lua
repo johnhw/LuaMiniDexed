@@ -87,8 +87,8 @@ function M.run(log)
   display.lines = function(columns, title, param, value, down, up)
     local l1, l2, tail = lines(columns, title, param, value, down, up)
     local text = value:gsub("\27.*", "")
-    local fits = l1:sub(1, #param) == param and (not display.is_part(title) or l1:find(title, #param + 1, true) ~= nil)
-    if not fits or #text > (up and 14 or 15) and param ~= "Bank" then cut[param .. "|" .. title .. "|" .. text] = menu.path() end
+    local fits = l1:sub(1, #param) == param and (not display.is_part(title) or l1:find((title:gsub("TG%d+ (.)", "%1")), #param + 1, true) ~= nil)
+    if not fits or #text > (up and 14 or 15) and not param:find("^%d%d%d$") then cut[param .. "|" .. title .. "|" .. text] = menu.path() end
     return l1, l2, tail
   end
   -- (two words of 14 letters that name four and more items: a letter or two of them go)

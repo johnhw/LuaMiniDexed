@@ -5,8 +5,8 @@
 -- The voice's parameters are in the order of the menus. Their defaults are INIT VOICE's. The
 -- voice itself is kept as the DX7's bytes (dx7store.lua), whose places are voices.lua's.
 
-local function eg(what, n, default, label)      -- (one of the four rates or levels)
-  return { what .. n, "number", default, min = 0, max = 99, label = label .. " " .. n }
+local function eg(what, n, default, label, was)         -- (one of the four rates or levels; was: its name up to lua-1.6)
+  return { what .. n, "number", default, min = 0, max = 99, label = label .. " " .. n, was = was and was .. " " .. n }
 end
 local Curves = { "-lin", "-exp", "+exp", "+lin" }
 
@@ -48,13 +48,13 @@ return {
       { "rate_scaling", "number", 0, min = 0, max = 7, label = "Rate Scaling" },
       { "amp_mod_sens", "number", 0, min = 0, max = 3, label = "A Mod Sens." },
       { "velocity_sens", "number", 0, min = 0, max = 7, label = "K Vel. Sens." },
-      { "on", "bool", true, move = "step", label = "Enable" } },
+      { "on", "bool", true, move = "step", label = "On", was = "Enable" } },
     { "algorithm", "number", 1, min = 1, max = 128, label = "Algorithm", doc = "33 to 128: a script's" },
     { "feedback", "number", 0, min = 0, max = 7, label = "Feedback" },
-    eg("pitch_eg.rate", 1, 99, "P EG Rate"), eg("pitch_eg.rate", 2, 99, "P EG Rate"),
-    eg("pitch_eg.rate", 3, 99, "P EG Rate"), eg("pitch_eg.rate", 4, 99, "P EG Rate"),
-    eg("pitch_eg.level", 1, 50, "P EG Level"), eg("pitch_eg.level", 2, 50, "P EG Level"),
-    eg("pitch_eg.level", 3, 50, "P EG Level"), eg("pitch_eg.level", 4, 50, "P EG Level"),
+    eg("pitch_eg.rate", 1, 99, "PEG Rate", "P EG Rate"), eg("pitch_eg.rate", 2, 99, "PEG Rate", "P EG Rate"),
+    eg("pitch_eg.rate", 3, 99, "PEG Rate", "P EG Rate"), eg("pitch_eg.rate", 4, 99, "PEG Rate", "P EG Rate"),
+    eg("pitch_eg.level", 1, 50, "PEG Level", "P EG Level"), eg("pitch_eg.level", 2, 50, "PEG Level", "P EG Level"),
+    eg("pitch_eg.level", 3, 50, "PEG Level", "P EG Level"), eg("pitch_eg.level", 4, 50, "PEG Level", "P EG Level"),
     { "osc_sync", "bool", true, move = "step", label = "Osc Key Sync" },
     { "lfo.speed", "number", 35, min = 0, max = 99, label = "LFO Speed" },
     { "lfo.delay", "number", 0, min = 0, max = 99, label = "LFO Delay" },

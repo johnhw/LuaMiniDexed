@@ -4,6 +4,7 @@
 local voices = require "voices"
 local waves = require "waves"
 local util = require "util"
+local synth = require "synth"
 
 -- M: layout.lua's table (its Format, Looks and Menus, to add to)
 return function(M)
@@ -100,7 +101,31 @@ return function(M)
 
   local Menus = M.Menus
   M.insert(Menus.tg, "polyphony", { "Phase", "phase" })
-  M.insert(Menus.all_tgs, nil, "phase")
+  M.insert(Menus.all_tgs, "polyphony", "phase")
+  -- An operator's TX81Z items only while its frequency is a TX81Z's
+  local op = Menus.operator
+  op.fill = "fx_fill"
+  for i, item in ipairs(op) do
+    if item == "tx81z.coarse" or item == "tx81z.fine" or item == "tx81z.range" then
+      op[i] = { false, item, when = function(tg, n) return synth.voice_number(tg, "op" .. n .. ".tx81z.mode") ~= 0 end }
+    end
+  end
+  -- The pitch envelope and the LFO in menus of their own
+  local function gather(label, pattern, also)
+    local list, group, at = Menus.edit_voice, { prefix = Menus.edit_voice.prefix }, nil
+    for i = #list, 1, -1 do
+      local path = type(list[i]) == "table" and list[i][2] or list[i]
+      if type(path) == "string" and (path:find(pattern) or path == also) then
+        table.insert(group, 1, table.remove(list, i))
+        at = i
+      end
+    end
+    local name = "voice." .. label
+    Menus[name] = group
+    table.insert(list, at, { label, menu = name, inside = true })
+  end
+  gather("Pitch EG", "^pitch_eg")
+  gather("LFO", "^lfo%.", "pitch_mod_sens")
   -- (its voice editor is lua-1.6's: a new voice is INIT VOICE, in no bank's place)
   for i, item in ipairs(Menus.edit_voice) do
     if item[3] == "init" then table.remove(Menus.edit_voice, i) break end

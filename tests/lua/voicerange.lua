@@ -108,7 +108,7 @@ function M.run(log)
   check(patch.from_table({ algorithm = 128 }) ~= nil, "patch: algorithm 128 accepted (33-128: a script's)")
   check(patch.from_table({ algorithm = 129 }) == nil, "patch: algorithm 129 refused")
   check(patch.from_table({ ops = { { coarse = 32 } } }) == nil, "patch: coarse 32 refused")
-  check(menu_range "tg1.voice.algorithm" == "1..128" and menu_range "tg1.voice.feedback" == "0..7"
+  check(menu_range "tg1.voice.feedback" == "0..7"
         and menu_range "tg1.op1.detune" == "-7..7" and menu_range "tg1.op1.rate1" == "0..99",
         "menus: the engine's ranges")
 

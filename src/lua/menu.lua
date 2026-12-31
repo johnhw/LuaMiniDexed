@@ -702,7 +702,7 @@ local function show()
     learn.target(nil)                   -- (not one a control can learn: nor the one shown before it, under its name)
   end
   local part = part_menu()
-  local title = r.title or it.alone and it.name or part and part.part:format(up) or tg and "TG" .. tg or parent_name()
+  local title = r.title or it.alone and it.name or part and (tg and s.tgs > 1 and "TG" .. tg .. " " or "") .. part.part:format(up) or tg and "TG" .. tg or parent_name()
   local label = r.label or it.alone and "" or p and p.label or it.name
   local text = r.text
   if r.cursor then                      -- (on, and at the character: ESC [?25h ESC [2;<column>H)
@@ -945,7 +945,7 @@ function H.menu(event)
     return handle(Back)
   elseif event == Select then           -- push the submenu
     local chosen = at(s.current, s.selection)
-    if chosen and chosen.menu and chosen.menu.fill then chosen.menu.fill(chosen.menu) end
+    if chosen and chosen.menu and chosen.menu.fill then chosen.menu.fill(chosen.menu, chosen.param) end
     if chosen and chosen.handler == H.menu and not at(chosen.menu or {}, 1) then
       return                    -- (a script's submenu with no items)
     end
@@ -969,6 +969,7 @@ function H.menu(event)
     move_highlight(event == StepUp and 1 or -1)
   elseif is_shortcut(event) then
     turned_back(event == PressAndStepUp)
+    H.fill_again()
   else
     return
   end
@@ -991,13 +992,15 @@ function H.menu(event)
 end
 
 -- An effect's parameters that do something now (fx.When): those of another type are left out,
--- as the type is when the menu is opened
-function H.fx_fill(m)
+-- as the type is when the menu is opened, or come back to; and so is an item whose when(tg) says no
+function H.fx_fill(m, n)
+  local tg = M.tg()
   m.all = m.all or { unpack(m) }
   for i = #m, 1, -1 do m[i] = nil end
   for _, it in ipairs(m.all) do
-    local shown = true
-    for choice, value in pairs(it.when and it.when[2] or {}) do
+    local shown, when = true, it.when
+    if type(when) == "function" then shown, when = when(tg, n), nil end
+    for choice, value in pairs(when and when[2] or {}) do
       shown = shown and fx.value(it.when[1], choice) == value
     end
     if shown then m[#m + 1] = it end
@@ -1010,6 +1013,16 @@ function H.macros_fill(m)
     local _, name = modmatrix.macro(n)
     it.name = name ~= "" and name or "Macro " .. n
   end
+end
+
+-- The list shown again, where what was changed may have brought items, or taken them; the highlight stays on its item
+function H.fill_again()
+  local list = s.current
+  if not (list and list.all) then return end
+  local it = at(list, s.selection)
+  list.fill(list, s.parameter)
+  s.selection = math.min(s.selection, #list)
+  for i, x in ipairs(list) do if x == it then s.selection = i end end
 end
 
 function M.acts(it)
@@ -1113,7 +1126,7 @@ H.panic = { act = function() actions.run("panic") end }
 -- The panel locked (ui.lua)
 H.lock = { own = true,
   get = function(r)
-    r.title, r.text = parent_name(), require("ui").locked() and "Hold to unlock" or "Select: lock"
+    r.title, r.text = parent_name(), require("ui").locked() and "Hold to unlock" or "Press: lock"
     return r
   end,
   select = function()
@@ -1265,7 +1278,8 @@ H.voice_bank = {
   tg = true,
   get = function(r, _, _, tg)
     local v = S.get(tg, "bank")
-    r.p, r.value, r.text = bank_p(tg), v, v .. "=" .. S.bank_name(v, tg)
+    r.p, r.value, r.at, r.text = bank_p(tg), v, pad3(v), S.bank_name(v, tg)
+    r.label = r.at
     return r
   end,
   set = function(_, _, tg) return function(v) set_bank(tg, v) end end,
@@ -1330,13 +1344,13 @@ H.program = {
 }
 
 -- Asks for a performance's save, delete or export, and shows how it went once
--- it is done (it takes some passes): word and name (nil: the file's), or "Error"
--- and why. word: a function that gives it, if it is known then only. ask(done) asks for it (performance.lua's requests)
-local function show_done(title, word, name, ask)
+-- it is done (it takes some passes): what was done ("Saved") and name (nil: the file's), or that it was not ("Not saved")
+-- and why. where(): what goes after the word, known only then. ask(done) asks for it (performance.lua's requests)
+local function show_done(title, word, name, ask, where)
   local asked, refused
   local function done(ok, why)
     handle(Update)              -- (what it changed: a name, the list)
-    M.message(title, ok and (type(word) == "function" and word() or word) or "Error",
+    M.message(title, not ok and "Not " .. word:lower() or where and word .. " " .. where() or word,
               ok and (why or name or asked:match("[^/]*$")) or tostring(why))
   end
   if perfs.loading() then return done(nil, "still loading") end         -- (it would be of the next one)
@@ -1355,7 +1369,8 @@ local function save_over(question, whole)
         back()
         local start = it.param == "default"
         M.message("", "Saving", "Keep power on", 30000, true)       -- (till it is done)
-        show_done(start and "At start" or "", start and "Saved" or function() return "Saved " .. perfs.place() end, perfs.name(), function(done) return perfs.save_as(start, done) end)
+        show_done(start and "At start" or "", "Saved", perfs.name(), function(done) return perfs.save_as(start, done) end,
+          not start and perfs.place or nil)
       end, back)
     end,
   }
@@ -1412,13 +1427,14 @@ local function change_perf_bank(bank, list_only)
 end
 
 -- A performance loaded from the menus: one step to undo
-local function load_perf(id)
+local function load_perf(id, told)
   local from = perfs.current()
   load_step(function(done, before)
     return perfs.select(id, function(ok, why)
       -- (one that cannot be loaded: a step up or down goes on from it, not to it again)
       s.broken = not ok and why ~= perfs.Replaced and { id = id, from = from } or nil
       done(ok, why)
+      if ok and told then M.message("", "Loaded", perfs.name(), nil, true) end
     end, before)
   end)
 end
@@ -1469,15 +1485,16 @@ H.performance = {
         perfs.ask_edited(function(_, _, edited)
           if not is_open(it) or s.selected_perf ~= value or value ~= perfs.current() then return end
           if not edited then return M.message("", "Loaded: play", perfs.name(value), nil, true) end
-          ask(it, "Reload it?", ("Reload %s?"):format(perfs.name(value)), function() load_perf(value) end)
+          ask(it, "Reload it?", ("Reload %s?"):format(perfs.name(value)), function() load_perf(value, true) end)
           redraw()
         end)
       elseif select_to_load() or value ~= perfs.wanted() then load_perf(value) end
     elseif perfs.valid(value) then
       local bank = perfs.bank()         -- (a bank select meanwhile: not deleted)
       if bank == 1 and value == 1 then return M.message("", "Not deleted", "Start-up sound") end
-      ask(it, "Delete?", ("Delete %s?"):format(perfs.name(value)), function()
-        show_done("", "Delete", "Completed", function(done) return perfs.delete(value, bank, done) end)
+      local name = perfs.name(value)
+      ask(it, "Delete?", ("Delete %s?"):format(name), function()
+        show_done("", "Deleted", name, function(done) return perfs.delete(value, bank, done) end)
       end)
     end
   end,
@@ -1745,7 +1762,7 @@ end
 H.all_voice = { own = true,
   get = function(r, it)
     local bank = S.get(1, "bank")
-    r.at = pad3(bank) .. ":" .. pad3(S.get(1, "voice"))
+    r.at = it.param == "voice" and pad3(bank) .. ":" .. pad3(S.get(1, "voice")) or pad3(bank)
     r.label = r.at
     r.text = it.param == "voice" and S.voice_name(1) or S.bank_name(bank, 1)
     r.less, r.more = true, true
@@ -1805,7 +1822,7 @@ H.store = { own = true,
       local ok, err = S.store_voice(tg, bank, voice)
       if not ok then log.warn("store: %s", tostring(err)) end
       handle(Back)
-      M.message("TG" .. tg, ok and "Stored" or "Error", not ok and card.locked() and "Read-only card" or
+      M.message("TG" .. tg, ok and "Stored" or "Not stored", not ok and card.locked() and "Read-only card" or
                 place .. " " .. S.voice_name(tg))
     end
     if there == "" or D.of(cores.of(tg)).EmptyVoices[there] then return store() end
@@ -1819,7 +1836,7 @@ local function randomized(it, tg) return it.param == "every_tg" and "All" or "TG
 H.randomize = { own = true,
   get = function(r, it, _, tg)
     r.title = randomized(it, tg)
-    r.text = it.param == "init" and "Select: clear" or "Select: random"
+    r.text = it.param == "init" and "Press: clear" or "Press: random"
     return r
   end,
   select = function(it, tg)
@@ -1831,7 +1848,7 @@ H.randomize = { own = true,
       end
     end, voices_undo(first, last))
     handle(Back)
-    M.message(randomized(it, tg), it.name, all and "Done" or S.voice_name(first))
+    M.message(randomized(it, tg), it.param == "init" and "Cleared" or "Randomized", all and "Every TG" or S.voice_name(first))
   end,
 }
 
@@ -1845,7 +1862,7 @@ H.problems = { own = true,
   get = function(r)
     local list = fault.problems
     if #list == 0 then
-      r.title, r.label, r.at, r.text = "", "No problems", "None.", "Select: log"
+      r.title, r.label, r.at, r.text = "", "No problems", "None.", "Press: log"
       return r
     end
     -- (the arrows; with no display each is whole in a view, and a step goes to the next)
@@ -2041,6 +2058,7 @@ function handle(event)
       local f = s.stack[d]
       s.parent, s.current, s.item = f.parent, f.menu, f.item
       s.selection, s.parameter = f.selection, f.parameter
+      H.fill_again()
       handle(Update)
     end
   elseif event == Home then
@@ -2155,6 +2173,12 @@ function M.go(path)
     local menu = s.current
     if not menu then return nil, rest .. ": not in a menu" end
     local target, length = item_for(menu, rest)
+    for i, it in ipairs(target and {} or menu) do       -- (an item that has a menu of its own now)
+      if it.inside and item_for(it.menu, rest) then
+        rest, target, length = it.name .. "/" .. rest, i, #it.name
+        break
+      end
+    end
     if not target and rest:match("^TG%d+%-%d+/") then   -- (a group of Tone's, where there are too few TGs for groups)
       rest = rest:match("/(.*)")
       target, length = item_for(menu, rest)

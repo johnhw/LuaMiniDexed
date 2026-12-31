@@ -40,6 +40,7 @@ local ffi = require "ffi"
 local native = require "native"
 local card = require "card"
 local cores = require "cores"
+local kinds = require "kinds"
 local channels = require "channels"
 local fault = require "fault"
 local modmatrix = require "modmatrix"
@@ -58,23 +59,21 @@ local M = {}
 
 local Block = "\255"                    -- the block character
 
--- A bar of columns - 2 characters (14 on a 16-column display)
+-- The number, then a bar of what is left of the line between the arrows (10 on a 16-column display)
 local function to_volume(v)
-  local length = math.max(display.columns() - 2, 1)
+  local length = math.max(display.columns() - 6, 1)
   local filled = math.floor((v * length + 63) / 127)
-  local t = {}
-  for i = 0, length - 1 do t[#t + 1] = i < filled and Block or "." end
-  return table.concat(t)
+  return ("%-3d "):format(v) .. (Block):rep(filled) .. ("."):rep(length - filled)
 end
 
--- A marker on a line of columns - 3 characters, ":" at the centre
+-- L16, C or R16, then a marker on a line, ":" at the centre
 local function to_pan(v)
-  local length = math.max(display.columns() - 3, 3)
+  local length = math.max(display.columns() - 7, 3)
   local half = math.floor(length / 2)
   local marker = ("."):rep(half) .. ":" .. ("."):rep(length - half - 1)
-  local i = math.floor(v * length / 127)
-  if i == length then i = length - 1 end
-  return marker:sub(1, i) .. Block .. marker:sub(i + 2)
+  local i = math.min(math.floor(v * length / 127), length - 1)
+  local side = v == 64 and "C" or (v < 64 and "L" or "R") .. math.abs(v - 64)
+  return ("%-3s "):format(side) .. marker:sub(1, i) .. Block .. marker:sub(i + 2)
 end
 
 -- A channel by its place in channels.All (1-18: 1-16, omni, off)
@@ -88,7 +87,7 @@ local to_on_off = names { "Off", "On" }
 
 -- A name of a list (a file's: "full_time", "saw_down") as the menus show
 -- it, in words ("Full time", "Saw down"); M.Labels: where the words differ
-M.Labels = { sample_hold = "Sample/Hold", midi = "MIDI", svf = "SVF", pre_gain = "Pre-gain" }
+M.Labels = { sample_hold = "Sample/Hold", midi = "MIDI", svf = "SVF", pre_gain = "Pre-gain", enabled = "On" }
 local function label(name) return M.Labels[name] or fx.label(name) end
 -- The format of a value that is the number of a name in list (first: the
 -- number of list[1], 0 or 1)
@@ -119,6 +118,7 @@ M.Format = {
   every = function(v) return v == 1 and "All" or "1 in " .. v end,
   db = function(v) return to_signed(v) .. " dB" end,
   ms = function(v) return v .. " ms" end,
+  semitones = function(v) return kinds.with_unit(tostring(v), "st") end,
   ratio = function(v) return v .. ":1" end,
 }
 local F = M.Format
@@ -170,6 +170,7 @@ end
 --   range = fn(p, tg, n, get) -> p, the range now, if another value decides it
 --           (n: which part, an operator's number)
 --   to_number, from_number   (above)
+local CentsFormats = {}         -- [cents a step] = its format
 local function volume_step() return synth.VolumeStep end        -- (a constant a user may change)
 M.Looks = {
   master_volume = { step = volume_step, format = F.volume },
@@ -177,11 +178,20 @@ M.Looks = {
   pan = { step = volume_step, format = F.pan },
   mono = { format = F.poly_mono }, polyphony = { format = F.polyphony },
   overdrive = { format = F.db },
+  detune = { range = function(p, tg)            -- (in steps, of as many cents as the TG's synth has them)
+    local cents = cores.of(tg).DetuneCents
+    p.format = CentsFormats[cents] or function(v) return kinds.with_unit(to_signed(v * cents), "ct") end
+    CentsFormats[cents] = p.format
+    return p
+  end },
+  ["pitch_bend.range"] = { format = F.semitones }, ["pitch_bend.step"] = { format = F.semitones },
   delay_ms = { next = delay_next, format = F.ms_fine },
   note_low = { format = F.note }, note_high = { format = F.note }, note_shift = { format = F.signed },
   ["note_filter.every"] = { format = F.every },
   ["note_filter.offset"] = { range = function(p, tg)
-    p.max = synth.get(tg, "note_filter.every") - 1
+    local every = synth.get(tg, "note_filter.every")
+    p.max = every - 1
+    p.format = function(v) return ("%d of %d"):format(v + 1, every) end
     return p
   end },
   synth = { format = function(i)
@@ -340,12 +350,16 @@ local function effects(section)
       -- ("compressor.ratio" is a TG's: targets.lua)
       local menu = { prefix = (effect.name == "compressor" and "master." or "") .. effect.name .. "." }
       local when = fx.When[effect.name] or {}
-      for i, param in ipairs(effect.params) do
-        menu[i] = { label(param.name), param.name, was = fx.label(param.name), when = when[param.name] and { effect.name, when[param.name] } }
+      for _, param in ipairs(effect.params) do
+        local i = param.name == "enabled" and 1 or #menu + 1            -- (its switch first)
+        table.insert(menu, i, { label(param.name), param.name, was = fx.label(param.name), when = when[param.name] and { effect.name, when[param.name] } })
         if menu[i].when then menu.fill = "fx_fill" end
       end
-      for _, other in ipairs(effects(effect.section)) do menu[#menu + 1] = other end
-      list[#list + 1] = { fx.label(effect.name), menu = menu }
+      for _, other in ipairs(effects(effect.section)) do       -- (Dattorro's: only while it is the reverb's type)
+        other.when, menu.fill = { effect.name, { type = other.effect } }, "fx_fill"
+        menu[#menu + 1] = other
+      end
+      list[#list + 1] = { fx.label(effect.name), menu = menu, effect = effect.name }
     end
   end
   return list
@@ -369,6 +383,10 @@ end
 --   uses = "detune"             only if the TG's synth core obeys that control (its
 --                               description's uses)
 --   several = true              only if there is more than one synth core (cores.lua)
+--   when = fn(tg, n) -> bool    only while that is so (n: which part, an operator's number), in a menu
+--                               with fill = "fx_fill"
+--   inside = true               a menu whose items were in this one up to lua-1.6: "goto:/MIDI/Learn CC"
+--                               still finds them
 --   locked = true               only if the SD card is read-only (boot.mode) or goes to RAM (boot.sdram)
 --   screen = true               only if there is an HDMI screen
 --   writes = true               it writes to the SD card: refused, and marked, in its list while that is
@@ -410,15 +428,15 @@ M.Menus = {
 
   tg = { prefix = "tg{tg}.",
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Synth", "synth", several = true }, { "Volume", "volume" },
-    { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
-    { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune", uses = "detune" },
+    { "Pan", "pan", multi = true }, { "Reverb Send", "reverb_send", was = "Reverb-Send", multi = true },
+    { "Delay Send", "delay_send", was = "Delay-Send", multi = true }, { "Detune", "detune", uses = "detune" },
     { "Overdrive", "overdrive", uses = "overdrive" }, { "Scale", "@tuning", uses = "tuning" },
     { "Pitch Bend", menu = "pitch_bend", uses = "pitch_bend" },
     { "Portamento", menu = "portamento", uses = "portamento" },
     { "Poly/Mono", "mono", uses = "mono" }, { "Polyphony", "polyphony" },
     { "Modulation", menu = "modulation", uses = "controllers" }, { "Channel", "channel" }, { "Device", "@device" },
     { "Edit Voice", menu = "edit_voice" }, { "Note Limits", menu = "note_limits" },
-    { "Unison", menu = "unison", multi = true }, { "Delay", "delay_ms" },
+    { "Unison", menu = "unison", multi = true }, { "Output Delay", "delay_ms", was = "Delay" },
     { "Response", menu = "response" },
   },
   pitch_bend = { prefix = "tg{tg}.pitch_bend.", { "Bend Range", "range" }, { "Bend Step", "step" } },
@@ -434,10 +452,11 @@ M.Menus = {
   modulation_parameters = { prefix = "tg{tg}.{ctl}.",
     { "Range", "range" }, { "Pitch", "pitch" }, { "Amplitude", "amplitude" }, { "EG Bias", "eg_bias" },
   },
-  note_limits = { prefix = "tg{tg}.",           -- (Low, High and Split: Select learns a key)
+  note_limits = { prefix = "tg{tg}.", fill = "fx_fill",         -- (Low, High and Split: Select learns a key)
     { "Low", "note_low", handler = "note_key", param = "low" },
     { "High", "note_high", handler = "note_key", param = "high" }, { "Shift", "note_shift" },
-    { "Filter", "note_filter.every" }, { "Filter Pos", "note_filter.offset" },
+    { "Every Nth", "note_filter.every", was = "Filter" },
+    { "Which Nth", "note_filter.offset", was = "Filter Pos", when = function(tg) return synth.get(tg, "note_filter.every") > 1 end },
     { "Split", "@split" }, { "Fade", "note_fade.width" }, { "Fade Curve", "note_fade.curve" },
     { "Vel Low", "velocity_low" }, { "Vel High", "velocity_high" },
     { "Vel Fade", "velocity_fade.width" }, { "Vel Curve", "velocity_fade.curve" },
@@ -464,7 +483,7 @@ M.Menus = {
   performance = {
     { "Load", "@performance", "load" }, { "Save", menu = "save", writes = true },
     { "Delete", "@performance", "delete", writes = true },
-    { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel", kept = true },
+    { "Bank", "@perf_bank" }, { "PC Channel", "performance.select_channel", was = "PCCH", kept = true },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
     { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
   },
@@ -482,15 +501,19 @@ M.Menus = {
   all_tgs = { prefix = "all.",
     { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" },
     { "Synth", "synth", several = true }, "volume", "pan",
-    "reverb_send", { false, "detune", uses = "detune" },
+    "reverb_send", "delay_send", { false, "detune", uses = "detune" },
     { false, "pitch_bend.range", uses = "pitch_bend" },
     { "Porta Time", "portamento.time", uses = "portamento" },
-    { false, "mono", uses = "mono" }, "channel", "delay_send", "polyphony",
+    { false, "mono", uses = "mono" }, "polyphony", "channel",
   },
   midi = {                      -- (a second thru route's: "2.from", "2.to")
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
+    { "Learn", menu = "learn", inside = true },
+  },
+  learn = {
     { "Learn CC", "@learn", "learn", kept = true }, { "Learn Mode", "@learn", "mode", kept = true },
-    { "Knob Pickup", "midi.learn_pickup", kept = true }, { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
+    { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
+    { "Knob Pickup", "midi.learn_pickup", kept = true },
   },
 }
 

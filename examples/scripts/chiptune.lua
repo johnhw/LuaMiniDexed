@@ -594,7 +594,7 @@ actions.register("slide_fall", slide_fall)
 
 local function slide_item(name, kind, run)
   return menu.command_item { name = name, run = run, live = true,
-    format = function() return armed == kind and "The next note" or "Select: slide" end }
+    format = function() return armed == kind and "The next note" or "Press: slide" end }
 end
 
 hooks.on("menu.build", function(menus)

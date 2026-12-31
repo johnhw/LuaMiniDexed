@@ -74,15 +74,15 @@ function M.run(log)
   check("a margin: the most", config.get "screen.margin_x", 16)
 
   dcfg.type = "hd44780"
-  check("a dashboard", to("Dashboard", "None (the log)", "down") == true and to("Dashboard", "hdmilayout"), true)
+  check("a dashboard", to("Dashboard", "None (the log)", "down") == true and to("Dashboard", "Standard"), true)
   check("a dashboard: loaded", scripts.is_loaded "hdmilayout" and view.views > 0, true)
   check("a dashboard: kept", kept "screen.dashboard" or config.given "screen.dashboard", "hdmilayout")
-  check("another, with a display", to("Dashboard", "hdmistage"), true)
+  check("another, with a display", to("Dashboard", "Stage"), true)
   check("another: loaded, kept", scripts.is_loaded "hdmistage" and kept "screen.dashboard", "hdmistage")
-  check("back again", to("Dashboard", "hdmilayout", "down"), true)
+  check("back again", to("Dashboard", "Standard", "down"), true)
   local last = kept "screen.dashboard"
   dcfg.type = "none"
-  check("no display, no menus on it", to("Dashboard", "hdmistage"), true)
+  check("no display, no menus on it", to("Dashboard", "Stage"), true)
   check("... it is there", scripts.is_loaded "hdmistage", true)
   check("... not kept", kept "screen.dashboard", last)
   menu.event("down")

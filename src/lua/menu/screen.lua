@@ -20,6 +20,12 @@ local log = util.logger("menu")
 
 local M = {}
 M.Dashboard = "^hdmi"
+-- A dashboard by the name the menu shows: these, or its file's without "hdmi" ("hdmimine": "Mine")
+local Names = { [""] = "None (the log)", hdmilayout = "Standard" }
+function M.dashboard_name(name)
+  local rest = name:gsub(M.Dashboard, ""):gsub("^[_-]", "")
+  return Names[name] or (rest ~= "" and rest or name):gsub("^%l", string.upper)
+end
 M.Minutes = { 0, 1, 2, 5, 10, 15, 30, 60 }
 M.MostSide, M.MostTop = 16, 6
 
@@ -113,7 +119,7 @@ function M.install(H, E)
           if not ok then return E.refused(why) end
           if not fits() then
             config.set(path, was)
-            E.menu.message("Screen", "No room", "for the layout")
+            E.menu.message("Screen", "Not set", "No room for it")
           end
         end
       end,
@@ -125,7 +131,7 @@ function M.install(H, E)
       if not dashboards then find_dashboards() end
       return dashboards
     end, function() return config.get("screen.dashboard") end, function(_, _, v) set_dashboard(v) end,
-      function(_, name) return name == "" and "None (the log)" or name end,
+      function(_, name) return M.dashboard_name(name) end,
       function() return config.default("screen.dashboard") end),
     theme = choice(theme_names, theme, keep "screen.theme", function(_, name) return name end,
       function() return themes.Default end),

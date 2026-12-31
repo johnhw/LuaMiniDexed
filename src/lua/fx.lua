@@ -469,6 +469,9 @@ M.Labels, M.label = kinds.Labels, kinds.label
 function M.text(param, v)
   if param.switch then return v >= 0.5 and "On" or "Off" end
   if param.choices then return M.label(param.choices[v + 1] or tostring(v)) end
+  if not param.log and param.unit == "" and param.step < 1 then    -- (an amount, 1 = 100%; the files have the number)
+    return kinds.with_unit(("%.4g"):format(v * 100), "%")
+  end
   local text
   if param.log then
     local a = math.abs(v)
@@ -484,7 +487,7 @@ function M.text(param, v)
     text = ("%." .. places .. "f"):format(v)
   end
   if text:match("%.") then text = text:gsub("0+$", ""):gsub("%.$", "") end
-  return param.unit ~= "" and text .. " " .. param.unit or text
+  return kinds.with_unit(text, param.unit)
 end
 
 -- The next value up or down: on the step's grid (a value between steps

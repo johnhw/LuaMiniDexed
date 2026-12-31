@@ -70,7 +70,7 @@ performance. Use **Master Volume** to adjust the room level afterward. [Note lim
 
 ## Recall with MIDI
 
-Set **Performance → PCCH** to a channel reserved for selecting performances.
+Set **Performance → PC Channel** to a channel reserved for selecting performances.
 Set the controller or DAW to send the bank and program on that channel.
 A program change on a playing TG's channel normally selects a **voice**.
 That can replace the sound of every TG listening on that channel. The display

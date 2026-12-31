@@ -2,8 +2,8 @@
 -- time with the tempo; each piece has a number, and the same number plays the same notes in the same order.
 --
 -- Menu: Chance (at the end of the main menu)
---   Play      Select: start (from the piece's first note), or stop; the line shows the piece's number
---   Keep      Select: the piece that plays, or was the last to, goes into Piece: it plays again from now on, and
+--   Play      Press: start (from the piece's first note), or stop; the line shows the piece's number
+--   Keep      Press: the piece that plays, or was the last to, goes into Piece: it plays again from now on, and
 --             is saved with the performance
 --   Piece     0, New: another each time it starts; else its number, 1 to 999999 (the one played is said as it starts)
 --   Density   how many of the steps have a note, %
@@ -83,7 +83,7 @@ hooks.on("midi.panic", function(ch) if ch == nil or ch == cfg.channel then stop(
 hooks.on("menu.build", function(menus)
   menu.add(menus.main, menu.settings("Chance", cfg, {
     menu.command_item { name = "Play", run = toggle, live = true,
-      format = function() return task and "Stop " .. piece or "Select: play" end },
+      format = function() return task and "Stop " .. piece or "Press: play" end },
     menu.command_item { name = "Keep", run = keep, live = true,
       format = function()
         if not piece then return "None played" end

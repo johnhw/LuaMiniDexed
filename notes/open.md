@@ -33,9 +33,9 @@ kernel with all five synths grown past `KERNEL_MAX_SIZE`. Light and medium do no
 Done, as the user decided: every list goes round, undo on the menu knob, a read-only card that says so before the walk. **More of [`ui-graph.md`](ui-graph.md#recommendations)'s recommendations remain,** for later, with their
 figures and reasons there:
 
-- Filter Pos and Found only when there is something in them, empty banks passed over, Delete not asking about the first performance;
+- Found only when there is something in it, empty banks passed over, Delete not asking about the first performance;
 - the performance kept over the restart that unlocks a read-only card, or a word that it is lost;
-- Home that remembers where one was; Edit Voice in groups;
+- Home that remembers where one was;
 - for the tools: an item's record that says that it asks or waits, `menu.state()`.
 
 ## From the persona review (29 December 2026)

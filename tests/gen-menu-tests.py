@@ -98,8 +98,8 @@ leaf("Pan", 0, 127, 8)
 enter("Pan")
 ev("up", 8)
 leave()
-leaf("Reverb-Send", 0, 99)
-leaf("Delay-Send", 0, 99)
+leaf("Reverb Send", 0, 99)
+leaf("Delay Send", 0, 99)
 leaf("Detune", -99, 99)
 enter("Detune")
 ev("up", 99)
@@ -156,8 +156,8 @@ leaf("Shift", -24, 24, 4)
 enter("Shift")
 ev("up", 14)			# back to 0
 leave()
-leaf("Filter", 1, 12)
-leaf("Filter Pos", 0, 11)
+leaf("Every Nth", 1, 12)
+leaf("Which Nth", 0, 11)
 leave()
 
 c("# edit voice")
@@ -170,11 +170,11 @@ op_params += [(f"EG Rate {i}", 0, 99) for i in range(1, 5)]
 op_params += [(f"EG Level {i}", 0, 99) for i in range(1, 5)]
 op_params += [("Break Point", 0, 99), ("L Key Depth", 0, 99), ("R Key Depth", 0, 99),
               ("L Key Scale", 0, 3), ("R Key Scale", 0, 3), ("Rate Scaling", 0, 7),
-              ("A Mod Sens.", 0, 3), ("K Vel. Sens.", 0, 7), ("Enable", 0, 1)]
+              ("A Mod Sens.", 0, 3), ("K Vel. Sens.", 0, 7), ("On", 0, 1)]
 for name, lo, hi in op_params:
     leaf(name, lo, hi)
 c("# OP1 on again, output level up")
-enter("Enable")
+enter("On")
 ev("up")
 leave()
 enter("Output Level")
@@ -207,8 +207,8 @@ leaf("Output Level", 0, 99)
 leave()
 c("# voice parameters")
 voice_params = [("Algorithm", 0, 31), ("Feedback", 0, 7)]
-voice_params += [(f"P EG Rate {i}", 0, 99) for i in range(1, 5)]
-voice_params += [(f"P EG Level {i}", 0, 99) for i in range(1, 5)]
+voice_params += [(f"PEG Rate {i}", 0, 99) for i in range(1, 5)]
+voice_params += [(f"PEG Level {i}", 0, 99) for i in range(1, 5)]
 voice_params += [("Osc Key Sync", 0, 1), ("LFO Speed", 0, 99), ("LFO Delay", 0, 99),
                  ("LFO PMD", 0, 99), ("LFO AMD", 0, 99), ("LFO Sync", 0, 1),
                  ("LFO Wave", 0, 5), ("P Mod Sens.", 0, 7), ("Transpose", 0, 48)]
@@ -227,8 +227,7 @@ ev("press_up", 12)
 ev("up", 100)
 ev("press_down", 12)
 ev("down", 100)
-ev("select")
-leave()
+ev("select")		# (goes back)
 ev("up", 30)		# end of the list
 ev("down", 30)
 leave()
@@ -342,7 +341,7 @@ ev("update")
 leave()
 c("# performance select channel: on, then program/bank up/down act on")
 c("# performances")
-enter("PCCH")
+enter("PC Channel")
 ev("up", 20)
 ev("down", 17)
 leave()
@@ -350,7 +349,7 @@ ev("home")
 for e in ("program_up", "program_up", "program_down", "bank_up", "bank_down", "bank_down"):
     ev(e)
     c("wait 300")
-enter("/Performance/PCCH")
+enter("/Performance/PC Channel")
 ev("up", 20)		# off again
 leave()
 ev("home")

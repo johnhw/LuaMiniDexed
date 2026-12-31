@@ -250,6 +250,8 @@ end
 
 local function tune(cents)
   tuning.set_offset(tuning.offset() + cents)
+  local now = tuning.offset()
+  require("menu").message("All TGs", "Tuning", (now > 0 and "+" or "") .. util.number_text(now) .. " cents", nil, true)
 end
 
 local function menu(event)
@@ -345,10 +347,11 @@ end
 
 local function reload_performance()
   local ok, why = performance.reload()
-  if not ok then require("menu").message("Reload", "Not done", why) end
+  if not ok then require("menu").message("", "Not loaded", why) end
 end
 
 -- Recording (record.lua): what happened, or why not, on the display
+local RecordNot = { start = "Not recording", stop = "Not stopped", save = "Not saved", abort = "Not aborted" }
 local RecordSaid = { start = "Recording", stop = "Stopped", save = "Saving", abort = "Aborting" }
 local function undo_action(what)        -- (says why not)
   local menu = require "menu"
@@ -361,7 +364,8 @@ local function record_action(what)
   local said = RecordSaid[what] or state == "recording" and "Recording" or state == "saving" and "Saving" or "Stopped"
   local note = not ok and why or what == "toggle" and record.unsaved() and said == "Stopped" and "Again: save it" or ""
   if said == "Recording" and not record.next_file() then note = "No drive" end
-  require("menu").message("Record", ok and said or "Not done", note)
+  if ok then require("menu").message("Record", said, note)
+  else require("menu").message("", RecordNot[what] or state == "recording" and "Not stopped" or "Not recording", note) end
 end
 
 builtin = {
@@ -370,7 +374,7 @@ builtin = {
   mute_off = function() mute(false) end,
   lock = function()
     local ok, why = require("ui").lock()
-    if not ok then tell("Lock", "Not done", why) end
+    if not ok then tell("Lock", "Not locked", why) end
   end,
   unlock = function() require("ui").unlock() end,
   volume_up = function(a) volume(a or synth.VolumeStep) end,
@@ -381,12 +385,13 @@ builtin = {
   tune = function(a, steps) tune((steps or 1) * (a or 1)) end,
   tune_reset = function()
     tuning.set_offset(tuning.base_offset())
+    tune(0)                             -- (says it)
   end,
   voice_keep = function(n)
     local menu = require "menu"
     local tg = n or menu.tg()
     local bank, voice, there = synth.keep_voice(tg)
-    menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Error",
+    menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Not kept",
                  bank and ("%03d:%03d %s"):format(bank, voice, synth.voice_name(tg)) or tostring(voice))
   end,
   panic = function()

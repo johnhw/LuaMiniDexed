@@ -261,18 +261,21 @@ function Core.new(name, number_of)
   M.names = names_of                      -- (what a string of this list may be)
   local function last_place(row) return #names_of(row.list) + #(others[row.list] or {}) - 1 end
 
+  local MostText = 14                     -- (between the arrows of a 16-column display)
   local function text_of(row, v)
     v = from_number(row, v)
     if row.target and by_path[v] then     -- ("Filter Cutoff")
       local p = by_path[v]
-      return (p.group and (p.group.label or p.group.group) .. (p.n and " " .. p.n or "") .. " " or "") .. (p.row.label or p.row[1])
+      local text = (p.group and (p.group.label or p.group.group) .. (p.n and " " .. p.n or "") .. " " or "") .. (p.row.label or p.row[1])
+      while #text > MostText and text:find(" ") do text = text:gsub("^%S+ ", "") end     -- ("Note Filter Cutoff": "Filter Cutoff")
+      return text
     end
     if row.choices == notemod.Sources then return notemod.source_label(v) end
     if row[2] == "bool" then return v and "On" or "Off" end
     if row[2] == "choice" and type(v) == "string" then return kinds.label(v) end   -- ("tri_saw": "Tri saw")
     if row[2] == "string" then return v == "" and "-" or tostring(v) end
     if type(v) == "number" then v = util.number_text(math.floor(v * 1000 + 0.5) / 1000) end
-    return row.unit and v .. " " .. row.unit or tostring(v)
+    return kinds.with_unit(tostring(v), row.unit)
   end
 
   -- What the menus call a parameter, "Width"; and its group, "Osc 2" ("Filter": one that is
@@ -802,7 +805,7 @@ function Core.new(name, number_of)
             end
           end
         elseif not spec_of.own(row, "hide") then
-          list[#list + 1] = row[1]
+          list[#list + 1] = row.was and { false, row[1], was = row.was } or row[1]
         end
       end
     end
