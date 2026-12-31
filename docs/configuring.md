@@ -1489,6 +1489,7 @@ soon as that device is plugged in. Nothing has to be set, so a friend with the s
 return {
   usb = "Oxygen 61",                  -- what the device calls itself (the menus' name for it), or a list of names
   about = "Knobs C1 to C8 and the faders",
+  feedback = true,                    -- only if it has LED rings or motor faders (below)
   controls = {
     knob1 = { cc = 20 },                                -- on any channel
     knob2 = { cc = 21, channel = 1, mode = "relative" }, -- an encoder (or "offset": see above)
@@ -1508,6 +1509,10 @@ below has for it. If the device has a file already, what it says of other contro
 ```lua
 midi.controls = { knob8 = "reverb.size", button1 = "tg1.mono", fader8 = false }   -- the names not here do as before; false: nothing
 ```
+
+**LED rings and motor faders:** with `feedback = true` the values go back to the device as CCs, whatever changed them: another performance, the menus,
+another knob. So after a load each ring and fader is where the sound is. Most such controllers have a setting that lets CCs move them ("MIDI feedback", "external LED
+control"). It has been checked by what is sent, not yet with such a controller.
 
 **Which goes first,** when several say something of one CC: what you have learnt, then the controller file, then `midi.cc`. The serial MIDI input
 does not know what is plugged into it: name its file in `midi.din_controller = "oxygen61"`. The file is run as a settings file is: it cannot

@@ -4,11 +4,17 @@
 local config = require "config"
 local controllers = require "controllers"
 local datafile = require "datafile"
+local events = require "events"
 local fault = require "fault"
+local ffi = require "ffi"
+local hooks = require "hooks"
 local inputnames = require "inputnames"
 local learn = require "learn"
 local lfs = require "lfs"
 local matrix = require "modmatrix"
+local native = require "native"
+local pump = require "tests.pump"
+local sched = require "sched"
 local S = require "synth"
 
 local M = {}
@@ -91,6 +97,56 @@ function M.run(log)
   check("nothing learnt of it", select(2, controllers.make("Nobody")), "nothing learnt of it")
   learn.forget()
   check("made, and in use", send(70, 33) and near(matrix.macro(5), 33), true)
+
+  -- Feedback: the values go back as they change, not what the control itself sent
+  do
+    local out, present = {}, native.md_device_present
+    native.md_device_present = function(name) return name == "umidi1" and 1 or present(name) end
+    local buf = ffi.new("uint8_t[3]", 0x90, 1, 0)       -- (the device is known once something came from it)
+    native.md_midi_inject("umidi1", buf, 3, 0)
+    events.drain()
+    hooks.on("midi.out", function(device, data, n)
+      if n == 3 and data[0] >= 0xB0 and data[0] < 0xC0 then out[("%s %d:%d"):format(device, data[0] - 0xAF, data[1])] = data[2] end
+      return true
+    end, { name = "test.controllers", owner = "test.controllers" })
+    local function pass() pump.wait(120, sched.run) end
+    assert(datafile.write(Folder .. "/first.lua", (First:gsub("usb =", "feedback = true, usb ="))))
+    S.set(1, "volume", 40)
+    controllers.start()
+    pass()
+    check("feedback: the values at first", out["umidi1 1:40"], 40)
+    out = {}
+    pass()
+    check("feedback: then nothing", next(out), nil)
+    S.set(1, "volume", 90)
+    pass()
+    check("feedback: one that changed", out["umidi1 1:40"], 90)
+    out = {}
+    buf[0], buf[1], buf[2] = 0xB3, 40, 70               -- (channel 4)
+    native.md_midi_inject("umidi1", buf, 3, 0)
+    events.drain()
+    pass()
+    check("feedback: not what it sent", S.get(1, "volume") .. " " .. tostring(next(out)), "70 nil")
+    S.set(1, "volume", 20)
+    pass()
+    check("feedback: on the channel it sent on", out["umidi1 4:40"], 20)
+    learnt("tg1.pan", 40, 10, 40, 80)
+    S.set(1, "pan", 33)
+    out = {}
+    controllers.look()
+    pass()
+    check("feedback: what is learnt goes first", out["umidi1 1:40"], 33)
+    learn.forget()
+    out = {}
+    native.md_device_present = function() return 0 end
+    controllers.look()
+    S.set(1, "volume", 99)
+    pass()
+    check("feedback: none to a device that is gone", next(out), nil)
+    hooks.off("midi.out", "test.controllers", "test.controllers")
+    native.md_device_present = present
+    assert(datafile.write(Folder .. "/first.lua", First))
+  end
 
   -- The serial input's, by the setting; files with mistakes
   assert(datafile.write(Folder .. "/din.lua", "return { controls = { knob1 = { cc = 30 } } }"))
