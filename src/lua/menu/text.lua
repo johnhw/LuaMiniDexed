@@ -37,6 +37,7 @@ function M.install(H, E)
       initial = function() return perfs.new_name() end,
       done = function(name)
         handle("back")
+        E.menu.message("", "Saving", "Keep power on", 30000, true)
         E.show_done("", function() return "Saved " .. perfs.place() end, name,
                     function(done) return perfs.save_new(name, done) end)
       end,

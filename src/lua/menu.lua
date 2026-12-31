@@ -1090,7 +1090,7 @@ end
 function M.command_item(spec)
   local format = spec.format or function() return "" end
   local owner = hooks.owner_now()
-  return { name = spec.name, handler = { own = true,
+  return { name = spec.name, was = spec.was, handler = { own = true,
     get = function(r)
       r.title, r.text = parent_name(), as_owner(owner, format)
       return r
@@ -1100,11 +1100,11 @@ function M.command_item(spec)
   } }
 end
 
--- The panel locked (ui.lua)
 -- Undo and Panic, to be found: a long press, or press and turn, is known to who has read of it
 H.undo = { act = function() turned_back() end }
 H.panic = { act = function() actions.run("panic") end }
 
+-- The panel locked (ui.lua)
 H.lock = { own = true,
   get = function(r)
     r.title, r.text = parent_name(), "Select: lock"
@@ -1338,6 +1338,7 @@ local function save_over(question, whole)
       ask(it, question, whole:format(perfs.name()), function()
         back()
         local start = it.param == "default"
+        M.message("", "Saving", "Keep power on", 30000, true)       -- (till it is done)
         show_done(start and "At start" or "", start and "Saved" or function() return "Saved " .. perfs.place() end, perfs.name(), function(done) return perfs.save_as(start, done) end)
       end, back)
     end,

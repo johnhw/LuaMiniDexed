@@ -5,6 +5,8 @@
 --   inputnames.label(device)     the name shown: M.Width characters at the most. A USB device that does not say
 --                                what it is, or has not been plugged in since the start, is "umidi1"; one of
 --                                several alike has its number after it ("Keystation 2" is umidi2)
+--   inputnames.product(device)   what a USB device calls itself, whole; nil: it does not say, or is no USB device
+--   inputnames.seen(product)     whether one of that name is, or was last, at some USB MIDI input
 
 local events = require "events"
 local native = require "native"
@@ -23,6 +25,29 @@ local function product(id)
   text = text:gsub("[^\32-\126]+", " "):gsub(" +", " ")
   return text:sub(1, M.Width + 1):match("^ ?(.-) ?$"):sub(1, M.Width):match("^(.-) ?$")
 end
+
+-- (asked with each learnt CC, so without garbage: what each device says is looked at once a second)
+local products, there, looked = {}, {}, -math.huge
+local function look()
+  local now = native.md_clock_us()
+  if now - looked < 1e6 then return end
+  looked = now
+  for k in pairs(products) do products[k] = nil end
+  for k in pairs(there) do there[k] = nil end
+  for i, name in ipairs(events.devices()) do
+    local text = name:find("^umidi") and ffi.string(native.md_ev_device_product(i - 1)) or ""
+    if text ~= "" then products[name], there[text] = text, true end
+  end
+end
+function M.product(device)
+  look()
+  return products[device]
+end
+function M.seen(text)
+  look()
+  return there[text] == true
+end
+function M.look_again() looked = -math.huge end         -- (tests)
 
 -- (cut between words where it can be: "Keystation 4 1" would be a keyboard with four keys)
 local function numbered(name, n)

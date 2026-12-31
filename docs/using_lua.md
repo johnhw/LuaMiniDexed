@@ -184,9 +184,10 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `screen.reset` | none: `screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`) | |
 | `print` | `text`: a line printed, also when the log is off (the screen's Lua console shows them). Keep it short; what a handler prints runs no handler | |
-| `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
+| `learn.learnt` | `channel, cc, target, previous, mode, usb`: MIDI learn bound a CC (`previous`: what it did before; `usb`: the name of the USB device that sent it, or nil) | |
 | `learn.several` | none: several controls moved while learning, and it was not plain which was meant; nothing was learnt | |
-| `learn.refused` | `why, channel, cc`: a control moved while learning that is not learnt: `why` is `"nrpn"` (it sends NRPNs or RPNs) or `"menu"` (learn mode: its CC works the menus) | |
+| `learn.refused` | `why, channel, cc`: a control moved while learning that is not learnt: `why` is `"nrpn"` (it sends NRPNs or RPNs), `"menu"` (learn mode: its CC works the menus) or `"note"` (a note or a pitch bend: only CCs are learnt) | |
+| `learn.ended` | none: learn mode turned itself off: nothing was learnt for two minutes | |
 | `learn.waits` | `target, tg, value`: a learnt knob, at `value` (0-127), waits to reach the value of its target (`midi.learn_pickup`), on TG `tg` (nil: not a TG's) | |
 | `storage.changed` | `volume, mounted`: a USB drive plugged in or taken out (`"USB:"`, `"USB2:"`, `"USB3:"`); `mounted` true, false (not mountable) or nil (taken out) | |
 | `record.changed` | `state, status`: recording's state changed (`"off"`, `"idle"`, `"recording"`, `"full"`, `"held"`, `"saving"`, `"saved"`); `status` as `record.status()` gives it | |
