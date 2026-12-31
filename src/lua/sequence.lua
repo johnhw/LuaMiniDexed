@@ -48,7 +48,8 @@
 -- An event is a table: beat, kind (as above; "call" for a function), part, channel (1-16), and by its kind note, velocity,
 -- length (beats), cc, value (a bend's -8192 to 8191), program (0-127), bytes, fn.
 -- seq.length: the loop's, in beats; one that does not loop lasts so long at least (math.huge: until stopped).
--- nil: to the end of the bar of its last event. seq.bar: beats in a bar. seq.name; seq.bpm: a file's first tempo.
+-- nil: to the end of the bar of its last event. (A file's: the bars that it fills; what is no note and just on its last
+-- line comes M.BeforeEnd earlier, so that a loop has it.) seq.bar: beats in a bar. seq.name; seq.bpm: a file's first tempo.
 --
 -- The timing. Notes for the TGs are handed to the engine M.LookAhead ms before they are due, each with
 -- its delay, so the main loop may be busy for so long and none is late. So a change to what is to come is heard
@@ -84,6 +85,7 @@ local M = {}
 
 M.LookAhead = 30                -- ms that notes are handed over early
 M.Late = 100                    -- ms: a note later than this is not struck
+M.BeforeEnd = 1 / 960           -- beats: how long before its end a loop has what a file has just on it
 M.Bar = 4                       -- beats in a bar, unless a sequence says
 M.Device = "sequence"           -- the device that "hooks" see (and SysEx comes from)
 M.Tempo = tempo.default         -- (whose beat is followed: another for tests)
@@ -629,7 +631,14 @@ local function fill(seq, song, opts, step)
     last = max(last, beat)
   end
   if file_time then last = max(last, song.length / 60000 * bpm) end
-  seq.length = max(ceil(last / seq.bar - 1e-6), 1) * seq.bar
+  local length = max(ceil(last / seq.bar - 1e-6), 1) * seq.bar
+  -- What is just on that line would never play in a loop: a note takes the next bar in; a pedal let go, a controller,
+  -- a bend are the end of what was before, so they come just before the line
+  local on_it = {}
+  for at in seq:between(length - 1e-6 * seq.bar, huge) do on_it[#on_it + 1] = at end
+  for _, at in ipairs(on_it) do if at.kind == "note" then seq.length = length + seq.bar return true end end
+  for _, at in ipairs(on_it) do seq:move(at, length - M.BeforeEnd) end
+  seq.length = length
   return true
 end
 

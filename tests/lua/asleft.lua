@@ -116,6 +116,18 @@ function M.run(log)
   check("not by the menus: not kept", next(kept().left), nil)
   config.set("performance.select_channel", nil)
 
+  -- One that the settings file has as false: false is what it had, and not "none"
+  local notes = "controls.midi_notes"
+  check("false in the settings file", config.given(notes), false)
+  asleft.set(notes, true)
+  look()
+  check("... changed: kept beside it", kept().instead_of[notes], false)
+  start()
+  check("... the next start", config.get(notes), true)
+  asleft.set(notes, false)
+  look()
+  check("... put back: nothing kept", next(kept().left), nil)
+
   -- The settings file changed since: it counts
   datafile.write(asleft.File, 'return { left = { ["sound.master_volume"] = 50, ["tempo.source"] = "midi" }, instead_of = { ["sound.master_volume"] = '
     .. given + 1 .. ', ["tempo.source"] = "' .. config.given("tempo.source") .. '" } }')

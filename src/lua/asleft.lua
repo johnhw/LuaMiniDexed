@@ -48,8 +48,9 @@ local seen, since, loud_at = nil, 0, 0  -- the volume at the last look, since wh
 local function keep(path, value)
   local given = config.given(path)
   if value == given then value = nil end        -- (as the file has it: nothing to keep)
-  if left[path] == value and instead_of[path] == (value ~= nil and given or nil) then return end
-  left[path], instead_of[path] = value, value ~= nil and given or nil
+  if value == nil then given = nil end          -- (false is a value)
+  if left[path] == value and instead_of[path] == given then return end
+  left[path], instead_of[path] = value, given
   unwritten = started
 end
 

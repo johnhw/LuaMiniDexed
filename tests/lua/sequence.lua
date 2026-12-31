@@ -509,6 +509,30 @@ function M.run(log)
   write(song(0, track("\0\153\36\100", "\24\137\36\0", "\0\144\60\100")))
   s = assert(sequence.load(Path))
   check("one track: parts by channel, a note with no end", all(s), "0 note p10 c10 36 100 0.25; 0.25 note p1 c1 60 100 0")
+  -- the last event just on a bar's line: a note takes the next bar in, anything else is just before the line
+  local bar = var(384)
+  local function looped(seq, control)
+    local got, real = {}, midi.play
+    midi.play = function(status, d1, d2) if status < 0x90 or status >= 0xB0 ~= control then return end got[#got + 1] = ("%02X %d %d"):format(status, d1, d2 or 0) end
+    local clock, was = { now = 0 }, sequence.Tempo
+    sequence.Tempo = require("tempo").new(function() return clock.now end, function() end)
+    seq:play { loop = true }
+    for _ = 1, 2 * seq.length * 100 - 10 do
+      sequence.run()
+      clock.now = clock.now + 60e6 / sequence.Tempo:bpm() / 100
+    end
+    seq:stop()
+    midi.play, sequence.Tempo = real, was
+    return table.concat(got, ", ")
+  end
+  write(song(0, track("\0\144\60\100", "\24\128\60\0", var(360) .. "\144\62\100")))         -- (a drum's, with no end)
+  s = assert(sequence.load(Path))
+  check("a note on the last bar's line: its length", s.length, 8)
+  check("... and it plays each time", looped(s, false), "90 60 100, 90 62 100, 90 60 100, 90 62 100")
+  write(song(0, track("\0\176\64\127", "\0\144\60\100", bar .. "\128\60\0", "\0\176\64\0")))
+  s = assert(sequence.load(Path))
+  check("a pedal let go on the last bar's line: its length", s.length, 4)
+  check("... and it is let go each time", looped(s, true), "B0 64 127, B0 64 0, B0 64 127, B0 64 0")
   write("not a file at all")
   local ok, why = sequence.load(Path)
   check("not a MIDI file", ok == nil and why:find("not a MIDI file", 1, true) ~= nil, true)

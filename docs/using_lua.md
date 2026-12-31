@@ -1278,7 +1278,7 @@ Change any field but `beat`; for that there is `seq:move(e, beat)`. `seq:remove(
 - **A file's own tempo** does not count: a beat is a beat. `seq.bpm` is the tempo it starts with, and
   `sequence.load(path, { timing = "file" })` keeps its changes of tempo, as beats at the file's first one: how fast these go is
   still `tempo`'s (`tempo.set_bpm(seq.bpm)` for the file's own). `tracks = "all"` or `{ 1, 3 }` chooses its tracks.
-- **A loop** is as long as the file, or the last event, in whole bars. `seq.length = 8` makes it 8 beats, and `sequence.new { bar = 3 }` a bar of 3.
+- **A loop** is as long as the file, or the last event, in whole bars. A pedal let go or a controller just on a file's last bar line is played right before it. `seq.length = 8` makes it 8 beats, and `sequence.new { bar = 3 }` a bar of 3.
 - **A long file** is read in the background, some ms at a time. You can call `play` at once, and it starts when the file is read.
 - **Your other scripts do not hear it,** which is what keeps it exact. `seq:play { to = "hooks" }` sends it through them, as if
   it came in: chords, transpose and arpeggio work on it then, and so does a recording's "MIDI in" track. `to = "ttyS1"` plays another instrument.
