@@ -22,6 +22,25 @@ mechanisms written again in each module, and the price of the checks. **No featu
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
 a tagged release always has QEMU's whole run, whatever the host kernel said.
 
+## For lua-1.8: USB drives
+
+Tried on 31 December 2026 on two Pi 4s, with a FAT32 stick and an exFAT one. Recording to both works, at a stop and in the background, and 50 MB came back whole each time ([`recording.md`](recording.md#usb-drives)).
+
+**Known limits, to mend or to decide:**
+
+1. **With two drives, the second (`USB2:`) cannot be chosen** in `record.target`; "auto" takes `USB:`.
+2. **An exFAT drive does not say what it has free** (-1), so a recording cannot know beforehand that there is no room. A full one has not been tried.
+3. **A very large file deleted from Lua holds the main loop:** 11 s for 815 MB, and notes wait. 2 GB would probably meet the watchdog (15 s): the Pi restarted at two such deletes, but it was the one with the weak supply.
+   By FTP 2 GB went in 27 s, with no trouble.
+4. **USB devices found at the start hold the main loop once:** 2.8 s with a drive; notes wait.
+5. **A drive cannot be formatted** by MiniDexed.
+6. **`blackbox last` says "a power cut" after an ordinary reboot too.** Found in the same tests; no matter of the drives.
+
+**Not tried on a Pi:** a drive pulled out in a save or an FTP upload (only in QEMU), an empty card reader, a write to a drive while the SD card is locked, a cheap or slow stick.
+
+**Not explained for certain:** on the test Pi the FAT32 stick dropped out, finished files read back as garbage, and the Pi restarted. The same files were whole on the other Pi, so they had been written right: most likely the
+test Pi's weak supply ("power dip" in its log). To be sure: the same stick there, with a better supply.
+
 ## For the user to decide: tests between releases (28 December 2026)
 
 Of what lua-1.7's `full` found, four were days old: the made-up users broken by a rename (184a40ab), two tests never run in QEMU, and the
@@ -210,12 +229,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   (from a keyboard that sends active sensing the notes end within half a second).
 - **The MIDI clock from a real sequencer or DAW,** over USB and RTP: its jitter there. By the serial input a Pi 4
   follows a made-up one (97 bpm: Start, the beat, Stop, and back to the internal tempo).
-- **USB drives:** one pulled out in a save or an FTP upload, an empty card reader, a write to one while the SD card is locked, a full exFAT one (it does
-  not say what it has free). Tried on a Pi 4 on 31 December 2026: a FAT32 stick and an exFAT one, the second plugged in while running; recordings at a stop and in the
-  background, and 50 MB read back three times, all whole. On a Pi with a weak supply the drive's reads came back garbled, and the Pi restarted ("power dip").
-- **A second drive** (`USB2:`) cannot be chosen in `record.target`; "auto" takes `USB:`.
-- **A very large file deleted from Lua** holds the main loop: 11 s for 815 MB (2 GB would probably meet the watchdog). By FTP it does not.
-- **USB devices found at the start** hold the main loop once, 2.8 s on a Pi 4 with a drive: notes wait.
+- **USB drives:** [For lua-1.8](#for-lua-18-usb-drives).
 - **USB errors on a Pi 4 or 5** ([`circle-usb-errors.diff`](../src/patches/circle-usb-errors.diff)). A port's power cut and back works on a
   Pi 4. A halted endpoint (a keyboard with a bad lead) and a transfer or command that hangs have
   met only a made-up controller (host test `xhci`), and a Pi 1 to 3's parts only QEMU.
