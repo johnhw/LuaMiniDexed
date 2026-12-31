@@ -120,6 +120,69 @@ static int Loops (int nFiles, char **ppPath)
 	return s_nFailed != 0;
 }
 
+// The quick ways (tsf-quick.diff) against the plain ones, to the bit: a block read four samples at a time against one at
+// a time, through loops and ends of every kind; and powers that are kept against worked out each time
+static unsigned Any (unsigned nMost)
+{
+	static unsigned nSeed = 11;
+	nSeed = nSeed * 1103515245 + 12345;
+	return (nSeed >> 8) % nMost;
+}
+static void Quick (void)
+{
+	const unsigned N = 3000;
+	static short Samples[N + 1];
+	for (short &r : Samples) r = Any (8) == 0 ? (Any (2) ? 32767 : -32768) : (int) Any (65536) - 32768;
+	bool bRead = true, bKept = true;
+	unsigned nWraps = 0, nEnds = 0;
+	for (unsigned nCase = 0; nCase < 6000; nCase++)
+	{
+		struct tsf_region Region = { 0 };
+		struct tsf_voice x = { 0 };
+		x.region = &Region;
+		Region.end = 1 + Any (N);
+		x.sourceSamplePosition = Any (Region.end) / (Any (2) ? 1.0 : 3.0);
+		if (Any (3) != 0 && Region.end > 3)
+		{
+			x.loopStart = Any (Region.end - 1);
+			x.loopEnd = Any (4) == 0 ? Region.end : x.loopStart + 1 + Any (Any (2) ? 5 : Region.end - x.loopStart);
+			if (x.loopEnd > Region.end) x.loopEnd = Region.end;
+		}
+		struct tsf_voice y = x;
+		const double fRatio = Any (6) == 0 ? 1 : Any (6) == 0 ? Any (5000) : pow (2, (Any (6000) - 3000.0) / 1000);
+		for (unsigned nBlock = 0; nBlock < 12; nBlock++)
+		{
+			const int n = Any (3) ? 64 : 1 + Any (64);
+			float Got[64], Want[64];
+			const int nGot = tsf_voice_read (Samples, &x, fRatio, Got, n);
+			int nWant = 0;
+			while (nWant < n && tsf_voice_read (Samples, &y, fRatio, Want + nWant, 1) == 1) nWant++;
+			bRead = bRead && nGot == nWant && memcmp (Got, Want, nGot * sizeof (float)) == 0
+				&& x.sourceSamplePosition == y.sourceSamplePosition && x.looped == y.looped;
+			if (nGot < n) { nEnds++; break; }
+		}
+		nWraps += x.looped;
+	}
+	for (unsigned nCase = 0; nCase < 500; nCase++)
+	{
+		struct tsf_envelope P = { 0, Any (100) / 1e4f, Any (100) / 1e4f, Any (100) / 200.0f, Any (100) / 100.0f, Any (100) / 500.0f, 0, 0 };
+		struct tsf_voice_envelope x, y;
+		tsf_voice_envelope_setup (&x, &P, 60, 100, nCase & 1, 48000);
+		tsf_voice_envelope_setup (&y, &P, 60, 100, nCase & 1, 48000);
+		for (unsigned nBlock = 0; nBlock < 300; nBlock++)
+		{
+			const int n = Any (20) ? 64 : 1 + Any (63);
+			if (nBlock == 200) for (struct tsf_voice_envelope *p : { &x, &y }) tsf_voice_envelope_nextsegment (p, TSF_SEGMENT_SUSTAIN, 48000);
+			tsf_unknown (&y.factor), y.factorSamples = 0;
+			tsf_voice_envelope_process (&x, n, 48000);
+			tsf_voice_envelope_process (&y, n, 48000);
+			bKept = bKept && x.level == y.level && x.segment == y.segment;
+		}
+	}
+	Check (bRead && nWraps > 1000 && nEnds > 500, "read four at a time: the same samples as one at a time", nWraps);
+	Check (bKept, "an envelope's power kept: the same levels");
+}
+
 int main (int argc, char **argv)
 {
 	if (argc > 1 && !strcmp (argv[1], "loop")) return Loops (argc - 2, argv + 2);
@@ -141,6 +204,7 @@ int main (int argc, char **argv)
 		for (size_t n; (n = fread (B, 1, sizeof B, f)) > 0;) Font.insert (Font.end (), B, B + n);
 		fclose (f);
 	}
+	if (argc > 1 && strcmp (argv[1], "play")) Quick ();
 	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
 	float V[CToneGenerator::VoiceParams] = { 0 };
 	V[ParamWidth] = 100, V[ParamVelocity] = 99;

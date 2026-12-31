@@ -98,6 +98,7 @@ applies and still does what it says.
 | [`tsf-voices.diff`](../src/cores/sampler/patches/tsf-voices.diff) | TinySoundFont | a voice started for one region (`tsf_voice_start`), and moved as it plays: pitch, cutoff, resonance, gain (`tsf_voice_move`) | the notes, pedals, tunings and curves are ours |
 | [`tsf-render.diff`](../src/cores/sampler/patches/tsf-render.diff) | TinySoundFont | gains that go in a line over a block; a cubic through four samples, round the loop too, in place of a line through two | steps every 64 samples were heard in quick envelopes; what is not the sample's is 24 dB lower |
 | [`tsf-filter.diff`](../src/cores/sampler/patches/tsf-filter.diff) | TinySoundFont | **a fix:** a voice's filter is a state variable filter, with the same answer | an LFO on the cutoff made the biquad louder than the note, by up to 600,000 times full scale |
+| [`tsf-quick.diff`](../src/cores/sampler/patches/tsf-quick.diff) | TinySoundFont | a voice in less time, the same samples: read four samples at a time, powers kept | a voice cost 2 us a block, twice a DX7 note |
 
 ## How they are applied
 
@@ -330,6 +331,18 @@ of a chord made it 36 times as loud, and a fast one at a high resonance went pas
 
 **Measured:** held still, the two differ by no more than a float's rounding (host test `sampler`). 16 filtered notes take 1 to 3% more on a PC; not timed on a Pi.
 **Offer upstream:** yes, a fix for any font whose modulation envelope or LFO moves the filter.
+
+### `tsf-quick.diff`: the same samples in less time
+
+**What:** only how a voice is worked out; each sample is the same to the bit.
+
+- **Four samples at a time** (`tsf_cubic_four`), wherever the samples they need lie one after another. What the cubic adds up of
+  those is whole numbers and halves, which a float holds without rounding: so it is added up as whole numbers.
+  Which products are rounded by themselves is said (`tsf_cubic`), not left to the compiler, as both ways have to agree.
+- **Powers are kept** (`tsf_known`): the pitch's, the gain's and an envelope's slope over a block, for as long as they are asked of the same number.
+
+**Tested** ([`tests/host/sampler`](../tests/host/sampler/)): against one sample at a time, by chance, with loops and ends of every kind.
+**Offer upstream:** its README takes no pull requests made with an AI.
 
 ## Reporting upstream
 
