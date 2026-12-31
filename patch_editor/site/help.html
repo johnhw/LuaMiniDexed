@@ -84,7 +84,7 @@ The panel is the synth's own: its voice, with its factory voices to pick from, a
 </li><li>
 Eight Pads or SIDs with many notes each are hard work for a computer. If it is too much for the browser, a line at the foot of the page says so: play fewer notes, or fewer TGs.
 </li><li>
-Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The library, <strong>Export voice…</strong> and <strong>Export bank…</strong> are for DX7 voices.
+Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The library, <strong>Export voice…</strong> and <strong>DX7 bank…</strong> are for DX7 voices.
 </li><li>
 <strong>On a Pi it needs a kernel that has the synth,</strong> and the releases have the DX7 alone (Other synths). The editor plays it whatever your Pi has.
 </li></ul>
@@ -166,6 +166,28 @@ The up and down arrows, or a click, put each voice in the TG as you come to it, 
 </li><li>
 <strong>Use it</strong> (Enter) keeps the voice, and what it replaced is kept as above. <strong>Back</strong> (Esc) puts the TG's own voice back.
 </li></ul>
+<h3 id="a-dx7-bank">A DX7 bank</h3>
+<p><strong>DX7 bank…</strong> in the header puts a bank of 32 voices together, for a DX7 or for the Pi's card.</p>
+<ol><li>
+On the left, choose a place.
+</li><li>
+On the right, choose where the voices come from: the TGs, the kept voices, a bank of the voice picker's, or the library. Type part of a name to narrow the list.
+</li><li>
+<strong>Put in place 5</strong> (or a double click, or Enter) puts the voice there, and goes on to the next voice and place. <strong>All of them</strong> puts the whole list in, from that place on.
+</li><li>
+<strong>Export…</strong> saves the 32 as one <code>.syx</code> file. A place with no voice is INIT VOICE. What the file leaves out of a voice is listed first, by its place (<a href="#files">Files</a>).
+</li><li>
+<strong>Up</strong> and <strong>Down</strong> move a voice: it changes places with its neighbour. With a mouse, drag a place onto any other to swap the two, or a voice from the right onto a place. <strong>Clear</strong> (Delete) empties a place.
+</li><li>
+The box under the places has the name of the voice in the place chosen, 10 characters at most. A new name is the bank's alone.
+</li><li>
+<strong>Open…</strong> puts a bank from a file in place of the 32. <strong>Undo</strong> takes back each change of the bank, that one too.
+</li><li>
+The voices are copies: if you edit a TG later, put its voice in again.
+</li><li>
+The browser keeps the bank with your edit, until <strong>Reset</strong>.
+</li></ol>
+<p>For the Pi, put the file in <code>sysex/voice</code> on the card, with the bank's number first in its name: <code>000005_My bank.syx</code>.</p>
 <h2 id="levels-and-comparing">Levels and comparing</h2>
 <p>If you want to compare an edit by ear, use this sequence:</p>
 <ol><li>
@@ -184,20 +206,26 @@ Press <strong>Compare</strong> again to return to the edited version. Continue e
 <p>The copy also goes on the clipboard as a TG file, so it can be pasted into the editor in another browser tab, or into a text file (it is a TG file's text). Paste and Ctrl+V both paste the TG file on the clipboard, wherever it was copied; only when the clipboard holds none (or the browser won't let the page read it) do they paste the last TG copied in this tab. What in the clipboard's file isn't valid here is said in the status line, and its default used. Ctrl+C and Ctrl+V are the text's own when text is selected or a text box has the focus.</p>
 <h2 id="undo">Undo</h2>
 <p><strong>Undo</strong> (Ctrl+Z) and <strong>Redo</strong> (Ctrl+Shift+Z or Ctrl+Y) cover every change on every tab. Each goes to the tab of the change, and the values it changed flash. A drag counts as one change.</p>
-<p><strong>Reset</strong> goes back to the demo performance. It clears the edit, the undo history and the kept voices and performances, so export anything you want first.</p>
+<p><strong>Reset</strong> goes back to the demo performance. It clears the edit, the undo history, the kept voices and performances, and the DX7 bank you were making, so export anything you want first.</p>
 <p>If the browser's storage fills up (with many loaded banks), the header shows <strong>Not saved</strong>: a reload would lose the changes since. Remove a loaded bank or forget kept things, or export the performance.</p>
 <p>One page at a time keeps the edit. With the editor open in two, the one that you change something in keeps it, and the other then shows <strong>Not saved</strong>: reload it to take up the edit there is now. You can still copy a TG from it, or export its performance.</p>
 <h2 id="files">Files</h2>
 <table><thead><tr><th>Button</th><th>Where</th><th>Does</th></tr></thead><tbody>
 <tr><td><strong>Import…</strong></td><td>Header</td><td>Opens a performance file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export…</strong></td><td>Header</td><td>Saves the performance as a performance file (<code>.json</code>)</td></tr>
-<tr><td><strong>Export bank…</strong></td><td>Header</td><td>Writes the eight TG voices to slots 1–8 of a DX7 bank (<code>.syx</code>), with INIT VOICE in the remaining slots</td></tr>
+<tr><td><strong>DX7 bank…</strong></td><td>Header</td><td>Puts a bank of 32 voices together, from the TGs' and others, and saves it (<code>.syx</code>), or opens one (<a href="#a-dx7-bank">above</a>)</td></tr>
 <tr><td><strong>Pi over MIDI…</strong></td><td>Header</td><td>Sends the performance to the Pi over MIDI, gets the Pi's, or sends it a script (<a href="#to-and-from-the-pi">below</a>)</td></tr>
 <tr><td><strong>Import…</strong></td><td>A TG's tab</td><td>Opens a TG file (<code>.json</code>: the TG's settings and voice), a DX7 voice (<code>.syx</code>, into this TG), or a DX7 bank (<code>.syx</code>, into the bank list)</td></tr>
 <tr><td><strong>Export TG…</strong></td><td>A TG's tab</td><td>Saves this TG as a TG file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export voice…</strong></td><td>A TG's tab</td><td>Saves this TG's voice as a DX7 single voice (<code>.syx</code>)</td></tr>
 </tbody></table>
-<p>Choose <strong>JSON</strong> to keep the whole performance or TG, including its filter, mixer and extended voice settings. Choose <strong>DX7 SysEx</strong> for a voice or bank you want to use on a DX7 or in another DX7 tool. That format stores DX7 voice data. TG settings and operator enable switches are outside the standard, as are extended waves, TX81Z frequencies, EG shift, key curves, random pitch, extended pitch EG options and script algorithms. The editor warns about supported extensions before exporting. Audition the <code>.syx</code> on its destination before you rely on it.</p>
+<p>Choose <strong>JSON</strong> to keep the whole performance or TG, including its filter, mixer and extended voice settings. Choose <strong>DX7 SysEx</strong> for a voice or bank you want to use on a DX7 or in another DX7 tool. That format holds what a DX7 has and no more. Before it saves one, the editor lists what the file leaves out of your sound, and asks:</p>
+<ul><li>
+the voice's own additions: other operator waves, TX81Z frequencies, EG shift, key curves, random pitch, extended pitch EG options and script algorithms;
+</li><li>
+the TG's filter, overdrive, detune (so <a href="#unison">Unison</a> too), note shift and scale, and what the performance's modulation moves.
+</li></ul>
+<p>The compressor, and the TG's mix and playing settings (volume, pan, sends, keys, controllers), are not in the file either, and are not listed. A DX7 has no switch for an operator: one that you turned off has level 0 in the file, with no key depths or velocity, so that it stays silent there. Your edit keeps its values. Audition the <code>.syx</code> on its destination before you rely on it.</p>
 <p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range. What the file had goes back into it when you export, unless you have changed that value: a newer version's settings and a script's waves pass through the editor unharmed.</p>
 <p>A TG that plays a synth which the editor does not have (a newer version's) has the synth's name on its tab. Only the Pi plays it: its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The <a href="#the-live-page">live page</a> has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.</p>
 <p>The editor has eight TGs. A performance with more opens with its first eight; if any of the others plays, the editor says which. It doesn't show or play them, but keeps them, and exports and sends them back unchanged. So it does the other parts of a performance it doesn't edit (the modulation matrix, what scripts saved). On the Pi, TGs that a file leaves out are off.</p>
@@ -209,11 +237,11 @@ Press <strong>Compare</strong> again to return to the edited version. Continue e
 </tbody></table>
 <p>For <strong>Pi over MIDI…</strong>, connect to the Pi in both directions. Use a USB connection with the Pi in gadget mode on a supported Pi, or a MIDI interface wired for input and output. Choose the port that sends to the Pi. The browser must allow MIDI with SysEx, which carries the performance data. Check both cable directions if the editor gets no reply.</p>
 <ul><li>
-<strong>Send this one</strong> sends the performance, and it plays there at once. Tick <strong>When sent, also save it on the Pi's card</strong> to keep a new copy in the bank selected on the Pi. Check the editor's confirmation and find it under <strong>Performance → Load</strong> if you need its slot for MIDI recall. A transfer can take several seconds over DIN MIDI.
+<strong>Send this one</strong> sends the performance, and it plays there at once. Tick <strong>When sent, also save it on the Pi's card</strong> to keep a new copy in the bank selected on the Pi. The editor then says which bank and number it has, as a program change needs them (a kernel older than 1.7 does not tell: look under <strong>Performance → Load</strong>). A transfer can take several seconds over DIN MIDI.
 </li><li>
 Before a performance with <a href="#other-synths">another synth</a> goes, the editor asks the Pi which synths it has. If one is missing it says which TGs play it, and sends only if you say so: the Pi plays a DX7 voice there in its place, and keeps the sound in the performance.
 </li><li>
-<strong>Get the Pi's</strong> brings the performance playing on the Pi here, as a new performance in the list, with every voice in it, including changes made on the Pi (its knobs, menus or MIDI learn) that it has not saved.
+<strong>Get the Pi's</strong> brings the performance playing on the Pi here, as a new performance in the list, with every voice in it, including changes made on the Pi (its knobs, menus or MIDI learn) that it has not saved. One that you sent comes back by the name you gave it.
 </li><li>
 <strong>Send a script…</strong> sends a Lua script (<code>.lua</code>), and it loads at once. <strong>Keep it</strong> says where it stays on the card: nowhere (it lasts until the Pi restarts), in <code>lua/scripts</code> (loaded at every start), or in <code>lua/library</code> (loaded only by the performances that name it in <strong>Scripts</strong>, below). The file's name is the script's: letters, digits, <code>_</code> and <code>-</code>.
 </li></ul>

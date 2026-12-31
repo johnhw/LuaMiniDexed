@@ -23,8 +23,8 @@ const Tools = `
 		voice: () => JSON.stringify(Object.entries(editor.state.get('tg.0.voice_data')).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))),
 	};`;
 
-test('the page: the synth of a TG, its voice and its controls', { skip: !path && 'no Chromium on this computer ($CHROME says where one is), or a Node before 22', timeout: 60000 }, async () => {
-	const fetched = [];
+// the site on a port of this computer; fetched: a list, which gets what is asked for
+async function serve(fetched) {
 	const server = createServer((q, a) => {
 		fetched.push(q.url);
 		const file = new URL(q.url.split('?')[0].slice(1) || 'index.html', site);
@@ -35,7 +35,14 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 		} catch { a.statusCode = 404; a.end(); }
 	});
 	await new Promise(r => server.listen(0, '127.0.0.1', r));
-	const url = `http://127.0.0.1:${server.address().port}/index.html`, b = await startBrowser(path);
+	return { url: `http://127.0.0.1:${server.address().port}/index.html`, close: () => server.close() };
+}
+const skip = !path && 'no Chromium on this computer ($CHROME says where one is), or a Node before 22';
+
+test('the page: the synth of a TG, its voice and its controls', { skip, timeout: 60000 }, async () => {
+	const fetched = [];
+	const server = await serve(fetched);
+	const { url } = server, b = await startBrowser(path);
 	try {
 		const p = await b.page(url);
 		await p.eval(Tools);
@@ -124,6 +131,74 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 			await small.eval(`T.pick(T.synth(), 'dexed')`);
 			assert.equal(await small.eval('[...document.querySelectorAll("#parts button:not([hidden])")].length'), 8);
 		}
+		assert.deepEqual(small.errors, []);
+	} finally {
+		await b.close();
+		server.close();
+	}
+});
+
+test('the page: a DX7 bank put together, kept over a reload, and on a phone', { skip, timeout: 60000 }, async () => {
+	const server = await serve([]), b = await startBrowser(path);
+	try {
+		const p = await b.page(server.url);
+		const line = (list, i) => `document.querySelectorAll('#${list} li')[${i}]`, by = id => `document.getElementById('${id}')`;
+		const place = i => p.eval(`${line('bankplaces', i)}.textContent`), wait = 'new Promise(r => setTimeout(r, 30))';
+		const choose = (id, value) => p.eval(`(() => { const e = ${by(id)}; e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input')); return ${wait}; })()`);
+		await p.eval('new Promise(r => { editor.state.set("tg.0.cutoff", 50); setTimeout(r, 0); })');
+		const edit = await p.eval('JSON.stringify(editor.state.root)');
+		await p.click(by('bankmake'));
+		assert.deepEqual([await p.eval(`${by('bankdialog')}.open`), await place(0), await p.eval(`${by('banksave')}.disabled`)], [true, ' 1  INIT VOICE', true]);
+		// two of the TGs', by the button, each in the next place; then a bank's, found by its name, on a place chosen
+		await p.click(by('bankput'));
+		await p.click(by('bankput'));
+		const tg = await p.eval('editor.state.get("tg.0.voice_data.name")');
+		assert.deepEqual([await place(0), await place(1), await place(2)], [` 1  ${tg}`, ` 2  ${tg}`, ' 3  INIT VOICE']);
+		await choose('banksource', 'bank0');
+		await choose('bankfind', 'marimba');
+		assert.equal(await p.eval(`document.querySelectorAll('#bankvoices li').length`), 1);
+		await p.click(line('bankplaces', 31));
+		await p.click(line('bankvoices', 0));
+		await p.click(by('bankput'));
+		assert.match(await place(31), /^32 {2}MARIMBA/);
+		// all of a list, from the place chosen; and back
+		await choose('bankfind', 'strings');
+		await p.click(line('bankplaces', 9));
+		await p.click(by('bankall'));
+		assert.deepEqual([await place(9), await place(11)].map(t => t.slice(0, 11)), ['10  STRINGS', '12  STRINGS']);
+		await p.click(by('bankundo'));
+		assert.equal(await place(9), '10  INIT VOICE');
+		// a name typed, left by a click on another place: both are done
+		await p.click(line('bankplaces', 1));
+		await p.eval(`${by('bankrename')}.select()`);
+		await p.ask('Input.insertText', { text: 'Second' });
+		await p.click(line('bankplaces', 0));
+		assert.deepEqual([await place(1), await p.eval(`${by('bankrename')}.value`)], [' 2  Second', tg.trimEnd()]);
+		await p.click(by('bankdown'));
+		assert.deepEqual([await place(0), await place(1)], [' 1  Second', ` 2  ${tg}`]);
+		await p.click(by('bankclear'));
+		assert.equal(await place(1), ' 2  INIT VOICE');
+		// undo is the bank's; the edit behind it stays as it was
+		const undo = () => p.eval(`(() => { const e = ${by('bankplaces')}; e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); return ${wait}; })()`);
+		await undo();
+		assert.equal(await place(1), ` 2  ${tg}`);
+		assert.equal(await p.eval('JSON.stringify(editor.state.root)'), edit);
+		// saved: what is lost is said, by the place
+		await p.click(by('banksave'));
+		assert.equal(p.dialogs.length, 1);
+		assert.match(p.dialogs[0], /\n {2}Place 1 \(Second\): .*\n {2}Place 2 \([^)]+\): the TG's filter \(classic, cutoff 50, /);
+		assert.ok(!p.dialogs[0].includes('Place 32'));
+		await p.load(server.url);
+		await p.click(by('bankmake'));
+		assert.deepEqual([await place(0), await place(31).then(t => t.slice(0, 11))], [' 1  Second', '32  MARIMBA']);
+		assert.deepEqual(p.errors, []);
+
+		const small = await b.page(server.url, { width: 393, height: 852, mobile: true });
+		await small.eval(`document.documentElement.dataset.layout = 'phone'`);
+		await small.click(by('phonemenu'));
+		await small.click(by('bankmake'));
+		const box = await small.eval(`(() => { const b = ${by('bankdialog')}.getBoundingClientRect(), e = ${by('banksave')}.getBoundingClientRect(); return [b.left >= 0, b.right <= innerWidth, b.top >= 0, e.bottom <= innerHeight, ${by('bankdialog')}.scrollWidth <= ${by('bankdialog')}.clientWidth]; })()`);
+		assert.deepEqual(box, [true, true, true, true, true]);
 		assert.deepEqual(small.errors, []);
 	} finally {
 		await b.close();

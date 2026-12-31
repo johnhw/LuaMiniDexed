@@ -88,6 +88,10 @@ export has that again where the value was not changed since. A wave that is not 
   tries each volume again, up to six times, as the TG's compressor comes after it.
 - **The library** ([`js/voicelibrary.js`](../patch_editor/site/js/voicelibrary.js)) has every voice unpacked in memory and its files in IndexedDB, as local storage
   holds 5 MB at most. Its rules are the Pi's ([`src/lua/library.lua`](../src/lua/library.lua)), written again; sidecars are not read.
+- **A DX7 bank being made** ([`js/bank.js`](../patch_editor/site/js/bank.js)) is beside the edit, with undo of its own: a bank is of no performance. Its voices are the
+  editor's own tables, whole, so what a `.syx` cannot hold is lost, and said, only as it is saved. What a TG adds to its voice is noted as it is put in.
+- **A DX7 file has an operator that is off at level 0,** with no key depths or velocity ([`dx7.js`](../patch_editor/site/js/core/dexed/dx7.js)'s `silenced`): scaling is added to the level, so level 0 alone is heard on some
+  keys. The Pi's own dumps (`voice_dump`, `bank_dump`, `patch.to_sysex`) do not do this: such an operator sounds on what receives them.
 - **Speed** (one thread of a 4 GHz i7-6700K, 16 voices a TG, every effect): 4 TGs at 17
   times real time on msfa and 8 on opl; 16 TGs at 4.9 and 2.8.
 
@@ -138,7 +142,7 @@ The DX7 is the exception, with files, widgets and an engine's interface of its o
 - [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) writes the DX7's voice fields, waves and extension in `schema.json`.
 - [`layout.json`](../patch_editor/site/layout.json) names its groups. Another synth's are made of its rows ([`panel.js`](../patch_editor/site/js/ui/panel.js)); the TG's own settings are laid out by the file for all.
 - [`names.js`](../patch_editor/site/js/names.js) gives the Lua and OSC names of operators.
-- The library, `.syx` files and Export bank are for its voices alone.
+- The library, `.syx` files and DX7 bank… are for its voices alone.
 
 A TG that plays a synth that is not here is kept as the file has it, silent ([`perffile.js`](../patch_editor/site/js/perffile.js)), and its tab says so.
 

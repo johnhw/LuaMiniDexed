@@ -41,8 +41,8 @@ of kind `performance` can hold the complete setup. A document of kind
   ignore fields they do not recognise and preserve them on export where
   possible. An incompatible format uses a higher version number, which
   older readers reject.
-- `name` is the performance's name. On the Pi the file's name gives the
-  name, as for any performance.
+- `name` is the performance's name. One sent to the Pi over MIDI is called by it. For
+  a file on the card, the file's name gives the name, as for any performance.
 - `tg` is a list of TGs, TG 1 first. Each TG holds its settings
   (`channel`, `volume`, `pan`, `pitch_bend`, `portamento`, `response`, ...)
   and its voice in `voice_data`.
@@ -139,6 +139,7 @@ Keep the original file if you are moving between releases.
   - Import… reads a TG file, or a DX7 file (`.syx`, a voice or a bank).
   - Export TG… writes a TG file.
   - Export voice… writes a DX7 single voice dump.
-- Export bank… (header) writes the eight TGs' voices as a DX7 bank. A DX7
-  file can't hold the extension or a script's algorithm, so the editor lists
-  what an export leaves out and asks first.
+- DX7 bank… (header) writes 32 voices put together there as a DX7 bank. A DX7
+  file can't hold the extension, a script's algorithm, or what the TG adds (its
+  filter, overdrive, detune, ...), so the editor lists what an export leaves out
+  and asks first. An operator that is off has level 0 in it.

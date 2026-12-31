@@ -53,12 +53,26 @@ does change say 'lua require("targets").find("tg1.op1.level").set(1, 61)'
 ed get click "Get the Pi's"
 has "the Pi's got" "Got .* from the Pi"
 ed close click Close
+ed name set "Performance name" "Beat One"
+ed again click "Pi over MIDI"
+ed save set "When sent, also save it" on
+ed store click "Send this one"
+has "saved there: its bank and number" "Beat One. is playing on the Pi, and is saved there as number [0-9]+ of bank [0-9]+\."
+ed back click "Get the Pi's"
+has "and got back by its name" "Got .Beat One. from the Pi"
+ed closed click Close
 ed got look OP1
 has "with what was changed there" "   Level 61   "
 ed which click Import
 has "a button that is there twice: asked which" "there are 2: \"Top/Import…\", \"TG 1/Import…\""
-ed export click "Export bank"
+ed banks click "DX7 bank"
+ed fill click "All of them"
+has "a DX7 bank of the TGs' voices" "8 voices are in, from place 1"
+ed ask click Export
+has "what a DX7 file leaves out: said first" "Place 1 \(E\.PIANO 1\): the TG.s detune"
+ed export yes
 has "a file saved" "^The browser saved .*\.syx in this folder\.$"
+ed closed click Close
 ed import click "Top/Import"
 has "a file asked for" "^A window opens: which file"
 ed import file none

@@ -142,7 +142,7 @@ envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64
 - **A soundfont on the Pi's card** keeps its name, bank and preset, and the page says that it is not here: the built-in font plays in its place. A file that names a bank of the card's plays a built-in voice, and has its bank still
   when you export it, unless you change the voice.
 - Eight Pads or SIDs with many notes each are hard work for a computer. If it is too much for the browser, a line at the foot of the page says so: play fewer notes, or fewer TGs.
-- Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The library, **Export voice…** and **Export bank…** are for DX7 voices.
+- Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The library, **Export voice…** and **DX7 bank…** are for DX7 voices.
 - **On a Pi it needs a kernel that has the synth,** and the releases have the DX7 alone ([Other synths](configuring.md#other-synths)). The editor
   plays it whatever your Pi has.
 
@@ -307,6 +307,27 @@ shown.
   each** off: only what you play yourself).
 - **Use it** (Enter) keeps the voice, and what it replaced is kept as above. **Back** (Esc) puts the TG's own voice back.
 
+### A DX7 bank
+
+**DX7 bank…** in the header puts a bank of 32 voices together, for a DX7 or for the Pi's card.
+
+1. On the left, choose a place.
+2. On the right, choose where the voices come from: the TGs, the kept voices, a bank of the voice picker's, or the library.
+   Type part of a name to narrow the list.
+3. **Put in place 5** (or a double click, or Enter) puts the voice there, and goes on to the next voice and place. **All of
+   them** puts the whole list in, from that place on.
+4. **Export…** saves the 32 as one `.syx` file. A place with no voice is INIT VOICE. What the file leaves out of a voice
+   is listed first, by its place ([Files](#files)).
+
+- **Up** and **Down** move a voice: it changes places with its neighbour. With a mouse, drag a place onto any other to
+  swap the two, or a voice from the right onto a place. **Clear** (Delete) empties a place.
+- The box under the places has the name of the voice in the place chosen, 10 characters at most. A new name is the bank's alone.
+- **Open…** puts a bank from a file in place of the 32. **Undo** takes back each change of the bank, that one too.
+- The voices are copies: if you edit a TG later, put its voice in again.
+- The browser keeps the bank with your edit, until **Reset**.
+
+For the Pi, put the file in `sysex/voice` on the card, with the bank's number first in its name: `000005_My bank.syx`.
+
 ## Levels and comparing
 
 If you want to compare an edit by ear, use this sequence:
@@ -360,8 +381,8 @@ on every tab. Each goes to the tab of the change, and the values it changed
 flash. A drag counts as one change.
 
 **Reset** goes back to the demo performance. It clears the edit, the undo
-history and the kept voices and performances, so export anything you want
-first.
+history, the kept voices and performances, and the DX7 bank you were making, so
+export anything you want first.
 
 If the browser's storage fills up (with many loaded banks), the header
 shows **Not saved**: a reload would lose the changes since. Remove a
@@ -377,7 +398,7 @@ a TG from it, or export its performance.
 |---|---|---|
 | **Import…** | Header | Opens a performance file (`.json`) |
 | **Export…** | Header | Saves the performance as a performance file (`.json`) |
-| **Export bank…** | Header | Writes the eight TG voices to slots 1–8 of a DX7 bank (`.syx`), with INIT VOICE in the remaining slots |
+| **DX7 bank…** | Header | Puts a bank of 32 voices together, from the TGs' and others, and saves it (`.syx`), or opens one ([above](#a-dx7-bank)) |
 | **Pi over MIDI…** | Header | Sends the performance to the Pi over MIDI, gets the Pi's, or sends it a script ([below](#to-and-from-the-pi)) |
 | **Import…** | A TG's tab | Opens a TG file (`.json`: the TG's settings and voice), a DX7 voice (`.syx`, into this TG), or a DX7 bank (`.syx`, into the bank list) |
 | **Export TG…** | A TG's tab | Saves this TG as a TG file (`.json`) |
@@ -386,11 +407,18 @@ a TG from it, or export its performance.
 Choose **JSON** to keep the whole performance or TG, including its
 filter, mixer and extended voice settings. Choose **DX7 SysEx** for a
 voice or bank you want to use on a DX7 or in another DX7 tool. That format
-stores DX7 voice data. TG settings and operator enable switches are
-outside the standard, as are extended waves, TX81Z frequencies, EG shift,
-key curves, random pitch, extended pitch EG options and script algorithms.
-The editor warns about supported extensions before exporting. Audition the
-`.syx` on its destination before you rely on it.
+holds what a DX7 has and no more. Before it saves one, the editor lists what
+the file leaves out of your sound, and asks:
+
+- the voice's own additions: other operator waves, TX81Z frequencies, EG shift,
+  key curves, random pitch, extended pitch EG options and script algorithms;
+- the TG's filter, overdrive, detune (so [Unison](#unison) too), note shift and
+  scale, and what the performance's modulation moves.
+
+The compressor, and the TG's mix and playing settings (volume, pan, sends, keys,
+controllers), are not in the file either, and are not listed. A DX7 has no switch for an operator: one that you turned
+off has level 0 in the file, with no key depths or velocity, so that it stays silent there. Your
+edit keeps its values. Audition the `.syx` on its destination before you rely on it.
 
 A file is read as the Pi reads it: a value that isn't valid is reported and
 replaced by its default, and a number out of range is kept to its range. What the file had goes
@@ -423,14 +451,15 @@ performance data. Check both cable directions if the editor gets no reply.
 
 - **Send this one** sends the performance, and it plays there at once. Tick
   **When sent, also save it on the Pi's card** to keep a new copy in the
-  bank selected on the Pi. Check the editor's confirmation and find it under
-  **Performance → Load** if you need its slot for MIDI recall. A transfer
-  can take several seconds over DIN MIDI.
+  bank selected on the Pi. The editor then says which bank and number it has,
+  as a program change needs them (a kernel older than 1.7 does not tell: look
+  under **Performance → Load**). A transfer can take several seconds over DIN MIDI.
 - Before a performance with [another synth](#other-synths) goes, the editor asks the Pi which synths it has. If one is
   missing it says which TGs play it, and sends only if you say so: the Pi plays a DX7 voice there in its place, and keeps the sound in the performance.
 - **Get the Pi's** brings the performance playing on the Pi here, as a new
   performance in the list, with every voice in it, including changes made on
-  the Pi (its knobs, menus or MIDI learn) that it has not saved.
+  the Pi (its knobs, menus or MIDI learn) that it has not saved. One that you sent
+  comes back by the name you gave it.
 - **Send a script…** sends a Lua script (`.lua`), and it loads at once. **Keep
   it** says where it stays on the card: nowhere (it lasts until the Pi
   restarts), in `lua/scripts` (loaded at every start), or in `lua/library`

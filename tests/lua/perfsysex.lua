@@ -8,12 +8,14 @@
 -- not a performance, names and sizes out of range and a transfer with the
 -- upload off are refused. With the store flag it is also saved as a new
 -- performance of the bank (then deleted), and answered once it is on the card, or
--- could not be. Leaves the synthesizer as it
+-- could not be, with its bank and number. It is called by the name in the file, or by the message's if that has
+-- none. Leaves the synthesizer as it
 -- found it (a checkpoint), and the card.
 
 local datafile = require "datafile"
 local ffi = require "ffi"
 local bit = require "bit"
+local json = require "json"
 local synth = require "synth"
 local scripts = require "scripts"
 local performance = require "performance"
@@ -102,6 +104,19 @@ function M.run(log)
   check(send("Sent Pad", text) == St.ok and settle(), "sent")
   check(synth.tg_state(2).pan == want, "it plays")
   check(performance.export_text() == text, "exports as it was sent")
+  local function named(name)                    -- (the same with another name in it)
+    local root = json.decode(text)
+    root.name = name
+    return json.encode(root)
+  end
+  local function exported() return json.decode(performance.export_text()).name end
+  check(send("Beat One", named("Beat One")) == St.ok and settle() and exported() == "Beat One" and performance.name() == "Beat One",
+        "it keeps its name")
+  check(send("Pad_", named("Pad\195\169")) == St.ok and settle() and exported() == "Pad\195\169", "one that the message cannot have, too")
+  check(send("The message's", named(nil)) == St.ok and settle() and exported() == "The message's", "none in it: the message's")
+  for _, bad in ipairs({ 5, "", "a\nb", ("n"):rep(500) }) do
+    check(send("Plain", named(bad)) == St.ok and settle() and exported() == "Plain", "one that is no name: the message's")
+  end
 
   -- another while it is applied: refused, not mixed with it (nor its file)
   check(send("Sent A", text) == St.ok and send("Sent B", text, true) == St.busy and settle(),
@@ -121,11 +136,11 @@ function M.run(log)
 
   -- stored: a new performance of the bank, with the name sent
   local before = performance.last()
-  local answered                        -- (sent when it is done)
-  local listen = hooks.on("midi.out", function(_, data) if data[4] == 0x7F and data[5] == 3 then answered = data[6] end end)
+  local answered, place                 -- (sent when it is done)
+  local listen = hooks.on("midi.out", function(_, data) if data[4] == 0x7F and data[5] == 3 then answered, place = data[6], data[7] + 128 * data[8] end end)
   local function store()
     answered = nil
-    local status = send("Sent: Pad", text, true)
+    local status = send("Sent: Pad", named("Sent: Pad"), true)
     if status then return status end    -- (refused at once)
     check(answered ~= St.ok, "stored: not said yet")
     settle()
@@ -143,11 +158,16 @@ function M.run(log)
   if stored == St.ok then
     check(settle() and performance.last() == before + 1, "stored: a new performance")
     local id = performance.current()
-    check(id == before + 1 and performance.name(id) == "Sent_ Pad", "stored: its name")
+    check(id == before + 1 and performance.name(id) == "Sent_ Pad" and exported() == "Sent: Pad", "stored: its name")
+    performance.select(id)
+    check(settle() and performance.name() == "Sent: Pad", "stored: its name after a load too")
+    check(place == (performance.bank() - 1) * 128 + id - 1, "stored: its bank and number answered")
     check(performance.delete(id) and settle() and performance.last() == before, "stored: deleted again")
   else
     check(stored == St.store_failed, "stored: no banks")        -- (a card without performance banks)
     check(true, "stored: its name")
+    check(true, "stored: its name after a load too")
+    check(true, "stored: its bank and number answered")
     check(true, "stored: deleted again")
   end
 

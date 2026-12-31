@@ -51,6 +51,11 @@ test('the messages are tools/lua-sysex.py\'s', (t) => {
 	assert.equal(msgs[0][4], 7, 'PERF');
 	assert.equal(msgs[0][5], 1, 'saved');
 	assert.equal(perfMessages(text, name, false)[0][5], 0);
+	// a name given to the tool is in the file that it sends too, which the Pi goes by
+	const other = execFileSync('python3', [new URL('../../tools/lua-sysex.py', import.meta.url).pathname, 'perf', file.pathname, '--name', 'Beat One', '--hex'], { encoding: 'utf8' })
+		.trim().split('\n').map(l => Uint8Array.from(l.split(' '), h => parseInt(h, 16)));
+	const sent = JSON.parse(new TextDecoder().decode(Uint8Array.from(other.slice(1, -1).flatMap(m => [...unpack(m.subarray(7, -1))]))));
+	assert.deepEqual([sent, String.fromCharCode(...other[0].subarray(9, -1))], [{ ...JSON.parse(text), name: 'Beat One' }, 'Beat One']);
 });
 
 test('a script\'s messages are tools/lua-sysex.py\'s', (t) => {
@@ -78,8 +83,8 @@ test('answers', () => {
 	assert.equal(readAnswer(new Uint8Array([0xF0, 0x7D, 0x4D, 0x44, 0x7F, 9, 1, 0, 0, 0xF7])), null);
 });
 
-// A faked Pi: answers each message on its input, with answer(message)'s status
-function fakeAccess(answer = () => 0) {
+// A faked Pi: answers each message on its input, with answer(message)'s status, and an END with the number seq
+function fakeAccess(answer = () => 0, seq = 0) {
 	const input = new EventTarget();
 	input.name = 'Pi';
 	input.open = async () => { input.opened = true; };
@@ -91,7 +96,7 @@ function fakeAccess(answer = () => 0) {
 			const status = answer(m);
 			if (status === null) return;
 			const e = new Event('midimessage');
-			e.data = new Uint8Array([0xF0, 0x7D, 0x4D, 0x44, 0x7F, m[4], status, m[4] === 2 ? m[5] : 0, m[4] === 2 ? m[6] : 0, 0xF7]);
+			e.data = new Uint8Array([0xF0, 0x7D, 0x4D, 0x44, 0x7F, m[4], status, ...(m[4] === 2 ? m.slice(5, 7) : m[4] === 3 ? [seq & 127, seq >> 7] : [0, 0]), 0xF7]);
 			queueMicrotask(() => input.dispatchEvent(e));
 		},
 	};
@@ -105,10 +110,17 @@ test('sending: every message answered, progress, errors said', async () => {
 	await s.open();
 	assert.deepEqual(s.outputs, ['Pi']);
 	const seen = [];
-	await s.send('Pi', msgs, (d, n) => seen.push(`${d}/${n}`));
+	assert.equal(await s.send('Pi', msgs, (d, n) => seen.push(`${d}/${n}`)), null, 'where it is saved: not told');
 	assert.equal(ok.sent.length, msgs.length);
 	assert.ok(ok.input.opened);
 	assert.equal(seen.at(-1), `${msgs.length}/${msgs.length}`);
+
+	// saved: its bank and number (tests/lua/perfsysex.lua has the Pi's side of it)
+	for (const [seq, bank, number] of [[122, 1, 123], [128, 2, 1], [16383, 128, 128]]) {
+		const saves = createSender({ request: async () => fakeAccess(() => 0, seq).access });
+		await saves.open();
+		assert.deepEqual(await saves.send('Pi', msgs), { bank, number });
+	}
 
 	const bad = fakeAccess(m => (m[4] === 3 ? 10 : 0));
 	const b = createSender({ request: async () => bad.access });

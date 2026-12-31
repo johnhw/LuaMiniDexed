@@ -153,10 +153,12 @@
 -- until the next GET. tools/lua-sysex.py makes the messages from a file.
 --
 -- A performance (PERF) is the patch editor's JSON file (perfjson.lua), up
--- to M.MaxPerfSize bytes; its name (up to 40 printable characters) is the
--- performance's. At END it is played at once, as the console's "perf
--- import" does; with flag 1 it is also saved as a new performance of the
--- current bank, with that name. Not a performance file: status bad_file.
+-- to M.MaxPerfSize bytes. At END it is played at once, as the console's "perf
+-- import" does, and is called by the "name" in it, which GET gives back (it has none that
+-- will do: the message's name, up to 40 printable characters). With flag 1 it is also saved as a new
+-- performance of the current bank, in a file of the message's name, and the answer's seq is where:
+-- (bank - 1) * 128 + number - 1, both from 1 (0, bank 1's first, is no new one's: a kernel that does
+-- not tell). Not a performance file: status bad_file.
 -- (The patch editor's "Send to Pi" and tools/lua-sysex.py perf send it.)
 -- Commands 0x10-0x13 are the operators' extension's (synth.ExtSysEx), not
 -- this module's: midi.lua gives them to the TGs, as a DX7 voice dump.
@@ -175,7 +177,7 @@ local jobs = require "jobs"
 local config = require "config"
 local native = require "native"
 local util = require "util"
--- Midi and performance are required where used, as they require this
+-- Midi, performance and synth are required where used, as they require this
 -- module; perfjson and remote too, as the boot does not load them.
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
@@ -835,6 +837,13 @@ local function data_message(data, n)
   return St.ok, seq
 end
 
+-- What a performance received is called: the name in its file, or else its message's
+local function name_of(t, root)
+  local name = root.name
+  if type(name) == "string" and name ~= "" and #name <= M.MaxNameLength * 4 and not name:find("%c") then return name end
+  return t.name                         -- (4 bytes a character at most, in UTF-8)
+end
+
 -- A performance file received: played, and saved as a new performance
 -- if asked. Nil: it is answered once that is done
 local function performance_received(t, text, device, cable)
@@ -847,11 +856,17 @@ local function performance_received(t, text, device, cable)
   -- (one still being applied or saved: this one's sound would go into its
   -- file, or be taken for it)
   if performance.busy() then return St.busy end
+  root.name = name_of(t, root)
   performance.apply_table(root)
   log("performance %s received (%d bytes)", t.name, t.size)
   if not t.store then return St.ok end
   if not performance.save_new(t.name, function(saved)
-    answer(device, cable, End, saved and St.ok or St.store_failed)
+    local seq
+    if saved then
+      local at = performance.where()
+      seq = (at.bank - 1) * 128 + at.id - 1
+    end
+    answer(device, cable, End, saved and St.ok or St.store_failed, seq)
   end) then return St.store_failed end
 end
 

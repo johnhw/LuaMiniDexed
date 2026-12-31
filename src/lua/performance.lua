@@ -859,7 +859,8 @@ local function reload()
   if p then
     unread[path] = HalfLoaded           -- (an error in apply: what plays is of two performances)
     apply(p)
-    if st.now.path == perf.DefaultFile then st.startup = st.now.title else st.now.title = nil end
+    if st.now.path == perf.DefaultFile then st.startup = st.now.title
+    elseif safe_name(st.now.title or "") ~= st.now.name then st.now.title = nil end     -- (its file was renamed since)
   elseif ok then
     fault.warn(file, err)
   else                                  -- (said; nothing is applied yet)
@@ -1134,8 +1135,9 @@ local function do_save(default)
     if not ok then return nil, why end
     fault.warn(file, (unread[path] == Sent and Sent or "did not load") .. ": kept as " .. kept)
   end
-  -- (the start-up file's name says nothing: it has the performance's own)
-  local name = path == perf.DefaultFile and M.name() ~= perf.DefaultName and M.name() or nil
+  -- (the start-up file's name says nothing: it has the performance's own. Another's says all but what FAT forbids)
+  local name = safe_name(st.now.title or "") == st.now.name and st.now.title or nil
+  if path == perf.DefaultFile then name = M.name() ~= perf.DefaultName and M.name() or nil end
   local ok, why = save_to(path, name)
   if not ok then return nil, why end
   if path == perf.DefaultFile then st.startup = name end
@@ -1209,18 +1211,21 @@ local function do_save_new(name)
   local id = free_number()
   if not id then return nil, "the bank is full" end
   local index = ("%06d"):format(id)
+  local called = tostring(name)
   name = safe_name(name)
+  if name == called then called = nil end       -- (the file's name says it all)
   if name == "" or name == numbered then name = "Perf" .. index end
   local file = index .. "_" .. name .. perf.Extension
   local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
   local free, why = beside(lfs.absent, path)
   if not free then return nil, why or path .. ": there already" end
   local ok
-  ok, why = save_to(path)
+  ok, why = save_to(path, called)
   if not ok then return nil, why end
   st.perfs.names[id], st.perfs.files[id] = name, file   -- as listing the bank would give it
   st.perfs.last = math.max(st.perfs.last, id)
   set_performance(id)
+  st.now.title = called
   return true, other
 end
 

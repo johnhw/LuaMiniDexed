@@ -42,25 +42,36 @@
 .patch .forget:hover:not(:disabled), button.forget:hover:not(:disabled) { background: var(--slider-hover); }
 .patch .forget:disabled, button.forget:disabled { color: var(--ink-dim); opacity: 0.5; cursor: default; }
 
-/* The library of voices (js/ui/librarydialog.js) */
-#librarydialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; width: min(560px, 94vw); box-sizing: border-box; }
-#librarydialog::backdrop { background: rgba(0, 0, 0, 0.35); }
-#librarydialog h2 { margin: 0 0 10px; font-size: 1.15em; }
-#librarydialog .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 10px; }
-#librarydialog .files { display: flex; gap: var(--gap); min-width: 0; }
-#librarydialog .buttons { justify-content: flex-end; margin: 0; }
-#libraryfind { flex: 1 1 200px; height: var(--slider-height); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--slider-edit); color: var(--ink); font: inherit; }
-#libraryfound, #librarystatus { color: var(--ink-dim); }
-#librarystatus { min-height: 1.4em; margin: 0 0 6px; }
-#librarystatus.bad { color: var(--bad); }
+/* The library of voices (js/ui/librarydialog.js), and a bank being made (js/ui/bankdialog.js) */
+.listdialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; width: min(560px, 94vw); box-sizing: border-box; }
+.listdialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.listdialog h2 { margin: 0 0 10px; font-size: 1.15em; }
+.listdialog .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+.listdialog .files { display: flex; gap: var(--gap); min-width: 0; }
+.listdialog .buttons { justify-content: flex-end; margin: 0; }
+.listdialog input.cellinput { flex: 1 1 200px; min-width: 0; height: var(--slider-height); box-sizing: border-box; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--slider-edit); color: var(--ink); font: inherit; }
+#libraryfound, .listdialog [role="status"] { color: var(--ink-dim); }
+.listdialog [role="status"] { min-height: 1.4em; margin: 0 0 6px; }
+.listdialog [role="status"].bad { color: var(--bad); }
 #libraryfiles { max-width: 190px; }
-#librarylist { list-style: none; margin: 0 0 10px; padding: 0; height: min(340px, 45vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
-#librarylist:focus-visible { outline: 1.5px solid var(--focus); }
-#librarylist li { display: flex; gap: 12px; padding: 3px 8px; cursor: pointer; }
-#librarylist li b { flex: 0 0 12ch; white-space: pre; overflow: hidden; }
-#librarylist li span { color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#librarylist li:hover { background: var(--slider-hover); }
-#librarylist li[aria-selected="true"] { background: var(--slider-fill); }
+.listdialog .lines { list-style: none; margin: 0 0 10px; padding: 0; height: min(340px, 45vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.lines:focus-visible { outline: 1.5px solid var(--focus); }
+.lines li { display: flex; gap: 12px; padding: 3px 8px; cursor: pointer; }
+.lines li b { flex: 0 0 12ch; white-space: pre; overflow: hidden; }
+.lines li span { color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lines li.none b { font-weight: 400; color: var(--ink-dim); }
+.lines li:hover { background: var(--slider-hover); }
+.lines li[aria-selected="true"] { background: var(--slider-fill); }
+#bankdialog { width: min(700px, 94vw); }
+#bankdialog h3 { margin: 0 0 6px; font-size: 1em; }
+#bankdialog .sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+#bankdialog section { display: flex; flex-direction: column; min-width: 0; }
+#bankdialog section .lines { flex: 1 0 min(340px, 45vh); }
+#bankdialog section .cellinput, #bankdialog section select { flex: 1 1 90px; }
+#bankdialog section .row { flex-wrap: nowrap; }
+#bankplaces li b { flex-basis: 16ch; }
+#bankvoices li b { flex-basis: 14ch; }
+#bankput { flex: 1; }
 .tgbar button.lit { background: var(--slider-fill); font-weight: 700; }
 
 /* The synth of a TG (js/editor.js), over its panel */

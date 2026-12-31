@@ -33,6 +33,8 @@
 //   panel(tab)                { tab, schema }: the layout's TG tab as this synth has it, and the schema for it
 //   widgets(state, { preparing, t })   its widgets for the layout's items: { name: fn (item, root, control) }; and a
 //                             described one's notes on its cards (ui/cardnote.js)
+//   tgLost(tg, t, mod)        (the DX7's) what a voice file leaves out of what TG t (from 0) and the performance's
+//                             modulation make of the voice: texts
 //   voices                    voice files, as synths of its kind have them (.syx: dexed/dx7.js); null: none
 //   banks                     (a described one's) its factory voices: [{ name, voices }]
 //   OwnKeys                   (the DX7's) a TG's settings that are its alone, though beside the host's in a file

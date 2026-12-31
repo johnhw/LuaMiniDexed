@@ -14,10 +14,11 @@
 //   k.taken()        another page has written there
 //   k.stop()         nothing more is kept (Reset)
 //   checked(saved, tgs, { readTG, voice })   what of k.read()'s the editor can use: { edit (or undefined), kept, perfs,
-//                    banks, synths, damaged: true if something was left out }. readTG(tg): for a TG of an older form;
+//                    banks, making (bank.js's, or undefined), synths, damaged: true if something was left out }. readTG(tg): for a TG of an older form;
 //                    voice(v, tg): whether v can be a voice of the synth that tg plays (none: the DX7's).
 //                    synths: { [name] = the kept voices of that synth }
 
+import { Places } from './bank.js';
 import { isObject } from './util.js';
 
 const Taken = 'The editor is open in another page, which has changed the edit since: changes here are not kept. Reload this page to take up the other\'s edit, or export what you have here first.';
@@ -84,6 +85,14 @@ export function checked(saved, tgs, { readTG = tg => tg, voice: valid = v => isO
 		const list = Array.isArray(saved[name]) ? saved[name] : [null];
 		out[name] = list.filter(ok);
 		if (out[name].length < list.length) out.damaged = true;
+	}
+	if (saved.making !== undefined) {
+		const { name, places } = isObject(saved.making) ? saved.making : {};
+		const place = p => isObject(p) && voice(p.voice) && Array.isArray(p.also) && p.also.every(t => typeof t === 'string');
+		if (typeof name === 'string' && Array.isArray(places) && places.length === Places) {
+			out.making = { name, places: places.map(p => (place(p) ? p : null)) };
+			if (places.some(p => p !== null && !place(p))) out.damaged = true;
+		} else out.damaged = true;
 	}
 	out.perfs = out.perfs?.map(p => ({ ...p, value: { ...p.value, tg: p.value.tg.map(readTG) } }));
 	for (const [synth, list] of Object.entries(isObject(saved.synths) ? saved.synths : {})) {

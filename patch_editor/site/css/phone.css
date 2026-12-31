@@ -159,3 +159,7 @@
 [data-layout="phone"] #topidialog .row { flex-wrap: wrap; }
 [data-layout="phone"] .help { font-size: 15px; }
 [data-layout="phone"] .help table { display: block; overflow-x: auto; }
+[data-layout="phone"] .listdialog { max-width: calc(100vw - 16px); width: auto; padding: 12px; }
+[data-layout="phone"] #bankdialog .sides { grid-template-columns: minmax(0, 1fr); }
+[data-layout="phone"] #bankdialog section .lines { flex: none; height: 24vh; }
+[data-layout="phone"] .lines li { padding: 8px 10px; }

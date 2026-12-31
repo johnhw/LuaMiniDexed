@@ -23,7 +23,8 @@
 //                                            text
 //
 // and the Pi answers each with F0 7D 4D 44 7F command status seq(2) F7
-// (but a GET or READ that is done, with its data). Each message waits for
+// (but a GET or READ that is done, with its data; the seq of a saved
+// performance's END is its place: (bank - 1) * 128 + number - 1). Each message waits for
 // its answer, so a slow link (a 31250 baud MIDI cable) is not overrun.
 // Web MIDI must give SysEx (the browser asks). The numbers (the header,
 // the commands, the statuses, the sizes) are the schema's sysex section,
@@ -55,7 +56,9 @@
 //   await s.send(output, messages, progress)   progress(done, total);
 //                         throws an Error that says what went wrong (with
 //                         .status, the Pi's, if it answered so: Status.
-//                         store_failed, played but not saved)
+//                         store_failed, played but not saved). Gives where a
+//                         performance was saved, { bank, number } from 1, or
+//                         null (a script; not saved; a Pi that does not tell)
 //   await s.fetch(output, progress)   the Pi's performance: the file's text
 //   const link = await s.connect(output)     to talk as long as it takes:
 //     await link.ask(message, ms, match)     its answer (that match(answer) says
@@ -241,10 +244,13 @@ export function piProtocol(sysex) {
 			}
 		}
 		s.send = (outputName, messages, progress = () => {}) => talk(outputName, async ({ ask }) => {
+			let last = null;
 			for (let n = 0; n < messages.length; n++) {
-				await ask(messages[n], n === messages.length - 1 ? endTimeout : timeout);
+				last = await ask(messages[n], n === messages.length - 1 ? endTimeout : timeout);
 				progress(n + 1, messages.length);
 			}
+			// (bank 1's first is never a new one: 0 is no place)
+			return last?.command === C.end && last.seq ? { bank: Math.floor(last.seq / 128) + 1, number: last.seq % 128 + 1 } : null;
 		});
 		s.fetch = (outputName, progress) => talk(outputName, link => link.text(What.performance, [], progress));
 		async function text(ask, what, more = [], progress = () => {}, kept = {}) {

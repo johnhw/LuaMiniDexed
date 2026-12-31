@@ -109,8 +109,9 @@ export function piDialog({ Pi, files, state, cores, perfs, pickPerf }) {
 		try {
 			if (!await wanted()) return say('Not sent.');
 			say('Sending…');
-			await sender.send(out.value, msgs, progress('Sending'));
-			say(`Sent: “${name}” is playing on the Pi${store.checked ? ', and is saved there as a new performance' : ''}.`);
+			const at = await sender.send(out.value, msgs, progress('Sending'));
+			const where = at ? `as number ${at.number} of bank ${at.bank}` : 'as a new performance';
+			say(`Sent: “${name}” is playing on the Pi${store.checked ? `, and is saved there ${where}` : ''}.`);
 		} catch (e) {
 			if (e.status === Pi.Status.store_failed) say(`“${name}” is playing on the Pi, but is not saved: ${e.message}.`, true);
 			else say(`Not sent: ${e.message}.`, true);

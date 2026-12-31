@@ -7,6 +7,7 @@
 //     keep(voice)    keeps the voice another took the place of (editor.js)
 //   d.open(t)              for TG t
 //   d.leave()              closes it as Back does, if it is open
+//   d.library, d.ready()   what is looked through (voicelibrary.js's), and a promise: what the browser kept is in it
 //   d.add(files, t)        files [{ name, bytes }] into the library, then as open
 
 import { setTree } from '../library.js';
@@ -152,5 +153,5 @@ export function libraryDialog({ state, sound, voices, keep }) {
 	dialog.addEventListener('dragover', e => e.preventDefault());
 	dialog.addEventListener('drop', e => { e.preventDefault(); many(e.dataTransfer.files); });
 
-	return { open, leave: () => { if (dialog.open) close(false); }, add: async (some, t) => { await open(t); await add(some); }, library: L };
+	return { open, leave: () => { if (dialog.open) close(false); }, add: async (some, t) => { await open(t); await add(some); }, library: L, ready: read };
 }

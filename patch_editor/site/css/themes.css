@@ -96,7 +96,7 @@
     31-49  name                 | where MIDI goes
     50-63  x (50-53), Import... | MIDI file...
     64-73  Export...            | Play
-    74-    Export bank...       | Loop, the file's name, the time
+    74-    DX7 bank...          | Loop, the file's name, the time
    and from the right: All notes off over Bend, the theme over Mod */
 :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header button, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topiout, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfname { box-sizing: border-box; flex: none; }
 :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .hrow select#perf { width: 30ch; }

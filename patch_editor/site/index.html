@@ -10,6 +10,7 @@
 <!-- every module at once, not an import level at a time (tests/help.test.mjs checks the list) -->
 <link rel="modulepreload" href="engine.mjs">
 <link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/bank.js">
 <link rel="modulepreload" href="js/core/dexed/algorithm.js">
 <link rel="modulepreload" href="js/core/core.js">
 <link rel="modulepreload" href="js/core/described.js">
@@ -41,6 +42,7 @@
 <link rel="modulepreload" href="js/ui/egmodel.js">
 <link rel="modulepreload" href="js/ui/rateslevels.js">
 <link rel="modulepreload" href="js/ui/scaling.js">
+<link rel="modulepreload" href="js/ui/bankdialog.js">
 <link rel="modulepreload" href="js/ui/bits.js">
 <link rel="modulepreload" href="js/ui/cardnote.js">
 <link rel="modulepreload" href="js/ui/curve.js">
@@ -199,7 +201,7 @@
 		<button id="perfforget" class="forget">×</button>
 		<button id="perfimport" title="A performance file (JSON), in place of this one (kept)">Import…</button>
 		<button id="perfexport" title="This performance, as a performance file (JSON)">Export…</button>
-		<button id="bankexport" title="The TGs' voices, as a DX7 bank (.syx; INIT VOICE for the rest)">Export bank…</button>
+		<button id="bankmake" title="A DX7 bank of 32 voices to put together, from the TGs, the kept voices, the banks and the library, and to save (.syx)">DX7 bank…</button>
 		<button id="topi" title="A Pi connected to this computer over MIDI: send it this performance (it plays there at once) or a script, or get its performance">Pi over MIDI…</button>
 		<a id="livepage" href="live.html" title="The synth on the Pi as it is now, changed as it plays (this edit stays here)">Live</a>
 		</span>
@@ -276,14 +278,35 @@
 	<p id="topistatus" role="status"></p>
 	<div class="row buttons"><button id="topiclose">Close</button></div>
 </dialog>
-<dialog id="librarydialog" aria-labelledby="librarytitle">
+<dialog id="librarydialog" class="listdialog" aria-labelledby="librarytitle">
 	<h2 id="librarytitle">Library</h2>
 	<div class="row"><input id="libraryfind" class="cellinput" type="search" placeholder="Part of a voice's name, or of its file's" aria-label="Find" spellcheck="false" autocomplete="off"><span id="libraryfound"></span></div>
-	<ul id="librarylist" role="listbox" tabindex="0" aria-label="Voices"></ul>
+	<ul id="librarylist" class="lines" role="listbox" tabindex="0" aria-label="Voices"></ul>
 	<div class="row"><label title="Each voice plays a note as you come to it"><input type="checkbox" id="libraryhear"> Hear each</label>
 		<span class="files"><select id="libraryfiles" class="pick" aria-label="Files"></select><button id="libraryforget" title="This file, with its voices, out of the library">Remove</button><button id="libraryadd" title="DX7 files (.syx: banks, single voices) and zips of them, into the library. This browser keeps them">Add files…</button></span></div>
 	<p id="librarystatus" role="status"></p>
 	<div class="row buttons"><button id="libraryback" title="The TG's own voice again (Esc)">Back</button><button id="libraryuse" title="This voice, in the TG (Enter)">Use it</button></div>
+</dialog>
+<dialog id="bankdialog" class="listdialog" aria-labelledby="banktitle">
+	<h2 id="banktitle">A DX7 bank</h2>
+	<div class="row"><input id="bankname" class="cellinput" aria-label="Bank name" title="The bank's name: its file's" spellcheck="false" autocomplete="off">
+		<span class="files"><button id="bankopen" title="A DX7 bank (.syx) in place of the 32 here">Open…</button><button id="bankempty" title="Every place empty">Empty all</button><button id="bankundo" title="The last change of the bank, back (Ctrl+Z)">Undo</button></span></div>
+	<div class="sides">
+		<section>
+			<h3>The 32 places</h3>
+			<ul id="bankplaces" class="lines" role="listbox" tabindex="0" aria-label="The 32 places" title="Drag one onto another to swap them. Delete empties one"></ul>
+			<div class="row"><input id="bankrename" class="cellinput" aria-label="Name of the voice in this place" title="The name of the voice in this place (in this bank alone)" placeholder="Name" spellcheck="false" autocomplete="off">
+				<span class="files"><button id="bankup" title="Swap with the place above">Up</button><button id="bankdown" title="Swap with the place below">Down</button><button id="bankclear" title="This place empty: INIT VOICE (Delete)">Clear</button></span></div>
+		</section>
+		<section>
+			<h3>Voices to put in</h3>
+			<div class="row"><select id="banksource" class="pick" aria-label="Voices from"></select><input id="bankfind" class="cellinput" type="search" placeholder="Part of a name" aria-label="Find" spellcheck="false" autocomplete="off"></div>
+			<ul id="bankvoices" class="lines" role="listbox" tabindex="0" aria-label="Voices to put in"></ul>
+			<div class="row"><button id="bankput" title="The voice chosen, in the place chosen, and on to the next (Enter, or a double click)">Put in</button><button id="bankall" title="All the voices of this list, from the place chosen on">All of them</button></div>
+		</section>
+	</div>
+	<p id="bankstatus" role="status"></p>
+	<div class="row buttons"><button id="bankclose">Close</button><button id="banksave" title="The 32 voices as a DX7 bank (.syx); an empty place is INIT VOICE">Export…</button></div>
 </dialog>
 <script type="module" src="js/editor.js"></script>
 </body>

@@ -7,7 +7,7 @@ import { voiceSync } from './voice.js';
 import { algorithmWidget } from './algorithm.js';
 import { useEngine } from '../../ui/egmodel.js';
 import { envelope, sliderSpecs } from '../../ui/rateslevels.js';
-import { isObject, isTable, given, plain } from '../../util.js';
+import { at, isObject, isTable, given, plain } from '../../util.js';
 
 const Name = 'dexed';
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
@@ -125,7 +125,30 @@ export function createDexed(schema, engine) {
 		try { return DX7.normalize(v); } catch { return v; }
 	}
 
+	// What a DX7 file of the voice of TG t (from 0) leaves out of how it sounds there: what the TG adds to its voice,
+	// and the performance's modulation (mod). The compressor is on unless it is turned off: not worth a word.
+	// What is about the mix (volume, pan, sends) and about playing (channel, keys, controllers) is no part of a voice
+	function tgLost(tg, t, mod) {
+		const v = path => at(tg, path) ?? S.tg.get(path).default;
+		const set = (...paths) => paths.some(p => v(p) !== S.tg.get(p).default);
+		const signed = path => (v(path) > 0 ? '+' : '') + v(path);
+		const moves = r => {
+			if (!isObject(r) || typeof r.target !== 'string' || r.depth === 0) return false;
+			const [first] = r.target.split('.'), n = /^tg(\d+)$/.exec(first)?.[1] ?? r.tg;
+			return given(n) ? +n === t + 1 : first !== 'master_volume' && ![...S.effects.keys()].some(p => p.startsWith(`${first}.`));
+		};
+		return [
+			set('filter.mode', 'cutoff', 'resonance') && `the TG's filter (${v('filter.mode')}, cutoff ${v('cutoff')}, resonance ${v('resonance')})`,
+			set('overdrive') && `the TG's overdrive (${v('overdrive')} dB)`,
+			set('detune') && `the TG's detune (${signed('detune')} cents)`,
+			set('note_shift') && `the TG's note shift (${signed('note_shift')} semitones)`,
+			set('tuning') && `the TG's scale (${v('tuning')})`,
+			Object.values(isTable(mod?.routes) ? mod.routes : {}).some(moves) && 'what the performance\'s modulation moves (LFOs, envelopes, controllers)',
+		].filter(Boolean);
+	}
+
 	return {
+		tgLost,
 		initVoice: () => DX7.toTable(DX7.initVoice),
 		first: true, Name, Label: 'DX7', Parts, OwnKeys, VoiceKeys, check, readTG, voiceOf, fileVoice,
 		valid: v => isObject(v) && typeof v.name === 'string' && Array.isArray(v.ops),
