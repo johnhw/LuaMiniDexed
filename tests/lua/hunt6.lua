@@ -564,6 +564,97 @@ function M.run(log)
     menu.dismiss()
   end
 
+  -- the second hunt of 31 December, B: a performance and a checkpoint, sent, renamed or renumbered over FTP
+  do
+    local checkpoint, config, datafile, lfs, synth = require "checkpoint", require "config", require "datafile", require "lfs", require "synth"
+    local cp, from = performance.capture(), performance.where()
+    local done, why
+    local function idle() pump.settle(pass) end
+    local function told(ok, err) done, why = ok or false, err end
+    local function changed(...) for _, path in ipairs { ... } do hooks.run("file.changed", path, "write") end wait(performance.ListWaitMs + 100) idle() end
+    performance.save_new "Hunt D" idle()
+    local d = performance.where()
+    performance.save_new "Hunt E" idle()
+    local e = performance.where()
+    if d.path ~= from.path and d.path ~= e.path then
+      local dir = d.path:match("^(.*)/")
+      -- the file of the one that plays is sent, and its program change comes
+      local channel = config.get("performance.select_channel")
+      local volume = synth.get(1, "volume")
+      local other = volume == 77 and 78 or 77
+      synth.set(1, "volume", other)
+      performance.save_as(false, told) idle()
+      local sent = datafile.read(e.path)
+      synth.set(1, "volume", volume)
+      performance.save_as(false, told) idle()
+      datafile.write(e.path, sent)
+      changed(e.path)
+      config.set("performance.select_channel", 1)
+      performance.program(e.id - 1) idle()
+      check(synth.get(1, "volume") == other, "a file sent, then its program change: loaded")
+      -- ... but one with changes made here is kept
+      synth.set(1, "volume", 50)
+      performance.program(e.id - 1) idle()
+      check(synth.get(1, "volume") == 50, "its program change, with changes: they are kept")
+      config.set("performance.select_channel", channel)
+      synth.set(1, "volume", other)
+
+      -- another number and another name at once: the save goes there
+      local moved = dir .. "/000127_Hunt Moved.lua"
+      os.rename(e.path, moved)
+      changed(moved)
+      performance.save_as(false, told) idle()
+      check(done == true and not lfs.attributes(e.path) and performance.current() == 127, "another number and name: saved there: " .. table.concat({ tostring(done), tostring(why), tostring(performance.current()), tostring(lfs.attributes(e.path, "size")), tostring(performance.where().path) }, ", "))
+      os.remove(moved)
+
+      -- two change their numbers while "Delete?" is asked
+      datafile.write(e.path, sent)
+      changed(e.path)
+      local asked = performance.file_name(d.id)
+      local swapped = ("%s/%06d_Hunt E.lua"):format(dir, d.id)
+      os.remove(d.path)
+      os.rename(e.path, swapped)
+      changed(swapped)
+      done = nil
+      performance.delete(d.id, nil, told, asked) idle()
+      check(done == false and lfs.attributes(swapped) ~= nil, "another file has the number by the answer: not deleted")
+      os.remove(swapped)
+      changed(swapped)
+    end
+    performance.apply_table(cp, from) idle()
+
+    -- a second start-up file sent: the first that was put aside stays
+    local perf = require "perffile"
+    local own = datafile.read(perf.DefaultFile)
+    local bad = {}
+    lfs.each("SD:/", function(name) if name:find("^performance%.lua%.bad") then bad[name] = true end end)
+    for i = 1, 2 do
+      performance.save_as(true, told) idle()
+      datafile.write(perf.DefaultFile, "return { name = 'Sent " .. i .. "' }")
+      performance.save_as(true, told) idle()
+    end
+    local new = {}
+    lfs.each("SD:/", function(name) if name:find("^performance%.lua%.bad") and not bad[name] then new[#new + 1] = name end end)
+    check(#new == 2, "two start-up files sent: both kept, " .. #new)
+    for _, name in ipairs(new) do os.remove("SD:/" .. name) end
+    if own then datafile.write(perf.DefaultFile, own) else os.remove(perf.DefaultFile) end
+    performance.apply_table(cp, from) idle()
+
+    -- a checkpoint's file sent
+    checkpoint.save "hunt6" idle()
+    local file = checkpoint.Dir .. "/hunt6.lua"
+    local text = datafile.read(file)
+    if check(text ~= nil, "a checkpoint written") ~= false and text then
+      local volume = synth.master_volume()
+      datafile.write(file, (text:gsub("master_volume = %d+", "master_volume = 33")))
+      hooks.run("file.changed", file, "write")
+      checkpoint.load "hunt6" idle()
+      check(synth.master_volume() == 33, "a checkpoint sent: that one is restored")
+      synth.set_master_volume(volume)
+      os.remove(file)
+    end
+  end
+
   -- the second hunt of 31 December, B: voices kept beside those that came by FTP
   do
     local lfs, datafile, synth, voices = require "lfs", require "datafile", require "synth", require "voices"

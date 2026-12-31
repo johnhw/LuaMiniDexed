@@ -27,6 +27,7 @@
 -- that a power cut leaves the old one or the new.
 
 local util = require "util"
+local ffi = require "ffi"
 
 local M = {}
 
@@ -215,10 +216,13 @@ function M.write(path, text, ready)
   if lfs then return lfs.write(path, tmp, text) end
   local f, err = io.open(tmp, "wb")
   if not f then return nil, err end
-  local ok
-  ok, err = f:write(text)
-  local closed, cerr = f:close()
-  if ok and not closed then ok, err = nil, cerr end
+  -- (a write that is cut short, as the card is full, sets no error: the last one's words were given for it)
+  ffi.errno(0)
+  local ok, code
+  ok, err, code = f:write(text)
+  local closed, cerr, ccode = f:close()
+  if ok and not closed then ok, err, code = nil, cerr, ccode end
+  if not ok and (code or 0) == 0 then err = "no space left on the card" end
   if ok and ready then ok, err = ready() end
   if not ok then
     os.remove(tmp)

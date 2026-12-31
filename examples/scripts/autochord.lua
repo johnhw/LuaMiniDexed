@@ -46,7 +46,7 @@ local function release_kept()
 end
 
 -- The settings, saved with the performance; the menu's items are made of them
-local function hold_off() if not cfg.hold then release_kept() end end
+local function hold_off() if not cfg.hold or cfg.chord == "Off" then release_kept() end end
 cfg = performance.script_settings("autochord", {
   { "chord", "choice", "Off", label = "Auto Chord", choices = { "Off", "Major", "Minor", "7th", "Maj7", "Min7", "Sus4", "Power", "Octave" } },
   { "hold", "bool", false, label = "Chord Hold" },

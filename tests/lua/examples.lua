@@ -217,6 +217,14 @@ function M.run(log)
     check("autochord: transposed, the next chord", down(), "67 71 74")
     menu.event("down")
     check("autochord: transposed, Hold off", down(), "")
+    go("/Chord Hold") menu.event("up")
+    inject(0x90, 60, 100)
+    inject(0x80, 60, 0)
+    check("autochord: held", down() ~= "", true)
+    go("/Auto Chord") menu.event("down")        -- (Off: its keys are not held)
+    check("autochord: Off, with Hold on: let go", down(), "")
+    menu.event("up")
+    go("/Chord Hold") menu.event("down")
     scripts.unload("transpose")
   end)
 
@@ -1156,6 +1164,87 @@ function M.run(log)
     check("scenes: CC 64 half-way", synth.get(1, "cutoff"), 55)
     check("scenes: saved", type(performance.capture().scripts.scenes), "table")
     synth.set(1, "cutoff", 99) fx.set("reverb", "size", size)
+  end)
+
+  -- looper and chance with a sequencer whose clock goes with its Stop, and comes a little after its Start
+  each("looper", function()
+    local struck = {}
+    hooks.on("midi.note_on", function(_, note, _, m)
+      if m and m.device == "looper" then struck[#struck + 1] = ("%d@%.0f"):format(note, tempo.beat()) end
+    end, { order = -200 })
+    local function heard()
+      local s = table.concat(struck, " ")
+      struck = {}
+      return s
+    end
+    local next_clock
+    local function send(status, d1, d2) tempo.midi_in(status, tonumber(native.md_clock_us()) % 2 ^ 32, d1, d2, "daw") end
+    local function clock()
+      local now = tonumber(native.md_clock_us())
+      if next_clock and now >= next_clock then
+        next_clock = math.max(next_clock + 60e6 / 300 / 24, now - 20000)
+        send(0xF8)
+      end
+    end
+    local function goes(status)
+      send(status)
+      pump(15)
+      next_clock = tonumber(native.md_clock_us())
+    end
+    local function stops()
+      next_clock = nil
+      send(0xFC)
+    end
+    local function to_beat(b) return pump(20000, clock, function() return tempo.beat() >= b end) end
+    local function press(note) inject(0x90, note, 100) inject(0x80, note, 0) end
+    config.set("tempo.source", "auto")
+    go("/Looper/Bars") menu.event("down")       -- 1 bar
+    goes(0xFA)
+    to_beat(1)
+    actions.run("loop")
+    to_beat(3.9)
+    press(60)                                   -- (a little early: on the 1)
+    to_beat(6)
+    press(62)
+    to_beat(9.3)
+    heard()
+    -- Stop: silent, though the beat goes on; Start: from the top, its first note too, once
+    stops()
+    pump(1200)
+    check("looper: a sequencer's Stop holds it", heard(), "")
+    goes(0xFA)
+    to_beat(3)
+    check("looper: Start: its first note too, once", heard(), "60@0 62@2")
+    -- Song Position and Continue: on the bar
+    to_beat(5.3)
+    stops()
+    pump(700)
+    heard()
+    send(0xF2, 32, 0)                           -- (sixteenth 32: beat 8)
+    goes(0xFB)
+    to_beat(11)
+    check("looper: Song Position and Continue: on the bar", heard(), "60@8 62@10")
+    -- what is played while it stands is not in it; a recording waits
+    actions.run("loop")                         -- (overdub)
+    stops()
+    press(70)
+    pump(100)
+    local layer = false
+    for _, e in ipairs(performance.capture().scripts.looper.loops[1]) do layer = layer or type(e) == "table" and e[2] == 70 end
+    check("looper: a key while it stands is not in it", layer, false)
+    goes(0xFB)
+    pump(100, clock)
+    actions.run("loop_clear")
+    actions.run("loop")
+    to_beat(tempo.next() + 0.1)
+    press(64)
+    stops()
+    heard()
+    pump(2000)
+    check("looper: a recording stands too", heard(), "")
+    actions.run("loop_clear")
+    config.set("tempo.source", nil)
+    pump(600)
   end)
 
   -- looper: one bar at 300 bpm (0.8 s), recorded and played round

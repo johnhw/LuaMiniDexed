@@ -337,8 +337,9 @@ function M.run(log)
   check("... one begun since plays", struck():match("^%d+"), "70")
   late:stop()
   struck()
-  clocking = true
   T:midi(0xFB, now, nil, nil, "ttyS1")
+  wait(15)                              -- (the first clock comes a few passes after)
+  next_clock, clocking = now, true
   wait(700)
   check("... Continue: from where it stood", struck():match("^%d+"), "62")
   s:stop()

@@ -34,7 +34,7 @@
 --   performance.save_new(name [, done])  save as a new file of the bank; if
 --                                it is full, of the next one with room, which
 --                                done is told of ("to bank 5 User")
---   performance.delete(id [, bank [, done]])
+--   performance.delete(id [, bank [, done [, file]]])    file: as file_name(id) gave it: only that one
 --   performance.apply_table(root [, where [, done [, before]]])   a performance file's
 --                                table applied, as loading a file does. where
 --                                (performance.where's): the current performance
@@ -86,6 +86,7 @@ local hooks = require "hooks"
 local datafile = require "datafile"
 local files = require "files"
 local jobs = require "jobs"
+local ownfile = require "ownfile"
 local keep = require "kept"
 local cores = require "cores"
 local display = require "display"
@@ -399,17 +400,21 @@ end
 
 -- Deletes performance id of the bank: true, or nil and why
 -- (bank: the bank it is in, if not the one listed: refused if another is
--- listed when the job runs, as a bank select may come meanwhile)
-function M.delete(id, bank, done)
+-- listed when the job runs, as a bank select may come meanwhile. file: the name of the file that is meant
+-- (M.file_name), if it was asked about: refused if the number has another by now)
+function M.delete(id, bank, done, file)
   strace("perf_delete id=%u", id)
   if not st.banks then return nil, NoBanks end
   bank = bank or st.bank
   if bank ~= st.bank or not valid(id) then
     return nil, ("performance %s: not in this bank"):format(tostring(id))
   end
-  request("delete", { id = id, bank = bank }, done)
+  request("delete", { id = id, bank = bank, file = file }, done)
   return true
 end
+
+-- The name of the file of performance id of the bank listed; nil if there is none
+function M.file_name(id) return st.perfs and st.perfs.files[id] end
 
 -- The performance select channel (performance.select_channel): MIDI's
 -- program changes on it select performances, and its bank select chooses
@@ -819,10 +824,12 @@ end
 local on_card = {}
 local function hash(text) return util.fnv1a(ffi.cast("const uint8_t *", text), #text) end
 
--- Whether the file at path is another than it was
+-- Whether the file at path is another than it was (one that is there and cannot be read, or is too large, is)
 local function is_another(path)
-  local text = on_card[path] and read_file(path)
-  return text and hash(text) ~= on_card[path] or false
+  if not on_card[path] then return false end
+  local text = read_file(path)
+  if text then return hash(text) ~= on_card[path] end
+  return not beside(lfs.absent, path)
 end
 
 -- The current performance's file, looked for if it is gone (renamed, or given another number: known by what is in
@@ -836,15 +843,19 @@ local function own_file()
     return path
   end
   local list = beside(perf.list_performances, st.banks, now.bank)
-  for n, file in pairs(list.files) do
-    if n == now.id or list.names[n] == now.name then
-      local there = perf.performance_path(st.banks, list, now.bank, n)
-      local text = read_file(there)
-      if text and on_card[path] == hash(text) then
-        on_card[there] = on_card[path]
-        now.path, now.id, now.name, now.title = there, n, list.names[n], nil
-        S.display_changed()
-        return there
+  -- (first those of its number or its name; then every other: both may be new)
+  for _, likely in ipairs { true, false } do
+    for n in pairs(list.files) do
+      if (n == now.id or list.names[n] == now.name) == likely then
+        local there = perf.performance_path(st.banks, list, now.bank, n)
+        local text = read_file(there)
+        if text and on_card[path] == hash(text) then
+          on_card[there] = on_card[path]
+          now.path, now.id, now.name, now.title = there, n, list.names[n], nil
+          S.display_changed()
+          return there
+        end
+        yield("look for its file")
       end
     end
   end
@@ -1191,8 +1202,10 @@ local function do_save(default)
     if not default then
       return nil, file .. " did not load: it is not written over. Save as new, or mend it and load it again"
     end
-    local kept = path .. ".bad"
-    local ok, why = beside(lfs.replace, path, kept)
+    local kept, why = beside(ownfile.bad_name, path)
+    if not kept then return nil, why end
+    local ok
+    ok, why = beside(lfs.replace, path, kept)
     if not ok then return nil, why end
     fault.warn(file, (unread[path] and "did not load" or "another was there") .. ": kept as " .. kept)
   end
@@ -1363,7 +1376,8 @@ local function do_select(arg)   -- (a select asked meanwhile is done after)
     return nil, ("no performance %s in this bank"):format(tostring(id))
   end
   local was = st.now
-  if arg.keep_edits and was.id == id and was.bank == st.bank and edited() then
+  -- (one sent since, over FTP, is loaded: it is what is to be heard, and there is Undo)
+  if arg.keep_edits and was.id == id and was.bank == st.bank and not (was.path and is_another(was.path)) and edited() then
     log("program change: %s plays already, and has changes that are not saved: not loaded again", M.name())
     display.message("Perf", "Edits kept", M.name(), M.KeptMs, true)
     return true
@@ -1388,6 +1402,9 @@ local function do_delete(arg)
   local id = arg.id
   if st.bank == 1 and id == 1 then
     return nil, "the default performance cannot be deleted"
+  end
+  if arg.file and st.perfs.files[id] ~= arg.file then
+    return nil, ("%s has the number %d now: not deleted"):format(st.perfs.files[id] or "nothing", id)
   end
   local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
   if beside(lfs.absent, path) then return nil, path .. ": not there" end
@@ -1487,7 +1504,11 @@ M.tick = jobs.tick
 function M.apply_startup()
   startup = true
   request("startup", true, nil, nil, true)
+  -- (nobody else runs in this loop: a task that is in a transfer with the card is not waited for, as it would not go on)
+  local most = jobs.CardWaitUs
+  jobs.CardWaitUs = 0
   repeat M.tick() until not startup
+  jobs.CardWaitUs = most
   booted = true
 end
 

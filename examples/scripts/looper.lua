@@ -200,6 +200,7 @@ local function place(L, device)
 end
 
 local function recording(L)
+  if L.stood then return false end      -- (what is played while a sequencer stands is not in the song)
   return L.state == "recording" or L.state == "overdub"
     or (L.state == "armed" and tempo.beat() >= L.start - Early)
 end
@@ -250,7 +251,8 @@ local function fire(L, from, to)        -- (from, to]
   end
 end
 
-local function run(L, beat)
+-- (to: the beat that the transport has just jumped to, and the loop with it)
+local function run(L, beat, to)
   if L.state == "empty" or L.state == "stopped" or L.stood then return end
   -- (the beat went back, as a DAW does with Song Position: the bar line waited for would not come)
   if (L.state == "armed" or L.state == "recording") and beat < L.start - tempo.bar() then begin_at(L, tempo.next()) end
@@ -269,12 +271,16 @@ local function run(L, beat)
   if L.state == "recording" then return end
   local events, last = L.events, L.last
   local pos = (beat - L.start) % L.length
-  if last == nil or (pos - last) % L.length > 1 then    -- (the beat jumped: on from here,
+  if to or last == nil or (pos - last) % L.length > 1 then      -- (the beat jumped: on from here,
     release(L)                          -- its note offs may be among what is passed over)
-    L.last, L.nexti = pos, 1
     for _, e in ipairs(events) do e.skip = nil end
-    while L.nexti <= #events and events[L.nexti].t <= pos do L.nexti = L.nexti + 1 end
-    return
+    -- (the transport's jump: what is on the beat it went to is played, the 1 of a Start; this pass may be a little after it)
+    local from = to and (to - L.start) % L.length or pos
+    if to and L.length - from < 1e-6 then from = 0 end
+    L.last, L.nexti = to and from - 1e-6 or pos, 1
+    while L.nexti <= #events and events[L.nexti].t <= L.last do L.nexti = L.nexti + 1 end
+    if not to or pos < from then return end
+    last = L.last
   end
   if pos < last then                    -- round again
     fire(L, last, L.length)
@@ -286,26 +292,52 @@ local function run(L, beat)
   L.last = pos
 end
 
+-- A loop that a Stop holds stands from L.stood until a Start or a Continue (or Loop is pressed). The beat may go on meanwhile:
+-- the internal tempo's does, once a sequencer's clock has gone with its Stop. Then it goes on from its place; but where the
+-- transport has jumped (Start, Song Position) and Free is off, it is where the beat has it. to: the beat to go on from, if it jumped
+local function go_on(L, beat, to)
+  if tempo.default.jumps ~= L.jumps then
+    if L.state == "armed" or L.state == "recording" then        -- (what was recorded belongs to another place: from the next bar)
+      begin_at(L, tempo.next())
+      L.state, L.stood = "armed", nil
+      return nil
+    elseif not cfg.free then
+      L.stood = nil
+      return to or beat
+    end
+  end
+  L.start, L.stood = L.start + (to or beat) - L.stood, nil
+end
+
 local last_beat, jumps = nil, tempo.default.jumps
 hooks.on("tick", function()
-  local beat = tempo.beat()
+  local T, beat = tempo.default, tempo.beat()
   local step = beat - (last_beat or beat)
-  last_beat = beat
-  local jumped = tempo.default.jumps ~= jumps           -- (a long pass is no jump)
-  jumps = tempo.default.jumps
-  local still = not tempo.moving()      -- (its MIDI clock went with no Stop, a cable pulled out: no note off comes)
+  local jumped = T.jumps ~= jumps       -- (a long pass is no jump)
+  if not tempo.moving() then            -- (its MIDI clock went with no Stop, a cable pulled out: no note off comes)
+    for _, L in ipairs(loops) do if next(L.sounding) then release(L) end end
+  end
+  -- (a sequencer's first clock comes a little after its Start, and puts the beat right: what was played is not played again)
+  if not jumped and step < 0 and step > -0.5 then return end
+  last_beat, jumps = beat, T.jumps
+  local to = jumped and beat - T.jumped < 1 and beat >= T.jumped and T.jumped or nil
   for _, L in ipairs(loops) do
-    if still and next(L.sounding) then release(L) end
+    local from = not cfg.free and to or nil
+    if L.stood then
+      if T.goes ~= L.goes then from = go_on(L, beat, to) end
     -- (Free: a jump of the beat moves them all with it)
-    if cfg.free and (step < 0 or jumped) and not L.stood and (L.state == "playing" or L.state == "overdub") then L.start = L.start + step end
-    run(L, beat)
+    elseif cfg.free and (step < 0 or jumped) and (L.state == "playing" or L.state == "overdub") then L.start = L.start + step end
+    run(L, beat, from)
   end
 end)
 
 -- Armed or recording, then a DAW's start: from its first beat (the beat goes back to 0)
 hooks.on("tempo.start", function()
   for _, L in ipairs(loops) do
-    if L.state == "armed" or L.state == "recording" then begin_at(L, 0) end
+    if L.state == "armed" or L.state == "recording" then
+      begin_at(L, 0)
+      L.state, L.stood = "armed", nil
+    end
   end
 end)
 
@@ -324,10 +356,9 @@ end
 local function loop()
   local L = now()
   local state = L.state
-  if L.stood then                       -- (it plays again, with no Continue)
-    L.start, L.last, L.stood = L.start + tempo.beat() - L.stood, nil, nil
-    show(L)
-    return
+  if L.stood then                       -- (it goes on, with no Continue)
+    L.start, L.stood = L.start + tempo.beat() - L.stood, nil
+    if state == "playing" then return show(L) end
   end
   if state == "empty" then
     L.length = cfg.beats > 0 and cfg.beats or cfg.bars * tempo.bar()
@@ -390,20 +421,17 @@ actions.register("loop_clear", function() clear(now()) show(now()) end)
 actions.register("loop_next", function() cfg.track = cfg.track % Tracks + 1 show(now()) end)
 actions.register("loop_all", all)
 
--- The transport stopped: the loops stand, from where they are, until it goes on (or Loop is pressed). The beat may go on
--- meanwhile: the internal tempo's does, once a sequencer's clock has gone with its Stop
+-- The transport stopped: the loops stand (go_on). Keys down in a recording end there
 hooks.on("tempo.stop", function()
   for _, L in ipairs(loops) do
     release(L)
-    if L.state == "playing" or L.state == "overdub" then L.stood = tempo.beat() end
+    if L.state ~= "empty" and L.state ~= "stopped" then
+      if recording(L) then for key in pairs(L.held) do add(L, false, key, 0) end end
+      L.held, L.goes = {}, tempo.default.goes
+      if not L.stood then L.stood, L.jumps = tempo.beat(), tempo.default.jumps end
+    end
   end
 end)
-hooks.on("tempo.continue", function()
-  for _, L in ipairs(loops) do
-    if L.stood then L.start, L.last, L.stood = L.start + tempo.beat() - L.stood, nil, nil end
-  end
-end)
-hooks.on("tempo.start", function() for _, L in ipairs(loops) do L.stood = nil end end)
 
 -- What is overdubbed since the last change of state is in a save too. (Nobody's handler: with one of its own, a script says
 -- all that is saved of it, and what a later version had put there would go)

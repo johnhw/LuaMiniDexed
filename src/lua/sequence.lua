@@ -346,9 +346,10 @@ end
 -- The transport has jumped (Start, Song Position): on from there. (From the beat it jumped to: this pass may be a little after it)
 local function follow_jump(seq)
   if seq.loading or seq.jumps == M.Tempo.jumps then return end
-  seq.jumps, seq.stopped = M.Tempo.jumps, nil
+  seq.jumps = M.Tempo.jumps
   let_go(seq)
   local beat = M.Tempo.jumped
+  seq.stopped = seq.stopped and M.Tempo.goes == seq.goes and beat or nil        -- (a Song Position alone: it is held still)
   if number(seq.at) then
     seq.start = seq.at
     seq.begun = beat >= seq.at + seq.from
@@ -369,7 +370,10 @@ local function one(seq)
     local by = position - seq.stopped
     seq.start, seq.now.start, seq.ahead.start, seq.stopped = seq.start + by, seq.now.start + by, seq.ahead.start + by, nil
   end
-  if T.halted and not seq.stopped and T.stops ~= seq.stops then seq.stopped, seq.goes = position, T.goes end
+  if T.stops ~= seq.stops then          -- (each Stop once: halted stays till the clock is back)
+    seq.stops = T.stops
+    if T.halted then seq.stopped, seq.goes = seq.stopped or position, T.goes end
+  end
   if seq.stopped or not T:moving() then
     if not seq.stands then
       let_go(seq)

@@ -152,7 +152,7 @@ function M.new(clock, send, news)
     cue = nil, cued = nil,              -- internal: the beat a Start or a Song Position said, and when
     gaps = {}, gap_i = 0, gap_sum = 0, gap_n = 0,
     running_ = false,
-    stops = 0, goes = 0,                -- how many Stops there were, and how many Starts and Continues: sequence.lua
+    stops = 0, goes = 0,                -- how many Stops of a MIDI clock's there were, and how many Starts and Continues: sequence.lua, looper.lua
     jumps = 0, jumped = 0,              -- how often the beat has jumped (Start, Song Position), and where to: sequence.lua
     tasks = {}, seq = 0, ran = 0, errors = 0,
     out_next = nil,                     -- the beat of the next clock out
@@ -345,7 +345,7 @@ function Tempo:transport(what, now, from)
   if what == "start" or what == "continue" then
     self.running_, self.goes = true, self.goes + 1
   else
-    self.running_, self.stops = false, self.stops + 1
+    self.running_ = false
   end
   if what == "start" then
     self:realign(self:beat(now), from)
@@ -442,6 +442,7 @@ local function song_beat(d1, d2) return ((d1 or 0) + (d2 or 0) * 128) / 4 end   
 function Tempo:midi_transport(status, t, d1, d2)
   local what = status == Start and "start" or status == Stop and "stop" or status == Continue and "continue"
   local from, to = self:beat(t), nil
+  if status == Start or status == Continue then self.halted = false end          -- (its first clock may come a little later)
   if status == Stop then self.cue = nil
   elseif status == Continue then to = self.cue          -- (from the Song Position before it)
   else to = status == Start and 0 or song_beat(d1, d2) end
@@ -500,7 +501,7 @@ function Tempo:midi(status, t, d1, d2, device)
     self:transport("continue", t)
   elseif status == Stop then
     -- the beat holds at the last clock; Continue goes on from there
-    self.halted = true
+    self.halted, self.stops = true, self.stops + 1
     self:transport("stop", t)
   elseif status == SongPosition then
     -- in sixteenths; the next clock is at that position

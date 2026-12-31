@@ -316,7 +316,12 @@ local function input(device, ...)
   if not ok then error(err, 0) end
 end
 
+local bent = {}                 -- [place * 16 + channel] = true: its bend is not in the middle
 local function let_go()
+  for k in pairs(bent) do
+    input(devices[math.floor(k / 16) + 1], 0xE0 + k % 16, 0, 64)
+    bent[k] = nil
+  end
   down:let_go(function(place, status, d1) input(devices[place + 1], status, d1, 0) end)
 end
 
@@ -327,6 +332,7 @@ local function send(e)
   if not (d1 == 123 and band(status, 0xF0) == 0xB0 and midi.settings.ignore_all_notes_off) then
     down:message(e.place, status, d1, d2)
   end
+  if band(status, 0xF0) == 0xE0 then bent[e.place * 16 + band(status, 15)] = (d1 ~= 0 or d2 ~= 64) or nil end
   if #bytes > 3 then
     input(e.device, bytes)
   else

@@ -49,16 +49,22 @@ end
 local waiting = {}              -- [path] = the text to be written, once its job begins
 local failed = {}               -- [path] = { text, wait (ms), at (us: when it is due again) }
 
+-- The name that a file is to be put aside by, one that no other has: PATH.bad, PATH.bad2 ...; or nil and why
+function M.bad_name(path)
+  local to, n = path .. ".bad", 1
+  while true do
+    local free, unread = lfs.absent(to)
+    if free then return to end
+    if unread then return nil, "not written, as it could not be put aside: " .. unread end
+    n = n + 1
+    to = path .. ".bad" .. n
+  end
+end
+
 local function put_aside(path)
   if aside[path] and not lfs.absent(path) then
-    local to, n = path .. ".bad", 1
-    while true do
-      local free, unread = lfs.absent(to)
-      if free then break end
-      if unread then return nil, "not written, as it could not be put aside: " .. unread end
-      n = n + 1
-      to = path .. ".bad" .. n
-    end
+    local to, unread = M.bad_name(path)
+    if not to then return nil, unread end
     local ok, why = lfs.replace(path, to)
     if not ok then return nil, "not written, as it could not be put aside: " .. tostring(why) end
     fault.warn(path:match("[^/]*$"), aside[path] .. ": kept as " .. to:match("[^/]*$") .. ", and a new one begun")

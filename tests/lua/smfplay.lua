@@ -183,6 +183,12 @@ function M.run(log)
   run_until(1000, stopped)
   check("every track, as from the device given", #seen > 0 and seen[1].device .. " " .. #seen, "mine 5")
 
+  -- stopped with the wheel up: the bend goes back too
+  play(smfplay.read(smf(0, 0xE728, { { { 0, "\239\127\127" }, { 900, "\255\1\1." } } })))
+  run_until(100, function() return #seen > 0 end)
+  smfplay.stop()
+  check("a bend put back", seen[#seen].bytes, "\239\0\64")
+
   -- loop: round twice, then stopped: the held note let go
   local held = smf(0, 0xE728, { { { 0, "\159\72\100" }, { 50, "\143\72\0" }, { 0, "\159\74\100" }, { 50, "\255\1\1." } } })
   play(smfplay.read(held), { loop = true })

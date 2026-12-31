@@ -57,6 +57,8 @@ local synth = require "synth"
 local tuning = require "tuning"
 local util = require "util"
 
+local hooks = require "hooks"
+
 local M = {}
 
 M.Dir = "SD:/checkpoints"
@@ -64,6 +66,14 @@ M.Dir = "SD:/checkpoints"
 local slots = {}                -- [slot] = a checkpoint, as kept
 -- SHARED: a save that waits and a restore asked for meanwhile (2: restored once it is made); guard: one context: the main loop
 local making = {}               -- [slot] = the latest that is being made: {}, or { restore = true }: and is to be restored then
+
+-- One that was sent over FTP is read when it is next asked for
+hooks.on("file.changed", function(file)
+  local slot = file:sub(1, #M.Dir + 1):lower() == M.Dir:lower() .. "/" and file:sub(#M.Dir + 2):match("^(.*)%.%w+$")
+  for name in pairs(slot and slots or {}) do
+    if name:lower() == slot:lower() then slots[name] = nil end          -- (FAT's names)
+  end
+end, { name = "checkpoint", owner = false })
 
 function M.take(o)
   local cp = {

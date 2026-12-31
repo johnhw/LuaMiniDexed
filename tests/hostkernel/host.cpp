@@ -261,10 +261,26 @@ void *ff_memalloc (UINT n) { return malloc (n); }
 void ff_memfree (void *p) { free (p); }
 int ff_mutex_create (int) { return 1; }
 void ff_mutex_delete (int) {}
-int ff_mutex_take (int) { return 1; }
-void ff_mutex_give (int) {}
-int ff_mutex_busy (int) { return 0; }
-void ff_mutex_let (int) {}
+// A real lock, as Circle's ffsystem.cpp has it: the card gives way to the other tasks in a transfer, and an FTP
+// upload beside a save destroyed the file system without one
+static bool s_bHeld[8];
+static unsigned s_nUsers[8];
+int ff_mutex_take (int v)
+{
+	s_nUsers[v]++;
+	while (s_bHeld[v]) CScheduler::Get ()->Yield ();
+	s_bHeld[v] = true;
+	return 1;
+}
+void ff_mutex_give (int v) { s_nUsers[v]--; s_bHeld[v] = false; }
+int ff_mutex_busy (int v) { return s_nUsers[v] != 0; }
+void ff_mutex_let (int v)
+{
+	s_bHeld[v] = false;
+	CScheduler::Get ()->Yield ();
+	while (s_bHeld[v]) CScheduler::Get ()->Yield ();
+	s_bHeld[v] = true;
+}
 
 // C's files on it (as circle-newlib's io.cpp has them: the same errno)
 static int Errno (FRESULT r)

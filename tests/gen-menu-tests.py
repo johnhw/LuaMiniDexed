@@ -157,7 +157,13 @@ enter("Shift")
 ev("up", 14)			# back to 0
 leave()
 leaf("Every Nth", 1, 12)
+enter("Every Nth")
+ev("up", 11)			# 1 in 12
+leave()
 leaf("Which Nth", 0, 11)
+enter("Every Nth")
+ev("down", 11)			# back to All
+leave()
 leave()
 
 c("# edit voice")

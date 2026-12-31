@@ -176,7 +176,11 @@ new card in a session.
   - **Keep** goes on from the favourites' file as it is now: a voice that you had added to it on a computer and sent back was written over. **Store** into bank 1 is refused if
     a file for it was sent since the start; it made a second one, which the next start did not take.
   - A sequencer's Stop holds the loops, the cues and the sequences until it goes on, also if its clock stops with it: they began again by themselves
-    half a second later. **Loop** plays them on without it.
+    half a second later. **Loop** plays them on without it. The looper records nothing while it is stopped, and *Chance* waits too. At Start a loop's first note plays, and after Song
+    Position it is on the bar.
+  - Files that you send over FTP: the performance that plays is loaded by its program change after you sent a new one; its file is found with a new number and name; Delete goes by the file
+    that you were asked about; a second start-up file does not push out the first that was put aside; a checkpoint is read again; Keep begins new favourites if you deleted them.
+  - *Auto Chord* Off lets a held chord go, and a MIDI file that is stopped puts the pitch bend back. On a full card, Keep says so.
   - What you overdub is in a save at once. With *Free* on, a busy moment no longer moves the loops off the bar.
   - Overwrite says whose file goes, and looks at what is in it: one that was sent, renamed or replaced since it was loaded is not written over.
   - The looper keeps a loop that is being overdubbed, and the set list the song that is on as you send a new list.

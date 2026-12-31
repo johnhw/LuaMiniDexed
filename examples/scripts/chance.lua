@@ -45,7 +45,13 @@ local function stop()
   midi.release_own()
 end
 
+local standing = false          -- a sequencer's Stop: till it goes on, or Play is pressed (its clock may go, and the beat go on)
+hooks.on("tempo.stop", function() standing = true end)
+hooks.on("tempo.start", function() standing = false end)
+hooks.on("tempo.continue", function() standing = false end)
+
 local function step()
+  if standing then return end
   -- (as many draws each time, whatever is played: Density leaves notes out, and changes no other)
   local here, place, loud, long = r(100), r(), r(50, 110), r(1, 4)
   if here > cfg.density then return end
@@ -65,7 +71,7 @@ local function toggle()
     menu.message("Chance", "Stopped", "Piece " .. piece)
     return
   end
-  piece = cfg.piece ~= 0 and cfg.piece or rng.fresh()
+  piece, standing = cfg.piece ~= 0 and cfg.piece or rng.fresh(), false
   r = rng.new(piece)
   task = tempo.every(Beats[cfg.step], step)
   menu.message("Chance", "Playing", "Piece " .. piece)

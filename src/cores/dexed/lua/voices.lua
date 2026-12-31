@@ -999,17 +999,25 @@ function M.set_ops(banks, bank, ops)
   return write_sidecar(banks, bank, ops, nil, banks.own and banks.own[bank] or {})
 end
 
--- The bank files in M.Dir now, those not listed too: [number] = file; or nil and why
-function numbers_there()
+-- The bank files in M.Dir now, those not listed too (and their sidecars: also): [number] = file; or nil and why
+function numbers_there(also)
   local there = {}
   if lfs.absent(M.Dir) then return there end
   local ok, err = lfs.each(M.Dir, function(file)
-    if file:sub(-4):lower() == ".syx" or file:sub(-#M.SidecarSuffix):lower() == M.SidecarSuffix then
+    if file:sub(-4):lower() == ".syx" or also and file:sub(-#M.SidecarSuffix):lower() == M.SidecarSuffix then
       there[scan_number(file) or 0] = file
     end
   end)
   if not ok then return nil, err end
   return there
+end
+
+-- A bank whose file is gone is no longer listed
+local function forget(banks, bank)
+  for _, t in ipairs { "file", "dir", "data", "ops", "own", "refused", "sidecar" } do
+    if banks[t] then banks[t][bank] = nil end
+  end
+  banks.count = banks.count - 1
 end
 
 -- Adds a bank (4096 bytes of voice data) as a new file in M.Dir, at the
@@ -1023,14 +1031,17 @@ function M.add(banks, data, name)
   -- it (set_ops); and to read all of a big card's held up the notes)
   local ending = "_" .. name .. ".syx"
   for i = 1, banks.highest do
-    if (banks.file[i] or ""):sub(-#ending) == ending and banks.data[i] == data then return i end
+    if (banks.file[i] or ""):sub(-#ending) == ending and banks.data[i] == data then
+      if not lfs.absent(banks.dir[i] .. "/" .. banks.file[i]) then return i end
+      forget(banks, i)                  -- (deleted since)
+    end
   end
   -- after the highest, else the first free; never bank 1, the built-in
   -- one (the first received on a card with no banks hid it)
   -- (nor a number a file on the card has: one that proved not a bank,
   -- listed again at the next boot, hid the bank received; nor one of a
   -- file that came over FTP since they were listed)
-  local taken, err = numbers_there()
+  local taken, err = numbers_there(true)
   if not taken then return nil, err end
   for i in pairs(banks.taken or {}) do taken[i] = true end
   local bank = math.max(banks.highest, 1) + 1
@@ -1063,7 +1074,8 @@ function M.keep(banks, voice, ops, algorithm)
     if banks.file[bank] and M.bank_name(banks, bank):lower():sub(1, #want) == want then
       data, why = bank_data(banks, bank)
       if data then banks.data[bank] = data
-      elseif not lfs.absent(banks.dir[bank] .. "/" .. banks.file[bank]) then return nil, why end    -- (gone: not a favourites' bank)
+      elseif not lfs.absent(banks.dir[bank] .. "/" .. banks.file[bank]) then return nil, why
+      else forget(banks, bank) end      -- (deleted over FTP, or renamed: a new one is begun)
     end
     if data then
       for n = 1, M.PerBank do
