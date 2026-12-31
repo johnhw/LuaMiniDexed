@@ -6,7 +6,7 @@
 - **[`layout.lua`](layout.lua) is data only:** the menus, their items and order, how a value steps and is written. To add an item for something that
   has a name in [`targets.lua`](../targets.lua), a row in `Menus` is all. A user may replace the file or change its tables, so its names are
   promises ([`docs/using_lua.md`](../../../docs/using_lua.md)).
-- **The others are items that need code** ([`notes.lua`](notes.lua), [`text.lua`](text.lua), [`library.lua`](library.lua), [`learn.lua`](learn.lua), [`screen.lua`](screen.lua), [`take.lua`](take.lua), [`unison.lua`](unison.lua)). Each has one
+- **The others are items that need code** ([`notes.lua`](notes.lua), [`text.lua`](text.lua), [`library.lua`](library.lua), [`learn.lua`](learn.lua), [`screen.lua`](screen.lua), [`take.lua`](take.lua), [`stick.lua`](stick.lua), [`unison.lua`](unison.lua)). Each has one
   function, `install (H, E)`, which adds its items to `H`, by the names that `layout.lua` uses: each a table that says what the
   item shows and does (`menu.lua`, "What an item is"). `E` is the engine, as far
   as they may use it. The list of them is in `menu.lua`.

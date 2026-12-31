@@ -16,6 +16,7 @@
 #include "trace.h"
 #include "host.h"
 #include "nullsoundbasedevice.h"
+#include <execinfo.h>
 #include <circle/bcmframebuffer.h>
 #include <circle/bcmrandom.h>
 #include <circle/dmachannel.h>
@@ -50,12 +51,14 @@ struct TKTimer { u64 nAt; TKernelTimerHandler *pHandler; void *pParam, *pContext
 static TKTimer s_Timers[64];
 static bool s_bInAdvance = false;
 static void Advance (unsigned nUs);
+static unsigned s_nLocks = 0;		// spin locks held now
 u64 HostNow (void) { return s_nNow; }
 void HostAdvance (unsigned nUs) { Advance (nUs); }
 
 static void Advance (unsigned nUs)
 {
-	if (s_bInAdvance) { s_nNow += nUs; return; }
+	// (a lock is held: the interrupts are off, and another core that wants it would wait. What was due comes with the next step)
+	if (s_bInAdvance || s_nLocks != 0) { s_nNow += nUs; return; }
 	s_bInAdvance = true;
 	u64 nEnd = s_nNow + nUs;
 	while (s_nNow < nEnd)
@@ -126,11 +129,14 @@ void CSpinLock::Acquire (void)
 	if (m_nLocked != 0)
 	{
 		fprintf (stderr, "hostkernel: a spin lock is taken again by who holds it: a Pi hangs here\n");
+		void *Calls[40];		// (who: addr2line -Cfe hostkernel ADDRESS)
+		backtrace_symbols_fd (Calls, backtrace (Calls, 40), 2);
 		abort ();
 	}
 	m_nLocked = 1;
+	s_nLocks++;
 }
-void CSpinLock::Release (void) { m_nLocked = 0; }
+void CSpinLock::Release (void) { if (m_nLocked) s_nLocks--; m_nLocked = 0; }
 CMemorySystem *CMemorySystem::s_pThis = 0;
 CMultiCoreSupport *CMultiCoreSupport::s_pThis = 0;
 CMultiCoreSupport::CMultiCoreSupport (CMemorySystem *) {}
