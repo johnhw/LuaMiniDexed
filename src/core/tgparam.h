@@ -101,7 +101,9 @@
 	CORE_TG_PARAMETERS (X)							\
 	/* the overdrive on the TG's notes together, before the volume (and */ \
 	/* the DX7's filter), in dB (0: off) */				\
-	X (Overdrive,	"overdrive",	0,	60,	0,	1)
+	X (Overdrive,	"overdrive",	0,	60,	0,	1)			\
+	/* of several keys held in mono, the one that sounds (TMonoPriority) */	\
+	X (MonoPriority, "mono_priority", 0,	3,	0,	1)
 
 enum TTGParam
 {
@@ -110,6 +112,9 @@ enum TTGParam
 #undef TG_PARAM_ID
 	TGParamCount
 };
+
+// TGParamMonoPriority: as the synth has it (the DX7: the highest; the others: the last)
+enum TMonoPriority { PriorityOfSynth, PriorityLast, PriorityHighest, PriorityLowest };
 
 struct TTGParamInfo
 {

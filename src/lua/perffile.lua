@@ -102,6 +102,8 @@ local HostRows = {
   { "delay_send", "number", 50, min = 0, max = 99, doc = "the TG's level into the delay" },
   { "delay_ms", "real", 0, min = 0, max = 200, doc = "the TG sounds this many ms late (to layer it behind another, or as a slapback)" },
   { "mono", "bool", false },
+  { "mono_priority", "choice", "synth", choices = { "synth", "last", "highest", "lowest" },
+    doc = "in mono, which of several keys held sounds; synth: as the synth has it, the DX7 the highest, the others the last struck" },
   { "polyphony", "number", 0, min = 0, max = 64, doc = "the most notes the TG plays at once; 0: engine.polyphony" },
   { "pitch_bend.range", "number", 2, min = 0, max = 12, doc = "semitones" },
   { "pitch_bend.step", "number", 0, min = 0, max = 12, doc = "0: smooth; else in steps of this many semitones, up to the range" },

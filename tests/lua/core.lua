@@ -114,6 +114,30 @@ function M.run(log)
   S.note_on(1, 60, 100) S.note_on(1, 67, 100) wait_ms(30)
   check(down() >= 1 and sounding() >= 1 and (not uses "mono" or sounding() == 1), "mono", sounding())
   S.note_off(1, 67) S.note_off(1, 60)
+  -- of several keys held, which sounds: after each of four, and as the one that sounds is let go, twice
+  if uses "mono" then
+    local function plays()
+      wait_ms(20)
+      for v = 1, most do
+        local x = S.voice_info(1, v)
+        if x and x.note >= 0 and x.sounding and x.down then return x.note end
+      end
+      return "-"
+    end
+    local Want = { last = "62 67 57 64 57 67", highest = "62 67 67 67 64 62", lowest = "62 62 57 57 62 64" }
+    Want.synth = core.Name == "dexed" and Want.highest or Want.last
+    for _, way in ipairs { "synth", "last", "highest", "lowest" } do
+      S.set(1, "mono_priority", way)
+      local got = {}
+      for _, key in ipairs { 62, 67, 57, 64 } do S.note_on(1, key, 100) got[#got + 1] = plays() end
+      for _ = 1, 2 do S.note_off(1, got[#got]) got[#got + 1] = plays() end
+      got = table.concat(got, " ")
+      check(got == Want[way], "mono, the key that sounds: " .. way, got)
+      quiet()
+      for _, key in ipairs { 62, 67, 57, 64 } do S.note_off(1, key) end
+    end
+    S.set(1, "mono_priority", "synth")
+  end
   S.set(1, "mono", false)
   quiet()
 

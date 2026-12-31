@@ -386,6 +386,8 @@ protected:
 			Unhold (uchKey);
 			m_uchHeld[m_nHeld++] = uchKey;
 			m_Key[uchKey] = Played;
+			// (one that does not take the note from the key held waits till that is up)
+			if (m_Note[0].bDown && uchKey != m_Note[0].uchKey && !Takes (uchKey, m_Note[0].uchKey)) return;
 			Start (0, uchKey, Played, m_Note[0].bDown);
 			return;
 		}
@@ -407,10 +409,11 @@ protected:
 			Unhold (uchKey);
 			if (m_Note[0].bDown && m_Note[0].uchKey == uchKey)
 			{
-				if (m_nHeld > 0)		// back to the key held before it
+				if (m_nHeld > 0)		// back to one still held: the last, or as the priority says
 				{
-					const uint8_t uchLast = m_uchHeld[m_nHeld - 1];
-					Start (0, uchLast, m_Key[uchLast], true);
+					uint8_t uchBack = m_uchHeld[0];
+					for (unsigned i = 1; i < m_nHeld; i++) if (Takes (m_uchHeld[i], uchBack)) uchBack = m_uchHeld[i];
+					Start (0, uchBack, m_Key[uchBack], true);
 					return;
 				}
 				m_Note[0].bDown = false;
@@ -486,6 +489,7 @@ private:
 		case TGParamPortaGliss:		m_bGlissando = f >= 0.5f;	break;
 		case TGParamPortaTime:		m_fGlideTime = f;		break;
 		case TGParamPortaSwitch:	m_bGlideOn = f >= 0.5f;		break;
+		case TGParamMonoPriority:	m_nPriority = (unsigned) f;	break;
 		case TGParamOverdrive:		m_Drive[0].Want = m_Drive[1].Want = f;	break;
 		case TGParamMono:
 			if (m_bMono != (f >= 0.5f))
@@ -605,6 +609,11 @@ private:
 		if (m_bPedal[CBase::ControlSustain] || m_bPedal[CBase::ControlHold]) return;
 		for (unsigned i = 0; i < nMaxNotes; i++) if (IsHeld (m_Note[i]) && !m_Note[i].bSostenuto) Release (i);
 	}
+	// Mono: does the key sound in place of the one held before it
+	bool Takes (uint8_t uchKey, uint8_t uchNow) const
+	{
+		return m_nPriority == PriorityHighest ? uchKey > uchNow : m_nPriority == PriorityLowest ? uchKey < uchNow : true;
+	}
 	void Unhold (uint8_t uchKey)
 	{
 		unsigned n = 0;
@@ -637,6 +646,7 @@ private:
 	float m_fDetune = 0, m_fBend = 0;	// semitones; the wheel -1..1
 	float m_fBendRange = 2, m_fBendStep = 0;
 	bool m_bMono = false, m_bGlideAlways = false, m_bGlideOn = true, m_bGlissando = false;
+	unsigned m_nPriority = PriorityOfSynth;	// (TMonoPriority: the last, if it is the synth's)
 	float m_fGlideTime = 0;			// 0..99
 	float m_fLastPitch = -1;		// the last note's, to glide from
 

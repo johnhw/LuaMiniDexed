@@ -34,7 +34,7 @@ Left so (27 December 2026), as saved performances and players' habits rest on th
 
 - **`detune`** is 2 cents a step, 1 on the others (`detune_cents` in its description, [`dexed.lua`](../src/cores/dexed/lua/dexed.lua)). RPN 0:1, which
   says cents, is halved for it ([`nrpn.lua`](../src/lua/nrpn.lua)).
-- **Mono** plays the highest key held, the others the last struck.
+- **Mono** plays the highest key held, the others the last struck; the TG's `mono_priority` has either play the last, the highest or the lowest (`Dexed::monoTakes`, `CTGNotes`'s `Takes`).
 - **Hold (CC 69)** is a latch: the next key ends the notes it holds. On the others it is a second sustain pedal.
 
 ## Algorithms of your own (33-128)

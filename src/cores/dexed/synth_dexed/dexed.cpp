@@ -1098,7 +1098,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo, float gain) {
       if ( voices[i].live ) {
         // MiniDexed: a glide starts from the pitch heard, not from the last
         // key's (a glide it cuts short, or a key that did not sound)
-        if (porta >= 0 && (!voices[i].keydown || voices[i].midi_note < pitch))
+        if (porta >= 0 && (!voices[i].keydown || monoTakes(pitch, voices[i].midi_note)))
           voices[note].dx7_note->transferPortamento(*voices[i].dx7_note, porta);
         // all keys are up, only transfer signal
         if ( ! voices[i].keydown ) {
@@ -1107,7 +1107,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo, float gain) {
           voices[note].gain_now = voices[i].gain_now;
           break;
         }
-        if ( voices[i].midi_note < pitch ) {
+        if ( monoTakes(pitch, voices[i].midi_note) ) {
           voices[i].live = false;
           voices[note].dx7_note->transferState(*voices[i].dx7_note);
           voices[note].gain_now = voices[i].gain_now;   // (MiniDexed: no click)
@@ -1141,16 +1141,15 @@ void Dexed::keyup(uint8_t pitch) {
   }
 
   if ( monoMode ) {
-    int highNote = -1;  // MiniDexed: not int8_t (a note over 127 was below 0)
-    uint8_t target = 0;
+    int target = -1;    // MiniDexed: the key held that is to sound now (setMonoPriority)
     for (int8_t i = 0; i < used_notes; i++) {
-      if ( voices[i].keydown && voices[i].midi_note > highNote ) {
+      if ( voices[i].keydown && (target < 0
+          || (monoPriority == MonoLast ? voices[i].key_pressed_timer > voices[target].key_pressed_timer
+                                       : monoTakes(voices[i].midi_note, voices[target].midi_note))) )
         target = i;
-        highNote = voices[i].midi_note;
-      }
     }
 
-    if ( highNote != -1 && voices[note].live ) {
+    if ( target != -1 && voices[note].live ) {
       voices[note].live = false;
       voices[note].key_pressed_timer = 0;
       voices[target].live = true;
@@ -1194,6 +1193,11 @@ void Dexed::setMonoMode(bool mode) {
 
   notesOff();
   monoMode = mode;
+}
+
+// MiniDexed: whether a key at pitch sounds in place of one at now, still held
+bool Dexed::monoTakes(int pitch, int now) const {
+  return monoPriority == MonoLast || (monoPriority == MonoLowest ? pitch < now : pitch > now);
 }
 
 void Dexed::setNoteRefreshMode(bool mode) {

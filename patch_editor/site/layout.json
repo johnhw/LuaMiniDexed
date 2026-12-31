@@ -115,6 +115,7 @@
         "title": "Playing", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
           "mono",
+          { "path": "mono_priority", "label": "Mono plays", "names": [ "synth", "last", "high", "low" ] },
           { "path": "polyphony", "format": "polyphony" },
           "phase",
           { "row": [ { "path": "pitch_bend.range", "label": "Bend" }, { "path": "pitch_bend.step", "label": "Step" } ] },

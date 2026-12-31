@@ -112,6 +112,7 @@ M.Format = {
   transpose = function(v) return to_note(v + 60) end,         -- (0: C3)
   detune = to_signed,
   poly_mono = names { "Poly", "Mono" },
+  mono_priority = names { "As the synth", "Last", "Highest", "Lowest" },
   polyphony = function(v) return v == 0 and "Default" or tostring(v) end,  -- (0: engine.polyphony)
   note = to_note,
   signed = to_signed,
@@ -178,7 +179,7 @@ M.Looks = {
   master_volume = { step = volume_step, format = F.volume },
   volume = { step = volume_step, format = F.volume },
   pan = { step = volume_step, format = F.pan },
-  mono = { format = F.poly_mono }, polyphony = { format = F.polyphony },
+  mono = { format = F.poly_mono }, mono_priority = { format = F.mono_priority }, polyphony = { format = F.polyphony },
   overdrive = { format = F.db },
   detune = { range = function(p, tg)            -- (in steps, of as many cents as the TG's synth has them)
     local cents = cores.of(tg).DetuneCents
@@ -462,6 +463,7 @@ M.Menus = {
     { "Every Nth", "note_filter.every", was = "Filter" },
     { "Which Nth", "note_filter.offset", was = "Filter Pos", when = function(tg) return synth.get(tg, "note_filter.every") > 1 end },
     { "Split", "@split" }, { "Fade", "note_fade.width" }, { "Fade Curve", "note_fade.curve" },
+    { "Priority", "mono_priority", uses = "mono", when = function(tg) return synth.get(tg, "mono") end },
     { "Vel Low", "velocity_low" }, { "Vel High", "velocity_high" },
     { "Vel Fade", "velocity_fade.width" }, { "Vel Curve", "velocity_fade.curve" },
   },

@@ -97,7 +97,7 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | Core | Feature | What it does instead | Why |
 |---|---|---|---|
 | `dexed` | detune | a step is 2 cents, not 1 | saved performances rest on it ([`synth.md`](../../notes/synth.md#where-the-dx7-differs-from-the-other-synths)) |
-| `dexed` | mono | the highest key held plays, not the last struck | the same |
+| `dexed` | mono | the highest key held plays, not the last struck, unless the TG's `mono_priority` says | the same |
 | `dexed` | hold (CC 69) | a latch: the next key ends the notes that it holds. On the others it is a second sustain pedal | the same |
 | `dexed` | microtuning | a note that sounds keeps its pitch when the scale changes, until `Retune`; the TG's own setting calls that | not recorded |
 | `dexed` | which note gives way | of those that only a pedal holds the quietest goes, not the oldest; one that sostenuto holds counts as a key that is down | not recorded |

@@ -184,6 +184,9 @@ class Dexed
     void activate(void);
     bool getMonoMode(void);
     void setMonoMode(bool mode);
+    // MiniDexed: of several keys held in mono, the one that sounds; from the next key on. A DX7's is the highest
+    enum { MonoHighest, MonoLast, MonoLowest };
+    void setMonoPriority(uint8_t priority)  { monoPriority = priority; }
     // MiniDexed: the phase each note's oscillators start at. PhaseRandom
     // (the default): random (Dx7Note::randomPhase), unless the voice's
     // oscillator key sync is on (zero). PhaseSync: zero, as with key sync,
@@ -400,6 +403,8 @@ class Dexed
     bool sostenuto;
     bool hold;
     bool monoMode;
+    uint8_t monoPriority = MonoHighest; // MiniDexed: setMonoPriority
+    bool monoTakes(int pitch, int now) const;
     uint8_t phaseMode;  // MiniDexed: setPhaseMode
     uint32_t phaseRand; // MiniDexed: seedPhase
     bool noteRefreshMode;
