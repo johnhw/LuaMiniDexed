@@ -95,6 +95,33 @@ D.banks = {
   keep = function(v, kept) return voices.keep(banks, v.bytes, ops_of(v, kept), algorithm_of(v, kept)) end,
 }
 
+-- "brighter" and "longer" (synthcore.lua's feel). Brighter: the operators that modulate, louder; where none does,
+-- the carriers above the lowest. Longer: every operator's release
+local Carriers = {}             -- [algorithm, 1-32] = the operators that are heard
+for a in ("13 13 14 14 135 135 13 13 13 14 14 13 13 13 13 1 1 1 145 124 1245 1345 1245 12345 12345 124 124 136 1235 1236 12345 123456")
+  :gmatch("%d+") do Carriers[#Carriers + 1] = a end
+function D.feel(v, name)
+  local moves = {}
+  local function raw(op, what) return dx7.raw(v, ("op%d.%s"):format(op, what)) end
+  if name == "longer" then
+    for op = 1, 6 do moves[("op%d.rate4"):format(op)] = -35 end
+    return moves
+  end
+  local heard, lowest = Carriers[v.bytes[voices.Algorithm] + 1] or "1", 99
+  for op = 1, 6 do
+    if raw(op, "level") > 0 then
+      if not heard:find(op, 1, true) then moves[("op%d.level"):format(op)] = 9
+      else lowest = math.min(lowest, raw(op, "coarse")) end
+    end
+  end
+  if next(moves) == nil then
+    for op = 1, 6 do
+      if raw(op, "level") > 0 and raw(op, "coarse") > lowest then moves[("op%d.level"):format(op)] = 12 end
+    end
+  end
+  return moves
+end
+
 -- opN.amount and opN.gain, as a value set (a curve moves them in the engine)
 function D.live(tg, path, x)
   local op, what = path:match("^op(%d)%.(%a+)$")

@@ -616,6 +616,7 @@ function Core.new(name, number_of)
       store.set(m.voice, path, from_number(by_path[path].row, v))
       store.send_one(tg, m.voice, path)
     end
+    function S.voice_now(tg) return state(tg) and voices[tg] end        -- (the voice itself, to know it again: not to be changed)
     function S.voice_applied(tg, path)
       local m = moved[tg]
       return m and m.values[path] or S.voice_number(tg, path)
@@ -840,6 +841,45 @@ function Core.new(name, number_of)
        set = function(tg, v) return S.voice_put(tg, path, v) end,
        move = function(tg, v) S.voice_move(tg, path, v) end,
        applied = function(tg) return S.voice_applied(tg, path) end }
+  end
+
+  -- targets.lua: "brighter" and "longer", 0 to 99: what every synth has under one name, whichever of its parameters
+  -- it takes (the description's feel = { brighter = { ["filter.cutoff"] = 60 } }: how far each goes at 99; or
+  -- code.feel(voice, name), such a table for that voice). Only moved, never saved: 0 is the voice as it is
+  local feel = {}                       -- [name] = { [tg] = { v =, voice =, moves = } }
+  function M.feel_target(name)
+    if name ~= "brighter" and name ~= "longer" or not (code.feel or spec.feel and spec.feel[name]) then return nil end
+    local S, now = all, feel[name] or {}
+    feel[name] = now
+    local function set(tg, v)
+      local is, voice = now[tg], S.voice_now(tg)
+      -- (another voice: the moves of the one before have gone with it)
+      if is and is.voice == voice then
+        for path in pairs(is.moves) do S.voice_move(tg, path, nil) end
+      end
+      now[tg] = nil
+      if not voice or not v or v <= 0 then return end
+      local moves = code.feel and code.feel(voice, name) or spec.feel[name]
+      for path, by in pairs(moves) do
+        local row = by_path[path].row
+        local lo, hi = spec_of.own(row, "min"), spec_of.own(row, "max")
+        local to = S.voice_number(tg, path) + by * v / 99
+        S.voice_move(tg, path, util.clamp(row[2] == "number" and math.floor(to + 0.5) or to, lo, hi))
+      end
+      now[tg] = { v = v, voice = voice, moves = moves }
+    end
+    return { kind = "engine", per_tg = true, row = { name, "number", 0, min = 0, max = 99 }, min = 0, max = 99, numbers = true,
+       get = function() return 0 end,
+       set = function(tg, v)
+        if type(v) ~= "number" then return nil, name .. ": a number" end
+        set(tg, util.clamp(v, 0, 99))
+        return true
+       end,
+       move = set,
+       applied = function(tg)
+        local is = now[tg]
+        return is and is.voice == S.voice_now(tg) and is.v or 0
+       end }
   end
 
   -- targets.lua: how a core's own TG setting may be moved: its curve (nil: none, it is in steps), and true

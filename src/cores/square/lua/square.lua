@@ -1,6 +1,7 @@
 -- square.lua (the core square): a pulse wave with one envelope. Data only: what each
 -- field is for is in src/cores/api.md.
 return {
+  feel = { brighter = { width = -25 }, longer = { release = 35 } },
   name = "square", label = "Pulse wave", draft = true, name_size = 10,
   controllers = { pitch = "Vibrato" },
   tone = false,                                 -- (it is to stay as small as a core can be: no filter or compressor)

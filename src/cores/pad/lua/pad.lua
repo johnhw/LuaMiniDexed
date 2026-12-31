@@ -32,6 +32,7 @@ return {
       { "track", "number", 0, min = 0, max = 100, label = "Key Track", unit = "%", step = 5, move = "audio" },
       { "velocity", "number", 0, min = 0, max = 99, label = "Velocity", doc = "how much darker a soft note is" } },
   },
+  feel = { brighter = { ["filter.cutoff"] = 40 }, longer = { ["env.rate4"] = -35 } },
   cc = { [71] = "voice.filter.resonance", [72] = "-voice.env.rate4", [73] = "-voice.env.rate1", [74] = "voice.filter.cutoff" },
   banks = {
     { name = "Pads", voices = {

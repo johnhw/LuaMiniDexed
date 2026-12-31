@@ -518,7 +518,7 @@ function M.run(log)
   modmatrix.set(perf.parse(perf.run(text), 1).mod)
   check(modmatrix.macro(3) == 99 and select(2, modmatrix.macro(2)) == "Two", "macros: through a file")
   modmatrix.set(nil)
-  check(modmatrix.macro(3) == 0 and select(2, modmatrix.macro(2)) == "" and modmatrix.get() == nil,
+  check(modmatrix.macro(3) == 0 and select(2, modmatrix.macro(2)) == modmatrix.Standard[2][1] and modmatrix.get() == nil,
         "macros: another performance has its own")
   modmatrix.set_macro(4, 50)
   check(modmatrix.get().macros[4].value == 50 and #modmatrix.get().macros == 4, "macros: moved, so saved")

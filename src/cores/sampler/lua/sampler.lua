@@ -24,6 +24,7 @@ return {
       { "decay", "number", 0, min = -99, max = 99, label = "Decay" },
       { "release", "number", 0, min = -99, max = 99, label = "Release" } },
   },
+  feel = { brighter = { ["filter.cutoff"] = 48 }, longer = { ["env.release"] = 45 } },
   cc = { [71] = "voice.filter.resonance", [72] = "voice.env.release", [73] = "voice.env.attack", [74] = "voice.filter.cutoff" },
   banks = {
     { name = "Built-in", voices = {

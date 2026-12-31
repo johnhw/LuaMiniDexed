@@ -20,6 +20,7 @@ function M.store(params) return require("dx7store").new(params) end
 function M.banks() return require("dx7voice").banks end
 function M.api(synth, host) return require("dx7voice").api(synth, host) end
 function M.live(tg, path, v) return require("dx7voice").live(tg, path, v) end
+function M.feel(voice, name) return require("dx7voice").feel(voice, name) end
 function M.sysex(midi, synth) return require "dx7sysex"(midi, synth) end
 function M.menus(layout) return require "dx7menus"(layout) end
 function M.library() return require "dx7library" end

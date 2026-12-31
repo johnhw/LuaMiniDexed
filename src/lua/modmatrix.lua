@@ -104,7 +104,7 @@
 -- for every TG it moves: all of a TG's notes together, not one a note.
 --
 -- A macro: { name = "Brightness", value = 40 } (0-127): one control for all that
--- is routed from it. "macro1" is a target too (targets.lua), so a CC, MIDI learn, a menu,
+-- is routed from it. A performance with no route from one has M.Standard's. "macro1" is a target too (targets.lua), so a CC, MIDI learn, a menu,
 -- or another route moves it.
 --
 -- A TG's level follows its peaks: up within level_attack ms, down within
@@ -863,6 +863,9 @@ end
 ---------------------------------------------------------------------------
 -- Macros
 
+local standard = nil            -- nil: the performance has its own macros; false: M.Standard's, and none was moved yet; true: routed
+local add_standard, no_standard         -- (below)
+
 local function is_macro(n)
   if is_index(n, M.Macros) then return true end
   return nil, ("macro 1-%d"):format(M.Macros)
@@ -871,13 +874,26 @@ end
 function M.macro(n)
   local macro = macros[n]
   if not macro then return nil, select(2, is_macro(n)) end
-  return macro.value, macro.name
+  local own = macro.name
+  if own == "" and standard ~= nil and M.Standard[n] then own = M.Standard[n][1] end
+  return macro.value, own
 end
+
+-- What a performance that says nothing of its macros has: the same in every one, and at 0 the sound as it is. The
+-- routes come with the first macro that is moved, so a performance whose macros nobody touches costs nothing
+M.Standard = {
+  { "Brighter", { target = "brighter", depth = 99 } },
+  { "Longer", { target = "longer", depth = 99 } },
+  { "Reverb", { target = "reverb_send", depth = 60 }, { target = "reverb.level", depth = 1 } },
+  { "Echo", { target = "delay_send", depth = 40 }, { target = "delay.level", depth = 0.7 } },
+  { "Darker", { target = "cutoff", depth = -70 } },
+}
 
 function M.set_macro(n, v)
   local ok, why = is_macro(n)
   if not ok then return nil, why end
   if not finite(v) then return nil, "a macro: 0-127" end
+  if standard == false and v ~= 0 and M.Standard[n] then add_standard() end
   macros[n].value, macros[n].moved = util.clamp(v, 0, 127), nil
   return true
 end
@@ -890,6 +906,39 @@ function M.set_macro_name(n, name)
   if type(name) ~= "string" then return nil, "a macro's name: a text" end
   macros[n].name = name:gsub("[%c\128-\255]", ""):gsub("^%s+", ""):sub(1, M.MacroNameSize):gsub("%s+$", "")
   return true
+end
+
+-- Whether a route is from a macro; and whether a performance has one that is: then its macros are its own
+local function from_macro(r)
+  return type(r) == "table" and (tostring(r.source):find("^macro%d") or tostring(r.by):find("^macro%d")) ~= nil
+end
+local function has_macros(m)
+  for _, r in pairs(type(m.routes) == "table" and m.routes or {}) do if from_macro(r) then return true end end
+  return false
+end
+
+function add_standard()
+  standard = true
+  for n, x in ipairs(M.Standard) do
+    for i = 2, #x do
+      local spec = copy(x[i])
+      spec.source = "macro" .. n
+      local r = make_route(spec, false)
+      if r then                                 -- (none: a kernel without it)
+        r.standard = true
+        routes[#routes + 1] = r
+      end
+    end
+  end
+  rebuild()
+end
+
+-- The performance has a route of its own from a macro: the standard ones go
+function no_standard()
+  standard = nil
+  for i = #routes, 1, -1 do
+    if routes[i].standard then table.remove(routes, i) end
+  end
 end
 
 local function set_macros(list, warnings)
@@ -933,6 +982,7 @@ function M.set(m)
   lfo_slots.release(false)
   eg_slots.release(false)
   perf = nil
+  standard = nil
   set_macros(type(m) == "table" and m.macros or nil, warnings)
   if type(m) == "table" then
     perf = copy(m)
@@ -960,6 +1010,10 @@ function M.set(m)
     end
   end
   for _, w in ipairs(warnings) do fault.warn("modulation", w .. ": ignored") end
+  if not has_macros(type(m) == "table" and m or {}) then
+    standard = false
+    for n = 1, #M.Standard do if macros[n].value ~= 0 then add_standard() break end end      -- (as it was saved)
+  end
   rebuild()
   return warnings
 end
@@ -1016,6 +1070,7 @@ function M.set_part(kind, n, x)
       r, why = make_route(x, false)
       if not r then return nil, why end
       r.slot = n
+      if standard ~= nil and from_macro(x) then no_standard() end
     end
     for i = #routes, 1, -1 do
       if routes[i].owner == false and routes[i].slot == n then table.remove(routes, i) end

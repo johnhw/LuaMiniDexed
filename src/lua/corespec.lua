@@ -59,7 +59,8 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
   uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table",
   live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number",
-  detune_cents = "number", editor = "boolean", tone = "boolean", envelopes = "string" }
+  detune_cents = "number", editor = "boolean", tone = "boolean", envelopes = "string",
+  feel = "table" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
@@ -306,6 +307,14 @@ function M.check(spec)
     if p.row.after then bad(p.path, "after: only a TG's setting has it") end
     if groups[p.path] then bad(p.path, "a value, and a group too: " .. groups[p.path]) end
     if M.Reserved[p.path:match("^[^.]+")] then bad(p.path, "a reserved name") end
+  end
+
+  for name, moves in pairs(spec.feel or {}) do
+    if name ~= "brighter" and name ~= "longer" then bad("feel", tostring(name) .. ": brighter or longer") end
+    for path, by in pairs(type(moves) == "table" and moves or {}) do
+      if not seen[path] then bad("feel", tostring(path) .. ": no parameter of the voice") end
+      if type(by) ~= "number" then bad("feel", tostring(path) .. ": how far, a number") end
+    end
   end
 
   for _, p in ipairs((M.params(spec.live or {}))) do

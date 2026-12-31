@@ -311,6 +311,13 @@ function M.run(log)
   end
   check(not bad, "its curve targets", bad)
 
+  -- what every synth has: brighter and longer (feel), which move its voice, and give it back
+  for _, name in ipairs { "brighter", "longer" } do
+    local t = targets.find("tg1." .. name)
+    local ok = t ~= nil and t.set(1, 99) and t.applied(1) == 99
+    check(ok and t.set(1, 0) and t.applied(1) == 0 and t.get(1) == 0, "it has " .. name)
+  end
+
   check(menu.go("/TG1/Edit Voice"), "the voice editor's menu")
   -- a control that it does not obey has no menu
   bad = nil

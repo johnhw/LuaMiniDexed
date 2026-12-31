@@ -2487,7 +2487,20 @@ mod = {
 One macro can move any number of things, each by its own depth. They are in Performance → Macros,
 by the names the performance gives them (16 characters), and saved with it as they are. `macro1` is a target
 too: put a knob on it with `midi.cc[20] = "macro1"` or MIDI learn, and the same knob is the right one
-in every performance.
+in every performance. A [controller file](#controller-files) puts knobs 1 to 8 on them by itself.
+
+**A performance that has no macros of its own** (no route of its own is from one) has these five, the same in every one,
+whichever synths it plays. At 0 the sound is as it was, and turning one up only adds:
+
+| Macro | Does |
+|---|---|
+| 1 Brighter | the target `brighter` of every TG: on the DX7 more of the operators that modulate, on a synth with a filter a higher cutoff |
+| 2 Longer | the target `longer`: the notes ring on after the keys |
+| 3 Reverb | more of each TG into the reverb, and more reverb |
+| 4 Echo | the delay, from none |
+| 5 Darker | a lower cutoff on every TG |
+
+Their values are saved with the performance. As soon as a performance has a route of its own from a macro, the macros are its own, and these are gone from it.
 
 **A TG's level** (`tg1_level` and so on) is how loud the TG is before its volume: about 0.5 for a loud note,
 1 for a loud chord or more. It follows the sound up within `level_attack` ms (5) and down within

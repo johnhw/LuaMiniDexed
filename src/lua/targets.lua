@@ -14,6 +14,8 @@
 --   "master_volume"                (-1 to 1), the core's (a wave's amount moved
 --                                  from the voice's, -99 to 99), the master
 --                                  volume (0-127)
+--   "brighter", "longer"           what every synth has, by whichever of its parameters (0-99, added
+--                                  to the voice's own, never saved: synthcore.lua's feel)
 --   "macro1" ... "macro8"          a macro (0-127: modmatrix.lua's; its name is not one)
 --   "tg3.cutoff", "all.cutoff"     TG 3's, every TG's (any of the above)
 --   "reverb.size", "eq.low_gain"   an effect parameter (fx.lua); the master
@@ -280,6 +282,13 @@ function Kinds.voice(name, core)
   return t
 end
 
+-- What every synth has under one name: "brighter", "longer" (core.feel_target)
+function Kinds.feel(name, core)
+  local t = core.feel_target(name)
+  if t then t.core = core end
+  return t
+end
+
 function Kinds.effect(name)             -- an effect's parameter
   -- ("compressor.threshold" is the TGs': the master's by a name of its own)
   local e, p = name:gsub("^master%.compressor%.", "compressor."):match("^([%w_]+)%.(.+)$")
@@ -393,7 +402,7 @@ end
 
 -- In this order: a name that is both a setting and a control is the setting
 -- (find), the control for a CC (M.cc)
-local Order = { "setting", "control", "engine", "voice", "effect", "venue", "macro", "script", "config" }
+local Order = { "setting", "control", "engine", "voice", "feel", "effect", "venue", "macro", "script", "config" }
 
 function M.find(path)
   if type(path) ~= "string" then return nil, "not a name" end
