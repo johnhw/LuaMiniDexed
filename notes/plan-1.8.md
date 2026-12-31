@@ -52,11 +52,11 @@ Not where it would harm: a soundfont brings its own envelopes, and a synth of so
 
 1. **A controller file** for each keyboard says what is on it, by plain names: CC 20 is knob 1, CC 40 is fader 1. It is used by itself when that device is plugged in (known by its USB name; for the DIN input, chosen in a setting). Made on the box from what was learnt.
 2. **One table on the box** says what the names do: knobs 1 to 8 are macros 1 to 8, until it is changed. A file may also point at a target itself. What the owner has learnt goes before all. No more machinery than that.
-3. **The sounds we supply get macros** that mean the same in each: 1 brighter, 2 longer, and so on. Without them a knob does nothing.
+3. **Every performance without macros of its own has the same five:** Brighter, Longer, Reverb, Echo, Darker (`Standard` in [`modmatrix.lua`](../src/lua/modmatrix.lua)). Without them a knob does nothing. Made so, and not written into the supplied files, so that the user's own performances have them too. A new synth says in its description (`feel`) what brighter and longer are for it.
 4. **Values go back to the controller,** so that rings of LEDs and motor faders are right after a load. The example [`feedback.lua`](../examples/scripts/feedback.lua) is a beginning.
 5. **A pack** is an ordinary zip with the card's own folders and a README: the same by GitHub, mail, a stick or a forum.
 6. **A hot stick:** plugged in, its sounds, voices and controller files are there at once, played from the stick, with nothing copied. *Install* copies them, over nothing that is there. A script on it runs only after a yes.
-7. **A repository on GitHub,** begun with ten good packs of ours.
+7. **A repository on GitHub,** begun with ten packs of ours: made, for the user to hear and publish.
 
 ## Real DX7s
 
