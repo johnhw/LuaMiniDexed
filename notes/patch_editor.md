@@ -17,7 +17,8 @@
   own waves) is kept in the files, but not played as the Pi plays it.
 - **No framework, no npm, no build step** for the site. Emscripten is the only build tool.
   The built [`engine.wasm`](../patch_editor/site/engine.wasm) and [`engine.mjs`](../patch_editor/site/engine.mjs) are committed, so the site runs from a checkout,
-  a release or any static host.
+  a release or any static host. Each commit that changes a source of theirs has them built anew (25 s; the test `editor` says so if not).
+  Two branches that both did clash there at the merge: take either side's, merge the rest, and run `patch_editor/wasm/build.sh`.
 - **Eight TGs** are edited; a file's others are carried through unedited.
 
 ## The Pi's tables drive it

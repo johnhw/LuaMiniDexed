@@ -111,6 +111,7 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | `square` | velocity | always at full depth, no parameter | the same |
 | `sid`, `sampler`, `retro` | controllers: amplitude | no switch for it. A tremolo is a route (`lfo1` by `mod_wheel` to `level`), or the matrix's to `volume`. The SID has no `level`, so there only the matrix | not recorded |
 | `sid` | oversampling | 2x at the least, 4x at the most (at 48 kHz) | more would leave too few of the chip's cycles for a sample ([`README.md`](sid/README.md)) |
+| `sid` | velocity | its depth is another feel: at 50 a soft note (32 of 127) is 6 dB down, on the sampler and in `retro` 12; at 99 all are 24 | sounds are saved with it (the user) |
 | `sampler` | microtuning, glides | they move a sample as far as the font has its keys tuned: a drum, not at all. The bend, detune and a note's own pitch move every sample | the font says so (`pitch_keytrack`, [`tonegenerator.cpp`](sampler/tonegenerator.cpp)) |
 | `sampler` | mono, legato | the sample goes on at the next key's pitch only if it is that key's too. Else (the font's next zone, another drum) the key's own start, from their beginning | a sample is right for its own keys only (`LegatoNote`, [`tonegenerator.cpp`](sampler/tonegenerator.cpp)) |
 | `pad` | oversampling | 2x at the least | its tables are made for twice the rate ([`README.md`](pad/README.md)) |

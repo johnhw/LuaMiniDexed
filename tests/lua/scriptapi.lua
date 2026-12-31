@@ -2,7 +2,7 @@
 -- targets ("script.NAME.KEY": targets.lua, scriptdata.find) moved by set, a CC,
 -- set:PATH and a CC map read before the script loaded; menu.settings with items
 -- of the script's own, in their order; menu.value_item's choices; menu.add;
--- midi.release_own (lua/midi.lua); and the settings' script.NAME.KEY spelt
+-- midi.release_own (lua/midi.lua); a CC of a setting's own (its row's cc); and the settings' script.NAME.KEY spelt
 -- wrong, warned of at the boot's end (actions.check, targets.missing). Run with the console command "test scriptapi".
 -- Its scripts are unloaded after, and the CC map put back.
 
@@ -238,6 +238,31 @@ function M.run(log)
   check("again unloaded: a step does nothing", api.cfg.gate, 0)
 
   check("again unloaded: a menu's item has none", menu_item.get({}, menu_gate), nil)
+
+  -- a CC of its own (a row's cc): there with the script and gone with it, and the settings' map goes first
+  local function own(name, cc)
+    return ([[require("performance").script_settings("%s", { { "amount", "number", 0, min = 0, max = 100, cc = %d } })]]):format(name, cc)
+  end
+  local function amount(name) return targets.find("script." .. name .. ".amount").get() end
+  midi.set_cc({ [21] = "volume" })
+  scripts.load("t_own", own("t_own", 20))
+  scripts.load("t_own2", own("t_own2", 21))
+  check("its own CC", type(midi.cc_any[20]), "function")
+  midi.cc_any[20](127)
+  check("its own CC moves it", amount "t_own", 100)
+  check("the user's CC stays the user's", midi.cc_any[21], nil)
+  midi.set_cc({ [20] = "script.t_own2.amount" })
+  midi.cc_any[20](127)
+  check("the user's map goes first", amount "t_own2", 100)
+  midi.set_cc({})
+  check("with none of the user's, theirs", type(midi.cc_any[21]), "function")
+  scripts.unload("t_own")
+  check("gone with the script", midi.cc_any[20], nil)
+  check("the other's is there still", type(midi.cc_any[21]), "function")
+  scripts.unload("t_own2")
+  check("and gone with it", midi.cc_any[21], nil)
+  check("a CC that is none", (pcall(require("performance").script_settings, "t_own", { { "amount", "number", 0, cc = 120 } })), false)
+  check("a write into the module fails aloud", (pcall(function() midi.cc[20] = "script.t_own.amount" end)), false)
 
   -- nothing of a script stays once it is gone (its settings did, some KB at each load, until December 2026)
   local gone = setmetatable({}, { __mode = "k" })

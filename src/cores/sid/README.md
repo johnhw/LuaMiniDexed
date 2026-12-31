@@ -18,7 +18,7 @@ A TG plays up to 16 notes.
 | | **Sync**: started again by each cycle of the oscillator before it. **Ring Mod**: a triangle turned over by it. Before Osc 1 is Osc 3 |
 | | **Wave Off** is silent, but still synchronizes and rings the next |
 | Chip Filter | cutoff, resonance, and lowpass, bandpass and highpass, any together (low and high: a notch) |
-| Coarse, Fine, Velocity | the pitch of all three; how much softer a soft note is |
+| Coarse, Fine, Velocity | the pitch of all three; how much softer a soft note is (half way it does less than on the sampler or in `retro`; at 99 the same) |
 | EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself: the pitch, all of it or an oscillator's, the pulses' width, the cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 The chip has no such envelopes, LFOs or velocity: a C64's program did that. They are ours, and so are notes above 4 kHz.

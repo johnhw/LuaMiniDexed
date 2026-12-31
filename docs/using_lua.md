@@ -1192,7 +1192,7 @@ end)
 muted, and the main loop runs about four times a second meanwhile (the display, an
 abort).
 
-With the setting `record.save = "background"` nothing is muted and all goes on. In once mode the file is begun by
+With `record.save = "background"` in `minidexed.lua` (in a script: `config.set("record.save", "background")`; there `record.save` is the function above) nothing is muted and all goes on. In once mode the file is begun by
 `record.start`, which gives `nil` and why if there is nowhere to write; a second `record.start` goes on in another file with
 the next sample; `record.stop` ends it, and `record.save` and `record.abort` are refused, as it is in its file already.
 `max_seconds` is then 0 (as long as there is room). In loop mode `record.save` works as above, while the loop goes on. The settings are in [Configuring: Recording](configuring.md#recording).
@@ -1276,7 +1276,8 @@ Change any field but `beat`; for that there is `seq:move(e, beat)`. `seq:remove(
   followed. While a lost MIDI clock holds the beat, it waits. The internal tempo's beat has no Stop: call
   `seq:stop()` yourself, in the hook `tempo.stop`.
 - **A file's own tempo** does not count: a beat is a beat. `seq.bpm` is the tempo it starts with, and
-  `sequence.load(path, { timing = "file" })` keeps its changes of tempo.
+  `sequence.load(path, { timing = "file" })` keeps its changes of tempo, as beats at the file's first one: how fast these go is
+  still `tempo`'s (`tempo.set_bpm(seq.bpm)` for the file's own). `tracks = "all"` or `{ 1, 3 }` chooses its tracks.
 - **A loop** is as long as the file, or the last event, in whole bars. `seq.length = 8` makes it 8 beats, and `sequence.new { bar = 3 }` a bar of 3.
 - **A long file** is read in the background, some ms at a time. You can call `play` at once, and it starts when the file is read.
 - **Your other scripts do not hear it,** which is what keeps it exact. `seq:play { to = "hooks" }` sends it through them, as if
@@ -1773,10 +1774,13 @@ reloading the sound.
 - **Items of your own in the same menu:** `menu.settings("Echo", cfg, { tap_item, "repeats", clear_item })` puts those
   first, in that order (a row's name is its item), and the settings not named after them.
 - **A knob on a setting:** each is a target, `script.NAME.KEY` (the name given to `script_settings`), as a TG's
-  setting is: `midi.cc[20] = "script.echo.repeats"`, MIDI learn, OSC and the action `set:script.echo.repeats=4` move it,
+  setting is: `midi.cc[20] = "script.echo.repeats"` in `minidexed.lua`, MIDI learn, OSC and the action `set:script.echo.repeats=4` move it,
   over its range, as its menu item does, and the second function runs. A CC map read before the script loads works
   once it is loaded. Once the start-up is over (the performance's scripts loaded too), a name in `midi.cc`, `midi.nrpn`
   or a `set:` action that no script has, spelt wrong say, is a problem in the menu's Problems. No modulation route moves one.
+- **A knob of your script's own:** `{ "repeats", "number", 3, min = 0, max = 8, cc = 20 }` puts CC 20 on it, with nothing in `minidexed.lua`, while the
+  script is loaded. It counts on every channel that a TG listens to. What the settings file or MIDI learn has for that CC goes first,
+  and of two scripts the one loaded last.
 - **A choice is one of its choices,** never its place in the list: with `choices = { 1, 2, 4, 8 }`, 3 is not a value.
 - `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), from the script's own code.
 - The older form, `{ repeats = { 0, 0, 8 }, dotted = { false } }` (default, least, most), works as before.

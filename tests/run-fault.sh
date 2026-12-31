@@ -36,7 +36,7 @@ notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 	echo "lua require('ui').midi_button = _G.saved_button"
 	notes
 	echo "echo -- the volume CC fails; notes still play in Lua"
-	echo "lua require('midi').cc[7] = function() error('injected: cc') end"
+	echo "lua require('midi').on_cc[7] = function() error('injected: cc') end"
 	echo "midi b0 07 40"
 	echo "midi b0 07 41"
 	notes

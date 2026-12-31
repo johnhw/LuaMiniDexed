@@ -35,7 +35,7 @@
 --   Free      On: as above
 --
 -- controls.buttons = { { pin = 16, click = "loop", long_press = "loop_clear" } }
--- and a knob for the length: midi.cc[20] = "script.looper.bars"
+-- and a knob for the length: midi.cc[20] = "script.looper.bars"     (both in minidexed.lua)
 --
 -- The settings and the loops are saved with the performance (Performance > Save), and are there, stopped,
 -- when it is loaded: loop_all plays them. A performance with no loops leaves those that play alone.

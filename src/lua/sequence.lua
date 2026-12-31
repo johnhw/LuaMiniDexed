@@ -9,7 +9,7 @@
 --                      and why. A file of over smfplay.StepBytes is read in the background: the sequence is there at once
 --                      and is "loading"; what play asks is done once it is read; fn(seq), if given, is called then (for a
 --                      small file before load returns). If the reading fails: fault.warn, and seq.error says why.
---                      opts: tracks = { 1, 3 } (default: a recording's "MIDI in" track alone, else all);
+--                      opts: tracks = { 1, 3 } or "all" (default: a recording's "MIDI in" track alone, else all);
 --                      timing = "file": the file's own tempo changes kept, as beats at its first tempo
 --                      (default: a beat of the file is a beat of the transport, whatever tempo the file says; one
 --                      timed in frames has no beats, and needs "file"); bar
@@ -584,10 +584,10 @@ local Kinds = { [0xA0] = "poly_aftertouch", [0xB0] = "cc", [0xC0] = "program", [
 local function fill(seq, song, opts, step)
   local file_time = opts.timing == "file"
   if not song.beats and not file_time then return nil, 'timed in frames, not in beats (timing = "file" plays it as it is)' end
-  local chosen = opts.tracks
-  if not chosen then
+  local chosen, all = opts.tracks, opts.tracks == "all"
+  if all or not chosen then
     chosen = {}
-    if song.tracks[1] and song.tracks[1].name == "MIDI in" and #song.tracks > 1 then chosen[1] = 1
+    if not all and song.tracks[1] and song.tracks[1].name == "MIDI in" and #song.tracks > 1 then chosen[1] = 1
     else for t = 1, #song.tracks do chosen[t] = t end end
   end
   local bpm, count, last = song.bpm or 120, 0, 0

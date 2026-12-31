@@ -3,6 +3,9 @@
 # scripts and the Pi all expect LF.
 * text=auto eol=lf
 
+# Each branch adds lines of its own to it: a merge keeps both sides'
+docs/changes.md merge=union
+
 # Binary files (git also detects these; listed so they are never touched)
 *.gz binary
 *.syx binary

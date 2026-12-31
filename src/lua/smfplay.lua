@@ -106,9 +106,6 @@ local function breathe()
   if step then step() end
 end
 
--- The bytes of each channel message by its status's high nibble
-local DataBytes = { [0x8] = 2, [0x9] = 2, [0xA] = 2, [0xB] = 2, [0xC] = 1, [0xD] = 1, [0xE] = 2 }
-
 local function reader(s)
   local pos = 1
   local r = {}
@@ -185,7 +182,7 @@ local function read_track(r, stop, total)
         if not running then error("data without a status", 0) end
         first = status
       end
-      local n = DataBytes[rshift(running, 4)]
+      local n = midi.length(running) - 1
       local d1 = first or r.byte()
       local d2 = n == 2 and r.byte() or 0
       if d1 > 127 or d2 > 127 then error("a data byte above 127", 0) end

@@ -7,6 +7,8 @@
 --   scriptdata.rows(cfg), .row(cfg, key)   the rows, for a menu made of them
 --   scriptdata.find(name)        the settings that the script registered under name (the last made), or
 --                                nil and why: what the target "script.NAME.KEY" moves (targets.lua)
+--   scriptdata.ccs()             { [CC] = "script.NAME.KEY" }: the rows' cc (below). scriptdata.on_ccs() is called when they
+--                                change (midi.lua's)
 --   scriptdata.set(data)         a performance's data, as its file has it (nil: none)
 --   scriptdata.get()             the same: what the scripts were given, or as saved since
 --   scriptdata.gather(p)         what a save of the performance p writes: a new table. What a
@@ -38,7 +40,9 @@ function M.get() return data end
 --   }, apply, changed)
 --
 -- A row: { name, kind, default, min = , max = , choices = }, and for the menu its label (else
--- the name), step and format(value). cfg.copies, cfg.mode: their values, for the script to
+-- the name), step and format(value). cc = 20: that CC moves it while the script is loaded, on any channel that a TG
+-- listens to, unless midi.cc in minidexed.lua or a learnt CC has another use for it; of two scripts, the one loaded
+-- last has it. cfg.copies, cfg.mode: their values, for the script to
 -- read and set. When a performance is applied, each is what the performance
 -- has for it (scripts.spread.mode), held to its range, else its default; then
 -- apply(cfg), if given, is run (before the performance.applied hook), as after
@@ -57,6 +61,21 @@ function M.get() return data end
 local settings = {}             -- { name, rows, cfg, apply, changed, owner } each
 -- [cfg] = its entry in settings. (Weak in its values too: an entry has its cfg, which so would never go)
 local of = setmetatable({}, { __mode = "kv" })
+
+function M.on_ccs() end
+function M.ccs()
+  local map = {}
+  for _, s in ipairs(settings) do
+    for _, row in ipairs(s.rows) do
+      if row.cc then map[row.cc] = ("script.%s.%s"):format(s.name, row[1]) end
+    end
+  end
+  return map
+end
+local function has_ccs(s)
+  for _, row in ipairs(s.rows) do if row.cc then return true end end
+  return false
+end
 
 -- The rows of a spec: as they are, or made from { name = { default, min, max } }
 local function rows_of(spec)
@@ -121,14 +140,20 @@ function M.settings(name, spec, apply, changed)
     assert(kind == "data" or kinds.check[kind], ("script_settings: row %d: { name, kind, default, ... }"):format(i))
     assert(kind ~= "choice" or type(row.choices) == "table", "script_settings: " .. row[1] .. ": no choices")
     assert(kind == "data" or valid(row, row[3]) ~= nil, "script_settings: " .. row[1] .. ": its default is not valid")
+    assert(row.cc == nil or kind ~= "data" and kind ~= "string" and type(row.cc) == "number" and row.cc % 1 == 0
+      and row.cc >= 0 and row.cc <= 119, "script_settings: " .. row[1] .. ": cc: 0 to 119, and not for a string or data")
   end
   local s = { name = name, rows = rows, cfg = {}, apply = apply, changed = changed, owner = hooks.owner_now(), timed = false }
+  local ccs = has_ccs(s)
   for i = #settings, 1, -1 do           -- (set again: the new ones)
-    if settings[i].name == name and settings[i].owner == s.owner then table.remove(settings, i) end
+    if settings[i].name == name and settings[i].owner == s.owner then
+      ccs = has_ccs(table.remove(settings, i)) or ccs
+    end
   end
   settings[#settings + 1] = s
   of[s.cfg] = s
   read_settings(s)
+  if ccs then M.on_ccs() end
   return s.cfg
 end
 
@@ -179,9 +204,11 @@ function M.find(name)
 end
 
 hooks.on_release("scriptdata", function(owner)
+  local ccs = false
   for i = #settings, 1, -1 do
-    if settings[i].owner == owner then table.remove(settings, i) end
+    if settings[i].owner == owner then ccs = has_ccs(table.remove(settings, i)) or ccs end
   end
+  if ccs then M.on_ccs() end
 end)
 
 -- The scripts that have a performance.save handler: { [name] = true }

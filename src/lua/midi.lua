@@ -93,6 +93,7 @@ local tuning = require "tuning"
 local S = require "synth"
 local cores = require "cores"
 local config = require "config"
+local scriptdata = require "scriptdata"
 local util = require "util"
 local channels = require "channels"
 local targets = require "targets"
@@ -277,15 +278,18 @@ M.ChannelMode = {
   [127] = function(tg) S.set(tg, "mono", false) end,
 }
 
--- The CC map (midi.cc: { [cc] = target }): M.cc[cc] =
+-- The CC map (midi.cc: { [cc] = target }): M.on_cc[cc] =
 -- function(tg, value, tg_channel, channel) for the TGs on the CC's
 -- channel, M.cc_any[cc] = function(value) on any channel a TG listens to.
 -- The actions and buttons ("action:NAME", { click = ... }) are ui.lua's.
+-- A script's setting may ask for a CC (its row's cc, scriptdata.lua): it has it where the map has nothing of its own.
 -- A pedal's CC that is no longer its: the pedals are let go, as the TGs would
 -- not see it come up.
 local pedal_cc = {}             -- [cc] = its target, for the pedals' CCs
 local any_pedals = {}           -- the pedals on any channel a TG listens to: their targets' TGs
+local cc_map                    -- midi.cc, as set last
 function M.set_cc(map)
+  cc_map = map
   local was = pedal_cc
   pedal_cc, any_pedals = {}, {}
   local cc, any = {}, {}
@@ -301,6 +305,13 @@ function M.set_cc(map)
   -- Several synths: a CC that they have a use for, each its own, and the user none (it is as it
   -- comes; or not there, and the DX7 has none for it, as in the cards of a kernel with it alone)
   local theirs, as_it_comes = {}, config.default("midi.cc")
+  local scripts = scriptdata.ccs()
+  if next(scripts) then
+    map = util.copy(map)
+    for n, path in pairs(scripts) do
+      if map[n] == nil or map[n] == as_it_comes[n] then map[n] = path end
+    end
+  end
   local dx7 = cores.by.dexed and cores.by.dexed.CC or {}
   for n in pairs(cores.several and cores.CC or {}) do
     if map[n] == as_it_comes[n] or map[n] == nil and not dx7[n] then
@@ -332,7 +343,7 @@ function M.set_cc(map)
       end
     end
   end
-  M.cc, M.cc_any = cc, any
+  M.on_cc, M.cc_any = cc, any
   for n, name in pairs(was) do
     if pedal_cc[n] ~= name then
       for tg = 1, md_tg_count() do S.release_pedals(tg) end
@@ -341,6 +352,7 @@ function M.set_cc(map)
   end
 end
 M.set_cc(config.default("midi.cc"))
+function scriptdata.on_ccs() M.set_cc(cc_map) end
 
 -- A TG that changes its channel or its inputs (synth.release_notes): the last there may have been, so
 -- those pedals would not be seen to come up
@@ -491,7 +503,7 @@ local function tg_message(tg, tgch, kind, ch, data, n)
     end
   elseif kind == ControlChange then
     if n < 3 then return end
-    local set = M.cc[d1]
+    local set = M.on_cc[d1]
     if not set then return "system" end
     set(tg, d2, tgch, ch)
   elseif kind == ChannelAftertouch then
@@ -678,7 +690,7 @@ local function base(device, data, n, cable)
 
   local any_device, first = device == "script", origin or device
   local param, value
-  if kind == ControlChange and n >= 3 and not M.cc[data[1]] and not M.cc_any[data[1]] then
+  if kind == ControlChange and n >= 3 and not M.on_cc[data[1]] and not M.cc_any[data[1]] then
     param, value = nrpn.cc(ch, data[1], data[2], from)  -- (an RPN's or an NRPN's: nrpn.lua)
     if param == true then return end
   end
