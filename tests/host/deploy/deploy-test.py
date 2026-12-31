@@ -154,6 +154,7 @@ def script(name, *args, out, any_build=True):
 	kernel's build not asked of the console, which is not there)"""
 	os.makedirs(out, exist_ok=True)
 	env = dict(os.environ, DEPLOY=" ".join(Deploy), OUT=out, MINIDEXED_IP="127.0.0.1", MINIDEXED_SERIAL="/nonexistent")
+	env.pop("ANY_BUILD", None)	# (whoever runs the tests may have it set)
 	if any_build:
 		env["ANY_BUILD"] = "1"
 	r = subprocess.run(["bash", os.path.join(REPO, "tests", "hw", name)] + list(args),
