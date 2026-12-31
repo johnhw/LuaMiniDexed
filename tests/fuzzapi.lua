@@ -40,6 +40,7 @@ local fault = require "fault"
 local sched = require "sched"
 local fuzzlib = require "tests.fuzzlib"
 local config = require "config"
+local util = require "util"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -65,6 +66,10 @@ local Commands = { "help", "echo", "midi", "sysex", "stats", "boot", "faults", "
 
 local Values = { 0, 1, -1, 0.5, 127, 128, -128, 1e9, -1e9, 1/0, -1/0, 0/0, 2^53, "", "x", "on",
   "off", "1", "omni", true, false, {}, { 1, 2, 3 }, { x = 1 }, ("x"):rep(300) }
+
+-- One of them. (A table is a copy: a setting may keep the one it is given, and what is written into that later is in
+-- the setting too)
+local function value() return util.copy(pick(Values)) end
 
 local Names = { "volume", "pan", "cutoff", "resonance", "detune", "channel", "voice", "bank",
   "transpose", "note_low", "note_high", "velocity_low", "velocity_high", "polyphony",
@@ -143,7 +148,7 @@ end
 
 function Do.config()
   local p = pick(paths)
-  local v = pick(Values)
+  local v = value()
   say("config", p, type(v) == "table" and "{table}" or tostring(v))
   config.set(p, v)
   if r(1, 3) == 1 then config.set(p, nil) end   -- (back to as loaded)
@@ -155,8 +160,8 @@ function Do.targets()
   local x = r(1, 4)
   if x == 1 then name = "tg" .. pick({ 0, 1, 2, 8, 9, 99, -1 }) .. "." .. name
   elseif x == 2 then name = "all." .. name end
-  local step = r(1, 3) == 1 and pick(Values) or nil
-  local v = pick(Values)
+  local step = r(1, 3) == 1 and value() or nil
+  local v = value()
   say("targets", name, type(v) == "table" and "{table}" or tostring(v), tostring(step))
   require("actions").set(name, v, type(step) == "number" and step or nil)
   return nil, name
@@ -211,9 +216,9 @@ function Do.voices()
       if type(t[k]) == "table" and r(1, 2) == 1 then
         local sub = {}
         for k2 in pairs(t[k]) do sub[#sub + 1] = k2 end
-        if #sub > 0 then t[k][pick(sub)] = pick(Values) end
+        if #sub > 0 then t[k][pick(sub)] = value() end
       else
-        t[k] = pick(Values)
+        t[k] = value()
       end
     end
     patch.set(r(1, N.md_tg_count()), t)
@@ -239,7 +244,7 @@ end
 local function text()
   local x = r(1, 5)
   return x == 1 and random_bytes(r(0, 300)) or x == 2 and "┌─╥╬ é→♪ \t\n" .. random_bytes(r(0, 8))
-    or x == 3 and ("x"):rep(r(0, 1000)) or x == 4 and pick(Values) or "status"
+    or x == 3 and ("x"):rep(r(0, 1000)) or x == 4 and value() or "status"
 end
 local function random_pane()
   local p = {}
@@ -269,7 +274,7 @@ local function screen_call()
   if x == 1 then
     local list = {}
     for i = 1, pick({ 0, 1, 1, 2, 3, 4, 8, 17 }) do list[i] = random_pane() end
-    screen.layout(r(1, 20) == 1 and pick(Values) or list)
+    screen.layout(r(1, 20) == 1 and value() or list)
   elseif x == 2 then p:put(place(200), place(60), text(), pick(Colours), r(1, 2) == 1 and pick(Colours) or nil)
   elseif x == 3 then p:put(place(200), place(60), { text(), pick(Colours), text(), { pick(Colours), pick(Colours) } })
   elseif x == 4 then p:print(text(), r(1, 2) == 1 and pick(Colours) or nil)
@@ -290,9 +295,9 @@ local function screen_call()
     local rows = {}
     for i = 1, r(0, 30) do
       local s = random_bytes(r(0, 100))
-      rows[i] = r(1, 10) == 1 and pick(Values) or { s, r(1, 10) == 1 and "" or random_bytes(#s) }
+      rows[i] = r(1, 10) == 1 and value() or { s, r(1, 10) == 1 and "" or random_bytes(#s) }
     end
-    screen.blit(r(1, 2) == 1 and p or nil, place(191), place(59), r(1, 10) == 1 and pick(Values) or { rows = rows },
+    screen.blit(r(1, 2) == 1 and p or nil, place(191), place(59), r(1, 10) == 1 and value() or { rows = rows },
       r(1, 3) == 1 and place(40) or nil)
   elseif x == 14 then
     if r(1, 2) == 1 then
