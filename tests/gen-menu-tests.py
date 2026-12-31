@@ -218,14 +218,14 @@ voice_params += [(f"PEG Level {i}", 0, 99) for i in range(1, 5)]
 voice_params += [("Osc Key Sync", 0, 1), ("LFO Speed", 0, 99), ("LFO Delay", 0, 99),
                  ("LFO PMD", 0, 99), ("LFO AMD", 0, 99), ("LFO Sync", 0, 1),
                  ("LFO Wave", 0, 5), ("P Mod Sens.", 0, 7), ("Transpose", 0, 48)]
-for name, lo, hi in voice_params:
-    leaf(name, lo, hi)
-enter("Algorithm")
+for name, lo, hi in voice_params:	# (from Home: some are in menus of their own, which leave() ends in)
+    leaf("/TG1/Edit Voice/" + name, lo, hi)
+enter("/TG1/Edit Voice/Algorithm")
 ev("press_up")		# TG shortcut from a voice parameter
 ev("press_down")
 leave()
 c("# voice name: change characters, move the cursor past both ends")
-enter("Name")
+enter("/TG1/Edit Voice/Name")
 ev("up", 3)
 ev("press_up")
 ev("down", 2)

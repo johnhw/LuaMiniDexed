@@ -610,7 +610,7 @@ function M.run(log)
       -- two change their numbers while "Delete?" is asked
       datafile.write(e.path, sent)
       changed(e.path)
-      local asked = performance.file_name(d.id)
+      local asked = performance.listed_file(d.id)
       local swapped = ("%s/%06d_Hunt E.lua"):format(dir, d.id)
       os.remove(d.path)
       os.rename(e.path, swapped)

@@ -1497,7 +1497,7 @@ H.performance = {
     elseif perfs.valid(value) then
       local bank = perfs.bank()         -- (a bank select meanwhile: not deleted)
       if bank == 1 and value == 1 then return M.message("", "Not deleted", "Start-up sound") end
-      local name, file = perfs.name(value), perfs.file_name(value)      -- (its number may be another's by the answer)
+      local name, file = perfs.name(value), perfs.listed_file(value)      -- (its number may be another's by the answer)
       ask(it, "Delete?", ("Delete %s?"):format(name), function()
         show_done("", "Deleted", name, function(done) return perfs.delete(value, bank, done, file) end)
       end)

@@ -34,7 +34,7 @@
 --   performance.save_new(name [, done])  save as a new file of the bank; if
 --                                it is full, of the next one with room, which
 --                                done is told of ("to bank 5 User")
---   performance.delete(id [, bank [, done [, file]]])    file: as file_name(id) gave it: only that one
+--   performance.delete(id [, bank [, done [, file]]])    file: as listed_file(id) gave it: only that one
 --   performance.apply_table(root [, where [, done [, before]]])   a performance file's
 --                                table applied, as loading a file does. where
 --                                (performance.where's): the current performance
@@ -401,7 +401,7 @@ end
 -- Deletes performance id of the bank: true, or nil and why
 -- (bank: the bank it is in, if not the one listed: refused if another is
 -- listed when the job runs, as a bank select may come meanwhile. file: the name of the file that is meant
--- (M.file_name), if it was asked about: refused if the number has another by now)
+-- (M.listed_file), if it was asked about: refused if the number has another by now)
 function M.delete(id, bank, done, file)
   strace("perf_delete id=%u", id)
   if not st.banks then return nil, NoBanks end
@@ -414,7 +414,7 @@ function M.delete(id, bank, done, file)
 end
 
 -- The name of the file of performance id of the bank listed; nil if there is none
-function M.file_name(id) return st.perfs and st.perfs.files[id] end
+function M.listed_file(id) return st.perfs and st.perfs.files[id] end
 
 -- The performance select channel (performance.select_channel): MIDI's
 -- program changes on it select performances, and its bank select chooses

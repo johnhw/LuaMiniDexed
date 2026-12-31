@@ -183,8 +183,11 @@ function M.run(log)
     local banks = { file = { "000001_a.syx", "000002_received.syx" }, dir = { "x", "x" }, highest = 2, count = 2,
                     data = setmetatable({}, { __index = function(_, i) read[#read + 1] = i return i == 2 and data or nil end }) }
     voices.Dir = "SD:/hunt5"                    -- (not there: nothing is written)
+    local lfs = require "lfs"
+    local absent = lfs.absent
+    lfs.absent = function(path) if path:sub(1, 2) == "x/" then return false end return absent(path) end     -- (the banks' files are)
     check("bank: the same one", voices.add(banks, data, "received"), 2)
-    voices.Dir = dir0
+    voices.Dir, lfs.absent = dir0, absent
     check("bank: the files read", table.concat(read, " "), "2")
   end)
 
