@@ -135,14 +135,14 @@ cb975ea202eca17730017b8f5b05103ebc3dfd9bd4ac0332fea612f5e86f4f90  src/cores/sid/
 9ef747882b177c75697e9e15436d2bc9b2433dab6362f04465f018d1a6e2567d  src/cores/sid/upstream/src/filter.h
 ee8443a72f7cfa69ba8906534c0db7577cddaa80c0594f891d8cfd64b7470854  src/cores/sid/upstream/src/pot.cc
 a1ab91996954732c30ced63d02299247dc422ba73135b1a3fa45de152a59de6b  src/cores/sid/upstream/src/pot.h
-d4c5493853d25acb4887dbf5966bc74b7dcaacdcf1c016613833ce0380769598  src/cores/sid/upstream/src/sid.cc
-b0e1c6acf38f09236d3a5e5512b14399e772c912b2c205519299e3d4e56f6ea8  src/cores/sid/upstream/src/sid.h
+2f2e4d5a49c21d4fb8a9df0b2caff33a11650c7f6d2501a728566cd6a700cc8a  src/cores/sid/upstream/src/sid.cc
+a11c710084f6401ccad05d2d00806931184b6ae4f786a046b199972713bbd524  src/cores/sid/upstream/src/sid.h
 c99bb4abffae87037a3449019e4b9da77087c2b9e262385db272b64e1f579ddd  src/cores/sid/upstream/src/siddefs.h
 c4b30cd64b7f12e4c4bc9ce85089eae7c9a0d2f13137ec73382eb312a00b98f2  src/cores/sid/upstream/src/spline.h
 5a431d1900dcb18f8cc48c6cb90656ec79480b2386879fa9fab07b6d3bdedbe5  src/cores/sid/upstream/src/voice.cc
 2b287206a30eb72f08b8f8b3a2db23524a04b14b95cebb2f27e3d3a04b55db90  src/cores/sid/upstream/src/voice.h
 2d45c1408876072a554d552ed993023efc46bc17d3668373b66a7c4eb9f03b18  src/cores/sid/upstream/src/wave.cc
-1c0db6e9eafa4084cf6be0a5fca6ab725e7066e2ff91d653777e380f6396a3f3  src/cores/sid/upstream/src/wave.h
+444467183db6414748e5f664c6238a0c5d07548e50dcd253504017d6d96ad537  src/cores/sid/upstream/src/wave.h
 daba4829ec6891b0b8abeb8cdd419ffaf702ed1cca23162fe15a5f1712815d5d  src/cores/sid/upstream/src/wave6581_PST.cc
 00d647077b5c7823b1ef58a223ccd330f7a9ea5f4ebd0cd08fe0085140231189  src/cores/sid/upstream/src/wave6581_PS_.cc
 62cd2bff17bf898727ebab82aadbedd3714cf4426ed044a012968505196cfe42  src/cores/sid/upstream/src/wave6581_P_T.cc

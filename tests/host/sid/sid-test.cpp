@@ -213,12 +213,14 @@ static void Quick (void)
 		}
 		// (a chip is not copied, as its oscillators know each other: the same one twice)
 		const WaveformGenerator Start[3] = { a.voice[0].wave, a.voice[1].wave, a.voice[2].wave };
-		a.clock_sync (Got, n, nCycles);
-		const reg24 End[3] = { a.voice[0].wave.accumulator, a.voice[1].wave.accumulator, a.voice[2].wave.accumulator };
+		const bool Sounds[3] = { Any (3) != 0, Any (3) != 0, Any (3) != 0 }, All[3] = { true, true, true };	// (what is not heard)
+		a.clock_sync (Got, n, nCycles, Sounds);
+		const WaveformGenerator End[3] = { a.voice[0].wave, a.voice[1].wave, a.voice[2].wave };
 		for (int v = 0; v < 3; v++) a.voice[v].wave = Start[v];
-		for (int i = 0; i < n; i++) a.clock_sync (nCycles, Want[0][i], Want[1][i], Want[2][i]);
+		for (int i = 0; i < n; i++) a.clock_sync (nCycles, Want[0][i], Want[1][i], Want[2][i], All);
 		for (int v = 0; v < 3; v++)
-			bSync = bSync && memcmp (Got[v], Want[v], n * sizeof (float)) == 0 && End[v] == a.voice[v].wave.accumulator;
+			bSync = bSync && (!Sounds[v] || memcmp (Got[v], Want[v], n * sizeof (float)) == 0) && End[v].accumulator == a.voice[v].wave.accumulator
+				&& End[v].shift_register == a.voice[v].wave.shift_register;
 	}
 	for (unsigned nCase = 0; nCase < 400; nCase++)
 	{

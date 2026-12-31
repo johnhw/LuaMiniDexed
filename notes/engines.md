@@ -3,7 +3,7 @@
 > **Read it** before you change the core `sid`, `sampler`, `pad` or `retro`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
 > **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) is built, timed on a PC alone, not heard yet.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
-> A DX7 note takes 1.2 us a block, a sampler's voice 2, a pad's note 3, a SID's 7 to 9. Files are read 16 KB a pass, since notes wait for the main loop.
+> A DX7 note takes 1.2 us a block, a sampler's voice 2, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
 
 [`core-design.md`](core-design.md#what-each-core-showed) has what each showed of the form of a core.
 
@@ -38,13 +38,32 @@ On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua)), all it does
 
 | | |
 |---|---|
-| a note (a whole chip: three oscillators, filter), a block | 7.0-9.0 us, 0.55% of a core |
-| with sync | 16.6 us |
-| 32 TGs of 8 notes | 1,767 us |
-| 32 TGs of 16 notes | 3,500 us: too many. The CPU guard brings it to 12 a TG after 6 late chunks |
+| a note (a whole chip: three oscillators, filter), a block | 2.6-3.5 us, 0.2-0.3% of a core; 4.1-4.7 for three of the 16 factory voices |
+| with sync | 4.7 us |
+| 32 TGs of 8 notes | 747 us |
+| 32 TGs of 12 notes | 1,028 us |
+| 32 TGs of 16 notes | 1,345 us, none late |
 
-So about 380 notes fit, at 6 times a DX7 note, with the aliasing 25 dB lower than `SAMPLE_FAST`'s and the cutoff right
-([`upstream_patches.md`](upstream_patches.md)). Not done: a voice whose envelope does not move in a block still counts it sample by sample, and an oscillator that is off is still worked out.
+So the 512 notes that 32 TGs can have fit in half the time there is, at 2 to 4 times a DX7 note each, with the aliasing 25 dB lower than `SAMPLE_FAST`'s and the
+cutoff right ([`upstream_patches.md`](upstream_patches.md)).
+
+**Quicker, the same samples** (31 December 2026; [`resid-quick.diff`](upstream_patches.md#resid-quickdiff-the-same-samples-in-less-time)). It was 7.0-8.7 us a
+note, 14.8 with sync, and 32 TGs of 16 notes took 3,117 us with chunks late. In cycles a note a block, 16 notes of one TG:
+
+| | Before | Waves and envelopes by runs | And four chips side by side |
+|---|---|---|---|
+| a pulse | 12,922 | 7,723 | 3,878 |
+| a saw, a pulse and a triangle | 13,174 | 8,983 | 5,065 |
+| three waves of a triangle and a pulse at once | 15,394 | 12,330 | 8,331 |
+| noise | 16,860 | 10,327 | 6,500 |
+| a synchronized saw | 29,314 | 14,181 | 7,915 |
+| one note alone, two pulses | 15,592 | 10,166 | 10,910 |
+
+- **Tried and dropped:** the combined waves' means by a `double`'s product in place of a division, each sum used twice: a fifth fewer
+  instructions, 4% more cycles (8,300 to 8,635), as the numbers go between the two kinds of registers.
+- **Found, and left as it is:** reSID's `reset ()` does not set an oscillator's wave, and the core writes no register that is 0 already. So one that is off has the
+  wave that was in the memory. It is not heard, but a noise there steps its register, and where that is heard later it goes on from another place.
+- **Left:** noise steps its register for each sample; and a sample in which a synchronizing oscillator turns is still worked out in parts, as before.
 
 ## The sampler as built
 

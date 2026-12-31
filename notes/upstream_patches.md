@@ -275,7 +275,7 @@ upstream's file too, with the address and undefined behaviour sanitisers.
 - **The waves by runs** (`clock_mean`, `above`): between two edges a pulse stays, and a saw goes straight on. How many
   samples that is takes one division; only the sample with the edge in it is worked out as before.
 - **The envelopes by runs** (`EnvelopeGenerator::clock (out, n, cycles)`): a level stays between two steps of the rate counter,
-  and at the sustain level altogether. An oscillator whose envelope is at 0 throughout is only moved on.
+  and at the sustain level altogether. An oscillator whose envelope is at 0 throughout is only moved on (a noise is still stepped: its register goes on).
 - **Synchronized**, all the samples before the next step of an oscillator that synchronizes another go at once.
 - **Four chips side by side** (a `render ()` for up to four, with their gains): in a filter each sample waits for the last
   one, about 28 cycles on a Pi 4, whether the processor does that for one chip or for four.

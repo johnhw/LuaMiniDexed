@@ -25,7 +25,8 @@ What a core has to know is in [`api.md`](../src/cores/api.md#oversampling). At t
 
 - **The sampler's 64 frames** between two steps of its own envelopes are TinySoundFont's, and at its rate: with N they come N times as often.
 - **A preset with `oversampling`** (the release card's has 2) now costs a TG with the sampler or the square nearly twice what it did; the SID and the pad cost at 2x what they always did.
-- **The stack:** the pad has 83 KB of buffers on it (used in full at 32x alone), of the 128 KB that a core has.
+- **The stack:** the pad has 83 KB of buffers on it, of the 128 KB that a core has. Measured in the kernel (31 December 2026: 32 TGs of 32 notes of the
+  factory voices, at 32x), the audio cores' stacks are used 85,216 bytes deep at the most, 45,856 left; it was 66,960 before the pad's notes went in pairs.
 
 ## What runs at which rate
 
