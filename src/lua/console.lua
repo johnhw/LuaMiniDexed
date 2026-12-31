@@ -841,19 +841,20 @@ commands.test = { function(args)
   if not name then return nil, Usage end
   local ok, test = pcall(require, "tests." .. name)
   if not ok then return nil, test end
-  local has_left, left = pcall(require, "tests.left")   -- (what it leaves changed is a failure)
-  local before = has_left and not test.leaves and left.state()
   local start = clock_us()
   -- a test may take seconds in one go
   local watchdog = native.md_watchdog_enable(0)
+  local has_left, left = pcall(require, "tests.left")   -- (what it leaves changed is a failure)
+  local before = has_left and not test.leaves and left.state()
   -- (outside any handler: a test sets hooks.current to act as a script)
   local current = hooks.current
   hooks.current = nil
   local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)
   hooks.current = current
+  local changed = ok_run and before and left.since(before) or {}
   native.md_watchdog_enable(watchdog)
   if not ok_run then return nil, passed end
-  for _, what in ipairs(before and left.since(before) or {}) do
+  for _, what in ipairs(changed) do
     log("test %s: FAILED left behind: %s", name, what)
     passed = false
   end
