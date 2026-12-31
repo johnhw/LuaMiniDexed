@@ -397,6 +397,7 @@ M.Menus = {
     { "Master Volume", "master_volume", alone = true, kept = true },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
     { "Venue EQ", menu = "venue_eq", kept = true }, { "Screen", menu = "screen", screen = true, kept = true },
+    { "Undo", "@undo", detail = function() return require("menu").undo_name() end }, { "Panic", "@panic" },
     { "Problems", "@problems" }, { "Lock", "@lock" },
     { "SD Card", "@card", locked = true },
   },
@@ -469,7 +470,9 @@ M.Menus = {
   },
   save = {
     { "Overwrite", "@save", "overwrite", detail = function() return perfs.name() end },
-    { "New", "@text", "performance_name" }, { "Use at start", "@save", "default", was = "Save as default" },
+    { "New", "@text", "performance_name" },
+    -- (what the box starts with now: a sound that was saved is not it by that)
+    { "Use at start", "@save", "default", was = "Save as default", detail = function() return "Now: " .. perfs.startup_name() end },
     { "Export JSON", "@save", "export" },
   },
   -- (set on every TG at once; named as in the TG's menu)

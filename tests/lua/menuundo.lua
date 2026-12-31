@@ -213,6 +213,26 @@ function M.run(log)
   performance.capture()
   log(("a performance's capture (in the load job): %d us"):format(fault.clock() - t0))
 
+  -- a press on the one that plays: asked, if it was changed; and Undo and Panic, to be found
+  menu.go("/Performance/Load")
+  menu.event("select")
+  settle()
+  check("Load pressed: as it is on the card", (select(2, menu.message_text())), "Loaded: play")
+  menu.dismiss()
+  local as_loaded = S.get(1, "cutoff")
+  S.set(1, "cutoff", 34)
+  menu.event("select")
+  settle()
+  check("Load pressed: changed", (select(2, menu.shown_text())), "Reload it?")
+  menu.event("up")
+  menu.event("select")
+  settle()
+  check("Load pressed: loaded again", S.get(1, "cutoff"), as_loaded)
+  menu.go("/Undo")
+  settle()
+  check("Undo in the menu", S.get(1, "cutoff"), 34)
+  menu.undo_clear()
+
   -- several steps before the first is loaded; where Save goes, undone
   if performance.last() >= 4 then
     menu.undo_clear()
@@ -431,7 +451,10 @@ function M.run(log)
   check("before a load", counts(), "1/0")
   performance.select(performance.current())     -- (as a MIDI program change)
   settle()
-  check("a load from elsewhere: cleared", counts(), "0/0")
+  check("a load from elsewhere: a step", counts(), "2/0")
+  performance.apply_table(performance.capture())        -- (as the patch editor's)
+  settle()
+  check("a performance sent: cleared", counts(), "0/0")
 
   menu.UndoRun = run
   menu.undo_clear()

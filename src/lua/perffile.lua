@@ -186,6 +186,7 @@ M.Tables = { "effects", "mod", "gamepad" }
 
 -- The performance's own settings, apart from its TGs
 M.extra_schema = {
+  { "name", "string", "", max_length = 32, doc = "what it is called, of the start-up performance (performance.lua), whose file name says nothing, and of one the patch editor sends; any other is called as its file is" },
   { "midi_thru.from", "string", "", doc = "MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it; \"off\": none, whatever they have" },
   { "midi_thru.to", "string", "", doc = "e.g. \"ttyS1\"" },
   { "tempo", "real", 0, min = 0, max = 300, doc = "beats a minute for this performance (tempo.lua); 0: as the settings have it" },

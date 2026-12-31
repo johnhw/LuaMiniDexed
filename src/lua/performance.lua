@@ -64,8 +64,10 @@
 --                                counts from
 --   performance.name([id])       a performance's name; with no id the current one's, which may
 --                                be of another bank than the one listed
---   performance.where()          where the current performance is: { bank, id, name, path (its
---                                file) }, for apply_table
+--   performance.place()          "001:123": its bank and number
+--   performance.startup_name()   that of the start-up performance (its file has it: name)
+--   performance.where()          where the current performance is: { bank, id, name, title (its
+--                                own name, if it has one), path (its file) }, for apply_table
 --   performance.capture([step])  the settings now, as a performance file's table. step(): called
 --                                often, to yield
 --   performance.script_settings(name, rows, apply, changed)   a script's settings, saved
@@ -129,12 +131,13 @@ local st = {
   banks = nil,          -- perf.list_banks(); nil: no performance directory
   bank = 1,             -- the bank listed in perfs (from 1)
   perfs = { names = {}, files = {}, last = 0 }, -- the bank's performances
-  -- the current performance: its bank, number, name and file (none: it was deleted), set
+  -- the current performance: its bank, number, name (title: its own, if that is not its file's) and file (none: it was deleted), set
   -- whole (a later bank change does not move it: Save writes to this file)
   now = { bank = 1, id = 1, name = perf.DefaultName, path = nil },
   -- program changes on it select performances (performance.select_channel)
   select_channel = config.default("performance.select_channel"),
   bank_msb = 0,         -- its bank MSB
+  startup = nil,        -- the start-up performance's own name
 }
 M.state = st
 
@@ -181,12 +184,14 @@ function M.valid(id)
 end
 
 function M.name(id)
-  if id == nil then return st.now.name end
-  if st.bank == 1 and id == 1 then return perf.DefaultName end
+  if id == nil then return st.now.title or st.now.name end
+  if st.bank == 1 and id == 1 then return M.startup_name() end
   local name = st.perfs.names[id]
   if name == "" then return ("Perf%06d"):format(id) end
   return name or ""
 end
+
+function M.startup_name() return st.startup or perf.DefaultName end
 
 function M.bank()
   return st.bank
@@ -198,6 +203,9 @@ end
 function M.loaded_bank()
   return st.now.bank
 end
+
+-- "001:123", the bank and the number of the one that plays, as a program change needs them
+function M.place() return ("%03d:%03d"):format(st.now.bank, st.now.id) end
 
 function M.last_bank()
   return st.banks and st.banks.last or 0
@@ -221,11 +229,12 @@ local function free_number()
   end
 end
 
--- The name offered for a new performance: TG 1's voice's, or "Perf000005" if that has none; with a number after it
+-- The name offered for a new performance: its own (the patch editor's), or TG 1's voice's, or "Perf000005" if that has none; with a number after it
 -- if one in the bank is called that already ("BRASS   1 2")
 local safe_name                 -- (below)
 function M.new_name()
-  local name = safe_name(S.voice_name(1)):match("^%s*(.-)%s*$")
+  local own = st.now.title ~= M.startup_name() and st.now.title
+  local name = safe_name(own or S.voice_name(1)):match("^%s*(.-)%s*$")
   if name == "" then name = ("Perf%06d"):format(free_number() or st.perfs.last + 1) end
   local there = {}
   for id = 1, perf.PerBank do
@@ -316,9 +325,13 @@ function M.bank_asked()
   end
 end
 
+-- What the menus do as a performance is loaded that they did not ask for (a button's, MIDI's, a script's):
+-- fn(id) runs before anything of it is changed (it may yield), and what it gives, fn(ok), once it is loaded
+M.watch_load = nil
+
 function M.select(id, done, before, bank)
   if id then strace("perf_set id=%u", id) end
-  return request("select", { id = id, bank = bank or M.bank_asked() }, done, before)
+  return request("select", { id = id, bank = bank or M.bank_asked(), watched = not before }, done, before)
 end
 
 function M.bank_select(b, done)
@@ -333,6 +346,11 @@ function M.reload(done)
   if not st.now.path then return nil, "the performance has no file yet" end
   request("reload", true, done)
   return true
+end
+
+-- Whether what plays differs from its file: done(true, nil, it does)
+function M.ask_edited(done)
+  request("edited", true, done)
 end
 
 -- Load the bank's first performance after the next bank select: true, or nil
@@ -383,11 +401,19 @@ end
 
 local clamp = util.clamp
 
+-- What MIDI asked for is not on the card (else nobody knew why the sound was another, or the same)
+local function not_there(what)
+  log.warn("program change: %s", what)
+  display.message("Perf", what, "Not loaded", M.KeptMs, true)
+end
+
 -- Chooses a performance bank (from 1), as MIDI or the menus do: the
 -- bank is listed (and its first performance loaded, after M.first())
 function M.choose_bank(b)
   strace("bank_perf bank=%u", b)
-  if bank_valid(b) then
+  st.refused_bank = not bank_valid(b) and st.banks and b or nil
+  if st.refused_bank then not_there(("No bank %d"):format(b))
+  else
     M.bank_select(b)
     S.parameter_changed()
   end
@@ -416,10 +442,15 @@ end
 function M.program(pgm)
   strace("program_perf pgm=%u", pgm)
   if st.select_channel ~= Disabled then
+    -- (its number is one of a bank that is not there: not the same number of the bank before)
+    if st.refused_bank then
+      not_there(("No bank %d"):format(st.refused_bank))
     -- (a bank just chosen is listed in a later pass: do_select looks there)
-    if jobs.asked("list") or M.bank_asked() or valid(pgm + 1) then
+    elseif jobs.asked("list") or M.bank_asked() or valid(pgm + 1) then
       strace("perf_set id=%u", pgm + 1)
-      request("select", { id = pgm + 1, bank = M.bank_asked(), keep_edits = true })
+      request("select", { id = pgm + 1, bank = M.bank_asked(), keep_edits = true, watched = true })
+    else
+      not_there(("No number %d"):format(pgm + 1))
     end
     S.parameter_changed()
   end
@@ -484,6 +515,9 @@ local root_kept, refused_pads
 -- form: perf.Tables or perf.extra_schema, or the performance.load and
 -- performance.save hooks).
 M.Sections = {
+  { "name",             -- (that of a file in a bank is its file's: reload)
+    apply = function(v) v = v:gsub("%c", " ") st.now.title = v ~= "" and v or nil end,
+    gather = function() return st.now.title or "" end },
   { "effects",          -- the settings', with the performance's own values
     apply = function(v)
     for _, name in ipairs(fx.apply(v)) do
@@ -822,6 +856,7 @@ local function reload()
   local ok, p, err = fault.call("performance: " .. file, load_file, path)
   if p then
     apply(p)
+    if st.now.path == perf.DefaultFile then st.startup = st.now.title else st.now.title = nil end
   elseif ok then
     fault.warn(file, err)
   else                                  -- (said; nothing is applied yet)
@@ -1055,9 +1090,10 @@ local function do_put_tgs(states)
   return true
 end
 
--- The synthesizer's settings into the file path
-local function save_to(path)
+-- The synthesizer's settings into the file path (name: one of its own to go with them)
+local function save_to(path, name)
   local p, extra, count = gather(function() yield("gather TG") end)
+  p.name = name or ""
   local function step() yield("serialize TG") end
   local text
   if path:lower():match("%.json$") then -- (a file of the editor's: kept so)
@@ -1094,13 +1130,16 @@ local function do_save(default)
     if not ok then return nil, why end
     fault.warn(file, "did not load: kept as " .. kept)
   end
-  local ok, why = save_to(path)
-  if ok and default then                -- SD:/performance.lua, selected if bank 1 is listed
+  -- (the start-up file's name says nothing: it has the performance's own)
+  local name = path == perf.DefaultFile and M.name() ~= perf.DefaultName and M.name() or nil
+  local ok, why = save_to(path, name)
+  if not ok then return nil, why end
+  if path == perf.DefaultFile then st.startup = name end
+  if default then                       -- SD:/performance.lua, selected if bank 1 is listed
     set_bank(1)
-    if st.bank == 1 then
-      set_performance(1)
-    end
+    if st.bank == 1 then set_performance(1) end
   end
+  st.now.title = name                   -- (nil: it is called as its file)
   return ok, why
 end
 
@@ -1232,6 +1271,7 @@ local function edited()
     yield("compare TG")
   end
   now.tg, saved.tg = {}, {}
+  if st.now.path ~= perf.DefaultFile then saved.name = "" end    -- (as reload has it)
   return not util.same(perf.table(now, 0, extra), perf.table(saved, 0, root.scripts))
 end
 
@@ -1257,9 +1297,11 @@ local function do_select(arg)   -- (a select asked meanwhile is done after)
     display.message("Perf", "Edits kept", M.name(), M.KeptMs, true)
     return true
   end
+  local ended = arg.watched and M.watch_load and M.watch_load(id)
   set_performance(id)
   local ok, why, said = reload()
   if not ok then st.now = was end
+  if ended then ended(ok) end
   return ok, why, said
 end
 
@@ -1313,7 +1355,7 @@ local function do_apply(arg)
   ensure_playable()
   if where then
     if where.bank ~= st.bank then set_bank(where.bank) end
-    st.now = { bank = where.bank, id = where.id, name = where.name or M.name(where.id), path = where.path }
+    st.now = { bank = where.bank, id = where.id, name = where.name or M.name(where.id), title = where.title, path = where.path }
     S.display_changed()
   end
   return true
@@ -1336,7 +1378,13 @@ Do = {
   peek = do_peek,
   take = do_take,
   put_tgs = do_put_tgs,
-  reload = reload,
+  reload = function()
+    local ended = M.watch_load and M.watch_load(st.now.id)
+    local ok, why, said = reload()
+    if ended then ended(ok) end
+    return ok, why, said
+  end,
+  edited = function() return true, nil, edited() end,
   save = do_save,               -- (true: as the default performance)
   save_new = do_save_new,
   bank = do_bank,

@@ -613,6 +613,11 @@ commands.perf = { function(args)
   elseif what == "save" then
     local ok, why = performance.save_as(false, perf_done("saved", true))
     if not ok then return nil, why end
+  elseif what == "start" then
+    local ok, why = performance.save_as(true, function(ok, why)
+      log("perf: %s", ok and "the Pi starts with this now: " .. performance.name() or "not saved: " .. tostring(why))
+    end)
+    if not ok then return nil, why end
   elseif what == "export" and args[2] then      -- the editor's JSON
     local tg = tonumber(args[3])
     if args[3] and not (tg and tg >= 1 and tg <= native.md_tg_count()) then return nil, Usage end
@@ -662,9 +667,12 @@ commands.perf = { function(args)
   elseif what then
     return nil, Usage
   end
-  if not what then log("performance %s%s", (perf_now()), performance.busy() and " (busy)" or "") end
-end, "[list|load N|bank N|save|export PATH [TG]|import PATH [TG]|take N TG[>TG]...|scripts [NAME...|-]|stats [reset]]",
-   "the current performance; the bank's; load one, or save over the current one; export it (or a TG) as the editor's JSON, or import one; take TGs of another (take 5 2>1: its TG 2 into TG 1); the scripts it needs" }
+  if not what then
+    log("performance %s%s", (perf_now()), performance.busy() and " (busy)" or "")
+    log("the Pi starts with %s", performance.startup_name())
+  end
+end, "[list|load N|bank N|save|start|export PATH [TG]|import PATH [TG]|take N TG[>TG]...|scripts [NAME...|-]|stats [reset]]",
+   "the current performance; the bank's; load one, or save over the current one; have the Pi start with it; export it (or a TG) as the editor's JSON, or import one; take TGs of another (take 5 2>1: its TG 2 into TG 1); the scripts it needs" }
 
 commands.synth = { function(args)
   if args[1] ~= "dump" then return nil, Usage end
