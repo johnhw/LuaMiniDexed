@@ -785,6 +785,8 @@ extern "C"
 	/* The C heap's untouched space in KB (freed blocks, which are */ \
 	/* reused, not counted): for finding leaks, as it only goes down */ \
 	X (unsigned, md_heap_free, (void)) \
+	/* 1: Lua was refused memory since it started, and is nearly as full now (a script's garbage, say) */ \
+	X (int, md_lua_needs_collecting, (void)) \
 	/* Recording (core/recording.h, notes/recording.md). The memory: */ \
 	/* nSeconds at the output's rate and channels, leaving nReserveMB */ \
 	/* free; the seconds given (less if there is not the room; a */ \

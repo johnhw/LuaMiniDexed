@@ -71,6 +71,8 @@ public:
 	// started: the heap's lists keep what it freed, for those sizes only,
 	// so a new Lua may find little (CKernel::Reset reboots instead)
 	static bool MemoryRanOut (void);
+	// Memory was refused, and Lua is as full again: who begins something large frees the garbage first (jobs.lua)
+	static bool NeedsCollecting (void);
 
 	// The watchdog: a kernel timer every 10 ms, while Lua runs (main.tick,
 	// and with ten times the limits the start and any call from C++

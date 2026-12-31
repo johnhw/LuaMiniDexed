@@ -100,6 +100,8 @@ function M.tick()
   if not co then
     local job = table.remove(M.waiting, 1)
     if not job then return end
+    -- (what a script left that took all the memory: C++ frees it now and then, and a save may come before)
+    if native.md_lua_needs_collecting() ~= 0 then collectgarbage() end
     co, M.doing = coroutine.create(job.fn), job
   end
   local job = M.doing

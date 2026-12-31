@@ -53,7 +53,9 @@ wait 300
 lua print("PLAYS", (require("synth").voice_count(1)), require("native").md_tg_peak(1) > 0, require("record").status().state)
 lua require("performance").save_as(false, function(ok, why) print("SAVED", ok, why) end)
 wait 1500
-lua require("performance").save_as(false, function(ok, why) print("SAVED", ok, why) end)
+lua KEEP = {} for i = 1, 400000 do KEEP[i] = { i } end
+lua T = {} for i = 1, 20000 do T[i] = ("y"):rep(65536) .. i end
+lua T = nil require("performance").save_as(false, function(ok, why) print("AT ONCE", ok, why) end)
 wait 1500
 quit 0
 EOF2
@@ -61,6 +63,7 @@ EOF2
 	check "$kb KB of the heap left, recording: a script is refused the rest" "$L" "GREEDY	false	not enough memory"
 	check "$kb KB of the heap left: a note plays then, and is recorded" "$L" "PLAYS	1	true	recording"
 	check "$kb KB of the heap left: a performance is saved" <(grep -a "lua: SAVED" "$L" | head -1) "SAVED	true"
+	check "$kb KB of the heap left: and at once after a script took it all, where a collection takes long" "$L" "AT ONCE	true"
 	grep -a "Full reset\|Lua stopped" "$L" && { echo "memory: $kb KB left: Lua was reset: FAILED"; STATUS=1; }
 done
 
@@ -74,8 +77,9 @@ quit 0
 EOF2
 check "20 MB left: a note plays" "$OUT/memory-20000.log" "PLAYS	1"
 
+# (within some seconds: whatever C++ makes next)
 left 0 <<'EOF2' > /dev/null
-wait 500
+wait 4000
 lua print("NOT STOPPED")
 quit 0
 EOF2

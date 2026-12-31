@@ -424,6 +424,11 @@ CDevice *LogInsertDevice (CDevice *pDevice)
 	return pInner;
 }
 
+int md_lua_needs_collecting (void)
+{
+	return CLuaEngine::NeedsCollecting ();
+}
+
 unsigned md_heap_free (void)
 {
 	// (what Lua and C++ allocate from; above 1 GB only a recording goes)

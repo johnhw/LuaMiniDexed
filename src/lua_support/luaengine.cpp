@@ -221,6 +221,16 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 	return pResult;
 }
 
+static bool NearCeiling (void)
+{
+	return s_nLuaBytes > s_nCeiling / 4 * 3;
+}
+
+bool CLuaEngine::NeedsCollecting (void)
+{
+	return s_nRefused != 0 && NearCeiling ();
+}
+
 bool CLuaEngine::MemoryRanOut (void)
 {
 	return s_nRefused != 0;
@@ -599,7 +609,7 @@ void CLuaEngine::Tick (void)
 	// had when the heap refused it, also: what a script left would keep the
 	// heap full, and a save would be refused next
 	const bool bHungry = s_nRefused != nRefused;
-	const bool bNear =    s_nLuaBytes > s_nCeiling / 4 * 3
+	const bool bNear =    NearCeiling ()
 			   && CTimer::GetClockTicks () - s_nCollectedAt > s_nCollectWait;
 	if ((bHungry || bNear) && CollectAll () && !bOK && ++m_nHungryTicks < 3)
 	{
