@@ -66,7 +66,7 @@ few ns from day to day.
 | the host's, no route | 5,110-5,120 |
 | 1, 2, 4, 8 routes (the eight with every kind of source) | 5,200, 5,220-5,250, 5,250, 5,270-5,290 |
 
-So eight routes cost 3% of a pad's note. The SID's (before it was made quicker) and the sampler's notes cost what they did, within what one run differs from the next (7%): 8,200-8,500 and 2,400-2,700, and four routes 100 to 250 more. The DX7 has none of it.
+So eight routes cost 3% of a pad's note. The SID's and the sampler's notes (before both were made quicker) cost what they did, within what one run differs from the next (7%): 8,200-8,500 and 2,400-2,700, and four routes 100 to 250 more. The DX7 has none of it.
 
 **The pad's DX7 envelopes** ([`dx7notes.h`](../src/audio/dx7notes.h); Pi 4, 29 December 2026, both kernels in one session), the longest chunk of 32 TGs, everything else off:
 

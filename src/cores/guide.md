@@ -191,7 +191,7 @@ A Pi 4 has three cores for the sound. A chunk of 128 frames plays for 2667 µs, 
 | A note of | Costs | Of one core's time |
 |---|---|---|
 | the DX7, six operators | 1.2 µs | 0.09% |
-| the sampler, one region | 2 µs | 0.15% |
+| the sampler, one region | 1.1 µs | 0.08% |
 | the pad, stereo, at twice the rate | 3.0 µs | 0.22% |
 | the SID, a chip for each note | 3 to 5 µs | 0.3% |
 

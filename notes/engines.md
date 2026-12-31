@@ -3,7 +3,7 @@
 > **Read it** before you change the core `sid`, `sampler`, `pad` or `retro`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
 > **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) is built, timed on a PC alone, not heard yet.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
-> A DX7 note takes 1.2 us a block, a sampler's voice 2, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
+> A DX7 note takes 1.2 us a block, a sampler's voice 1.1, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
 
 [`core-design.md`](core-design.md#what-each-core-showed) has what each showed of the form of a core.
 
@@ -71,13 +71,28 @@ On a Pi 4, with [`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua). A chunk
 
 | | |
 |---|---|
-| a voice (one layer of a note), a block | 1.9-2.1 us, 0.15% of a core |
-| a note of two layers: a stereo pair, a piano and its tines | 4.3-4.7 us |
-| 32 TGs of 16 notes, of two real fonts | 1,036 us |
-| 32 TGs of 32 notes, of one and two layers | 2,440 us, none late |
+| a voice (one layer of a note), a block | 1.0-1.3 us, 0.08% of a core |
+| a note of two layers: a stereo pair, a piano and its tines | 2.0-2.3 us |
+| 32 TGs of 16 notes, the factory voices | 704 us |
+| 32 TGs of 32 notes, of one and two layers | 1,210 us, none late |
 
-So a TG has 32 notes and 64 voices, and about 1,400 voices fit in all. A voice costs a fifth more than in the trial, for the cubic interpolation and the gains that ramp
-([`upstream_patches.md`](upstream_patches.md)).
+So a TG has 32 notes and 64 voices.
+
+**Quicker, the same samples** (31 December 2026; [`tsf-quick.diff`](upstream_patches.md#tsf-quickdiff-the-same-samples-in-less-time)). It was 2.2-2.5 us a note, 4.3-4.7 with
+two layers, and the 32 TGs of 32 notes took 2,311 us (729 with 8 notes, now 441). In cycles a voice a block, most of a voice's time by part, with the built-in font:
+
+| | Before | Now |
+|---|---|---|
+| reading its samples, at its pitch, with the cubic | 2,430 | about 800 |
+| its filter (every voice has one, unless the font opens it past 23 kHz) | 890 | 480, four voices at once |
+| the gain and the mix | 320 | 140 |
+| powers and what else begins a block | 380 | 40 |
+
+- **Tried and dropped:** the positions of a whole run first, and then the curves (no quicker); whole numbers made into floats by an addition and a subtraction, which either pipe of the
+  processor can do (4% slower).
+- **Mind** a vector that is put together in memory from two halves and read back whole: the processor waits for it. It cost the filter 9% and the reading 6%, and which code the
+  compiler makes so changes with a line moved.
+- **Left:** a sample next to a loop's end is read by itself, and the positions are added up one by one, as each is rounded.
 
 **Loading:** 17 MB in 3.5 s (5 MB a second), the notes going on, no chunk late. It takes a step in each pass of the main loop, which the notes wait for. So the steps are small:
 
