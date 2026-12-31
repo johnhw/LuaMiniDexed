@@ -24,7 +24,6 @@
 -- The hash covers each check's name and result.
 
 local N = require "native"
-local ffi = require "ffi"
 local menu = require "menu"
 local midi = require "midi"
 local actions = require "actions"
@@ -38,14 +37,8 @@ local keycodes = require "keycodes"
 
 local M = {}
 
-local function settle()
-  local limit = N.md_clock_us() + 5000000
-  while performance.busy() and N.md_clock_us() < limit do
-    N.md_watchdog_kick()
-    performance.tick()
-  end
-  return not performance.busy()
-end
+local pump = require "tests.pump"
+local settle = pump.settle
 
 function M.run(log)
   local check = require("tests.check").new(log)
@@ -403,20 +396,14 @@ function M.run(log)
   menu.event("up")
   local played = 0
   local kbd = pckeyboard.new(function() played = played + 1 end)
-  local report = ffi.new("uint8_t[8]")
-  local function press(mods, code)
-    report[0], report[1] = mods, code
-    kbd(report, 8)
-    report[0], report[1] = 0, 0
-    kbd(report, 8)
-  end
+  local function press(code, mods) pump.press(kbd, code, mods) end
   local Ctrl, Z, Y = keycodes.Ctrl, keycodes.letter "Z", keycodes.letter "Y"
-  press(Ctrl, Z)
+  press(Z, Ctrl)
   check("ctrl+z", S.get(1, "cutoff"), 30)
-  press(Ctrl, Y)
+  press(Y, Ctrl)
   check("ctrl+y", S.get(1, "cutoff"), 31)
-  press(Ctrl, Z)
-  press(Ctrl + keycodes.Shift, Z)
+  press(Z, Ctrl)
+  press(Z, Ctrl + keycodes.Shift)
   check("ctrl+shift+z", S.get(1, "cutoff"), 31)
   check("no notes", played, 0)
   actions.run("undo")

@@ -31,15 +31,7 @@ local M = {}
 
 local Dir = "SD:/t_h5files"
 
-local function settle()
-  local limit = native.md_clock_us() + 40000000    -- (a busy host)
-  while performance.busy() do
-    if native.md_clock_us() > limit then return false end
-    native.md_watchdog_kick()
-    performance.tick()
-  end
-  return true
-end
+local settle = require("tests.pump").settle
 
 local function write(path, text)
   local f = assert(io.open(path, "wb"))

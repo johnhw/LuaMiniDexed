@@ -16,8 +16,6 @@
 --      released; → in a list opens once (it does not repeat).
 -- The hash covers each check's name and result.
 
-local N = require "native"
-local ffi = require "ffi"
 local screen = require "screen"
 local panels = require "panels"
 local menu = require "menu"
@@ -26,8 +24,8 @@ local keys = require "menukeys"
 local pckeyboard = require "pckeyboard"
 local sched = require "sched"
 local S = require "synth"
-local performance = require "performance"
 local keycodes = require "keycodes"
+local pump = require "tests.pump"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -39,14 +37,7 @@ local Home, Delete, End = K.Home, K.Delete, K.End
 local F, Z = K.letter "F", K.letter "Z"
 
 -- (an undo of a checkpoint loads it as a performance: done in ticks)
-local function settle()
-  local limit = N.md_clock_us() + 5000000
-  while performance.busy() and N.md_clock_us() < limit do
-    N.md_watchdog_kick()
-    performance.tick()
-  end
-  return not performance.busy()
-end
+local settle = pump.settle
 
 function M.run(log)
   if not screentest.available(log) then return false end
@@ -203,7 +194,6 @@ function M.run(log)
     menu.event("back")
     local notes = 0
     local kbd = pckeyboard.new(function() notes = notes + 1 end)
-    local report = ffi.new("uint8_t[8]")
     -- the task a key held made last: the wait before it repeats, then the
     -- repeats (sched.lua's tasks)
     local function newest()
@@ -214,8 +204,7 @@ function M.run(log)
       return last
     end
     local before = newest()
-    report[1] = Down
-    kbd(report, 8)
+    pump.report(kbd, Down)
     check("down", menu.current().name, "Resonance")
     local wait, every = newest(), nil
     check("a wait", wait ~= nil and wait ~= before and wait.period == nil, true)
@@ -225,31 +214,25 @@ function M.run(log)
       check("repeated", menu.current().name, "Filter")
       every = newest()
       check("then every RepeatEvery", every and every.period, pckeyboard.RepeatEvery * 1000)
-      report[1] = 0
-      kbd(report, 8)
+      pump.report(kbd, 0)
       check("released: stopped", every and every.cancelled, true)
     end
     -- Ctrl let go while → is held: the steps after it are plain ones
     S.set(1, "cutoff", 50)
     menu.go("/TG1/Cutoff")
-    report[0], report[1] = K.Ctrl, Right
-    kbd(report, 8)
+    pump.report(kbd, Right, K.Ctrl)
     check("ctrl and right: 10 steps", S.get(1, "cutoff"), 60)
     wait = newest()
-    report[0] = 0
-    kbd(report, 8)
+    pump.report(kbd, Right)
     wait.fn()
     check("ctrl let go: repeated by 1", S.get(1, "cutoff"), 61)
-    report[1] = 0
-    kbd(report, 8)
+    pump.report(kbd, 0)
     menu.go("/TG1/Filter")
     menu.event("back")
     local last = newest()
-    report[1] = Right                             -- (opens Filter: no repeat)
-    kbd(report, 8)
+    pump.report(kbd, Right)                       -- (opens Filter: no repeat)
     check("right: opened, no repeat", newest() == last, true)
-    report[1] = 0
-    kbd(report, 8)
+    pump.report(kbd, 0)
     check("no notes", notes, 0)
 
   end)

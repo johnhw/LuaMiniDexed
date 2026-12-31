@@ -13,7 +13,6 @@
 --      apart; F11 back, the keys as they were; its text again at the next F11.
 -- The hash covers each check's name and result.
 
-local ffi = require "ffi"
 local T = require("native").test
 local screen = require "screen"
 local panels = require "panels"
@@ -26,6 +25,7 @@ local send = require "send"
 local synth = require "synth"
 local sc = require "screenconsole"
 local view = require "consoleview"
+local pump = require "tests.pump"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -129,13 +129,7 @@ function M.run(log)
   if not screentest.available(log) then return false end
   screentest.held(function()
     local kbd = pckeyboard.new(function() end)
-    local report = ffi.new("uint8_t[8]")
-    local function press(code, mods)
-      report[0], report[1] = mods or 0, code
-      kbd(report, 8)
-      report[0], report[1] = 0, 0
-      kbd(report, 8)
-    end
+    local function press(code, mods) pump.press(kbd, code, mods) end
     local function typ(s) screentest.typed(press, s) end
     local function settle()
       for _ = 1, 3 do sched.run() end

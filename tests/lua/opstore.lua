@@ -19,14 +19,7 @@ local waves = require "waves"
 
 local M = {}
 
-local function settle()
-  local limit = N.md_clock_us() + 5000000
-  while performance.busy() and N.md_clock_us() < limit do
-    N.md_watchdog_kick()
-    performance.tick()
-  end
-  return not performance.busy()
-end
+local settle = require("tests.pump").settle
 
 local ExtSize = voices.ExtSize
 

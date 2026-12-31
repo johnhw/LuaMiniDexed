@@ -17,10 +17,7 @@ local hash = require "tests.hash"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- The loudest of TG 1's chunks over ms
 local function peak(ms)

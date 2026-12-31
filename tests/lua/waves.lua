@@ -34,10 +34,7 @@ local function shape(w, t)
   return y
 end
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 function M.run(log)
   local checks = require("tests.check").new(log)

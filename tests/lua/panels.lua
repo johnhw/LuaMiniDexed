@@ -53,10 +53,10 @@ local fault = require "fault"
 local actions = require "actions"
 local sched = require "sched"
 local hooks = require "hooks"
-local ffi = require "ffi"
 local midi = require "midi"
 local keycodes = require "keycodes"
 local hash = require "tests.hash"
+local pump = require "tests.pump"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -494,14 +494,7 @@ function M.run(log)
       check(actions.run("table_page_down"), "the action table_page_down")
       panels.update(1)
       same(up(), "3 4 ", "the action: paged on")
-      local report = ffi.new("uint8_t[8]")
-      local function key(code, mods)           -- (a PC keyboard's press and release)
-        report[0], report[1] = mods, code
-        midi.keys(report, 8, "ukbd-test")
-        report[0], report[1] = 0, 0
-        midi.keys(report, 8, "ukbd-test")
-      end
-      key(keycodes.PageUp, 0x01)                -- (left Ctrl)
+      pump.press(midi.keys, keycodes.PageUp, 0x01)                -- (left Ctrl)
       panels.update(1)
       same(up(), "1 2 ", "Ctrl+Page Up: paged back")
       local no, why = panels.page(1, "nosuch")
@@ -553,13 +546,7 @@ function M.run(log)
     local idle = {}
     for i = 1, 25 do idle[i] = panels.value("v" .. i, function() return i end, { every = 0 }) end
     check(panels.show { name = "idle", widgets = idle }, "25 widgets that do not change")
-    for _ = 1, 200 do panels.update(1) end        -- (compiled, if it will be)
-    collectgarbage()
-    collectgarbage("stop")
-    local kb = collectgarbage("count")
-    for _ = 1, 200 do panels.update(1) end
-    local garbage = (collectgarbage("count") - kb) * 1024 / 200
-    collectgarbage("restart")
+    local garbage = pump.garbage(function() for _ = 1, 200 do panels.update(1) end end) * 1024 / 200
     check(garbage < 1000, ("a frame's garbage: %d bytes (under 1000)"):format(garbage))
 
     local step_ms = panels.StepMs

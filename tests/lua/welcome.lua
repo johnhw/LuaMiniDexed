@@ -32,10 +32,7 @@ local ESC = "\27"
 local Head = ESC .. "[H" .. ESC .. "[?25l"
 local ButtonCC = 102                    -- (a CC the test card's settings leave free)
 
-local function wait(ms)
-  local t = sched.now() + ms * 1000
-  while sched.now() < t do end
-end
+local wait = require("tests.pump").wait
 
 -- The welcome's ui.input hook is there
 local function hooked()

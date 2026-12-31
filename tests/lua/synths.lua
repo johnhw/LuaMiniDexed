@@ -45,10 +45,7 @@ function M.run(log)
     end
     return ok
   end
-  local function wait(ms)
-    local limit = N.md_clock_us() + ms * 1000
-    while N.md_clock_us() < limit do N.md_watchdog_kick() tick() end
-  end
+  local function wait(ms) require("tests.pump").wait(ms, tick) end
   local function until_(ms, done)
     local limit = N.md_clock_us() + ms * 1000
     while N.md_clock_us() < limit and not done() do N.md_watchdog_kick() tick() end

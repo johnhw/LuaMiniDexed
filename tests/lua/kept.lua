@@ -8,7 +8,6 @@
 --   into a bank, and the bank's other voices. What was learnt for a target that is not
 --   there. Leaves the synthesizer and the card as it found them.
 
-local N = require "native"
 local S = require "synth"
 local checkpoint = require "checkpoint"
 local datafile = require "datafile"
@@ -39,14 +38,7 @@ return {
 }
 ]]
 
-local function settle()
-  local limit = N.md_clock_us() + 8000000
-  while performance.busy() and N.md_clock_us() < limit do
-    N.md_watchdog_kick()
-    performance.tick()
-  end
-  return not performance.busy()
-end
+local settle = require("tests.pump").settle
 
 function M.run(log)
   local checks = require("tests.check").new(log)

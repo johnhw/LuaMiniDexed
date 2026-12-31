@@ -15,7 +15,6 @@
 --      and the action console stay (MiniDexed's) and do nothing.
 -- The hash covers each check's name and result.
 
-local ffi = require "ffi"
 local N = require "native"
 local T = N.test
 local screen = require "screen"
@@ -27,6 +26,7 @@ local actions = require "actions"
 local keycodes = require "keycodes"
 local lineedit = require "lineedit"
 local sc = require "screenconsole"
+local pump = require "tests.pump"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -110,13 +110,7 @@ function M.run(log)
 
     local notes = 0
     local kbd = pckeyboard.new(function() notes = notes + 1 end)
-    local report = ffi.new("uint8_t[8]")
-    local function press(code, mods)
-      report[0], report[1] = mods or 0, code
-      kbd(report, 8)
-      report[0], report[1] = 0, 0
-      kbd(report, 8)
-    end
+    local function press(code, mods) pump.press(kbd, code, mods) end
     local function typ(str) screentest.typed(press, str) end
     local function settle()
       for _ = 1, 3 do sched.run() end

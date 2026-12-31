@@ -16,10 +16,7 @@ local M = {}
 local Size = 13
 local Max = { [0] = 127, 99, 99, 7, 2, 63, 15, 7, 3, 16, 7, 3, 1 }
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 function M.run(log)
   local checks = require("tests.check").new(log)

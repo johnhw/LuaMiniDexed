@@ -16,7 +16,6 @@
 -- its cursor (lineedit.lua) and held to menukeys.TypedMax.
 -- The hash covers each check's name and result.
 
-local ffi = require "ffi"
 local screen = require "screen"
 local panels = require "panels"
 local menu = require "menu"
@@ -29,6 +28,7 @@ local keycodes = require "keycodes"
 local gamepad = require "gamepad"
 local help = require "help"
 local util = require "util"
+local pump = require "tests.pump"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -52,11 +52,7 @@ function M.run(log)
   menu.go("/TG1/Cutoff")
   menu.event("back")
   local kbd0 = pckeyboard.new(function() end)
-  local r0 = ffi.new("uint8_t[8]")
-  r0[1] = K.KeypadEnter                         -- (select)
-  kbd0(r0, 8)
-  r0[1] = 0
-  kbd0(r0, 8)
+  pump.press(kbd0, K.KeypadEnter)               -- (select)
   check("no view: keypad enter selects", menu.path(), "/TG1/Cutoff")
   menu.event("back")
 
@@ -172,18 +168,11 @@ function M.run(log)
     check("drawn", found, true)
     local kbd_notes = 0
     local kbd = pckeyboard.new(function() kbd_notes = kbd_notes + 1 end)
-    local report = ffi.new("uint8_t[8]")
-    report[1] = Z                                 -- (a note, but the field takes it)
-    kbd(report, 8)
-    report[1] = 0
-    kbd(report, 8)
+    pump.press(kbd, Z)                            -- (a note, but the field takes it)
     check("no note while open", kbd_notes, 0)
     local panics = 0
     hooks.on("midi.panic", function() panics = panics + 1 end, { name = "t_panic" })
-    report[0], report[1] = 1, 0x06                -- (Ctrl+C)
-    kbd(report, 8)
-    report[0], report[1] = 0, 0
-    kbd(report, 8)
+    pump.press(kbd, 0x06, 1)                      -- (Ctrl+C)
     hooks.off("midi.panic", "t_panic")
     check("ctrl+c while a value is typed: a panic", panics, 1)
     check("the key typed", view.field and view.field.ed.text, "42z")
@@ -210,15 +199,9 @@ function M.run(log)
     key(Esc); key(Esc)
 
     -- 5. ctrl, and the parser
-    report[0], report[1] = K.Ctrl, Z              -- Ctrl+Z
-    kbd(report, 8)
-    report[0], report[1] = 0, 0
-    kbd(report, 8)
+    pump.press(kbd, Z, K.Ctrl)
     check("ctrl+z: no note", kbd_notes, 0)
-    report[1] = Z                                 -- Z alone: a note on, then off
-    kbd(report, 8)
-    report[1] = 0
-    kbd(report, 8)
+    pump.press(kbd, Z)                            -- (alone: a note on, then off)
     check("z: a note", kbd_notes, 2)
     for _, c in ipairs {
       { "64", 64 }, { "-12", -12 }, { "64-12", 52 }, { "(1+2)*3", 9 }, { "+5", 15 },

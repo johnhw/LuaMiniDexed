@@ -14,7 +14,6 @@
 local datafile = require "datafile"
 local ffi = require "ffi"
 local bit = require "bit"
-local N = require "native"
 local synth = require "synth"
 local scripts = require "scripts"
 local performance = require "performance"
@@ -26,14 +25,7 @@ local M = {}
 local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
 local St = scripts.Status
 
-local function settle()
-  local limit = N.md_clock_us() + 40000000
-  while performance.busy() and N.md_clock_us() < limit do
-    N.md_watchdog_kick()
-    performance.tick()
-  end
-  return not performance.busy()
-end
+local settle = require("tests.pump").settle
 
 local function cat(...)
   local t = {}
