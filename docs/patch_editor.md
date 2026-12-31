@@ -338,7 +338,8 @@ If you want to compare an edit by ear, use this sequence:
 2. Make an edit and play a short phrase. Press **Compare**, then play the
    same phrase to hear the reference at a matched loudness.
 3. Press **Compare** again to return to the edited version. Continue
-   editing or export the version you want to keep.
+   editing or export the version you want to keep: an export has what
+   you hear, so the reference while **Compare** is lit, and says so.
 
 Use **Match levels** on the Performance tab to balance the active TGs in a
 layer. The editor measures each with a few notes from its range and

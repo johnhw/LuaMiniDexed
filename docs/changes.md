@@ -158,7 +158,7 @@ new card in a session.
   - The start-up performance keeps its name (it was always "Default"), and *Use at start* shows which one it is; `perf start` does it on the console.
     A keyboard that always sends such a bank now changes nothing.
   - The menus say more exactly what they do: while the sound is muted or Learn Mode is on, line 1 keeps the TG (`M:TG1`, `L:TG1`); *Undo* names what
-    the next press takes back; *Lock* says how to unlock; a press leaves a voice's *Name*; the names that were cut fit. With 8 TGs or fewer, **Tone** lists
+    the next press takes back; *Lock* says how to unlock (`Hold any knob 2s`); storing a voice says `Stored in bank`; a press leaves a voice's *Name*; the names that were cut fit. With 8 TGs or fewer, **Tone** lists
     them at once. *Edit Voice* has the pitch envelope and the LFO in menus of their own, and *MIDI* has *Learn*. Amounts are in per cent, and values have their units.
   - **Items with new names,** as each now says what it does: *Filter* and *Filter Pos* in Note Limits are *Every Nth* and *Which Nth*; a TG's *Delay* is *Output Delay*; *PCCH* is
     *PC Channel*; *Enabled* and *Enable* are *On*, first in each effect's menu; *P EG Rate* is *PEG Rate*. A button's `goto:` with the old name still works. What a
@@ -173,6 +173,9 @@ new card in a session.
   - Undo of a load leaves the volume, the settings and a recording as they are. A load that failed half way is not saved over the performance.
   - A full reset (`reset`) writes first what waits to be written. A recording saved while a performance loads has the performance it ended with beside it.
   - A performance's own tempo and time signature stay as you change the settings, and a checkpoint saved twice in a row is the second.
+  - The volume, and what you set in the menus, are written as you save a performance too: one saved just before the power went off kept its old volume.
+  - The looper's *Clear* asks first. Its action, `loop_clear`, for a pedal or a button, does not.
+  - In the patch editor, an export while **Compare** plays the voice as it was has that voice, and says so: it had the edited one.
   - A performance stops the looper's loops as it loads: one with none of its own left them playing, and a save wrote them into it.
   - A locked panel locks a PC keyboard's and a game pad's keys too, but for the notes they play and a panic. Press and turn to a TG that plays another synth
     opens that synth's menu. A list of voices open on the screen is not used on another bank or TG than it was made for.

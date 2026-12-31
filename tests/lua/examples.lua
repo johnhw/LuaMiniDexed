@@ -1529,6 +1529,22 @@ function M.run(log)
     for track = 1, 2 do set("track=" .. track) actions.run("loop_clear") end
     set("free=false") set("track=1") set("beats=0")
     check("looper: nothing kept", (performance.capture().scripts.looper or {}).loops, nil)
+    -- Clear in the menu asks, for a loop that is there
+    local function shows(path)
+      menu.dismiss()
+      if path then go(path) end
+      return table.concat({ select(2, menu.shown_text()) }, " ")
+    end
+    actions.run("loop")
+    go("/Looper/Clear") menu.event("select")
+    check("looper: Clear asks", shows():match("Clear loop 1%?.*"), "Clear loop 1? No")
+    menu.event("select")
+    check("looper: Clear, No: kept", shows("/Looper/Loop"):match("Empty"), nil)
+    go("/Looper/Clear") menu.event("select") menu.event("up") menu.event("select")
+    check("looper: Clear, Yes: gone", shows("/Looper/Loop"):match("Empty"), "Empty")
+    go("/Looper/Clear") menu.event("select")
+    check("looper: Clear, with none: nothing to ask", shows():match("Clear loop"), nil)
+    menu.event("home")
     -- stopped as it records: the phrase is there, silent
     local said
     local message = menu.message

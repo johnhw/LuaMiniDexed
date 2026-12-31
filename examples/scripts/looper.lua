@@ -31,7 +31,7 @@
 --   Beats     the length in beats instead, 1 to 64; 0: Bars
 --   Stop      Press: stop, or play again
 --   All       Press: stop every loop, or play them all
---   Clear     Press: throw the loop away
+--   Clear     Press: throw the loop away (asked first; the action loop_clear, for a pedal, does not ask)
 --   Free      On: as above
 --
 -- controls.buttons = { { pin = 16, click = "loop", long_press = "loop_clear" } }
@@ -469,6 +469,7 @@ hooks.on("menu.build", function(menus)
       format = function() return now().state == "stopped" and "Press: play" or "Press: stop" end },
     menu.command_item { name = "All", run = all, format = function() return "Stop or play" end },
     menu.command_item { name = "Clear", run = function() clear(now()) end,
+      ask = function() return now().state ~= "empty" and ("Clear loop %d?"):format(now().n) or nil end,
       format = function() return #now().events .. " events" end },
   }))
 end)

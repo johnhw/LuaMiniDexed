@@ -6,7 +6,8 @@
 --   asleft.set(path, value [, may])   config.set, kept: what a menu does with a setting. "live", "reboot" (that
 --                            is not kept), or nil and why. may(): asked once it is set, false if it is not to be
 --                            kept (what was kept before is)
---   asleft.finish()          what waits to be written is so next (a reboot, which waits for it: card.lua)
+--   asleft.finish()          what waits to be written is so next (a reboot, which waits for it: card.lua; a performance
+--                            saved, as many a box is turned off just after: performance.lua)
 --
 -- The later one counts: beside each value is what the settings file had then. When the file has another by the
 -- next start, somebody has changed it since: the file's counts, and what was left is forgotten.
@@ -16,7 +17,7 @@
 -- sound.master_volume where that is more: a box turned up on one stage is not to hurt in the next room. With
 -- a limit of 0 it always starts at sound.master_volume.
 --
--- The card is written only while no note sounds and none has for M.QuietMs, in steps (ownfile.lua): a card may pause for
+-- But for finish, the card is written only while no note sounds and none has for M.QuietMs, in steps (ownfile.lua): a card may pause for
 -- seconds in a write, and the notes would wait. In such a moment, what could not be written before (any of ownfile.lua's
 -- files) is tried again. A power cut leaves the old file or the new. Not in a boot.mode
 -- but normal: the box starts as it was left before, what the menus change lasts till power off, and they say so.

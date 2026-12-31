@@ -112,6 +112,33 @@ test('the page: the synth of a TG, its voice and its controls', { skip, timeout:
 		}
 		assert.deepEqual([p.errors, p.dialogs], [[], []]);
 
+		// an export has what is heard: with Compare, the voice as it was, and it is said
+		assert.deepEqual(await p.eval(`(async () => {
+			const made = URL.createObjectURL, files = [], out = [], { state, compared } = editor;
+			URL.createObjectURL = blob => { files.push(blob); return made.call(URL, blob); };
+			const press = (text, at = T.tab()) => [...at.querySelectorAll('.tgbar button')].find(b => b.textContent === text).click();
+			const said = () => /Exported as you hear it/.test(document.body.textContent);
+			press('Mark');
+			const was = state.get('tg.0.voice_data.name');
+			state.set('tg.0.voice_data.name', 'EDITED');
+			const all = async () => {
+				press('Export TG…'); document.getElementById('perfexport').click(); press('Export voice…');
+				const [tg, perf, syx] = await Promise.all(files.splice(0).map(f => f.text()));
+				return [tg, perf, syx].map(t => [t.includes('EDITED'), t.includes(was.trim())]);
+			};
+			out.push((await all()).map(x => x[0]), said());
+			press('Compare');
+			for (let i = 0; i < 200 && !compared.has(0); i++) await new Promise(r => setTimeout(r, 50));
+			out.push((await all()).map(x => x[0]), said(), state.get('tg.0.voice_data.name'));
+			press('Compare');
+			state.undo();
+			URL.createObjectURL = made;
+			return out;
+		})()`), [[true, true, true], false, [false, false, false], true, 'EDITED']);
+		// (asked at each voice: this TG is detuned, which a DX7 file has not)
+		assert.ok(p.dialogs.length === 2 && p.dialogs.splice(0).every(d => /leaves out/.test(d)));
+		assert.deepEqual([p.errors, p.dialogs], [[], []]);
+
 		// on a phone: the dropdown in sight, and the parts that there are
 		const small = await b.page(url, { width: 393, height: 852, mobile: true });
 		await small.eval(Tools);

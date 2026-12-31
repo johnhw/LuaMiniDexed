@@ -1367,7 +1367,8 @@ end)
 target's own; MIDI learn and undo work on it as on the menus' own items.
 
 `menu.command_item { name = "Store", run = fn, format = fn }` makes an item that runs
-`run()` on Select; `format()` gives the line it shows.
+`run()` on Select; `format()` gives the line it shows. With `ask = fn`, a text that `ask()` gives
+("Clear loop 1?") is asked first, No or Yes; nil runs it at once.
 
 `menu.submenu_item("Echo", { item, ... })` makes a submenu of items, which goes round at its ends (`wrap = false` in the list: it stops). A list with a function `fill` is given
 its items each time it is opened: `{ fill = function(items) ... end }`.

@@ -170,7 +170,7 @@ if your audio channels are reversed.
 | Allow any previous level | Set `sound.start_limit = 127`. |
 
 A volume change is saved in `as-left.lua` after about ten seconds, once
-no notes are sounding. A mute or volume of 0 is temporary. An edit to
+no notes are sounding, or at once when you save a performance. A mute or volume of 0 is temporary. An edit to
 `sound.master_volume` on the card overrides the previous saved level at
 the next boot. Turning the volume up again records a new saved level.
 

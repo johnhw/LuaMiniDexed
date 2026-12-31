@@ -1185,6 +1185,7 @@ local function save_to(path, name)
   if ok then
     scriptdata.set(util.copy(extra))
     unread[path], on_card[path] = nil, hash(text)
+    require("asleft").finish()          -- (the volume too, before the power goes: required here, as it loads later)
   end
   return ok, why
 end

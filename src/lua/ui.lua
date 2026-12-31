@@ -19,6 +19,7 @@
 -- switch or a button of the panel is held for M.UnlockMs. The action panic works still, and all that is MIDI.
 --   M.lock()          true, or nil and why (there is nothing to unlock it with)
 --   M.unlock(), M.locked()
+--   M.how_to_unlock() for the display: "Hold any knob 2s"
 --
 -- Bad wiring (the setting controls.guard; pinguard.lua has the rest):
 --   M.ChatterPresses, M.ChatterMs   a GPIO button pressed as often as that in that
@@ -91,6 +92,13 @@ local guard = false             -- controls.guard, on a Pi (or a pin forced: a t
 local menus = nil                       -- menu.lua (M.set_menus)
 local locked = false
 
+-- What the display says of it: with what, and for how long (in 16 columns)
+function M.how_to_unlock()
+  local with = "a button"
+  for _, e in pairs(encoders) do if e.switch then with = "any knob" end end
+  return ("Hold %s %gs"):format(with, M.UnlockMs / 1000)
+end
+
 local function say(param, value) if menus then menus.message("Panel", param, value) end end
 function M.locked() return locked end
 function M.unlock()
@@ -107,7 +115,7 @@ function M.lock()
   if not pin then return nil, "no button to unlock it" end
   locked = true
   log("locked: held for %g s, a knob or a button unlocks it", M.UnlockMs / 1000)
-  say("Locked", "Hold to unlock")
+  say("Locked", M.how_to_unlock())
   return true
 end
 -- Whether an action is let through; one that is not is told why (a PC keyboard's and a game pad's keys ask too. What
@@ -115,7 +123,7 @@ end
 local Playing = { panic = true, unlock = true, octave_up = true, octave_down = true }
 local function let_through(action)
   if not locked or Playing[action] then return true end
-  say("Locked", "Hold to unlock")
+  say("Locked", M.how_to_unlock())
   return false
 end
 

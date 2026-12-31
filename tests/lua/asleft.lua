@@ -155,6 +155,24 @@ function M.run(log)
   while jobs.busy() do jobs.tick() end  -- (the reboot waits for it: card.lua)
   check("a reboot: written", kept().left[Volume], 60)
 
+  -- A performance saved: the volume is written with it, though it was moved just now and a note sounds
+  local performance = require "performance"
+  local from = performance.capture()
+  asleft.SettledMs, asleft.QuietMs = 10000, 5000
+  synth.set_master_volume(58)
+  look()
+  check("moved just now: not written", kept().left[Volume], 60)
+  synth.note_on(1, 60, 100)
+  performance.save_new("As Left")
+  while performance.busy() do performance.tick() end
+  check("a performance saved: the volume too", kept().left[Volume], 58)
+  if performance.name():find("As Left", 1, true) then performance.delete(performance.current()) end
+  require("midi").panic()
+  wait_until(silent)
+  performance.apply_table(from)
+  while performance.busy() do performance.tick() end
+  asleft.SettledMs, asleft.QuietMs = 0, 0
+
   -- A write that fails is done again: not at once, but later, or at a reboot
   local write_steps, retry, tries = jobs.write_steps, ownfile.RetryMs, 0
   local function fail(yes)

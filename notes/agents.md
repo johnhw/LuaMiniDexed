@@ -118,6 +118,8 @@ was there two or three times (Save over an unreadable performance, then the same
 | It is retried never, or for ever | a USB device whose set-up lost one transfer was gone until replugged; a script that caught its own stop restarted the Pi for ever | say what tries again, how often, and what is left at the end |
 | The failure is handled, and what comes after it is not | a card that refused one write: no file could be read any more | in the test, fail one step and then do ordinary things |
 | A conversion written twice | an OSC fader reached 2 of 15 choices; the venue EQ jumped by the way it was moved | one function there and back, and a test that every way in gives the same value |
+| What another put there since is written over, or gone by | a performance sent by FTP while another played: Overwrite and Undo put the old one back over it; a full card emptied `performance.lua` | before a save, read what is there now and compare it with what was loaded (`performance.lua`'s own_file); write beside it, then replace |
+| "Stopped" and "gone" are taken for one | a sequencer's Stop, and a clock that was lost, ended loops, cues and sequences for good, or started them off the bar | for each thing in time, say what it does at Start, Stop, Continue, a jump, and a clock that goes on after Stop or never comes back; test it with each |
 | Another thing's time is taken for one's own | the boot guard wrote to the card from the main loop while FTP was in a write: 2.7 s without notes | ask of each call in the main loop whom it may wait for |
 
 ## Traps
@@ -155,6 +157,7 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
 - **A new clone** is made with [`tools/clone-built.sh`](../tools/clone-built.sh) `FROM TO BRANCH`: seconds, and nothing is built again. After a plain `cp -a` the builds put the paths right themselves
   (`circle_own_paths`; the host kernel starts afresh): without that they emptied the original's C library, or compiled against its headers.
 - **Know what each is for.** Name a clone after its job (`~/build/w-usbaudio`), its branch the same, and delete it when its branch is merged. `~/build/MiniDexed` is for releases.
+- **Simulated Pis (`sim.sh`) are started some seconds apart:** each makes `cores.h` again, and four at once in one clone undid each other's build.
 - **The Pi is one, too:** one run at a time. A run that was cut short leaves a test's settings on the card: the first line of its `minidexed.lua` says so, and where the card's own are.
 
 ### Tests that mislead
@@ -174,6 +177,11 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
   changed only for your new setting, take the setting out and get the old hash. After it,
   look at `git status`: freezing a suite rewrites its other files too, and an empty one was once compared for a
   week.
+- **A frozen list can lose a part unseen.** The menus' walk was frozen with all of Edit Voice missing, as an item before it had a new name: `diff` the old and the new, and explain
+  each line that went, not only those that came.
+- **A name in a menu is in many tests:** the walks (`tests/gen-menu-tests.py`, `tests/host/menus/`), `tests/lua/`, and each synth core's (`tests/core-*.sh`), which light does not run. After
+  renaming an item or its unit: `for c in dexed pad sid ...; do SYNTH_CORE=$c tests/run-core.sh --host; done`, too.
+- **"did not pass", with no failed check in its log,** is a test that ran out of time: the limits are in `tests/lib.sh` (inkernel_limit). A Pi plays in real time: one that passes here in a minute can take two there.
 - **Never hash what varies:** addresses, random names, times, the unit's name, floats from a race
   with the audio core, the card's contents. Hash pass or fail.
 - **What a harness puts to rest, it hides.** One rested the filters before it listened, and so missed that a DX7's volume took five seconds to come: found by hand.
@@ -198,6 +206,8 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
   runs.
 - **200 locals at the top of a file are the most,** and `menu.lua` is at it: one more, and the kernel says that "built-in module 'actions' is corrupt". `loadfile` says the
   true reason; a new part goes in a module of its own ([`src/lua/menu/`](../src/lua/menu/README.md)).
+- **A second `function M.name` in a file takes the first one's place,** with no word from lint: a question on the display lost its performance's name so. `grep` the name before you add it.
+- **`ffi` is not a global in the kernel,** though lint lets it pass: `local ffi = require "ffi"`, or the line fails when it first runs.
 - **An empty table is `[]` or `{}` in JSON:** say which (`json.object`).
 - **`tostring(1.0)` is `1`,** and a whole float sent by OSC is an int (`osc.float`).
 - **A 64-bit value from a native is cdata:** `tonumber` it before arithmetic, `string.format` or use

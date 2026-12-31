@@ -1106,6 +1106,7 @@ end
 --   menu.command_item { name = "Store", run = fn(), format = fn(), live = true }
 -- The line shows format() (again after run; live: and each second, while it is open). run runs as the script that
 -- made the item, as value_item's set does.
+-- ask = fn() -> text or nil: asked before run, if what is lost by it cannot be had back ("Clear loop 1?")
 function M.command_item(spec)
   local format = spec.format or function() return "" end
   local owner = hooks.owner_now()
@@ -1114,7 +1115,12 @@ function M.command_item(spec)
       r.title, r.text = parent_name(), as_owner(owner, format)
       return r
     end,
-    select = function() as_owner(owner, spec.run) end,
+    select = function(it)
+      local function run() as_owner(owner, spec.run) end
+      local text = spec.ask and as_owner(owner, spec.ask)
+      if text then return ask(it, text, nil, run) end
+      run()
+    end,
     live = spec.live,
   } }
 end
@@ -1129,7 +1135,7 @@ H.panic = { act = function() actions.run("panic") end }
 -- The panel locked (ui.lua)
 H.lock = { own = true,
   get = function(r)
-    r.title, r.text = parent_name(), require("ui").locked() and "Hold to unlock" or "Press: lock"
+    r.title, r.text = parent_name(), require("ui").locked() and require("ui").how_to_unlock() or "Press: lock"
     return r
   end,
   select = function()
@@ -1831,7 +1837,7 @@ H.store = { own = true,
       local ok, err = S.store_voice(tg, bank, voice)
       if not ok then log.warn("store: %s", tostring(err)) end
       handle(Back)
-      M.message("TG" .. tg, ok and "Stored" or "Not stored", not ok and card.locked() and "Read-only card" or
+      M.message("TG" .. tg, ok and "Stored in bank" or "Not stored", not ok and card.locked() and "Read-only card" or
                 place .. " " .. S.voice_name(tg))
     end
     if there == "" or D.of(cores.of(tg)).EmptyVoices[there] then return store() end

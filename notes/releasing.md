@@ -20,6 +20,11 @@ lua-1.7's checklist took a day on a slow computer, most of it in five runs of `f
    `full` for all the mends together. A test that fails once and then passes alone is not therefore flaky: one such was a real bug
    (a load that no chunk of audio saw left the output silent).
 
+4. **The hunters and the personas come before the checklist,** if the user wants them: on 31 December 2026 both found faults in code that had passed every test, and each mend begins `full` again.
+5. **Do not `deploy.py try` the commit by hand just before `full`** (or medium): its row `pi-kernel` refuses a build that runs already, and the Pi's other rows are then NOT TESTED. A trial that
+   went well is installed, so a reboot does not help: another commit does, or that Pi's rows run alone afterwards.
+6. **Any clean clone at the commit will do for `full`,** not only `~/build/MiniDexed-qemu`, which may hold another job's changes: look at its `git status` before you sync over it.
+
 ## 1. Before tagging
 
 All of these must pass on the commit to be released (the head of the branch being released,

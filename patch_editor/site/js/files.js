@@ -59,6 +59,7 @@ export function fileIO(files, DX7) {
 	}
 	function saveFile(kind, body, name) {
 		download(new Blob([files.text(kind, body)], { type: 'application/json' }), name, 'json');
+		return true;
 	}
 	const leftOut = voices => voices.flatMap(({ voice, what, also = [] }) => {
 		const lost = [...DX7.lost(voice), ...also];
@@ -71,6 +72,7 @@ export function fileIO(files, DX7) {
 		if (lost.length && !confirm(`A DX7 file holds only what a DX7 has. This one leaves out:\n\n  ${lost.join('\n  ')}\n\nExport it all the same?`)) return;
 		try {
 			download(new Blob([dx7File(voices)], { type: 'application/octet-stream' }), name, 'syx');
+			return true;
 		} catch (e) {
 			alert(`Not exported: ${e.message}`);
 		}
