@@ -115,7 +115,8 @@
 --                           colours) or, with colours = 256, two (fg, bg),
 --                           from its row first (default 1; to scroll a tall
 --                           one), cut at the pane's edges; nil: the
---                           background
+--                           background. Also accepts the fine tiles in
+--                           a built-in screenfont picture.
 --   screen.picture(path)    a picture file (tools/ansi2lua.py makes them from
 --                           ANSI art; SD:/pictures has some): its table, or
 --                           nil and why
@@ -490,14 +491,16 @@ local function near(v) return v < Far and v or Far end
 
 -- Cells s into pane p at (col, row), in the attribute a or attrs (one each): on the
 -- screen, or into what is kept of the pane (p.under) while another layout lies over its own
-local function write(p, col, row, s, attrs, a)
+local function write(p, col, row, s, attrs, a, codes)
   local under = p.under
   if not under then
-    native.md_pane_put(p.index, near(col), near(row), s, #s, attrs, a)
-  elseif under.chars and row < p.h then
+    if codes then native.md_pane_put_codes(p.index, near(col), near(row), codes, #s, attrs, a)
+    else native.md_pane_put(p.index, near(col), near(row), s, #s, attrs, a) end
+  elseif under.codes and row < p.h then
     local at = row * p.w + col
     for i = 0, min(#s, p.w - col) - 1 do
-      under.chars[at + i], under.attrs[at + i] = byte(s, i + 1), attrs and attrs[i] or a
+      under.codes[at + i] = codes and codes[i] or byte(s, i + 1)
+      under.attrs[at + i] = attrs and attrs[i] or a
     end
   end
 end
@@ -576,8 +579,7 @@ function Pane:clear(fg, bg)
   if not under then native.md_pane_clear(self.index, a)
   elseif under.lines then under.lines, under.cleared = {}, true
   else
-    ffi.fill(under.chars, self.w * self.h, 32)
-    for i = 0, self.w * self.h - 1 do under.attrs[i] = a end
+    for i = 0, self.w * self.h - 1 do under.codes[i], under.attrs[i] = 32, a end
   end
 end
 
@@ -596,14 +598,21 @@ function Pane:back()
   return native.md_pane_scroll(self.index, 0)
 end
 
+-- The readback of fine tiles is the same whether the pane is visible or covered
+-- (ReadChar in screenconsole.cpp). Their exact codes are kept for drawing.
+local TileReadback = { 219, 223, 220, 221, 222, 176, 177 }
 function Pane:read(col, row, n)
   n = min(whole(n or 1, "n"), MaxCells)
   local under = self.under
   if under then
-    local got = under.chars and whole(row, "row") < self.h and max(0, min(n, self.w - whole(col, "col"))) or 0
-    local at, attrs = row * self.w + col, {}
-    for i = 1, got do attrs[i] = under.attrs[at + i - 1] end
-    return got > 0 and ffi.string(under.chars + at, got) or "", attrs
+    local got = under.codes and whole(row, "row") < self.h and max(0, min(n, self.w - whole(col, "col"))) or 0
+    local at, chars, attrs = row * self.w + col, {}, {}
+    for i = 1, got do
+      local code = under.codes[at + i - 1]
+      chars[i] = char(code < 256 and code or (TileReadback[floor(code / 4096)] or 32))
+      attrs[i] = under.attrs[at + i - 1]
+    end
+    return table.concat(chars), attrs
   end
   local c, a = ffi.new("char[?]", n + 1), ffi.new("uint16_t[?]", n + 1)
   local got = native.md_pane_read(self.index, near(whole(col, "col")), near(whole(row, "row")),
@@ -824,6 +833,7 @@ function M.box(x, y, w, h, opts)
 end
 
 local abuf = ffi.new("uint16_t[?]", MaxCells)
+local tilebuf = ffi.new("uint16_t[?]", MaxCells)
 
 function M.blit(pane, x, y, art, first)
   pane = pane or M.background
@@ -831,7 +841,8 @@ function M.blit(pane, x, y, art, first)
   whole(x, "x"); whole(y, "y")
   first = whole(first or 1, "first")
   if type(art) ~= "table" or type(art.rows) ~= "table" then fail("not a picture (no rows)") end
-  local rows = art.rows
+  local rows, fine = art.rows, art.tiles
+  if fine ~= nil and type(fine) ~= "table" then fail("invalid picture tiles") end
   local per = art.colours == 256 and 2 or 1      -- attribute bytes a cell
   for i = max(first, 1), #rows do
     local row = y + i - first
@@ -840,6 +851,10 @@ function M.blit(pane, x, y, art, first)
     local chars, attrs = type(r) == "table" and r[1], type(r) == "table" and r[2]
     if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars * per then
       fail("picture row %d: not { chars, attrs }", i)
+    end
+    local tiles = fine and fine[i]
+    if tiles ~= nil and (type(tiles) ~= "string" or #tiles ~= 2 * #chars) then
+      fail("picture row %d: invalid tile codes", i)
     end
     local n = min(#chars, MaxCells)
     for k = 0, n - 1 do
@@ -850,7 +865,13 @@ function M.blit(pane, x, y, art, first)
         abuf[k] = byte(attrs, 2 * k + 1) + 256 * byte(attrs, 2 * k + 2)
       end
     end
-    write(pane, x, row, #chars > n and chars:sub(1, n) or chars, abuf, 0)
+    if tiles then
+      for k = 0, n - 1 do
+        local lo, hi = byte(tiles, 2 * k + 1, 2 * k + 2)
+        tilebuf[k] = hi == 0 and lo == 0 and byte(chars, k + 1) or 256 * hi + lo
+      end
+    end
+    write(pane, x, row, #chars > n and chars:sub(1, n) or chars, abuf, 0, tiles and tilebuf)
   end
 end
 
@@ -943,9 +964,9 @@ local function contents(panes)
   for i, p in ipairs(panes) do
     local n = p.w * p.h
     if p.kind == "text" then
-      local under = { chars = ffi.new("char[?]", n), attrs = ffi.new("uint16_t[?]", n) }
+      local under = { codes = ffi.new("uint16_t[?]", n), attrs = ffi.new("uint16_t[?]", n) }
       for r = 0, p.h - 1 do
-        native.md_pane_read(p.index, 0, r, under.chars + r * p.w, under.attrs + r * p.w, p.w)
+        native.md_pane_read_codes(p.index, 0, r, under.codes + r * p.w, under.attrs + r * p.w, p.w)
       end
       out[i] = under
     else out[i] = { lines = {} } end    -- (C++ keeps a log pane's lines for its place)
@@ -962,7 +983,7 @@ local function put_back(panes)
       for _, l in ipairs(under.lines) do native.md_pane_print(p.index, l[1], l[2], l[3]) end
     elseif under then
       for r = 0, p.h - 1 do
-        native.md_pane_put(p.index, 0, r, under.chars + r * p.w, p.w, under.attrs + r * p.w, 0)
+        native.md_pane_put_codes(p.index, 0, r, under.codes + r * p.w, p.w, under.attrs + r * p.w, 0)
       end
     end
   end
@@ -1136,10 +1157,10 @@ function M.splash(art, ms, row)
   -- (made beside the screen: what is on it, and changes meanwhile, is not touched)
   local n = cols * rows
   local sheet = setmetatable({ w = cols, h = rows, fg = Fg, bg = Bg, index = 0,
-                               under = { chars = ffi.new("char[?]", n), attrs = ffi.new("uint16_t[?]", n) } }, Pane)
+                               under = { codes = ffi.new("uint16_t[?]", n), attrs = ffi.new("uint16_t[?]", n) } }, Pane)
   ok, err = pcall(alone, sheet, art, row)
   if not ok then return nil, err end
-  native.md_screen_freeze(ms, sheet.under.chars, sheet.under.attrs, n)
+  native.md_screen_freeze_codes(ms, sheet.under.codes, sheet.under.attrs, n)
   return true
 end
 

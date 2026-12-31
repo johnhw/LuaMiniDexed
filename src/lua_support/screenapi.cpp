@@ -76,6 +76,16 @@ void md_screen_freeze (unsigned nMillis, const char *pChars, const uint16_t *pAt
 	}
 }
 
+void md_screen_freeze_codes (unsigned nMillis, const uint16_t *pCodes, const uint16_t *pAttrs,
+			     unsigned nCells)
+{
+	bool bCells = nCells == CScreenConsole::Rows * CScreenConsole::Columns;
+	if (s_pScreenConsole != 0)
+	{
+		s_pScreenConsole->Freeze (nMillis, 0, bCells ? pAttrs : 0, bCells ? pCodes : 0);
+	}
+}
+
 unsigned md_cells (const char *pText, unsigned nBytes, char *pCells, unsigned nSize, int nMissing)
 {
 	return pText != 0 && pCells != 0 ? CScreenConsole::Cells (pCells, nSize, pText, nBytes, nMissing) : 0;
@@ -108,6 +118,22 @@ unsigned md_pane_read (unsigned nPane, unsigned nCol, unsigned nRow, char *pChar
 {
 	return s_pScreenConsole != 0
 	       ? s_pScreenConsole->ReadCells (nPane, nCol, nRow, pChars, pAttrs, nLength) : 0;
+}
+
+void md_pane_put_codes (unsigned nPane, unsigned nCol, unsigned nRow, const uint16_t *pCodes,
+			unsigned nLength, const uint16_t *pAttrs, unsigned nAttr)
+{
+	if (s_pScreenConsole != 0)
+	{
+		s_pScreenConsole->Put (nPane, nCol, nRow, 0, nLength, pAttrs, nAttr, pCodes);
+	}
+}
+
+unsigned md_pane_read_codes (unsigned nPane, unsigned nCol, unsigned nRow, uint16_t *pCodes,
+			    uint16_t *pAttrs, unsigned nLength)
+{
+	return s_pScreenConsole != 0
+	       ? s_pScreenConsole->ReadCells (nPane, nCol, nRow, 0, pAttrs, nLength, pCodes) : 0;
 }
 
 int md_pane_print (unsigned nPane, const char *pText, unsigned nAttr, uint32_t nKey)

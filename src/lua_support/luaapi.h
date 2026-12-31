@@ -968,6 +968,8 @@ extern "C"
 	/* it ends (screen.splash). pChars, pAttrs: these cells held, row by */ \
 	/* row, nCells of them, all of the screen's (else what is on it) */ \
 	X (void, md_screen_freeze, (unsigned nMillis, const char *pChars, const uint16_t *pAttrs, unsigned nCells)) \
+	/* Variant of freeze with CP437 or fine tile codes. */ \
+	X (void, md_screen_freeze_codes, (unsigned nMillis, const uint16_t *pCodes, const uint16_t *pAttrs, unsigned nCells)) \
 	/* Text (UTF-8, nBytes) as the screen's cells (code page 437), nSize */ \
 	/* at most: how many. nMissing: the cell of a character it has not */ \
 	X (unsigned, md_cells, (const char *pText, unsigned nBytes, char *pCells, unsigned nSize, int nMissing)) \
@@ -998,6 +1000,9 @@ extern "C"
 	/* following the log) */ \
 	X (void, md_pane_put, (unsigned nPane, unsigned nCol, unsigned nRow, const char *pChars, unsigned nLength, const uint16_t *pAttrs, unsigned nAttr)) \
 	X (unsigned, md_pane_read, (unsigned nPane, unsigned nCol, unsigned nRow, char *pChars, uint16_t *pAttrs, unsigned nLength)) \
+	/* Pane cells as CP437 or fine tile codes (screenfont). */ \
+	X (void, md_pane_put_codes, (unsigned nPane, unsigned nCol, unsigned nRow, const uint16_t *pCodes, unsigned nLength, const uint16_t *pAttrs, unsigned nAttr)) \
+	X (unsigned, md_pane_read_codes, (unsigned nPane, unsigned nCol, unsigned nRow, uint16_t *pCodes, uint16_t *pAttrs, unsigned nLength)) \
 	X (int, md_pane_print, (unsigned nPane, const char *pText, unsigned nAttr, uint32_t nKey)) \
 	X (void, md_pane_clear, (unsigned nPane, unsigned nAttr)) \
 	X (int, md_pane_scroll, (unsigned nPane, int nRows))

@@ -17,6 +17,9 @@
 -- either a string of CP437 bytes or { chars, attrs }, as in a 16-colour screen
 -- picture. Rows can be shorter than the widest one. Space advances by space;
 -- a missing character tries its uppercase, then "?", then a blank space.
+-- Built-in faces carry finer tiles alongside their CP437 approximation.
+-- screen.blit uses picture.tiles where present and picture.rows contains
+-- the CP437 approximation and its colours.
 
 local datafile = require "datafile"
 local screen = require "screen"
@@ -31,25 +34,28 @@ local function whole(n, lo, hi)
   return type(n) == "number" and n % 1 == 0 and n >= lo and n <= hi
 end
 
-local function compile(spec)
+local function compile(spec, builtin)
   if not whole(spec.height, 1, MaxHeight) or not whole(spec.space, 1, MaxWidth)
       or not whole(spec.gap, 0, MaxGap) or type(spec.glyphs) ~= "table" then
     return nil, "invalid font height, spacing or glyph table"
   end
   local glyphs = {}
+  local fine = builtin and spec.fine
   for ch, rows in pairs(spec.glyphs) do
     if type(ch) ~= "string" or #ch ~= 1 or ch:byte() < 33 or type(rows) ~= "table" then
       return nil, "invalid glyph key or rows"
     end
     local glyph = { width = 0, rows = {} }
     for row, r in pairs(rows) do
-      local chars, attrs = r, nil
-      if type(r) == "table" then chars, attrs = r[1], r[2] end
+      local chars, attrs, tiles = r, nil, nil
+      if type(r) == "table" then chars, attrs, tiles = r[1], r[2], fine and r[3] or nil end
       if not whole(row, 1, spec.height) or type(chars) ~= "string" or #chars > MaxWidth
-          or (type(r) == "table" and (type(attrs) ~= "string" or #attrs ~= #chars)) then
+          or (type(r) == "table" and (attrs ~= nil or not fine)
+              and (type(attrs) ~= "string" or #attrs ~= #chars))
+          or (tiles ~= nil and (type(tiles) ~= "string" or #tiles ~= 2 * #chars)) then
         return nil, ("invalid cells in glyph %q"):format(ch)
       end
-      glyph.rows[row] = { chars, attrs }
+      glyph.rows[row] = { chars, attrs, tiles }
       glyph.width = math.max(glyph.width, #chars)
     end
     if glyph.width < 1 then return nil, ("empty glyph %q"):format(ch) end
@@ -57,7 +63,7 @@ local function compile(spec)
   end
   if next(glyphs) == nil then return nil, "font has no glyphs" end
   return setmetatable({ height = spec.height, space = spec.space, gap = spec.gap,
-                        glyphs = glyphs }, Font)
+                        glyphs = glyphs, fine = fine }, Font)
 end
 
 function M.load(name)
@@ -68,7 +74,7 @@ function M.load(name)
     -- Load bundled glyph data on first use to keep the standard dashboard's boot small.
     local spec = require("ansifonts").make(name)
     if not spec then return nil, "unknown font " .. name end
-    local font, why = compile(spec)
+    local font, why = compile(spec, true)
     builtins[name] = font
     return font, why
   end
@@ -142,26 +148,32 @@ function M.render(font, text, o)
   local width = o.width or used
   local left = screen.indent(used, width, align)
   local right = width - left - used
-  local rows = {}
+  local rows, fine = {}, font.fine and {}
   local height = math.max(font.height, o.height or 0)
   local above = math.floor((height - font.height) / 2)
   for k = 1, height do rows[k] = { (" "):rep(width), plain:rep(width) } end
   for row = 1, font.height do
     local chars, attrs = { (" "):rep(left) }, { plain:rep(left) }
+    local tiles = fine and { ("\0"):rep(2 * left) }
     for i = 1, count do
       local glyph = entries[i]
       local r = glyph.rows[row]
-      local cells, colours = "", nil
-      if r then cells, colours = r[1], r[2] end
+      local cells, colours, codes = "", nil, nil
+      if r then cells, colours, codes = r[1], r[2], r[3] end
       local pad = glyph.width - #cells
       if i < count then pad = pad + gap end
       chars[i + 1] = cells .. (" "):rep(pad)
       attrs[i + 1] = (colours and colours:gsub(".", attr) or plain:rep(#cells)) .. plain:rep(pad)
+      if tiles then tiles[i + 1] = (codes or ("\0"):rep(2 * #cells)) .. ("\0"):rep(2 * pad) end
     end
     chars[count + 2], attrs[count + 2] = (" "):rep(right), plain:rep(right)
+    if tiles then
+      tiles[count + 2] = ("\0"):rep(2 * right)
+      fine[above + row] = table.concat(tiles)
+    end
     rows[above + row] = { table.concat(chars), table.concat(attrs) }
   end
-  return { w = width, h = height, colours = 256, rows = rows, cut = cut }
+  return { w = width, h = height, colours = 256, rows = rows, tiles = fine or nil, cut = cut }
 end
 
 return M

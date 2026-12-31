@@ -42,6 +42,7 @@
 --  17. Large text, imported colour glyphs and highlighting for stage cues.
 -- The hash covers selected cells and pixels. Other parts check cells directly.
 
+local ffi = require "ffi"
 local N = require "native"
 local T = N.test
 local screen = require "screen"
@@ -740,22 +741,36 @@ function M.run(log)
 
     -- 17. Large text, an imported colour glyph, and two ways to highlight a badge.
     for _, style in ipairs {
-      { "compact", 6, 6 }, { "block", 10, 7 }, { "wide", 12, 5 },
-      { "tall", 7, 9 }, { "outline", 11, 9 }, { "shadow", 8, 8 },
+      { "compact", 5, 6 }, { "block", 9, 7 }, { "wide", 11, 5 },
+      { "tall", 5, 9 }, { "outline", 10, 9 }, { "shadow", 8, 8 },
+      { "round", 7, 7 }, { "slab", 9, 8 }, { "italic", 7, 7 },
+      { "meter", 6, 5 }, { "inline", 9, 8 }, { "signal", 8, 7 },
     } do
       local name = style[1]
       local font = assert(screenfont.load(name))
       local rendered = assert(screenfont.render(font, "A", { fg = "bright_cyan" }))
       same(rendered.w .. "x" .. rendered.h, style[2] .. "x" .. style[3], name .. " size")
-      check(rendered.rows[1][1]:find("[^ ]") ~= nil, name .. " has ink")
+      local function ink(picture)
+        local parts = {}
+        for i, row in ipairs(picture.rows) do parts[i] = row[1] end
+        return table.concat(parts)
+      end
+      check(ink(rendered):find("[^ ]") ~= nil, name .. " has ink")
       local lower = assert(screenfont.render(font, "a"))
-      check(lower.rows[1][1] ~= rendered.rows[1][1], name .. " draws lowercase distinctly")
+      check(ink(lower) ~= ink(rendered), name .. " draws lowercase distinctly")
+      check(rendered.tiles and table.concat(rendered.tiles):find("[^%z]"),
+            name .. " has fine tiles on its diagonal strokes")
+      for byte = 33, 126 do
+        check(font.glyphs[string.char(byte)] ~= nil, name .. " covers printable ASCII " .. byte)
+      end
       local word = assert(screenfont.render(font, "LuaMiniDexed"))
       local wide = assert(screenfont.render(font, "MMMMMMMMMMMM"))
       check(word.w < wide.w and word.w < 168, name .. " spaces each letter by its width")
-      local digits = assert(screenfont.render(font, "111"))
-      local others = assert(screenfont.render(font, "080"))
-      check(digits.w == others.w, name .. " has equal-width numerals")
+      local digit_width = assert(screenfont.render(font, "0")).w
+      for n = 1, 9 do
+        check(screenfont.render(font, n).w == digit_width, name .. " has equal-width numerals")
+      end
+      T.md_test_screen_run(1, 0)     -- let the watchdog see progress in QEMU
     end
     local shadow = assert(screenfont.load("shadow"))
     local natural = assert(screenfont.render(shadow, "X"))
@@ -777,6 +792,7 @@ function M.run(log)
     local imported = assert(screenfont.load(path))
     os.remove(path)
     local art = assert(screenfont.render(imported, "az", { bg = 4 }))
+    check(not art.tiles, "imported fonts use their original CP437 cells")
     same(art.rows[1][1], "\xDB# +-", "uppercase fallback and missing glyph")
     same(art.rows[1][2], "\12\2\15\4" .. ("\7\4"):rep(3),
          "an imported colour, a black background and an ignored ANSI blink bit")
@@ -812,6 +828,36 @@ function M.run(log)
     same(pane:read(0, 7, 12), "A name of m\175", "a label that is cut: marked")
     local row = (pane:read(0, 7, 30))
     check(row:find("Shor", 1, true) and not row:find("Sho\175", 1, true), "a narrow one: not")
+
+    do
+      local ok, opened = hooks.as("tile-probe", screen.layout, {
+        { name = "tile-probe", kind = "text", x = 0, y = 0, w = 20, h = 10 },
+      })
+      check(ok and opened, "show a text pane for fine tiles")
+      local region = screen.pane("tile-probe")
+      local sample = screenfont.render(screenfont.load("round"), "N", { fg = 15, bg = 4 })
+      local function codes()
+        local cells = ffi.new("uint16_t[?]", sample.w)
+        N.md_pane_read_codes(region.index, 0, 3, cells, nil, sample.w)
+        return ffi.string(cells, 2 * sample.w)
+      end
+      screen.blit(region, 0, 0, { rows = sample.rows, colours = sample.colours })
+      local coarse = T.md_test_screen_pixels()
+      screen.blit(region, 0, 0, sample)
+      local fine = codes()
+      local readback = region:read(0, 3, sample.w)
+      check(T.md_test_screen_pixels() ~= coarse, "the fine tiles give different pixels")
+      same(readback, sample.rows[4][1], "the pane reads back the CP437 approximation")
+
+      local cover = panels.overlay()
+      check(cover:open { name = "font_cover" }, "cover the pane containing fine tiles")
+      same(region:read(0, 3, sample.w), readback, "fine tiles read back under an overlay")
+      check(cover:close(), "reveal the pane containing fine tiles")
+      same(codes(), fine, "the overlay restores the exact tiles")
+      region:put(0, 3, (" "):rep(sample.w))
+      check(codes() ~= fine, "ordinary text replaces fine tiles")
+      hooks.release("tile-probe")
+    end
 
     local active, text = false, "AA"
     local function on() return active end

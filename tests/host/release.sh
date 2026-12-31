@@ -24,7 +24,8 @@ for f in tools/*.py; do
 	case $f in tools/cp437.py|tools/pngfile.py) continue ;; esac	# (modules)
 	timeout 20 env -u PYTHONPATH python3 -B "$f" --help > "$T/help" 2>&1 || no "$f does not start: $(tail -1 "$T/help")"
 done
-for f in docs/quickstart.md docs/images/gpio-pinmap.svg examples/scripts/README.md examples/pictures/README.md \
+for f in docs/quickstart.md docs/images/gpio-pinmap.svg docs/images/hdmi_fonts_more.png \
+	examples/scripts/README.md examples/pictures/README.md \
 	lua-modules/main.lua tools/schema.json; do
 	[ -s "$f" ] || no "$f is not there"
 done

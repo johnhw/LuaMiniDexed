@@ -1,182 +1,221 @@
--- make-ansifonts.lua: draw the original HDMI lettering at build time.
---   source()   the Lua module with the six original faces, in screenfont's format
+-- make-ansifonts.lua: fit the original display lettering to CP437 at build time.
+--   source()   the Lua module with the bundled faces, in screenfont's format
 --
--- The letters are drawn as paths on a small grid. A point is two hexadecimal
--- digits, column then row. Separate strokes with "|". Capitals start at row
--- 1, lowercase bowls at row 3, the baseline is row 8, and descenders reach a.
--- Stroke proportions and treatment give each face its own lettering at the
--- screen's native resolution. Two raster rows fit in one CP437 character cell.
+-- The strokes are rasterised first, then packed as 3 by 4 tiles for HDMI.
+-- Each tile also has a CP437 approximation for text-only readback.
+local bit = require "bit"
+local lettering = require "ansi-lettering"
 
 local M = {}
 
-local Lettering = {
-  A = "08 21 41 68|25 45",
-  B = "08 01 41 52 53 44 04|44 65 67 48 08",
-  C = "62 51 21 02 07 28 58 67",
-  D = "08 01 31 62 67 38 08",
-  E = "51 01 08 58|04 44",
-  F = "08 01 51|04 44",
-  G = "62 51 21 02 07 28 58 67 64 44",
-  H = "01 08|61 68|04 64",
-  I = "01 21|11 18|08 28",
-  J = "21 51 57 48 18 07 06",
-  K = "01 08|61 04 68",
-  L = "01 08 58",
-  M = "08 01 44 81 88",
-  N = "08 01 68 61",
-  O = "21 41 62 67 48 28 07 02 21",
-  P = "08 01 41 62 63 44 04",
-  Q = "21 41 62 67 48 28 07 02 21|45 79",
-  R = "08 01 41 62 63 44 04|34 68",
-  S = "62 51 21 02 03 24 44 65 67 48 18 07",
-  T = "01 61|31 38",
-  U = "01 07 28 48 67 61",
-  V = "01 15 38 55 61",
-  W = "01 18 28 44 68 78 81",
-  X = "01 68|61 08",
-  Y = "01 34 61|34 38",
-  Z = "01 61 08 68",
-  a = "54 43 13 04 07 18 48 57|53 58 68",
-  b = "01 08 38 57 54 33 03",
-  c = "53 23 04 07 28 58",
-  d = "51 58 28 07 04 23 53",
-  e = "05 55 53 42 12 03 07 18 48",
-  f = "41 21 12 18|03 43",
-  g = "53 23 04 07 28 58 53|58 59 4a 1a",
-  h = "01 08|04 23 43 54 58",
-  i = "11|14 18",
-  j = "21|24 29 1a 0a",
-  k = "01 08|53 05 58",
-  l = "01 07 18 28",
-  m = "03 08|04 23 43 54 58|54 73 93 a4 a8",
-  n = "03 08|04 23 43 54 58",
-  o = "23 43 54 57 48 28 07 04 23",
-  p = "0a 03 33 54 57 38 08",
-  q = "5a 53 23 04 07 28 58",
-  r = "03 08|04 23 43",
-  s = "53 13 04 05 46 57 48 08",
-  t = "12 17 28 48|03 43",
-  u = "03 07 18 38 57|53 58",
-  v = "03 15 28 35 43",
-  w = "03 17 28 45 68 77 83",
-  x = "03 58|53 08",
-  y = "03 15 38|63 5a 2a",
-  z = "03 53 08 58",
-  ["0"] = "21 41 62 67 48 28 07 02 21|16 53",
-  ["1"] = "03 31 38|08 68",
-  ["2"] = "02 21 41 62 63 08 68",
-  ["3"] = "02 21 41 62 63 44 24|44 65 67 48 28 07",
-  ["4"] = "41 06 66|51 58",
-  ["5"] = "61 01 04 44 65 67 48 28 07",
-  ["6"] = "61 21 03 07 28 48 67 65 44 04",
-  ["7"] = "01 61 65 28",
-  ["8"] = "21 41 62 63 44 24 03 02 21|24 05 07 28 48 67 65 44",
-  ["9"] = "18 48 67 62 41 21 02 04 25 65",
-  ["?"] = "02 21 41 62 64 35 36|38",
-  ["!"] = "01 06|08",
-  ["."] = "08", [","] = "18 09", [":"] = "04|07",
-  ["-"] = "05 45", ["+"] = "05 45|23 27", ["/"] = "08 61",
-  ["#"] = "08 21|48 61|03 73|06 76", ["%"] = "08 71|01 21 23 03 01|55 75 77 57 55",
-  ["&"] = "68 03 02 21 41 52 53 04 07 28 48 67 66",
-  ["'"] = "11 02", ['"'] = "01 02|31 32", ["("] = "31 13 06 08 2a",
-  [")"] = "01 23 36 38 1a", ["_"] = "09 69",
-}
-
 local Styles = {
-  compact = { x = 0.76, y = 0.98, rx = 0.74, ry = 0.76, gap = 1, square = true },
-  block   = { x = 1.17, y = 1.20, rx = 1.00, ry = 1.00, gap = 1, square = true, y_offset = 0.5 },
-  wide    = { x = 1.52, y = 0.91, rx = 1.16, ry = 0.78, gap = 2, square = true },
-  tall    = { x = 0.91, y = 1.65, rx = 1.08, ry = 0.94, gap = 1, x_offset = 0.5 },
-  outline = { x = 1.40, y = 1.48, rx = 1.40, ry = 1.53, gap = 1, outline = true },
-  shadow  = { x = 1.05, y = 1.19, rx = 0.94, ry = 0.92, gap = 1, shadow = true, slant = 0.32 },
+  -- x and y are pixels per path unit. top is the capitals' centreline at row 1.
+  compact = { h = 6, x = 6.3, y = 9.0, top = 9, rx = 4.1, ry = 4.4 },
+  block   = { h = 7, x = 10.7, y = 10.9, top = 12, rx = 8.5, ry = 6.1, square = true },
+  wide    = { h = 5, x = 14.6, y = 7.4, top = 9, rx = 7.3, ry = 4.9, square = true },
+  tall    = { h = 9, x = 6.5, y = 14.1, top = 13, rx = 5.0, ry = 5.7 },
+  outline = { h = 9, x = 12.5, y = 13.4, top = 15, rx = 12.0, ry = 10.8, outline = true },
+  shadow  = { h = 8, x = 8.5, y = 11.75, top = 14, rx = 6.6, ry = 5.8, shadow = true },
+  round   = { h = 7, x = 9.1, y = 11.2, top = 12, rx = 6.2, ry = 6.2, round = true },
+  slab    = { h = 8, x = 10.3, y = 12.7, top = 13, rx = 7.3, ry = 4.5, serif = true, square = true },
+  italic  = { h = 7, x = 8.2, y = 11.6, top = 11, rx = 5.6, ry = 4.0, italic = true },
+  meter   = { h = 5, x = 7.7, y = 7.65, top = 8, rx = 5.6, ry = 4.3, meter = true, square = true },
+  inline  = { h = 8, x = 10.9, y = 12.2, top = 14, rx = 9.4, ry = 6.5, inline = true, square = true },
+  signal  = { h = 7, x = 9.8, y = 11.4, top = 12, rx = 7.6, ry = 6.4, signal = true },
 }
-local Halves = { " ", "\223", "\220", "\219" }    -- blank, top, bottom, full
-local Edge, Face, Shade = "\15", "\11", "\3"    -- white, bright yellow, yellow
-local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
 
--- Paint a stroke with a rectangular or rounded pen. Distances are measured in pen radii so
--- the horizontal and vertical weights can differ on the rectangular cells.
-local function stroke(mask, ax, ay, bx, by, style)
-  local rx, ry = style.rx, style.ry
-  if style.square and (ax == bx or ay == by) then
-    for y = ceil(min(ay, by) - ry), floor(max(ay, by) + ry) do
-      local row = mask[y]
-      for x = ceil(min(ax, bx) - rx), floor(max(ax, bx) + rx) do row[x] = true end
-    end
-    return
+local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
+local bxor, lshift = bit.bxor, bit.lshift
+local CellW, CellH = 10, 18
+
+-- In high-nibble order for ReadChar in screenconsole.cpp and screen.lua.
+-- A tile with no fine detail uses its stock CP437 character directly.
+local Fallback = {
+  { 219, 0xFFF }, { 223, 0x03F }, { 220, 0xFC0 },
+  { 221, 0x249 }, { 222, 0x924 }, { 176, 0x110 }, { 177, 0x555 },
+}
+local Pop = { [0] = 0 }
+for i = 1, 0xFFF do Pop[i] = Pop[floor(i / 2)] + i % 2 end
+
+local function packed_tile(mask)
+  if mask == 0 then return 32, 0 end
+  if mask == 0xFFF then return 219, 0 end
+  local index, best = 6, math.huge
+  for i, option in ipairs(Fallback) do
+    local distance = Pop[bxor(mask, option[2])]
+    if distance < best then index, best = i, distance end
   end
+  return Fallback[index][1], mask + index * 0x1000
+end
+
+-- Sample each part at its actual size in the HDMI cell (Glyph in screenconsole.cpp).
+local Columns, Rows = { 0, 3, 7, 10 }, { 0, 4, 9, 14, 18 }
+local function sample_tile(on, x, y)
+  local mask, shift = 0, 0
+  for r = 1, 4 do
+    local y1, y2 = y + Rows[r], y + Rows[r + 1]
+    for c = 1, 3 do
+      local x1, x2 = x + Columns[c], x + Columns[c + 1]
+      local count, area = 0, (x2 - x1) * (y2 - y1)
+      for py = y1, y2 - 1 do
+        for px = x1, x2 - 1 do
+          if on(px, py) then count = count + 1 end
+        end
+      end
+      if count * 2 >= area then mask = mask + lshift(1, shift) end
+      shift = shift + 1
+    end
+  end
+  return mask
+end
+
+-- Paint one segment of the stroke with an elliptical pen. Squared stems and
+-- thin secondary strokes are set by the face, in the same physical units.
+local function paint(mask, ax, ay, bx, by, rx, ry, square)
+  local x1, x2 = floor(min(ax, bx) - rx + 0.5), floor(max(ax, bx) + rx - 0.5)
+  local y1, y2 = floor(min(ay, by) - ry + 0.5), floor(max(ay, by) + ry - 0.5)
   local dx, dy = (bx - ax) / rx, (by - ay) / ry
   local length = dx * dx + dy * dy
-  for y = ceil(min(ay, by) - ry), floor(max(ay, by) + ry) do
+  local box = square and (dx == 0 or dy == 0)
+  for y = y1, y2 do
     local row = mask[y]
-    local py = (y - ay) / ry
-    for x = ceil(min(ax, bx) - rx), floor(max(ax, bx) + rx) do
-      local px = (x - ax) / rx
+    if not row then row = {}; mask[y] = row end
+    local py = (y + 0.5 - ay) / ry
+    for x = x1, x2 do
+      local px = (x + 0.5 - ax) / rx
       local t = length == 0 and 0 or min(1, max(0, (px * dx + py * dy) / length))
       local ex, ey = px - t * dx, py - t * dy
-      if ex * ex + ey * ey <= 1 then row[x] = true end
+      if box or ex * ex + ey * ey <= 1 then row[x] = true end
     end
   end
 end
 
-local function glyph(paths, style, height)
-  local mask = {}
-  for y = 0, height * 2 + 1 do mask[y] = {} end
-  local left, right = math.huge, -math.huge
-  local slant = style.slant or 0
-  local x_offset = style.x_offset or 0
-  local y_offset = ceil(style.ry) + (style.y_offset or 1)
-  for path in paths:gmatch("[^|]+") do
-    local px, py
-    for col, row in path:gmatch("(%x)(%x)") do
-      col, row = tonumber(col, 16), tonumber(row, 16)
-      local x = floor(col * style.x + (8 - row) * slant + 0.5) + x_offset
-      local y = y_offset + floor((row - 1) * style.y + 0.5)
-      left, right = min(left, ceil(x - style.rx)), max(right, floor(x + style.rx))
-      stroke(mask, px or x, py or y, x, y, style)
-      px, py = x, y
+local function draw(mask, path, style, terminal)
+  local coords = {}
+  for token in path:gmatch("%S+") do coords[#coords + 1] = tonumber(token) or token end
+  local shear = style.italic and 2.35 or 0
+  local px, py
+  local function point(i)
+    local y = coords[i + 1]
+    return coords[i] * style.x + (8 - y) * shear, style.top + (y - 1) * style.y
+  end
+  local function line(x, y, dot)
+    local rx, ry = style.rx, style.ry
+    if terminal then
+      rx, ry = rx * 0.68, ry * 0.72
+    elseif dot then
+      rx, ry = max(rx, 4.7), max(ry, 4.55)
+
     end
+    paint(mask, px, py, x, y, rx, ry, style.square)
+    px, py = x, y
   end
-
-  local function ink(x, y)
-    local here = mask[y][x]
-    if here and style.outline and mask[y - 1][x] and mask[y + 1][x] and
-        mask[y][x - 1] and mask[y][x + 1] then return 0 end
-    return here and 1 or 0
-  end
-
-  local rows, width = {}, right - left + 1 + (style.shadow and 1 or 0)
-  for row = 1, height do
-    local chars, attrs = {}, {}
-    local top, bottom = 2 * row - 1, 2 * row
-    for i = 1, width do
-      local x = left + i - 1
-      local n = ink(x, top) + 2 * ink(x, bottom)
-      local drop = style.shadow and row > 1 and (mask[top - 2][x - 1] or mask[bottom - 2][x - 1])
-      if n == 0 and drop then
-        chars[i], attrs[i] = "\176", Shade
+  local i = 1
+  while i <= #coords do
+    local op = coords[i]
+    if op == "M" then
+      px, py = point(i + 1)
+      i = i + 3
+    elseif op == "Q" then
+      local x0, y0 = px, py
+      local cx, cy = point(i + 1)
+      local x, y = point(i + 3)
+      if style.meter then
+        -- Flatten the crown of bowls for the compact instrument lettering.
+        line((x0 + 2 * cx) / 3, (y0 + 2 * cy) / 3)
+        line((x + 2 * cx) / 3, (y + 2 * cy) / 3)
+        line(x, y)
       else
-        chars[i] = Halves[1 + n]
-        if style.shadow then
-          local above = top > 2 and (mask[top - 2][x] or mask[top - 1][x])
-          attrs[i] = n ~= 0 and not above and Edge or Face
+        for step = 1, 8 do
+          local t = step / 8
+          local u = 1 - t
+          line(u * u * x0 + 2 * u * t * cx + t * t * x,
+               u * u * y0 + 2 * u * t * cy + t * t * y)
         end
       end
+      i = i + 5
+    else
+      if op == "L" then i = i + 1 end
+      local x, y = point(i)
+      line(x, y, math.abs(px - x) < 1 and math.abs(py - y) < 1)
+      i = i + 2
     end
-    rows[row] = style.shadow and { table.concat(chars), table.concat(attrs) } or table.concat(chars)
+  end
+end
+
+local function glyph(ch, paths, style)
+  local mask = {}
+  local variant = style.italic and lettering.italic[ch] or style.round and lettering.round[ch]
+  draw(mask, variant or paths, style)
+  local serif = style.serif and lettering.serifs[ch]
+  if serif then draw(mask, serif, style, true) end
+  if style.meter and ch == "0" then draw(mask, "M 1.3 6.25 4.2 2.75", style, true) end
+
+  local left, right = math.huge, -math.huge
+  for y, row in pairs(mask) do
+    if next(row) then
+      assert(y >= 0 and y < style.h * CellH, "clipped height for " .. ch)
+      for x in pairs(row) do left, right = min(left, x), max(right, x) end
+    end
+  end
+  local dx, dy = 7, 8          -- a short drop to the lower right
+  if style.shadow then right = right + dx end
+  local width = ceil((right - left + 1) / CellW)
+  -- Centre the ink in the available width, preserving the sidebearings.
+  left = left - floor((width * CellW - (right - left + 1)) / 2)
+
+  local function on(x, y)
+    local row = mask[y]
+    return row and row[x]
+  end
+
+  local rows = {}
+  local coloured = style.shadow or style.signal
+  local stripe = floor(style.top + style.y * 2.15)
+  local function ink(x, y)
+    if not on(x, y) then return false end
+    if style.outline then
+      return not (on(x - 5, y) and on(x + 5, y) and on(x, y - 5) and on(x, y + 5))
+    end
+    return not style.inline or y < stripe or y >= stripe + 4
+  end
+  local function shadow_at(x, y) return on(x - dx, y - dy) end
+
+  for j = 0, style.h - 1 do
+    local chars, attrs, codes = {}, {}, {}
+    local has_tile = false
+    for i = 0, width - 1 do
+      local x, y = left + i * CellW, j * CellH
+      local code, tile = packed_tile(sample_tile(ink, x, y))
+      local fg = 15
+      if style.shadow then
+        if code == 32 then
+          local shade = Pop[sample_tile(shadow_at, x, y)]
+          if shade >= 3 then code, fg = shade >= 7 and 177 or 176, 3 end
+        elseif y > style.top + style.y * 3 then
+          fg = 11
+        end
+      elseif style.signal then
+        local centre = y + CellH / 2
+        fg = centre < style.top + style.y * 2.9 and 15 or
+             centre < style.top + style.y * 6.7 and 14 or 6
+      end
+      chars[i + 1] = string.char(code)
+      if coloured then attrs[i + 1] = string.char(fg) end
+      if tile ~= 0 then has_tile = true end
+      codes[i + 1] = string.char(tile % 256, floor(tile / 256))
+    end
+    rows[j + 1] = { table.concat(chars), coloured and table.concat(attrs) or nil,
+                    has_tile and table.concat(codes) or nil }
   end
   return rows, width
 end
 
 local function make(style)
-  local shadow = style.shadow and 2 or 0
-  local last = floor(ceil(style.ry) + (style.y_offset or 1) +
-                     floor(9 * style.y + 0.5) + style.ry)
-  local height = ceil((last + shadow) / 2)
-  local font = { height = height, space = ceil(3 * style.x), gap = style.gap, glyphs = {} }
+  local font = { height = style.h, space = ceil(style.x / 3), gap = 1, fine = true, glyphs = {} }
   local digit_width, widths = 0, {}
-  for ch, paths in pairs(Lettering) do
-    local rows, width = glyph(paths, style, height)
+  for ch, paths in pairs(lettering.letters) do
+    local rows, width = glyph(ch, paths, style)
     font.glyphs[ch] = rows
     if ch:match("%d") then
       widths[ch], digit_width = width, max(digit_width, width)
@@ -188,13 +227,10 @@ local function make(style)
     local pad = digit_width - width
     if pad > 0 then
       local left, right = (" "):rep(floor(pad / 2)), (" "):rep(ceil(pad / 2))
-      for row, cells in ipairs(rows) do
-        if style.shadow then
-          cells[1] = left .. cells[1] .. right
-          cells[2] = Face:rep(#left) .. cells[2] .. Face:rep(#right)
-        else
-          rows[row] = left .. cells .. right
-        end
+      for _, cells in ipairs(rows) do
+        cells[1] = left .. cells[1] .. right
+        if cells[2] then cells[2] = ("\15"):rep(#left) .. cells[2] .. ("\15"):rep(#right) end
+        if cells[3] then cells[3] = ("\0"):rep(2 * #left) .. cells[3] .. ("\0"):rep(2 * #right) end
       end
     end
   end
@@ -223,7 +259,7 @@ function M.source()
   for _, name in ipairs(names) do
     local f = make(Styles[name])
     line(("  %s = function()"):format(name))
-    line(("    return { height = %d, space = %d, gap = %d, glyphs = {")
+    line(("    return { height = %d, space = %d, gap = %d, fine = true, glyphs = {")
       :format(f.height, f.space, f.gap))
     for byte = 33, 126 do
       local ch = string.char(byte)
@@ -231,10 +267,13 @@ function M.source()
       if rows then
         line(("      [%s] = {"):format(quote(ch)))
         for _, r in ipairs(rows) do
-          if type(r) == "table" then
-            line(("        { %s, %s },"):format(quote(r[1]), quote(r[2])))
+          local chars, attrs, fine = quote(r[1]), r[2] and quote(r[2]), r[3] and quote(r[3])
+          if fine then
+            line(("        { %s, %s, %s },"):format(chars, attrs or "nil", fine))
+          elseif attrs then
+            line(("        { %s, %s },"):format(chars, attrs))
           else
-            line("        " .. quote(r) .. ",")
+            line("        " .. chars .. ",")
           end
         end
         line("      },")

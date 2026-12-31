@@ -37,23 +37,40 @@ anything else your script can read. A single line of large text can take a
 number, a string or a function that returns either. Give each widget enough
 rows for its font and enough columns for the longest label you expect.
 
-| Font | Capital A in cells | Appearance |
+### Choose a font
+
+| Font | Capital A in cells | Best fit |
 | --- | --- | --- |
-| `compact` | 6 × 6 | Light, upright letters for longer labels and smaller panels. |
-| `block` | 10 × 7 | Bold lettering with squared ends for headings. |
-| `wide` | 12 × 5 | Broad, low lettering for a shallow panel. |
-| `tall` | 7 × 9 | Condensed lettering with prominent digits for tempo and counters. |
-| `outline` | 11 × 9 | Hollow lettering for a large title. |
-| `shadow` | 8 × 8 | Slanted lettering with gold highlights and a stippled shadow. |
+| `compact` | 5 × 6 | Light lettering for longer names or little horizontal space. |
+| `block` | 9 × 7 | Bold lettering for performance and cue names. |
+| `wide` | 11 × 5 | Low, extended lettering for a shallow panel. |
+| `tall` | 5 × 9 | Narrow lettering for a tempo or counter you read from across the stage. |
+| `outline` | 10 × 9 | Open lettering for a title against a plain background. |
+| `shadow` | 8 × 8 | Warm lettering with an offset shadow for a heading. |
 
-![LuaMiniDexed rendered in compact, block, wide, tall, outline and shadow on the QEMU HDMI screen](images/hdmi_fonts.png)
+![LuaMiniDexed in compact, block, wide, tall, outline and shadow on the QEMU HDMI screen](images/hdmi_fonts.png)
 
-All six fonts cover uppercase and lowercase Latin letters, digits, and common
-punctuation. Letters take up different widths, while the digits are all the
-same width within a font. The height includes space for descenders. When the
-text is too long, it ends in two dots; `smaller = { "compact" }` names fonts, no higher than
-the first, to try before that. The stage dashboard's performance name does so. Leave
-`fg` unset to keep the shadow font's palette.
+| Font | Capital A in cells | Best fit |
+| --- | --- | --- |
+| `round` | 7 × 7 | Rounded lettering with open bowls for a friendly, readable heading. |
+| `slab` | 9 × 8 | Lettering with small, squared serifs for performance titles. |
+| `italic` | 7 × 7 | Slanted lettering with cursive lowercase forms for a secondary title. |
+| `meter` | 6 × 5 | Short, sturdy figures with a slashed zero for parameter values and cue numbers. |
+| `inline` | 9 × 8 | Bold sign lettering with a fine horizontal cut for a section title. |
+| `signal` | 8 × 7 | White, cyan and teal lettering for a title that stands out in the dark. |
+
+![LuaMiniDexed in round, slab, italic, meter, inline and signal on the QEMU HDMI screen](images/hdmi_fonts_more.png)
+
+All 12 faces draw printable ASCII. Letter widths vary, and digits share a
+width within each face so a counter stays in place as it changes. The height
+includes room for descenders. The six existing names keep their previous
+heights. If a fixed-width layout is tight, check it with the longest label
+you use, as the individual widths have changed.
+
+When text is too long, it ends in two dots. Use `smaller = { "compact" }` to
+try a face that fits before shortening the text. The stage dashboard uses
+this for the performance name. Leave `fg` unset to keep the colours of
+`shadow` and `signal`.
 
 The following widgets can go inside a panel's `widgets` list. For example,
 let your cue controls update `armed` and `cue_number`, then use the same
