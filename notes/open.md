@@ -48,6 +48,14 @@ less than three quarters of the limit, so nothing collects it in a hurry (`CLuaE
 left for the save's text. `run-memory.sh` shows it, on 31 December 2026 and not on the 30th. To try: collect too when the heap's untouched part
 is short, or let the save ask once more.
 
+## For lua-1.8: a setting keeps the table it is given
+
+`config.set` puts a value of `modules`, `synth.params` or `screen.panes` into the settings as it is, not a copy
+([`src/lua/config.lua`](../src/lua/config.lua), `assign` and `put`; so in lua-1.6 too). A script that writes into its table later changes the setting,
+unchecked. If it puts the table into itself, `config.changes` overflows the stack, and with it the console's `set` and the undo step of a load, until
+the setting changes. Found on 31 December 2026 by the three fuzzers together (seed 31000), which had shared their tables so. To do: `accept` gives a
+copy; a check in the test `configlua`.
+
 ## For lua-1.8: two things valgrind named, both harmless
 
 Found by `full` on 31 December 2026, the first run of valgrind since they were written; the check passes them over (`tests/hostkernel/zeroed.h`, `valgrind.supp`). To mend at the root, and take those two out:
