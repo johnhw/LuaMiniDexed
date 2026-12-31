@@ -41,6 +41,11 @@ Tried on 31 December 2026 on two Pi 4s, with a FAT32 stick and an exFAT one. Rec
 **Not explained for certain:** on the test Pi the FAT32 stick dropped out, finished files read back as garbage, and the Pi restarted. The same files were whole on the other Pi, so they had been written right: most likely the
 test Pi's weak supply ("power dip" in its log). To be sure: the same stick there, with a better supply.
 
+## For lua-1.8: two things valgrind named, both harmless
+
+Found by `full` on 31 December 2026, the first run of valgrind since they were written; the check passes them over (`tests/hostkernel/zeroed.h`, `valgrind.supp`). To mend at the root, and take those two out:
+`md_fileinfo`'s 6 bytes of padding go to Lua unfilled (`CopyFileInfo`: clear the entry first); the noise wave's spare lanes are not filled in (`loops_block` in `fm_op_kernel.cpp`: `w.lines[k]`, as its neighbours are).
+
 ## For the user to decide: tests between releases (28 December 2026)
 
 Of what lua-1.7's `full` found, four were days old: the made-up users broken by a rename (184a40ab), two tests never run in QEMU, and the
