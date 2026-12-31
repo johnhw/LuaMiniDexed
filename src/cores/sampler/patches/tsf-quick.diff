@@ -1,5 +1,5 @@
 diff --git a/tsf.h b/tsf.h
-index 5066d145f0..02d2fcd07a 100644
+index 5066d145f0..245e8f80d5 100644
 --- a/tsf.h
 +++ b/tsf.h
 @@ -438,7 +438,9 @@ static void tsf_hydra_read_shdr(struct tsf_hydra_shdr* i, struct tsf_stream* str
@@ -155,11 +155,11 @@ index 5066d145f0..02d2fcd07a 100644
  static void tsf_voice_lfo_setup(struct tsf_voice_lfo* e, float delay, int freqCents, float outSampleRate)
  {
  	e->samplesUntil = (int)(delay * outSampleRate);
-@@ -1306,6 +1409,53 @@ static void tsf_voice_calcpitchratio(struct tsf_voice* v, float pitchShift, floa
+@@ -1306,6 +1409,64 @@ static void tsf_voice_calcpitchratio(struct tsf_voice* v, float pitchShift, floa
  	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0) * outSampleRate);
  }
  
-+// b and what the cubic adds to it at x. Said which products are rounded by themselves, for tsf_cubic_four has to do the same
++// b and what the cubic adds to it at x. Said which products are rounded by themselves, for tsf_cubic_some has to do the same
 +static inline float tsf_cubic(float b, float slope, float square, float cube, float x)
 +{
 +#ifdef __aarch64__
@@ -172,29 +172,40 @@ index 5066d145f0..02d2fcd07a 100644
 +}
 +
 +#ifdef TSF_SHORT_SAMPLES
-+// tsf_voice_read's cubic at four positions, for each of which the four samples about it are one after another. The sums
-+// of those come to whole numbers and halves, and a float holds them all: so they are added up as whole numbers, twice as
-+// large, and the half is in x's first use
-+static inline void tsf_cubic_four(const tsf_sample* input, const double* position, float* out)
++// tsf_voice_read's cubic at so many positions, four times groups (4 or 1), for each of which the four samples about it are
++// one after another. The sums of those come to whole numbers and halves, and a float holds them all: so they are added up as
++// whole numbers, twice as large, and the half is in x's last use. Each step is done for all groups before the next: a sample
++// takes 60 cycles from the first to the last, and a Pi 4 looks only some eight operations ahead by itself
++static inline __attribute__ ((always_inline)) void tsf_cubic_some(const tsf_sample* input, const double* position, float* out, const int groups)
 +{
 +#ifdef __aarch64__
-+	const float64x2_t p0 = vld1q_f64(position), p1 = vld1q_f64(position + 2);
-+	const float32x4_t x = vcvt_high_f32_f64(vcvt_f32_f64(vsubq_f64(p0, vrndq_f64(p0))), vsubq_f64(p1, vrndq_f64(p1)));
-+	const int16x4_t r0 = vld1_s16(input + (long long)position[0] - 1), r1 = vld1_s16(input + (long long)position[1] - 1);
-+	const int16x4_t r2 = vld1_s16(input + (long long)position[2] - 1), r3 = vld1_s16(input + (long long)position[3] - 1);
-+	const int16x8_t even = vzip1q_s16(vcombine_s16(r0, vdup_n_s16(0)), vcombine_s16(r2, vdup_n_s16(0))), odd = vzip1q_s16(vcombine_s16(r1, vdup_n_s16(0)), vcombine_s16(r3, vdup_n_s16(0)));
-+	const int16x8_t ab = vzip1q_s16(even, odd), cd = vzip2q_s16(even, odd);
-+	const int16x4_t a = vget_low_s16(ab), b = vget_high_s16(ab), c = vget_low_s16(cd), d = vget_high_s16(cd);
-+	const int32x4_t bc = vsubl_s16(b, c);
-+	const int32x4_t cube = vaddq_s32(vsubl_s16(d, a), vaddq_s32(bc, vaddq_s32(bc, bc)));
-+	const int32x4_t square = vsubq_s32(vsubq_s32(vsubl_s16(a, b), bc), cube);
-+	const float32x4_t slope = vcvtq_f32_s32(vsubl_s16(c, a));
-+	float32x4_t part = vmulq_f32(vfmaq_f32(vcvtq_f32_s32(square), x, vcvtq_f32_s32(cube)), x);
-+	__asm__ ("" : "+w" (part));
-+	vst1q_f32(out, vfmaq_f32(vcvtq_f32_s32(vmovl_s16(b)), vmulq_n_f32(x, 0.5f), vaddq_f32(slope, part)));
++	#define EACH _Pragma("GCC unroll 4") for (g = 0; g != groups; g++)
++	#define ROW(n) vcombine_s16(vld1_s16(input + (long long)position[4 * g + n] - 1), vdup_n_s16(0))
++	int g;
++	float64x2_t p0[4], p1[4];
++	int16x8_t row0[4], row1[4], row2[4], row3[4], even[4], odd[4], ab[4], cd[4];
++	int32x4_t line[4], square[4], cube[4], bc[4], middle[4];
++	float32x4_t x[4], lineF[4], squareF[4], cubeF[4], middleF[4], part[4];
++	EACH p0[g] = vld1q_f64(position + 4 * g), p1[g] = vld1q_f64(position + 4 * g + 2);
++	EACH p0[g] = vsubq_f64(p0[g], vrndq_f64(p0[g])), p1[g] = vsubq_f64(p1[g], vrndq_f64(p1[g]));
++	EACH row0[g] = ROW(0), row1[g] = ROW(1), row2[g] = ROW(2), row3[g] = ROW(3);
++	EACH even[g] = vzip1q_s16(row0[g], row2[g]), odd[g] = vzip1q_s16(row1[g], row3[g]);
++	EACH x[g] = vcvt_high_f32_f64(vcvt_f32_f64(p0[g]), p1[g]);
++	EACH ab[g] = vzip1q_s16(even[g], odd[g]), cd[g] = vzip2q_s16(even[g], odd[g]);
++	EACH bc[g] = vsubl_s16(vget_high_s16(ab[g]), vget_low_s16(cd[g])), line[g] = vsubl_s16(vget_low_s16(cd[g]), vget_low_s16(ab[g]));
++	EACH cube[g] = vaddq_s32(vsubl_s16(vget_high_s16(cd[g]), vget_low_s16(ab[g])), vaddq_s32(bc[g], vaddq_s32(bc[g], bc[g])));
++	EACH square[g] = vsubq_s32(vsubq_s32(vsubl_s16(vget_low_s16(ab[g]), vget_high_s16(ab[g])), bc[g]), cube[g]), middle[g] = vmovl_s16(vget_high_s16(ab[g]));
++	EACH squareF[g] = vcvtq_f32_s32(square[g]), cubeF[g] = vcvtq_f32_s32(cube[g]);
++	EACH lineF[g] = vcvtq_f32_s32(line[g]), middleF[g] = vcvtq_f32_s32(middle[g]);
++	EACH squareF[g] = vfmaq_f32(squareF[g], x[g], cubeF[g]);
++	EACH { part[g] = vmulq_f32(squareF[g], x[g]); __asm__ ("" : "+w" (part[g])); }
++	EACH part[g] = vaddq_f32(lineF[g], part[g]), x[g] = vmulq_n_f32(x[g], 0.5f);
++	EACH vst1q_f32(out + 4 * g, vfmaq_f32(middleF[g], x[g], part[g]));
++	#undef ROW
++	#undef EACH
 +#else
 +	int i;
-+	for (i = 0; i != 4; i++)
++	for (i = 0; i != 4 * groups; i++)
 +	{
 +		const unsigned int pos = (unsigned int)position[i];
 +		const float x = (float)(position[i] - pos);
@@ -209,7 +220,7 @@ index 5066d145f0..02d2fcd07a 100644
  // The next blockSamples samples of a voice at its pitch, in out: a cubic (Catmull-Rom) through the
  // four about the position, those past the loop's end being the loop's first. How many there were
  static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double pitchRatio, float* out, int blockSamples)
-@@ -1320,17 +1470,23 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
+@@ -1320,34 +1481,50 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
  	unsigned int first = (isLooping && v->looped ? loopStart + 1 : 1), plain = (last > first + 2 ? last - 2 - first : 0);
  	int i;
  	if (pitchRatio > 4096.0) pitchRatio = 4096.0;
@@ -220,37 +231,65 @@ index 5066d145f0..02d2fcd07a 100644
 -		const float x = (float)(position - pos);
 -		float a, b, c, d, slope;
 -		if (pos - first < plain)
-+#ifdef TSF_SHORT_SAMPLES
-+		const double second = position + pitchRatio, third = second + pitchRatio;
-+		const double four[4] = { position, second, third, third + pitchRatio };
-+		if (blockSamples - i >= 4 && pos - first < plain && (unsigned int)four[3] - first < plain)
- 		{
+-		{
 -			a = (float)input[pos - 1], b = (float)input[pos], c = (float)input[pos + 1], d = (float)input[pos + 2];
-+			tsf_cubic_four(input, four, out + i);
-+			position = four[3];
-+			i += 4;
- 		}
- 		else
-+#endif
+-		}
+-		else
++#ifdef TSF_SHORT_SAMPLES
++		// (a step before the end of the plain ones: so the run does not get to the loop's end either)
++		if (blockSamples - i >= 4 && pos - first < plain && position + 4 * pitchRatio < (double)first + plain)
  		{
-+			const float x = (float)(position - pos);
-+			float a, b, c, d, slope;
- 			unsigned int prev = (pos ? pos - 1 : 0), next = pos + 1, next2 = pos + 2;
- 			if (isLooping)
+-			unsigned int prev = (pos ? pos - 1 : 0), next = pos + 1, next2 = pos + 2;
+-			if (isLooping)
++			int k;
++			if (blockSamples - i >= 16 && position + 16 * pitchRatio < (double)first + plain)
  			{
-@@ -1344,9 +1500,9 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
- 				if (next2 > end) next2 = end;
+-				if (v->looped && pos <= loopStart) prev = loopEnd;
+-				if (next > loopEnd) next = loopStart + (next - loopStart) % loopLength;
+-				if (next2 > loopEnd) next2 = loopStart + (next2 - loopStart) % loopLength;
++				double at[16]; // (of its own: it stays in registers)
++				#pragma GCC unroll 16
++				for (k = 0; k != 16; k++) at[k] = position, position += pitchRatio;
++				tsf_cubic_some(input, at, out + i, 4);
++				i += 16;
  			}
- 			a = (float)input[prev], b = (float)input[pos], c = (float)input[next], d = (float)input[next2];
-+			slope = 0.5f * (c - a);
-+			out[i++] = tsf_cubic(b, slope, a - 2.5f * b + 2.0f * c - 0.5f * d, 0.5f * (d - a) + 1.5f * (b - c), x);
+ 			else
+ 			{
+-				if (next > end) next = end;
+-				if (next2 > end) next2 = end;
++				double at[4];
++				#pragma GCC unroll 4
++				for (k = 0; k != 4; k++) at[k] = position, position += pitchRatio;
++				tsf_cubic_some(input, at, out + i, 1);
++				i += 4;
+ 			}
+-			a = (float)input[prev], b = (float)input[pos], c = (float)input[next], d = (float)input[next2];
++			continue;
  		}
--		slope = 0.5f * (c - a);
++#endif
++		const float x = (float)(position - pos);
++		float a, b, c, d, slope;
++		unsigned int prev = (pos ? pos - 1 : 0), next = pos + 1, next2 = pos + 2;
++		if (isLooping)
++		{
++			if (v->looped && pos <= loopStart) prev = loopEnd;
++			if (next > loopEnd) next = loopStart + (next - loopStart) % loopLength;
++			if (next2 > loopEnd) next2 = loopStart + (next2 - loopStart) % loopLength;
++		}
++		else
++		{
++			if (next > end) next = end;
++			if (next2 > end) next2 = end;
++		}
++		a = (float)input[prev], b = (float)input[pos], c = (float)input[next], d = (float)input[next2];
+ 		slope = 0.5f * (c - a);
 -		out[i] = b + x * (slope + x * (a - 2.5f * b + 2.0f * c - 0.5f * d + x * (0.5f * (d - a) + 1.5f * (b - c))));
- 
+-
++		out[i++] = tsf_cubic(b, slope, a - 2.5f * b + 2.0f * c - 0.5f * d, 0.5f * (d - a) + 1.5f * (b - c), x);
  		position += pitchRatio;
  		if (isLooping && position >= loopEndDbl)
-@@ -1360,126 +1516,173 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
+ 		{
+@@ -1360,126 +1537,173 @@ static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double p
  	return i;
  }
  
@@ -518,7 +557,7 @@ index 5066d145f0..02d2fcd07a 100644
  }
  
  TSFDEF tsf* tsf_load(struct tsf_stream* stream)
-@@ -1705,6 +1908,8 @@ static void tsf_voice_start(tsf* f, struct tsf_voice* voice, struct tsf_region*
+@@ -1705,6 +1929,8 @@ static void tsf_voice_start(tsf* f, struct tsf_voice* voice, struct tsf_region*
  	// Offset/end.
  	voice->sourceSamplePosition = region->offset;
  	voice->gainRendered = -1.0f;

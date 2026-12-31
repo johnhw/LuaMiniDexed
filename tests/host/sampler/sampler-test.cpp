@@ -120,7 +120,7 @@ static int Loops (int nFiles, char **ppPath)
 	return s_nFailed != 0;
 }
 
-// The quick ways (tsf-quick.diff) against the plain ones, to the bit: a block read four samples at a time against one at
+// The quick ways (tsf-quick.diff) against the plain ones, to the bit: a block read many samples at a time against one at
 // a time, through loops and ends of every kind; and powers that are kept against worked out each time
 static unsigned Any (unsigned nMost)
 {
@@ -179,7 +179,7 @@ static void Quick (void)
 			bKept = bKept && x.level == y.level && x.segment == y.segment;
 		}
 	}
-	Check (bRead && nWraps > 1000 && nEnds > 500, "read four at a time: the same samples as one at a time", nWraps);
+	Check (bRead && nWraps > 1000 && nEnds > 500, "read many at a time: the same samples as one at a time", nWraps);
 	Check (bKept, "an envelope's power kept: the same levels");
 }
 

@@ -363,12 +363,17 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 
 	// The width: the sides' difference
 	const float fTo = Param (ParamWidth, 0, 200) * 0.01f, fStep = (fTo - m_fWidthNow) / n;
+	float fWidth[MaxFrames], f = m_fWidthNow;
+	if (fStep == 0) for (unsigned k = 0; k < n; k++) fWidth[k] = f;		// (nearly always)
+	else for (unsigned k = 0; k < n; k++) fWidth[k] = f += fStep;
+	const float *pRight = Work + n;
+	float *__restrict pLeftOut = pOut, *__restrict pRightOut = pOut + nStride;
 	for (unsigned k = 0; k < n; k++)
 	{
-		const float fMid = 0.5f * (Work[k] + Work[n + k]);
-		const float fSide = 0.5f * (Work[k] - Work[n + k]) * (m_fWidthNow += fStep);
-		pOut[k] = fMid + fSide;
-		pOut[nStride + k] = fMid - fSide;
+		const float fMid = 0.5f * (Work[k] + pRight[k]);
+		const float fSide = 0.5f * (Work[k] - pRight[k]) * fWidth[k];
+		pLeftOut[k] = fMid + fSide;
+		pRightOut[k] = fMid - fSide;
 	}
 	m_fWidthNow = fTo;
 }
