@@ -40,6 +40,10 @@ new card in a session.
 - **Learn Mode leaves the pedals, wheels, expression and bank select alone,** so that you can play while it is on. To give one of them another job, use *Learn CC*. A control is learnt once it has moved 4 steps of 127 or
   more (or an encoder three clicks), where one message was enough: a program that sends a CC once to have it learnt must send a sweep. What you have learnt stays as it is.
 
+- **A program change after a bank that is not on the card loads nothing,** and the display says `No bank 78`: it loaded that number of the bank before. A keyboard or DAW that always sends some bank needs one that you have.
+- **A performance stops the looper's loops as it loads,** if it has none of its own. A sequencer's Stop holds loops, cues and sequences until it goes on.
+- **Some menu items have new names** (*Filter* is *Every Nth*, a TG's *Delay* is *Output Delay*). A button's `goto:` with an old one still works; a script that puts an item after another by its name needs the new one.
+
 ### Guides for the new features
 
 | If you want to | Start here |
@@ -152,7 +156,6 @@ new card in a session.
 - **What went without a word is kept, or said.**
   - A performance loaded by a program change, a button or a pedal can be undone, with the edits that it took.
   - The start-up performance keeps its name (it was always "Default"), and *Use at start* shows which one it is; `perf start` does it on the console.
-  - A program change after a bank that is not on the card loads nothing, and the display says `No bank 78`: it loaded that number of the bank before.
     A keyboard that always sends such a bank now changes nothing.
   - The menus say more exactly what they do: while the sound is muted or Learn Mode is on, line 1 keeps the TG (`M:TG1`, `L:TG1`); *Undo* names what
     the next press takes back; *Lock* says how to unlock; a press leaves a voice's *Name*; the names that were cut fit. With 8 TGs or fewer, **Tone** lists
