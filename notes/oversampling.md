@@ -68,6 +68,9 @@ the design and, to the bit, the output of Laurent de Soras's HIIR).
 
 - **All together** (at 48 kHz): flat to 22 kHz, -0.06 dB at 23, -3 at 24, -19 at 25, -39 at
   26, -64 at 27, and -112 from 28. 24-28 kHz folds onto 20-24, which is given up.
+- **Two sounds side by side** (`ProcessTwo`: left and right) take less time than one after the other. One alone takes
+  the two-sided way only for the last halving: the short filters lose by it (4x to 1x of 64 frames: 3,116 cycles, 4,241 with
+  every halving two-sided, 2,926 so; on a Pi 4).
 - **Late** by 0.04 ms at 2x and 0.06 at 32x, and 0.07 more at 20 kHz (the last halving's phase).
 - An FIR of the same strength is 39 multiplications for the last halving, against 7, and
   0.39 ms late. HIIR as a submodule would be a hundred files for forty lines.

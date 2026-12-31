@@ -154,6 +154,22 @@ int main() {
 	}
 	// two sounds at once, the stages one behind the other: as each alone, a section after another, to the bit
 	check(two_as_plain<7>() && two_as_plain<3>() && two_as_plain<2>() && two_as_plain<1>(), "the way down of two at once: the same samples as the plain way's");
+	bool same = true;
+	for (int lg = 1; lg <= 5; lg++) {
+		CDownsample one, two[2];
+		uint32_t r = lg;
+		for (int b = 0; b < 50; b++) {
+			Sound work[3], out[3];
+			for (Sound &s : work) s.resize(64 << lg);
+			for (Sound &s : out) s.resize(64);
+			for (float &w : work[0]) r = r * 1664525 + 1013904223, w = (int32_t) r / 2147483648.0f;
+			for (size_t i = 0; i < work[0].size(); i++) work[1][i] = -0.7f * work[0][i], work[2][i] = work[0][i];
+			CDownsample::ProcessTwo(two[0], two[1], &work[0][0], &work[1][0], &out[0][0], &out[1][0], 64, 1 << lg);
+			one.Process(&work[2][0], &out[2][0], 64, 1 << lg);
+			same = same && out[0] == out[2] && out[1] != out[2];
+		}
+	}
+	check(same, "the way down of one sound, 2x to 32x: the same samples as beside another");
 	snprintf(what, sizeof what, "the way down: 0.5 to 19.9 kHz within %.4f dB", pass);
 	check(pass < 0.01, what);
 	for (int lg = 1; lg <= 5; lg++) {

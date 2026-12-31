@@ -37,7 +37,8 @@ public:
 	// 2 * nFrames samples of pIn into nFrames of pOut (which may be pIn)
 	void Down (const float (&c)[N], const float *pIn, float *pOut, unsigned nFrames)
 	{
-		if (nFrames < Stages) DownPlain (c, pIn, pOut, nFrames);
+		// (a filter of few sections: one sound gains nothing by the two sides' way, and loses by its loads)
+		if (N <= 3 || nFrames < Stages) DownPlain (c, pIn, pOut, nFrames);
 		else DownTwo (c, *this, *this, pIn, pIn, pOut, pOut, nFrames);
 	}
 	// As it is meant, a section after another
@@ -193,6 +194,15 @@ private:
 
 // 2, 4, 8, 16 or 32 times the audio rate, down to it (engine.oversampling). What folds onto 0-20 kHz is 95 dB down
 // or more
+#define HALVINGS(HALVE)					\
+	switch (nTimes)					\
+	{						\
+	case 32: HALVE (m_16, C16 (), 16);	/* fall through */ \
+	case 16: HALVE (m_8, C8 (), 8);		/* fall through */ \
+	case 8:	 HALVE (m_4, C4 (), 4);		/* fall through */ \
+	case 4:	 HALVE (m_2, C2 (), 2);		/* fall through */ \
+	case 2:	 HALVE (m_1, THalveLast::C (), 1);		\
+	}
 class CDownsample
 {
 public:
@@ -211,29 +221,20 @@ public:
 	// nFrames * nTimes samples of pWork, which is used up, into nFrames of pOut
 	void Process (float *pWork, float *pOut, unsigned nFrames, unsigned nTimes)
 	{
-		ProcessTwo (*this, *this, pWork, pWork, pOut, pOut, nFrames, nTimes);
+		#define HALVE(m, c, n)	m.Down (c, pWork, pWork, (n) * nFrames)
+		HALVINGS (HALVE)
+		#undef HALVE
+		memcpy (pOut, pWork, nFrames * sizeof *pOut);
 	}
-	// The same for two sounds, in the time of one
+	// The same for two sounds, in less time than one after the other
 	static void ProcessTwo (CDownsample &rLeft, CDownsample &rRight, float *pLeft, float *pRight, float *pOutLeft, float *pOutRight,
 				unsigned nFrames, unsigned nTimes)
 	{
-		// (before the last, only what would fold onto 0-20 kHz matters)
-		static const float c2[3] = { 0.063787837f, 0.266780962f, 0.668548793f };	// -102 dB
-		static const float c4[2] = { 0.110301210f, 0.536772124f };			// -102
-		static const float c8[2] = { 0.106725608f, 0.530058306f };			// -133
-		static const float c16[1] = { 0.333891961f };					// -95
-		#define HALVE(m, c, n)	CHalving<sizeof c / sizeof *c>::DownTwo (c, rLeft.m, rRight.m, pLeft, pRight, pLeft, pRight, (n) * nFrames)
-		switch (nTimes)
-		{
-		case 32: HALVE (m_16, c16, 16);			// fall through
-		case 16: HALVE (m_8, c8, 8);			// fall through
-		case 8:	 HALVE (m_4, c4, 4);			// fall through
-		case 4:	 HALVE (m_2, c2, 2);			// fall through
-		case 2:	 HALVE (m_1, THalveLast::C (), 1);
-		}
+		#define HALVE(m, c, n)	decltype (rLeft.m)::DownTwo (c, rLeft.m, rRight.m, pLeft, pRight, pLeft, pRight, (n) * nFrames)
+		HALVINGS (HALVE)
 		#undef HALVE
 		memcpy (pOutLeft, pLeft, nFrames * sizeof *pOutLeft);
-		if (pOutRight != pOutLeft) memcpy (pOutRight, pRight, nFrames * sizeof *pOutRight);
+		memcpy (pOutRight, pRight, nFrames * sizeof *pOutRight);
 	}
 
 private:
@@ -241,6 +242,13 @@ private:
 	CHalving<3> m_2;
 	CHalving<2> m_4, m_8;
 	CHalving<1> m_16;
+
+	// Before the last, only what would fold onto 0-20 kHz matters: -102, -102, -133 and -95 dB
+	static const float (&C2 (void))[3]	{ static const float c[3] = { 0.063787837f, 0.266780962f, 0.668548793f }; return c; }
+	static const float (&C4 (void))[2]	{ static const float c[2] = { 0.110301210f, 0.536772124f }; return c; }
+	static const float (&C8 (void))[2]	{ static const float c[2] = { 0.106725608f, 0.530058306f }; return c; }
+	static const float (&C16 (void))[1]	{ static const float c[1] = { 0.333891961f }; return c; }
 };
+#undef HALVINGS
 
 #endif

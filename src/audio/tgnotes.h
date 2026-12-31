@@ -520,7 +520,8 @@ private:
 		memset (Work, 0, TCore::Channels * nWork * sizeof *Work);
 		Synth ()->RenderBlock (Work, nWork, nWork);
 		const unsigned r = TCore::Channels - 1;
-		CDownsample::ProcessTwo (m_Down[0], m_Down[r], Work, Work + r * nWork, pOut, pOut + r * nStride, nFrames, m_nTimes);
+		if (r == 0) m_Down[0].Process (Work, pOut, nFrames, m_nTimes);
+		else CDownsample::ProcessTwo (m_Down[0], m_Down[r], Work, Work + r * nWork, pOut, pOut + r * nStride, nFrames, m_nTimes);
 	}
 
 	// A controller, 0 to 1, by its response; or uchOwn, if that is more
