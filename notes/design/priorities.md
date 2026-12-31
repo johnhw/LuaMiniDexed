@@ -69,6 +69,8 @@ On 31 December 2026, after the second review (25 people, `notes-local/persona-re
 | **A bank not there** | nothing is loaded, and it is said | `performance.lua` `not_there` |
 | **MIDI learn** | by the USB device's name; off by itself; an encoder put right by hand; the menus' CCs 46 to 56 stay | [`learn.lua`](../../src/lua/learn.lua) |
 | **The board** | its last settings, if its file has gone | `config.lua` `M.LastGoodBoard` |
+| **Loops** | stop as a performance that has none is loaded, and are not saved with it; undo has them again (31 December) | [`looper.lua`](../../examples/scripts/looper.lua) |
+| **The menus' names and units** | each item named for what it does, one word for On, units and per cent alike for all synths and effects, one form for what was done and what was not, before 1.7 makes them hard to change (31 December) | [`layout.lua`](../../src/lua/menu/layout.lua), `kinds.with_unit` |
 | **The clock** | lost: on at its tempo, and said | [`tempo.lua`](../../src/lua/tempo.lua) |
 
 And of what [Harry's second walk](scenarios.md#p24-harry-again-30-december-2026) asked, on the same day:

@@ -70,11 +70,14 @@ With 8 TGs, the DX7 alone and the knob as shipped (`tools/uigraph/uigraph.sh`), 
 With 32 TGs, a Pi 4's: the same places, 12.5 actions away (22.2 before). With one, a Pi 1's: Home is TG1's menu, and a long press there is the only way to the main menu:
 14% of the states (Performance, MIDI, Venue EQ, Problems) are lost to whoever does not know it.
 
+**On 31 December 2026,** with Undo, Panic, Lock and Record in the menus, and Pitch EG, LFO and Learn as menus of their own: 13.5 actions to an item on average, 28 at the
+most (OP1, EG Rate 4); 98% of the states get back to the start by turning and clicking alone; no trap.
+
 **The dodgy places, worst first, as they are now:**
 
 1. **What was learnt, forgotten unasked: done.** *Learnt CCs* and *Forget CCs* acted on the same click that opened them, with no undo, until 30 December 2026; they ask now, No first.
    (Overwrite, Use at start and Store did so with a file until 29 December.)
-2. **Screens with nothing in them: rude.** Note Limits, *Filter Pos* (13 actions) can only be 0 until Filter, the item before it, is set, and does not say so. Library, Find, *Found* is "None" until one has looked. With no MIDI device plugged in,
+2. **Screens with nothing in them: rude.** Note Limits, *Filter Pos* could only be 0 until Filter was set (since 31 December it is *Which Nth*, and there only when it does something). Library, Find, *Found* is "None" until one has looked. With no MIDI device plugged in,
    a TG's *Device*, *Thru In* and *Thru Out* turn and do nothing; *Learn CC* says "Edit one first", after 7. Load, Delete and Bank go to an empty bank and then say that there is no performance 1 in it; Delete asks about the first performance, and then
    refuses. With one TG nothing is rude: what needs more is not in the menus, which is the way to do it.
 3. **Unlocking a read-only card is a restart** (SD Card, *Unlock*): what one wanted to save is lost by it, and it does not say so. Reset dependency.
