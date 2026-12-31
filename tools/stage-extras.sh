@@ -21,5 +21,5 @@ mkdir -p "$DEST/examples" "$DEST/docs/images" "$DEST/tools"
 cp -r "$CLONE/examples/scripts" "$CLONE/examples/startup" "$CLONE/examples/pictures" "$DEST/examples/"
 cp "$CLONE"/docs/*.md "$DEST/docs/"
 rm -f "$DEST/docs/README.md"		# (the folder's own, for who works on it)
-cp "$CLONE"/docs/images/{gpio-pinmap.svg,dashboard.png,patch_editor.png,hdmi_stage.png,hdmi_fonts.png} "$DEST/docs/images/"
+cp "$CLONE"/docs/images/{gpio-pinmap.svg,dashboard.png,patch_editor.png,hdmi_stage.png,hdmi_fonts.png,hdmi_fonts_more.png} "$DEST/docs/images/"
 for f in $Tools; do cp "$CLONE/tools/$f" "$DEST/tools/"; done
