@@ -11,7 +11,7 @@
 // another replaces is kept, and listed with the demo and those imported.
 // The header picks and names the performance, and imports and exports it
 // (a JSON performance file, docs/editor_format.md; files.js), and
-// exports the TGs' voices as a DX7 bank. Each TG's tab imports a JSON TG
+// puts a DX7 bank together (ui/bankdialog.js). Each TG's tab imports a JSON TG
 // file (its settings and voice) or a DX7 file (a voice, into the TG; a
 // bank, into the bank list), and exports the TG (JSON) or its voice (a
 // DX7 single voice dump). A DX7 file has only what a DX7 has: an export
@@ -55,9 +55,11 @@ import { piDialog } from './ui/topidialog.js';
 import { libraryDialog } from './ui/librarydialog.js';
 import { createMeter } from './loudness.js';
 import { checked, keeper } from './saving.js';
+import { createBank } from './bank.js';
+import { bankDialog } from './ui/bankdialog.js';
 import { clamp, coalesce, equal, plain, prefs } from './util.js';
 
-const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
+const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks, making, synths }
 const StoreVersion = 1;
 // the page's own (not the edit's), kept by the browser: the master volume,
 // the theme (index.html's head reads it first, and has the default) and the
@@ -75,12 +77,12 @@ const TGs = 8;
 
 // what the browser keeps. Reset comes before all that could fail, as it is the way out if what was kept does
 const unsaved = document.getElementById('unsaved');
-const keeping = keeper({ key: Store, version: StoreVersion, contents: () => ({ edit: state.root, kept, perfs, banks,
+const keeping = keeper({ key: Store, version: StoreVersion, contents: () => ({ edit: state.root, kept, perfs, banks, making,
 		synths: { ...saved.synths, ...Object.fromEntries([...lists].filter(([c]) => c !== DX7).map(([c, l]) => [c.Name, l.kept])) } }),
 	open: () => state.open(), tell: text => alert(text),
 	show: why => { unsaved.hidden = !why; unsaved.textContent = why ? 'Not saved' : ''; unsaved.title = why ?? ''; } });
 document.getElementById('reset').addEventListener('click', () => {
-	if (!confirm('Go back to the demo performance? The edit, its undo history, and the kept voices and performances are lost.')) return;
+	if (!confirm('Go back to the demo performance? The edit, its undo history, the kept voices and performances, and the bank being made are lost.')) return;
 	keeping.stop();
 	try { for (const key of [Store, `${Store}-damaged`]) localStorage.removeItem(key); } catch { /* (nothing was kept) */ }
 	location.reload();
@@ -131,6 +133,7 @@ const lists = new Map(cores.list.map(c => {
 	const own = createBanks(c.banks);
 	return [c, { banks: own, kept: createList(saved.synths[c.Name], { names: () => own.voices().map(v => v.name.trimEnd()) }) }];
 }));
+const making = createBank(saved.making, DX7);	// (a DX7 bank being made)
 const perfs = createList(saved.perfs ?? [{ label: demo.name, value: demo }]);
 const state = createState(saved.edit ?? structuredClone(demo));
 
@@ -138,6 +141,7 @@ const state = createState(saved.edit ?? structuredClone(demo));
 // left as by its Back)
 for (const what of [perfs, ...[...lists.values()].flatMap(l => [l.banks, l.kept])]) what.watch(keeping.later);
 state.watch('*', keeping.later);
+making.state.watch('*', keeping.later);
 addEventListener('storage', e => { if (e.key === Store || e.key === null) keeping.taken(); });
 addEventListener('pagehide', () => { endRun(); library.leave(); keeping.flush(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { endRun(); keeping.flush(); } });
@@ -248,9 +252,6 @@ function pickPerf(value, label) {
 	});
 	document.getElementById('perfexport').addEventListener('click', () =>
 		saveFile('performance', state.root, state.root.name));
-	document.getElementById('bankexport').addEventListener('click', () =>
-		saveDX7(state.root.tg.map((tg, t) => (cores.of(tg) === DX7 ? dx7Voice(t, `TG ${t + 1} (${tg.voice_data?.name ?? ''})`)
-			: { voice: DX7.initVoice(), what: `TG ${t + 1}`, not: `it plays the synth ${tg.synth} (INIT VOICE in its place)` })), state.root.name));
 
 	state.watch('*', coalesce(sync, requestAnimationFrame));
 	perfs.watch(() => { fill(); sync(); });
@@ -298,6 +299,15 @@ async function importTG(t) {
 // the library of voices (ui/librarydialog.js)
 const library = libraryDialog({ state, sound, voices: DX7.voices,
 	keep: voice => kept.keep(voice, voice?.name, banks.voices()) });
+
+// a DX7 bank put together (ui/bankdialog.js)
+bankDialog({ bank: making, voices: DX7.voices, library, save: () => saveDX7(making.entries(), making.state.root.name),
+	sources: () => [
+		{ id: 'tgs', label: 'The TGs\' voices', voices: state.root.tg.flatMap((tg, t) => (cores.of(tg) === DX7
+			? [{ name: tg.voice_data.name, where: `TG ${t + 1}`, place: () => dx7Voice(t) }] : [])) },
+		{ id: 'kept', label: 'Kept voices', voices: kept.entries.map(e => ({ name: e.label, place: () => ({ voice: e.value }) })) },
+		...banks.list.map((b, i) => ({ id: `bank${i}`, label: b.name, voices: b.voices.map((v, k) => ({ name: v.name, where: `${k + 1}`, place: () => ({ voice: v }) })) })),
+	] });
 
 // ---- how loud: the TGs' volumes matched, a voice compared with what it was
 
@@ -868,4 +878,4 @@ for (const [key, first] of [['theme', pagePrefs.theme], ['layout', pagePrefs.lay
 	});
 }
 refresh();
-window.editor = { state, schema, cores, lists, preparing, playSynth, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn, library, compared, measured };
+window.editor = { state, schema, cores, lists, preparing, playSynth, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn, library, compared, measured, making };

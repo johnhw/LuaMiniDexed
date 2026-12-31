@@ -57,10 +57,14 @@ ed got look OP1
 has "with what was changed there" "   Level 61   "
 ed which click Import
 has "a button that is there twice: asked which" "there are 2: \"Top/Import…\", \"TG 1/Import…\""
-ed ask click "Export bank"
-has "what a DX7 file leaves out: said first" "TG 1 \(E\.PIANO 1\): the TG.s detune"
+ed banks click "DX7 bank"
+ed fill click "All of them"
+has "a DX7 bank of the TGs' voices" "8 voices are in, from place 1"
+ed ask click Export
+has "what a DX7 file leaves out: said first" "Place 1 \(E\.PIANO 1\): the TG.s detune"
 ed export yes
 has "a file saved" "^The browser saved .*\.syx in this folder\.$"
+ed closed click Close
 ed import click "Top/Import"
 has "a file asked for" "^A window opens: which file"
 ed import file none

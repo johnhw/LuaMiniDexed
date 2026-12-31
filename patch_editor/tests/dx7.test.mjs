@@ -149,7 +149,7 @@ test('what a DX7 file leaves out is said, a line a voice in a bank', () => {
 		[{ source: 'lfo1', target: 'pitch_bend' }, 3], [{ source: 'lfo1', target: 'reverb.level' }, 3], [{ source: 'lfo1', target: 'master_volume' }, 3], [false, 0]].map(a => moves(...a)), [1, 0, 1, 1, 0, 0, 0]);
 	const wave = { ...plain, ops: plain.ops.map((o, i) => (i === 1 ? { ...o, wave: 'W5' } : o)) }, label = schema.sections.op.get('wave').label;
 	assert.deepEqual(io.leftOut([{ voice: wave, what: '', also: said }]), [`OP2: ${label} W5`, ...said]);
-	assert.deepEqual(io.leftOut([{ voice: wave, what: 'TG 1 (A)', also: said.slice(0, 1) }, { voice: plain, what: 'TG 2 (B)', also: [] }, { voice: plain, what: 'TG 3', not: 'none' }]),
-		[`TG 1 (A): OP2: ${label} W5; ${said[0]}`, 'TG 3: none']);
+	assert.deepEqual(io.leftOut([{ voice: wave, what: 'TG 1 (A)', also: said.slice(0, 1) }, { voice: plain, what: 'TG 2 (B)', also: [] }]),
+		[`TG 1 (A): OP2: ${label} W5; ${said[0]}`]);
 	assert.deepEqual([io.dx7File([{ voice: plain }]).length, io.dx7File([{ voice: plain }, { voice: plain }]).length], [163, 4104]);
 });

@@ -201,6 +201,8 @@ new card in a session.
 - **Voices keep more:** a voice stored without the script of its algorithm keeps the algorithm's number; one renamed over MIDI or by a script is still saved as a table you can read, with its waves; a bank sent back over MIDI does not touch the waves of your own copy of it, which stays as it is; and a new bank never takes over an old one's leftover `.ops.lua`.
 - **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them (fine tuning in cents on every synth), and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
 - **The patch editor:**
+  - **DX7 bank…** puts a bank of 32 voices together, from the TGs, the kept voices, any bank and the library, and saves it as a `.syx` file, or opens one; it takes the place of
+    Export bank, which had the TGs' eight alone ([The patch editor](patch_editor.md#a-dx7-bank));
   - a voice or bank exported for a DX7 (`.syx`) keeps an operator silent that you switched off, where it came back on; and
     the editor says first what else the file leaves out: the TG's filter, overdrive, detune, note shift and scale, and the modulation, as it did of
     waves ([The patch editor](patch_editor.md#files));

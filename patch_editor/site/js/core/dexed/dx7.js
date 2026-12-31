@@ -18,11 +18,12 @@
 //                       leaves out is INIT VOICE's. Throws if a value is
 //                       not valid
 //   d.initVoice         INIT VOICE's bytes, its operators on
+//   d.nameSize          the longest name of a voice
 //   d.lost(t)           what a DX7 file of t leaves out or changes: ["OP2: Wave W5", ...]
 //   d.silenced(v)       bytes as a DX7 file has them: a DX7 has no switch for an operator, so one that is
 //                       off (byte OpsOn) has no output level there, and nothing that would raise it: key
 //                       scaling is added to the level, and so is velocity. A copy; toSysex and toBank give it
-//                       (patch.lua's do not: the Pi keeps the switches beside a bank)
+//                       (patch.lua's to_sysex and to_bank do not)
 //   d.extBytes(o, t)    an operator's extension as the engine takes it (t:
 //                       the voice, for OP1's: its own fields are there)
 //                       (schema.ext.size bytes, voices.lua's layout; the edit's
@@ -399,5 +400,5 @@ export function dx7(schema, { tx81zFreq } = {}) {
 	}
 
 	const unpacked = p => unpack(p.length === PackedSize ? p : pack(p), 0, maxes);
-	return { initVoice: InitVoice, maxes, unpacked, toTable, fromTable, lost, silenced, extBytes, normalize, toSysex, fromSysex, toBank, read };
+	return { initVoice: InitVoice, nameSize: NameSize, maxes, unpacked, toTable, fromTable, lost, silenced, extBytes, normalize, toSysex, fromSysex, toBank, read };
 }

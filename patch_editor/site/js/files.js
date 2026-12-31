@@ -14,7 +14,7 @@
 //     io.saveDX7(voices, name)       a DX7 file of voices (one, a single voice dump; more, a bank),
 //                                    if what it leaves out is all right with the person. voices:
 //                                    [{ voice, what: which it is, '' for the only one, also: what else
-//                                    is lost with it (dexed.js's tgLost), not: why there is none }]
+//                                    is lost with it (dexed.js's tgLost)}]
 //     io.leftOut(voices), io.dx7File(voices)   its two halves: what it leaves out, a text a line;
 //                                    and the file's bytes
 
@@ -60,8 +60,8 @@ export function fileIO(files, DX7) {
 	function saveFile(kind, body, name) {
 		download(new Blob([files.text(kind, body)], { type: 'application/json' }), name, 'json');
 	}
-	const leftOut = voices => voices.flatMap(({ voice, what, also = [], not }) => {
-		const lost = not ? [not] : [...DX7.lost(voice), ...also];
+	const leftOut = voices => voices.flatMap(({ voice, what, also = [] }) => {
+		const lost = [...DX7.lost(voice), ...also];
 		return what && lost.length ? [`${what}: ${lost.join('; ')}`] : lost;	// (a line a voice, in a bank)
 	});
 	const dx7File = voices => (voices.length === 1 ? DX7.toSysex(DX7.fromTable(voices[0].voice).bytes, 1)
