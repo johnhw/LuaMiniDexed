@@ -1650,11 +1650,86 @@ function M.run(log)
     idle()
     check("setlist: a song that did not load, then another: where that is", shown(), "2/4")
   end)
+  -- the performance that plays put at the end of the list: the file as it was, and a line more
+  local datafile = require "datafile"
+  performance.select(there[1])
+  idle()
+  local ours = ("{ bank = %d, perf = %d, name = %q }"):format(bank, there[1], performance.name())
+  local function add(text)
+    os.remove(SetList)
+    if text then
+      local file = io.open(SetList, "wb")
+      file:write(text)
+      file:close()
+    end
+    hooks.run("file.changed", SetList, "write")
+    local said
+    local message = menu.message
+    menu.message = function(...) said = table.concat({ ... }, "|", 1, 3) end
+    actions.run("song_add")
+    pump(5000, nil, function() return said end)
+    menu.message = message
+    return datafile.read(SetList), said
+  end
+  each("setlist", function()
+    local text, said = add(nil)
+    check("setlist: added, with no list yet", text, "return {\n  " .. ours .. ",\n}\n")
+    check("setlist: and said", said, "Set List|Added|1: " .. performance.name())
+    text, said = add(text)
+    check("setlist: the last song again: refused", said, "|Not added|Is the last")
+    local first = ("{ bank = %d, perf = %d }"):format(bank, current)
+    text = add("return { " .. first .. " }")
+    check("setlist: added to a list on one line", text, "return { " .. first .. ", " .. ours .. " }")
+    check("setlist: the one before beside it", datafile.read(SetList .. ".bak"), "return { " .. first .. " }")
+    text = add("-- the gig {x}\nreturn {\n  " .. first .. ", -- loud!\n}\n-- end }\n")
+    check("setlist: comments stay", text, "-- the gig {x}\nreturn {\n  " .. first .. ", -- loud!\n  " .. ours .. ",\n}\n-- end }\n")
+    text = add("-- the gig {x}\nreturn {\n  " .. first .. ", -- loud!\n}\n")
+    check("setlist: a comment after the last song", text and text:find("-- the gig {x}\nreturn {\n  " .. first .. ", -- loud!", 1, true) ~= nil
+          and #datafile.run(text, "list", {}), 2)
+    local code = "local t = {}\nfor i = 1, 3 do t[i] = " .. first .. " end\nreturn t\n"
+    text, said = add(code)
+    check("setlist: a list made by code: refused", said, "|Not added|File has code")
+    check("setlist: and as it was", text, code)
+    check("setlist: in the Performance menu", go("/Performance/Add to Set List"), true)
+  end)
+  os.remove(SetList .. ".bak")
   main.settled = settled
   performance.select(current)
   idle()
   os.remove(SetList)
   os.remove(Place)
+
+  -- Performance > Scripts, Always: there whatever performance plays, and the performance's own as before
+  do
+    local scripts, config = require "scripts", require "config"
+    local name
+    for _, x in ipairs(scripts.library()) do if x == "transpose" or x == "setlist" then name = name or x end end
+    local was, need = config.get("lua.always_load"), performance.load_scripts
+    check("always: one in the library", name ~= nil, true)
+    if name then
+      check("always: its item", go("/Performance/Scripts/" .. name), true)
+      menu.event("up")
+      check("always: On", select(3, menu.shown_text()) .. tostring(scripts.is_loaded(name)), "Ontrue")
+      performance.select(there[1])
+      idle()
+      check("always: On goes with the performance", scripts.is_loaded(name), false)
+      go("/Performance/Scripts/" .. name)
+      menu.event("up")
+      local on = scripts.loaded[name]
+      menu.event("up")
+      check("always: Always", select(3, menu.shown_text()) .. tostring(scripts.loaded[name] == on), "Alwaystrue")
+      check("always: not the performance's", performance.load_scripts, "")
+      performance.select(current)
+      idle()
+      check("always: there with the next performance", scripts.loaded[name] == on, true)
+      go("/Performance/Scripts/" .. name)
+      menu.event("down")
+      menu.event("down")
+      check("always: Off", select(3, menu.shown_text()) .. tostring(scripts.is_loaded(name)), "Offfalse")
+      config.set("lua.always_load", was)
+      performance.set_load_scripts(need)
+    end
+  end
   -- (the performance loaded again: TG 1 on channel 1, the rest off)
   for tg = 1, synth.tg_count() do synth.set(tg, "channel", tg == 1 and 1 or "off") end
 

@@ -21,11 +21,17 @@
 -- menus, moves the place to it, so that the next step goes on from there.
 --
 -- Menu: Set List (at the end of the main menu): up and down step through
--- the songs, loading each.
+-- the songs, loading each. Performance > Add to Set List puts the performance
+-- that plays at the end of the list, and says where that is ("12: Ballad"). The
+-- file stays as you wrote it but for the new line, and SD:/setlist.lua.bak is the one
+-- before. If it has code that makes it impossible to add a line, it is left as it is.
+--
+-- For the script to be there whatever plays: Performance > Scripts > setlist, Always.
 --
 -- Actions (minidexed.lua's controls), for a footswitch say:
 --   song_next, song_prev   the next song, the one before
 --   song:N                 song N
+--   song_add               the performance that plays to the end of the list
 --
 -- controls.buttons = { { pin = 16, click = "song_next", long_press = "song_prev" } }
 
@@ -35,8 +41,10 @@ local actions = require "actions"
 local performance = require "performance"
 local datafile = require "datafile"
 local fault = require "fault"
+local util = require "util"
 local main = require "main"
 
+local log = util.logger("setlist")
 local Path = "SD:/setlist.lua"
 local PlacePath = "SD:/setlist-place.lua"
 
@@ -172,6 +180,75 @@ local function step(d)
   choose(pos + d)
 end
 
+-- The list's text with the performance bank, perf (called name) at its end, or nil: put in before the last
+-- bracket, and run, to see that the list is what it was and this one more
+local function added(text, bank, perf, name)
+  local entry = ("{ bank = %d, perf = %d, name = %q }"):format(bank, perf, name)
+  if not text then return "return {\n  " .. entry .. ",\n}\n" end
+  local was = datafile.run(text, Path, {})
+  if type(was) ~= "table" then return nil end
+  local want = util.copy(was)
+  want[#want + 1] = { bank = bank, perf = perf, name = name }
+  -- (from the end: the first bracket there may be in a comment)
+  local at, tries = #text + 1, 0
+  while tries < 5 do
+    repeat at = at - 1 until at < 1 or text:sub(at, at) == "}"
+    if at < 1 then return nil end
+    tries = tries + 1
+    local head, tail = text:sub(1, at - 1), text:sub(at)
+    local body, space = head:match("^(.-)(%s*)$")
+    local before, after = " ", " "
+    if space:find("\n") then before, after = "\n  ", ",\n" end
+    for _, new in ipairs {
+      body .. before .. entry .. after .. tail,           -- (there is a comma, or no song yet)
+      body .. "," .. before .. entry .. after .. tail,
+      body .. "\n  , " .. entry .. "\n" .. tail,          -- (none, and a comment is the last thing there)
+    } do
+      local now = datafile.run(new, Path, {})
+      if type(now) == "table" and util.same(now, want) then return new end
+    end
+  end
+end
+
+-- The performance that plays, as the list would have it: its place, bank and name; or nil and why not
+local function this()
+  local where = performance.where()
+  if not where.path or performance.name() ~= performance.file_name() then return nil, "Save it first" end
+  if is_song(#songs, where.bank, where.id) then return nil, "Is the last" end
+  return where, performance.name()
+end
+
+local adding = false
+local function add_this()
+  local where, name = this()
+  if not where then return menu.message("", "Not added", name) end
+  if adding then return end
+  local text = datafile.read(Path)
+  local new = added(text, where.bank, where.id, name)
+  if not new then
+    fault.warn("setlist", Path .. ": it has code in it, so no line can be added: add the song by hand")
+    return menu.message("", "Not added", "File has code")
+  end
+  local function done(ok, why)
+    adding = false
+    if not ok then
+      log.warn("%s: %s", Path, tostring(why))
+      return menu.message("", "Not added", "Not written")
+    end
+    read_again()
+    if not is_song(pos, where.bank, where.id) then pos, resumed = #songs, false end
+    keep()
+    menu.message("Set List", "Added", ("%d: %s"):format(#songs, name))
+  end
+  adding = true
+  local function write(ok, why)
+    if not ok then return done(ok, why) end
+    performance.write_file(Path, new, done)
+  end
+  if text then performance.write_file(Path .. ".bak", text, write) else write(true) end
+end
+
+actions.register("song_add", add_this)
 actions.register("song_next", function() step(1) end)
 actions.register("song_prev", function() step(-1) end)
 actions.register("song", function(n) choose(math.floor(n or 1)) end)
@@ -187,6 +264,13 @@ hooks.on("menu.build", function(menus)
       if #songs == 0 then return "No songs" end
       if v == 0 then return "Up: song 1" end
       return ("%d/%d %s"):format(v, #songs, label(v))
+    end,
+  })
+  menu.add(menus.performance, menu.command_item {
+    name = "Add to Set List", run = add_this,
+    format = function()
+      local where, name = this()
+      return where and ("%d: %s"):format(#songs + 1, name) or name
     end,
   })
 end)

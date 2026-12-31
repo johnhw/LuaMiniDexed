@@ -12,8 +12,9 @@ the end of the top menu. Try the script before you save. For example,
 open **Arpeggio**, pick **Mode → Up** and hold a chord. Save the performance
 to recall the same script with it.
 
-**On** is for that performance: the next one that was not saved with the script turns it off. For one that is always on, such as `setlist`,
-copy its file to `lua/scripts/` on the card.
+**On** is for that performance: the next one that was not saved with the script turns it off. For one that is
+to be there whatever plays, such as `setlist`, choose **Always**: the box remembers it, over a restart too. (A script of your own that is not for the
+menu goes into `lua/scripts/`: all of those load at the start.)
 
 You can also load scripts in these ways:
 
@@ -84,7 +85,7 @@ The other examples:
 | [`chiptune.lua`](chiptune.lua) | What old home computers' tunes did to a note: a chord on one voice, its pitch jumping through the keys held (or a chord for each key) 50 times a second, over up to three octaves; ornaments as a note begins, one for hard notes ("kabloop"); slides up to, down to or off the notes held, by the actions `slide_up`, `slide_down`, `slide_fall`; vibrato that begins late; stutter; echoes (menu: Chiptune) |
 | [`morph.lua`](morph.lua) | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
 | [`scenes.lua`](scenes.lua) | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
-| [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev`; it keeps its place over a restart, and follows a program change (menu: Set List) |
+| [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev`; it keeps its place over a restart, and follows a program change (menu: Set List). Performance > Add to Set List puts what plays at the list's end (`song_add`) |
 | [`looper.lua`](looper.lua) | A phrase looper in time with the tempo, with four tracks: record, play, overdub, stop, clear, from one button; each track with a length of its own in beats, to drift apart; each note back to the TGs that heard it (their Device); saved with the performance (menu: Looper) |
 | [`chance.lua`](chance.lua) | Notes of a range at random, in time with the tempo; each piece has a number, and the number has it again; Keep saves the one that plays (menu: Chance) |
 | [`cues.lua`](cues.lua) | Phrases and MIDI files launched from a tablet over OSC, each on the next bar of the stage clock; it tells the tablet what plays, what waits and whose clock it follows ([A set from a tablet](../../docs/tablet_stage.md)) |

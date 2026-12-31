@@ -1033,7 +1033,7 @@ to follow a complete task.
 
 | In the top menu | |
 |---|---|
-| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library` that this performance has, On or Off (saved with it); [Take TGs](#where-they-live) |
+| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library`: Off, On (this performance has it: saved with it) or Always (there whatever performance plays, from now on: `lua.always_load`); [Take TGs](#where-they-live) |
 | **Tone** | the menu for each TG. When groups such as **TG1-8** appear, open the group first. |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
@@ -2087,7 +2087,7 @@ These apply at once:
 - `screen.dashboard`, `screen.fps`, `screen.budget_us`, `screen.margin_x`,
   `screen.margin_y`, `screen.blank_after_ms`, `screen.theme` and `screen.panes`;
 - `network.osc`, `network.osc_port` and `network.osc_reply_port`;
-- `lua.live_reload`, `lua.live_sync`, `lua.script_sysex` and `lua.script_sysex_network`;
+- `lua.always_load`, `lua.live_reload`, `lua.live_sync`, `lua.script_sysex` and `lua.script_sysex_network`;
 - `engine.cpu_guard`, `debug.log` and `debug.midi_dump`.
 
 The others (the sound device, the TG count, the SPI bus, the rest of the network, USB)

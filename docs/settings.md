@@ -444,6 +444,7 @@ Lua scripts and the watchdog.
 | Setting | Default | It may be | What it is |
 |---|---|---|---|
 | `lua.scripts` | `true` | `true` or `false` | load SD:/lua/scripts/\*.lua at boot; false: no user scripts |
+| `lua.always_load` | `""` | a text | scripts of SD:/lua/library that are there whatever performance plays, by name, apart by spaces: "setlist" (Always in Performance > Scripts) |
 | `lua.script_sysex` | `true` | `true` or `false` | accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system |
 | `lua.random_seed` | `0` | 0 to 999999 | what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each |
 | `lua.live_reload` | `true` | `true` or `false` | load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py) |

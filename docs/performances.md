@@ -102,16 +102,18 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   to browse by turning and load with a press. Use **Lock** to prevent
   panel changes while playing. Hold the menu knob for two seconds to unlock
   without triggering panic on the volume knob.
-- **Put sounds in order.** Copy the included `setlist.lua` script from
-  `lua/library/` to `lua/scripts/` so it loads at boot. Make a separate
-  `setlist.lua` at the root of the card containing the songs, for example
-  `return { { bank = 127, perf = 1, name = "Opener" } }`. Add one entry per
-  song in playing order. Use the **Set List** menu to step through the
+- **Put sounds in order.** Set **Performance → Scripts → setlist** to *Always*.
+  Load each song's performance in playing order, and press
+  **Performance → Add to Set List** (it says which place: `12: Ballad`; a performance that
+  was never saved must be saved first). To take a song out, or move one, edit the list: `setlist.lua` at the
+  root of the card, for example `return { { bank = 127, perf = 1, name = "Opener" } }`.
+  What you wrote there stays, comments too; `setlist.lua.bak` is the list before the last
+  song was added. Use the **Set List** menu to step through the
   songs or assign `song_next` and `song_prev` to a pedal. The place in
   the list is kept: after a restart the first step loads the song that was on, and
   a program change to a song in the list moves the place to it. (Not in the boot mode `iron`, which
-  writes nothing to the card: there it starts from the first.) In `lua/library/` alone, where a performance
-  turns it on, it goes with the next performance.
+  writes nothing to the card: there it starts from the first.) With the script *On* and not *Always*, it goes with
+  the next performance.
   [Set-list example and actions](../examples/scripts/setlist.lua) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
 - **Start the same each time.** Copy [`classroom.lua`](../examples/startup/classroom.lua) to the card as
   `lua/startup.lua`: it takes Overwrite, Use at start and SD Card out of the menus, and leaves New, so pupils

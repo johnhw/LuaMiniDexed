@@ -260,6 +260,7 @@
 	{"path": "gamepad.dead_zone", "kind": "real", "default": 0.12, "comment": "of a stick's travel either side of the middle, read as 0; a trigger moves nothing before it", "min": 0, "max": 0.9},
 	{"path": "gamepad.channel", "kind": "number", "default": 1, "comment": "the channel of what a pad plays", "min": 1, "max": 16},
 	{"path": "lua.scripts", "kind": "bool", "default": true, "comment": "load SD:/lua/scripts/*.lua at boot; false: no user scripts"},
+	{"path": "lua.always_load", "kind": "string", "default": "", "comment": "scripts of SD:/lua/library that are there whatever performance plays, by name, apart by spaces: \"setlist\" (Always in Performance > Scripts)"},
 	{"path": "lua.script_sysex", "kind": "bool", "default": true, "comment": "accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system"},
 	{"path": "lua.random_seed", "kind": "number", "default": 0, "comment": "what random numbers begin from (math.random: the arpeggiator's Random, Randomize, scripts): 0: new at each start, and the log says which; 1 to 999999: the same at each", "min": 0, "max": 999999},
 	{"path": "lua.live_reload", "kind": "bool", "default": true, "comment": "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)"},

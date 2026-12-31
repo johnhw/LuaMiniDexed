@@ -9,6 +9,8 @@ if you are moving from the original MiniDexed.
 - **Init Voice for the DX7:** Edit Voice → Init Voice gives a TG the DX7's INIT VOICE, one plain sine, to build a sound from. Undo has the voice before back. The other synths had it already.
 - **A TG muted or soloed** while you play: Mute/Solo in its menu, after Volume, and the actions `tg_mute:N`, `tg_solo:N` and `solo_off` for buttons, keys, pads and CCs. The display says so as long as it lasts. No save keeps it, and a performance loaded has every TG heard. In a TG's menu, Pan and what follows it are a step further on.
 - **Which key a mono TG plays,** of several held: the last struck, the highest or the lowest (`mono_priority`; Note Limits → Priority, once the TG is in mono). As it was, unless you choose: the DX7 the highest, the other synths the last.
+- **The set list from the menus:** Performance → Add to Set List puts the performance that plays at the end of the list (the example `setlist.lua`; also the action `song_add`).
+- **A script that is always there:** Performance → Scripts has *Always* beside On and Off. The script is there whatever performance plays, and after a restart (`lua.always_load`).
 - **Tap tempo:** the action `tap`, for a button, a key, a pad's button or a CC (`midi.cc[20] = "action:tap"`). Tapped in time, it sets the tempo that the arpeggiator, the LFOs and the delay keep to. While a MIDI clock drives, it changes nothing.
 - **A second USB drive** can be recorded to: `record.target = "USB2:"` (or `"USB3:"`). `"auto"` takes the first that is plugged in, whichever port or order it came in.
 - **An exFAT drive's free space** is known, so a recording says how long there is room for, as on FAT32.

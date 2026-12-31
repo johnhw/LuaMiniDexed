@@ -1151,23 +1151,37 @@ function M.unlocked()
 end
 
 -- Performance > Scripts: those of SD:/lua/library, and what this performance has: On loads one now, and with
--- the performance once that is saved (its load_scripts)
-local ScriptP = { min = 0, max = 1, step = 1 }
+-- the performance once that is saved (its load_scripts); Always, whatever performance plays, from now on (the
+-- setting lua.always_load, kept as a menu's is)
+local ScriptP = { min = 0, max = 2, step = 1, format = function(v) return ({ [0] = "Off", "On", "Always" })[v] end }
+local function without(names, one)
+  local list = {}
+  for name in names:gmatch("%S+") do if name ~= one then list[#list + 1] = name end end
+  return list
+end
 H.script = {
   get = function(r, it)
-    local names = " " .. perfs.load_scripts .. " "
-    r.p, r.value = ScriptP, names:find(" " .. it.param .. " ", 1, true) and 1 or 0
-    r.text = r.value == 1 and "On" or "Off"
+    local function has(names) return (" " .. names .. " "):find(" " .. it.param .. " ", 1, true) end
+    r.p, r.value = ScriptP, has(config.get("lua.always_load")) and 2 or has(perfs.load_scripts) and 1 or 0
+    r.text = ScriptP.format(r.value)
     return r
   end,
   set = function(it)
     return function(v)
-      local names = {}
-      for name in perfs.load_scripts:gmatch("%S+") do if name ~= it.param then names[#names + 1] = name end end
-      if v == 1 then names[#names + 1] = it.param end
-      for _, why in ipairs(perfs.set_load_scripts(table.concat(names, " "))) do
-        M.message("Script", it.param, why)
-        fault.warn("performance", "load_scripts: " .. why)
+      local always, names = without(config.get("lua.always_load"), it.param), without(perfs.load_scripts, it.param)
+      if v == 2 then always[#always + 1] = it.param elseif v == 1 then names[#names + 1] = it.param end
+      local function performance()
+        for _, why in ipairs(perfs.set_load_scripts(table.concat(names, " "))) do
+          M.message("Script", it.param, why)
+          fault.warn("performance", "load_scripts: " .. why)
+        end
+      end
+      -- (the one that takes it first: it runs on, with what it has)
+      if v ~= 2 then performance() end
+      asleft.set("lua.always_load", table.concat(always, " "))
+      if v == 2 then
+        performance()
+        if card.mode() ~= "normal" then M.message("Script", it.param, "Till power off") end
       end
     end
   end,

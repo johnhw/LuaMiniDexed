@@ -97,6 +97,7 @@
 --   scripts.need(names)           "arpeggio autochord", the performance's:
 --                                 what went wrong, a list of text
 --   scripts.choose(slot, names)   a setting's: true, or nil and why
+--                                 (one is lua.always_load's: those there whatever performance plays)
 --   scripts.held                  slot -> { name -> the file it came from }
 
 -- SysEx upload (lua.script_sysex = false turns it off; from network MIDI,
@@ -1069,6 +1070,15 @@ end
 
 ---------------------------------------------------------------------------
 
+-- Those that are there whatever performance plays (lua.always_load), in a slot of the setting's
+local AlwaysSlot = "lua.always_load"
+local function always(cfg)
+  if native.safe or not cfg.lua.scripts then return end
+  local problems = {}
+  for _, why in ipairs(hold(AlwaysSlot, wanted(cfg.lua.always_load, problems), problems)) do fault.warn(AlwaysSlot, why) end
+end
+config.on_change("lua.always_load", always)
+
 -- At boot (main.lua): the settings, then every script on the SD card
 M.boot_loads = false            -- the boot loaded M.Dir's scripts (scripts.reset)
 
@@ -1088,6 +1098,7 @@ function M.start(cfg)
     M.boot_loads = true
     local count = M.load_all()
     if count > 0 then log("%d scripts loaded", count) end
+    always(cfg)
   end
 end
 
