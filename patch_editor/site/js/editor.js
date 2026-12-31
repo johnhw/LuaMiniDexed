@@ -14,8 +14,8 @@
 // exports the TGs' voices as a DX7 bank. Each TG's tab imports a JSON TG
 // file (its settings and voice) or a DX7 file (a voice, into the TG; a
 // bank, into the bank list), and exports the TG (JSON) or its voice (a
-// DX7 single voice dump). A DX7 file has no operator extension: an export
-// that leaves one out says what, and asks first. The kept lists and the
+// DX7 single voice dump). A DX7 file has only what a DX7 has: an export
+// that leaves something out says what, and asks first. The kept lists and the
 // banks loaded are kept in the browser with the edit.
 //
 // Each TG tab's label has mute (M) and solo (S): the session's, not the
@@ -195,6 +195,12 @@ sound.sync(state.root);
 
 const { fromJSON, saveFile, saveDX7 } = fileIO(files, DX7.voices);
 
+// the voice of TG t for a DX7 file (files.js)
+const dx7Voice = (t, what = '') => {
+	const tg = state.get(`tg.${t}`);
+	return { voice: tg.voice_data, what, also: DX7.tgLost(tg, t, state.root.mod) };
+};
+
 // ---- the performance: pick one, name it, import, export
 
 function pickPerf(value, label) {
@@ -243,8 +249,8 @@ function pickPerf(value, label) {
 	document.getElementById('perfexport').addEventListener('click', () =>
 		saveFile('performance', state.root, state.root.name));
 	document.getElementById('bankexport').addEventListener('click', () =>
-		saveDX7(state.root.tg.map((tg, t) => (cores.of(tg) === DX7 ? { voice: tg.voice_data, what: `TG ${t + 1} (${tg.voice_data?.name ?? ''}) ` }
-			: { voice: DX7.initVoice(), what: `TG ${t + 1}: `, not: `it plays the synth ${tg.synth} (INIT VOICE in its place)` })), state.root.name));
+		saveDX7(state.root.tg.map((tg, t) => (cores.of(tg) === DX7 ? dx7Voice(t, `TG ${t + 1} (${tg.voice_data?.name ?? ''})`)
+			: { voice: DX7.initVoice(), what: `TG ${t + 1}`, not: `it plays the synth ${tg.synth} (INIT VOICE in its place)` })), state.root.name));
 
 	state.watch('*', coalesce(sync, requestAnimationFrame));
 	perfs.watch(() => { fill(); sync(); });
@@ -442,7 +448,7 @@ function tgBar(t) {
 		button('Export TG…', 'This TG\'s settings and voice, as a TG file (JSON)', () =>
 			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
 		button('Export voice…', 'This TG\'s voice, as a DX7 single voice dump (.syx)', () =>
-			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name()), 'ofvoice ofdx7'),
+			saveDX7([dx7Voice(t)], name()), 'ofvoice ofdx7'),
 		button('Unison', `Every TG a copy of this one, detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order (Undo puts them back)`, () => unisonFrom(t)),
 		button('Copy', 'This TG, its settings and voice, to paste into another (Ctrl+C)', () => {
 			const text = copyTG(t);

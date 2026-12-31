@@ -11,11 +11,12 @@
 //     io.fromJSON(file, kind)        a JSON file of kind, read: its value
 //                                    (the edit, or a TG of it), or null
 //     io.saveFile(kind, body, name)  a JSON file of kind
-//     io.saveDX7(voices, name)       a DX7 file of voices ([{ voice, what, not }], not: why there is none:
-//                                    one, a single voice dump; more, a
-//                                    bank), if what it leaves out (the
-//                                    extension, a script's algorithm) is
-//                                    all right with the person
+//     io.saveDX7(voices, name)       a DX7 file of voices (one, a single voice dump; more, a bank),
+//                                    if what it leaves out is all right with the person. voices:
+//                                    [{ voice, what: which it is, '' for the only one, also: what else
+//                                    is lost with it (dexed.js's tgLost), not: why there is none }]
+//     io.leftOut(voices), io.dx7File(voices)   its two halves: what it leaves out, a text a line;
+//                                    and the file's bytes
 
 // a file the person picks: { name, bytes }, or null
 export function pickFile(accept) {
@@ -59,18 +60,20 @@ export function fileIO(files, DX7) {
 	function saveFile(kind, body, name) {
 		download(new Blob([files.text(kind, body)], { type: 'application/json' }), name, 'json');
 	}
-	// A DX7 file of voices (one: a single voice dump; more: a bank), if what
-	// it leaves out (dx7.js's lost) is all right with the person
+	const leftOut = voices => voices.flatMap(({ voice, what, also = [], not }) => {
+		const lost = not ? [not] : [...DX7.lost(voice), ...also];
+		return what && lost.length ? [`${what}: ${lost.join('; ')}`] : lost;	// (a line a voice, in a bank)
+	});
+	const dx7File = voices => (voices.length === 1 ? DX7.toSysex(DX7.fromTable(voices[0].voice).bytes, 1)
+		: DX7.toBank(voices.map(v => v.voice), 1));
 	function saveDX7(voices, name) {
-		const lost = voices.flatMap(({ voice, what, not }) => (not ? [`${what}${not}`] : DX7.lost(voice).map(l => `${what}${l}`)));
+		const lost = leftOut(voices);
 		if (lost.length && !confirm(`A DX7 file holds only what a DX7 has. This one leaves out:\n\n  ${lost.join('\n  ')}\n\nExport it all the same?`)) return;
 		try {
-			const bytes = voices.length === 1 ? DX7.toSysex(DX7.fromTable(voices[0].voice).bytes, 1)
-				: DX7.toBank(voices.map(v => v.voice), 1);
-			download(new Blob([bytes], { type: 'application/octet-stream' }), name, 'syx');
+			download(new Blob([dx7File(voices)], { type: 'application/octet-stream' }), name, 'syx');
 		} catch (e) {
 			alert(`Not exported: ${e.message}`);
 		}
 	}
-	return { fromJSON, saveFile, saveDX7 };
+	return { fromJSON, saveFile, saveDX7, leftOut, dx7File };
 }

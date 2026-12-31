@@ -57,7 +57,9 @@ ed got look OP1
 has "with what was changed there" "   Level 61   "
 ed which click Import
 has "a button that is there twice: asked which" "there are 2: \"Top/Import…\", \"TG 1/Import…\""
-ed export click "Export bank"
+ed ask click "Export bank"
+has "what a DX7 file leaves out: said first" "TG 1 \(E\.PIANO 1\): the TG.s detune"
+ed export yes
 has "a file saved" "^The browser saved .*\.syx in this folder\.$"
 ed import click "Top/Import"
 has "a file asked for" "^A window opens: which file"

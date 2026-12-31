@@ -386,11 +386,18 @@ a TG from it, or export its performance.
 Choose **JSON** to keep the whole performance or TG, including its
 filter, mixer and extended voice settings. Choose **DX7 SysEx** for a
 voice or bank you want to use on a DX7 or in another DX7 tool. That format
-stores DX7 voice data. TG settings and operator enable switches are
-outside the standard, as are extended waves, TX81Z frequencies, EG shift,
-key curves, random pitch, extended pitch EG options and script algorithms.
-The editor warns about supported extensions before exporting. Audition the
-`.syx` on its destination before you rely on it.
+holds what a DX7 has and no more. Before it saves one, the editor lists what
+the file leaves out of your sound, and asks:
+
+- the voice's own additions: other operator waves, TX81Z frequencies, EG shift,
+  key curves, random pitch, extended pitch EG options and script algorithms;
+- the TG's filter, overdrive, detune (so [Unison](#unison) too), note shift and
+  scale, and what the performance's modulation moves.
+
+The compressor, and the TG's mix and playing settings (volume, pan, sends, keys,
+controllers), are not in the file either, and are not listed. A DX7 has no switch for an operator: one that you turned
+off has level 0 in the file, with no key depths or velocity, so that it stays silent there. Your
+edit keeps its values. Audition the `.syx` on its destination before you rely on it.
 
 A file is read as the Pi reads it: a value that isn't valid is reported and
 replaced by its default, and a number out of range is kept to its range. What the file had goes

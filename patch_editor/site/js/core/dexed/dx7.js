@@ -18,7 +18,11 @@
 //                       leaves out is INIT VOICE's. Throws if a value is
 //                       not valid
 //   d.initVoice         INIT VOICE's bytes, its operators on
-//   d.lost(t)           what a DX7 file of t leaves out: ["OP2: wave W5", ...]
+//   d.lost(t)           what a DX7 file of t leaves out or changes: ["OP2: Wave W5", ...]
+//   d.silenced(v)       bytes as a DX7 file has them: a DX7 has no switch for an operator, so one that is
+//                       off (byte OpsOn) has no output level there, and nothing that would raise it: key
+//                       scaling is added to the level, and so is velocity. A copy; toSysex and toBank give it
+//                       (patch.lua's do not: the Pi keeps the switches beside a bank)
 //   d.extBytes(o, t)    an operator's extension as the engine takes it (t:
 //                       the voice, for OP1's: its own fields are there)
 //                       (schema.ext.size bytes, voices.lua's layout; the edit's
@@ -45,7 +49,7 @@
 //   d.fromSysex(data)   the 156 bytes of a single voice dump; throws if it
 //                       is not one, or a byte is past its range
 //   d.unpacked(p)       a bank's voice (128 bytes), or a single dump's (155), as 156, each in its range
-//   d.toBank(list, ch)  a 32-voice dump (4104 bytes) of up to 32 tables or
+//   d.toBank(list, ch)  (both: as silenced has it) a 32-voice dump (4104 bytes) of up to 32 tables or
 //                       156-byte voices (INIT VOICE for the rest)
 //   d.read(data)        a .syx file: { voice: table }, or { bank: [tables] } of
 //                       all the voices in it (voicelibrary.js's voicesIn: banks and
@@ -235,14 +239,31 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		return { bytes, wave: waveOf(bytes[Ext.wave]).name, p1: bytes[Ext.p1], p2: bytes[Ext.p2] };
 	}
 
+	// what gives an operator a level
+	const Raises = ['level', 'left_depth', 'right_depth', 'velocity_sens'];
+	function silenced(v) {
+		v = v.slice();
+		for (let op = 0; op < 6; op++)
+			if (!(v[OpsOn] & (1 << op))) for (const p of Raises) v[op * OpSize + S.op.get(p).byte] = 0;
+		return v;
+	}
+
 	function lost(t) {
 		const out = [];
 		if (!isTable(t)) return out;
 		if (t.algorithm > Algorithms) out.push(`Algorithm ${t.algorithm} (a script's: a DX7 has ${Algorithms})`);
+		// (a wave that is not here, which plays the sine: kept.js)
+		const absent = new Map((Array.isArray(t.kept) ? t.kept : []).flat().filter(([path, , used]) => /^ops\.\d\.wave$/.test(path) && (at(t, path) ?? null) === used)
+			.map(([path, raw]) => [+path[4], raw]));
 		extsOf(t).forEach((b, i) => {
+			const o = t.ops?.[i], off = o?.on === false;
+			if (off && Raises.some(p => (o[p] ?? S.op.get(p).default) !== 0))
+				out.push(`OP${i + 1}: off, so its level, key depths and velocity are 0 in the file`);
+			if (absent.has(i) && !off) out.push(`OP${i + 1}: ${S.op.get('wave').label} ${absent.get(i)}`);
 			for (const f of opExt) {
 				const x = b[Ext[f.path]];
 				if (!x || txFields.includes(f)) continue;	// (the mode says it)
+				if (off && !voiceExt.includes(f)) continue;	// (not heard)
 				const v = f.path === 'wave' ? waveOf(x).name : f.type === 'bool' ? '' : f.choices?.[x] ?? x;
 				out.push(`${voiceExt.includes(f) ? '' : `OP${i + 1}: `}${f.label} ${v}`.trimEnd());
 			}
@@ -304,6 +325,7 @@ export function dx7(schema, { tx81zFreq } = {}) {
 	}
 
 	function toSysex(v, ch = 1) {
+		v = silenced(v);
 		const out = new Uint8Array(163);
 		out.set([0xF0, 0x43, (ch - 1) & 15, 0x00, 0x01, 0x1B]);
 		out.set(v.subarray(0, OpsOn), 6);
@@ -329,7 +351,7 @@ export function dx7(schema, { tx81zFreq } = {}) {
 			const item = list[i];
 			const v = item === undefined || item === null ? InitVoice
 				: item instanceof Uint8Array ? item : fromTable(item).bytes;
-			data.set(pack(v), i * PackedSize);
+			data.set(pack(silenced(v)), i * PackedSize);
 		}
 		const out = new Uint8Array(BankSize + 8);
 		out.set([0xF0, 0x43, (ch - 1) & 15, 0x09, 0x20, 0x00]);
@@ -377,5 +399,5 @@ export function dx7(schema, { tx81zFreq } = {}) {
 	}
 
 	const unpacked = p => unpack(p.length === PackedSize ? p : pack(p), 0, maxes);
-	return { initVoice: InitVoice, maxes, unpacked, toTable, fromTable, lost, extBytes, normalize, toSysex, fromSysex, toBank, read };
+	return { initVoice: InitVoice, maxes, unpacked, toTable, fromTable, lost, silenced, extBytes, normalize, toSysex, fromSysex, toBank, read };
 }
