@@ -438,6 +438,12 @@ local Kinds = {
       end
     end)
   end, "{ [\"MSB:LSB\"] = \"setting\" or \"tgN.setting\", ... } (0:0 to 127:126)" },
+  control_map = { function (v)    -- lua/controllers.lua checks the targets
+    return map_of(v, function(name, path)
+      if type(name) == "string" and type(path) == "string" and path ~= "" then return path end
+      if type(name) == "string" and path == false then return false end
+    end)
+  end, "{ knob1 = \"macro1\", fader1 = \"tg1.volume\", ... } (false: nothing)" },
   cc_map = { function (v)         -- lua/midi.lua checks the names
     return map_of(v, function(cc, t)
       if not (whole(cc) and cc >= 0 and cc <= 119) then return nil end

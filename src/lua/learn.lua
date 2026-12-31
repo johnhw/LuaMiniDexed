@@ -32,7 +32,8 @@
 --   learn.others(path, ch, cc, usb)   another CC that moves the same: its entry of learn.list, or nil
 --   learn.no_knob(ch)      from midi.lua: a note or a pitch bend came while a control is waited for
 --   learn.count()          how many are learnt
---   learn.mapped(ch, cc [, usb])   what the CC does now (learnt, or in the midi.cc
+--   learn.bind(path, name, mode)   an entry that moves a target: controllers.lua's are such
+--   learn.mapped(ch, cc [, usb])   what the CC does now (learnt, in a controller file, or in the midi.cc
 --                          map), as a name to show, or nil
 --
 -- The hook points it runs (hooks.lua):
@@ -91,6 +92,7 @@
 
 local datafile = require "datafile"
 local channels = require "channels"
+local controllers = require "controllers"
 local targets = require "targets"
 local fault = require "fault"
 local native = require "native"
@@ -165,6 +167,8 @@ local function bind(path, name, mode)
   if t.per_tg and not t.tg then return nil, ("%s: of which TG? tg1.%s, or all.%s"):format(path, path, path) end
   return { path = path, name = name, mode = mode or "absolute", t = t, move = move }
 end
+
+M.bind = bind                    -- (controllers.lua's entries are moved as the learnt ones are)
 
 local function watch() watching = armed or mode_on or prepared end
 
@@ -355,7 +359,7 @@ local function in_cc_map(ch, cc)
 end
 
 function M.mapped(ch, cc, usb)
-  local e = of(map[ch * 128 + cc], usb)
+  local e = of(map[ch * 128 + cc], usb) or controllers.of_usb(ch, cc, usb)
   return e and e.name or in_cc_map(ch, cc)
 end
 
@@ -689,6 +693,7 @@ function M.cc(ch, cc, value, from, device)
   end
   local e = map[key]
   if e and (e.usb or e.next) then e = of(e, inputnames.product(device)) end
+  e = e or controllers.entry(ch, cc, device)
   if not e then return false end
   move(e, value)
   return true

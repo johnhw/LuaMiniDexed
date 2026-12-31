@@ -239,7 +239,10 @@ M.boot = {
   { "menu", function(cfg)
     menu.start(cfg)
   end },
-  { "learn", latest = "Latest", function(cfg) learn.start(cfg) end },   -- the CCs learnt before
+  { "learn", latest = "Latest", function(cfg)     -- the CCs learnt before, and the controller files
+    learn.start(cfg)
+    require("controllers").start()
+  end },
   { "tempo", function(cfg)      -- tempo, MIDI clock
     tempo.configure(cfg)
   end },

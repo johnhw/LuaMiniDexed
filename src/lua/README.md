@@ -99,6 +99,7 @@ edit).
 | [`signature`](signature.lua) | The time signatures there are, and a bar's length in beats |
 | [`sequence`](sequence.lua) **S** | Notes and other events at beats, from a MIDI file or a script's, played exactly on the beat and changed as they play |
 | [`learn`](learn.lua) | MIDI learn: a CC moves the parameter the menus show |
+| [`controllers`](controllers.lua) | controller files: what is on a keyboard, by plain names, used by itself for that device |
 | [`nrpn`](nrpn.lua) | RPNs and NRPNs: the standard ones, and `midi.nrpn`'s map |
 | [`gamepad`](gamepad.lua) **S** | USB game controllers: buttons to actions, notes and CCs; the sticks as modulation |
 | [`actions`](actions.lua) **S** | Named actions that controls and scripts run, and scripts add |
@@ -136,7 +137,7 @@ edit).
 | [`menu/text`](menu/text.lua) | The menus' text entry |
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | [`menu/screen`](menu/screen.lua) | The menus' Screen: the HDMI screen's dashboard, theme, blanking and margins |
-| [`menu/learn`](menu/learn.lua) | MIDI learn in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, and what the display says of it |
+| [`menu/learn`](menu/learn.lua) | MIDI learn in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File, and what the display says of it |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
 | [`menu/unison`](menu/unison.lua) | The menus' unison: a TG and the next ones play its voice, detuned and spread |
 | [`menu/programs`](menu/programs.lua) | The program changes that come in over MIDI for the TGs: a step to undo, and said on the display |

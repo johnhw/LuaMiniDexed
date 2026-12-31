@@ -203,6 +203,26 @@
 --   [94] = "detune",
 -- }
 -- midi.nrpn = {}                           -- what each NRPN moves, ["MSB:LSB"] = what (or by its number, MSB * 128 + LSB): a setting named as in midi.cc, e.g. { ["1:20"] = "cutoff", ["1:21"] = "tg2.volume" }. (The RPNs for the bend range and the tuning need nothing here)
+-- what the knobs and faders of a controller file do (SD:/controllers), by their names there: a target as MIDI learn has it ("macro1", "tg2.cutoff", "reverb.size"), or false for nothing. The names it does not have here do as ever: knob1 to knob8 the macros, fader1 to fader8 the TGs' volumes
+-- midi.controls = {
+--   fader1 = "tg1.volume",
+--   fader2 = "tg2.volume",
+--   fader3 = "tg3.volume",
+--   fader4 = "tg4.volume",
+--   fader5 = "tg5.volume",
+--   fader6 = "tg6.volume",
+--   fader7 = "tg7.volume",
+--   fader8 = "tg8.volume",
+--   knob1 = "macro1",
+--   knob2 = "macro2",
+--   knob3 = "macro3",
+--   knob4 = "macro4",
+--   knob5 = "macro5",
+--   knob6 = "macro6",
+--   knob7 = "macro7",
+--   knob8 = "macro8",
+-- }
+-- midi.din_controller = ""                 -- the controller file for the serial MIDI input, by its name in SD:/controllers ("oxygen61"): a USB device is known by its own name
 -- midi.learn_pickup = false                -- a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump
 
 ---------------------------------------------------------------------------

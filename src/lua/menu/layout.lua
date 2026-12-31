@@ -519,6 +519,7 @@ M.Menus = {
   learn = {
     { "Learn CC", "@learn", "learn", kept = true }, { "Learn Mode", "@learn", "mode", kept = true },
     { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
+    { "Save as File", "@learn", "file" },
     { "Knob Pickup", "midi.learn_pickup", kept = true },
   },
 }

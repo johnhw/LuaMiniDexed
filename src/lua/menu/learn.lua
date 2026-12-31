@@ -1,4 +1,4 @@
--- menu/learn.lua: MIDI learn (learn.lua) in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs (H.learn),
+-- menu/learn.lua: MIDI learn (learn.lua) in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File (H.learn),
 -- and what the display says of it: a CC learnt, or why none was, and a knob that waits (midi.learn_pickup).
 --
 --   learn.install(H, E)      adds H.learn (E: the menu engine, menu.lua), takes learn.lua's hook points, and adds to the menus
@@ -24,6 +24,15 @@ function L.install(H, E)
   -- found, by what came, may be wrong
   local Answers = { { "Keep" }, { "A knob", "absolute" }, { "An encoder", "relative" }, { "Encoder from 64", "offset" }, { "Forget" } }
   local pick
+
+  local which = 1                       -- (of the devices)
+  local function devices()              -- the USB devices that something was learnt from
+    local list, seen = {}, {}
+    for _, e in ipairs(learn.list()) do
+      if e.usb and not seen[e.usb] then list[#list + 1], seen[e.usb] = e.usb, true end
+    end
+    return list
+  end
 
   H.learn = { by = {
     -- Select waits for a control to move, for the parameter last shown in the menus
@@ -94,6 +103,25 @@ function L.install(H, E)
           M.message("CC" .. e.cc, "Forgotten", kept(e.name))
         end
         pick = nil
+      end,
+    },
+    -- a controller file (controllers.lua) of what was learnt from one USB device: Up and Down choose it, Select asks
+    file = { own = true,
+      get = function(r, it)
+        local list = devices()
+        which = util.clamp(which, 1, math.max(#list, 1))
+        r.title, r.label, r.text = it.name, "", list[which] or "None learnt"
+        r.less, r.more = which > 1, which < #list
+        return r
+      end,
+      step = function(more) which = which + (more and 1 or -1) end,
+      select = function(it)
+        local usb = devices()[which]
+        if not usb then return E.handle "back" end
+        E.ask(it, "Save the file?", "Save a file for " .. usb .. "?", function()
+          local file, why = require("controllers").make(usb)
+          M.message("Controller", file and "Saved" or "Not saved", file or tostring(why))
+        end)
       end,
     },
     -- Select asks, and forgets every CC learnt

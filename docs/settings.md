@@ -223,6 +223,8 @@ MIDI.
 | `midi.program_out` | not set | a text | a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent |
 | `midi.cc` | a list: `minidexed.lua` has it |  | what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; docs/configuring.md, MIDI) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; any of these with a - before it, the other way round; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel |
 | `midi.nrpn` | `{}` |  | what each NRPN moves, ["MSB:LSB"] = what (or by its number, MSB \* 128 + LSB): a setting named as in midi.cc, e.g. { ["1:20"] = "cutoff", ["1:21"] = "tg2.volume" }. (The RPNs for the bend range and the tuning need nothing here) |
+| `midi.controls` | a list: `minidexed.lua` has it |  | what the knobs and faders of a controller file do (SD:/controllers), by their names there: a target as MIDI learn has it ("macro1", "tg2.cutoff", "reverb.size"), or false for nothing. The names it does not have here do as ever: knob1 to knob8 the macros, fader1 to fader8 the TGs' volumes |
+| `midi.din_controller` | `""` | a text | the controller file for the serial MIDI input, by its name in SD:/controllers ("oxygen61"): a USB device is known by its own name |
 | `midi.learn_pickup` | `false` | `true` or `false` | a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump |
 
 ## tempo

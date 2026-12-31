@@ -1038,7 +1038,7 @@ to follow a complete task.
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
-| **MIDI** | Thru In and Thru Out; Learn: Learn CC, Learn Mode, Learnt CCs, Forget CCs and Knob Pickup ([MIDI learn](#midi)); Tempo, Time Sig and Clock |
+| **MIDI** | Thru In and Thru Out; Learn: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File ([controller files](#controller-files)) and Knob Pickup ([MIDI learn](#midi)); Tempo, Time Sig and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Screen** | only with an [HDMI screen](#hdmi-screen): Dashboard, Theme, Blank After (black after so many minutes with no input), Side Margin and Top Margin. Each is kept |
 | **Undo** | the last change made in the menus, or the last performance loaded, put back: line 1 says which it is |
@@ -1441,6 +1441,7 @@ voice or operator parameter, an effect's parameter. MIDI → Learn has:
 | *Learn CC* | Learns one control for the parameter you showed last: Select, then move it. |
 | *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select asks what to do with the one shown: *Keep*, *Forget*, or, if it moves the value wrongly, say what it is: *A knob*, *An encoder* (it sends 1 up, 127 or 65 down) or *Encoder from 64* (65 up, 63 down). |
 | *Forget CCs* | Select forgets them all: it asks first. |
+| *Save as File* | A [controller file](#controller-files) of what was learnt from one USB device: turn to choose which, Select asks. |
 | *Knob Pickup* | On: a learnt knob does nothing until it reaches its parameter's value, so the sound does not jump at the first touch. The screen says where both are: `50, knob 78`. A button does not wait. Kept over a restart. |
 
 **Two controllers** may send the same CC on the same channel. If they are USB devices with different names, each keeps its own job:
@@ -1478,6 +1479,39 @@ What is learnt is kept in `midi-learn.lua` on the card, one line a CC; it can be
 left out, is said in Problems and not lost: the next CC learnt puts it aside as
 `midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). What a newer version wrote there and this one does not know is kept. The actions `learn` and `learn_mode`
 do the same as the menu items, from a button.
+
+#### Controller files
+
+A controller file says what is on a keyboard or a box of knobs, by plain names. It is `SD:/controllers/NAME.lua`, and is used by itself as
+soon as that device is plugged in. Nothing has to be set, so a friend with the same keyboard only copies the file:
+
+```text
+return {
+  usb = "Oxygen 61",                  -- what the device calls itself (the menus' name for it), or a list of names
+  about = "Knobs C1 to C8 and the faders",
+  controls = {
+    knob1 = { cc = 20 },                                -- on any channel
+    knob2 = { cc = 21, channel = 1, mode = "relative" }, -- an encoder (or "offset": see above)
+    fader1 = { cc = 40 },
+    button1 = { cc = 50, button = true, path = "tg1.mono" }, -- (it sends 127 and 0)
+    fader9 = { cc = 48, path = "reverb.size" },         -- its own target, as MIDI learn has it
+  },
+}
+```
+
+**Make one on the box:** learn the knobs, then *MIDI → Learn → Save as File*. A knob learnt for a macro gets the name that the table
+below has for it. If the device has a file already, what it says of other controls stays, and the one before is kept beside it (`NAME.lua.bak`).
+
+**What the names do** is one table for all devices, `midi.controls`. `knob1` to `knob8` are the performance's macros 1 to 8 (its `mod` table: [routes](#modulation) say what each moves), and
+`fader1` to `fader8` the volumes of TGs 1 to 8, until you say otherwise. Any other name does nothing until it is given something:
+
+```lua
+midi.controls = { knob8 = "reverb.size", button1 = "tg1.mono", fader8 = false }   -- the names not here do as before; false: nothing
+```
+
+**Which goes first,** when several say something of one CC: what you have learnt, then the controller file, then `midi.cc`. The serial MIDI input
+does not know what is plugged into it: name its file in `midi.din_controller = "oxygen61"`. The file is run as a settings file is: it cannot
+read or write the card, so it is safe to take one from somebody else.
 
 ### SysEx
 
