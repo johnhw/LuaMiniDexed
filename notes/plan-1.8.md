@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage at a time: the next begins when the user has said so.** Stage 1 (the mends) is done. No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage at a time: the next begins when the user has said so.** Stages 1 (the mends) and 2 (the small features) are done. No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -42,7 +42,7 @@ Not where it would harm: a soundfont brings its own envelopes, and a synth of so
 
 ## A drive by its name
 
-`record.target = "MYTAKES"`: the drive with that volume name, whichever of `USB:`, `USB2:` and `USB3:` it is (the user, 31 December 2026). As drafted:
+`record.target = "MYTAKES"`: the drive with that volume name, whichever of `USB:`, `USB2:` and `USB3:` it is (the user, 31 December 2026). Built in stage 2 (`storage.named`, Record → Drive); tried with two drives in QEMU, not yet on real ones. As drafted:
 
 - a name has 11 characters at most, on FAT32 and exFAT alike, and capitals count for nothing: a longer one in the setting is said to be too long;
 - not plugged in: refused, and why is said, as for `"USB:"` now; not another drive or the card without a word;
