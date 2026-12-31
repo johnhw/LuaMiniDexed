@@ -44,10 +44,7 @@ local function wait_until(ms, fn)
   return true
 end
 
-local function wait_ms(ms)
-  local t0 = tonumber(native.md_clock_us())
-  while tonumber(native.md_clock_us()) - t0 < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- A save run to its end, as the main loop would (a slice at a time)
 local function finish_save()

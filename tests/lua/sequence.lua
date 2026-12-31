@@ -708,15 +708,8 @@ function M.run(log)
     end
     return spent / count
   end
-  passes(1500)
-  local least, cost = math.huge, 0
-  for _ = 1, 3 do
-    collectgarbage() collectgarbage "stop"
-    local kb = collectgarbage "count"
-    cost = passes(1000)
-    least = math.min(least, collectgarbage "count" - kb)
-    collectgarbage "restart"
-  end
+  local cost
+  local least = require("tests.pump").garbage(function() cost = passes(1000) end)
   log(("8 sequences of 8192 events, 1280 of them a second: %.0f us a pass of 1 ms, %.1f KB of garbage a second"):format(cost, least))
   check("no garbage for each event", least < 8, true)
   for _, q in ipairs(list) do q:stop() end

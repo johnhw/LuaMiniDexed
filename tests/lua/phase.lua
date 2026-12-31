@@ -29,10 +29,7 @@ local Kept = { "channel", "phase", "bank", "voice", "detune", "pan", "volume", "
 
 local applied = ffi.new("uint32_t[64]")
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- The frame of TG tg's last key down, and its note
 local function last_down(tg)

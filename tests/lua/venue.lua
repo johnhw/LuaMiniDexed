@@ -20,10 +20,8 @@ local jobs = require "jobs"
 
 local M = {}
 
-local function wait(ms)
-  local limit = N.md_clock_us() + ms * 1000
-  while N.md_clock_us() < limit do N.md_watchdog_kick() end
-end
+local pump = require "tests.pump"
+local wait = pump.wait
 
 function M.run(log)
   local h, failed = hash.new(), 0
@@ -77,8 +75,7 @@ function M.run(log)
   local cp = performance.capture()
   check(cp.venue_eq == nil and not (cp.effects and cp.effects.venue_eq), "not in a performance")
   performance.apply_table(cp)
-  local limit = N.md_clock_us() + 5000000
-  while performance.busy() and N.md_clock_us() < limit do N.md_watchdog_kick() performance.tick() end
+  pump.settle()
   check(venue.get("mid1_gain") == 5, "a performance leaves it")
   check(not modmatrix.route { source = "lfo1", target = "venue_eq.low_gain" }, "no route moves it")
   targets.cc(targets.find("venue_eq.high_gain"))(127)
@@ -93,7 +90,7 @@ function M.run(log)
   venue.SaveMs = 20
   venue.set("low_gain", -4.5)
   venue.set("enabled", false)
-  limit = N.md_clock_us() + 2000000
+  local limit = N.md_clock_us() + 2000000
   while not datafile.read(venue.File) and N.md_clock_us() < limit do N.md_watchdog_kick() sched.run() jobs.tick() end
   local text = datafile.read(venue.File) or ""
   h:add(text)

@@ -14,10 +14,7 @@ local hash = require "tests.hash"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- TG 0's notes playing: { [note] = "down" or "released" }, and how many
 local function playing()

@@ -47,6 +47,7 @@ local synth = require "synth"
 local menu = require "menu"
 local view = require "menuview"
 local hash = require "tests.hash"
+local pump = require "tests.pump"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -87,14 +88,7 @@ function M.run(log)
 
   -- a PC keyboard's key pressed and released, as from a device (midi.keys:
   -- the hook ui.input, then pckeyboard)
-  local report = ffi.new("uint8_t[8]")
-  local function key(code, mods, release)
-    report[0], report[1] = mods or 0, code
-    midi.keys(report, 8, "ukbd-test")
-    if release == false then return end
-    report[0], report[1] = 0, 0
-    midi.keys(report, 8, "ukbd-test")
-  end
+  local function key(code, mods) pump.press(midi.keys, code, mods) end
 
   -- a MIDI button's input (CC 3, an undefined one), from a device
   local cc_msg = ffi.new("uint8_t[3]", 0xB0, 3, 0)

@@ -19,10 +19,7 @@ local fault = require "fault"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 function M.run(log)
   local check = require("tests.check").new(log)
@@ -144,15 +141,7 @@ function M.run(log)
   -- A bank change with a performance asked for meanwhile, and the
   -- first performance asked for with no bank change: the requests end
   -- (busy held the menus and the console for good)
-  local function settle()               -- (a load fades out first: up to 5 s)
-    local t0 = N.md_clock_us()
-    while N.md_clock_us() - t0 < 5e6 do
-      if not performance.busy() then return true end
-      performance.tick()
-      N.md_watchdog_kick()
-    end
-    return false
-  end
+  local settle = require("tests.pump").settle
   check("requests: idle", settle(), true)
   performance.bank_select(1)
   performance.first()

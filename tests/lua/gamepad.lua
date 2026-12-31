@@ -311,35 +311,20 @@ function M.run(log)
 
     -- a stick that moves makes no garbage
     quiet_sent = true
-    local axes, polls = { [0] = 0, [1] = 0 }, 0
-    local function sweep(times)
-      for i = 1, times do
+    local axes = { [0] = 0, [1] = 0 }
+    local function sweep()
+      for i = 1, 1000 do
         st.axis[0], st.axis[1] = i % 256, (i * 3) % 256
         T.md_test_pad_push(0, st)
         poll()
-        polls = polls + 1
       end
     end
     push(1, 0, axes) poll()
     push(1, 0) poll()
-    -- (once it is compiled: interpreted, each poll makes 480 bytes. What LuaJIT compiles differs from run to run, and in
-    -- some a poll was left with 48: then it is compiled anew, five times at most)
-    local made, tries = nil, 0
-    repeat
-      if jit and tries > 0 then jit.flush() end
-      tries = tries + 1
-      sweep(300)
-      collectgarbage() collectgarbage "stop"
-      local before = collectgarbage "count"
-      if jit then jit.off() end
-      sweep(1000)
-      if jit then jit.on() end
-      made = collectgarbage "count" - before
-      collectgarbage "restart"
-    until made < 8 or tries == 5
+    local made = require("tests.pump").garbage(sweep)
     push(1, 0) poll()
     quiet_sent = false
-    log(("%d polls of a stick that moves: %.1f KB of garbage, %d messages (compiled %d times)"):format(1000, made, sent[0], tries))
+    log(("1000 polls of a stick that moves: %.1f KB of garbage"):format(made))
     check("a stick that moves: no garbage", made < 8, true)
     sent = {}
 

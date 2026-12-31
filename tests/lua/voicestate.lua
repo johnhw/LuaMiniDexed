@@ -12,10 +12,7 @@ local targets = require "targets"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- The voices of TG 1, from 1
 local function voices()

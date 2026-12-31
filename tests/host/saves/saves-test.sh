@@ -9,6 +9,5 @@
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
 need_cores dexed
-g++ "${HostFlags[@]}" -I"$OUT" -I"$SRC" -I"$SRC/core" "$HERE/../perfs/api.cpp" -o "$OUT/api"
-"$OUT/api" > "$OUT/api.lua"
+make_api
 "$LUAJIT" "$HERE/saves.lua" "$REPO" "$OUT"

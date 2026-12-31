@@ -25,10 +25,7 @@ function M.run(log)
   local checks = require("tests.check").new(log)
   local check = checks.ok
   local function near(a, b, t) return type(a) == "number" and math.abs(a - b) <= (t or 1e-3) end
-  local function wait_ms(ms)
-    local t = N.md_clock_us()
-    while N.md_clock_us() - t < ms * 1000 do end
-  end
+  local wait_ms = require("tests.pump").wait
 
   -- the curves
   for _, name in ipairs(layers.Names) do

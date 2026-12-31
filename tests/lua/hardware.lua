@@ -15,14 +15,10 @@ local native = require "native"
 local ui = require "ui"
 local util = require "util"
 local hardware = require "hardware"
-local sched = require "sched"
 
 local M = {}
 
-local function wait(ms)                 -- (ui.tick steps the buttons at most every 0.1 ms)
-  local t = sched.now() + ms * 1000
-  while sched.now() < t do end
-end
+local wait = require("tests.pump").wait
 
 local Switch = 26               -- (a pin the test card's settings leave free)
 

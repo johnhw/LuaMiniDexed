@@ -177,22 +177,15 @@ function M.run(log)
   pckeyboard.Bindings[""][0x52] = "test_issues"
   actions.register("test_issues", function() ran = ran + 1 end, "test")
   local kbd = pckeyboard.new(function() notes = notes + 1 end)
-  local report = ffi.new("uint8_t[8]")
-  report[1] = 0x52
-  kbd(report, 8)
-  report[1] = 0
-  kbd(report, 8)
-  report[1] = 0x1D              -- Z: a note
-  kbd(report, 8)
+  local pump = require "tests.pump"
+  pump.press(kbd, 0x52)
+  pump.report(kbd, 0x1D)        -- Z: a note
   check("key action", ran, 1)
   check("key note", notes, 1)
   -- (an action that is not there, a script's that has gone say: Problems has it, as a button's)
   actions.register("test_issues", nil, "test")
   local problems = fault.problem_count
-  report[1] = 0
-  kbd(report, 8)
-  report[1] = 0x52
-  kbd(report, 8)
+  pump.press(kbd, 0x52)
   check("key action not there: said", fault.problem_count - problems, 1)
   pckeyboard.Bindings[""][0x52] = saved_action
 

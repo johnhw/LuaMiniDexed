@@ -15,13 +15,7 @@ local S = require "synth"
 
 local M = {}
 
-local function settle()
-  local limit = native.md_clock_us() + 5000000
-  while performance.busy() and native.md_clock_us() < limit do
-    native.md_watchdog_kick()
-    performance.tick()
-  end
-end
+local settle = require("tests.pump").settle
 
 function M.run(log)
   local check = require("tests.check").new(log)

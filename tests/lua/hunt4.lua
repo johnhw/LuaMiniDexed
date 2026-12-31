@@ -21,10 +21,7 @@ local ffi = require "ffi"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- The notes TG tg's voices sound, sorted
 local function sounding(tg)

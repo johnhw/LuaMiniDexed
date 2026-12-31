@@ -36,10 +36,7 @@ local kernel, kernel_fb = N.test.md_test_op_kernel, N.test.md_test_op_kernel_fb
 local One = 2 ^ 24              -- a cycle of phase, and full gain
 local Block = 64
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- The wave of amps (and phases) at t (cycles), and its peak at the
 -- table's 1024 points (as md_wave_table scales it)

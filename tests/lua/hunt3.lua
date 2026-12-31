@@ -29,10 +29,7 @@ local M = {}
 
 local Dir = "SD:/test/hunt3"
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 local function write(path, text)
   local f = assert(io.open(path, "wb"))

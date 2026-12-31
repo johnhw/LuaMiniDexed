@@ -29,10 +29,7 @@ local M = {}
 
 M.Dir = "SD:/examples"
 
-local function wait_ms(ms)
-  local t = native.md_clock_us()
-  while native.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 -- Injects a message on umidi1 and handles it at once
 local function inject(...)
@@ -960,8 +957,7 @@ function M.run(log)
     all_off()
     set("chord", "Off")
 
-    -- no garbage: a chord's steps, and notes with an ornament, a slide, vibrato, stutter and an echo. (As in the test gamepad: once it is
-    -- compiled, and what is compiled differs from run to run)
+    -- no garbage: a chord's steps, and notes with an ornament, a slide, vibrato, stutter and an echo
     set("accent", "Kabloop")
     set("each_note", "Up")
     set("frames", 200)
@@ -978,29 +974,17 @@ function M.run(log)
     local after, tick = own "midi.after", own "tick"
     local real, now = sched.now, sched.now()    -- (time by the test's own count: the clock's number is made anew
     sched.now = function() return now end       -- each time it is read)
-    local function steps(times)
-      for i = 1, times do
+    local function steps()
+      for i = 1, 6400 do
         if i % 64 == 1 then after("umidi1", on, 3, 0) elseif i % 64 == 40 then after("umidi1", off, 3, 0) end
         now = now + 5000
         tick()
       end
     end
     set("chord", "Major")
-    local made, tries = nil, 0
-    repeat
-      if tries > 0 then jit.flush() end
-      tries = tries + 1
-      steps(3000)
-      collectgarbage() collectgarbage "stop"
-      local before = collectgarbage "count"
-      jit.off()
-      steps(6400)
-      jit.on()
-      made = collectgarbage "count" - before
-      collectgarbage "restart"
-    until made < 8 or tries == 5
+    local made = require("tests.pump").garbage(steps)
     sched.now = real
-    log(("chiptune: 6400 steps, 100 notes: %.1f KB of garbage (compiled %d times)"):format(made, tries))
+    log(("chiptune: 6400 steps, 100 notes: %.1f KB of garbage"):format(made))
     check("chiptune: no garbage", made < 8, true)
     after("umidi1", off, 3, 0)
     all_off()

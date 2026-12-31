@@ -14,7 +14,6 @@
 --   6. A widget too slow at every frame stops alone: the layout's task goes on.
 -- The hash covers each check's name and result.
 
-local ffi = require "ffi"
 local N = require "native"
 local T = N.test
 local screen = require "screen"
@@ -29,6 +28,7 @@ local sc = require "screenconsole"
 local view = require "consoleview"
 local config = require "config"
 local fault = require "fault"
+local pump = require "tests.pump"
 local screentest = require "tests.screentest"
 
 local M = {}
@@ -39,13 +39,7 @@ function M.run(log)
 
   local notes = 0
   local kbd = pckeyboard.new(function(m) if m[0] >= 0x90 then notes = notes + 1 end end)
-  local report = ffi.new("uint8_t[8]")
-  local function press(code)
-    report[1] = code
-    kbd(report, 7)
-    report[1] = 0
-    kbd(report, 7)
-  end
+  local function press(code) pump.press(kbd, code) end
   local function plays()                -- (Z plays its note)
     local before = notes
     press(K.letter "Z")

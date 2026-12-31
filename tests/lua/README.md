@@ -19,12 +19,12 @@ Lua modules that run inside MiniDexed, in QEMU or on a Pi, and test it from ther
 | faults found once, each as it showed | [`hunt`](hunt.lua), [`hunt2`](hunt2.lua), [`hunt3`](hunt3.lua), [`hunt4`](hunt4.lua), [`hunt5-boot`](hunt5-boot.lua), [`hunt5-files`](hunt5-files.lua), [`hunt5-midi`](hunt5-midi.lua), [`hunt5-net`](hunt5-net.lua), [`hunt5-runtime`](hunt5-runtime.lua), [`hunt5-screenui`](hunt5-screenui.lua), [`hunt5-synthlua`](hunt5-synthlua.lua), [`fuzzfinds`](fuzzfinds.lua) (what the long host fuzz found) |
 | what somebody relies on who has only the card and the menus; what the original project's users asked for | [`robust`](robust.lua); [`issues`](issues.lua) |
 
-**Not tests, but shared by them:** [`check`](check.lua), [`hash`](hash.lua), [`written`](written.lua) (what waits for the card is written now), [`screentest`](screentest.lua) (a guard for no screen, and the screen put back), [`smf`](smf.lua) (reads a MIDI file),
+**Not tests, but shared by them:** [`check`](check.lua), [`pump`](pump.lua) (waits, a PC keyboard's keys, garbage measured), [`hash`](hash.lua), [`written`](written.lua) (what waits for the card is written now), [`screentest`](screentest.lua) (a guard for no screen, and the screen put back), [`smf`](smf.lua) (reads a MIDI file),
 [`dx7algs`](dx7algs.lua) (the DX7's 32 algorithms as definitions). [`tests/lib.sh`](../lib.sh) knows them by name.
 
 ## Writing one
 
 - **Hash only what is the same every time,** in QEMU and on a Pi: no times, addresses, random names or counts from the audio core.
 - **Put everything back.** In the medium tranche a Pi runs them all in one boot, with Lua alone started again between; and the card and the settings there are somebody's.
-- **Wait for a state, with a limit,** not for a number of milliseconds: voices and effects are taken at the next chunk.
+- **Wait for a state, with a limit,** not for a number of milliseconds ([`pump.settle`](pump.lua) for a performance): voices and effects are taken at the next chunk.
 - They are on the card, not in the kernel: `qemu/make-sd.sh` alone brings a change to one.

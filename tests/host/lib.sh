@@ -17,6 +17,8 @@
 #                 (its working tree is not touched), with
 #   "$PATCHES" copy circle DIR PATH...    those files and folders of it as we build them, in DIR; or
 #   "$PATCHES" upstream circle ...        as they are without our diffs (tools/patches.sh)
+#   make_api      OUT/api.lua, what the made-up Pis (menus/world.lua, perfs/world.lua) know from C++: world/api.cpp.
+#                 After need_cores
 
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -53,4 +55,14 @@ need_cores() {
 need_circle() {
 	git -C "$CIRCLE" cat-file -e HEAD:addon/display/chardevice.cpp 2>/dev/null ||
 		skip "the Circle submodule is not checked out"
+}
+
+make_api() {
+	need_circle
+	[ -e "$CIRCLE/addon/wlan/hostap/wpa_supplicant" ] || skip "Circle's submodule hostap is not checked out"
+	"$PATCHES" copy circle "$OUT/circle" include addon
+	g++ -std=gnu++17 -w -D__circle__=1 -DRASPPI=4 -DAARCH=64 -DSTDLIB_SUPPORT=3 -DARM_ALLOW_MULTI_CORE -I"$REPO/tests/hostkernel/inc" \
+		-I"$OUT" -I"$SRC/audio/dsp/compat" -I"$SRC" -I"$SRC"/{core,audio,midi,support,lua_support} -I"$OUT"/circle/{include,addon} -idirafter "$CIRCLE/addon" \
+		"$REPO/tests/host/world/api.cpp" -o "$OUT/api"
+	"$OUT/api" > "$OUT/api.lua"
 }

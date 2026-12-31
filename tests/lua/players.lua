@@ -15,6 +15,7 @@ local lfs = require "lfs"
 local menu = require "menu"
 local midi = require "midi"
 local performance = require "performance"
+local pump = require "tests.pump"
 local rng = require "rng"
 local scripts = require "scripts"
 local synth = require "synth"
@@ -27,11 +28,7 @@ local Scale = "! harry7.scl\nseven\n 7\n!\n9/8\n5/4\n4/3\n3/2\n5/3\n7/4\n2/1\n"
 local Keys = "0\n0\n127\n60\n69\n440.0\n0\n"
 local Name = "players-test.scl"
 
-local function settle()
-  local limit = native.md_clock_us() + 5000000
-  while performance.busy() and native.md_clock_us() < limit do performance.tick() end
-  return not performance.busy()
-end
+local settle = pump.settle
 
 function M.run(log)
   local checks = require("tests.check").new(log)
@@ -211,10 +208,7 @@ function M.run(log)
   cfg.controls.buttons = { { pin = 5, click = "volume_up", hold_time = 1 }, { pin = 6, press = "panic" } }
   ui.force(5, 1) ui.force(6, 1)
   ui.configure(cfg)
-  local function wait(ms)
-    local to = native.md_clock_us() + ms * 1000
-    while native.md_clock_us() < to do ui.tick() end
-  end
+  local function wait(ms) pump.wait(ms, ui.tick) end
   local function press(pin, ms) ui.force(pin, 0) wait(ms) ui.force(pin, 1) wait(60) end
   synth.set_master_volume(60)
   wait(50)

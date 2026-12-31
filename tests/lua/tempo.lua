@@ -235,16 +235,9 @@ function M.run(log)
   end
   -- (no garbage for a clock that is followed)
   fresh()
-  local function clocks()
-    collectgarbage() collectgarbage "stop"
-    local kb = collectgarbage "count"
+  local kb = require("tests.pump").garbage(function()
     for _ = 1, 2000 do now = now + period t:midi(0xF8, now, nil, nil, "ttyS1") t:run() t:follows() end
-    kb = collectgarbage "count" - kb
-    collectgarbage "restart"
-    return kb
-  end
-  clocks()                              -- (compiled: what the compiler keeps is no garbage)
-  local kb = math.min(clocks(), clocks())
+  end)
   check(kb < 4, "no garbage for each clock")
   if kb >= 4 then log(("%.1f KB for 2000 clocks"):format(kb)) end
 

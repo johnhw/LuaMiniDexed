@@ -10,7 +10,6 @@ local datafile = require "datafile"
 local fault = require "fault"
 local hooks = require "hooks"
 local lfs = require "lfs"
-local native = require "native"
 local perffile = require "perffile"
 local performance = require "performance"
 local scripts = require "scripts"
@@ -18,16 +17,7 @@ local synth = require "synth"
 
 local M = {}
 
-local function settle()                 -- the passes it took, or nil
-  local limit, n = native.md_clock_us() + 10000000, 0
-  while performance.busy() do
-    if native.md_clock_us() > limit then return nil end
-    native.md_watchdog_kick()
-    performance.tick()
-    n = n + 1
-  end
-  return n
-end
+local settle = require("tests.pump").settle
 
 function M.run(log)
   local check = require("tests.check").new(log)
@@ -125,7 +115,7 @@ function M.run(log)
   -- the JSON export: gathered in steps, then written
   local json = performance.export_current(done "export")
   check("export: not at once", lfs.attributes(json), nil)
-  local passes = settle()
+  local _, passes = settle()
   check("export: done", told.export, "true nil")
   check("export: in steps", passes > 2, true)
   check("export: the same", datafile.read(json) == performance.export_text(), true)

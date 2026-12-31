@@ -30,10 +30,7 @@ local ffi = require "ffi"
 
 local M = {}
 
-local function wait_ms(ms)
-  local t = N.md_clock_us()
-  while N.md_clock_us() - t < ms * 1000 do end
-end
+local wait_ms = require("tests.pump").wait
 
 local function down(tg) return select(2, S.voice_count(tg)) end
 

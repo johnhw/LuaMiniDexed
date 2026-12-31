@@ -10,23 +10,15 @@
 -- Leaves the settings as the file has them.
 -- lualint: globals test_seen (its scripts set them)
 
-local N = require "native"
 local config = require "config"
 local synth = require "synth"
 local midi = require "midi"
 local fx = require "fx"
 local checkpoint = require "checkpoint"
-local performance = require "performance"
 
 local M = {}
 
-local function settle()
-  local limit = N.md_clock_us() + 5000000
-  while performance.busy() and N.md_clock_us() < limit do
-    N.md_watchdog_kick()
-    performance.tick()
-  end
-end
+local settle = require("tests.pump").settle
 
 function M.run(log)
   local checks = require("tests.check").new(log)

@@ -19,7 +19,6 @@ local json = require "json"
 local menu = require "menu"
 local midi = require "midi"
 local modmatrix = require "modmatrix"
-local performance = require "performance"
 local remote = require "remote"
 local sched = require "sched"
 local scripts = require "scripts"
@@ -33,13 +32,7 @@ local M = {}
 local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
 local St, C = scripts.Status, scripts.Commands
 
-local function settle()
-  local limit = N.md_clock_us() + 5000000
-  while performance.busy() and N.md_clock_us() < limit do
-    N.md_watchdog_kick()
-    performance.tick()
-  end
-end
+local settle = require("tests.pump").settle
 
 function M.run(log)
   local h, failed = hash.new(), 0

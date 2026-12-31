@@ -31,7 +31,7 @@ local M = {}
 local traceback = debug.traceback  -- (a script may set the global debug to anything)
 
 local event = ffi.new("md_event")
--- (C++ holds no longer message than its buffer, luaapi.cpp's LongBufferSize)
+-- (C++ holds no longer message than its buffer, luaapi.h's LongBufferSize)
 local LongSize = native.constants.LongBufferSize
 local long = ffi.new("uint8_t[?]", LongSize)
 

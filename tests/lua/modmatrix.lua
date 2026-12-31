@@ -436,10 +436,8 @@ function M.run(log)
   check(at("cc74") == 1, "rest: any other CC stays")
   up()
   local performance = require "performance"
-  local native = require "native"
-  local cp, limit = performance.capture(), native.md_clock_us() + 5000000
-  performance.apply_table(cp)
-  while performance.busy() and native.md_clock_us() < limit do performance.tick() end
+  performance.apply_table(performance.capture())
+  require("tests.pump").settle()
   check(values() == "0 0 0 1", "rest: a performance applied")
 
   -- a script's LFO over the performance's: it stays when a performance
@@ -528,12 +526,8 @@ function M.run(log)
   check(#warns == 3 and modmatrix.macro(4) == 3, "macros: bad ones ignored: " .. #warns)
 
   -- a TG's level: up at once as it starts, down in its time
-  local sched = require "sched"
   local native = require "native"
-  local function wait(ms)
-    local limit = sched.now() + ms * 1000
-    while sched.now() < limit do native.md_watchdog_kick() end
-  end
+  local wait = require("tests.pump").wait
   synth.voice_set(1, "algorithm", 32)           -- (six sines)
   for op = 1, 6 do
     synth.voice_set(1, ("op%d.level"):format(op), 99)

@@ -15,17 +15,10 @@
 #
 # Needs g++ and a host LuaJIT (tests/host/luajit.sh finds it). 8 TGs take about a minute.
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../.." && pwd)
-SRC=$REPO/src
+. "$(dirname "$0")/../../tests/host/lib.sh"
 . "$REPO/tests/host/luajit.sh"
-OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
-mkdir "$OUT/cores"
-sh "$SRC/cores/cores.sh" "$SRC/cores" dexed > "$OUT/cores/cores.h"
-g++ -std=c++17 -w -I"$OUT" -I"$SRC" -I"$SRC/core" -o "$OUT/api" "$REPO/tests/host/menus/api.cpp"
-"$OUT/api" > "$OUT/api.lua"
+need_cores dexed
+make_api
 walk() { "$LUAJIT" "$HERE/uigraph.lua" "$REPO" "$@"; }
 PIDS=()
 if [[ " $* " != *" -u "* ]]; then

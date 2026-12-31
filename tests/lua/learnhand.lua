@@ -11,10 +11,8 @@ local learn = require "learn"
 local menu = require "menu"
 local menuview = require "menuview"
 local midi = require "midi"
-local native = require "native"
 local ownfile = require "ownfile"
 local S = require "synth"
-local sched = require "sched"
 
 local M = {}
 
@@ -22,6 +20,7 @@ local Path = "/TG1/Cutoff"
 
 function M.run(log)
   local check = require("tests.check").new(log)
+  local pump = require "tests.pump"
   local written = require "tests.written"
   local saved = { file = learn.File, still = learn.StillMs, time = menu.MessageTime, pickup = learn.pickup, save = ownfile.save, quiet = menu.EditQuiet, map = config.get("midi.cc"),
       channel = config.get("controls.midi_channel") }
@@ -37,14 +36,10 @@ function M.run(log)
   hooks.on("learn.refused", on_refused, { owner = false })
 
   local function pass()
-    native.md_watchdog_kick()
     learn.tick()
     menu.tick()
   end
-  local function wait(ms)
-    local t = sched.now() + ms * 1000
-    while sched.now() < t do pass() end
-  end
+  local function wait(ms) pump.wait(ms, pass) end
   local function cc(n, v, ch) midi.input("virtual", 0xAF + (ch or 3), n, v) pass() end
   -- CC n's values, ms apart; beside: another's that comes with each { cc, v, v }
   local function play(n, ms, values, beside)
@@ -326,21 +321,14 @@ function M.run(log)
   learn.set_mode(true) menu.event("update")
   check("view: Learn", rows():find("Cutoff  Learn", 1, true) ~= nil, true)
 
-  -- A CC makes no garbage: one that is learnt, nor one that is watched and is not. (The least
-  -- of five rounds: LuaJIT, if it compiles a piece in one, takes a few KB there; a CC's own would be in each)
+  -- A CC makes no garbage: one that is learnt, nor one that is watched and is not
   begin() arm()
   play(20, 15, range(40, 64)) wait(500)
   menu.event("home") wait(600)
   local function garbage(n)
-    collectgarbage() collectgarbage("stop")
-    local least = math.huge
-    for _ = 1, 5 do
-      local before = collectgarbage("count")
+    return pump.garbage(function()
       for i = 1, 1000 do learn.cc(3, n, 64 + i % 2) end
-      least = math.min(least, collectgarbage("count") - before)
-    end
-    collectgarbage("restart")
-    return least
+    end)
   end
   local restore = target_moved()
   check("garbage: a learnt CC", garbage(20) < 1, true)

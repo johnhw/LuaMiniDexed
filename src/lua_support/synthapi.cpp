@@ -24,21 +24,13 @@
 #include "luaapi.h"
 #include "minidexed.h"
 #include "mididevice.h"
-#include "midiparser.h"
 #include "effect_param.h"
 #include "notemod.h"
 #include "encoder.h"
-#include "gamepad.h"
 #include <string.h>
 #include <math.h>
-#include "screenconsole.h"
 #include <circle/memory.h>
 #include <assert.h>
-
-extern "C"
-{
-#include <lua.h>
-}
 
 static CMiniDexed *s_pSynth = 0;
 static CSynthEngine *s_pEngine = 0;		// s_pSynth's (synthengine.h)
@@ -162,30 +154,6 @@ void md_tg_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 void md_tg_keyup (unsigned nTG, int nNote)
 {
 	if (ToIndex (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG);
-}
-
-void CLuaAPI::SetConstants (lua_State *L)
-{
-	static const struct { const char *pName; unsigned nValue; } Constants[] =
-	{
-		{"MaxSysEx", CMIDIParser::MaxSysEx},
-		{"ChannelOmni", CMiniDexed::OmniMode}, {"ChannelDisabled", CMiniDexed::Disabled},
-		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
-		{"CurveCubic", CCurves::InterpCubic},
-		{"FXFlagLog", TEffectParameter::FlagLog},
-		{"FXFlagWhole", TEffectParameter::FlagWhole},
-		{"CurveMaxPoints", CCurves::MaxPoints}, {"CurveSlots", CCurves::MaxCurves},
-		{"BlockFrames", CTG::BlockFrames},	// (a TG renders whole blocks)
-		{"MaxPads", CGamePad::MaxPads},
-		{"PaletteSize", CScreenConsole::Colours},
-		{"ScreenMaxText", CScreenConsole::MaxText},
-		{"ScreenSourceWidth", CScreenConsole::DefaultSourceWidth},
-	};
-	for (const auto &C : Constants)
-	{
-		lua_pushnumber (L, C.nValue);
-		lua_setfield (L, -2, C.pName);
-	}
 }
 
 const char *md_tg_control_name (unsigned nControl)

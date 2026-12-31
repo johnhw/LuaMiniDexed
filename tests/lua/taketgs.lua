@@ -13,20 +13,14 @@ local checkpoint = require "checkpoint"
 local fx = require "fx"
 local menu = require "menu"
 local performance = require "performance"
+local pump = require "tests.pump"
 local sched = require "sched"
 local synth = require "synth"
 local util = require "util"
 
 local M = {}
 
-local function settle()
-  local limit = N.md_clock_us() + 10000000
-  repeat
-    N.md_watchdog_kick()
-    performance.tick()
-    sched.run()
-  until not performance.busy() or N.md_clock_us() > limit
-end
+local function settle() return pump.settle(sched.run) end
 
 function M.run(log)
   local checks = require("tests.check").new(log)

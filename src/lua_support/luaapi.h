@@ -1072,18 +1072,61 @@ extern "C"
 #undef LUAAPI_PROTOTYPE
 }
 
+// The numbers Lua must agree with C++ on, by name: native.constants, with .trace (the trace categories, support/trace.h)
+// and .files (md_file_ask's nWork, and the results that are not FatFs's: lua/files.lua). The host tests' made-up Pis
+// have them from here too (tests/host/world/api.cpp). The most that calls take: LogSize md_log_read, BoxEvents
+// md_box_events and md_box_log; RebootLatest: s, card.lua's RebootWait is within it; BlockFrames: a TG renders whole ones
+#define LUAAPI_CONSTANTS(X)						\
+	X (LogSize, LOGGER_BUFSIZE) \
+	X (LongBufferSize, CLuaAPI::LongBufferSize) \
+	X (BoxEvents, CBlackBox::Events + CBlackBox::AudioEvents) \
+	X (BoxLogSize, CBlackBox::LogSize) \
+	X (RebootLatest, CLuaEngine::RebootLatestSeconds) \
+	X (MaxSysEx, CMIDIParser::MaxSysEx) \
+	X (ChannelOmni, CMiniDexed::OmniMode) \
+	X (ChannelDisabled, CMiniDexed::Disabled) \
+	X (CurveStep, CCurves::InterpStep) \
+	X (CurveLinear, CCurves::InterpLinear) \
+	X (CurveCubic, CCurves::InterpCubic) \
+	X (CurveMaxPoints, CCurves::MaxPoints) \
+	X (CurveSlots, CCurves::MaxCurves) \
+	X (FXFlagLog, TEffectParameter::FlagLog) \
+	X (FXFlagWhole, TEffectParameter::FlagWhole) \
+	X (BlockFrames, CTG::BlockFrames) \
+	X (MaxPads, CGamePad::MaxPads) \
+	X (PaletteSize, CScreenConsole::Colours) \
+	X (ScreenMaxText, CScreenConsole::MaxText) \
+	X (ScreenSourceWidth, CScreenConsole::DefaultSourceWidth)
+#define LUAAPI_TRACE_CONSTANTS(X)					\
+	X (synth, TraceSynth) \
+	X (midi, TraceMIDI) \
+	X (lcd, TraceLCD) \
+	X (menu, TraceMenu) \
+	X (event, TraceEvent) \
+	X (display, TraceDisplay) \
+	X (net, TraceNet) \
+	X (gpio, TraceGPIO)
+#define LUAAPI_FILE_CONSTANTS(X)					\
+	X (write, CFileWork::WorkWrite) \
+	X (read, CFileWork::WorkRead) \
+	X (list, CFileWork::WorkList) \
+	X (stat, CFileWork::WorkStat) \
+	X (mkdir, CFileWork::WorkMakeDir) \
+	X (remove, CFileWork::WorkRemove) \
+	X (replace, CFileWork::WorkReplace) \
+	X (Full, -CFileWork::ErrorFull) \
+	X (Large, -CFileWork::ErrorLarge)
+
 // C++ side
 class CLuaAPI
 {
 public:
+	static const unsigned LongBufferSize = 16384;	// the longest message queued (SysEx), and the ring for them; power of 2
+
 	// Stores the table _NATIVE { cdef = "...", { name, pointer, "type" },
 	// ..., test = { the test functions, the same way }, constants = {
 	// name = number, ... } } in the Lua state, for lua/native.lua
 	static void Register (lua_State *L);
-
-	// Sets the synthesizer's constants (synthapi.cpp) in the table on top
-	// of the stack
-	static void SetConstants (lua_State *L);
 
 	// The device md_con_read() reads from (the debug UART), or 0
 	static void SetConsole (CDevice *pDevice);
