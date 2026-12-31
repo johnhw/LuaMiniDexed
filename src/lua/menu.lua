@@ -1017,6 +1017,7 @@ function H.macros_fill(m)
   for n, it in ipairs(m) do
     local _, name = modmatrix.macro(n)
     it.name = name ~= "" and name or "Macro " .. n
+    it.was = it.name ~= "Macro " .. n and "Macro " .. n or nil          -- (a path that a button has: found still)
   end
 end
 
