@@ -25,7 +25,7 @@ What a core has to know is in [`api.md`](../src/cores/api.md#oversampling). At t
 
 - **The sampler's 64 frames** between two steps of its own envelopes are TinySoundFont's, and at its rate: with N they come N times as often.
 - **A preset with `oversampling`** (the release card's has 2) now costs a TG with the sampler or the square nearly twice what it did; the SID and the pad cost at 2x what they always did.
-- **The stack:** the pad has 64 KB of buffers on it (used in full at 32x alone), of the 128 KB that a core has.
+- **The stack:** the pad has 83 KB of buffers on it (used in full at 32x alone), of the 128 KB that a core has.
 
 ## What runs at which rate
 

@@ -3,7 +3,7 @@
 > **Read it** before you change the core `sid`, `sampler`, `pad` or `retro`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
 > **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) is built, timed on a PC alone, not heard yet.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
-> A DX7 note takes 1.2 us a block, a sampler's voice 2, a pad's note 5, a SID's 7 to 9. Files are read 16 KB a pass, since notes wait for the main loop.
+> A DX7 note takes 1.2 us a block, a sampler's voice 2, a pad's note 3, a SID's 7 to 9. Files are read 16 KB a pass, since notes wait for the main loop.
 
 [`core-design.md`](core-design.md#what-each-core-showed) has what each showed of the form of a core.
 
@@ -105,7 +105,7 @@ Paul Nasca's PADsynth is a page of arithmetic, in the public domain, so there is
 TinySoundFont's example font it finds 19 as the font has them (piano, guitar, brass, bass, 33 to 103), and an octave below two single waves; a drum and an orchestra hit
 have none. For such *Root* says it. The harmonics are then the power within a fifth of the pitch around each multiple.
 
-On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua); the waves with a script):
+On a Pi 4, as it was first ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua); the waves with a script; [quicker since](#pads-srccorespad), below):
 
 | | |
 |---|---|
@@ -116,7 +116,36 @@ On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua); the waves wi
 | 32 waves made while 256 notes sound | the longest chunk 1,500 us, none late |
 
 So about 640 notes fit. The compiler turned four 16-bit samples into floats one at a time, which was a quarter of a note's time: that one step is in
-NEON's own words (`Four`). On ARM a note is as on a PC within 3 millionths.
+NEON's own words (`Points`). On ARM a note is as on a PC within 3 millionths.
+
+**Quicker, the same samples** (31 December 2026; [`loops.h`](../src/cores/pad/loops.h)). Pi 4, both in one kernel, by turns, cycles a note a block of 64 frames (1.5 a ns), what a TG does once with them:
+
+| | before | after |
+|---|---|---|
+| 24 dB an octave, 16 notes; 32 | 8400, 8320 | 5310, 5210 |
+| 12 dB, band, high | 8660 | 5640 |
+| no filter | 4600 | 3530 |
+| the cutoff moved by a route | 8450 | 5940 |
+| one note alone | 14110 | 9510 |
+| 8 TGs of 8 | 8810 | 5560 |
+| 16 notes at 4x | 15900 | 10030 |
+
+| The real kernels ([`chunkbench.lua`](../tests/hw/chunkbench.lua)), main 7348dfbc and this, one Pi, one session | before | after |
+|---|---|---|
+| each factory voice, a note, 8 TGs of 8 | 4.9 to 5.3 us | 2.9 to 3.1 |
+| 32 TGs of 8, 16, 20 notes, the longest chunk of 2,666 us | 1,176, 2,143, 2,628 us | 812, 1,471, 1,797 |
+
+So some 950 notes fit now, reckoned from the last (640 did). The DX7 is as it was: `synthbench` 1214 to 1227 ns, main 1216 to 1219, by turns, 350aa0e4 each time.
+
+- **Two notes' filters side by side,** in steps: each sample waits for the last, some 27 cycles; now two notes take 27 to 32 together. What is kept of a sample is `z - 2 v`, one operation, with its sign turned: so two samples a turn.
+- **The table:** the four points are added up as whole numbers, which is exact, and then made floats: 8 sums where there were 16. Eight samples of each side at a time: 111 cycles for four, now 75.
+- **The filter's numbers** only when the cutoff or the resonance has changed: a power, a tangent and six divisions; then they need no step a sample either (a seventh of the filter).
+- **The way down from 2x, both sides at once** ([`halfband.h`](../src/audio/halfband.h), every core's): 3200 cycles a TG, now 1450. The stages are at work on a frame each, one behind the other.
+- **A read is held up by a write just made whose address has the same last 12 bits.** The buffers were 16 KB apart, so each sum waited: 512 bytes more between them is a quarter off that loop.
+- **An array copied whole (`memcpy` of 64 bytes) went through the stack:** each vector by itself is quicker.
+
+**Tried, no gain:** the next note's part of the table asked of the memory beforehand; the table's steps in another order, or a conversion less (1% slower). **Not tried:** the table's loop in assembly, its order searched for as the DX7's was
+(it takes 140 cycles where the arithmetic needs 105: 7% of a note at the most); four notes' filters at once (5%, and more code for the notes left over); two samples a turn for the filters of one stage.
 
 **Not done:** the noise between a sound's harmonics; how a sound changes along the file (one place of it is taken); an oscillator beside the wave.
 
