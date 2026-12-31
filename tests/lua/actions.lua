@@ -46,6 +46,25 @@ function M.run(log)
   check("volume turned", S.master_volume() - v, 1)
   N.md_master_volume(v0 / 127)
 
+  -- A tap: the tempo said; while a MIDI clock drives, that
+  do
+    local tempo, menu = require "tempo", require "menu"
+    local clock, was, say, driving = tempo.default, tempo.default.set, menu.message, tempo.default.driving
+    local said
+    menu.message = function(...) said = table.concat({ ... }, "|", 1, 3) end
+    clock.driving, clock.taps = "internal", {}
+    actions.run("tap")
+    check("tap: the first", said, ("Tempo|Tap again|%.0f bpm"):format(tempo.bpm()))
+    clock.taps = { clock.clock() - 500000 }
+    actions.run("tap")
+    check("tap: the second", said:match("^Tempo|Tapped|1[12]%d bpm$") ~= nil, true)
+    clock.driving = "midi"
+    actions.run("tap")
+    check("tap: a MIDI clock", said, "Tempo|Not tapped|On MIDI clock")
+    clock.driving, clock.taps, menu.message = driving, {}, say
+    clock:set_bpm(was)
+  end
+
   -- Tune offset (every TG)
   local t0 = tuning.offset()
   tuning.set_offset(0)

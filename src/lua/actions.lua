@@ -37,6 +37,8 @@
 --   tune_up, tune_down (1)       tune offset (every TG), cents
 --   tune (1)                     encoder: steps x amount cents
 --   tune_reset                   back to the tuning.offset setting
+--   tap                          a tap in time, for the internal tempo (tempo.tap); while a MIDI clock drives
+--                                it only says so
 --   lock, unlock                 the panel's knobs, buttons and menus do nothing (but panic), until one is
 --                                held for 2 s (ui.lua)
 --   panic                        every TG silent (as System Reset), the demo stopped
@@ -386,6 +388,13 @@ builtin = {
   tune_reset = function()
     tuning.set_offset(tuning.base_offset())
     tune(0)                             -- (says it)
+  end,
+  tap = function()
+    local tempo = require "tempo"
+    local bpm, taps = tempo.tap()
+    if not bpm then return tell("Tempo", "Not tapped", "On MIDI clock") end
+    synth.parameter_changed()           -- (the Tempo screen's value)
+    tell("Tempo", taps > 1 and "Tapped" or "Tap again", ("%.0f bpm"):format(bpm))
   end,
   voice_keep = function(n)
     local menu = require "menu"

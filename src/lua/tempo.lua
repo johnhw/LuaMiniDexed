@@ -5,6 +5,10 @@
 --   tempo.bpm()                  the tempo now, in beats a minute (the MIDI
 --                                clock's while it drives)
 --   tempo.set_bpm(bpm)           the internal tempo (held to tempo.bpm's range)
+--   tempo.tap()                  a tap in time: from the second on the internal tempo is that of the last
+--                                tempo.Taps between them, a whole bpm. The tempo, and how many
+--                                taps it is from (1: the first, or one after tempo.TapPause: nothing is changed);
+--                                nil and why while a MIDI clock drives
 --   tempo.source()               what drives the beat now: "internal" or "midi"
 --   tempo.beat()                 the position in beats (quarter notes) since
 --                                the last Start; it has a fraction
@@ -105,6 +109,7 @@ M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured ov
 M.Change, M.Drift = 0.02, 0.005 -- (the steady tempo's: parts of it)
 M.ClockLines = 6                -- log lines a minute, at most, about the clock coming and going
 M.LostMs = 4000                 -- ms the display says that it was lost
+M.Taps, M.TapPause = 4, 2000    -- (tempo.tap: so many times between taps, and the ms after which one is a first again)
 M.Pause = 3                     -- (a clock this many times late is one that had stopped)
 
 -- The tempo's range and the sources are the settings' (tempo.bpm,
@@ -141,6 +146,7 @@ function M.new(clock, send, news)
     set = config.default("tempo.bpm"), source_set = config.default("tempo.source"),
     swing = config.default("tempo.swing"), out = false,
     driving = "internal",
+    taps = {},                  -- when the last taps came (tempo.tap)
     lost = nil,                 -- internal: the tempo of the MIDI clock that fell silent, till another is set or comes
     t0 = now, b0 = 0,           -- internal: at time t0, beat b0
     base = 0, count = -1,               -- MIDI: beat base at clock 0
@@ -236,6 +242,19 @@ function Tempo:set_bpm(bpm)
   self.set, self.lost = clamp_bpm(bpm), nil
   if self.driving == "internal" then self.steady_ = self.set end
   return self.set
+end
+
+-- (the beat stays where it is: a tap that moved it to a bar's first would have the loops jump)
+function Tempo:tap()
+  if self.driving == "midi" then return nil, "tempo.tap: a MIDI clock drives the tempo" end
+  local now, taps = self.clock(), self.taps
+  if #taps > 0 and now - taps[#taps] > M.TapPause * 1000 then taps = {} self.taps = taps end
+  taps[#taps + 1] = now
+  if #taps > M.Taps + 1 then table.remove(taps, 1) end
+  if #taps > 1 then
+    self:set_bpm(floor(60e6 * (#taps - 1) / math.max(now - taps[1], 1) + 0.5))
+  end
+  return self:bpm(), #taps
 end
 
 ---------------------------------------------------------------------------
@@ -607,7 +626,7 @@ end
 local default = M.new(sched.now, send_out, news)
 M.default = default
 
-for _, name in ipairs { "bpm", "set_bpm", "source", "beat", "running", "ms",
+for _, name in ipairs { "bpm", "set_bpm", "tap", "source", "beat", "running", "ms",
       "moving", "follows", "steady", "every", "at", "after", "cancel", "release",
       "cancel_all", "list" } do
   M[name] = function(...) return default[name](default, ...) end

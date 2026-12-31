@@ -7,6 +7,7 @@ if you are moving from the original MiniDexed.
 ## lua-1.8 (since lua-1.7): being made
 
 - **Init Voice for the DX7:** Edit Voice → Init Voice gives a TG the DX7's INIT VOICE, one plain sine, to build a sound from. Undo has the voice before back. The other synths had it already.
+- **Tap tempo:** the action `tap`, for a button, a key, a pad's button or a CC (`midi.cc[20] = "action:tap"`). Tapped in time, it sets the tempo that the arpeggiator, the LFOs and the delay keep to. While a MIDI clock drives, it changes nothing.
 - **A second USB drive** can be recorded to: `record.target = "USB2:"` (or `"USB3:"`). `"auto"` takes the first that is plugged in, whichever port or order it came in.
 - **An exFAT drive's free space** is known, so a recording says how long there is room for, as on FAT32.
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.

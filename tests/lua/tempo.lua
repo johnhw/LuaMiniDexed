@@ -41,6 +41,34 @@ function M.run(log)
     return r
   end
 
+  -- tapped: two taps are a tempo, the mean of the last four times between them, and a pause begins again
+  do
+    local at = 0
+    local p = tempo.new(function() return at end, function() end)
+    local function taps(...)
+      local bpm, n
+      for _, ms in ipairs { ... } do at = at + ms * 1000 bpm, n = p:tap() end
+      return bpm, n
+    end
+    local bpm, n = taps(0)
+    check(bpm == 120 and n == 1, "the first tap changes nothing")
+    local beat = p:beat()
+    check(taps(600) == 100, "two taps")
+    check(near(p:beat(), beat + 1.2), "the beat goes on from where it was")
+    check(taps(500, 480, 520, 500) == 120, "the last four count")
+    check(taps(490) == 121, "a whole bpm")
+    bpm, n = taps(2500)
+    check(bpm == 121 and n == 1, "after a pause: the first again")
+    check(taps(1000) == 60, "and a tempo of its own")
+    check(taps(1) == 120 and taps(1, 1, 1, 1) == 300, "no more than the range")
+    p.lost = 97
+    taps(5000)
+    check(p:bpm() == 97 and taps(500) == 120, "after a lost clock")
+    p:midi(0xF8, at, 0, 0, "a")
+    bpm, n = p:tap()
+    check(bpm == nil and type(n) == "string" and p.set == 120, "a MIDI clock drives: refused, and why")
+  end
+
   -- internal: 120 bpm, half a second a beat
   check(t:bpm() == 120 and t:source() == "internal", "120 internal")
   check(near(t:beat(), 0), "beat 0 at the start")
