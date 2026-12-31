@@ -149,8 +149,9 @@ mcopy -o -i "$OUT/sd.img" "${FILES[@]}" "$TESTS/fuzzlib.lua" ::/lua/tests/ || ex
 # Lua watchdog to stop a command that never ends: this is what does)
 LIMIT=$((SECONDS_ * 6 + 120))
 # (the host's own clock runs faster than this computer's, four times or more alone; twelve sanitized at once, beside
-# other work, ran slower than half: so its limit is the fuzz's seconds, which only a hang outlasts)
-[ -n "$HOST" ] && LIMIT=$((SECONDS_ + 300))
+# other work, ran slower than half: so its limit is twice the fuzz's seconds, which only a hang outlasts: three in one kernel, for 1200 s
+# beside a loaded computer's other work, had come to 1081 when 1500 of the processor's were gone)
+[ -n "$HOST" ] && LIMIT=$((SECONDS_ * 2 + 300))
 LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t $LIMIT "$OUT/$NAME.cmd" >/dev/null
 STATUS=$?
 LOG=$OUT/$NAME.log
