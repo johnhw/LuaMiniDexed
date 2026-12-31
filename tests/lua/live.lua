@@ -195,7 +195,19 @@ function M.run(log)
 
   -- 9. The last good version, kept as NAME.lua.bak
   local bak = scripts.Dir .. "/t_live.lua.bak"
-  local written = require "tests.written"
+  local pump = require "tests.pump"
+  local write, probation, sched = require "tests.written", scripts.Probation, require "sched"
+  scripts.Probation = 0.05
+  local function written() pump.wait(80, sched.run) write() end
+  scripts.unload("t_live")
+  os.remove(bak)
+  send('error("at once")')
+  written()
+  check(".bak: not one that does not load", lfs.attributes(bak), nil)
+  send('require("sched").after(10, function() error("soon") end)')
+  written()
+  check(".bak: nor one that fails soon after", lfs.attributes(bak), nil)
+  send(version("v11"))
   written()
   check(".bak: the last good one", datafile.read(bak), version("v11"))
   send("this is not Lua")
@@ -206,6 +218,15 @@ function M.run(log)
   check(".bak: loaded instead", hooks.run("t.live"), "v11")
   check(".bak: the error kept", scripts.errors.t_live ~= nil, true)
   check(".bak: not a script", table.concat(scripts.files(), " "), "t_live")
+  scripts.Probation = probation
+  datafile.write(scripts.Dir .. "/t live - Copy.lua", "")
+  local fault = require "fault"
+  scripts.unload("t_live")
+  scripts.load_all()
+  os.remove(scripts.Dir .. "/t live - Copy.lua")
+  local said = 0
+  for _, p in ipairs(fault.problems) do said = said + (p.text:match("^t live %- Copy%.lua: not loaded") and 1 or 0) end
+  check("a name that is none: a problem", said, 1)
 
   -- 10. One that fails later, with nothing to come back to: it is there still, and says so once
   local display = require "display"

@@ -52,9 +52,8 @@
 --                            "\n"; display.welcome) until the first input:
 --                            a control or a PC key (the ui.input hook). The menus' own (a
 --                            turn, a click) and a PC key are used
---                            up, as are those that follow until there
---                            has been none for M.WelcomeQuiet ms (the rest
---                            of a turn); any other, the volume or a panic, acts. A PC key held down from then may
+--                            up (and, if M.WelcomeQuiet is above 0, those that follow until there
+--                            has been none for so many ms); any other, the volume or a panic, acts. A PC key held down from then may
 --                            play with the next key pressed (its press was
 --                            used up, so it counts as new). The menus go on
 --                            underneath, and show then. ""/nil: it ends. At
@@ -66,7 +65,7 @@
 --                            address put under it when the network comes
 --                            up (the net.up hook); with no welcome
 --                            showing, the address is a message
---   menu.WelcomeQuiet        (300 ms)
+--   menu.WelcomeQuiet        (0 ms: the first click or step alone is used up)
 -- For a view that shows more than the LCD (the HDMI screen's, menuview.lua;
 -- its keys, menukeys.lua):
 --   menu.list()              the list shown (below)
@@ -139,7 +138,7 @@ M.EditQuiet = 2000                      -- ms after a key that a CC's or a SysEx
                                         -- edit is not shown (the menu stays)
 M.ProblemTime = 6000                    -- ms the boot's problems message stays (M.show_problems)
 M.NetWait = 500                         -- ms after which the network's address looks again if the problems still show
-M.WelcomeQuiet = 300                    -- ms with no input after which input acts again (M.welcome)
+M.WelcomeQuiet = 0                      -- ms with no input after which input acts again (M.welcome); 0: the next acts
 
 local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
 local Disabled = channels.Disabled

@@ -507,10 +507,12 @@ local function bak_of(name)
 end
 
 -- NAME.lua.bak := source, unless it is that already (or the card is read-only: nobody
--- asked for this save, so nothing is said). By a job, beside the main loop
+-- asked for this save, so nothing is said). Once it has run for M.Probation without a failure, as one that loads
+-- and then fails is not the last good one. By a job, beside the main loop
 local keeping = {}              -- [name] = the source that is to be written
-local function keep_good(name, source)
-  if card.locked() then return end
+local function write_good(name, source)
+  local s = loaded[name]
+  if card.locked() or not s or s.source ~= source or s.failed then return end
   keeping[name] = source
   jobs.add { kind = "write", where = "scripts", fn = function()
     if keeping[name] ~= source then return true end     -- (another since, or it was deleted)
@@ -523,6 +525,7 @@ local function keep_good(name, source)
     return true
   end }
 end
+local function keep_good(name, source) sched.own.after(M.Probation * 1000, write_good, name, source) end
 
 function M.load_file(name, source)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
@@ -558,11 +561,11 @@ function M.load_file(name, source)
   return nil, err
 end
 
--- The names of the scripts in M.Dir, sorted. A script a reset left as its
+-- The names of the scripts in M.Dir, sorted; and of the files with a name that no script can have. A script a reset left as its
 -- .md-old only (a store cut short: datafile.recover) is put back.
 function M.files()
-  local names = {}
-  if lfs.absent(M.Dir) then return names end
+  local names, refused = {}, {}
+  if lfs.absent(M.Dir) then return names, refused end
   local ok, err = lfs.each(M.Dir, function(file)
     local base = datafile.recover_old(M.Dir, file)
     if base then
@@ -570,11 +573,14 @@ function M.files()
       file = base
     end
     local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
-    if name and valid_name(name) then names[#names + 1] = name end
+    if name then
+      local list = valid_name(name) and names or refused
+      list[#list + 1] = name
+    end
   end)
   if not ok then fault.warn("scripts", err) end      -- (those read before it are loaded)
   table.sort(names)
-  return names
+  return names, refused
 end
 
 -- The names of those in M.LibraryDir, sorted
@@ -589,7 +595,11 @@ end
 
 function M.load_all()
   local count = 0
-  for _, name in ipairs(M.files()) do
+  local names, refused = M.files()
+  for _, name in ipairs(refused) do
+    fault.warn("scripts", ("%s.lua: not loaded: a script's name has letters, digits, - and _ only, %d at most"):format(name, M.NameMax))
+  end
+  for _, name in ipairs(names) do
     if M.load_file(name) then count = count + 1 end
   end
   return count

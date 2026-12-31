@@ -1378,7 +1378,7 @@ ms, or a fourth argument). The HDMI screen's menu panel has it on its last row.
 `menu.welcome("Hello\nthere")` shows a welcome, as at power on (the `display.welcome`
 setting): each line centred, held over whatever the menus write until someone turns a
 knob, presses a button or a PC key. A PC key, or what the menus would have, only ends it (as do those that follow it
-until there has been none for `menu.WelcomeQuiet` ms); another action is done as well; `menu.welcome("")` ends it from
+until there has been none for `menu.WelcomeQuiet` ms: 0, so the first one alone); another action is done as well; `menu.welcome("")` ends it from
 code.
 
 The menus themselves are a table, `Menus` in [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua): each menu by its

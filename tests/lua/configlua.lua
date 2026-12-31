@@ -305,7 +305,21 @@ function M.run(log)
   check("board: missing", w, "board: SD:/test/configlua/missing.lua is not there")
   c, w, e = load([[ board = "../testboard" ]])
   check("board: bad name", w, 'board: "../testboard" is not a board\'s name')
+  local last = config.LastGoodBoard
+  config.LastGoodBoard = Dir .. "/board.last-good.lua"
+  local sys = { config.File, config.LastGood, config.current, config.loaded }
+  config.File, config.LastGood = Dir .. "/system.lua", Dir .. "/system.last-good.lua"
+  load([[ board = "testboard" ]], config.File)
+  config.keep()
+  require "tests.written"()
   os.remove(Dir .. "/testboard.lua")
+  c, w, e = load([[ board = "testboard" ]])
+  check("board: gone, as it was last", c.midi_led.pin .. " " .. w, "24 board: SD:/test/configlua/testboard.lua is not there: as it was last (board.last-good.lua)")
+  c, w, e = load([[ board = "missing" ]])
+  check("board: another's is not used", w, "board: SD:/test/configlua/missing.lua is not there")
+  os.remove(config.File) os.remove(config.LastGood) os.remove(config.LastGoodBoard)
+  config.File, config.LastGood, config.current, config.loaded = unpack(sys)
+  config.LastGoodBoard = last
   config.BoardDir = board_dir
 
   -- The system's file: a copy is kept of the last one that ran, and used

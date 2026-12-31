@@ -143,6 +143,14 @@ function M.run(log)
     section("scripts", function()
       lfs.mkdir(scripts.Dir)
       put("return {}")
+      check(scripts.load_file(name) == true, "scripts: one on the card loads, and is kept")
+      local probation = scripts.Probation
+      scripts.unload(name)
+      scripts.Probation = 0.01
+      scripts.load_file(name)
+      scripts.Probation = probation
+      require("tests.pump").wait(30, require("sched").run)
+      require "tests.written"()
       check(scripts.load_file(name) == true and from() == path, "scripts: one on the card loads")
       put("")
       scripts.load_file(name)

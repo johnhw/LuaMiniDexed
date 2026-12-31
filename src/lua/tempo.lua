@@ -104,6 +104,7 @@ M.StartWait = 200               -- ms from a Start to its first clock, at most: 
 M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured over
 M.Change, M.Drift = 0.02, 0.005 -- (the steady tempo's: parts of it)
 M.ClockLines = 6                -- log lines a minute, at most, about the clock coming and going
+M.LostMs = 4000                 -- ms the display says that it was lost
 M.Pause = 3                     -- (a clock this many times late is one that had stopped)
 
 -- The tempo's range and the sources are the settings' (tempo.bpm,
@@ -140,6 +141,7 @@ function M.new(clock, send, news)
     set = config.default("tempo.bpm"), source_set = config.default("tempo.source"),
     swing = config.default("tempo.swing"), out = false,
     driving = "internal",
+    lost = nil,                 -- internal: the tempo of the MIDI clock that fell silent, till another is set or comes
     t0 = now, b0 = 0,           -- internal: at time t0, beat b0
     base = 0, count = -1,               -- MIDI: beat base at clock 0
     last = nil, seen = nil,             -- the last clock's time; any clock message's
@@ -172,7 +174,7 @@ end
 function Tempo:bpm()
   local p = self.driving == "midi" and self:period()
   if p then return 60e6 / (p * M.PPQ) end
-  return self.set
+  return self.lost or self.set
 end
 
 function Tempo:source()
@@ -193,7 +195,7 @@ function Tempo:beat(now)
     end
     return pos
   end
-  return self.b0 + (now - self.t0) * self.set / 60e6
+  return self.b0 + (now - self.t0) * (self.lost or self.set) / 60e6
 end
 
 function Tempo:running()
@@ -230,7 +232,7 @@ function Tempo:set_bpm(bpm)
   if type(bpm) ~= "number" or bpm ~= bpm then return nil, "tempo.set_bpm: not a number" end
   local now = self.clock()
   if self.driving == "internal" then self:anchor(now) end
-  self.set = clamp_bpm(bpm)
+  self.set, self.lost = clamp_bpm(bpm), nil
   if self.driving == "internal" then self.steady_ = self.set end
   return self.set
 end
@@ -376,7 +378,7 @@ function Tempo:take_midi(now)
   if self.driving == "midi" then return end
   local cued = self.cue and now - self.cued < M.StartWait * 1000
   self.base, self.count = cued and self.cue or self:beat(now), -1
-  self.cue = nil
+  self.cue, self.lost = nil, nil
   self.last, self.halted = nil, false
   self.gaps, self.gap_i, self.gap_sum, self.gap_n = {}, 0, 0, 0
   self.clocks, self.held = 0, nil
@@ -514,7 +516,10 @@ function Tempo:run()
   local now = self.clock()
   if self.driving == "midi" and self.source_set == "auto"
      and (not self.seen or now - self.seen > M.ClockTimeout * 1000) then
+    local bpm = self.held and self.steady_ or self:period() and self:bpm()
     self:release_midi(now)
+    -- (a cable came out: on as it was. After a Stop its own tempo is as good)
+    if bpm and not self.halted then self.lost = clamp_bpm(bpm) end
   end
   if self.coming and (now - self.led > M.ClockTimeout * 1000 or self.source_set == "internal") then
     self.coming = false
@@ -588,8 +593,12 @@ local function news(state, device, before)
     log("the MIDI clock is %s's%s", device, before and (" now (it was %s's)"):format(before) or "")
   elseif M.default.source_set == "midi" then
     log("no MIDI clock from %s any more: the beat waits for one", device)
+    if not M.default.halted then require("display").message("MIDI clock", "Lost", "The beat waits", M.LostMs, true) end
   elseif M.default.source_set == "auto" then
-    log("no MIDI clock from %s any more: the internal tempo goes on", device)
+    log("no MIDI clock from %s any more: on by itself at %.1f bpm", device, M.default:bpm())
+    if not M.default.halted then
+      require("display").message("MIDI clock", "Lost", ("On at %.0f bpm"):format(M.default:bpm()), M.LostMs, true)
+    end
   end
 end
 
