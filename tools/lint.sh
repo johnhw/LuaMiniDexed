@@ -8,6 +8,7 @@
 # The Lua has its own, a host test: tests/host/lualint.
 #
 # Usage: tools/lint.sh [--all] [FILE...]   (in a clone that has been built; FILE: src/core/minidexed.cpp, say)
+#        Not beside a suite in the same clone: it changes src/cores/cores.h for as long as it runs, and a test that builds then builds anew.
 #        tools/lint.sh --changed           the files that differ from origin/main (and what is not committed)
 #        tools/lint.sh --fetch             gets clang-tidy, into $TOOLCHAIN_DIR (from PyPI, 45 MB)
 #   --all: the submodules too (each upstream/), and cores/dexed/synth_dexed, which others wrote and we changed: to read, it fails for ours alone
