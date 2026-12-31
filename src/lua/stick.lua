@@ -11,6 +11,10 @@
 --
 --   stick.drives()          those plugged in that have any of it: { { root = "USB:", title = "GIG" }, ... }
 --   stick.dirs(folder)      { { path = "USB:/controllers", title = }, ... }: that folder of each that has it
+--   stick.files(folder, suffix, what [, card])   the files of a kind in that folder of the card, then of each drive: { { name = "keys.lua" (its
+--                           path in the folder), path = "SD:/controllers/keys.lua", root = the drive's, or nil }, ... }; again: the card, or a drive
+--                           before, has one of that name. Scripts of a drive only once they may run. what: filelist.read's; card: the card's
+--                           folder, if it is another
 --   stick.allow(root, yes)  its scripts may run; stick.allowed(root)
 --   stick.script(name)      a script of that name on one: its path and source; nil and why, if it may not run; nil
 --   stick.install(root [, done])   copies it to the card, in the background, over nothing that is there. done(ok, why, said):
@@ -62,6 +66,22 @@ function M.dirs(folder)
   for _, d in ipairs(M.drives()) do
     local path = d.root .. "/" .. folder
     if lfs.attributes(path, "mode") == "directory" then list[#list + 1] = { path = path, title = d.title, root = d.root } end
+  end
+  return list
+end
+
+function M.files(folder, suffix, what, card)
+  local filelist, list, seen = require "filelist", {}, {}
+  local function add(dir, root)
+    for _, name in ipairs(filelist.read(dir, suffix, what)) do
+      local key = name:lower()
+      list[#list + 1] = { name = name, path = dir .. "/" .. name, root = root, again = seen[key] }
+      seen[key] = true
+    end
+  end
+  add(card or "SD:/" .. folder)
+  for _, d in ipairs(M.dirs(folder)) do
+    if folder ~= "lua/library" or allowed[d.root] then add(d.path, d.root) end
   end
   return list
 end

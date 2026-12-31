@@ -31,7 +31,7 @@ compare() {
 	local n
 	sort -u -o "$T/code" "$T/code"; sort -u -o "$T/doc" "$T/doc"
 	[ -s "$T/code" ] && [ -s "$T/doc" ] || { echo "FAILED: $1: nothing found"; STATUS=1; }
-	for n in $(comm -23 "$T/code" "$T/doc"); do echo "FAILED: $1: $n is not in $2"; STATUS=1; done
+	for n in $(comm -23 "$T/code" "$T/doc"); do echo "FAILED: $1: $n is not in $2 (a module: tools/listnew.py adds it)"; STATUS=1; done
 	for n in $(comm -13 "$T/code" "$T/doc"); do echo "FAILED: $1: $2 has $n, the code has not"; STATUS=1; done
 	echo "$1: $(wc -l < "$T/code") in the code, $(wc -l < "$T/doc") in $2"
 }
@@ -117,7 +117,8 @@ NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/(cores/)?\w+/(
 # (one made for each synth core that the patch editor has)
 Made = {"patch_editor/site/cores", "patch_editor/tests/vectors/cores"}
 # READMEs that do not name every file: another list has them, or a pattern does
-NotAll = {".", "notes", "src/patches", "tests", "tests/host", "tests/expected"}
+NotAll = {".", "notes", "src/patches", "tests", "tests/host", "tests/expected",
+	  "src/lua/menu"}	# (src/lua/README.md has the menu's modules)
 
 entries = subprocess.check_output(["git", "ls-files", "-s"], text=True).splitlines()
 files = [Path(e.split("\t")[1]) for e in entries if not e.startswith("160000")]	# (not the submodules)

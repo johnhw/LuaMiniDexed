@@ -599,17 +599,9 @@ end
 -- The names of those in M.LibraryDir, sorted
 function M.library()
   local names = {}
-  for _, path in ipairs(require("filelist").read(M.LibraryDir, ".lua", "scripts")) do
-    local name = path:sub(1, -5)
-    if valid_name(name) then names[#names + 1] = name end
-  end
-  local stick = require "stick"
-  for _, d in ipairs(stick.dirs("lua/library")) do
-    for _, path in ipairs(stick.allowed(d.root) and require("filelist").read(d.path, ".lua", "scripts") or {}) do
-      local name, there = path:sub(1, -5), false
-      for _, n in ipairs(names) do there = there or n == name end
-      if valid_name(name) and not there then names[#names + 1] = name end
-    end
+  for _, f in ipairs(require("stick").files("lua/library", ".lua", "scripts", M.LibraryDir)) do
+    local name = f.name:sub(1, -5)
+    if valid_name(name) and not f.again then names[#names + 1] = name end
   end
   return names
 end

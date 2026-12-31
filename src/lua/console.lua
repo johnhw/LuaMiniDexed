@@ -841,6 +841,8 @@ commands.test = { function(args)
   if not name then return nil, Usage end
   local ok, test = pcall(require, "tests." .. name)
   if not ok then return nil, test end
+  local has_left, left = pcall(require, "tests.left")   -- (what it leaves changed is a failure)
+  local before = has_left and not test.leaves and left.state()
   local start = clock_us()
   -- a test may take seconds in one go
   local watchdog = native.md_watchdog_enable(0)
@@ -851,6 +853,10 @@ commands.test = { function(args)
   hooks.current = current
   native.md_watchdog_enable(watchdog)
   if not ok_run then return nil, passed end
+  for _, what in ipairs(before and left.since(before) or {}) do
+    log("test %s: FAILED left behind: %s", name, what)
+    passed = false
+  end
   log("test %s: %s (%.1f s)", name, passed and "PASS" or "FAIL",
       (clock_us() - start) / 1e6)
 end, "NAME", "run the test SD:/lua/tests/NAME.lua" }

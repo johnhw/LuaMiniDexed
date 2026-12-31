@@ -33,7 +33,6 @@ local config = require "config"
 local datafile = require "datafile"
 local events = require "events"
 local fault = require "fault"
-local filelist = require "filelist"
 local hooks = require "hooks"
 local inputnames = require "inputnames"
 local native = require "native"
@@ -93,8 +92,8 @@ local function wrong(name, c)
   if c.path ~= nil and type(c.path) ~= "string" then return "path: a target's name" end
 end
 
-local function read(file, dir)
-  local text, why = datafile.read(dir .. "/" .. file)
+local function read(file, path)
+  local text, why = datafile.read(path)
   local t
   if text then t, why = datafile.run(text, file, {}) end
   if t and type(t.controls) ~= "table" then t, why = nil, "no controls = { ... }" end
@@ -123,15 +122,14 @@ end
 
 function M.start()
   files, by_usb, by_name = {}, {}, {}
-  local dirs = { M.Folder }
-  for _, d in ipairs(require("stick").dirs("controllers")) do dirs[#dirs + 1] = d.path end
-  for _, dir in ipairs(dirs) do for _, file in ipairs(filelist.read(dir, ".lua", "controllers")) do
-    local f, why = read(file, dir)
+  for _, x in ipairs(require("stick").files("controllers", ".lua", "controllers", M.Folder)) do
+    local file = x.name
+    local f, why = read(file, x.path)
     if f then
       bind(f)
       files[#files + 1] = f
       local name = file:gsub("%.%w+$", ""):upper()
-      by_name[name] = by_name[name] or f        -- (the card's before a USB drive's)
+      by_name[name] = by_name[name] or f
       for _, usb in ipairs(f.usb) do
         if by_usb[usb] then log.warn("%s: %s has that device already", file, by_usb[usb].file) end
         by_usb[usb] = by_usb[usb] or f
@@ -139,7 +137,7 @@ function M.start()
     else
       fault.warn("controllers", ("%s: %s"):format(file, why))
     end
-  end end
+  end
   choose_serial()
   if #files > 0 then log("%d files", #files) end
   M.look()

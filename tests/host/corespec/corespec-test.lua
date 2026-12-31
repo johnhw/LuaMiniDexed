@@ -35,6 +35,17 @@ end
 local errors = corespec.check(sid())
 check(#errors == 0, "a right one", errors)
 
+-- What dx7voice.lua has for synthcore.lua, dx7.lua passes on: a new one left out there did nothing, and nobody was told
+do
+  local function text(name) local f = assert(io.open(src .. "/cores/dexed/lua/" .. name .. ".lua")) local s = f:read("*a") f:close() return s end
+  local list, n = text("dx7"):match("ipairs (%b{}) do\n  M%[name%]") or "", 0
+  for name in text("dx7voice"):gmatch("\nfunction D%.([%w_]+)") do
+    n = n + 1
+    check(list:find('"' .. name .. '"', 1, true), "dx7.lua passes on dx7voice's " .. name)
+  end
+  check(n >= 3, "dx7voice's functions found", n)
+end
+
 -- Each mistake is found, and named
 local Mistakes = {
   { "a misspelt field", "lable", function(s) s.voice[1].lable = "Cut" end },

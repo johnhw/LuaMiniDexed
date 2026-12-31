@@ -18,6 +18,7 @@
 local asleft = require "asleft"
 local config = require "config"
 local display = require "display"
+local matrix = require "modmatrix"
 local menu = require "menu"
 local native = require "native"
 local performance = require "performance"
@@ -34,7 +35,7 @@ M.Skip = {
 }
 
 function M.run(log)
-  local h = hash.new()
+  local h, was_mod = hash.new(), matrix.get()
   local items, values, failed = 0, 0, 0
   local kinds = {}              -- [a kind of check] = failures
   local function check(kind, ok, where, got)
@@ -161,6 +162,7 @@ function M.run(log)
   for kind in pairs(kinds) do names[#names + 1] = kind end
   table.sort(names)
   for _, kind in ipairs(names) do h:add(kind):add(kinds[kind]) end
+  matrix.set(was_mod)           -- (a macro moved brings the standard ones' routes, which stay till a performance is loaded)
   log(("%d items, %d with a value, %d failed"):format(items, values, failed))
   log("hash " .. h:hex())
   return failed == 0
