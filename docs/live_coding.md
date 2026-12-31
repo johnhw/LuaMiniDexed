@@ -117,13 +117,13 @@ depends on when the script fails.
   on.
 - **It fails while loading, or in the first five seconds:** the prior
   version, if available, is loaded again and starts from the beginning.
-- **It fails later than that:** the part that failed stops, and stays stopped; the rest goes on. Send the script again to have it back. So play each branch of new code
+- **It fails later than that:** the part that failed stops, and stays stopped; the rest goes on. Send the script again to have it back. A drone, or whatever must not stop, is safest in a script of its own: a mistake in another then leaves it alone. So play each branch of new code
   once, soon after you send it.
 
 The error appears in [`live.py`](../tools/live.py)'s output (with telnet on), in the log, and
 on the display (`ERROR: kept`), and the fault LED lights. The last version
 that worked is kept on the card as `NAME.lua.bak`, and is loaded at boot if
-`NAME.lua` is broken.
+`NAME.lua` is broken. (It is kept once it has run for five seconds with no error.)
 
 After the first five seconds, nothing is replaced: what failed is stopped, the rest of the script
 goes on, and the display says `Failed:` and why.

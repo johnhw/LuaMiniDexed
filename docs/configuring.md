@@ -1041,10 +1041,12 @@ to follow a complete task.
 | **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Knob Pickup, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo, Time Sig and Clock |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Screen** | only with an [HDMI screen](#hdmi-screen): Dashboard, Theme, Blank After (black after so many minutes with no input), Side Margin and Top Margin. Each is kept |
+| **Undo** | the last change made in the menus, or the last performance loaded, put back: line 1 says which it is |
+| **Panic** | every note off, a loop or an arpeggio stopped, the effects silent |
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
 | **Lock** | the knobs, buttons and menus do nothing, but a button for `panic`, until one of them is held for two seconds: for a box [among strangers](playing_together.md#several-people-at-one-box) |
 | **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
-| **Record** | only if `record.mode` was not `"off"` at the start: Save, Rec/Stop (once it has stopped, it saves what is not saved yet, then starts again), Mode (from a start to a stop, or always the last `record.seconds`; it asks before it lets go what is not saved), File, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
+| **Record** | only if `record.mode` was not `"off"` at the start: Save, Rec/Stop (once it has stopped, it saves what is not saved yet, then starts again), Mode (from a start to a stop, or always the last `record.seconds`; it asks before it lets go what is not saved), Next file, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
 
 | In a TG's menu | |
 |---|---|
@@ -1084,6 +1086,7 @@ the menu knob comes; a `press_turn` of your own does what you gave it. A button 
 (a save, a voice stored, a CC forgotten) is not undone.
 
 **Use at start** writes `performance.lua`, the performance that the Pi starts with (it was called Save as default: a `goto:` with that name still finds it).
+It keeps the name it had, in the file (`name = "Piano + Pad"`), and is called so in the list too, as number 1 of bank 1.
 
 ### Controls
 
@@ -1238,8 +1241,10 @@ positive), `pad1_lt`, `pad1_rt` (0 to 1), `pad1_a` and the other buttons (0 or 1
 ```lua
 -- a performance: the right stick opens the filter, the left trigger is the mod wheel
 mod = {
-  { source = "pad1_right_y", target = "cutoff", depth = 40 },
-  { source = "pad1_lt", target = "mod_wheel", depth = 127 },
+  routes = {
+    { source = "pad1_right_y", target = "cutoff", depth = 40 },
+    { source = "pad1_lt", target = "mod_wheel", depth = 127 },
+  },
 }
 ```
 
@@ -1342,6 +1347,8 @@ its own bars long.
 The MIDI menu has *Tempo*, *Time Sig* and *Clock* (the source). The first two are saved with the performance. The console's
 `tempo` command shows them and the beat, whose MIDI clock is followed and whether it still arrives, and sets the bpm (`tempo 96`) or the
 time signature (`tempo 3/4`), or starts and stops the transport. The log says when a clock comes, is lost, or another device's takes over.
+**A clock that is lost** with no Stop, as when a cable comes out, is said on the display. With `"auto"` the beat goes on at the tempo that
+the clock had, until it is back, or you set another tempo or load a performance; with `"midi"` it waits.
 `running` there is the last Start or Stop: a cable pulled out sends no Stop.
 
 A clock alone gives the tempo and not the place in the song. When MiniDexed is started, or plugged in, while the sequencer
@@ -1424,11 +1431,18 @@ voice or operator parameter, an effect's parameter. The MIDI menu has:
 
 | Item | What it does |
 |---|---|
-| *Learn Mode* | On: every parameter you open in the menus listens (line 1 says *Learn*). Move a control and it is learnt; go on to the next parameter and move the next control. Turn it Off when done. It leaves alone what you play with (the sustain and other pedals, the wheels, expression, breath, bank select) and the buttons that work the menus (`action:...`): *Learn CC* takes those. |
+| *Learn Mode* | On: every parameter you open in the menus listens (line 1 says *Learn*). Move a control and it is learnt; go on to the next parameter and move the next control. Turn it Off when done: it turns itself off after two minutes in which nothing was learnt. It leaves alone what you play with (the sustain and other pedals, the wheels, expression, breath, bank select) and the buttons that work the menus (`action:...`): *Learn CC* takes those. |
 | *Learn CC* | Learns one control for the parameter you showed last: Select, then move it. |
-| *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select forgets the one shown: it asks first. |
+| *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select asks what to do with the one shown: *Keep*, *Forget*, or, if it moves the value wrongly, say what it is: *A knob*, *An encoder* (it sends 1 up, 127 or 65 down) or *Encoder from 64* (65 up, 63 down). |
 | *Forget CCs* | Select forgets them all: it asks first. |
 | *Knob Pickup* | On: a learnt knob does nothing until it reaches its parameter's value, so the sound does not jump at the first touch. The screen says where both are: `50, knob 78`. A button does not wait. Kept over a restart. |
+
+**Two controllers** may send the same CC on the same channel. If they are USB devices with different names, each keeps its own job:
+a knob is learnt with the name of the device it is on, at whatever socket. A new keyboard in the place of one that is not
+plugged in any more does what the old one did. A knob on the serial input, or from the network, is not told apart. If a second knob is learnt for a value, both
+move it, and the display says so (`CC21 and CC20`).
+
+**Knobs only.** Notes and pitch bend are not learnt: `Knobs only (CC)`.
 
 **Turn a knob a good way, or press a button and let it go.** A control is learnt once it has really moved: 4 steps
 of its 127 or more, or three clicks of an endless encoder. So a worn knob that jitters by a step is
@@ -1693,7 +1707,7 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
 
   Each file's Broadcast WAV description names the Pi and the session too ("MiniDexed
   recording, mix, tiger, acre-ruby"), so a file copied out of its folder still says where
-  it came from. **Record → File** shows the name without its extension, such as `0001`.
+  it came from. **Record → Next file** shows the name without its extension, such as `0001`.
   The HDMI dashboard's **Configuration** panel shows the folder and file name.
   A file is never overwritten: numbering continues from the highest
   in the folder, and a script's name that is there already is refused. With `auto` it continues from the
@@ -2402,6 +2416,7 @@ mod = {
     { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
     { source = "cc85", target = "dattorro.freeze", depth = 1 },     -- a pedal holds the reverb's tail
     { source = "lfo2", target = "tg1.op2.level", depth = 10 },      -- a voice parameter
+    { source = "mod_wheel", target = "voice.lfo.speed", depth = 30, tg = 1 },   -- the voice's own LFO, faster
     { source = "lfo2", by = "mod_wheel", target = "pitch_bend", depth = 0.1 },  -- vibrato, by the wheel
     { source = "macro1", target = "cutoff", depth = 50 },
     { source = "macro1", target = "reverb.level", depth = 0.3 },

@@ -78,8 +78,8 @@ assigned differently.
 | Double click | Back to the top |
 | Turn while pressed | In a TG's menus, go to the same item of the next TG (an operator's: of the next operator). In Performance → Load, change bank |
 | **Volume knob:** turn or click | Turn to set the overall level. Click to mute or unmute. Turning up also unmutes. |
-| **Volume knob:** hold | Panic. Stop a stuck note, a loop or an arpeggio. |
-| Turn while pressed, in a list | To the left: undo the last change made in the menus, wherever it was; to the right: make it again. The display says which it was |
+| **Volume knob:** hold | Panic. Stop a stuck note, a loop or an arpeggio. **Panic** in the main menu does the same, on a box with no such knob too |
+| Turn while pressed, in a list | To the left: undo the last change made in the menus, wherever it was; to the right: make it again. The display says which it was. **Undo** in the main menu undoes too |
 
 At the top menu, **Performance** is where you load and save whole sounds.
 **Tone** opens the individual parts. **Master Volume** changes the overall
@@ -153,11 +153,15 @@ all of them.**
    On an HDMI keyboard use the **Performance → Bank** menu to pick a bank.
 2. Play while you browse. Sounds load as you turn by default. If your unit
    is set to load on selection, press the knob to load the highlighted name.
-   Otherwise a press says **Loaded: play**, and changes nothing.
+   Otherwise a press says **Loaded: play**; if you have changed the sound, it asks whether to load it again.
 3. To start with the sound you chose next time, go back to
    **Performance → Save → Use at start**, then confirm **Yes**. To keep a new
    version of an edited performance in the bank, use **Save → New** and give it
-   a name: it offers that of TG 1's voice. **Overwrite** updates the current file after you confirm.
+   a name: it offers that of TG 1's voice. The display says where it went, `Saved 001:123`: bank 1, number 123.
+   **Overwrite** updates the current file after you confirm.
+   A sound that is saved is not yet the one the Pi starts with: **Use at start** says which that is (`Now: ...`).
+4. To put one sound of your own on every part, or build a split from nothing, begin with **INIT-Multitim.** or **pure DX7** in
+   bank 1. The other performances have parts, channels and effects of their own.
 
 A **performance** is a whole setup, with its sounds, parts and effects. A
 **tone generator** (**TG**) is one part, such as the bass in a split or a
@@ -180,7 +184,7 @@ memory. Open **Record → Save** and check the duration shown (for example,
 card, or on the mounted USB drive, for the WAV and any MIDI and performance
 files saved with it.
 
-By default the instrument is silent while the files are written. Wait for
+The recorder's memory is lost at power off, so save before that. By default the instrument is silent while the files are written. Wait for
 saving to finish before you play again or remove the drive. To record a whole
 set or keep playing while you save, see [Recording](configuring.md#recording)
 and [Recording in the background](configuring.md#recording-in-the-background).
@@ -202,7 +206,8 @@ To assign several knobs, open each target value and move its knob before
 you close Learn Mode.
 
 **MIDI → Learnt CCs** lists the saved assignments. Select one there to
-forget it: it asks first. On a writable card, mappings are kept between power cycles.
+forget it, or to say that it is an encoder and not a knob. On a writable card, mappings are kept between power cycles.
+Learn Mode turns itself off after two minutes in which nothing was learnt.
 If a knob jumps to its physical value when moved, turn on **MIDI → Knob Pickup** (a new card has it on).
 The knob then waits until it reaches the value, and the display says so: `50, knob 78`.
 [MIDI learn, pickup and endless encoders](configuring.md#midi)
@@ -238,14 +243,17 @@ by `board = "luaminidexed"`. If you have a known ready-made board, change
 `board` to its [preset name](configuring.md#board-presets) to apply the
 audio, display and control settings together.
 
+Most settings are in the file only (oversampling, the engine's type, the inputs): [settings.md](settings.md) lists
+them all. What the menus can change is in [the menus](configuring.md#the-menus).
+
 To change a single option, put the card in a computer and open
 `minidexed.lua` in a plain text editor. Add the line you need at the end,
 then save, eject the card and restart the Pi.
 
 | What you use | What to add |
 |---|---|
-| A Pi with a built-in headphone jack | `sound.device = "pwm"` |
-| A TV or monitor for audio on a supported Pi | `sound.device = "hdmi"`. A Pi 5 can show the dashboard and needs a separate audio output. |
+| A Pi with a built-in headphone jack | `sound.device = "pwm"`. If it is silent, try the other socket: the DAC board has one of its own |
+| A TV or monitor for audio on a supported Pi | `sound.device = "hdmi"`. A Pi 5, a Pi 1 and a Zero have no sound over HDMI here: they need another output. |
 | A small I²C OLED | `display.type = "ssd1306"` |
 | An SPI colour display | `display.type = "st7789"` and the matching SPI pins. [Display setup](configuring.md#displays) |
 | A character LCD at a different address | For example, `hd44780.i2c_address = 0x3F`. Use the address of your own board. |
@@ -332,7 +340,7 @@ And what MiniDexed writes there as you use it:
 | `midi-learn.lua`, `venue-eq.lua`, `as-left.lua` | The knobs learnt; the venue EQ; the volume, and the settings changed in the menus |
 | `checkpoints/`, `export/` | [Checkpoints](using_lua.md#performances-as-tables-and-checkpoints); performances exported for the patch editor |
 | `minidexed.log`, `minidexed-crash.log` | The log after a start with problems; what was known of a [crash](configuring.md#after-a-crash) |
-| `minidexed.last-good.lua` | The last settings that worked, used if a mistake in `minidexed.lua` stops it from being read |
+| `minidexed.last-good.lua`, `board.last-good.lua` | The last settings that worked, used if a mistake in `minidexed.lua` stops it from being read; the board's, used if its file in `boards/` has gone |
 | `WIRING-REPORT.txt`, `minidexed.before.lua` | What [the look at the wiring](wiring.md) found; the settings from before it changed them |
 | `data/` | What the start itself remembers |
 

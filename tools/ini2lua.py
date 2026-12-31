@@ -730,7 +730,6 @@ def convert_config(inputs, defaults, warn):
         props, err = parse_properties(text)
         raw_keys.update(props)
         if err is not None:
-            warn("%s: syntax error in line %d: what follows it is lost (as before)" % (label, err))
             notes.append("%s: syntax error in line %d; the settings after it were not read" % (label, err))
         for key, raw in props.items():
             if key in paths:		# this version's name: a Lua value
@@ -802,6 +801,7 @@ def convert_config(inputs, defaults, warn):
         if b["cc"] <= 119:		# (120-127: the channel mode messages)
             cc_map[b["cc"]] = "action:" + b["click"]
     values["midi.cc"] = dict(sorted(cc_map.items()))
+    say_left_out(inputs[0][0] if inputs else "defaults", notes, warn)
     return write_config(sections, entries, values, given, notes)
 
 
@@ -939,6 +939,17 @@ def old_perf_values(kind, path, raw, schema):
     return [(path, max(e["min"], min(e["max"], n)))]	# voice: 0 was 1 too
 
 
+def say_left_out(label, notes, warn):
+    if notes:
+        warn("%s: left out (in comments at the end of the new file): %s" % (label, "; ".join(notes)))
+
+
+# What the values do is not what it was: they are kept as they are, since nobody can tell which were set by ear
+def say_sounds_different():
+    print("Listen to the performances you balanced by ear: pan was the wrong way round before (0 is left now),\n"
+          "and the same effect sends sound wetter now. See docs/changes.md.")
+
+
 def convert_performance(text, label, warn, doc=False):
     schema = {e["path"]: e for e in perf_schema()}
     props, err = parse_properties(text)
@@ -981,6 +992,7 @@ def convert_performance(text, label, warn, doc=False):
     if not compressor:
         for tg in tgs:
             tg["compressor.enabled"] = False
+    say_left_out(label, notes, warn)
     return write_performance(perf_schema(), tgs, reverb, notes, doc)
 
 
@@ -1152,6 +1164,8 @@ def main(argv):
         if os.path.isdir(args[0]):
             n = convert_tree(args[0], force)
             print("%d performances converted" % n)
+            if n:
+                say_sounds_different()
             return 0
         text = convert_performance(read_bytes(args[0]), args[0], warn, "--doc" in sys.argv)
         if text is None:
@@ -1179,7 +1193,10 @@ def main(argv):
         bank_dir = os.path.join(top, "performance")
         if os.path.isdir(bank_dir):
             found = True
-            print("%d performances converted" % convert_tree(bank_dir, force))
+            n = convert_tree(bank_dir, force)
+            print("%d performances converted" % n)
+            if n:
+                say_sounds_different()
         if not found:
             warn("%s: no minidexed.ini, performance.ini or performance/ here: give the card's top folder" % top)
             return 1

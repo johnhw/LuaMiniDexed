@@ -715,7 +715,7 @@ do
     menu.event "up"
     menu.event "select"
     check(c[1] .. ": Yes", table.concat(saved, " "), c[3])
-    check(c[1] .. ": said", (select(2, menu.message_text())), "Saved")
+    check(c[1] .. ": said", (select(2, menu.message_text())):match("^Saved"), "Saved")
     menu.dismiss()
   end
   performance.save_as = save_as

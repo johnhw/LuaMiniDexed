@@ -58,6 +58,19 @@ On 30 December 2026, by the letters under which the user decided them:
 | **M** | Beside a recording is the performance as it began, and as it is at Save if it is another. A save that a power cut ended is mended at the next start, as a background one is | [`recording.md`](../recording.md#the-files) |
 | **N** | An example `startup.lua` takes Overwrite, *Use at start* and SD Card out of the menus; the console, FTP and MIDI do as before | [`classroom.lua`](../../examples/startup/classroom.lua) |
 
+On 31 December 2026, after the second review (25 people, `notes-local/persona-review-2026-12-31/`), as the user decided:
+
+| | What is so now | Where |
+|---|---|---|
+| **Undo and Panic** | in the main menu; a load from anywhere is a step of undo, of which the last eight are kept | `menu.lua` `perfs.watch_load` |
+| **C, changed** | a press on the performance that plays asks to load it again if it was changed | `menu.lua` `H.performance` |
+| **3, changed** | the welcome uses up the first turn or press alone | `M.WelcomeQuiet` |
+| **Names** | the start-up performance has its own in its file; New still offers TG 1's voice's | `performance.lua` `M.Sections` |
+| **A bank not there** | nothing is loaded, and it is said | `performance.lua` `not_there` |
+| **MIDI learn** | by the USB device's name; off by itself; an encoder put right by hand; the menus' CCs 46 to 56 stay | [`learn.lua`](../../src/lua/learn.lua) |
+| **The board** | its last settings, if its file has gone | `config.lua` `M.LastGoodBoard` |
+| **The clock** | lost: on at its tempo, and said | [`tempo.lua`](../../src/lua/tempo.lua) |
+
 And of what [Harry's second walk](scenarios.md#p24-harry-again-30-december-2026) asked, on the same day:
 
 | | What is so now | Where |

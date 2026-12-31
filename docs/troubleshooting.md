@@ -161,6 +161,9 @@ keep a working configuration. [Choose a wiring check](wiring.md#choose-a-wiring-
 1. Open **Problems** near the end of the top menu. Start with the first
    message. Press **Select** while viewing Problems to write a fresh
    `minidexed.log` on the card. A read-only card cannot write that file.
+   With no display and no console, put `debug.demo = true` in `minidexed.lua`: if it then plays by itself, the sound is right and
+   the input is not; `WIRING-REPORT.txt` on the card says what was found of the knobs and the display.
+   The log on the card may be of an earlier start: look at its first line.
    With no display, type `log save` at the
    [text console](using_lua.md#the-serial-console) if one is available.
 2. After a crash, let the Pi restart by itself before switching off.

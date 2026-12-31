@@ -63,7 +63,8 @@ performance. Use **Master Volume** to adjust the room level afterward. [Note lim
    present. Use **Internal** when the Pi should keep its own tempo.
    If you use the example arpeggiator, enable the script in
    **Performance → Scripts**, set its **Mode** and check which parts it
-   affects before you record. [MIDI clock](configuring.md#midi) · [Arpeggiator example](../examples/scripts/README.md)
+   affects before you record: as it comes it takes the keys of every channel, so set its **Channel** to the part's.
+   [MIDI clock](configuring.md#midi) · [Arpeggiator example](../examples/scripts/README.md)
 5. Save the performance and write down its bank and program. Test recall
    before using the DAW project for a session.
 
@@ -74,7 +75,7 @@ Set the controller or DAW to send the bank and program on that channel.
 A program change on a playing TG's channel normally selects a **voice**.
 That can replace the sound of every TG listening on that channel. The display
 says so (`2 TGs`, `Program`, the voice), and undo brings the sounds back, edits
-and all: press and turn the menu knob left in a list, or Ctrl+Z.
+and all: press and turn the menu knob left in a list, **Undo** in the main menu, or Ctrl+Z.
 
 MIDI numbers on the wire start at 0. For example, to recall performance 1
 from bank 2, send Bank Select MSB 0 and LSB 1, then Program Change 0.
@@ -84,7 +85,10 @@ with `perf` on the console. A program change recalls a numbered slot from
 1 to 128 in the selected bank.
 One for the performance that already plays loads it again, but not over changes
 that you have not saved: then the display says `Edits kept`. (Many DAWs send
-the program again at each Play.) To have it as it was saved, load it from the menu.
+the program again at each Play.) To have it as it was saved, press it in **Performance → Load**: that asks `Reload it?`.
+**A load is undone too,** with the changes that it took: one by a program change, a button or a pedal as one from the menus.
+**A bank or a number that is not on the card** loads nothing, and the display says so (`No bank 78`). If your keyboard always
+sends a bank, choose one that is there, or name a bank's folder after it.
 To prevent incoming program changes from changing sounds, set
 `midi.program_change = false` in `minidexed.lua`. Leave it enabled if you need
 recall from a sequencer or foot controller. [Bank and program settings](configuring.md#midi)
@@ -105,7 +109,9 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   song in playing order. Use the **Set List** menu to step through the
   songs or assign `song_next` and `song_prev` to a pedal. The place in
   the list is kept: after a restart the first step loads the song that was on, and
-  a program change to a song in the list moves the place to it.
+  a program change to a song in the list moves the place to it. (Not in the boot mode `iron`, which
+  writes nothing to the card: there it starts from the first.) In `lua/library/` alone, where a performance
+  turns it on, it goes with the next performance.
   [Set-list example and actions](../examples/scripts/setlist.lua) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
 - **Start the same each time.** Copy [`classroom.lua`](../examples/startup/classroom.lua) to the card as
   `lua/startup.lua`: it takes Overwrite, Use at start and SD Card out of the menus, and leaves New, so pupils
@@ -116,7 +122,7 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   you want pupils to use before the lesson.
   [Boot modes and unlocking](configuring.md#read-only-iron-and-lockdown)
 - **Practise stopping a stuck note.** On the standard panel a long press of
-  the volume knob is panic. [Other ways to stop the sound](troubleshooting.md#stop-the-sound-quickly)
+  the volume knob is panic; **Panic** in the main menu is on every box. [Other ways to stop the sound](troubleshooting.md#stop-the-sound-quickly)
 
 ## Use the console without a display
 
@@ -126,7 +132,8 @@ first. Telnet has no password and is intended for a trusted local network.
 
 | What you want | What to type |
 |---|---|
-| Check the name of the performance now playing | `perf` prints its name, number and bank. |
+| Check the name of the performance now playing | `perf` prints its name, number and bank, and which one the Pi starts with. |
+| Start with this sound from now on | `perf start` |
 | Pick a bank and list its sounds | `perf bank 127` selects bank 127 for browsing, if present. Then type `perf list`. |
 | Load a sound from that bank | `perf load 1` loads number 1. Wait for the result before playing. |
 | Set the master volume | `set sound.master_volume 40` sets the level on a scale of 0–127. Start low. |

@@ -151,7 +151,7 @@
     "name": "performance",
     "title": "Performance",
     "omit": {
-      "performance": ["midi_thru.from", "midi_thru.to"]
+      "performance": ["name", "midi_thru.from", "midi_thru.to"]
     },
     "groups": [
       {

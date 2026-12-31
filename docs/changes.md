@@ -149,6 +149,19 @@ new card in a session.
 - **A time signature** (`tempo.time_signature`, MIDI > Time Sig, saved with the performance): the looper's bars, cues, sequences and reloads on
   the bar line go by it; they took 4 beats for a bar, always ([configuring.md](configuring.md#midi)).
 - **`record.target = "SD:"` and `"USB:"` are taken** in the settings file: they were refused as no choice, and `auto` was used.
+- **What went without a word is kept, or said.**
+  - A performance loaded by a program change, a button or a pedal can be undone, with the edits that it took.
+  - The start-up performance keeps its name (it was always "Default"), and *Use at start* shows which one it is; `perf start` does it on the console.
+  - A program change after a bank that is not on the card loads nothing, and the display says `No bank 78`: it loaded that number of the bank before.
+    A keyboard that always sends such a bank now changes nothing.
+  - A save says where it went, `Saved 001:123`. The display says `MUTED` as long as it is, and `Not recording` where it said "Select: record".
+  - A MIDI clock that is lost is said, and the beat goes on at the tempo it had, not the performance's.
+  - If a board's file has gone from `boards/`, its last settings are used, so that the display and the sound stay.
+- **Undo and Panic are in the main menu,** and a press on the performance that plays asks `Reload it?` if you have changed it.
+- **MIDI learn:** two USB controllers that send the same CC are told apart by their names. *Learnt CCs* can say that a control is an
+  encoder, or is not. Learn Mode turns itself off after two minutes. The first click or step after the start is used up by the welcome, no more.
+- **Scripts:** a file in `lua/scripts/` whose name no script can have (`my script.lua`) is in Problems, and the last good version of a script
+  (`.bak`) is one that ran for five seconds. [`sensor.lua`](../examples/scripts/sensor.lua) is new.
 - **A script's setting has a CC of its own** with `cc = 20` in its row ([using_lua.md](using_lua.md#saving-a-scripts-settings-in-the-performance)).
 - **`sequence.load` takes `tracks = "all"`,** as `smfplay.play` does.
 - **Every setting is documented** in one list, with its default and range: [settings.md](settings.md). 27 had been left out.

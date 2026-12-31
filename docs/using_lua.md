@@ -1644,6 +1644,9 @@ sched.every(20, function()
 end)
 ```
 
+**To begin with something that works,** take [`sensor.lua`](../examples/scripts/sensor.lua): this and the route below in one, smoothed, and it
+says in Problems when the converter does not answer.
+
 **Not over 3.3 V, nor below 0,** on any pin of the Pi or of a chip that has its supply: a synthesizer rack's voltages are far beyond both.
 
 `set:` changes the setting, in steps, and a save keeps where it was. For a voltage that moves a sound, make it a source of the
