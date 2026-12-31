@@ -111,12 +111,13 @@ end
 local function place(list, x) for i, y in pairs(list) do if x == y then return i end end end
 
 local function wiring_facts()
-  local turned, pressed, left_out = {}, {}, {}
+  local turned, pressed, left_out, signal = {}, {}, {}, {}
   local encoders = config.given("controls.encoders") or {}
   local asked, taken, has = config.asked("controls.encoders") or {}, {}, {}
   for i, e in ipairs(encoders) do
     local slot = config.place("controls.encoders", i)
     if not slot then left_out[i] = true elseif ui.encoder_turns(slot) > 0 then turned[i] = true end
+    signal[i] = slot and ui.encoder_signal(slot)
     -- (on other pins, both of them: the walkthrough uses it there)
     local x = asked[i]
     if x and x.clock ~= e.clock and x.clock ~= e.data and x.data ~= e.clock and x.data ~= e.data then
@@ -134,7 +135,7 @@ local function wiring_facts()
   -- (as the settings file has it: what is used in its place until the next start
   -- is still to be put right)
   return { cfg = config.loaded, encoders = encoders, left_out = left_out, followed = watching.followed, used = config.pins_used, bad = config.pins_bad, survey = result, moved = watching.moved,
-           turned = turned, pressed = pressed, knob = knob, taken = taken, serial = serial, dac = hardware.dac() == true, led_pins = led_pins }
+           turned = turned, signal = signal, pressed = pressed, knob = knob, taken = taken, serial = serial, dac = hardware.dac() == true, led_pins = led_pins }
 end
 
 local started_at = 0

@@ -232,6 +232,8 @@ This is for everyone, demo or not (`controls.guard`, on unless you set it to `fa
 - **A button that is down at power on does nothing** until it is let go, so a wire to ground presses nothing.
 - **A button that chatters** (20 presses in a second, which no hand does) is switched off until it has been quiet for 3 seconds.
 - **A signal on a knob's pin** would take all of the Pi's time. The knob is switched off, and tried again later.
+  The menu's *Problems* says so, and whose signal it is if that can be told. With an I2S DAC it is mostly the knob's GND wire on
+  pin 35, the DAC's clock, in place of a ground pin near it (34 or 39): the knob clicks, and does not turn.
 - **An I2C display that was cut off** by a restart, and holds the bus, is freed.
 - **A weak power supply,** and a MIDI input whose bytes come in damaged, are said.
 

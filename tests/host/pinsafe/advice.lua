@@ -103,6 +103,13 @@ return function(check, circuit, survey)
   is("all right: the DAC cannot be asked", f, "dac", "info", "PCM5102A")
   for id, x in pairs(f) do check("all right: nothing is wrong: " .. id, x.level ~= "bad", true) end
 
+  -- Knobs that the guard switched off (pinguard.lua), one after some clicks
+  f = found(right(new()), nil, { signal = { true, 19 }, turned = { [2] = true } })
+  is("GND on the DAC's clock", f, "knob 2", "bad", "GND wire is most likely on GPIO 19 (pin 35)")
+  is("GND on the DAC's clock: whose", f, "knob 2", "bad", "the I2S DAC")
+  is("a signal, not known whose", f, "knob 1", "bad", "thousands of changes a second")
+  is("a signal, and it turned since", found(right(new()), nil, { signal = { true }, turned = { true } }), "knob 1", "ok", "it turns")
+
   f = found(new())
   is("nothing wired: display", f, "display", "check", "no LCD answers at 0x27")
   is("nothing wired: knob", f, "knob 1", "check", "nothing has come from it yet")

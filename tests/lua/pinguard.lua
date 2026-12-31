@@ -181,6 +181,38 @@ function M.run(log)
   feed(1, 1, 1)
   detents(3)
   check("a storm: tried again", runs, 3)
+
+  -- The same with its GND wire on the DAC's clock: whose signal it is, is said, in the report too
+  local io, used, reads = pinguard.io, config.pins_used, 0
+  local function clock(joined)          -- (GPIO 19 has a clock, and the pins joined to it; the rest are high)
+    pinguard.io = setmetatable({ levels = function()
+      reads = reads + 1
+      return math.floor(reads / 9) % 2 == 0 and bit.bnot(joined) or -1
+    end }, { __index = io })
+  end
+  config.pins_used = { [5] = "controls.encoders[1].clock", [6] = "controls.encoders[1].data", [12] = "controls.encoders[2].clock",
+                       [18] = "the I2S DAC", [19] = "the I2S DAC", [21] = "the I2S DAC" }
+  local Clock = bit.lshift(1, 19)
+  clock(Clock)
+  check("a signal: not the knob's", pinguard.same_as { 5, 6 }, nil)
+  clock(bit.lshift(1, 5))
+  check("a signal: nobody's", pinguard.same_as { 5, 6 }, nil)
+  clock(bit.bor(bit.lshift(1, 6), bit.lshift(1, 12), Clock))
+  check("a signal: the DAC's, on one of its pins (and another knob's)", pinguard.same_as { 5, 6 }, 19)
+  cfg.controls.encoders[1].data = 7     -- (another pin: set up anew, no storm yet)
+  config.pins_used[7], config.pins_used[6] = config.pins_used[6], nil
+  clock(bit.bor(bit.lshift(1, 7), Clock))
+  fresh()
+  ui.configure(cfg)
+  feed(1, 1, 1)
+  check("a signal: none yet", ui.encoder_signal(1), nil)
+  detents(50)
+  check("a signal: kept", ui.encoder_signal(1), 19)
+  check("a signal: a problem that says whose", problem("it has the signal of GPIO 19 (pin 35), the I2S DAC"), true)
+  pinguard.io, config.pins_used = io, used
+  cfg.controls.encoders[1].data = 6
+  ui.configure(cfg)
+  feed(1, 1, 1)
   native.md_control_storm(0, 10)
   runs = 0
   detents(200)

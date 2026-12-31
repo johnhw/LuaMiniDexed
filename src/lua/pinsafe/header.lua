@@ -4,6 +4,7 @@
 --   header.pin_of[gpio]     its pin on the header (1..40)
 --   header.gpio_at[pin]     the GPIO at a pin, nil for a supply or ground
 --   header.supply[pin]      "3.3V", "5V" or "ground" at a pin, else nil
+--   header.Ground           where a ground wire may go, in words
 --   header.DAC              the GPIOs of an I2S DAC's wires: { bck, lck, din }, the
 --                           bit clock, the word clock and the data
 --   header.name(gpio)       "GPIO 5 (pin 29)": what a pin is called to a user,
@@ -27,6 +28,7 @@ local Layout = {
 }
 
 M.DAC = { bck = 18, lck = 19, din = 21 }
+M.Ground = "ground (pin 6, 9 or 14, say)"
 
 M.pin_of, M.gpio_at, M.supply = {}, {}, {}
 for pin, what in ipairs(Layout) do

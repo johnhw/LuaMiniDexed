@@ -16,6 +16,8 @@
 --       encoders  the encoders, as the settings file has them (nil: cfg's), and left_out
 --                 { [slot] = true }: those that something else has a pin of
 --       turned    { [slot] = true }: encoders that gave a detent
+--       signal    { [slot] = gpio or true }: encoders switched off, as this pin's signal was on
+--                 them (true: it is not known whose)
 --       pressed   { [gpio] = true }: buttons and switches pressed
 --       taken     { [slot] = { clock, data [, switch], used } }: knobs that turned on pins
 --                 nothing used, and are that slot's; used: it has them for now
@@ -98,7 +100,7 @@ function M.missing(cfg, found)
   return list
 end
 
-local Ground = "ground (pin 6, 9 or 14, say)"
+local Ground = header.Ground
 local Supply = "3.3 V (pin 1 or 17)"
 -- How a part is wired, a line of help: for the findings here, and the walkthrough's steps
 M.Wires = {
@@ -383,7 +385,7 @@ end
 ---------------------------------------------------------------------------
 -- Rules: what is said of a part is the first row of its list that is so. A row:
 --   when = fn(k)      it is so. k: the part's facts; it may put more there, for the words
---   level, text, short, fix, ask   the finding's (above). In the words {pin} is k.pin, a GPIO by both its
+--   level, text, short, fix, ask, told   the finding's (above). In the words {pin} is k.pin, a GPIO by both its
 --                     numbers, {#pin} its number alone, {wires} any text; a line of fix with one that k has not is left out
 
 local function fill(line, k)
@@ -401,7 +403,7 @@ local function first(rules, k, add)
     if r.when(k) then
       local fix = {}
       for _, line in ipairs(r.fix or {}) do fix[#fix + 1] = fill(line, k) end
-      add { id = k.id, area = k.area, level = r.level, ask = r.ask, text = fill(r.text, k), short = r.short and fill(r.short, k), fix = fix }
+      add { id = k.id, area = k.area, level = r.level, ask = r.ask, told = r.told, text = fill(r.text, k), short = r.short and fill(r.short, k), fix = fix }
       return
     end
   end
@@ -425,6 +427,14 @@ local Again = "Turn it one click. If nothing happens:"
 
 -- A knob: what it did says more than what it looks like at rest
 local Knob = {
+  -- (first: a few clicks may have come through before it was switched off)
+  { when = function(k) return type(k.signal) == "number" end, level = "bad", told = true,
+    text = "it is switched off, as the signal of {signal}, {whose}, comes through it when it is turned",
+    short = "its GND wire is on GPIO {#signal}?",
+    fix = { "Its GND wire is most likely on {signal}. Move it to " .. Ground .. ".", "Or its clock or data wire touches {signal}. {wires}" } },
+  { when = function(k) return k.signal and not k.turned end, level = "bad", told = true,
+    text = "it is switched off, as a signal is on it, thousands of changes a second", short = "a signal is on it: its GND?",
+    fix = { "Is its GND wire on ground, and not loose?", "{touches}", "{wires}" } },
   { when = function(k) return k.found and k.found.used end, level = "bad",
     text = "it is wired to {on}, not to {both} as the settings have it", short = "on GPIO {#a} and {#b}, not {#clock} and {#data}",
     fix = { "It works for now. To keep it so, change its pins in controls.encoders in minidexed.lua: {line}.", "Or move its wires. {wires}" } },
@@ -522,6 +532,8 @@ local function encoder(facts, add, e, slot)
   if not k.c or not k.d or k.c.state == "skipped" or k.d.state == "skipped" then return end
   k.states, k.both = k.c.state .. " " .. k.d.state, names { e.clock, e.data }
   k.turned, k.pressed = facts.turned[slot], e.switch and facts.pressed[e.switch]
+  k.signal = facts.signal and facts.signal[slot]
+  k.whose = facts.used[k.signal] or "another part's"
   k.wires = M.Wires.knob(e)
   k.plus = "Only the knob's + goes to a supply, and that to " .. Supply .. "."
   k.touches = "The wire touches another that carries a signal, or it is long, and its other end is loose."

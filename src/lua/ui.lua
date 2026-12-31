@@ -384,6 +384,13 @@ function M.encoder_seen(slot)
   return counts[slot].seen == e.pins
 end
 
+-- What keeps encoder slot switched off, if C++ had to: the GPIO whose signal is on it, or true
+-- if that is not known; nil if nothing did
+function M.encoder_signal(slot)
+  local e = encoders[slot]
+  return e and (e.signal or e.storms > 0 or nil)
+end
+
 -- How often encoder slot was turned or its switch pressed (a count that only
 -- goes up)
 function M.encoder_count(slot) return counts[slot].turns + counts[slot].presses end
@@ -443,10 +450,16 @@ local function storm(slot)
   if not e then return end
   e.storms = e.storms + 1
   local again = e.storms <= M.StormTries and M.StormRetryMs * 2 ^ (e.storms - 1)
-  local text = ("knob %d (%s) is off: a signal is on it, thousands of changes a second (a loose wire, or one that "
-    .. "touches another); %s"):format(slot, header.names { e.clock, e.data },
+  local from = not e.signal and pinguard.same_as { e.clock, e.data }
+  e.signal = e.signal or from or nil
+  local why = e.signal
+    and ("it has the signal of %s, %s. Is its GND wire there? It goes to %s"):format(header.name(e.signal),
+      config.pins_used[e.signal] or "another part's", header.Ground)
+    or "a signal is on it, thousands of changes a second (a loose wire, or one that touches another)"
+  local text = ("knob %d (%s) is off: %s; %s"):format(slot, header.names { e.clock, e.data }, why,
     again and ("tried again in %d s"):format(again / 1000) or "not tried again")
-  if e.storms == 1 then fault.warn("controls", text) else log.warn("%s", text) end
+  -- (a problem once, and once more if only a later try finds whose signal it is)
+  if e.storms == 1 or from then fault.warn("controls", text) else log.warn("%s", text) end
   if again then
     sched.after(again, function()
       if encoders[slot] == e then native.md_control_encoder(slot, e.clock, e.data, e.transitions) end

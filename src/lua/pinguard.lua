@@ -21,6 +21,8 @@
 --                          they all read as pressed)
 --   pinguard.shorted(io, pin)   "ground" or "the supply" if the pin, driven for a
 --                          few us, stays there; nil if not
+--   pinguard.same_as(pins)  the GPIO whose signal one of these pins has, if the settings give that
+--                          one to other hardware (a DAC's clock): the two are joined; nil if none
 --   pinguard.io            how the pins are reached: the natives, or what a test
 --                          puts here (levels, pull, try, watch, probe,
 --                          recover, wait, kick: survey.lua says what each is;
@@ -51,6 +53,8 @@ M.LineErrors = 20               -- in M.LineSeconds: its wiring is a problem
 M.LineSeconds = 10
 M.StormEdges = 400              -- changes of an encoder's pins in M.StormMs, at most (0: any)
 M.StormMs = 10
+M.SameBursts, M.SameReads = 8, 120      -- same_as: some 70 us each, three periods of a DAC's 48 kHz
+M.SameChanges = 4               -- a signal, not a level that is the same by chance
 M.TryUs = 5                     -- a pin driven to see if it is shorted
 M.Tries = 3                     -- each time the same, or it is not
 
@@ -98,6 +102,30 @@ function M.shorted(io, pin)
     if bit.band(low, bit.lshift(1, pin)) ~= 0 then supply = supply + 1 end
   end
   return ground == M.Tries and "ground" or supply == M.Tries and "the supply" or nil
+end
+
+-- (in bursts: a knob's contact opens and closes as it is turned, and one while it is closed will do)
+function M.same_as(pins)
+  local others = 0
+  for g, whose in pairs(config.pins_used) do
+    if not whose:find("^controls") then others = bit.bor(others, bit.lshift(1, g)) end
+  end
+  for _ = 1, M.SameBursts do
+    for _, pin in ipairs(pins) do
+      local mask, same, changes, last = bit.lshift(1, pin), others, 0, nil
+      for _ = 1, M.SameReads do
+        local levels = M.io.levels()
+        local high = bit.band(levels, mask) ~= 0
+        same = bit.band(same, high and levels or bit.bnot(levels))
+        if high ~= last then changes, last = changes + 1, high end
+      end
+      if same ~= 0 and changes > M.SameChanges then
+        for g = 0, config.MostPin do
+          if bit.band(same, bit.lshift(1, g)) ~= 0 then return g end
+        end
+      end
+    end
+  end
 end
 
 -- The pins that are to be outputs: { { pin, whose }, ... }
