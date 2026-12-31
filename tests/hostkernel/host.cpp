@@ -120,8 +120,17 @@ void CTimer::CancelKernelTimer (TKernelTimerHandle h) { s_Timers[h - 1].bOn = fa
 extern "C" { void EnterCritical (unsigned) {} void LeaveCritical (void) {} unsigned CurrentExecutionLevel (void) { return 0; } }
 CSpinLock::CSpinLock (unsigned n) : m_nTargetLevel (n), m_nLocked (0) {}
 CSpinLock::~CSpinLock (void) {}
-void CSpinLock::Acquire (void) {}
-void CSpinLock::Release (void) {}
+// One thread is all the cores: a lock that is held already is one its own holder takes again, where a Pi hangs
+void CSpinLock::Acquire (void)
+{
+	if (m_nLocked != 0)
+	{
+		fprintf (stderr, "hostkernel: a spin lock is taken again by who holds it: a Pi hangs here\n");
+		abort ();
+	}
+	m_nLocked = 1;
+}
+void CSpinLock::Release (void) { m_nLocked = 0; }
 CMemorySystem *CMemorySystem::s_pThis = 0;
 CMultiCoreSupport *CMultiCoreSupport::s_pThis = 0;
 CMultiCoreSupport::CMultiCoreSupport (CMemorySystem *) {}
