@@ -48,7 +48,7 @@ check "sid: saved, the one not known too, and another core's" "$L" "OWN8	8580	ni
 check "sid: in the patch editor's JSON" "$L" "OWN9	8580"
 check "sid: what the controllers move" "$L" "WHEEL1	Range,Vibrato,Cutoff	true"
 check "sid: their responses, and every TG's chip" "$L" "WHEEL2	true	true"
-check "sid: every wave" "$L" "WAVES	Osc 2[|]Wave[|]Noise"
+check "sid: every wave" "$L" "WAVES	TG1 Osc 2[|]Wave[|]Noise"
 check "sid: every TG, all its notes" "$L" "NOTES	[0-9]*	16	16	16	0"
 
 # A group's parameters in the menus: from one of it to the next
@@ -69,12 +69,12 @@ lua M.go("/TG1/Edit Voice/Osc 3/Wave") M.event("up") show "GROUP5" M.undo() show
 lua print("GROUP7", require("performance").text():match("osc2 = %b{}"):gsub("%s+", " "):gsub(", }", " }"), require("targets").find("tg1.voice.osc2.sustain").part.label)
 EOF2
 L=$OUT/groups.log
-check "sid: a group's parameter, by the menus" "$L" "GROUP1	/TG1/Edit Voice/Osc 2/Sustain	Osc 2[|]Sustain[|]13"
-check "sid: press and turn: the next of them" "$L" "GROUP2	/TG1/Edit Voice/Osc 3/Sustain	Osc 3[|]Sustain[|]12"
+check "sid: a group's parameter, by the menus" "$L" "GROUP1	/TG1/Edit Voice/Osc 2/Sustain	TG1 Osc 2[|]Sustain[|]13"
+check "sid: press and turn: the next of them" "$L" "GROUP2	/TG1/Edit Voice/Osc 3/Sustain	TG1 Osc 3[|]Sustain[|]12"
 check "sid: and no more after the last" "$L" "GROUP3	/TG1/Edit Voice/Osc 3/Sustain"
 check "sid: a group of one: press and turn is the TG's" "$L" "GROUP4	/TG1/Edit Voice/Chip Filter/Resonance	TG1[|]Resonance"
-check "sid: a choice in a group" "$L" "GROUP5	/TG1/Edit Voice/Osc 3/Wave	Osc 3[|]Wave[|]Triangle"
-check "sid: undone" "$L" "GROUP6	/TG1/Edit Voice/Osc 3/Wave	Osc 3[|]Wave[|]Off"
+check "sid: a choice in a group" "$L" "GROUP5	/TG1/Edit Voice/Osc 3/Wave	TG1 Osc 3[|]Wave[|]Triangle"
+check "sid: undone" "$L" "GROUP6	/TG1/Edit Voice/Osc 3/Wave	TG1 Osc 3[|]Wave[|]Off"
 check "sid: saved" "$L" "GROUP7	osc2 = { sustain = 13 }	Osc 2"
 
 # A description on the card by which a voice would sound different: the kernel's own is used
