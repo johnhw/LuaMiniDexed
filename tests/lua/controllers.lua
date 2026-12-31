@@ -27,7 +27,7 @@ local First = [[return { usb = "Oxygen 61", about = "a test's",
 function M.run(log)
   local check = require("tests.check").new(log)
   local was = { folder = controllers.Folder, file = learn.File, product = inputnames.product, volume = S.get(1, "volume"),
-                pan = S.get(2, "pan"), m1 = matrix.macro(1), m2 = matrix.macro(2), m3 = matrix.macro(3) }
+                pan = S.get(2, "pan"), mod = matrix.get() }
   local usb = { umidi1 = "oxygen 61", umidi2 = "Other" }
   inputnames.product = function(device) return usb[device] end
   controllers.Folder, learn.File = Folder, "SD:/test/ctl-learn.txt"
@@ -170,7 +170,7 @@ function M.run(log)
   controllers.start()
   S.set(1, "volume", was.volume)
   S.set(2, "pan", was.pan)
-  matrix.set_macro(1, was.m1) matrix.set_macro(2, was.m2) matrix.set_macro(3, was.m3) matrix.set_macro(5, 0)
+  matrix.set(was.mod)                   -- (the macros' routes go too: a macro moved brings them, and their curves)
   return check.done()
 end
 
