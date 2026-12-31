@@ -80,7 +80,7 @@ void CToneGenerator::Apply (unsigned nParam, const float *pApplied)
 		doRefreshVoice ();
 		return;
 	case TGParamMonoPriority:	// (as the synth: a DX7's)
-		setMonoPriority (nValue == PriorityLast ? MonoLast : nValue == PriorityLowest ? MonoLowest : MonoHighest);
+		Dexed::setMonoPriority (nValue == PriorityLast ? MonoLast : nValue == PriorityLowest ? MonoLowest : MonoHighest);
 		return;
 	}
 	ApplyController (nParam, nValue, pApplied);

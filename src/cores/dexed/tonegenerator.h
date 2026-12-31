@@ -75,7 +75,6 @@ public:
 	// mono or poly: a change ends every note (notesOff writes all the
 	// voices), which keydown and the render read
 	void setMonoMode (bool bMono)		{ Locked ([&] { Dexed::setMonoMode (bMono); }); }
-	void setMonoPriority (uint8_t uchPriority)	{ Locked ([&] { Dexed::setMonoPriority (uchPriority); }); }
 	// the operators' extension: a block sees an operator's bytes all old or
 	// all new. The notes playing take its frequency, EG shift and key curve
 	// as they take an edit of the voice's bytes
