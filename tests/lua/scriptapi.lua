@@ -278,6 +278,16 @@ function M.run(log)
   for _ in pairs(gone) do left = left + 1 end
   check("a script's settings go with it", left <= 1, true)     -- (one may still be on the stack)
 
+  -- a menu item's name that is too long for a row: said in the log, once, in a submenu too
+  do
+    local menu, logging = require "menu", require "logging"
+    local function item(name) return menu.command_item { name = name, run = function() end } end
+    for _ = 1, 2 do menu.add({}, menu.submenu_item("Fourteen chars", { item("Fifteen letters"), item("Short") })) end
+    local _, said = logging.recent():gsub('"Fifteen letters" has 15 letters: 14 fit', "")
+    check("a long name in a menu: said once", said, 1)
+    check("one that fits: not", logging.recent():find("Fourteen chars", 1, true), nil)
+  end
+
   os.remove(learn.File)
   learn.File, learn.pickup = learn_was.File, learn_was.pickup
   learn.start()

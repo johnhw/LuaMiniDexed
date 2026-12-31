@@ -204,7 +204,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `actions.run("set:tg2.volume=100")` | Runs any action: `"perf:3"`, `"goto:/TG1/Voice"`, `"panic"` |
 | `menu.target_item(name, path)` | A menu item that edits a target (`"tg{tg}.cutoff"`, `"reverb.size"`, a setting) |
 | `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`); `choices = { ... }` in place of `min` and `max`; `ask = fn(v)` gives a question (`"Lose 9:40?"`), or nil, before a value is set that loses something: No first |
-| `menu.add(list, item [, after])` | Puts an item in a menu (`menus.main`), after the item named `after`, else at the end |
+| `menu.add(list, item [, after])` | Puts an item in a menu (`menus.main`), after the item named `after`, else at the end. A name has 14 letters at most; the log says which are longer |
 | `menu.command_item { name, run, ask }`, `menu.submenu_item(name, items)` | A command; a submenu |
 | `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |
 | `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up if it is the menus'; `""` ends it |

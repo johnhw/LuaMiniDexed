@@ -136,6 +136,7 @@ local log = util.logger("menu")
 local M = {}
 
 M.MessageTime = 1500                    -- ms a "Completed" message stays
+M.NameSize = 14                         -- letters an item's name may have: 16 columns, with the marker
 M.EditQuiet = 2000                      -- ms after a key that a CC's or a SysEx
                                         -- edit is not shown (the menu stays)
 M.ProblemTime = 6000                    -- ms the boot's problems message stays (M.show_problems)
@@ -1246,16 +1247,30 @@ function M.settings(name, cfg, items)
   return M.submenu_item(name, list)
 end
 
-function M.add(list, item, after)
-  local at = #list + 1
-  for i, it in ipairs(after ~= nil and list or {}) do
-    if it.name == after then
-      at = i + 1
-      break
+-- A name longer than a row is cut on the display: said once in the log, for whoever writes the script
+do
+  local said_long = {}
+  local function name_fits(item)
+    local name = item.name
+    if type(name) == "string" and #name > M.NameSize and not said_long[name] then
+      said_long[name] = true
+      log.warn("the item \"%s\" has %d letters: %d fit", name, #name, M.NameSize)
     end
+    for _, it in ipairs(item.handler == H.menu and item.menu or {}) do name_fits(it) end
   end
-  table.insert(list, at, item)
-  return item
+
+  function M.add(list, item, after)
+    name_fits(item)
+    local at = #list + 1
+    for i, it in ipairs(after ~= nil and list or {}) do
+      if it.name == after then
+        at = i + 1
+        break
+      end
+    end
+    table.insert(list, at, item)
+    return item
+  end
 end
 
 local function pad3(n) return ("%03d"):format(n) end
