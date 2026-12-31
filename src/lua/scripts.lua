@@ -414,6 +414,8 @@ end
 -- Loads (or replaces) a script. from: where it came from, for the log.
 -- Returns true, or nil and the error (a script it was to replace is then
 -- still loaded, or loaded again: see the top).
+local replaced = {}             -- [name] = what ran, as another is loaded in its place
+
 function M.load(name, source, from)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
   name = M.known(name)
@@ -432,7 +434,9 @@ function M.load(name, source, from)
   local ok = true
   if old then ok, err = M.unload(name) end
   if not ok then return nil, err end
+  replaced[name] = old and old.source and old or nil
   ok, err = run(name, chunk, source, from)
+  replaced[name] = nil
   if not ok then
     failure(name, err)
     log.error("%s failed: %s", name, tostring(err))
@@ -469,7 +473,13 @@ function M.stopped(name)
   local why = "held up the main loop, and was stopped by the watchdog: unloaded"
   failure(name, why)
   log.error("%s %s", name, why)
-  if not s then release(name) return end        -- (as it loaded)
+  if not s then                         -- (as it loaded: M.load did not go on)
+    local old = replaced[name]
+    replaced[name] = nil
+    release(name)
+    if old then restore(old) end
+    return
+  end
   local previous = s.previous and clock() - s.since < M.Probation * 1e6 and s.previous
   s.unloading, s.stopped = nil, true
   M.unload(name)

@@ -11,6 +11,7 @@ loaded.sched = { now = function() return now end, every = function(_, fn)
   refresh = fn
   return { cancel = function() refresh = nil end }
 end }
+loaded.sched.own = loaded.sched
 loaded.hooks = { on_release = function(_, fn) release = fn end, owner_now = function() return owner end }
 loaded.fault = { problems = {}, call = function(_, fn, ...) fn(...) return true end,
                  warn = function() warnings = warnings + 1 end }

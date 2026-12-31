@@ -9,6 +9,7 @@
 --   ownfile        a file sent over FTP is taken, or put aside, and not written over
 --   performance    its file sent, renamed or half loaded: a save loses nothing
 --   tempo, checkpoint, script settings, reset   what is the performance's own, or waits to be written, is not lost
+--   scripts, .ini files   a script stopped as it loads gives way to the one before; only what was not converted is said
 --
 -- Leaves TG 1 as the performance had it.
 
@@ -266,6 +267,38 @@ function M.run(log)
     if card.reset_asked then card.reset_asked() end
     check(datafile.read(path) == "return {}", "a full reset: what waited is written first")
     os.remove(path)
+  end
+
+  -- a script that the watchdog stops as it loads, in the place of one that ran: that one is back
+  do
+    local runs = { n = 0 }
+    rawset(_G, "hunt6_runs", runs)
+    scripts.load("hunt6-late", "hunt6_runs.n = hunt6_runs.n + 1")
+    runs.stop = function() scripts.stopped "hunt6-late" runs.after = runs.n end         -- (as the watchdog does, M.load not ended)
+    scripts.load("hunt6-late", "hunt6_runs.stop()")
+    check(runs.after == 2, "a script stopped as it loads: the one before is back")
+    scripts.unload "hunt6-late"
+    rawset(_G, "hunt6_runs", nil)
+  end
+
+  -- .ini performances: said only of those that were not converted
+  do
+    local datafile, fault, lfs = require "datafile", require "fault", require "lfs"
+    local perf = require "perffile"
+    local dir = perf.Dir
+    perf.Dir = "SD:/test-ini6"
+    for b, both in ipairs { true, false } do
+      local bank = ("%s/%03d_Old"):format(perf.Dir, b + 1)
+      lfs.mkdirs(bank)
+      datafile.write(bank .. "/000001_Pad.ini", "Volume1=100\n")
+      if both then datafile.write(bank .. "/000001_Pad.lua", "return { tg = {} }\n") end
+      local n = fault.problem_count
+      perf.list_performances(perf.list_banks(), b + 1)
+      check((fault.problem_count - n) == (both and 0 or 1), both and "converted: not said" or "an .ini not converted: said")
+      os.remove(bank .. "/000001_Pad.ini") os.remove(bank .. "/000001_Pad.lua") os.remove(bank)
+    end
+    os.remove(perf.Dir)
+    perf.Dir = dir
   end
   return checks.done()
 end

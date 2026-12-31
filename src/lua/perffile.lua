@@ -667,7 +667,7 @@ function M.list_performances(banks, bank, log)
     perfs.unread = why
     return perfs
   end
-  local ini, unnumbered, first = 0, 0, nil
+  local inis, unnumbered, first = {}, 0, nil
   local olds, seen = {}, {}     -- files a reset left as their .md-old only (datafile.recover)
   local tmps = {}               -- and never put in place
   local function entry(name, attrs)
@@ -675,7 +675,7 @@ function M.list_performances(banks, bank, log)
     -- skipped
     local hidden = bit.band(attrs.attrib, 6) ~= 0
     if attrs.mode ~= "directory" and name:sub(-4):lower() == ".ini" then
-      ini = ini + 1
+      inis[#inis + 1] = name:sub(1, -5):lower()
     end
     local number, title = name:match("^(%d+)_(.*)%.[lL][uU][aA]$")
     if not number then number, title = name:match("^(%d+)_(.*)%.[jJ][sS][oO][nN]$") end
@@ -722,6 +722,8 @@ function M.list_performances(banks, bank, log)
     end
   end
   for _, name in ipairs(tmps) do os.remove(dir .. "/" .. name) end      -- (one being written is open: it stays)
+  local ini = 0                         -- (one that was converted stays beside its .lua)
+  for _, name in ipairs(inis) do if not seen[name .. M.Extension] then ini = ini + 1 end end
   tell_unread(dir, ini, unnumbered, first)
   return perfs
 end

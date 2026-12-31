@@ -165,6 +165,7 @@ new card in a session.
   - A performance's own tempo and time signature stay as you change the settings, and a checkpoint saved twice in a row is the second.
   - The looper keeps a loop that is being overdubbed, and the set list the song that is on as you send a new list.
   - What a script asked for (a reboot, the voice library, the venue EQ) is done though the script has gone, and the segment displays go on after a System Reset.
+  - A script that the watchdog stops as it loads gives way to the version before. Old `.ini` performances are a Problem only if they were not converted.
 - **Undo and Panic are in the main menu,** and a press on the performance that plays asks `Reload it?` if you have changed it.
 - **MIDI learn:** two USB controllers that send the same CC are told apart by their names. *Learnt CCs* can say that a control is an
   encoder, or is not. Learn Mode turns itself off after two minutes. The first click or step after the start is used up by the welcome, no more.
