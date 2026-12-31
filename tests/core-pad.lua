@@ -72,8 +72,15 @@ function M.routes()
   S.voice_put(1, "route2.target", "level")
   S.voice_put(1, "route2.depth", -72)
 end
-function M.unpressed() M.was = N.md_tg_peak(1) end
-function M.pressed() print("PRESSED", M.was > 0.001, N.md_tg_peak(1) < 0.1 * M.was) S.load_bank_voice(1, 1, 1) end
+function M.unpressed() M.was, M.now = N.md_tg_peak(1), nil end
+-- Whether the pressure has made the note quiet: waited for, as QEMU's sound is far behind the clock. (Each look is at
+-- what was heard since the last one; 0 is none made since, not a quiet one)
+function M.quiet()
+  local peak = N.md_tg_peak(1)
+  if peak > 0 then M.now = peak end
+  return M.now ~= nil and M.now < 0.1 * M.was
+end
+function M.pressed() print("PRESSED", M.was > 0.001, M.quiet()) S.load_bank_voice(1, 1, 1) end
 function M.saved()
   local d = S.get(1, "voice_data").wave
   print("SAVED", d.file, d.bandwidth, d.shape == nil, S.get(3, "voice_data").wave.file)

@@ -51,9 +51,7 @@ midi 90 3c 64
 wait 1500
 lua T.unpressed()
 midi a0 3c 7f
-wait 400
-lua N = require("native") N.md_tg_peak(1)
-wait 300
+wait until 9000 T.quiet()
 lua T.pressed()
 midi 80 3c 00
 lua T.all()
