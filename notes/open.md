@@ -100,7 +100,7 @@ The [simulated Pi](../tests/hostkernel/README.md#a-pi-with-no-pi) has a panel, t
 
 1. **The walks with the patch editor, by puppets:** P2.S1, P2.S3, P11.S2 and P8.S1's part were played by hand on 29 December, and what they found is in [`design/priorities.md`](design/priorities.md#worth-doing). No puppet has had the page in its hands
    yet (`tests/personas/run.py P2 P11`), and no walk was played on the Phone layout (P13.S3). The page in the Docker image: written, on the branch `w-simeditor-docker`, not built.
-2. **A Docker tranche:** written, on the branch `w-testdocker` (`~/build/w-testdocker`), and waiting for a faster network.
+2. **A Docker tranche:** written, on the branch `w-testdocker`, and waiting for a faster network.
 3. **The Docker image has no Chromium,** so its `light` skips one test, the patch editor worked in a browser on the simulated Pi (`tests/run-editor.sh`), and says so (31 December 2026: the image, a Pi 4 card and the
    other 134 kernel tests are right). To add to `docker/Dockerfile`, or to leave and say so in its README.
 4. **What the TV shows, as text:** cheap, and not built. Pane 0 is the whole screen, so `md_pane_read` (0, 0, row, ...) for each row prints it, in any layout, with one line of Lua on the console
@@ -142,7 +142,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 5. **With somebody at the Pi:** a USB MIDI keyboard's first message, after a cold start and after plugging in; the card pulled out, changed on a PC and put back; a recording saved while a reboot is asked for; a game controller's Guide held; and
    the rest of "Of the fixes of 27 December 2026" [below](#not-tried-on-real-hardware).
 6. **By ear, the user's:** what is under "What the fixes of 27 December 2026 changed" below. Recordings of the DX7 before and after, the same names in both: `~/build/hunt-2026-12-26/fix/scratch-dx7/hear/`. Number 4 first: a held chord as its levels are turned.
-7. **Then tidy:** `~/build/review-2026-12-26` (14 GB) and `~/build/hunt-2026-12-26` may go, once the user agrees; the hunt's harnesses (`work/`) are worth keeping for the next hunt.
+7. **Tidied** on 31 December 2026, as the user asked. The hunt's harnesses (`~/build/hunt-2026-12-26/work/`) are kept for the next hunt, without what a build makes.
 
 ## To judge by ear
 
@@ -330,7 +330,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 
 - **The overdrive of the other synths by ear** (the pad and the sampler: how loud it leaves them, as its make-up was measured on DX7 voices), and its time on a Pi (28 December 2026, none answered): on a PC a chunk of 8 notes takes as long as before with it off, and 3 to 6 µs more with it on.
 - **Several synths by ear,** and on another Pi than the 4: not tried.
-- **The core `retro`** ([`engines.md`](engines.md#retro-srccoresretro)), new on 29 December 2026, is a draft until the user has heard it: the 32 voices and a tune are in `~/build/w-retro.sounds` (`list.txt`). To judge: whether they sound like what they are called, how loud they are beside each other, whether `frames` and `bits` are coarse in the right way (a level's step takes 1.3 ms, a chip's
+- **The core `retro`** ([`engines.md`](engines.md#retro-srccoresretro)), new on 29 December 2026, is a draft until the user has heard it: seven recordings of its chiptune effects are in `~/build/w-retro-out`. To judge: whether they sound like what they are called, how loud they are beside each other, whether `frames` and `bits` are coarse in the right way (a level's step takes 1.3 ms, a chip's
   is at once), the drums. Before it is no draft: its names and choices looked at once more, as they are promises then. **Its time on a Pi** is not measured (none answered): [`chunkbench.lua`](../tests/hw/chunkbench.lua), and Open Hat with all its notes.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.
