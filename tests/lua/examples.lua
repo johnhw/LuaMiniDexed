@@ -1399,6 +1399,22 @@ function M.run(log)
     pump(400)
     table.sort(heard)
     check("looper: and played", table.concat(heard, " "), "60 64")
+    -- a performance without loops, loaded as they play: they stop, and are not saved with it; undone (its
+    -- capture before put back), they are there
+    local before, without = performance.capture(), performance.capture()
+    without.scripts.looper.loops = nil
+    local function idle() pump(5000, nil, function() return not performance.busy() end) end
+    performance.apply_table(without)
+    idle()
+    heard = {}
+    pump(1000)
+    check("looper: a performance with no loops: silent", #heard .. " " .. down(), "0 ")
+    check("looper: and none saved with it", (performance.capture().scripts.looper or {}).loops, nil)
+    performance.apply_table(before)
+    idle()
+    local back = (performance.capture().scripts.looper or {}).loops
+    check("looper: undone, they are there", back and #back, 2)
+    actions.run("loop_all")
     scriptdata.set(data)
     for track = 1, 2 do set("track=" .. track) actions.run("loop_clear") end
     set("free=false") set("track=1") set("beats=0")

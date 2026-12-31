@@ -38,7 +38,8 @@
 -- and a knob for the length: midi.cc[20] = "script.looper.bars"     (both in minidexed.lua)
 --
 -- The settings and the loops are saved with the performance (Performance > Save), and are there, stopped,
--- when it is loaded: loop_all plays them. A performance with no loops leaves those that play alone.
+-- when it is loaded: loop_all plays them. A performance with no loops stops those of the one
+-- before, and they are gone if they were not saved (an undo of the load has them again, stopped).
 -- All Notes Off stops the loops that play on its channel (with midi.notes_off_by_device, those that its keyboard played in); System Reset and the panic action, all.
 
 local hooks = require "hooks"
@@ -139,11 +140,11 @@ end
 
 local function number(v, lo, hi) return type(v) == "number" and v >= lo and v <= hi end
 function loaded()
-  if not cfg.loops then return keep() end       -- (those that play stay, and a save has them)
+  local kept = cfg.loops or {}          -- (none: those of the performance before stop, and are not saved with this one)
   for n, L in ipairs(loops) do
     release(L)
     L.state, L.events, L.held, L.nexti, L.last, L.from = "empty", {}, {}, 1, nil, {}
-    local t = cfg.loops[n]
+    local t = kept[n]
     if type(t) == "table" and number(t[1], 1, 1024) then
       L.length, L.state = t[1], "stopped"
       for i, name in ipairs(type(t.from) == "table" and t.from or {}) do

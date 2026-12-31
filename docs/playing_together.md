@@ -92,7 +92,8 @@ removing the card or drive. [Background recording](configuring.md#recording-in-t
    own cycle. Use **All** to stop or start them together. Enable **Free**
    if the loops should keep their relative positions when external MIDI clock
    restarts.
-4. Save the performance to keep the loops. When loaded, they are stopped
+4. Save the performance to keep the loops: another performance stops them as it loads, and those that were not saved are gone (undo
+   the load to have them again). When loaded, they are stopped
    until you start them.
 
 A loop holds what you played, not its sound: it plays on the TGs that hear your keyboard's channel. Two loops played on one
