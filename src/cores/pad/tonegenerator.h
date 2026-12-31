@@ -91,8 +91,8 @@ private:
 
 	void SetPhases (TSource &rSource);
 	void ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned nFrames);
-	void SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, float fCutoff, float fResonance);
-	void ReadNote (unsigned i, TRun &rRun, unsigned nFrames, float fShared);
+	void SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, unsigned nType, float fCutoff, float fResonance);
+	void ReadNote (unsigned i, TRun &rRun, unsigned nFrames, unsigned nType, float fShared);
 	template <unsigned N> void RenderNotes (const uint8_t *pNote, V2 *pWork, V2 (*Sound)[MaxFrames + 64], unsigned nFrames, float fShared);
 
 	const CWave *m_pWave;

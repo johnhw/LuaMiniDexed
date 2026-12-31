@@ -128,9 +128,8 @@ void CToneGenerator::ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned 
 
 // A note's filter for a block: Andrew Simper's state variable filter, one or two of it, its numbers going to the new
 // ones over the block
-void CToneGenerator::SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, float fCutoff, float fResonance)
+void CToneGenerator::SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, unsigned nType, float fCutoff, float fResonance)
 {
-	const unsigned nType = (unsigned) (Param (ParamFilterType, 0, FilterTypes - 1) + 0.5f);
 	if (nType == FilterOff)
 	{
 		rPad.bFilter = false;
@@ -186,7 +185,7 @@ void CToneGenerator::SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, float 
 }
 
 // Note i before its filter, into rRun.pSound, and how it goes on from there. fShared: the semitones that all have
-void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, float fShared)
+void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, unsigned nType, float fShared)
 {
 	TPad &rPad = m_Pad[i];
 	const TNote &rNote = m_Note[i];
@@ -218,7 +217,7 @@ void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, float f
 	V2 *const Sound = rRun.pSound;
 	rRun.z = rPad.z;
 	ReadTable (rNow, Within (rNow), Sound, nFrames);
-	if (rPad.fFade < 1)
+	if (rWas.pWave != 0)
 	{
 		V2 Before[MaxFrames];
 		ReadTable (rWas, Within (rWas), Before, nFrames);
@@ -237,7 +236,7 @@ void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, float f
 		rPad.fFade = f1;
 	}
 
-	SetFilter (rPad, rRun, nFrames,
+	SetFilter (rPad, rRun, nFrames, nType,
 		  Limit (p[ParamCutoff], -136, 272) + (rPad.fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f
 		+ (rPad.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff,
 		Limit (p[ParamResonance], 0, 99));
@@ -257,7 +256,7 @@ template <unsigned N> void CToneGenerator::RenderNotes (const uint8_t *pNote, V2
 {
 	TRun Run[N];
 	const unsigned nType = (unsigned) (Param (ParamFilterType, 0, FilterTypes - 1) + 0.5f);
-	for (unsigned i = 0; i < N; i++) Run[i].pSound = Sound[i], ReadNote (pNote[i], Run[i], nFrames, fShared);
+	for (unsigned i = 0; i < N; i++) Run[i].pSound = Sound[i], ReadNote (pNote[i], Run[i], nFrames, nType, fShared);
 	if (nType == FilterLow24) (Run[0].bMoves || Run[N - 1].bMoves ? Low24<N, true> : Low24<N, false>) (Run, nFrames);
 	else if (nType != FilterOff)
 	{
