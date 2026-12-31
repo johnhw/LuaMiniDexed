@@ -14,9 +14,10 @@
 //   pairs, upward shapes the DX7 has not: sound, bounded
 //   morph         compute_loop's morph as compute_wave's; a glide ends exactly
 //   morph edit    a voice edit under a held note glides its morph too
-//   many          compute_loop_many as compute_loop one by one
-//   ahead         the loops done ahead (FmCore::loop_jobs, four notes at
-//                 once) as one note at a time, sample for sample
+//   many          compute_loops as compute_loop one by one: each wave, inputs,
+//                 oversampled
+//   together      four notes at once (FmCore::render) as one at a time, sample
+//                 for sample
 //   several       two loops of three, each alone (the other at 0) as that
 //                 loop by itself; both at 0 as algorithm 4 at 0; operators
 //                 on themselves; all six; sound, bounded
@@ -358,65 +359,108 @@ int main (void)
 		Check (p > 0.01f && p < 8.0f, "%s: sounds, bounded (peak %g)", Name, p);
 	}
 
-	// compute_loop_many: as compute_loop one by one, for each length and
-	// several counts (interleaved four at a time), feedback on and off
+	// compute_loops: as compute_loop one by one, for each length and
+	// several counts (played four side by side), with feedback and without, each
+	// wave (the tables' glides and the noises go on alike), inputs, and oversampled.
+	// One loop in five has waves of its own: it is not played with the others
 	{
-		bool bOK = true;
+		int nBad = 0;
 		uint32_t r = 2463534242u;
 		auto Rand = [&r] () { r ^= r << 13; r ^= r >> 17; r ^= r << 5; return (int32_t) (r >> 1); };
+		static const uint8_t Waves[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 99 };
+		static const FmTableSeq List = { { 50, 51, 52, 53 }, 4 };
+		for (int t = 0; t < 4; t++)
+		{
+			float a[5];
+			for (float &f : a) f = 0.2f + (Rand () & 0xffff) / 65536.0f;
+			FmOpKernel::build_table (50 + t, a, NULL, 5);
+		}
+		static int32_t In[3][_N_];
+		for (auto &rIn : In) for (int32_t &n : rIn) n = Rand () % (1 << 24) - (1 << 23);
 		for (int n = 1; n <= 6; n++)
 			for (int count = 1; count <= 9; count++)
+			for (int over = 1; over <= 32; over *= 4)
 			{
-				FmOpKernel::LoopJob J[9];
-				static int32_t OutA[9][_N_], OutB[9][_N_];
-				int32_t FbA[9][2], FbB[9][2];
-				FmOpKernel::LoopOp O[9][6];
+				struct TSide
+				{
+					FmOpKernel::Loop L[9];
+					int32_t Out[9][_N_], Fb[9][64];
+					FmOpTables Tables[9][6];
+					FmNoise Noise[9][6];
+				};
+				static TSide A, B;
+				uint8_t Wave[6];
+				for (uint8_t &w : Wave) w = Waves[Rand () % sizeof Waves];
 				for (int c = 0; c < count; c++)
 				{
-					J[c].n = n;
-					J[c].output = OutA[c];
-					J[c].fb_buf = FbA[c];
-					J[c].fb_shift = (c % 4 == 3) ? 16 : 1 + Rand () % 8;
-					FbA[c][0] = FbB[c][0] = Rand () % (1 << 24) - (1 << 23);
-					FbA[c][1] = FbB[c][1] = Rand () % (1 << 24) - (1 << 23);
+					FmOpKernel::Loop &l = A.L[c];
+					l.n = n;
+					l.add = Rand () % 2;
+					l.fb_shift = c % 4 == 3 ? 16 : 1 + Rand () % 8;
+					for (int32_t &x : A.Out[c]) x = Rand () % (1 << 24);
+					for (int32_t &x : A.Fb[c]) x = Rand () % (1 << 24) - (1 << 23);
+					const bool bOwn = Rand () % 5 == 0;
 					for (int k = 0; k < n; k++)
 					{
-						J[c].phase[k] = Rand ();
-						J[c].freq[k] = Rand () % (1 << 22);
-						J[c].gain1[k] = Rand () % (1 << 24);
-						J[c].gain2[k] = Rand () % (1 << 24);
-						O[c][k] = { 0, 0, 0, NULL, NULL, NULL, J[c].phase[k], J[c].freq[k],
-							    J[c].gain1[k], J[c].gain2[k] };
+						const uint8_t w = bOwn ? Waves[Rand () % sizeof Waves] : Wave[k];
+						A.Tables[c][k] = { w == 99 ? NULL : FmOpKernel::table (50),
+								   w > 16 ? FmOpKernel::table (51) : NULL, Rand () % 65536,
+								   0, w == 18 ? &List : NULL };
+						FmOpKernel::seed_noise (&A.Noise[c][k], Rand ());
+						l.op[k] = { w, (uint8_t) (Rand () % 4 ? Rand () % 100 : 0), (uint8_t) (Rand () % 100),
+							    NULL, NULL, Rand () % 3 ? NULL : In[Rand () % 3],
+							    Rand (), Rand () % (1 << 22), Rand () % (1 << 24), Rand () % (1 << 24) };
 					}
 				}
-				FmOpKernel::compute_loop_many (J, count);
-				for (int c = 0; c < count; c++)
+				B = A;
+				for (TSide *p : { &A, &B })
+					for (int c = 0; c < count; c++)
+					{
+						p->L[c].output = p->Out[c];
+						p->L[c].fb_buf = p->Fb[c];
+						for (int k = 0; k < n; k++)
+						{
+							p->L[c].op[k].tables = &p->Tables[c][k];
+							p->L[c].op[k].noise = &p->Noise[c][k];
+						}
+					}
+				for (int blk = 0; blk < 3; blk++)
 				{
-					FmOpKernel::compute_loop (n, O[c], OutB[c], false, FbB[c], J[c].fb_shift);
-					bOK = bOK && !memcmp (OutA[c], OutB[c], sizeof OutA[c])
-						  && FbA[c][0] == FbB[c][0] && FbA[c][1] == FbB[c][1];
+					FmOpKernel::compute_loops (A.L, count, over);
+					for (int c = 0; c < count; c++)
+					{
+						const FmOpKernel::Loop &l = B.L[c];
+						FmOpKernel::compute_loop (n, l.op, l.output, l.add, l.fb_buf, l.fb_shift, over);
+						bool bSame = !memcmp (A.Out[c], B.Out[c], sizeof A.Out[c])
+							     && !memcmp (A.Fb[c], B.Fb[c], sizeof A.Fb[c]);
+						for (int k = 0; k < n; k++)
+							bSame = bSame && A.Tables[c][k].mix == B.Tables[c][k].mix
+								&& !memcmp (A.Noise[c][k].rng, B.Noise[c][k].rng, sizeof A.Noise[c][k].rng);
+						if (!bSame && nBad++ < 5)
+							Check (false, "loop %d of %d, %d operators, %dx: not as alone", c, count, n, over);
+					}
 				}
 			}
-		Check (bOK, "compute_loop_many: as compute_loop, 1-6 operators, 1-9 loops at once");
+		Check (nBad == 0, "compute_loops: as compute_loop, 1-6 operators, 1-9 loops at once, every wave");
 	}
 
-	// The loops done ahead (FmCore::loop_jobs), and not: the same samples
+	// Four notes at once (FmCore::render), and one: the same samples
 	{
 		int nSame = 0, nAll = 0;
 		for (const char *Name : { "loop3", "loop3-off", "dx7-4", "dx7-6", "dx7-32", "upward",
 					  "two3", "two3-a", "two3-b", "selfs", "six" })
 		{
 			Check (Set (Slot, Prog[Name]), "%s: set_extended takes it", Name);
-			FmCore::loop_ahead = false;
+			FmCore::together = 1;
 			std::vector<float> A = Play (Slot, 7);
-			FmCore::loop_ahead = true;
+			FmCore::together = FmCore::Together;
 			std::vector<float> B = Play (Slot, 7);
 			unsigned at = 0;
 			bool bSame = Same (A, B, &at);
-			if (!bSame) Check (false, "%s: ahead as not (differs at sample %u: %g, %g)", Name, at, A[at], B[at]);
+			if (!bSame) Check (false, "%s: together as alone (differs at sample %u: %g, %g)", Name, at, A[at], B[at]);
 			nSame += bSame, nAll++;
 		}
-		Check (nSame == nAll, "the loops done ahead, four notes at once, as one by one: %d of %d", nSame, nAll);
+		Check (nSame == nAll, "four notes at once, as one by one: %d of %d", nSame, nAll);
 	}
 
 	// Several loops

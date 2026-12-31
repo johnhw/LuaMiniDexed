@@ -90,7 +90,6 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
     // MiniDexed: the notes together, each on whole cache lines (every
     // block reads each live note's state, from memory with many TGs)
     notes_mem = new uint8_t[NoteStride * max_notes + 63];
-    loop_work = new LoopWork;
     if (over > 1)
     {
       fb_over = new int32_t[max_notes * Dx7Note::OverState(over)];
@@ -150,7 +149,6 @@ Dexed::~Dexed()
     voices[note].dx7_note->~Dx7Note();
   delete[] notes_mem;
   delete[] fb_over;
-  delete loop_work;
   delete[] voices;
   delete engineMsfa;
   delete engineMkI;
@@ -221,17 +219,90 @@ void Dexed::deactivate(void)
   panic();
 }
 
+// MiniDexed: the others four at a time: their parameters, then they are
+// rendered together (FmCore::render), then each note's mix, as playQuick; summed: the
+// blocks with any in sum. (Not in line: its buffers on getSamples' stack are in the quick path's way)
+__attribute__ ((noinline))
+void Dexed::playSlow(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
+                     int32_t *sum, bool *summed, float *out)
+{
+  for (int at = 0; at < count; )
+  {
+    static const int Group = FmCore::Together;
+    const uint8_t *group = notes + at;
+    const int n = count - at < Group ? count - at : Group;
+    at += n;
+
+    for (int b = 0; b < nb; b++)
+    {
+      float *to = out + b * _N_;
+      int32_t *s = sum + b * _N_;
+      AlignedBuf<int32_t, _N_ * Group> audiobuf;
+      FmCore::Note play[Group];
+      memset(audiobuf.get(), 0, n * _N_ * sizeof(int32_t));
+      for (int k = 0; k < n; k++)
+      {
+        // the state of the note a group on, on its way to the L2 cache
+        // while these play (one note's at a time: a group's at once
+        // fills the queue of misses and some are dropped). Measured on
+        // the Pi 4 at 64 TGs: into L1, or two groups on, is slower.
+        if (b == 0 && at + k < count)
+        {
+          const char *q = (const char *) voices[notes[at + k]].dx7_note;
+          for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
+            __builtin_prefetch(q + o, 0, 2);
+        }
+        voices[group[k]].dx7_note->prepare(mod[b], &controllers);
+        play[k] = voices[group[k]].dx7_note->toRender(audiobuf.get() + k * _N_);
+      }
+      controllers.core->render(play, n);
+
+      for (int k = 0; k < n; k++)
+      {
+        uint8_t note = group[k];
+        const int32_t *a = play[k].output;
+        float g0 = voices[note].gain_now, g1 = voices[note].gain;
+        if (g0 == 1.0f && g1 == 1.0f && by_note[b])
+        {
+          for (uint8_t j = 0; j < _N_; ++j)
+            to[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0;
+        }
+        else if (g0 == 1.0f && g1 == 1.0f)
+        {
+          // (>> 13: as signed_saturate_rshift(x >> 4, 24, 9), which has nothing to limit in 32 bits)
+          for (uint8_t j = 0; j < _N_; ++j)
+            s[j] += a[j] >> 13;
+          summed[b] = true;
+        }
+        else
+        {
+          // MiniDexed: the note's gain, from where the last block ended
+          float step = (g1 - g0) / _N_;
+          for (uint8_t j = 0; j < _N_; ++j)
+          {
+            g0 += step;
+            to[j] += signed_saturate_rshift(a[j] >> 4, 24, 9) / 32768.0 * g0;
+          }
+          voices[note].gain_now = g1;
+        }
+      }
+    }
+  }
+}
+
 #ifdef FM_FAST
 // MiniDexed: count notes (in order) for nb blocks the quick way (FastUnit),
 // four at a time, each four's blocks one after the other: added to sum (Q15
 // and as many blocks), or with a note at a gain of its own (by_note), one
 // by one to out. Each unit's feedback chains are done while the one before
-// it plays its sines.
+// it plays its sines. Waves: some of the notes have waves
+template <bool Waves>
 void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
                       int32_t *sum, float *out)
 {
   AlignedBuf<int32_t, _N_ * 3> bus;
-  FastUnit units[2], *now = NULL, *next = &units[0];
+  typedef FastUnitFor<1, Waves> Unit;
+  Unit units[2], *now = NULL, *next = &units[0];
   int now_b = 0;
   const uint8_t *now_notes = NULL;
   for (int at = 0, b = 0; ; )
@@ -254,19 +325,30 @@ void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, co
           for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
             __builtin_prefetch(q + o, 0, 2);
         }
-        voices[notes[at + k]].dx7_note->plan(mod[b], &controllers, *next, shapes, !by_note[b]);
+        voices[notes[at + k]].dx7_note->plan<Waves>(mod[b], &controllers, *next, shapes, !by_note[b]);
       }
       next->start();
+      if constexpr (Waves)
+        next->playLoops();
     }
     if (now != NULL)
     {
-      FastUnit *ahead = more ? next : NULL;
+      Unit *ahead = more ? next : NULL;
       if (!by_note[now_b])
-        now->play(0, now->notes, sum + now_b * _N_, ahead, bus.get());
+      {
+        if constexpr (Waves)
+          for (int k = 0; k < now->notes; k++)
+            now->playWaved(k, sum + now_b * _N_, ahead, bus.get());
+        else
+          now->play(0, now->notes, sum + now_b * _N_, ahead, bus.get());
+      }
       else
         for (int k = 0; k < now->notes; k++)
         {
-          now->play(k, k + 1, NULL, ahead, bus.get());
+          if constexpr (Waves)
+            now->playWaved(k, NULL, ahead, bus.get());
+          else
+            now->play(k, k + 1, NULL, ahead, bus.get());
           addNote(voices[now_notes[k]], now->heard(k, bus.get()), out + now_b * _N_);
         }
     }
@@ -287,11 +369,11 @@ void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, co
 
 // MiniDexed: the same oversampled, one block: each four notes planned once
 // for it, then played in Runs runs
-template <int Over>
+template <int Over, bool Waves>
 void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note,
                           int32_t *sum, float *out)
 {
-  typedef FastUnitOver<Over> Unit;
+  typedef FastUnitFor<Over, Waves> Unit;
   AlignedBuf<int32_t, Unit::Run * 3> bus;
   Unit units[2], *now = NULL, *next = &units[0];
   FastRuns runs[FastUnit::Notes];
@@ -304,6 +386,8 @@ void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool b
     if (more)
     {
       next->clear();
+      if constexpr (Waves)
+        next->run = run;
       shapes.unit++;
       for (int k = 0; k < n; k++)
       {
@@ -317,19 +401,30 @@ void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool b
           }
           voices[notes[at + k]].dx7_note->planRuns(mod, &controllers, runs[k], lg_over);
         }
-        voices[notes[at + k]].dx7_note->planRun(*next, runs[k], shapes, !by_note, lg_over);
+        voices[notes[at + k]].dx7_note->planRun<Over, Waves>(*next, runs[k], shapes, !by_note, lg_over);
       }
       next->start();
+      if constexpr (Waves)
+        next->playLoops();
     }
     if (now != NULL)
     {
       Unit *ahead = more ? next : NULL;
       if (!by_note)
-        now->play(0, now->notes, sum + now_run * Unit::Run, ahead, bus.get());
+      {
+        if constexpr (Waves)
+          for (int k = 0; k < now->notes; k++)
+            now->playWaved(k, sum + now_run * Unit::Run, ahead, bus.get());
+        else
+          now->play(0, now->notes, sum + now_run * Unit::Run, ahead, bus.get());
+      }
       else
         for (int k = 0; k < now->notes; k++)
         {
-          now->play(k, k + 1, NULL, ahead, bus.get());
+          if constexpr (Waves)
+            now->playWaved(k, NULL, ahead, bus.get());
+          else
+            now->play(k, k + 1, NULL, ahead, bus.get());
           ProcessorVoice &voice = voices[now_notes[k]];
           addRun(voice, now->heard(k, bus.get()), now_run * Unit::Run, Unit::Run, sum, out);
         }
@@ -472,15 +567,12 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
   for (uint16_t i = 0; i < n_samples; i += MaxBlocks * _N_)
   {
     const int nb = (n_samples - i) >= MaxBlocks * _N_ ? MaxBlocks : 1;
-    AlignedBuf<int32_t, _N_> audiobuf;
     // MiniDexed: the notes at full gain summed as integers, each limited as
     // below, then scaled once: the same sum (every note's samples are whole
     // multiples of 1 / 32768, which a float adds exactly up to 512)
     AlignedBuf<int32_t, _N_ * MaxBlocks> sum;
     bool summed[MaxBlocks] = { false };
 
-    for (uint8_t j = 0; j < _N_; ++j)
-      audiobuf.get()[j] = 0;
     for (int j = 0; j < _N_ * MaxBlocks; ++j)
       sum.get()[j] = 0;
 
@@ -502,6 +594,7 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     uint8_t slow_notes[256];
 #ifdef FM_FAST
     int quick = 0;
+    bool waves = false;         // (of these: some have waves)
     uint8_t quick_notes[256];
 #endif
     for (uint8_t note = 0; note < used_notes; note++)
@@ -510,7 +603,10 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
         voices[note].dx7_note->refreshExt();
 #ifdef FM_FAST
         if (engineType == MSFA && use_quick && voices[note].dx7_note->quick())
+        {
           quick_notes[quick++] = note;
+          waves = waves || voices[note].dx7_note->hasWaves();
+        }
         else
 #endif
           slow_notes[slow++] = note;
@@ -530,117 +626,17 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     }
     if (quick > 0)
     {
-      playQuick(quick_notes, quick, mod, nb, by_note, sum.get(), buffer + i);
+      if (waves)
+        playQuick<true>(quick_notes, quick, mod, nb, by_note, sum.get(), buffer + i);
+      else
+        playQuick<false>(quick_notes, quick, mod, nb, by_note, sum.get(), buffer + i);
       for (int b = 0; b < nb; b++)
         summed[b] = !by_note[b];
     }
 #endif
 
-    // MiniDexed: the others four at a time: their parameters, then their
-    // feedback operators together (FmOpKernel::compute_fb_many), then each
-    // note's render and mix as before
-    for (int at = 0; at < slow; )
-    {
-      static const int Group = 4;
-      const uint8_t *group = slow_notes + at;
-      const int n = slow - at < Group ? slow - at : Group;
-      at += n;
-
-      for (int b = 0; b < nb; b++)
-      {
-        float *out = buffer + i + b * _N_;
-        int32_t *s = sum.get() + b * _N_;
-        AlignedBuf<int32_t, _N_ * Group> fbout;
-        FmOpKernel::FbJob jobs[Group];
-        int fbop[Group], fbjob[Group], njobs = 0;
-        // MiniDexed: an extended algorithm's loops, the same way
-        // (FmCore::loop_jobs; a note past the DX7's 32 only: loop_work)
-        bool past[Group];
-        int nljobs = 0;
-        for (int k = 0; k < n; k++)
-        {
-          // the state of the note a group on, on its way to the L2 cache
-          // while these play (one note's at a time: a group's at once
-          // fills the queue of misses and some are dropped). Measured on
-          // the Pi 4 at 64 TGs: into L1, or two groups on, is slower.
-          if (b == 0 && at + k < slow)
-          {
-            const char *q = (const char *) voices[slow_notes[at + k]].dx7_note;
-            for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
-              __builtin_prefetch(q + o, 0, 2);
-          }
-          Dx7Note *dx7 = voices[group[k]].dx7_note;
-          dx7->prepare(mod[b], &controllers);
-          past[k] = dx7->pastClassic();
-          if (past[k])
-          {
-            LoopWork &w = *loop_work;
-            w.ahead[k].ext = -1;
-            if (nljobs <= FmCore::MaxLoopJobs - FmCore::ExtLoops)
-              nljobs += dx7->loopJobs(w.out.get() + nljobs * _N_, &w.jobs[nljobs], &w.ahead[k], &controllers);
-          }
-          // (a note on a script's algorithm has no feedback job of the DX7's
-          // kind, unless loop_jobs found none defined: algorithm 1's then)
-          fbop[k] = past[k] && loop_work->ahead[k].ext != 0 ? -1
-                    : dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
-          fbjob[k] = njobs;
-          if (fbop[k] >= 0)
-            njobs++;
-        }
-        if (njobs > 0)
-          FmOpKernel::compute_fb_many(jobs, njobs);
-        if (nljobs > 0)
-          FmOpKernel::compute_loop_many(loop_work->jobs, nljobs);
-
-        for (int k = 0; k < n; k++)
-        {
-          uint8_t note = group[k];
-          controllers.core->fb_op = fbop[k];
-          controllers.core->fb_out = fbout.get() + fbjob[k] * _N_;
-          if (past[k])
-            controllers.core->ext_ahead = &loop_work->ahead[k];
-          voices[note].dx7_note->render(audiobuf.get(), &controllers);
-          controllers.core->fb_op = -1;
-          controllers.core->fb_out = NULL;
-          if (past[k])
-            controllers.core->ext_ahead = NULL;
-
-          float g0 = voices[note].gain_now, g1 = voices[note].gain;
-          if (g0 == 1.0f && g1 == 1.0f && by_note[b])
-          {
-            for (uint8_t j = 0; j < _N_; ++j)
-            {
-              out[j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
-              audiobuf.get()[j] = 0;
-            }
-          }
-          else if (g0 == 1.0f && g1 == 1.0f)
-          {
-            int32_t *a = audiobuf.get();
-            for (uint8_t j = 0; j < _N_; ++j)
-            {
-              int32_t v = a[j] >> 13;   // signed_saturate_rshift(a >> 4, 24, 9)
-              v = v < -(1 << 23) ? -(1 << 23) : (v > (1 << 23) - 1 ? (1 << 23) - 1 : v);
-              s[j] += v;
-              a[j] = 0;
-            }
-            summed[b] = true;
-          }
-          else
-          {
-            // MiniDexed: the note's gain, from where the last block ended
-            float step = (g1 - g0) / _N_;
-            for (uint8_t j = 0; j < _N_; ++j)
-            {
-              g0 += step;
-              out[j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0 * g0;
-              audiobuf.get()[j] = 0;
-            }
-            voices[note].gain_now = g1;
-          }
-        }
-      }
-    }
+    if (slow > 0)
+      playSlow(slow_notes, slow, mod, nb, by_note, sum.get(), summed, buffer + i);
     for (int b = 0; b < nb; b++)
     {
       if (summed[b])
@@ -717,6 +713,7 @@ void Dexed::notesOver(float *out)
   bool by_note = false;
 #ifdef FM_FAST
   int quick = 0;
+  bool waves = false;
   uint8_t quick_notes[256];
 #endif
   for (uint8_t note = 0; note < used_notes; note++)
@@ -725,7 +722,10 @@ void Dexed::notesOver(float *out)
       voices[note].dx7_note->refreshExt();
 #ifdef FM_FAST
       if (engineType == MSFA && use_quick && voices[note].dx7_note->quick())
+      {
         quick_notes[quick++] = note;
+        waves = waves || voices[note].dx7_note->hasWaves();
+      }
       else
 #endif
         slow_notes[slow++] = note;
@@ -743,26 +743,42 @@ void Dexed::notesOver(float *out)
   if (quick > 0)
     switch (over)
     {
-      case 2: playQuickOver<2>(quick_notes, quick, mod, by_note, sum, out); break;
-      case 4: playQuickOver<4>(quick_notes, quick, mod, by_note, sum, out); break;
-      case 8: playQuickOver<8>(quick_notes, quick, mod, by_note, sum, out); break;
-      case 16: playQuickOver<16>(quick_notes, quick, mod, by_note, sum, out); break;
-      default: playQuickOver<32>(quick_notes, quick, mod, by_note, sum, out);
+#define RUNS(n) \
+        if (waves) \
+          playQuickOver<n, true>(quick_notes, quick, mod, by_note, sum, out); \
+        else \
+          playQuickOver<n, false>(quick_notes, quick, mod, by_note, sum, out); \
+        break;
+      case 2: RUNS(2)
+      case 4: RUNS(4)
+      case 8: RUNS(8)
+      case 16: RUNS(16)
+      default: RUNS(32)
+#undef RUNS
     }
 #endif
 
-  for (int i = 0; i < slow; i++)
+  for (int at = 0; at < slow; at += FmCore::Together)
   {
-    ProcessorVoice &voice = voices[slow_notes[i]];
-    NoteRuns runs;
-    voice.dx7_note->prepareRuns(mod, &controllers, runs);
+    const int n = slow - at < FmCore::Together ? slow - at : (int) FmCore::Together;
+    NoteRuns runs[FmCore::Together];
+    for (int k = 0; k < n; k++)
+      voices[slow_notes[at + k]].dx7_note->prepareRuns(mod, &controllers, runs[k]);
     for (int part = 0; part < over; part++)
     {
-      AlignedBuf<int32_t, _N_> buf;
-      memset(buf.get(), 0, _N_ * sizeof(int32_t));
-      voice.dx7_note->renderPart(buf.get(), &controllers, runs, part, lg_over);
-      addRun(voice, buf.get(), part * _N_, _N_, sum, out);
+      AlignedBuf<int32_t, _N_ * FmCore::Together> buf;
+      FmCore::Note notes[FmCore::Together];
+      FmCore::Run run[FmCore::Together];
+      memset(buf.get(), 0, n * _N_ * sizeof(int32_t));
+      for (int k = 0; k < n; k++)
+        notes[k] = voices[slow_notes[at + k]].dx7_note->partToRender(buf.get() + k * _N_, &controllers, runs[k],
+                                                                     part, lg_over, run[k]);
+      controllers.core->render(notes, n);
+      for (int k = 0; k < n; k++)
+        addRun(voices[slow_notes[at + k]], notes[k].output, part * _N_, _N_, sum, out);
     }
+    for (int k = 0; k < n; k++)
+      voices[slow_notes[at + k]].dx7_note->endRuns(&controllers, runs[k]);
   }
   for (int j = 0; j < size; j++)
     out[j] += sum[j] * (1.0f / 32768.0f);

@@ -424,14 +424,6 @@ class Dexed
     // MiniDexed: where the notes are (Dexed::Dexed), and each one's size
     uint8_t *notes_mem = NULL;
     static const size_t NoteStride = (sizeof(Dx7Note) + 63) & ~(size_t) 63;
-    // MiniDexed: a group's extended loops done ahead (getSamples,
-    // FmCore::loop_jobs), apart: the DX7's notes never touch it
-    struct LoopWork {
-      AlignedBuf<int32_t, _N_ * FmCore::MaxLoopJobs> out;
-      FmOpKernel::LoopJob jobs[FmCore::MaxLoopJobs];
-      FmCore::ExtAhead ahead[4];
-    };
-    LoopWork *loop_work = NULL;
 
   protected:
     uint8_t init_voice[NUM_VOICE_PARAMETERS] = {
@@ -467,12 +459,15 @@ class Dexed
     // MiniDexed: whether notes play the quick way where they can (FastUnit);
     // false: as every other note (the tests: the same samples either way)
     bool use_quick = true;
+    void playSlow(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
+                  int32_t *sum, bool *summed, float *out);
 #ifdef FM_FAST
+    template <bool Waves>
     void playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
                    int32_t *sum, float *out);
     FastShapes shapes;
     static void addNote(ProcessorVoice &voice, const int32_t *in, float *out);
-    template <int Over>
+    template <int Over, bool Waves>
     void playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note, int32_t *sum, float *out);
 #endif
     uint8_t max_notes;

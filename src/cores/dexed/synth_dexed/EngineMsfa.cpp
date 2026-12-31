@@ -23,82 +23,75 @@
 
 static const int32_t kLevelThresh = 1120;
 
-// As render decides it: the operator with feedback, played by compute_fb
-int EngineMsfa::fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift,
-                       int32_t *out, FmOpKernel::FbJob *job) {
-  if (feedback_shift >= 16)
-    return -1;
-  const FmAlgorithm &alg = algorithms[algorithm < ClassicAlgorithms ? algorithm : 0];
-  for (int op = 0; op < 6; op++) {
-    int32_t flags = alg.ops[op];
-    if ((flags & 0xc0) != 0xc0 || ((flags >> 4) & 3) != 0)
-      continue;
-    FmOpParams &param = params[op];
-    int32_t gain1 = param.gain_out;
-    int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
-    if (!(gain1 >= kLevelThresh || gain2 >= kLevelThresh)
-        || !FmOpKernel::is_sine_fb(param.wave, param.amount, op_table(op, param.wave), &op_noise[op]))
-      return -1;
-    job->output = out;
-    job->phase = param.phase;
-    job->freq = param.freq;
-    job->gain1 = gain1;
-    job->gain2 = gain2;
-    job->fb_buf = fb_buf;
-    job->fb_shift = feedback_shift;
-    return op;
-  }
-  return -1;
+// Whether a note's operator is heard this block (oversampled: this run)
+static inline bool sounds(const FmCore::Note &note, int op) {
+  return note.run != NULL ? note.run->sounding >> op & 1
+         : note.params[op].gain_out >= kLevelThresh || note.gain2(op) >= kLevelThresh;
 }
 
-void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
-  if (algorithm >= ClassicAlgorithms) {   // MiniDexed: a script's (FmCore::set_extended)
-    if (render_ext(output, params, algorithm, fb_buf, feedback_shift))
-      return;
-    algorithm = 0;        // (none defined there)
+// MiniDexed: the notes' feedback operators first, together (compute_loops), then
+// each note's others
+void EngineMsfa::render_dx7(const Note *notes, int n, int algorithm) {
+  const FmAlgorithm &alg = algorithms[algorithm];
+  // (the operator with feedback, one in every algorithm: no other goes into it)
+  int fb_op = 0;
+  while ((alg.ops[fb_op] & (FB_IN | FB_OUT)) != (FB_IN | FB_OUT))
+    if (++fb_op == 6)
+      break;
+  AlignedBuf<int32_t, _N_ * Together> fb_out;
+  bool fb_done[Together];
+  FmOpKernel::Loop loops[Together];
+  int nloops = 0;
+  for (int k = 0; k < n; k++) {
+    const Note &note = notes[k];
+    fb_done[k] = false;
+    if (fb_op == 6 || note.fb_shift >= 16 || !sounds(note, fb_op))
+      continue;
+    const FmOpParams &p = note.params[fb_op];
+    FmOpKernel::Loop &l = loops[nloops++];
+    l.n = 1;
+    l.op[0] = { p.wave, p.amount, p.width, note.table(fb_op), &note.noise[fb_op], NULL,
+                p.phase, p.freq, p.gain_out, note.gain2(fb_op) };
+    l.output = fb_out.get() + k * _N_;
+    l.add = false;
+    l.fb_buf = note.fb_buf;
+    l.fb_shift = note.fb_shift;
+    fb_done[k] = true;
   }
-  const FmAlgorithm alg = algorithms[algorithm];
-  bool has_contents[3] = { true, false, false };
-  for (uint8_t op = 0; op < 6; op++) {
-    int32_t flags = alg.ops[op];
-    bool add = (flags & OUT_BUS_ADD) != 0;
-    FmOpParams &param = params[op];
-    int32_t inbus = (flags >> 4) & 3;
-    int32_t outbus = flags & 3;
-    int32_t *outptr = (outbus == 0) ? output : buf_[outbus - 1].get();
-    int32_t gain1 = param.gain_out;
-    int32_t gain2 = this->gain2(params, op);
-    param.gain_out = gain2;
+  if (nloops > 0)
+    FmOpKernel::compute_loops(loops, nloops, over);
 
-    if (run != NULL ? run->sounding >> op & 1 : gain1 >= kLevelThresh || gain2 >= kLevelThresh) {
-      if (!has_contents[outbus]) {
-        add = false;
-      }
-      if (inbus == 0 || !has_contents[inbus]) {
-        // todo: more than one op in a feedback loop
-        if (op == fb_op && fb_out != NULL) {
-          // MiniDexed: done ahead (fb_job): as compute_fb leaves it
+  for (int k = 0; k < n; k++) {
+    const Note &note = notes[k];
+    bool has_contents[3] = { true, false, false };
+    for (int op = 0; op < 6; op++) {
+      int32_t flags = alg.ops[op];
+      bool add = (flags & OUT_BUS_ADD) != 0;
+      FmOpParams &param = note.params[op];
+      int32_t inbus = (flags >> 4) & 3;
+      int32_t outbus = flags & 3;
+      int32_t *outptr = (outbus == 0) ? note.output : buf_[outbus - 1].get();
+      const bool sounding = sounds(note, op);
+      int32_t gain1 = param.gain_out;
+      int32_t gain2 = note.gain2(op);
+      param.gain_out = gain2;
+
+      if (sounding) {
+        if (!has_contents[outbus])
+          add = false;
+        if (op == fb_op && fb_done[k]) {
+          const int32_t *done = fb_out.get() + k * _N_;
           for (int i = 0; i < _N_; i++)
-            outptr[i] = add ? outptr[i] + fb_out[i] : fb_out[i];
-        } else if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
-          // cout << op << " fb " << inbus << outbus << add << endl;
-          FmOpKernel::compute_fb_wave(param.wave, param.amount, op_table(op, param.wave), outptr, param.phase, param.freq,
-                                      gain1, gain2,
-                                      fb_buf, feedback_shift, add, &op_noise[op], param.width, over);
-        } else {
-          // cout << op << " pure " << inbus << outbus << add << endl;
-          FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, NULL, param.phase, param.freq,
-                                   gain1, gain2, add, &op_noise[op], param.width, over);
-        }
-      } else {
-        // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
-        FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, buf_[inbus - 1].get(),
-                                 param.phase, param.freq, gain1, gain2, add, &op_noise[op], param.width, over);
+            outptr[i] = add ? outptr[i] + done[i] : done[i];
+        } else
+          FmOpKernel::compute_wave(param.wave, param.amount, note.table(op), outptr,
+                                   inbus != 0 && has_contents[inbus] ? buf_[inbus - 1].get() : NULL,
+                                   param.phase, param.freq, gain1, gain2, add, &note.noise[op], param.width, over);
+        has_contents[outbus] = true;
+      } else if (!add) {
+        has_contents[outbus] = false;
       }
-      has_contents[outbus] = true;
-    } else if (!add) {
-      has_contents[outbus] = false;
+      param.phase += param.freq << LG_N;
     }
-    param.phase += param.freq << LG_N;
   }
 }

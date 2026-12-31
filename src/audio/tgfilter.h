@@ -25,7 +25,7 @@
 // The TG's filter, on all of its notes together: the classic one (upstream's, the OB-Xd's) and two that
 // saturate. The DX7's, whose engine it came from, and any other core's, in mono or stereo (tgtone.h):
 // processTwo has the two sides as two objects with the same settings, done side by side, and gives
-// each what process gives. **The members stay where they are:** they are in Dexed, and moving them
+// each what process gives (the classic to the bit, the others but for rounding). **The members stay where they are:** they are in Dexed, and moving them
 // made its notes slower (notes/synth.md).
 
 class PluginFx {
@@ -41,7 +41,6 @@ class PluginFx {
     float mm;
     float mmt;
     int32_t mmch;
-    inline float NR24(float sample, float g, float lpc);
 
     // preprocess values taken the UI
     float rCutoff;
@@ -71,7 +70,13 @@ class PluginFx {
     float dc_r;
 
     inline bool before(float *work, uint16_t sampleSize);
-    inline float classic(float s, float g, float lpc);
+    struct Classic {
+      float g, one_g, lpc, ml, R24, one_G, low, one_low, bright, one_bright, damp, damp_inv;
+      double level;
+    };
+    inline Classic coefficients(void) const;
+    template <class V, class Get, class Put>
+    static inline void classic(const Classic &p, V (&s)[6], uint16_t sampleSize, const Get &get, const Put &put);
 
   public:
     PluginFx();
@@ -109,8 +114,8 @@ class PluginFxNL {
     uint8_t nMode;              // the mode the state is for
     void targets(const PluginFx &fx);
     void start(const PluginFx &fx);
-    void processSVF(float *work, uint16_t sampleSize);
-    void processSSL(float *work, uint16_t sampleSize);
+    template <bool Linear, class V, class Get, class Put>
+    inline void block(bool isSVF, V (&s)[4], uint16_t sampleSize, const Get &get, const Put &put) const;
 
   public:
     PluginFxNL();

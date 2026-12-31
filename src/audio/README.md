@@ -18,6 +18,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`sources.sh`](sources.sh) | which of these files whoever compiles a TG's or the engine's sound needs: one list, for the Makefile, the editor's engine, the renderer and the tests |
 | [`tgtone`](tgtone.h) | the DX7's filter and compressor, for all the notes of a TG of any other core, which `tgnotes` puts them through |
 | [`tgfilter`](tgfilter.h), [`tgcompressor`](tgcompressor.h) | those themselves, which the DX7's engine has too |
+| [`arctan`](arctan.h) | the arctangent of the classic filter, for one side or two at once |
 | [`beats`](beats.h) | the notes that the delay and the LFOs may be in time with |
 | [`overdrive`](overdrive.h) (`.cpp`) | one channel of the overdrive: each TG's in the DX7's engine, and the drive on the whole mix |
 | [`halfband`](halfband.h) | the way down from an oversampled TG, 2 to 32 times the rate, every core's (`tgnotes.h` and the DX7's engine use it); and from twice the rate and up again, for the plate |

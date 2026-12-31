@@ -349,11 +349,53 @@ with every hash the same.
   they have changed; what a block's modulation is for every note is worked out once.
 - **The quick path** (below).
 
+## The waves, the loops and the filters (30 December 2026)
+
+What the quick path left: the waves ([`waves.md`](waves.md#8-performance-budgets-and-measurements) has their table), scripts' algorithms and their
+loops, and the TG filters. The samples are the same to the bit. Pi 4, before and after in one kernel, by turns:
+
+| Cycles a note a block of 64, 16 notes | Before | After |
+|---|---|---|
+| a script's algorithm without a loop | 2840 | 2860 |
+| a loop of three operators; two of them | 3870, 4820 | 3500, 4070 |
+| a loop of three on W4; on a table | 7030, 7140 | 4280, 3730 |
+| a loop with inputs | 5090 | 3650 |
+| a loop of three, oversampled 2x | 10870 | 7560 |
+| mki, opl | 7770, 8510 | the same |
+
+| Cycles a block of 64 | Before | After | Two sides: before | After |
+|---|---|---|---|---|
+| the classic filter | 12760 | 11620 | 25670 | 14940 |
+| the SVF, no drive | 4930 | 3090 | 5310 | 3820 |
+| the ladder, no drive | 7920 | 5320 | 9170 | 7110 |
+| the SVF, the ladder, driven | 4940, 7900 | the same | 5330, 9180 | 5450, 9630 |
+
+- **16 samples side by side in the waves' kernels,** by steps: the A72's queues hold about 8 operations of floating point, so it does not find
+  the next vector's work by itself. An unrolled loop alone gained nothing.
+- **Four notes' loops side by side,** each sample's state in registers. A multiplication of 32 bits by 32 (`mul_wide`) is asked for by name: GCC
+  made some of 64 by 64, which hold up the next. The last sample is held, not read back from the output (5 cycles more to wait).
+- **The filters wait for their own last sample.** The classic's `atanf` is in line, for two sides at once (`arctan.h`). With no drive the SVF's
+  square root is of a square, so it is left out; the ladder's then waits for no sample.
+- **GCC fuses products and sums as it likes** (`a * b + c`, and `vaddq` of a `vmulq`), otherwise in the code for two sides than in that for one,
+  and otherwise once a term is a constant. `vmlaq_f32` keeps two roundings. The kernel's `atanf` has no fused sums and the toolchain's own has:
+  compare with circle-stdlib's `libm.a`. 620 hashes missed both; thousands of random settings (`test filters`) did not.
+
+**The sine's own path** is all but as fast as it was: `synthbench` 1211-1212 ns, main 1207-1208 (0.3%), twice each by turns on one Pi, both 350aa0e4. That took work: at first it was
+1223-1238 with not one instruction more. The loops (55 KB) and `Dx7Note::plan` (3 KB) are more than the 48 KB of the first instruction cache, so where the linker
+puts them decides which of them take each other's place. Main itself, only moved, takes 1207-1221. They have fixed places now
+(`plan` at a 16 KB boundary, the 1x loops 4 KB past one). And the slow notes' buffers left `getSamples`' stack (`Dexed::playSlow`): about 6 ns. Compare a change with main moved
+the same way, before you look for the fault in it. And `deploy.py try` installs what it tried: after a reboot the Pi has your kernel, not main's.
+
+**Tried and dropped:** the phases and gains of a loop worked out before it (slower: more loads); a loop of generic operators with a `switch` for
+each (all sines 15% slower: they, and tables, have a loop of their own).
+
+**To measure:** `~/build/opt-ext/` (not in the repository), as `~/build/opt/` below: `run.sh`, `two.sh` (the filters), `pi.sh`.
+
 ## The quick path (24 December 2026)
 
 The DX7's 32 algorithms on the msfa engine with every operator on the sine, which is nearly
 every note, have a renderer of their own: [`fm_fast.h`](../src/cores/dexed/fm_fast.h), with its loops written as
-assembly at build time by [`fm_fast_loops.py`](../src/cores/dexed/fm_fast_loops.py). Any other note (a wave, a script's algorithm,
+assembly at build time by [`fm_fast_loops.py`](../src/cores/dexed/fm_fast_loops.py). A note with waves plays its sines with it too (30 December). Any other note (a script's algorithm,
 mki, opl) plays as before (mki 1-4% quicker, the same output). A cycle is 0.67 ns at 1.5 GHz.
 
 **What a Cortex-A72 does with a vector** (measured, cycles each when independent):
