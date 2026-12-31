@@ -58,7 +58,7 @@ static const size_t RecorderFrames = 3 * 4096 + 1000;	// (a loop has room for wh
 static float s_Buffer[2 * RecorderFrames];
 static CUSBOutput *s_pUSB;
 static CEventLog s_Log;
-static volatile bool s_bEnd = false;
+static volatile bool s_bEnd = false, s_bCoresEnd = false;	// (core 1 first: it waits for the others in each chunk)
 static volatile unsigned s_nChunks = 0;
 
 // ---- Cores 1 to 3: CMiniDexed's KickCores, WaitCores and Run
@@ -74,7 +74,7 @@ static void Core2 (unsigned nCore)
 		s_CoreStatus[nCore] = CoreStatusIdle;
 		while (s_CoreStatus[nCore] == CoreStatusIdle)
 		{
-			if (s_bEnd) return;
+			if (s_bCoresEnd) return;
 			std::this_thread::yield ();
 		}
 		DataMemBarrier ();
@@ -389,6 +389,7 @@ int main (int argc, char **argv)
 	s_Recorder.Stop ();
 	s_bEnd = true;
 	One.join ();
+	s_bCoresEnd = true;
 	Two.join ();
 	Three.join ();
 	printf (s_nFailed ? "%u FAILED\n" : "ok\n", s_nFailed);
