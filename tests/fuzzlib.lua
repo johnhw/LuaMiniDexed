@@ -91,12 +91,16 @@ end
 -- The faults made on purpose: those whose place or text has one of a fuzz's M.Expected (plain
 -- text), as M.meant(Expected) gave them. fault.report is wrapped, once (each fuzz's are left
 -- out of all: two may run at once)
-local meant_texts, meant = {}, 0
+local meant_texts, meant, others = {}, 0, 0
 local real_report = nil
 local function counting(where, err)
   local text = tostring(where) .. " " .. tostring(err)
-  for t in pairs(meant_texts) do
-    if text:find(t, 1, true) then meant = meant + 1 break end
+  local on_purpose = false
+  for t in pairs(meant_texts) do on_purpose = on_purpose or text:find(t, 1, true) ~= nil end
+  if on_purpose then meant = meant + 1
+  elseif others < 20 then               -- (said here: the log leaves out what a place repeats, and one in 84,000 was not to be found)
+    others = others + 1
+    print("fuzz: not on purpose: " .. text)
   end
   return real_report(where, err)
 end

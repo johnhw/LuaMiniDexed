@@ -163,6 +163,7 @@ echo "(none)" >> "$OUT/$NAME.expected"	# (grep -v -f of an empty file drops ever
 ERRS=$(grep -a "attempt to \|bad argument\|stack overflow\|table index is\|got no value\|expected, got" "$LOG" |
 	grep -avF -f "$OUT/$NAME.expected" |
 	sed 's/^.*lua: //' | tr -d '\r' | sort | uniq -c | sort -rn)
+grep -a "lua: fuzz: not on purpose: " "$LOG" | sed 's/^.*lua: //' | tr -d '\r' | head -20
 [ -n "$ERRS" ] && { echo "Lua errors logged:"; echo "$ERRS" | head -40; STATUS=1; }
 for N in "${NAMES[@]}"; do
 	grep -aq "lua: $N: verdict PASS" "$LOG" || STATUS=1
