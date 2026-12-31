@@ -142,9 +142,9 @@ return function(M)
     end
     local function get(name, what)
       return menu.command_item { name = name, live = true,
-        format = function() return swap.waits() == what and "Waiting: stop?" or "from the DX7" end, run = function()
-          if swap.waits() == what then return swap.stop() end
-          menu.message(name, "Asking", "", swap.AskMs, true)
+        format = function() return swap.waits(menu.tg()) == what and "Press: stop" or "from the DX7" end, run = function()
+          if swap.waits(menu.tg()) == what then return swap.stop() end
+          menu.message(name, "Asking", "", what == "bank" and swap.AskBankMs or swap.AskMs, true)
           swap.get(menu.tg(), what, function(how, more)
             if how == "wait" then menu.message(name, more and "Came damaged" or "No answer", more and "Send it again" or "Send it now", 6000, true)
             else menu.message(name, how and "Got it" or "Nothing", more, nil, true) end

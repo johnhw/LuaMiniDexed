@@ -1546,7 +1546,7 @@ channel. On the DX7, make system information available ("SYS INFO AVAIL", with t
 - **Send Voice:** what a DX7 has not (operator waves, TX81Z tuning, key curves, the filter, the overdrive) is asked about first: "Lose waves?". It would sound different
   there. An operator that is off is sent with an output level of 0, which sounds the same.
 - **Send Bank** sends the bank as it is stored, all 32 voices, **over those in the DX7's memory**. Save them first, with Get Bank.
-- **Get Voice, Get Bank** ask the DX7. Some answer (the TX7's manual describes it); for the first DX7 no manual that we found says so. After a second and a half the display says "Send it now": send
+- **Get Voice, Get Bank** ask the DX7. Some answer (the TX7's manual describes it); for the first DX7 no manual that we found says so. After a second and a half (a bank: three) the display says "Send it now": send
   it from the DX7's own panel within a minute. The next voice that comes, on any channel, goes to this TG, and Undo has the one before back. A bank is
   saved as a new one, and its number is shown. Select again stops the waiting.
 

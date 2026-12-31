@@ -4,8 +4,9 @@
 --   swap.send_voice(tg)     to the port midi.voice_dump_device, on the channel midi.dx7_channel: true, or nil and why
 --   swap.send_bank(tg)      the 32 of the bank that the TG has, as they are stored
 --   swap.get(tg, kind, told)    "voice" or "bank": asks the DX7 for it, and takes the next that comes, from any input and on any
---                           channel, for M.WaitMs. told("wait"): none came in M.AskMs, so somebody is to send it by hand; told(true,
+--                           channel, for M.WaitMs. told("wait"): none came in M.AskMs (a bank: M.AskBankMs), so somebody is to send it by hand; told(true,
 --                           what came); told(nil, why)
+--   swap.waits([tg])        what is waited for ("voice", "bank"; for that TG), or nil
 --   swap.stop()             waits no more
 --   swap.take(data, n)      (dx7sysex.lua) a dump that came: whether it was the one waited for
 --
@@ -25,6 +26,7 @@ local voices = require "voices"
 local M = {}
 
 M.AskMs = 1500
+M.AskBankMs = 3000             -- (its 4104 bytes are 1.3 s on a MIDI cable)
 M.WaitMs = 60000
 
 local LevelByte = 16            -- an operator's output level, of its 21 bytes (OP6's come first)
@@ -92,14 +94,14 @@ function M.stop()
   waiting = nil
 end
 
-function M.waits() return waiting and waiting.kind end
+function M.waits(tg) return waiting and (tg == nil or tg == waiting.tg) and waiting.kind or nil end
 
 function M.get(tg, kind, told)
   M.stop()
   local port, channel = where()
   local mine = { tg = tg, kind = kind, told = told }
   waiting = mine
-  mine.task = sched.after(M.AskMs, function()
+  mine.task = sched.after(kind == "bank" and M.AskBankMs or M.AskMs, function()
     mine.task = sched.after(M.WaitMs, function()
       waiting = nil
       told(nil, "none came")

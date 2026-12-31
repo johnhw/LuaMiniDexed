@@ -73,6 +73,7 @@ function M.run(log)
   local before = synth.voice_hash(1)
   out = {}
   swap.get(1, "voice", tell)
+  check("waits, for that TG alone", tostring(swap.waits(1)) .. " " .. tostring(swap.waits(2)), "voice nil")
   check("the request", out[1] and out[1][2], "\240\67\36\0\247")
   come(plain:sub(1, 2) .. "\9" .. plain:sub(4))         -- (on another channel)
   check("taken", told[1], "true INIT VOICE")
@@ -97,7 +98,7 @@ function M.run(log)
   check("stopped", #told, 0)
   swap.WaitMs = 100
   swap.get(1, "bank", tell)
-  pass(swap.AskMs + 200)
+  pass(swap.AskBankMs + 200)
   check("none at all", told[2], "nil none came")
 
   -- a bank

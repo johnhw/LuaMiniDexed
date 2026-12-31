@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage at a time: the next begins when the user has said so.** Stages 1 (the mends), 2 (the small features) and 3 (sharing) are done; 4 waits for the user's word. No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage at a time: the next begins when the user has said so.** Stages 1 (the mends), 2 (the small features), 3 (sharing) and 4 (real DX7s) are done; 5 waits for the user's word. No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -69,7 +69,7 @@ Voices and banks both ways, as a basic function (the user, 31 December 2026):
 
 Not in it: finding out by itself what is plugged in, and edits that go both ways as they are made. They are not necessary.
 
-**Untried for the moment,** as there is no real one to try it on: the docs say so. Which models answer a request, and what each must have switched on (memory protection, SYS INFO), is to be read up first.
+**Untried with a real one,** as there is none to try it on: the docs say so. Tried with the test Pi's serial MIDI and a computer that answers as a DX7 would, both ways. Which models answer a request: the TX7's manual describes it; of the first DX7 Yamaha's papers do not say so, so "send it now" is as good a way as the request.
 
 ## The kernels
 
