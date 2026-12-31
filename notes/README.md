@@ -110,6 +110,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | Note | What |
 |---|---|
 | [`open.md`](open.md) | everything unfinished, untried or undecided |
+| [`plan-1.8.md`](plan-1.8.md) | what lua-1.8 is to have, in order, as agreed with the user; not begun |
 | [`history.md`](history.md) | what was done when, the last review, where the old plans are |
 
 ## Elsewhere
