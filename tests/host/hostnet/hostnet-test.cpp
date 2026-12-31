@@ -64,6 +64,7 @@ static void Sockets (const char *pWhere, u16 nPort)
 	Check (Client.Connect (IP, nPort) == 0, pWhere, "connected");
 	CSocket *pServer = Listener.Accept (0, 0);
 	Check (pServer != 0, pWhere, "accepted");
+	if (!pServer) exit (1);
 	u8 Buffer[2000];
 
 	// What fn returns, and how long it took
@@ -139,11 +140,31 @@ static void Sockets (const char *pWhere, u16 nPort)
 	pUDP->~CSocket ();
 }
 
+// The first of four ports side by side that nobody on this computer has: other tests, simulated Pis and any program's
+// connections have some of them
+static u16 FreePorts (void)
+{
+	for (unsigned nTry = 0; nTry < 1000; nTry++)
+	{
+		const u16 nPort = 20000 + (getpid () + nTry) % 3000 * 4;	// (four to each process, below those that Linux gives out itself)
+		CNetSubSystem *pNet = (CNetSubSystem *) &s_nNow;
+		unsigned n = 0;
+		for (; n < 4; n++)
+		{
+			CSocket TCP (pNet, IPPROTO_TCP), UDP (pNet, IPPROTO_UDP);
+			if (TCP.Bind (nPort + n) != 0 || UDP.Bind (nPort + n) != 0) break;
+		}
+		if (n == 4) return nPort;
+	}
+	puts ("FAILED: no four free ports");
+	exit (1);
+}
+
 int main (void)
 {
 	setenv ("HOST_NET", "local", 1);
 	Check (NetStart (), "main", "the network");
-	const u16 nPort = 20000 + getpid () % 20000;
+	const u16 nPort = FreePorts ();
 	bool bTicks = false, bDone = false;
 	new CRun ([] { for (;;) { CScheduler::Get ()->MsSleep (1); s_nTicks++; } }, &bTicks);
 	Sockets ("in the main loop", nPort);
