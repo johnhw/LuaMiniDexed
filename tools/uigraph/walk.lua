@@ -209,6 +209,13 @@ return setmetatable(M, { __call = function(_, repo, out, options)
   end
   -- (whether Load asks "Reload it?" hangs on what was changed since, which a state here does not hold: it always asks)
   performance.ask_edited = function(done) done(nil, nil, true) end
+  -- (the users' own banks are read as Lua starts, which it does not here: [bank] = the voices it had)
+  local ownvoices, banks = require "ownvoices", {}
+  local store = ownvoices.store
+  ownvoices.store = function(core, bank, n, voice)
+    banks[bank] = banks[bank] or bank.voices
+    return store(core, bank, n, voice)
+  end
   local restarted = false
   world.native.md_reboot = function() restarted = true end
   world.native.md_reboot_as = function() restarted = true return 1 end
@@ -269,7 +276,12 @@ return setmetatable(M, { __call = function(_, repo, out, options)
     said[text] = true
   end
 
-  local function settle() if performance.busy() then world.settle() end end
+  -- (and what goes on by itself, a voice being stored: else it would be written after the card is put back)
+  local jobs = require "jobs"
+  local function settle()
+    if performance.busy() then world.settle() end
+    while jobs.busy() do jobs.tick() end
+  end
   local function act(a)
     local ok, why = actions.run(controls[a][2], controls[a][3])
     if ok == nil then strange(("%s: %s"):format(names[a], tostring(why))) end
@@ -324,6 +336,7 @@ return setmetatable(M, { __call = function(_, repo, out, options)
   local function put_back_card()
     if not next(written) then return end
     os.execute(("rm -rf '%s' && cp -a '%s.was' '%s'"):format(card, card, card))
+    for b, voices in pairs(banks) do b.voices = voices end
     synth.start(world.cfg)              -- (the voice banks are listed only at the start)
     begin()
     for path in pairs(written) do written[path] = nil end

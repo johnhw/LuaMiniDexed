@@ -512,7 +512,7 @@ function Do.sysex()
     sx("\x09", num(r(0, 16383), 2))
   else                          -- anything after the header (but a reboot: not sent, above)
     local body = random_bytes(r(0, 40), r(1, 2) == 1 and 127 or 255) .. (r(1, 2) == 1 and "\xF7" or "")
-    if body == string.char(require("scripts").Commands.reboot, 0xF7) then body = "\xF7" end
+    if body == string.char(require("upload").Commands.reboot, 0xF7) then body = "\xF7" end
     require("midi").input("virtual", Head .. body)
   end
   return nil, x
