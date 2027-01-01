@@ -293,7 +293,7 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   change the boot steps. To try scripts in QEMU, put them in `qemu/extra/lua/` and rerun
   [`qemu/make-sd.sh`](../qemu/make-sd.sh). `io.open("SD:/...")` works from Lua.
 * **Kernel size:** [`tools/circle-build.sh`](../tools/circle-build.sh) sets `KERNEL_MAX_SIZE`
-  (0x600000, 6 MB), which covers code, data and
+  (0x800000, 8 MB; 6 until 1 January 2027, when the DX7 alone had 0.5 MB left), which covers code, data and
   bss. The build checks it and prints what is left (`kernelcheck`). A change to it
   rebuilds Circle.
 

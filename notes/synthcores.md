@@ -202,7 +202,7 @@ Its cost, worked out and not measured: 3 to 4.5 us a note for 64 frames on a Pi 
 
 | Shared | So | Checked by |
 |---|---|---|
-| **the size:** 6 MB with its static data (`KERNEL_MAX_SIZE`) | all five cores leave 10 KB, the DX7 alone 1.2 MB (QEMU's kernel, 27 December 2026). **There will be no kernel with every core in it** (the user, that day); how they are packaged is decided later. A new core is made and tried in a kernel of its own (`SYNTH_CORE=NAME`) | the build |
+| **the size:** 8 MB with its static data (`KERNEL_MAX_SIZE`; 6 until 1 January 2027) | a Pi 4's kernel with the DX7 alone has 5.8 MB, with the sampler too 6.5. Of it 1.8 MB is the Lua modules' text. **There will be no kernel with every core in it** (the user, that day); how they are packaged is decided later. A new core is made and tried in a kernel of its own (`SYNTH_CORE=NAME`) | the build |
 | **the names in C++:** the linker takes one of two classes' inline functions of the same name, without a word. reSID has a `Filter` and a `Voice` outside any namespace | our code is in the core's namespace, an `engine/`'s names have its prefix. Two upstreams that clash: one is included inside its core's namespace, as TinySoundFont is | [`corecode.sh`](../tools/corecode.sh) `clash`, in `run-core.sh` with several cores |
 | **the include folders:** one list for the whole kernel | a core adds none: with two headers of one name one core gets the other's (tried: it did not compile) | review: only the DX7 adds any (its upstream needs them); the others include by path |
 | **the names of the Lua modules** | another name | host test `cores` |

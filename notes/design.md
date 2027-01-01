@@ -402,7 +402,7 @@ How it goes:
    the reset SysEx.
 2. **Kernel size:** Lua source compressed in the kernel (raw deflate), with each module's
    bytecode, which is loaded instead of parsing the source (`LUA_BYTECODE=0` builds the
-   sources only). The kernel limit is 6 MB (`KERNEL_MAX_SIZE`); the build prints what is left.
+   sources only). The kernel limit is 8 MB (`KERNEL_MAX_SIZE`); the build prints what is left.
 3. **Testing:** QEMU (a Pi 3) for the suite; real hardware is a Pi 4.
 4. **Libraries:** an `lfs` shim and [`inspect.lua`](../src/lua/3rdparty/inspect.lua) only.
 5. **Main loop:** pure Lua, no C++ note fast path; slow work in steps.

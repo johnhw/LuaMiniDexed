@@ -35,7 +35,7 @@ CIRCLE_OPTIONS=(
 	# the heap's block sizes: a freed block bigger than the largest is lost
 	# (Circle's heap), so Lua's are kept to 16 MB (luaengine.cpp)
 	-o HEAP_BLOCK_BUCKET_SIZES=0x40,0x400,0x1000,0x4000,0x10000,0x40000,0x80000,0x100000,0x180000,0x200000,0x300000,0x400000,0x600000,0x800000,0xC00000,0x1000000
-	--kernel-max-size 6	# (MB)
+	--kernel-max-size 8	# (MB)
 )
 
 circle_stamp_file() { (cd circle-stdlib && realpath "$(git rev-parse --git-path minidexed-build)"); }
