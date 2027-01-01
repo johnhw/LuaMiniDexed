@@ -200,6 +200,8 @@ class Dx7Note {
     // 8-aligned, 6 used, OP1 first, 0.75 dB steps), read at each block as
     // one word; NULL: none
     void setOpGain(const int8_t *gain) { op_gain_ = gain != NULL ? gain : no_gain_; }
+    // MiniDexed: the TG's operator pitches (Dexed::setOpPitch: octaves << 24, op 0 is OP6); NULL: none
+    void setOpPitch(const int32_t *pitch) { op_pitch_ = pitch != NULL ? pitch : no_pitch_; }
     // MiniDexed: the TG's operators' tables (Dexed::setOpTables; OP1
     // first): an operator on a table wave with 2 or more morphs
     void setOpTables(const FmTableSeq *seq) { op_seq_ = seq; }
@@ -218,6 +220,7 @@ class Dx7Note {
 
   private:
     static const int8_t no_gain_[8];
+    static const int32_t no_pitch_[6];
     void applyOpGains(const Controllers *ctrls);
     void preparePitch(BlockMod &mod, const Controllers *ctrls);
     void prepareLevels(BlockMod &mod, const Controllers *ctrls);
@@ -283,6 +286,7 @@ class Dx7Note {
     // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
     // note's velocity sets it (op 0 is OP6, as params_)
     const int8_t *amount_offset_;
+    const int32_t *op_pitch_;  // (setOpPitch)
     const int8_t *op_table_;
     uint8_t note_amount_[6];
     // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):

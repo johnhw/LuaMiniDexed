@@ -141,7 +141,7 @@ class Controllers {
 
     uint8_t opSwitch;
     // MiniDexed: what a note's frequencies were set for (Dx7Note::freq_switch_): the operators on, and above them a
-    // count of the changes to op_pitch. One word, so that a note asks no more than it did
+    // count of the changes to Dexed::op_pitch. One word, so that a note asks no more than it did
     // SHARED: a curve (core 1) and core 0 set it, the rendering core reads; guard: lock m_SpinLock; the lock is CToneGenerator's
     uint16_t freqs_for;
 
@@ -149,13 +149,7 @@ class Controllers {
       opSwitch = ops;
       freqs_for = (freqs_for & 0xff00) | ops;
     }
-    // op 0 is OP6, as a note has them
-    void setOpPitch(int op, int32_t pitch) {
-      if (op_pitch[op] == pitch)
-        return;
-      op_pitch[op] = pitch;
-      freqs_for += 0x100;
-    }
+    void opPitchChanged() { freqs_for += 0x100; }
 
     FmMod wheel;
     FmMod foot;
@@ -169,7 +163,6 @@ class Controllers {
       pitch_mod = 0;
       eg_mod = 0;
       freqs_for = 0;
-      for (int op = 0; op < 6; op++) op_pitch[op] = 0;
     }
 
     void refresh() {
@@ -199,9 +192,6 @@ class Controllers {
       amp_val_[h] = pt;
       return pt;
     }
-
-    // MiniDexed: each operator's pitch moved from the voice's, in every note (octaves << 24; op 0 is OP6)
-    int32_t op_pitch[6];
 
   private:
     // (no sensamp is ~0: it is at most 1 << 24)

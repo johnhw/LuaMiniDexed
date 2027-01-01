@@ -101,6 +101,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
       voices[i].dx7_note = new (at + NoteStride * i) Dx7Note;
       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
       voices[i].dx7_note->setOpGain(op_gain);
+      voices[i].dx7_note->setOpPitch(op_pitch);
       voices[i].dx7_note->setOpTables(op_seq);
       if (over > 1)
         voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
@@ -829,7 +830,7 @@ void Dexed::resetOpExt(void)
   memset(op_amount_offset, 0, sizeof(op_amount_offset));
   memset(op_gain, 0, sizeof(op_gain));
   for (int op = 0; op < 6; op++)
-    controllers.setOpPitch(op, 0);
+    setOpPitch(op, 0);
   memset(op_table, -1, sizeof(op_table));
   memset(op_seq, 0, sizeof(op_seq));
   opExtChanged();
@@ -867,8 +868,13 @@ void Dexed::setOpGain(uint8_t op, int gain)
 
 void Dexed::setOpPitch(uint8_t op, float semitones)
 {
-  if (op < 6)
-    controllers.setOpPitch(5 - op, (int32_t) lrintf(constrain(semitones, -48.0f, 48.0f) * ((1 << 24) / 12.0f)));
+  if (op >= 6)
+    return;
+  const int32_t pitch = (int32_t) lrintf(constrain(semitones, -48.0f, 48.0f) * ((1 << 24) / 12.0f));
+  if (op_pitch[5 - op] == pitch)
+    return;
+  op_pitch[5 - op] = pitch;
+  controllers.opPitchChanged();
 }
 
 void Dexed::setOpAmountOffset(uint8_t op, int offset)

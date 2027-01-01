@@ -222,6 +222,7 @@ Dx7Note::Dx7Note() {
   op_ext_ = NULL;
   amount_offset_ = NULL;
   op_gain_ = no_gain_;
+  op_pitch_ = no_pitch_;
   op_table_ = NULL;
   op_seq_ = NULL;
   ext_serial_ = NULL;
@@ -381,6 +382,8 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
 // raised, a finished note would never be silent
 const int8_t Dx7Note::no_gain_[8] __attribute__((aligned(8))) = { 0 };
 
+const int32_t Dx7Note::no_pitch_[6] = { 0 };
+
 void Dx7Note::applyOpGains(const Controllers *ctrls) {
   for (int op = 0; op < 6; op++) {
     int gain = op_gain_[5 - op];
@@ -477,7 +480,7 @@ void Dx7Note::setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers 
       continue;
     int32_t basepitch = basepitch_[op];
     if (opMode[op]) {
-      params_[op].freq = Freqlut::lookup(basepitch + pitch_base + ctrls->op_pitch[op]);
+      params_[op].freq = Freqlut::lookup(basepitch + pitch_base + op_pitch_[op]);
     } else {
       // If portamento is enabled but there is no transition, use basepitch_
       if (porta_rateindex_ >= 0) {
@@ -495,7 +498,7 @@ void Dx7Note::setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers 
         }
         // else: no transition, use basepitch_ as is
       }
-      params_[op].freq = Freqlut::lookup(basepitch + pitch_mod + ctrls->op_pitch[op]);
+      params_[op].freq = Freqlut::lookup(basepitch + pitch_mod + op_pitch_[op]);
     }
   }
 }

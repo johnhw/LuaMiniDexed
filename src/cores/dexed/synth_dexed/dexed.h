@@ -267,7 +267,7 @@ class Dexed
     // MiniDexed: added to every note's pitch of an operator (op 0..5 is
     // OP1..OP6; -48..48 semitones, a fixed frequency too), at each block
     void setOpPitch(uint8_t op, float semitones);
-    float getOpPitch(uint8_t op) { return op < 6 ? controllers.op_pitch[5 - op] * (12.0f / (1 << 24)) : 0; }
+    float getOpPitch(uint8_t op) { return op < 6 ? op_pitch[5 - op] * (12.0f / (1 << 24)) : 0; }
     void setSustain(bool sustain);
     bool getSustain(void);
     void setSostenuto(bool sostenuto);
@@ -455,6 +455,8 @@ class Dexed
     void startCompressor(void);
     float last_out = 0, cut_from = 0;
     bool reset_compressor = false;
+    // SHARED: a curve (core 1) and core 0 set it, the rendering core reads; guard: lock m_SpinLock; the lock is CToneGenerator's
+    int32_t op_pitch[6] = { 0 };        // MiniDexed: setOpPitch's (octaves << 24; op 0 is OP6, as a note has them)
 };
 
 #endif

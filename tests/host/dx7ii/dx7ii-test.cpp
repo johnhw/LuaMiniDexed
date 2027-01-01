@@ -56,6 +56,7 @@ static EngineMsfa s_Engine;
 static OpExt s_Ext[6];
 static int8_t s_Offsets[6] = { 0 }, s_Tables[6] = { -1, -1, -1, -1, -1, -1 };
 static int8_t s_Gain[6] = { 0 };
+static int32_t s_Pitch[6] = { 0 };
 
 const unsigned Blocks = 600;			// 64 samples each: 0.8 s
 static int32_t s_Out[Blocks * _N_];
@@ -64,6 +65,7 @@ static int32_t s_Out[Blocks * _N_];
 static void Play (const uint8_t *pVoice, int nNote, int nVelocity, bool bExt)
 {
 	Dx7Note note;
+	note.setOpPitch (s_Pitch);
 	if (bExt) { note.setOpExt (s_Ext, s_Offsets, s_Tables); note.setOpGain (s_Gain); }
 	note.init (pVoice, nNote, nVelocity, nNote, -1, &s_Ctrls);
 	memset (s_Out, 0, sizeof s_Out);
@@ -261,10 +263,10 @@ int main (void)
 	{
 		Play (voice, 69, 100, false);
 		const double f0 = Frequency ();
-		s_Ctrls.setOpPitch (5, 1 << 24);
+		s_Pitch[5] = 1 << 24, s_Ctrls.opPitchChanged ();
 		Play (voice, 69, 100, false);
 		const double fUp = Cents (Frequency (), f0);
-		s_Ctrls.setOpPitch (5, -(1 << 24) / 24);
+		s_Pitch[5] = -(1 << 24) / 24, s_Ctrls.opPitchChanged ();
 		Play (voice, 69, 100, false);
 		const double fDown = Cents (Frequency (), f0);
 		voice[5 * 21 + 17] = 1;				// (OP1 fixed: 10 ^ 2 Hz)
@@ -275,16 +277,17 @@ int main (void)
 		voice[5 * 21 + 18] = 1;
 		snprintf (what, sizeof what, "pitch +12: %.2f cents; -0.5: %.2f; a fixed 100 Hz at -0.5: %.2f Hz", fUp, fDown, fFixed);
 		Check (fabs (fUp - 1200) < 0.5 && fabs (fDown + 50) < 0.5 && fabs (Cents (fFixed, 100) + 50) < 2, what);
-		s_Ctrls.setOpPitch (5, 0);
+		s_Pitch[5] = 0, s_Ctrls.opPitchChanged ();
 		Dx7Note note;
+		note.setOpPitch (s_Pitch);
 		note.init (voice, 69, 100, 69, -1, &s_Ctrls);
 		memset (s_Out, 0, sizeof s_Out);
 		for (unsigned b = 0; b < Blocks; b++)
 		{
-			if (b == 100) s_Ctrls.setOpPitch (5, 7 * (1 << 24) / 12);
+			if (b == 100) s_Pitch[5] = 7 * (1 << 24) / 12, s_Ctrls.opPitchChanged ();
 			note.compute (s_Out + b * _N_, 1 << 23, 0, &s_Ctrls);
 		}
-		s_Ctrls.setOpPitch (5, 0);
+		s_Pitch[5] = 0, s_Ctrls.opPitchChanged ();
 		const double fHeld = Cents (Frequency (), f0);
 		snprintf (what, sizeof what, "pitch +7 under a held note: %.2f cents", fHeld);
 		Check (fabs (fHeld - 700) < 0.5, what);
