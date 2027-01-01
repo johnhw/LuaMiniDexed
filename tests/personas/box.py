@@ -54,6 +54,9 @@ def pid():
     try:
         n = int(open(path("pid")).read())
         os.killpg(n, 0)
+        # (this box's, not another program that has the number since)
+        if os.fsencode(HERE) not in open("/proc/%d/cmdline" % n, "rb").read():
+            return None
         # (a zombie of a killed one is off)
         return None if open("/proc/%d/stat" % n).read().split(")")[1].split()[0] == "Z" else n
     except (OSError, ValueError):

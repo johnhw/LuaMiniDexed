@@ -40,6 +40,8 @@ if [ "$1" = --host ]; then
 	# (one run at a time in a clone: a second's rm -rf took the first's cards from under it)
 	exec 8> "$H/out/runs.lock"
 	flock -n 8 || { echo "run-all.sh: another run-all.sh --host runs in this clone (its lock: $H/out/runs.lock): wait for it" >&2; exit 1; }
+	# (what a run that was killed left on, the editor's simulator, would take a processor for good: it names its card there)
+	for p in $(grep -alsF "$RUNS/" /proc/[0-9]*/cmdline); do p=${p#/proc/}; kill -9 "${p%/cmdline}" 2> /dev/null; done
 	rm -rf "$RUNS"; mkdir -p "$RUNS"
 	JOBS=$JOBS HOSTCHECK=$MODE "$H/build.sh" > "$H/out/build.log" 2>&1 ||
 		{ grep -E "rror|undefined|^luajit:|\.lua:[0-9]+:" "$H/out/build.log" | head >&2; echo "run-all.sh: the host kernel does not build: $H/out/build.log" >&2; exit 1; }
