@@ -151,7 +151,6 @@ private:
 	static int CardModule (lua_State *L);
 	static int EmbeddedSearcher (lua_State *L);
 	static bool LoadBytecode (lua_State *L, const TLuaModule *pModule);
-	static void CheckBuild (void);
 	static void IndexCard (void);
 	static bool OnCard (lua_State *L, const char *pName);
 

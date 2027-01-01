@@ -365,6 +365,12 @@ Try a few familiar performances. In particular, check left and right
 balance and effects sends, which can sound different after migration.
 Save any new balance to the converted performance.
 
+### Upgrading from lua-1.6 or before
+
+If there are `.lua` files straight in the card's `lua` folder (or in `lua/menu`) that you never edited, delete them before you
+update. They are old copies of the kernel's own modules, and the new kernel would use them in place of its own. Keep
+`startup.lua`, the folders `scripts` and `library`, and a module that you did edit. The log warns if one is used.
+
 ### Without a display
 
 You can play over MIDI with no display. To browse sounds, adjust volume

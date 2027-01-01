@@ -130,8 +130,7 @@ grep -q 'ssid="my-ssid"' "$CARD/wpa_supplicant.conf" ||
 grep -q '^board = "luaminidexed" ' "$CARD/minidexed.lua" && cmp -s "$REPO/hwconfig/luaminidexed.lua" "$CARD/boards/luaminidexed.lua" ||
 	{ echo "package-release.sh: the card lacks the release's hardware (board, hwconfig/luaminidexed.lua)" >&2; exit 1; }
 
-# 5. What is beside the card's files: lua-modules/ (BUILD matches the
-# kernels), examples/, docs/, tools/
+# 5. What is beside the card's files: lua-modules/, examples/, docs/, tools/
 step "lua-modules, examples, docs, tools"
 bash "$CLONE/tools/stage-extras.sh" "$CLONE" "$STAGE"
 

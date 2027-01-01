@@ -35,7 +35,7 @@
 #   SD_EXTRA   0: qemu/extra/ is not copied (tests/test.sh: the tests see the clone's files alone)
 #   SD_LUA     none (default): no copies of the Lua modules on the card, as
 #              a release has none; copies: all of them in SD:/lua/ (from
-#              lua/embed.py --sd, with BUILD and MANIFEST: tests/run-sdlua.sh)
+#              lua/embed.py --sd: tests/run-sdlua.sh)
 #
 # Needs dosfstools (mkfs.vfat) and mtools (mcopy, mmd); no root required
 # (and sfdisk for SD_PART).
@@ -136,7 +136,7 @@ mcopy -i "$MT" "$OUT/midi-body.cmd" "$OUT/parse-body.cmd" "$OUT/menu-body.cmd" :
 # The Lua modules as copies to edit (lua/embed.py --sd: qemu/out/sdlua/ is
 # also what tests/run-sdlua.sh compares with); on the card only with
 # SD_LUA=copies
-rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua")
+rm -rf "$OUT/sdlua" && (cd "$REPO/src" && python3 lua/embed.py --sd "$OUT/sdlua" >/dev/null)
 mmd -D s -i "$MT" ::/lua
 if [ "${SD_LUA:-none}" = copies ]; then
 	mcopy -s -i "$MT" "$OUT"/sdlua/* ::/lua/

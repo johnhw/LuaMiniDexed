@@ -136,8 +136,7 @@ A copy's last line (`--@ as built: 1A2B3C4D`) has the hash of the text before it
 used: the built-in module is. Once it is edited it is used, with a warning in the log if it was another build's. A file
 without that line is yours, and is used. `deploy.py kernel`, `try` and `lua-sync` replace the unedited ones
 (saved in the clone's `sdcard/lua-backup-TIME/`) and keep the edited ones. Copies of lua-1.6 and before
-have no such line: `SD:/lua/BUILD` says which build they came from, and `SD:/lua/MANIFEST` each one's SHA-1 (with no
-`MANIFEST`, every one is used). To run only the built-in modules, delete `SD:/lua/*.lua` except
+have no such line, so they are used: the log warns of the first, and the upgrade steps say to delete them. To run only the built-in modules, delete `SD:/lua/*.lua` except
 `startup.lua`.
 
 ## Hardware build (all Pi models)

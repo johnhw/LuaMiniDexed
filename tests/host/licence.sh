@@ -25,7 +25,7 @@ for c in $ONLY; do
 done
 # shellcheck disable=SC2086
 sh src/cores/cores.sh src/cores $REST > "$T/cores.h"
-(cd src && SYNTH_CORE=$REST python3 lua/embed.py --sd "$T/lua") || bad "the Lua modules"
+(cd src && SYNTH_CORE=$REST python3 lua/embed.py --sd "$T/lua" >/dev/null) || bad "the Lua modules"
 [ -s "$T/lua/main.lua" ] || bad "no Lua modules were written"
 for c in $ONLY; do
 	grep -q "$c" "$T/cores.h" && bad "cores.h has $c"

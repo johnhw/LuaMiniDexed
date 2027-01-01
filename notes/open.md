@@ -19,7 +19,7 @@ mechanisms written again in each module, and the price of the checks. **No featu
 | 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | done; runs on a Pi 4, its faults not tried there ([below](#not-tried-on-real-hardware)) |
 
 **Decided by the user (27 December 2026):** a save of the effects writes what differs from the setting or from the built-in default (files there are load as before); two crashes, early or late, make a safe boot;
-choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
+choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too;
 a tagged release always has QEMU's whole run, whatever the host kernel said.
 
 ## For lua-1.8: nine known faults
@@ -42,11 +42,7 @@ Put in by the user on 1 January 2027; not begun. No feature goes, and nothing th
   the kept values put back by two walks (`perffile.lua`, `perfjson.lua`); a core's constructor with five arguments of which it uses two; `panels.lua` in two, with a widget that a script may add.
 - **And:** [`menu.lua`](../src/lua/menu.lua) split into modules (MENUS-21); the
   stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).
-- **Copies of modules without a mark** (lua-1.6 and before), known by the card's `BUILD` and `MANIFEST`: to go in lua-1.8 (the user, 1 January 2027; it was to be 1.9). What goes:
-  the marked part of [`luaengine.cpp`](../src/lua_support/luaengine.cpp) (`CheckBuild`, `IsOldCopy`), [`support/sha1`](../src/support/sha1.h), `BUILD` and `MANIFEST` in [`embed.py`](../src/lua/embed.py)
-  (the stamp stays in the kernel: `deploy.py` looks for it), `manifest` in [`deploy.py`](../tools/deploy.py), and the cases `stale` in [`run-sdlua.sh`](../tests/run-sdlua.sh).
-  **Before it goes:** a card from lua-1.6 or older still has such copies. Without the reading each is taken for one that its owner edited, and is used in place of the kernel's. So the upgrade has to be thought of first:
-  a word in the steps, or the old copies taken out by the last release that knows them.
+- **Copies of modules without a mark:** done (1 January 2027). `BUILD`, `MANIFEST` and what read them are out; the log warns of the first such file used, and [the upgrade steps](../docs/quickstart.md#upgrading-from-lua-16-or-before) say what to delete.
 
 - **The tools,** what their review of 1 January 2027 left (read, not reproduced): `tests/hw/record.sh` leaves the Pi's recorder, reverb and a held note as they are if it is cut short; the budget of `full` is 120 minutes, its rows add up to some 176, and three texts say 2 hours or 2 and a half;
   `tools/fetch_toolchain` checks no sum, and a damaged archive is never fetched again; `tests/hw/netstorm.py` has FTP's user and password fixed, where `deploy.py` reads them; `osc.py`'s `/ping` with no answer ends with 0; `new-core.sh` blames the name when there is no `g++`.

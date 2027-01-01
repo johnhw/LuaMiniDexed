@@ -164,7 +164,7 @@ name then gets the commit's hash, for test builds. It works in this order:
    bank 1 without them, and the bundled performances carry their own voices.
 5. **Lua modules:** writes the module sources as an SD card copy
    (`src/lua/embed.py --sd`) into `lua-modules/`. Each one's last line lets the kernel tell whether it was
-   edited: until then the built-in one is used. (`BUILD` and `MANIFEST` beside them are for the kernels of lua-1.6 and before.) With them, by the same script ([`tools/stage-extras.sh`](../tools/stage-extras.sh)): the
+   edited: until then the built-in one is used. With them, by the same script ([`tools/stage-extras.sh`](../tools/stage-extras.sh)): the
    examples, the documentation, and the tools that it tells users to run, in `tools/`. The host test `release` fails
    if the docs name a tool that is not there.
 6. **SD card image:** makes a 7 GiB image (it fits any card sold as 8 GB) with one bootable

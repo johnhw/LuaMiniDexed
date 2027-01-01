@@ -33,9 +33,7 @@
 #   builds in; run in src/)
 #   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), each with a last line that
 #   has the hash of the text before it: the kernel uses such a copy only once it is edited
-#   (luaengine.cpp's CopyMark). And for the kernels of lua-1.6 and before, which do not know
-#   that line (they go with what reads them, lua-1.9: notes/open.md): DIR/BUILD, the build stamp, and
-#   DIR/MANIFEST, each file's SHA-1 and path ("sha1  foo/bar.lua")
+#   (luaengine.cpp's CopyMark). Their build stamp, which a kernel has too, is printed
 
 import glob
 import hashlib
@@ -83,7 +81,6 @@ def build_stamp(modules):
 
 def write_sd(out_dir, files):
     modules = []
-    manifest = []
     for path in files:
         with open(path, "rb") as f:
             data = f.read()
@@ -94,11 +91,7 @@ def write_sd(out_dir, files):
         with open(target, "wb") as f:
             f.write(copy)
         modules.append((name, data))
-        manifest.append(f"{hashlib.sha1(copy).hexdigest()}  {name.replace('.', '/')}.lua\n")
-    with open(os.path.join(out_dir, "BUILD"), "w") as f:
-        f.write(f"{build_stamp(modules):08X}\n")
-    with open(os.path.join(out_dir, "MANIFEST"), "w") as f:
-        f.write("".join(sorted(manifest)))
+    print(f"{build_stamp(modules):08X}")
 
 
 def deflate(data):

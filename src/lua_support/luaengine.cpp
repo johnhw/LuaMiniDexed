@@ -22,7 +22,6 @@
 #include "luaapi.h"
 #include "bootguard.h"
 #include "inflate.h"
-#include "sha1.h"
 #include <circle/logger.h>
 #include <circle/timer.h>
 #include <circle/synchronize.h>
@@ -424,7 +423,6 @@ bool CLuaEngine::Initialize (void)
 
 	if (!m_bSafe && !m_bBuiltIn)
 	{
-		CheckBuild ();
 		IndexCard ();
 	}
 
@@ -1124,74 +1122,6 @@ static bool IsCompiled (lua_State *L, const char *pName)
 	return bCompile;
 }
 
-// ---- Copies without a mark, of releases up to lua-1.6. To go with the third release after it (lua-1.9;
-// notes/open.md has what goes with it). SD:/lua/BUILD is the build stamp of the copies on the card. If it is another
-// build's, SD:/lua/MANIFEST has each one's SHA-1 as that build wrote it: a module that still has it is not edited
-static struct
-{
-	char Path[48];		// "midi.lua", "foo/bar.lua"
-	char Hex[41];
-}
-s_Manifest[256];
-static unsigned s_nManifest = 0;
-
-void CLuaEngine::CheckBuild (void)
-{
-	s_nManifest = 0;
-
-	FILE *pFile = fopen ("SD:/lua/BUILD", "r");
-	if (pFile == 0)
-	{
-		return;		// none, or modules of the user's own
-	}
-	char Buffer[16] = "";
-	if (fgets (Buffer, sizeof Buffer, pFile) == 0)
-	{
-		Buffer[0] = '\0';
-	}
-	fclose (pFile);
-	Buffer[strcspn (Buffer, "\r\n")] = '\0';
-	if (strcmp (Buffer, LuaEmbeddedBuild) == 0)
-	{
-		return;
-	}
-
-	LOGWARN ("SD:/lua/ has the modules of another build (%s, this kernel's are %s): the edited ones are used. "
-		 "If they fail, start again from this release's", Buffer, LuaEmbeddedBuild);
-	pFile = fopen ("SD:/lua/MANIFEST", "r");
-	if (pFile == 0)
-	{
-		return;
-	}
-	char Line[128];				// "sha1  path"
-	while (fgets (Line, sizeof Line, pFile) != 0 && s_nManifest < sizeof s_Manifest / sizeof s_Manifest[0])
-	{
-		Line[strcspn (Line, "\r\n")] = '\0';
-		if (strlen (Line) > 42 && strlen (Line + 42) < sizeof s_Manifest[0].Path)
-		{
-			auto &rEntry = s_Manifest[s_nManifest++];
-			memcpy (rEntry.Hex, Line, 40);
-			rEntry.Hex[40] = '\0';
-			strcpy (rEntry.Path, Line + 42);
-		}
-	}
-	fclose (pFile);
-}
-
-static bool IsOldCopy (const char *pPath)
-{
-	for (unsigned i = 0; i < s_nManifest; i++)
-	{
-		char Hex[41];
-		if (strncmp (pPath, LuaDir, sizeof LuaDir - 1) == 0 && strcmp (s_Manifest[i].Path, pPath + sizeof LuaDir - 1) == 0)
-		{
-			return CSHA1::File (pPath, Hex) && strcmp (Hex, s_Manifest[i].Hex) == 0;
-		}
-	}
-	return false;
-}
-// ---- (so far)
-
 enum TCopy { NoCopy, CopyUnedited, CopyEdited };
 
 // Whether a module's text is a copy's; rHash: the one its mark gives
@@ -1280,7 +1210,7 @@ int CLuaEngine::SDSearcher (lua_State *L)
 	const TLuaModule *pBuiltIn = BuiltIn (pName);
 	uint32_t nHash = 0;
 	const TCopy Copy = WhatCopy (pText, nSize, nHash);
-	if (pBuiltIn != 0 && (Copy == CopyUnedited || (Copy == NoCopy && IsOldCopy (pPath))))
+	if (pBuiltIn != 0 && Copy == CopyUnedited)
 	{
 		static bool s_bSaid = false;
 		if (!s_bSaid)				// (there may be 150)
@@ -1290,6 +1220,13 @@ int CLuaEngine::SDSearcher (lua_State *L)
 		}
 		lua_pushfstring (L, "\n\t%s is an unedited copy of the built-in one", pPath);
 		return 1;
+	}
+	static bool s_bToldNoMark = false;
+	if (Copy == NoCopy && pBuiltIn != 0 && !s_bToldNoMark)		// (a card of lua-1.6 or before may have all of them)
+	{
+		LOGWARN ("%s is used in place of the built-in module. If you did not write it, it is an old release's: "
+			 "delete it, and the others like it", pPath);
+		s_bToldNoMark = true;
 	}
 	if (Copy == CopyEdited && pBuiltIn != 0 && nHash != (uint32_t) pBuiltIn->nHash)
 	{

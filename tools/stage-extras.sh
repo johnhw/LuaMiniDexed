@@ -16,7 +16,7 @@ mkdir -p "$DEST" && DEST=$(cd "$DEST" && pwd)
 Tools="live.py lua-sysex.py osc.py syslogserver.py deploy.py hwconsole.py
 	ini2lua.py schema.json ansi2lua.py fetch-ansi-font.py ans2png.py cp437.py pngfile.py"
 
-(cd "$CLONE/src" && SYNTH_CORE=$("$CLONE/tools/synths.sh") python3 lua/embed.py --sd "$DEST/lua-modules")
+(cd "$CLONE/src" && SYNTH_CORE=$("$CLONE/tools/synths.sh") python3 lua/embed.py --sd "$DEST/lua-modules" >/dev/null)
 mkdir -p "$DEST/examples" "$DEST/docs/images" "$DEST/tools"
 cp -r "$CLONE/examples/scripts" "$CLONE/examples/startup" "$CLONE/examples/pictures" "$DEST/examples/"
 cp "$CLONE"/docs/*.md "$DEST/docs/"

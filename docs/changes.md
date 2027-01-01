@@ -6,6 +6,9 @@ if you are moving from the original MiniDexed.
 
 ## lua-1.8 (since lua-1.7): being made
 
+**Before you update from lua-1.6 or older:** old copies of the kernel's Lua modules on the card have to go, if it has any ([which](quickstart.md#upgrading-from-lua-16-or-before)).
+From lua-1.7 on they are known for what they are.
+
 - **All the synths are in the release.** Each TG can be a DX7 as before, or a sampler, pad, SID, retro or analogue synth, electric piano, grains or a drum kit: TG menu → Synth ([how](configuring.md#other-synths)). Nothing of yours changes, and a TG that says nothing is a DX7. All but the DX7, the pad, the SID and the sampler are drafts: their sounds may still change.
   The kernels with the DX7 alone are there too, in a zip of their own.
 - **Voices and banks to a real DX7, and from one:** a TG's menu DX7 Exchange. What a DX7 has not is asked about before it is sent. Not yet tried with a real one ([how](configuring.md#with-a-real-dx7)).

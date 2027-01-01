@@ -7,7 +7,6 @@ lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Buffer[strcspn 
 lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Line[strcspn (Line, "\r\n")] | the same
 net/ftpworker.cpp | clang-analyzer-optin.core.EnumCastOutOfRange | (CBootMode::TMode) i | the enum's type is fixed, so any number is a value of it: only the first mode has a name in C++
 net/telnet.cpp | clang-analyzer-security.ArrayBound | m_In[m_nInLength++] = 3; | the line above asks for room for both
-support/sha1.cpp | clang-analyzer-unix.Stream | fread (Buffer, 1, sizeof Buffer, pFile) | read to its end, and ferror looked at after
 support/keptram.cpp | clang-analyzer-optin.core.FixedAddressDereference | pPage->nMagic == nMagic | the page a reset leaves is at a fixed address
 cores/pad/wave.cpp | clang-analyzer-core.DivideZero | 512 / nPoints | 128, 256 or 512
 cores/pad/wave.cpp | bugprone-integer-division | nTop / 8 | whole on purpose: a wave's sound would change

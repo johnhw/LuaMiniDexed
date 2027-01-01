@@ -59,19 +59,15 @@
 # Copies in SD:/lua/ (put there with "lua", by qemu/make-sd.sh's
 # SD_LUA=copies, or by lua.restore_modules) take the place of the built-in
 # ones, once they are edited: a copy's last line has the hash of the text before it.
-# (Those of lua-1.6 and before have no such line. With them, SD:/lua/BUILD and MANIFEST say which build they
-# came from, and each one's SHA-1; with a BUILD but no MANIFEST a kernel warns, and uses them all.
-# Reading these may go with lua-1.9: notes/open.md.)
 # lua-sync brings the copies on the card up to date with the clone the
 # kernel came from (--clone, default: the folder above the kernel's
 # sdcard/, or the clone this deploy.py is in), so that they are the kernel's own: it
 # checks their build stamp is the kernel's, then for each module on the
 # card:
-#   - a copy as a release has it (its last line says so; or its hash is in the card's MANIFEST, or the
-#     card has no MANIFEST but has a BUILD): replaced;
-#   - edited: kept, with a warning;
+#   - a copy as a release has it (its last line says so): replaced;
+#   - edited, or with no such line: kept, with a warning;
 #   - not there: left out (the built-in one, the same, is used).
-# Then the new BUILD and MANIFEST are copied. Each file replaced is saved
+# Each file replaced is saved
 # first in CLONE/sdcard/lua-backup-TIME/.
 #
 # IP: --ip, else $MINIDEXED_IP (the boot log shows the address). FTP's user
@@ -249,10 +245,8 @@ def build_modules(clone, out):
 	if not glob.glob(os.path.join(src, "lua", "*.lua")):
 		sys.exit(f"deploy: no Lua modules in {src}/lua")
 	# (every module: embed.py's own list)
-	subprocess.run([sys.executable, os.path.join("lua", "embed.py"), "--sd", out],
-		       cwd=src, check=True)
-	with open(os.path.join(out, "BUILD")) as f:
-		return f.read().strip()
+	return subprocess.run([sys.executable, os.path.join("lua", "embed.py"), "--sd", out],
+		       cwd=src, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
 def unedited(data):
@@ -262,16 +256,6 @@ def unedited(data):
 	for b in text:
 		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
 	return bool(mark) and hash_ == b"%08X" % h
-
-
-def manifest(data):
-	"""MANIFEST's text as { path: sha1 }"""
-	m = {}
-	for line in data.decode(errors="replace").splitlines():
-		parts = line.split(None, 1)
-		if len(parts) == 2:
-			m[parts[1].strip()] = parts[0]
-	return m
 
 
 def lua_sync(ftp, clone, kernel):
@@ -285,17 +269,13 @@ def lua_sync(ftp, clone, kernel):
 					print(f"deploy: the modules of {clone} (build {stamp}) are not "
 					      f"{kernel}'s: rebuild the kernel, or give --clone")
 					return False
-		with open(os.path.join(out, "MANIFEST"), "rb") as f:
-			new = manifest(f.read())
+		new = {os.path.relpath(f, out).replace(os.sep, "/") for f in glob.glob(os.path.join(out, "**", "*.lua"), recursive=True)}
 		present = {}		# folder under lua/ -> the files there
 		def on_card(path):
 			folder, _, name = path.rpartition("/")
 			if folder not in present:
 				present[folder] = names_in(ftp, remote("lua/" + folder if folder else "lua"))
 			return name in present[folder]
-		card_build = fetch(ftp, remote("lua/BUILD")) if on_card("BUILD") else None
-		card_manifest = fetch(ftp, remote("lua/MANIFEST")) if on_card("MANIFEST") else None
-		old = manifest(card_manifest) if card_manifest is not None else None
 		backup = os.path.join(clone, "sdcard", time.strftime("lua-backup-%Y%m%d-%H%M%S"))
 		replaced = same = 0
 		kept = []
@@ -303,15 +283,11 @@ def lua_sync(ftp, clone, kernel):
 			card = fetch(ftp, remote("lua/" + path)) if on_card(path) else None
 			if card is None:
 				continue
-			sha = hashlib.sha1(card).hexdigest()
-			if sha == new[path]:
-				same += 1
-				continue
-			if b"--@ as built: " in card:
-				release = unedited(card)
-			else:
-				release = old.get(path) == sha if old is not None else card_build is not None
-			if not release:
+			with open(os.path.join(out, path), "rb") as f:
+				if card == f.read():
+					same += 1
+					continue
+			if not unedited(card):
 				kept.append(path)
 				continue
 			dest = os.path.join(backup, path)
@@ -321,10 +297,6 @@ def lua_sync(ftp, clone, kernel):
 			with open(os.path.join(out, path), "rb") as f:
 				ftp.storbinary("STOR " + remote("lua/" + path), f)
 			replaced += 1
-		if replaced or same or kept or card_build is not None:
-			for name in ("BUILD", "MANIFEST"):
-				with open(os.path.join(out, name), "rb") as f:
-					ftp.storbinary("STOR " + remote("lua/" + name), f)
 		print(f"lua-sync: build {stamp}: {replaced} module(s) replaced, {same} already "
 		      f"up to date" + (f"; the old ones saved in {backup}" if replaced else ""))
 		for path in kept:

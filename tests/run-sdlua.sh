@@ -16,10 +16,7 @@
 #   update   an old build's midi.lua, unedited (as lua.restore_modules wrote it before a kernel update):
 #            not used
 #   update-edited  ... and edited: used, with a warning
-#   stale    copies of lua-1.6, which do not say what they are, with another build's
-#            SD:/lua/BUILD, and its MANIFEST: the unedited modules are not used
-#   stale-edited  ... and an edited main.lua: that one is used
-#   stale-nomanifest  ... without a MANIFEST: a warning, and all are used
+#   unmarked a file that does not say that it is a copy (one's own, or lua-1.6's): used, with a warning
 #   none     no modules on the SD card: all built in (lua.restore_modules
 #            is off: none is written)
 #   restore  lua.restore_modules on: the missing modules (midi.lua,
@@ -48,7 +45,7 @@ check() {
 # no_modules: SD:/lua/ without the module copies (their folders too)
 no_modules() {
 	local d
-	mdel -i "$IMG" ::/lua/*.lua ::/lua/BUILD
+	mdel -i "$IMG" ::/lua/*.lua
 	for d in "$OUT"/sdlua/*/; do
 		[ -d "$d" ] && mdeltree -i "$IMG" "::/lua/$(basename "$d")"
 	done
@@ -59,12 +56,12 @@ run() {
 
 SD_LUA=copies card
 run
-check shipped "has unedited copies" "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build" "!does not load"
+check shipped "has unedited copies" "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!in place of the built-in" "!does not load"
 
 { echo 'print("edited main.lua")'; cat "$OUT/sdlua/main.lua"; } > "$OUT/sdlua-main.lua"
 mcopy -o -i "$IMG" "$OUT/sdlua-main.lua" ::/lua/main.lua
 run
-check edited "lua: edited main.lua" "src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0" "!another build"
+check edited "lua: edited main.lua" "src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0" "!in place of the built-in"
 
 # (an error that is no text: said to have none, not what is at address 0)
 echo 'error({ code = 1 })' > "$OUT/sdlua-midi.lua"
@@ -104,28 +101,16 @@ check update-edited "SD:/lua/midi.lua was edited from another build's" "edited m
 	"src	@SD:/lua/midi.lua	@lua/main.lua" "safe	0"
 
 SD_LUA=copies card
-rm -rf "$OUT/sdlua-old" && cp -r "$OUT/sdlua" "$OUT/sdlua-old"
-(cd "$OUT/sdlua-old" && rm BUILD MANIFEST && find . -name '*.lua' -exec sed -i '$d' {} + &&
-	find . -name '*.lua' -exec sha1sum {} + | sed 's|  ./|  |' > MANIFEST)
-mcopy -s -o -i "$IMG" "$OUT"/sdlua-old/* ::/lua/
-echo 00000000 > "$OUT/sdlua-build"
-mcopy -o -i "$IMG" "$OUT/sdlua-build" ::/lua/BUILD
-run
-check stale "SD:/lua/ has the modules of another build (00000000" "has unedited copies" \
-	"src	@lua/midi.lua	@lua/main.lua" "safe	0"
-{ echo 'print("edited main.lua")'; cat "$OUT/sdlua-old/main.lua"; } > "$OUT/sdlua-oldmain.lua"
+{ echo 'print("main.lua with no mark")'; sed '$d' "$OUT/sdlua/main.lua"; } > "$OUT/sdlua-oldmain.lua"
 mcopy -o -i "$IMG" "$OUT/sdlua-oldmain.lua" ::/lua/main.lua
 run
-check stale-edited "lua: edited main.lua" "src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
-mdel -i "$IMG" ::/lua/MANIFEST
-run
-check stale-nomanifest "SD:/lua/ has the modules of another build (00000000" "If they fail, start again" \
-	"src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "!has unedited copies" "safe	0"
+check unmarked "main.lua with no mark" "SD:/lua/main.lua is used in place of the built-in module" \
+	"src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
 
 SD_LUA=copies card
 no_modules
 run
-check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build" "!restored"
+check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!in place of the built-in" "!restored"
 
 SD_LUA=copies card LuaRestoreModules=1
 mdel -i "$IMG" ::/lua/midi.lua ::/lua/inspect.lua
@@ -147,7 +132,7 @@ check restore-all "restored SD:/lua/synth.lua" "src	@lua/midi.lua	@lua/main.lua"
 rm -rf "$OUT/sdlua-back" && mkdir -p "$OUT/sdlua-back"
 mcopy -s -i "$IMG" ::/lua "$OUT/sdlua-back/"
 rm -rf "$OUT/sdlua-back/lua/tests" "$OUT/sdlua-back/lua/library"	# (the card's, not modules)
-diff -r -x BUILD -x MANIFEST "$OUT/sdlua" "$OUT/sdlua-back/lua" > /dev/null || { echo "sdlua restore-all: SD:/lua/ is not as shipped"; STATUS=1; }
+diff -r "$OUT/sdlua" "$OUT/sdlua-back/lua" > /dev/null || { echo "sdlua restore-all: SD:/lua/ is not as shipped"; STATUS=1; }
 
 card	# back to the default (no copies)
 exit $STATUS
