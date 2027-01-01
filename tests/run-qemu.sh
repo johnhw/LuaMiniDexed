@@ -68,11 +68,11 @@ fi
 # USB network device): then the run is tried once more
 for try in 1 2; do
 	# shellcheck disable=SC2086
-	"${RUNNER:-$REPO/qemu/run.sh}" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1
-	RAN=$?
+	RAN=0
+	"${RUNNER:-$REPO/qemu/run.sh}" -t "$TIMEOUT" -L 3 $RUN_OPTS -i "$CMDFILE" > "$LOG" 2>&1 || RAN=$?
 	grep -Eq "$STARTED" "$LOG" && break
 	# (the runner refused before it began, a kernel or a card missing: its own words, and no second try)
-	if [ $RAN = 1 ] && [ -s "$LOG" ] && [ "$(wc -l < "$LOG")" -le 5 ]; then
+	if { [ $RAN = 1 ] || [ $RAN = 2 ]; } && [ -s "$LOG" ] && [ "$(wc -l < "$LOG")" -le 5 ]; then
 		echo "$NAME: the runner did not start: $(head -3 "$LOG" | paste -sd' ')" >&2
 		break
 	fi
@@ -82,6 +82,10 @@ done
 sed -n 's/^.* trace: //p' "$LOG" | tr -d '\r' > "$TRACE"
 
 STATUS=0
+if [ $RAN != 0 ]; then
+	echo "$NAME: the runner ended with status $RAN (see $LOG)" >&2
+	STATUS=1
+fi
 if ! grep -Eq "$EXITED" "$LOG"; then
 	echo "$NAME: did not reach 'quit' within $TIMEOUT s (see $LOG)" >&2
 	STATUS=1
