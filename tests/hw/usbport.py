@@ -10,7 +10,9 @@
 #         list        each port's result and status (0103: a device, set up)
 #         S           wait S seconds
 #   e.g. tests/hw/usbport.py list off3 4 on3 5 list off3 on3 5 list
-#   -e    default ~/build/MiniDexed/src/kernel8-rpi4.elf (the build clone)
+#   -e    default: this clone's src/kernel8-rpi4.elf
+# It stops if the Pi runs another build than the ELF file is of: a call at
+# another build's address crashes the Pi.
 # What the console logs meanwhile is printed.
 
 import glob
@@ -21,13 +23,25 @@ import subprocess
 import sys
 import time
 
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import deploy				# noqa: E402
+
 args = sys.argv[1:]
-elf = os.path.expanduser("~/build/MiniDexed/src/kernel8-rpi4.elf")
+elf = os.path.join(REPO, "src", "kernel8-rpi4.elf")
 if args[:1] == ["-e"]:
 	elf, args = args[1], args[2:]
 ip = os.environ.get("MINIDEXED_IP")
 if not ip or not args:
 	sys.exit("usbport.py: set MINIDEXED_IP, and give the steps (see its top)")
+
+if not os.path.exists(elf):
+	sys.exit("usbport.py: no %s: build it, or -e ELF" % elf)
+built, runs = deploy.image_build(elf), deploy.running(ip)
+if not runs:
+	sys.exit("usbport.py: the Pi's console does not answer (network.telnet)")
+if not built or deploy.build_name(*built) != runs[0]:
+	sys.exit("usbport.py: the Pi runs %s, and %s is %s" % (runs[0], elf, built and deploy.build_name(*built) or "of no build it says"))
 
 toolchains = os.environ.get("TOOLCHAIN_DIR", os.path.expanduser("~/toolchains"))
 nm = (glob.glob(toolchains + "/*/bin/aarch64-none-elf-nm") + ["aarch64-none-elf-nm"])[0]
