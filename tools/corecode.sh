@@ -44,7 +44,8 @@ objects() {	# DIR PREFIX WORK TOOLCHAIN-
 	local dir=$1 prefix=$2 w=$3 to=$4 f; rm -rf "$w/o"; mkdir "$w/o"
 	while read -r f; do
 		case $f in *.c) set -- "${to}gcc" -std=c99 ;; *) set -- "${to}g++" -std=c++14 -fno-exceptions -fno-rtti ;; esac
-		(cd "$w/engine" && "$@" -O2 -Wall -fno-pie -fno-stack-protector -I. -c -o "$w/o/$(echo "$f" | tr / _).o" "$f") ||
+		# (Ubuntu's gcc has checks of its C library's put in by itself, as __memcpy_chk; a Pi's has not)
+		(cd "$w/engine" && "$@" -O2 -U_FORTIFY_SOURCE -Wall -fno-pie -fno-stack-protector -I. -c -o "$w/o/$(echo "$f" | tr / _).o" "$f") ||
 			bad "$dir/$f does not compile by itself${to:+ ($to)}"
 	done < <(files "$w/engine")
 	compgen -G "$w/o/*.o" > /dev/null || { bad "$dir: nothing compiled"; return; }
