@@ -1,0 +1,45 @@
+-- epiano.lua (the core epiano): an electric piano, by a physical model of its tines. Data only: what each field is for is in
+-- src/cores/api.md; how it sounds as it does, in this core's README.md. All but the pitch and the level are read as a note is
+-- struck: a note that sounds goes on as it is.
+return {
+  name = "epiano", label = "Electric Piano", draft = true, name_size = 16,
+  controllers = { pitch = "Vibrato" },
+  voice = {
+    { "type", "choice", "stage", choices = { "stage", "suitcase", "felt", "bell" }, label = "Type",
+      doc = "the instrument: a stage piano, straight from its pickups; a suitcase, through its own cabinet; an early one with soft felt hammers; and one set up to ring like a bell" },
+    { "tone", "number", 0, min = -100, max = 100, label = "Tone", move = "note", doc = "where the tine rests before its pickup: round, with the fundamental; to bright, with the octave. Like the parameters after it, heard from the next note on" },
+    { "bark", "number", 0, min = -100, max = 100, label = "Bark", move = "note", doc = "how near the pickup is: how much a hard note growls" },
+    { "bell", "number", 0, min = -100, max = 100, label = "Bell", move = "note", doc = "the tine's own overtones, as it is struck" },
+    { "hammer", "number", 0, min = -100, max = 100, label = "Hammer", move = "note", doc = "its tip: soft to hard" },
+    { "touch", "choice", "full", choices = { "full", "light" }, label = "Touch", doc = "how much softer a soft note is: light, less" },
+    { "decay", "number", 0, min = -100, max = 100, label = "Decay", move = "note", doc = "how long a held note rings: a quarter as long, to four times" },
+    { "release", "number", 0, min = -100, max = 100, label = "Release", move = "note", doc = "and once the felt is on it: a quarter as long, to eight times" },
+    { "noise", "number", 38, min = 0, max = 100, label = "Noise", move = "note", doc = "the hammer's thunk (the stage piano has none), and the felt as it lands" },
+    { "coarse", "number", 0, min = -48, max = 48, label = "Coarse", unit = "st", move = "note", doc = "the tine of another key, not this one tuned" },
+    { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
+    { "level", "number", 0, min = -48, max = 12, label = "Level", unit = "dB", move = "note" },
+  },
+  feel = { brighter = { tone = 40, bark = 25 }, longer = { decay = 40, release = 35 } },
+  cc = { [71] = "voice.bark", [72] = "voice.release", [74] = "voice.tone" },
+  banks = {
+    { name = "Electric Piano", voices = {
+      { name = "Stage Piano" },
+      { name = "Suitcase", type = "suitcase" },
+      { name = "Early Felt", type = "felt" },
+      { name = "Bell Piano", level = 1, type = "bell" },
+      { name = "Dark Stage", level = 1, tone = -70, hammer = -40 },
+      { name = "Barking Stage", level = 1, bark = 60, tone = 25, hammer = 20 },
+      { name = "Glassy", level = 1, type = "bell", tone = 40, bell = 50, hammer = 50, bark = -30 },
+      { name = "Ballad", level = -1, type = "suitcase", tone = -35, bell = 25, decay = 25, release = 30, touch = "light" },
+      { name = "Worn Hammers", type = "suitcase", hammer = 70, bark = 35, noise = 70, decay = -30 },
+      { name = "Soft Felt", level = 1, type = "felt", hammer = -60, tone = -30, bell = -50, noise = 50 },
+      { name = "Tremolo Case", level = -1, type = "suitcase", lfo1 = { shape = "sine", rate = 5.2 }, route1 = { source = "lfo1", target = "level", depth = 5 } },
+      { name = "Tine Bass", level = 1, type = "suitcase", coarse = -12, bark = 30, tone = -20, decay = 20, touch = "light" },
+      { name = "Short Tines", level = 1, decay = -95, bell = 40, release = -40, hammer = 40 },
+      { name = "Long Bells", level = -7, type = "bell", bell = 90, tone = -60, decay = 90, release = 100, coarse = 12, noise = 0 },
+      { name = "Music Box", level = -2, type = "bell", coarse = 24, tone = -100, hammer = 80, bell = 60, release = 100, noise = 60 },
+      { name = "Wandering", type = "suitcase", lfo1 = { shape = "triangle", rate = 0.35 }, lfo2 = { shape = "random", rate = 3 },
+        route1 = { source = "lfo1", target = "fine", depth = 9 }, route2 = { source = "lfo2", target = "tone", depth = 30 } },
+    } },
+  },
+}

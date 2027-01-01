@@ -1,7 +1,7 @@
 # The engines: a SID, a sampler, pads and old chips
 
 > **Read it** before you change the core `sid`, `sampler`, `pad` or `retro`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
-> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) and `analog` (1 January 2027) are built, not heard yet by the user.
+> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) `analog` and `epiano` (1 January 2027) are built, not heard yet by the user.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
 > A DX7 note takes 1.2 us a block, a sampler's voice 1.1, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
 
@@ -258,3 +258,14 @@ A tanh in each stage would be nearer to a transistor ladder, at several times th
 | 32 TGs of 32 notes, a mixture of the voices | 3,179 us of the 2,666 there are: late. So some 800 notes, and 512 in 1.6 ms |
 
 **Not taken:** stereo in a voice (two TGs panned apart do it, and the filter would cost twice); a sub-oscillator (Osc 2 an octave down); an envelope of the filter's own (EG 1 by a route: one way for all). Not heard by the user yet.
+
+## The electric piano: `src/cores/epiano`
+
+Made on 1 January 2027, after Frodhes: why it, and how it was brought in, is in [`synthcores.md`](synthcores.md#the-first-an-electric-piano-after-frodhes). What it costs on a Pi 4 (32 notes a TG, us a note a block of 64):
+
+| | |
+|---|---|
+| any voice; one with two LFOs and two routes | 1.5; 1.65 |
+| 32 TGs of 32 notes | 1,291 us of the 2,666 there are: none late |
+
+A note's four modes are one vector, so a mode left out saves nothing; the pickup's curve is worked out for the whole sub-block after them, four samples at a time.

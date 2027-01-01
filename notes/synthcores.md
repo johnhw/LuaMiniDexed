@@ -1,7 +1,7 @@
 # Synth cores: where they live, and how new ones come in
 
 > **Read it** before you add a synth core, move a file of one, or bring in somebody else's synth. What a core must do is in [`api.md`](../src/cores/api.md), how to write one in [`guide.md`](../src/cores/guide.md), why it is so in [`core-design.md`](core-design.md).
-> **State:** the layout and its tests are built. The electric piano is a plan, not begun, and paused by the user (27 December 2026).
+> **State:** the layout and its tests are built. The electric piano came in by it (1 January 2027).
 > **In short:** all of a synth in one folder of [`src/cores/`](../src/cores/): our code, the upstream's, our changes to it. Two ways in: a submodule with diffs, if the project is a library already; else what makes the sound is cut out into `engine/`,
 > which knows nothing of MiniDexed: first bit for bit as the original, then better. Tests keep it tidy, not good intentions.
 
@@ -142,49 +142,33 @@ Each step is a commit or a few, with the tests passing. Once step 4 has changed 
 
 ## The first: an electric piano, after Frodhes
 
-[Frodhes](https://github.com/leonardoMirabal/frodhes) by Leonardo Mirabal: a physical model of a tine piano, written for a small keyboard's processor. Read and compiled on 27 December 2026 at commit `eb8d93d3`.
+[Frodhes](https://github.com/leonardoMirabal/frodhes) by Leonardo Mirabal: a physical model of a tine piano, written for a small keyboard's processor. Brought in on 1 January 2027 at commit `c57960d4`, as [`src/cores/epiano`](../src/cores/epiano/README.md);
+[`engine/PROVENANCE.md`](../src/cores/epiano/engine/PROVENANCE.md) has what is from where, what was changed and what was left out.
 
 **How it sounds:** a hammer's push, from a table by velocity, sets up to four modes of a tine and its tone bar ringing. Their sum moves before a magnetic pickup, whose curve makes the bark. All notes then go through the pickup's
 electrical load and the cabinet's filters. There are no samples in it: the tables come from Python scripts that solve the physics for each key.
 
-**Why it cannot be a submodule:** the sound is one file of 2,900 lines (`firmware/src/rhodes.c`) inside 1,357 files of firmware, plugins, effects and screens, and it has 60 variables outside any function, among them its voices and
-every knob. A diff would touch nearly every function.
+**Why it is no submodule:** the sound is one file of 3,200 lines inside 1,400 of firmware, plugins, effects and screens, with 60 variables outside any function, every knob among them.
 
-**Why it is a good first one:** `rhodes.c` compiles by itself on a PC, and needs nothing but `memcpy`. Code and tables are 156 KB, its reed piano's among them. It gets a kernel of its own to begin with. A voice is 568 bytes. On this PC a voice
-takes 0.8 us for 64 frames, ten at once. That says nothing sure of a Pi, hence step 3.
+**How the cut went, against the steps above:** the original falls in two. **What a strike does** is a thousand lines of integer code, each number of it tuned by its author: that came over as it is, by a script that took the functions, dropped the paths not
+compiled and turned the globals into an argument, and gives the same numbers to the last bit in 5,880 strikes. **What sounds** is a hundred lines: they were written anew in floats for any rate at once, with no exact cut of the integers in between, since step 2's proof was to be had
+otherwise: the strike by its numbers, the sound by the difference of two renders (50 to 75 dB below the note). It works where a model's state is small and its start is where the knowledge is; an engine whose loop is the knowledge is
+cut first.
 
-| It has | The core `epiano` |
+| Where the contract and a piano did not quite meet | What was done |
 |---|---|
-| 10 voices, stealing, an event ring, load shedding | left out: `CTGNotes` |
-| 44.1 kHz, fixed in the tables (each mode's sine, cosine and decay for a sample) | tables with frequencies in Hz and decays in seconds, the coefficients worked out by `epiano_rate_init`. The hammer's rate, the pickup's gain (it is a difference between two samples), the filters and the ramps go by the rate too |
-| `int32` and `int64`, as its processor has no floats | kept for steps 2 and 3. In floats four voices or modes at once may be quicker on a Pi; a bass mode's slow decay needs care in 32 bits |
-| bend by a short series, good near the key | worked out from the pitch, once a block and only if it moved: our glides go over octaves |
-| the pickup's load and the cabinet, after the sum | `epiano_body_render`, one for each TG, cleared in `OnClear` |
-| a seed of noise for all voices, and a dither at the end | one seed in each voice, so the reference has one note at a time where there is noise. No dither: our output is floats |
-| stereo by key (SPREAD) | mono first. `Channels` can become 2 later: no file knows of it |
-| compressor, drive, tremolo, phaser, chorus, delay, reverbs | left out: the host's effects and modulation. (A tremolo is a route to the level) |
-| a reed piano, vibraphone and marimba | left out now. The bars are a file of their own upstream, and may be a core of their own |
-
-**What the voice has,** to begin with: `type` (stage, suitcase, early felt, bell), `tone`, `bark`, `bell`, `hammer`, `decay`, `release`, `noise`, `level`, `coarse`, `fine`. In the original all but the pitch are read as the
-key is struck, and act on the next note. Pitch and level get `move = "note"` at once. A `tone` or `bark` that moves under a held note would be new, and is tried by ear in step 6.
-
-**Where the contract and a piano do not quite meet:**
-
-- **A key struck again while it sounds.** A tine has one body: the new blow adds to the old swing. `CTGNotes` gives the key a second note, which would be a second tine, too loud and beating with the first. The core can do it alone: `StartNote` looks for
-  a note of its own with that key, takes over its tine and ends the other. To be tried first in step 5.
-- **A place taken while it sounds** (`bIdle` false) is usually for another key, and a tine cannot go on as another one. So each note keeps the old voice for one block more, fading, as the original does over 64 samples.
-- **A half pedal and a key's release velocity:** the host has neither (a pedal is up or down). The original has both. Left out, and noted in [`open.md`](open.md) if missed.
-- **Keys outside 21 to 108** have no table: the nearest, tuned.
+| a key struck again while it sounds: a tine has one body | `Strike` looks for a note of that key that no finger is on, takes its tine, and ends it ([an exception](../src/cores/common.md#the-exceptions-there-are)). If the knobs have moved since, the old note goes on by itself |
+| what a route makes of a knob is known in a block, not in `StartNote` | the strike waits for the note's first block |
+| a place taken while it sounds is for another tine | the old voice is copied away and fades for 96 samples |
+| a half pedal, a key's release velocity, the pedal's thud | left out: the host has none of them ([`open.md`](open.md#synth-cores)) |
+| keys outside 21 to 108 | the nearest's table, tuned |
 
 **Names and licence:**
 
-- **It is GPL-3.0-only,** where our own code is "version 3 or later". For who uses or passes on a kernel nothing changes: it is GPL-3 now. What goes is the "or later": a kernel with this core cannot move to a
+- **`engine/` is GPL-3.0-only,** where our own code is "version 3 or later": only its author can allow more. For who uses or passes on a kernel nothing changes: it is GPL-3 now. What goes is the "or later": a kernel with this core cannot move to a
   later GPL. Leave the core out and that is back, so no other file changes its licence, the wrapper's neither.
-- **`engine/` is GPL-3.0-only too,** as it is a changed copy: only the author can allow more. So a GPL-3 project may use it, a closed one not, and one under MIT only if the whole goes out under GPL-3. If it is to be freer than that: ask the
-  author, whose `rhodes.c` is by the project's own account, or write the model anew from the physics, which is another project.
-- **The name "Frodhes" and its logo are not free,** and a changed version may not have it in its name (the project's `LICENSING.md`); "Rhodes" is a trademark. So the core is `epiano` (the user, 27 December 2026), and its README says "based on Frodhes".
-- **One function, `rh_retune`, is after another author's** (genkigenki). The upstream has its own version of it as well (`FR_OWN`). We need neither.
-- **The tables' scripts come along** in `engine/tools/` (some 150 KB with their numbers): they are the tables' source, and step 4 has to change what they write. They need numpy and scipy, so the tables are committed and the build does not run them.
+- **The name "Frodhes" and its logo are not free,** and a changed version may not have it in its name (the project's `LICENSING.md`); "Rhodes" is a trademark. So the core is `epiano` (the user, 27 December 2026), its README says "based on Frodhes", and no voice is called by either.
+- **The scripts that make the tables did not come along** (150 KB, with numpy and scipy): the tables are taken out of the original's as they are, by [`tools/tables.py`](../src/cores/epiano/engine/tools/tables.py).
 
 ## Sources to come
 

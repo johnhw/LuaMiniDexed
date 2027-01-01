@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 (the mends), 2 (the small features), 3 (sharing), 4 (real DX7s), 5 (modulation), 6 (analogue) and 7 (scripts) are done. No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 (the mends), 2 (the small features), 3 (sharing), 4 (real DX7s), 5 (modulation), 6 (analogue), 7 (scripts) and 8 (the electric piano) are done. No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -16,7 +16,7 @@
 | 5 | **Modulation:** an LFO's rate and a route's depth as targets; the tempo that plays, by a CC; scripts' settings by a route; an operator's pitch that glides; 8 envelopes, not 4. Not 16 of everything | medium |
 | 6 | **Virtual analogue** | medium to large |
 | 7 | **Scripts:** metronome, Euclidean, scale, round-robin with a humaniser in it, phasing loops, a map of what MIDI comes in, a sound cue as a performance loads | small each |
-| 8 | **Frohdes** (no longer on hold): the plan in [`synthcores.md`](synthcores.md), on a newer commit of theirs. It is GPL 3 only, and so is a kernel with it | large |
+| 8 | **Frodhes,** as the core `epiano` ([`synthcores.md`](synthcores.md#the-first-an-electric-piano-after-frodhes)). It is GPL 3 only, and so is a kernel with it | large |
 | 9 | **The sampler** plays WAV files, a folder of them as a kit, and what was just recorded | medium |
 | 10 | **A piano,** the commuted one of Faust's STK, as an experiment. A good piano to play is a free soundfont in the sampler | medium |
 | 11 | **Tails:** echoes and reverb ring on across a change of performance. Not held notes | medium |

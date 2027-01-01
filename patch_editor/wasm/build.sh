@@ -46,7 +46,11 @@ compile() {	# FILE OBJECT [FLAG...]: in the background, a job for each processor
 	[ ${#PIDS[@]} -ge "$(nproc)" ] && { wait -n || exit 1; }
 	# (EXTRA_FLAGS: of whoever builds, words)
 	# shellcheck disable=SC2086
-	emcc "${FLAGS[@]}" $EXTRA_FLAGS "$@" -fno-exceptions -fno-rtti -MMD -c "$f" -o "$o" &
+	case $f in
+	# (an engine of a core's that is C stands alone: none of the host's flags or headers)
+	*.c) emcc -O3 -std=c99 -ffile-prefix-map="$REPO"=. $EXTRA_FLAGS "$@" -MMD -c "$f" -o "$o" & ;;
+	*) emcc "${FLAGS[@]}" $EXTRA_FLAGS "$@" -fno-exceptions -fno-rtti -MMD -c "$f" -o "$o" & ;;
+	esac
 	PIDS+=($!)
 	OBJS+=("$o")
 }

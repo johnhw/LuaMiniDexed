@@ -63,7 +63,7 @@ symbols() { sed -E 's/^(typeinfo name|typeinfo|vtable|VTT|guard variable|constru
 clash() {
 	local cores=$1 nm=${2:-nm} c w host n=0; w=$(mktemp -d); trap 'rm -rf "$w"' RETURN
 	command -v "$nm" > /dev/null || { bad "no $nm"; return; }
-	host=$(cat "$cores"/../{audio,core,support,lua_support}/*.h 2>/dev/null | sed -nE 's/^[ \t]*(class|struct) ([A-Za-z_0-9]+).*/\2/p' | sort -u | tr '\n' '|')
+	host=$(cat "$cores"/../{audio,core,support,lua_support}/*.h 2>/dev/null | sed -nE 's/^[ \t]*(template *<[^>]*> *)?(class|struct) ([A-Za-z_0-9]+).*/\3/p' | sort -u | tr '\n' '|')
 	for c in "$cores"/*/; do
 		[ -n "$(find "$c" -name '*.o' -print -quit)" ] || continue
 		n=$((n + 1)); c=${c%/}

@@ -1,0 +1,49 @@
+# The core `epiano`
+
+An electric piano, by a physical model: for each note a hammer sets a tine and its tone bar ringing, and the tine moves before a magnetic pickup, whose curve makes the bark. No samples.
+It is based on [Frodhes](https://github.com/leonardoMirabal/frodhes) by Leonardo Mirabal, whose strikes it takes as they are ([`engine/PROVENANCE.md`](engine/PROVENANCE.md)). It is a draft.
+
+```
+SYNTH_CORE="dexed epiano" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
+```
+
+**Its licence: [`engine/`](engine/) is under version 3 of the GPL alone,** not "or later" as our own code is, and so is a kernel that has this core.
+
+A TG plays up to 64 notes. After them come the TG's own overdrive, volume, filter and compressor, as in every synth core ([configuring.md](../../../docs/configuring.md#other-synths)): a little overdrive is an amplifier turned up, and the reverb and the delay are the room.
+
+## A voice
+
+| Menu | What |
+|---|---|
+| Type | **stage**: a stage piano, straight from its pickups. **suitcase**: with its own amplifier and cabinet, rounder. **felt**: an early one with soft hammers. **bell**: one set up to ring |
+| Tone | where the tine rests before its pickup: round, with the fundamental; to bright, with the octave above |
+| Bark | how near the pickup is: how much a hard note growls |
+| Bell | the tine's own overtones as it is struck |
+| Hammer | its tip, soft to hard |
+| Touch | full: soft notes are very soft, as on the instrument. Light: less so |
+| Decay, Release | how long a held note rings, and how long once the felt is on it |
+| Noise | the hammer's thunk (the stage piano has none) and the felt as it lands |
+| Coarse, Fine, Level | Coarse plays the tine of another key, it does not tune this one up |
+| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)). A tremolo is LFO 1 to `level` |
+
+Tone to Release are 0 on the instrument as it is, and go to -100 and 100. **They are read as a note is struck,** by a route too: turn a knob, and the next note has it, while those that sound go on as they are. The pitch and the level move at once.
+
+**A key has one tine.** Struck again while it rings, under the pedal, the blow comes upon what still swings, as on the instrument: it is not a second note. If a knob was turned in between, it is.
+
+The mod wheel gives vibrato, which no such piano had.
+
+## What it costs
+
+On a Pi 4 a note takes 1.5 us a block of 64 samples, little more than a DX7's. 1,024 notes at once took 1.3 ms of the 2.7 there are.
+
+## Its files
+
+| File | What |
+|---|---|
+| [`core.mk`](core.mk) | what to compile |
+| [`lua/epiano.lua`](lua/epiano.lua) | the description, and the factory voices |
+| [`engine/`](engine/README.md) | the model of one note, and what comes after them all: it stands alone |
+| [`tonegenerator`](tonegenerator.h) | a TG of it |
+| [`editor/layout.json`](editor/layout.json) | the order of its panel in the patch editor |
+
+Tests: [`tests/host/epiano`](../../../tests/host/epiano/), `SYNTH_CORE=epiano tests/run-core.sh --host`. To hear it: `tools/hear/hear.sh epiano`.

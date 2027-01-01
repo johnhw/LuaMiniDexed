@@ -12,6 +12,7 @@ the same for every core. **A core is a folder here:** a class in C++ that makes 
 | `sampler` | soundfonts from the card, in stereo (TinySoundFont) ([`sampler/README.md`](sampler/README.md)) |
 | `retro` | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps ([`retro/README.md`](retro/README.md)) |
 | `analog` | two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do ([`analog/README.md`](analog/README.md)) |
+| `epiano` | an electric piano, by a physical model of its tines and pickups (after Frodhes) ([`epiano/README.md`](epiano/README.md)). Its `engine/` is GPL version 3 only |
 | `pad` | long, soft waves made from a sampled sound's harmonics, as PADsynth makes them ([`pad/README.md`](pad/README.md)) |
 
 In each: `lua/NAME.lua`, what it is; `tonegenerator.h` and `tonegenerator.cpp`, its sound; `core.mk`, what to compile; perhaps `coreapi.h` and `coreapi.cpp`, functions for its own Lua.

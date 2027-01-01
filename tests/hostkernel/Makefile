@@ -85,7 +85,7 @@ $(O)/%.o: %.cpp ; $(Compile)
 $(O)/%.o: %.cc ; $(Compile)
 $(O)/%.o: %.S $(filter cores/%,$(EXTRACLEAN))		# (and what a core.mk makes for one)
 	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
-$(O)/support/inflate.o: support/inflate.c
+$(O)/%.o: %.c						# (support/inflate.c, a core's engine/)
 	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<
 $(O)/circle/%.o: $(CIRCLE)/addon/fatfs/%.c
 	@mkdir -p $(@D); gcc $(FLAGS) -c -o $@ $<

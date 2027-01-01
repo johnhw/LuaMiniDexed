@@ -229,9 +229,9 @@ void CToneGenerator::Sound (TFour &r, unsigned nFrames)
 			for (unsigned k = 0; k < nFrames; k++)
 			{
 				f += r.Step[Push];
-				const V4 fIs = Made[1][k] * f;
-				PushBy[k] = fIs - fWas;
-				fWas = fIs;
+				const V4 fTo = Made[1][k] * f;
+				PushBy[k] = fTo - fWas;
+				fWas = fTo;
 			}
 			r.Is[Push] = f, r.Is[Pushed] = fWas;
 		}
