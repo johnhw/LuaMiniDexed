@@ -301,7 +301,8 @@ parameters, so Lua, the matrix and each note's own LFOs move them; and a script 
 
 Our own, made on 1 January 2027 by [the plan](plan-1.8.md) ([its README](../src/cores/drums/README.md) has what a drum is made of). A whole kit on one TG, as a player expects, and not a drum to a TG, which would take eight of sixteen.
 
-- **What it costs:** COST
+- **What it costs** on a Pi 4 (`chunkbench`, 16 keys struck on each TG, a note a block of 64, in the quarter second after): 2.4 to 3.1 µs, 6.5 to 7 where the second sine is on. 32 TGs of them at once: 1,998 µs of the 2,666 there are,
+  none late. A kit that plays a beat has three or four drums at a time. A plain loop, sample by sample, at twice the rate
 - **Eight of one group:** 23 values a drum, 190 in all, the most of any synth here. The description says each row once (`count = 8`, and `each` for what differs); in C++ the names are made of one list too (`GetParamName`).
 - **No envelopes, LFOs and routes for each note:** a drum has its own rates, and with them the matrix would have had some 250 more rows to offer. Written down with the other exceptions in [`common.md`](../src/cores/common.md#the-exceptions-there-are).
 - **A scale does not reach a kit:** a key says which drum. With one drum over the keyboard it does.
