@@ -111,6 +111,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `midi.control(ch, cc, value)` | A control change, the same way |
 | `midi.play(status, d1, d2 [, delay_ms])` | Any message, from its bytes |
 | `midi.input(device, status, d1, d2 [, from])`, `midi.input(device, bytes)` | A message through the hooks, as if from `device`. `from`: the input it was first played on, for what plays again: a TG that hears only that input hears it too (the hooks: `m.from`) |
+| `midi.hearing(ch, msg)` | The TGs that a note on channel `ch` reaches, as a list, from where a hook's `msg` came: by their channels and their inputs |
 | `midi.release(device)` | What came in by `midi.input(device, ...)` and is still held, let go |
 | `midi.release_own()` | Every note and pedal the calling script holds, let go (a stop); as at its unload |
 | `send.midi{ note_on = 64, length = 500 }`, `send.osc("/tg1/cutoff", 70)` | A MIDI message by name, or an OSC one, as if it came in; `send_midi` and `send_osc` in the screen's Lua consoles ([in a line](using_lua.md#midi-and-osc-to-the-synth-in-a-line)) |

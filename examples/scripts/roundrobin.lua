@@ -15,6 +15,7 @@
 local expression = require "expression"
 local hooks = require "hooks"
 local menu = require "menu"
+local midi = require "midi"
 local performance = require "performance"
 local synth = require "synth"
 
@@ -32,11 +33,11 @@ local last = 0                  -- the TG that had the last note
 local struck                    -- the note at hand, for its pitch: { tg, note }
 
 -- The TGs of the group that hear a note, in order
-local function hearing(ch, note, device)
+local function hearing(ch, note, msg)
   local list = {}
-  for _, tg in ipairs(expression.tgs(ch)) do
-    local only, gains = synth.devices[tg], synth.note_gains[tg]
-    if tg >= cfg.first and tg < cfg.first + cfg.tgs and (not only or only[device]) and not (gains and gains[note] == 0) then
+  for _, tg in ipairs(midi.hearing(ch, msg)) do
+    local gains = synth.note_gains[tg]
+    if tg >= cfg.first and tg < cfg.first + cfg.tgs and not (gains and gains[note] == 0) then
       list[#list + 1] = tg
     end
   end
@@ -56,7 +57,7 @@ end
 -- (after the scripts that move notes: by what they made of it)
 hooks.on("midi.note_on", function(ch, _, _, msg)
   local note = msg.data[1]
-  local list = hearing(ch, note, msg.device)
+  local list = hearing(ch, note, msg)
   if #list == 0 then return end
   last = choose(list)
   local k = ch * 128 + note
@@ -79,6 +80,7 @@ hooks.on("midi.note_off", function(ch, _, _, msg)
   local d = down[k]
   if not d then return end
   down[k] = nil
+  for tg in pairs(msg.skip or {}) do d.skip[tg] = true end     -- (those that a script before this one left out)
   msg.skip, msg.delay = d.skip, d.delay
 end, { order = 20 })
 

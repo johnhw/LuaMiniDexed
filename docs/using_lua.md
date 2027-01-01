@@ -222,6 +222,9 @@ Some details:
 - **Which TGs, and when:** a `midi.note_on` or `midi.note_off` handler may set `msg.skip = { [2] = true }` (TG 2 does not
   get this note) and `msg.delay = 12` (it sounds 12 ms later). Give a key's note off the same as its note on had.
   [`roundrobin.lua`](../examples/scripts/roundrobin.lua) has both.
+- **Two keyboards on one channel** may play different TGs (a TG's `device`), so a script that counts the keys of a note counts
+  them for each TG: `midi.hearing(ch, msg)` lists those that the note at hand reaches
+  ([`scale.lua`](../examples/scripts/scale.lua)).
 - **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others. The
   default order is 0.
 - **After a script that changed the note,** `note` is still as it came: read `msg.data[1]`

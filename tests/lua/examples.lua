@@ -2041,6 +2041,67 @@ function M.run(log)
       end
     end
     check("scale: nearest, of every scale", good, true)
+
+    -- Two keyboards on one channel, each with TGs of its own, or some of them the same
+    if synth.tg_count() < 2 then return end
+    local function from(device, note, vel)
+      local buf = ffi.new("uint8_t[3]", vel and 0x90 or 0x80, note, vel or 0)
+      assert(native.md_midi_inject(device, buf, 3, 0) ~= 0)
+      events.drain()
+      wait_ms(30)
+    end
+    local function of(tg)
+      local list, i = {}, 1
+      while synth.voice_info(tg, i) do
+        local v = synth.voice_info(tg, i)
+        if v.down then list[#list + 1] = v.note end
+        i = i + 1
+      end
+      table.sort(list)
+      return table.concat(list, " ")
+    end
+    local function both() return of(1) .. "|" .. of(2) end
+    local was = {}
+    for tg = 1, 2 do
+      was[tg] = { synth.get(tg, "channel"), synth.get(tg, "device") }
+      synth.set(tg, "channel", 1)
+      synth.set(tg, "device", "umidi" .. tg)
+    end
+    put("scale", { others = "Nearest" })
+    for _, order in ipairs { { "umidi1", 60, "|60" }, { "umidi2", 61, "60|" } } do
+      from("umidi1", 60, 100) from("umidi2", 61, 100)
+      check("scale: each keyboard its TG", both(), "60|60")
+      from(order[1], order[2])
+      check("scale: its own alone let go, " .. order[1], both(), order[3])
+      from("umidi1", 60) from("umidi2", 61)
+      check("scale: both let go", both(), "|")
+    end
+    synth.set(1, "device", "")                  -- (TG 1 hears both keyboards, TG 2 the second)
+    for _, order in ipairs { { "umidi1", 60, "umidi2", 61, "60|60" }, { "umidi2", 61, "umidi1", 60, "60|" } } do
+      from("umidi1", 60, 100) from("umidi2", 61, 100)
+      from(order[1], order[2])
+      check("scale: a TG of both holds on, " .. order[1], both(), order[5])
+      from(order[3], order[4])
+      check("scale: ... to the last", both(), "|")
+    end
+    from("umidi1", 61, 100) from("umidi2", 61, 100)
+    put("scale", { key = "D" })                 -- (C# is its own)
+    from("umidi2", 61, 100)                     -- (again with no note off)
+    check("scale: struck again in another scale", both(), "60 61|61")
+    from("umidi1", 61) from("umidi2", 61)
+    check("scale: ... let go", both(), "|")
+    put("scale", { key = "C" })
+    from("umidi1", 61, 100) from("umidi2", 61, 100)
+    midi.panic()
+    from("umidi1", 60, 100)
+    from("umidi1", 60)
+    check("scale: nothing counted from before a panic", both(), "|")
+    from("umidi2", 61, 100)                     -- (held as it unloads: each's check "no notes left", and here)
+    scripts.unload("scale")
+    check("scale: unloaded, its notes end", both(), "|")
+    from("umidi2", 61)
+    assert(load("scale"))
+    for tg = 1, 2 do synth.set(tg, "channel", was[tg][1]) synth.set(tg, "device", was[tg][2]) end
   end)
 
   each("roundrobin", function()

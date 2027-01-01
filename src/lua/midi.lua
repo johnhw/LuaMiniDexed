@@ -30,6 +30,8 @@
 --                                  from device, with the hooks (below). A fifth argument, after d2: the input
 --                                  it was first played on, for what plays again (a looper): a TG that hears
 --                                  only that input hears it too. The hooks have it in m.from
+--   midi.hearing(ch, msg)          the TGs that a note on channel ch reaches, in order, from where a hook's
+--                                  msg came: by their channels and inputs (msg.skip is not looked at)
 --   midi.release(device)           what came in by midi.input(device, ...), not from a script, and is
 --                                  still held, let go: for a bridge that has lost its other end (osc.lua)
 --   midi.release_own()             what the script calling it holds (its notes still on and pedals down, by
@@ -666,6 +668,19 @@ local function silence(data, n, device)
     local own = tg_channel(tg)
     if n == 1 or own == ch or own == Omni or own == Disabled then return native.md_fx_clear() end
   end
+end
+
+-- The TGs that a note from a hook's msg would reach on channel ch, in order
+function M.hearing(ch, msg)
+  local list = {}
+  for tg = 1, md_tg_count() do
+    local own, only = tg_channel(tg), tg_devices[tg]
+    if (own == ch or own == Omni)
+       and (only == nil or msg.device == "script" or only[msg.device] or msg.from and only[msg.from]) then
+      list[#list + 1] = tg
+    end
+  end
+  return list
 end
 
 local function base(device, data, n, cable)

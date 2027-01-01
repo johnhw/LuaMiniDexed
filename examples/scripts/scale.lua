@@ -14,6 +14,7 @@ local menu = require "menu"
 local midi = require "midi"
 local performance = require "performance"
 local scales = require "scales"
+local synth = require "synth"
 
 local cfg = performance.script_settings("scale", {
   { "key", "choice", "C", choices = scales.Keys },
@@ -22,15 +23,38 @@ local cfg = performance.script_settings("scale", {
   { "channel", "number", 0, min = 0, max = 16, format = function(v) return v == 0 and "All" or tostring(v) end },
 })
 
-local playing = {}              -- [channel * 128 + key] = the note it plays, or false: none
-local count = {}                -- [channel * 128 + note] = how many keys play it
+-- Two keyboards on one channel may play different TGs: so a key is its keyboard's too, and the keys of a note are counted
+-- for each TG
+local playing = {}              -- [the key, as it came in] = { ch =, key =, tgs = the TGs that had it, note = what it plays, or false: none }
+local count = {}                -- [tg * 128 + note] = how many keys play it
 
--- A key's note has one key less: true if others still hold it
-local function less(ch, note)
-  local k = ch * 128 + note
-  count[k] = (count[k] or 1) - 1
-  if count[k] > 0 then return true end
-  count[k] = nil
+local function name(ch, msg)
+  return ("%s:%s:%s:%d:%d"):format(msg.device, tostring(msg.cable), tostring(msg.from), ch, msg.data[1])
+end
+
+-- A key let go: what it played, and the TGs where others still hold that (msg.skip), or nil if none do
+local function let_go(k)
+  local p = playing[k]
+  playing[k] = nil
+  if not p or not p.note then return p end
+  local others
+  for _, tg in ipairs(p.tgs) do
+    local c = tg * 128 + p.note
+    count[c] = (count[c] or 1) - 1
+    if count[c] > 0 then
+      others = others or {}
+      others[tg] = true
+    else count[c] = nil end
+  end
+  return p, others
+end
+
+-- ... and its note ended by this script, as no note off will
+local function finish(k)
+  local p, others = let_go(k)
+  for _, tg in ipairs(p and p.note and p.tgs or {}) do
+    if not (others and others[tg]) then synth.note_off(tg, p.note) end
+  end
 end
 
 hooks.on("midi.note_on", function(ch, _, _, msg)
@@ -39,28 +63,37 @@ hooks.on("midi.note_on", function(ch, _, _, msg)
   local to = scales.nearest(key, scales.of[cfg.scale], scales.key(cfg.key))
   if to < 0 then to = to + 12 elseif to > 127 then to = to - 12 end
   if to ~= key and cfg.others == "Silent" then to = false end
-  local k = ch * 128 + key
-  local before = playing[k]     -- (struck again with no note off: two keyboards on a channel)
-  if before and not less(ch, before) and before ~= to then midi.note_off(ch, before) end
-  playing[k] = to
+  local k = name(ch, msg)
+  if playing[k] and playing[k].note ~= to then finish(k) else let_go(k) end     -- (struck again with no note off)
+  local p = { ch = ch, key = key, note = to, tgs = midi.hearing(ch, msg) }
+  playing[k] = p
   if not to then return true end
-  count[ch * 128 + to] = (count[ch * 128 + to] or 0) + 1
+  for _, tg in ipairs(p.tgs) do count[tg * 128 + to] = (count[tg * 128 + to] or 0) + 1 end
   msg.data[1] = to
 end)
 
 hooks.on("midi.note_off", function(ch, _, _, msg)
-  local k = ch * 128 + msg.data[1]
-  local note = playing[k]
-  playing[k] = nil
-  if note == nil then return end        -- (held since before this loaded: as it is)
-  if not note or less(ch, note) then return true end
-  msg.data[1] = note
+  local p, others = let_go(name(ch, msg))
+  if not p then return end      -- (held since before this loaded: as it is)
+  if not p.note then return true end
+  msg.data[1] = p.note
+  if not others then return end
+  local all = true
+  msg.skip = msg.skip or {}
+  for _, tg in ipairs(p.tgs) do
+    if others[tg] then msg.skip[tg] = true else all = false end
+  end
+  return all
 end)
 
 hooks.on("midi.panic", function(ch)
-  for _, t in ipairs { playing, count } do
-    for k in pairs(t) do if ch == nil or math.floor(k / 128) == ch then t[k] = nil end end
-  end
+  for k, p in pairs(playing) do if ch == nil or p.ch == ch then let_go(k) end end
 end)
 
 hooks.on("menu.build", function(menus) menu.add(menus.main, menu.settings("Keys in Scale", cfg)) end)
+
+return {
+  unload = function()           -- (the notes that are not their keys': no note off will find them)
+    for k, p in pairs(playing) do if p.note ~= p.key then finish(k) end end
+  end,
+}
