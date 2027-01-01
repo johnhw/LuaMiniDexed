@@ -839,17 +839,21 @@ end, "FILE", "run a command file (relative to console.ScriptDir, SD:/test)" }
 commands.test = { function(args)
   local name = args[1]
   if not name then return nil, Usage end
-  local ok, test = pcall(require, "tests." .. name)
-  if not ok then return nil, test end
-  local start = clock_us()
-  -- a test may take seconds in one go
+  -- a test may take seconds in one go. (Loaded so too: the simulated Pi's clock, behind on a busy computer, catches up
+  -- as the card is read)
   local watchdog = native.md_watchdog_enable(0)
+  local ok, test = pcall(require, "tests." .. name)
+  if not ok then
+    native.md_watchdog_enable(watchdog)
+    return nil, test
+  end
+  local start = clock_us()
   local has_left, left = pcall(require, "tests.left")   -- (what it leaves changed is a failure)
   local before = has_left and not test.leaves and left.state()
   -- (outside any handler: a test sets hooks.current to act as a script)
   local current = hooks.current
   hooks.current = nil
-  local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)
+  local ok_run, passed = xpcall(test.run, debug.traceback, function(s) log("test %s: %s", name, s) end)
   hooks.current = current
   local changed = ok_run and before and left.since(before) or {}
   native.md_watchdog_enable(watchdog)
