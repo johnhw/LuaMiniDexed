@@ -1981,7 +1981,7 @@ of the table below begins with a colon, `:perf list`.
 | `menu goto /TG1/Note Limits/Low` | Goes to a menu item by name, as the buttons would; `menu up`, `menu select` send one event. The answer is what the display shows: where, the item, its value. `menu` alone says it again |
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
 | `tempo [BPM\|3/4\|start\|stop\|continue]` | The tempo, the beat and whose MIDI clock is followed; sets the bpm or the time signature, starts, stops or goes on |
-| `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 0.3 1`, `mod lfo 1 sine 2`, `mod clear` |
+| `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 30 1`, `mod lfo 1 sine 2`, `mod clear`. They last until `mod clear` or a restart: no performance keeps them |
 | `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`, `reboot lockdown`, `reboot headless-lockdown`: in that [mode](configuring.md#read-only-iron-and-lockdown), for that boot only; with a number after it (`reboot lockdown 5`), only for so many minutes |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes text to the log |

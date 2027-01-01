@@ -35,7 +35,7 @@ Tone Level, Noise Level and Modulator are a DX7's output levels, 0 to 99, 0.75 d
 
 ## The keys
 
-They are where General MIDI has them, so any drum pattern plays:
+They are where General MIDI has them, so any drum pattern plays. The menus show a key by its name, as MIDI numbers do with middle C as C3: 36 is C1, 38 is D1, 42 is F#1.
 
 | Drum | Keys | |
 |---|---|---|

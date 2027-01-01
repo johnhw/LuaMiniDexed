@@ -11,7 +11,7 @@ return {
   },
   effects = {
     reverb = { type = "dattorro", size = 1, level = 0.85 },
-    delay = { time_left = 750, time_right = 500, feedback = 0.55, tone = 4000, ping_pong = 1, level = 0.4 },
+    delay = { time_left = 750, feedback = 0.55, tone = 4000, ping_pong = 1, level = 0.4 },
   },
   mod = { routes = { { source = "mod_wheel", target = "voice.grain.position", tg = 1, depth = 75 }, { source = "aftertouch", target = "voice.grain.scatter", tg = 1, depth = 400 } } },
 }

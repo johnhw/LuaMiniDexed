@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, shownBy } from '../site/js/ui/expr.js';
+import { Formats, rowText } from '../site/js/ui/formats.js';
 import { createState, scope } from '../site/js/state.js';
 
 test('typed values', () => {
@@ -29,6 +30,23 @@ test('a share shown in per cent is typed so', () => {
 	assert.equal(typed('60', 50, '50%', 100), 60);		// (kept in per cent)
 	assert.equal(typed('0.5', 1, '1.0', 2), 0.5);
 	assert.equal(typed('2', 1, undefined, 4), 2);
+});
+
+test('what is shown in ms, in Hz or as a note is typed so', () => {
+	const time = rowText({ scale: 'time', min: 0, max: 99 }), pitch = rowText({ scale: 'pitch', min: 0, max: 135, most: 'Open' });
+	const note = rowText({ scale: 'note', min: 0, max: 127 });
+	const near = (a, b) => assert.ok(Math.abs(a - b) < 1, `${a}, not ${b}`);
+	for (let v = 0; v <= 99; v++) near(time.typed(time(v), 50), v);
+	for (let v = 0; v < 135; v++) near(pitch.typed(pitch(v), 50), v);
+	for (let v = 0; v <= 127; v++) assert.equal(note.typed(note(v), 0), v);
+	assert.equal(time(Math.round(time.typed('200', 63))), '201 ms');
+	assert.equal(time.typed('1.5 s', 0), time.typed('1500', 0));
+	near(pitch.typed('2 kHz', 0), pitch.typed('2000 Hz', 0));
+	near(pitch.typed('*2', 69), 81);
+	assert.equal(note.typed('72', 0), 72);
+	assert.equal(note.typed('+12', 60), 72);
+	assert.equal(Formats.note.typed('c#4', 0), 73);
+	for (const f of [time, pitch, note]) assert.throws(() => f.typed('what', 50));
 });
 
 test('typed values that mean nothing are refused', () => {

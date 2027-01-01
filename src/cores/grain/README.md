@@ -52,6 +52,7 @@ Set *Sound → TG* to another TG's number, and the grains are of what that TG ha
 - *Key Track* 0 plays it at its own pitch. Above 0 the key transposes it once more.
 - *Feedback* puts the grains' own sound back in with it, so that it builds up and changes each time round. It is held to full scale and its lows are taken out, so it can go to 100.
 - *Freeze*: nothing new comes in, and what was there can be played for as long as you like. The matrix, a button or a pedal can switch it (`voice.sound.freeze`).
+  The frozen sound itself is not saved: a performance saved with Freeze on is silent when it is loaded, until you turn Freeze off, let the other TG play, and freeze again.
 
 **On two channels,** one player plays and another shapes it. **With [Drone](../../../docs/playing_together.md#a-drone) on,** the cloud goes on with no key down.
 

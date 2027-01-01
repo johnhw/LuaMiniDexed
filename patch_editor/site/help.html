@@ -113,7 +113,7 @@ Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The li
 <tr><td>Ctrl + mouse wheel</td><td>A step (Ctrl+Shift: 10)</td></tr>
 <tr><td>A digit</td><td>Starts typing. Tab goes on to the next value.</td></tr>
 </tbody></table>
-<p>Enter a plain number, a value with units such as <code>375 ms</code>, or an expression such as <code>(1+2)*3</code>. Use <code>+5</code> to add five, <code>*2</code> to double or <code>/2</code> to halve the current value. A negative number such as <code>-5</code> sets that number. An empty field resets the default. Press <strong>Enter</strong> to apply or <strong>Esc</strong> to cancel.</p>
+<p>Enter a plain number, a value with units such as <code>375 ms</code>, or an expression such as <code>(1+2)*3</code>. Use <code>+5</code> to add five, <code>*2</code> to double or <code>/2</code> to halve the current value. A value shown in ms or Hz is typed in them: <code>200</code>, <code>1.5 s</code>, <code>2 kHz</code>; and one shown as a note by its name, <code>C4</code>. A negative number such as <code>-5</code> sets that number. An empty field resets the default. Press <strong>Enter</strong> to apply or <strong>Esc</strong> to cancel.</p>
 <p>On a touch screen, drag along a value to change it or tap to type. Swipe vertically to scroll.</p>
 <h3 id="envelopes">Envelopes</h3>
 <p>Each operator's envelope and the pitch envelope are drawn as the engine plays them, with a handle at the end of each of the four segments:</p>
@@ -293,7 +293,7 @@ A page from the web instead of a file must be named in <code>network.web_midi_or
 </li><li>
 One page at a time by the network: a new one takes the connection.
 </li><li>
-USB serial was tried with a real browser and a Pi 4. Bluetooth has been tried with a stand-in only.
+The network and USB serial were tried with a real browser and a Pi 4. Bluetooth has been tried with a stand-in only.
 </li></ul>
 <h3 id="as-a-file">As a file</h3>
 <p><strong>To the Pi:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>

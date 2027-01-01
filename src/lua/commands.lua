@@ -318,6 +318,7 @@ commands.mod = { function(args, rest)
   elseif what then
     return nil, Usage
   end
+  if what == "add" or what == "lfo" then log "mod: until mod clear or a restart; no performance keeps what is set here" end
   for i, r in ipairs(modmatrix.routes()) do
     local s = r.spec
     log("mod route %d: %s -> %s%s depth %g%s (%s)", i,

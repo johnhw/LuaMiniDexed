@@ -36,6 +36,8 @@ if [ "$N" -ge 2 ]; then
 	"$TESTS/run-qemu.sh" -t 200 "$OUT/showcase.cmd" > "$OUT/showcase-run.log" 2>&1 || { STATUS=1; tail -5 "$OUT/showcase-run.log"; }
 	for n in $FILES; do
 		check "$ALL: showcase $n: loaded, nothing to complain of" "$OUT/showcase.log" "SHOW	$n	0	"
+		# (a value in its file that is the default as it is does that: Load asks "Reload it?", and no one touched it)
+		check "$ALL: showcase $n: as it is in its file" "$OUT/showcase.log" "EDITED	$n	false"
 		check "$ALL: showcase $n: it plays by itself" "$OUT/showcase.log" "PLAYS	$n	true	true"
 		check "$ALL: showcase $n: and gives you the tune" "$OUT/showcase.log" "MINE	$n	true"
 	done

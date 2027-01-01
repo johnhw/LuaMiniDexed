@@ -21,6 +21,8 @@ function M.loaded()
 end
 function M.playing()
   print("SHOW", id, fault.problem_count - problems, performance.name(), table.concat(fault.summary(), "; "))
+  local at = id
+  performance.ask_edited(function(_, _, edited) print("EDITED", at, edited) end)
   print("PLAYS", id, struck ~= nil and struck:state() == "playing", all(function(tg) return N.md_tg_peak(tg) > 0.001 end))
 end
 function M.mine()               -- its tune is not heard any more, and the key is

@@ -127,6 +127,23 @@ To find sounds by chance: of a TG, of the effects, and of a performance (all its
   each synth's description, whose ranges and groups serve any of them; the effects' own.
 - **The risk:** many results dull or silent. Some hundreds rendered on this computer first, for silence and loudness; the scale itself is judged by ear.
 
+### What three made-up users met
+
+David (P5), Nigel (P8) and Harry (P24) played lua-1.8 on the simulated box on 1 January 2027, from the users' docs alone. What was clear and small was mended for
+lua-1.8. Left, each seen twice or more unless it says so:
+
+- **A turn that comes soon after a press goes to the item being left.** With a double click bound, as on the menu knob, a click waits for `controls.double_click` (400 ms from the press), and
+  turns meanwhile move what was there: `press right:6` on a voice changed the voice by 3. The click given first as soon as the knob turns would mend it, but a knob that is nudged
+  between the two clicks of a double click would then open an item and change it. To be tried by hand.
+- **Press and turn in a TG's Voice, when the next TG has another synth,** leaves the value for that TG's list, where the same turn is Undo.
+- **A performance file that names a value which is the default as it is** (`reverb = { size = 0.7 }`) counts as changed: Load asks "Reload it?", and a repeated program change says "Edits kept". What a save writes never has one.
+  In `edited ()` ([`performance.lua`](../src/lua/performance.lua)) the effects and the other synths' voices are to be compared without their defaults. The showcase's files have none now, and [`core-showcase.sh`](../tests/core-showcase.sh) holds that.
+- **The arpeggiator turned Off ends the notes of the docs' own `drone.lua`,** on a TG whose channel is Off. Why is not looked into.
+- **A few clicks too many in Performance → Scripts set a script to Always,** which lasts over a restart.
+- **A TG whose channel is Off, given a synth,** is silent and nothing says why. Which notes Drone holds is not shown either.
+- **`synth = "grain", voice = 13` in a file** is answered with "the sounds of another synth, dexed": it is to say that the voice belongs in `core.grain`.
+- **Smaller:** macros 6 to 8 of some performances have no name; the editor lets a drum's Key go above its Last Key (once); the live page calls a box of nine synths "DX7"; a voice called "Cloud of TG 1" keeps that name with another TG.
+
 ### More drum kits
 
 The kits do not use all that the drums can do by now (the user, 1 January 2027: "good enough"): up to sixteen sounds, layers, a fixed frequency, curves, moving filters. New kits go after the twelve, as those are kept.

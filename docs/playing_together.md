@@ -35,7 +35,7 @@ tg = {
 
 There are two ways: a switch in the menus, for a drone that you play, and a script, for one that begins by itself.
 
-**In the menus:** TG menu → **Drone**, On. Each key you play then goes on when you let it go, until you play it again. Turning Drone Off ends them all. In mono there is one note at a time. Pedals work as always. A performance keeps the switch, not the notes: once loaded, it waits for a key.
+**In the menus:** TG menu → **Drone**, On. Each key you play then goes on when you let it go, until you play it again. Turning Drone Off ends them all. In mono there is one note at a time. Pedals work as always. A performance keeps the switch, not the notes: once loaded, it waits for a key. It needs a voice that holds as long as a key does, such as **PIPES 1**: a bell or a piano dies away all the same.
 
 A panic (All Sound Off, CC 120) ends such a drone. An All Notes Off does not, so a visitor's keyboard cannot stop it. The [granular synth](../src/cores/grain/README.md#what-another-tg-plays) can make a cloud of what you play over it.
 

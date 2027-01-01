@@ -46,7 +46,7 @@ return {
   },
   effects = {
     reverb = { type = "dattorro", size = 0.85, level = 0.4 },
-    delay = { time_left = 402, time_right = 268, feedback = 0.5, tone = 5500, ping_pong = 1, level = 0.45 },
+    delay = { time_left = 402, time_right = 268, tone = 5500, ping_pong = 1, level = 0.45 },
   },
   mod = { lfos = { { shape = "triangle", beats = 16 } }, routes = { { source = "lfo1", target = "cutoff", tg = { 1, 2 }, depth = 14 } } },
   scripts = { arpeggio = { mode = "Down", steps = 4, octaves = 3, gate = 55, hold = true, chord_channel = 16 } },

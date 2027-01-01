@@ -43,7 +43,7 @@ return {
   effects = {
     reverb = { type = "dattorro", size = 0.95, level = 0.5 },
     delay = { time_left = 625, time_right = 417, feedback = 0.45, tone = 4500, ping_pong = 1, level = 0.35 },
-    chorus = { level = 0, rate = 0.5 },
+    chorus = { rate = 0.5 },
   },
   mod = {
     macros = { { name = "Choir" }, { name = "Depth" }, { name = "Motion" }, { name = "Space" } },

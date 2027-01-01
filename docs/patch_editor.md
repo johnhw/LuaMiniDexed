@@ -192,7 +192,8 @@ Every value is a slider:
 
 Enter a plain number, a value with units such as `375 ms`, or an
 expression such as `(1+2)*3`. Use `+5` to add five, `*2` to double or
-`/2` to halve the current value. A negative number such as `-5` sets that
+`/2` to halve the current value. A value shown in ms or Hz is
+typed in them: `200`, `1.5 s`, `2 kHz`; and one shown as a note by its name, `C4`. A negative number such as `-5` sets that
 number. An empty field resets the default. Press **Enter** to apply or
 **Esc** to cancel.
 
@@ -538,7 +539,7 @@ edits, save the performance on the Pi.
   there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless `lua.script_sysex_network` allows them.
 - A page from the web instead of a file must be named in `network.web_midi_origins`. The [patch editor's own](https://johnhw.github.io/patch_editor/index.html) is there already. A browser may refuse such a page all the same: then use the file.
 - One page at a time by the network: a new one takes the connection.
-- USB serial was tried with a real browser and a Pi 4. Bluetooth has been tried with a stand-in only.
+- The network and USB serial were tried with a real browser and a Pi 4. Bluetooth has been tried with a stand-in only.
 
 ### As a file
 

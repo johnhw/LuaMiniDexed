@@ -396,17 +396,18 @@ export function slider(spec, state, path) {
 		input.spellcheck = false;
 		if (min >= 0) input.inputMode = 'decimal';	// (a phone's number keys: no minus)
 		const n = number();
-		input.value = initial ?? (log ? String(n) : by > 1 ? String(+(n * by).toFixed(2)) : n.toFixed(decimals(step)));
+		input.value = initial ?? (shownAs?.units ? shownAs(n, spec.get) : log ? String(n) : by > 1 ? String(+(n * by).toFixed(2)) : n.toFixed(decimals(step)));
+		const opened = input.value;
 		el.append(input);
 		input.focus();
 		if (initial === undefined) input.select();
 		let done = false;
 		function finish(commit, next) {
 			if (done) return true;
-			if (commit) {
+			if (commit && !(shownAs?.units && input.value === opened && initial === undefined)) {	// (as shown is rounded)
 				let v;
 				try {
-					v = input.value.trim() === '' ? toNumber(def) : parse(input.value, number() * by, by > 1 ? '%' : spec.unit ?? '') / by;
+					v = input.value.trim() === '' ? toNumber(def) : shownAs?.typed ? shownAs.typed(input.value, number()) : parse(input.value, number() * by, by > 1 ? '%' : spec.unit ?? '') / by;
 				} catch (err) {
 					input.classList.remove('bad');
 					void input.offsetWidth;		// (the shake again)

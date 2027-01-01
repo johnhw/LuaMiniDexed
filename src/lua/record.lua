@@ -1000,7 +1000,7 @@ hooks.on("menu.build", function(menus)
       set = function(n)
         local ok, why = asleft.set("record.save", Ways[n])
         if not ok then say("Record", "Not set", tostring(why), 4000)
-        elseif waiting then say("Record", "Not set", "Save first", 3000) end
+        elseif waiting then say("Record", "Next take", "Save it first", 3000) end
       end,
       format = function(n) return n == 2 and "Background" or "With a mute" end },
   })

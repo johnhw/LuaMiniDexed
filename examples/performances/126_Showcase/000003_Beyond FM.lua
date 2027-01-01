@@ -40,7 +40,7 @@ return {
     { voice_data = open_up, channel = "omni", volume = 96, pan = 30, detune = 4, reverb_send = 45, mod_wheel = wheel },
   },
   effects = {
-    reverb = { type = "dattorro", size = 0.7, level = 0.4 },
+    reverb = { type = "dattorro", level = 0.4 },
     delay = { time_left = 417, time_right = 278, feedback = 0.35, tone = 5000, ping_pong = 1, level = 0.3 },
   },
   mod = {

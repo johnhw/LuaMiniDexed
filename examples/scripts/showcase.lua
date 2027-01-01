@@ -50,14 +50,14 @@ end
 -- [the performance's name] = its place, two lines of 16 signs that say what to do, its length in beats, its notes; hooks = true: its
 -- notes come in as yours do (an arpeggiator has them)
 local Shows = {
-  ["Two Hands"] = { 1, "Low keys: bass", "High: tines, pad", 16, function(s)
+  ["Two Hands"] = { 1, "Low keys: bass", "High: tine, pad", 16, function(s)
     line(s, 1, 0, "D1:1.5 D1:0.5 A1:1 D1:1  Bb0:1.5 Bb0:0.5 F1:1 Bb0:1  G0:1.5 G0:0.5 D1:1 G1:1  A0:1.5 A0:0.5 E1:1 A1:1")
     line(s, 1, 0, "F3+A3+C4:1.5 E4:0.5 D4:2  D3+F3+A3:1.5 C4:0.5 A3:2  Bb3+D4:1.5 F4:0.5 D4:1 C4:1  C#4+E4:2 A3+G3:2")
   end },
-  ["Four Knobs"] = { 2, "Macro 1: choir", "2 to 4: try them", 16, function(s)
+  ["Four Knobs"] = { 2, "Macro 1: choir", "2, 3, 4: try it", 16, function(s)
     line(s, 1, 0, "C3+G3+E4:4  A2+E3+C4:4  F2+C3+A3:4  G2+D3+B3:3 D4:1")
   end },
-  ["Beyond FM"] = { 3, "Mod wheel:", "the waves open", 16, function(s)
+  ["Beyond FM"] = { 3, "Turn the wheel:", "the waves open", 16, function(s)
     line(s, 1, 0, "E2:0.5 E3:0.5 B2:0.5 E3:0.5 G3:0.5 E3:0.5 B3:1  C2:0.5 E3:0.5 G2:0.5 E3:0.5 G3:0.5 C4:0.5 B3:1")
     line(s, 1, 8, "A1:0.5 E3:0.5 A2:0.5 C3:0.5 E3:0.5 A3:0.5 G3:1  B1:0.5 F#3:0.5 B2:0.5 D#3:0.5 F#3:0.5 B3:0.5 A3:1")
     for k = 0, 16 do s:add(k * 15.8 / 16, "cc", 1, 1, math.floor(63.5 - 63.5 * math.cos(k * math.pi / 8))) end

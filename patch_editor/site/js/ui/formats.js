@@ -1,3 +1,5 @@
+import { parse } from './expr.js';
+
 // How values are shown, by the format names the schema and the layout
 // give (the Pi's menus' formats: src/lua/menu/layout.lua, M.Format).
 // format(value, get) is the text; get(path) is another value of the same
@@ -13,6 +15,14 @@ const DX7Notes = [];
 const DX7C3 = 39;
 // A MIDI note as the performances count it (C3 is 60)
 const MIDINotes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+// What is typed where a format shows another quantity than its value: "351 ms" or "0.4 s", "500 Hz", "C4". A format's typed(text,
+// value) is the value of it, and a number alone is in ms or Hz, as shown; "*2" is twice as long, or an octave up. Throws as parse does
+const TypedTime = (text, v) => 99 / 4 * Math.log10(Math.max(parse(text.replace(/([\d.)])\s*s\s*$/i, '$1k'), 10 ** (v * 4 / 99), 'ms'), 1e-9));
+const TypedPitch = (text, v) => 69 + 12 * Math.log2(Math.max(parse(text, 440 * 2 ** ((v - 69) / 12), 'Hz'), 1e-9) / 440);
+function typedNote(text, v) {
+	const m = /^\s*([A-G]#?)\s*(-?\d)\s*$/i.exec(text);
+	return m ? MIDINotes.indexOf(m[1].toUpperCase()) + 12 * (+m[2] + 2) : parse(text, v);
+}
 const FixedMultiplier = [1, 10, 100, 1000];
 
 export const Formats = {
@@ -43,6 +53,10 @@ export const Formats = {
 	},
 };
 
+Object.assign(Formats.time, { typed: TypedTime, units: true });
+Object.assign(Formats.pitch, { typed: TypedPitch, units: true });
+Formats.note.typed = typedNote;
+
 // A number of a synth's description as the Pi's menus write it (kinds.lua's number_text): by its scale; the word it has for its
 // least or its most; a distance to both sides of none with its sign; its unit whole. undefined: the number alone is that
 const Cents = v => {
@@ -54,7 +68,8 @@ const Units = { ct: ['cent', 'cents'], st: ['semitone', 'semitones'] };
 export function rowText(row) {
 	if (row.min === undefined || !(row.scale || row.least || row.most || row.unit)) return undefined;
 	const both = ['st', 'ct', 'dB'].includes(row.unit) && row.min < 0 && row.max > 0;
-	return v => {
+	const like = row.scale === 'note' ? Formats.note : Scales[row.scale];
+	return Object.assign(v => {
 		if (row.least && v <= row.min) return row.least;
 		if (row.most && v >= row.max) return row.most;
 		if (row.scale) return Scales[row.scale](v);
@@ -62,7 +77,7 @@ export function rowText(row) {
 		if (!row.unit) return text;
 		if (row.unit === '%') return `${text}%`;
 		return `${text} ${Units[row.unit]?.[Math.abs(v) === 1 ? 0 : 1] ?? row.unit}`;
-	};
+	}, { typed: like?.typed, units: like?.units });
 }
 // What a distance in its values counts in
 export const distance = row => row.unit ?? (row.scale === 'pitch' || row.scale === 'note' ? 'st' : undefined);

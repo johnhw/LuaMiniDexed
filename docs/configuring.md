@@ -2433,7 +2433,7 @@ with its range. The useful ones:
 | Field | Meaning |
 |---|---|
 | `synth`, `core` | Which synth the TG plays, and what is that synth's own ([Other synths](#other-synths)). Left out: a DX7 |
-| `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32). A bank that isn't on the card: bank 1 is used, and it is said in the Problems menu |
+| `bank`, `voice` | Of the DX7 (another synth has its voice in [`core`](#other-synths)): voice bank (1-16384, as the bank's file is numbered) and voice (1-32). A bank that isn't on the card: bank 1 is used, and it is said in the Problems menu |
 | `channel` | 1-16, `"omni"` or `"off"`. Changed while keys or pedals hold notes (also by Omni Off, CC 124): those notes end |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. `detune` is -99 to 99: a step is 2 cents on the DX7 (99 is all but two semitones), 1 on the other synths. |
