@@ -25,6 +25,24 @@ static constexpr const char *const ParamName[ParamCount] =
 	"velocity", "env.attack", "env.decay", "env.sustain", "env.release"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	1, 50, 0, 0, 1, 0, 0, 50, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 50, 0, 60, 99, 20
+};
+
+// (osc1.wave)
+enum TWave
+{
+	WaveOff, WavePulse, WaveTriangle, WaveSaw, WaveNoise, WaveMetal, WaveBuzz, Waves
+};
+
+// (link)
+enum TLink
+{
+	LinkNone, LinkSync, LinkRing, LinkGate, Links
+};
+
 }
 
 #endif

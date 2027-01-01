@@ -16,6 +16,24 @@ static constexpr const char *const ParamName[ParamCount] =
 	"type", "tone", "bark", "bell", "hammer", "touch", "decay", "release", "noise", "coarse", "fine", "level"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	0, 0, 0, 0, 0, 0, 0, 0, 38, 0, 0, 0
+};
+
+// (type)
+enum TType
+{
+	TypeStage, TypeSuitcase, TypeFelt, TypeBell, Types
+};
+
+// (touch)
+enum TTouch
+{
+	TouchFull, TouchLight, Touchs
+};
+
 }
 
 #endif

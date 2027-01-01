@@ -54,9 +54,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 	for (unsigned n = 0; n < SampleVoices; n++) m_pVoice[n].V.playingPreset = -1;
 	CFont::SetSampleRate ((unsigned) m_fSampleRate);
 	m_pFont = CFont::Get (0);
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamWidth] = Any[ParamSampleFinish] = 100, Any[ParamVelocity] = 99;
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 CToneGenerator::~CToneGenerator (void)

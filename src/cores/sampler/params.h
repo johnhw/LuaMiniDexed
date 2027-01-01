@@ -19,6 +19,18 @@ static constexpr const char *const ParamName[ParamCount] =
 	"env.release"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	0, 0, 0, 0, 100, 0, 0, 0, 100, 0, 0, 99, 0, 0, 0, 0, 0
+};
+
+// (sample.loop)
+enum TLoop
+{
+	LoopFile, LoopOn, LoopOff, Loops
+};
+
 }
 
 #endif

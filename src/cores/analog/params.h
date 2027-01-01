@@ -28,6 +28,31 @@ static constexpr const char *const ParamName[ParamCount] =
 	"filter.track", "filter.velocity"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	3, 50, 0, 0, 1, 0, 1, 20, 0, 50, 0, 0, 1, 0, 1, 20, 0, 0, 0, 1, 0, -48, -48, 0, 3, 0, 0, 0, 0, 2, 135, 0, 0,
+	100, 0, 0
+};
+
+// (osc1.wave)
+enum TWave
+{
+	WaveOff, WaveSine, WaveTriangle, WaveSaw, WavePulse, Waves
+};
+
+// (sub.wave)
+enum TSubWave
+{
+	SubWaveOff, SubWaveSine, SubWaveSquare, SubWaves
+};
+
+// (filter.type)
+enum TFilter
+{
+	FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, Filters
+};
+
 }
 
 #endif

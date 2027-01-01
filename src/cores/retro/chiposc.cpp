@@ -18,13 +18,13 @@
 // You should have received a copy of the GNU General Public License
 //
 #include "chiposc.h"
+#include "sums.h"
 #include <math.h>
 #include <string.h>
 
 namespace retro
 {
 
-typedef float V4 __attribute__ ((vector_size (16)));
 
 // What a step of 1 lacks of one with no sound above the band, and a corner (a slope that is 1 a sample more), at each
 // of Taps samples: [how far after it the first sample is, of a sample's Rows parts]
@@ -135,14 +135,14 @@ float CChipOsc::NoiseBit (void) const
 // Where step n of a stair begins, in the cycle: a triangle goes up to m_fWidth in as many as it goes down
 double CChipOsc::Edge (unsigned n) const
 {
-	if (m_Kind != KindSteps || m_Wave != Triangle) return (double) n / m_nSteps;
+	if (m_Kind != KindSteps || m_Wave != WaveTriangle) return (double) n / m_nSteps;
 	return n <= m_nLevels ? m_fWidth * n / m_nLevels : m_fWidth + (1 - m_fWidth) * (n - m_nLevels) / m_nLevels;
 }
 
 float CChipOsc::Level (unsigned n) const
 {
 	const float fOne = 2.0f / (m_nLevels - 1);
-	if (m_Wave == Triangle) return (n < m_nLevels ? n : 2 * m_nLevels - 1 - n) * fOne - 1;
+	if (m_Wave == WaveTriangle) return (n < m_nLevels ? n : 2 * m_nLevels - 1 - n) * fOne - 1;
 	return (n + (n + m_nApart) % m_nLevels) * 0.5f * fOne - 1;
 }
 
@@ -154,19 +154,19 @@ bool CChipOsc::Choose (const TShape &rShape, double fStep)
 	uint8_t nBits = m_nBits;
 	switch (rShape.Wave)
 	{
-	case Triangle: case Saw:
-		Kind = rShape.Wave == Saw ? KindSaw : KindTriangle;
+	case WaveTriangle: case WaveSaw:
+		Kind = rShape.Wave == WaveSaw ? KindSaw : KindTriangle;
 		// (the stairs, if the first that they add is below the band's end: the triangle has two for each level)
-		if (rShape.nLevels >= 2 && (rShape.Wave == Saw ? rShape.nLevels - 1 : 2 * rShape.nLevels - 1) * fStep < 0.5)
+		if (rShape.nLevels >= 2 && (rShape.Wave == WaveSaw ? rShape.nLevels - 1 : 2 * rShape.nLevels - 1) * fStep < 0.5)
 		{
 			Kind = KindSteps;
 			nLevels = rShape.nLevels;
-			if (rShape.Wave == Saw) nApart = (unsigned) (nLevels + lround ((rShape.fWidth - 0.5) * nLevels)) % nLevels;
+			if (rShape.Wave == WaveSaw) nApart = (unsigned) (nLevels + lround ((rShape.fWidth - 0.5) * nLevels)) % nLevels;
 		}
 		break;
-	case Noise: Kind = KindNoise; nBits = 15; break;
-	case Metal: Kind = KindNoise; nBits = 7; break;
-	case Buzz: Kind = KindNoise; nBits = 4; break;
+	case WaveNoise: Kind = KindNoise; nBits = 15; break;
+	case WaveMetal: Kind = KindNoise; nBits = 7; break;
+	case WaveBuzz: Kind = KindNoise; nBits = 4; break;
 	default: Kind = KindPulse; break;
 	}
 	m_nApartNext = nApart;
@@ -176,7 +176,7 @@ bool CChipOsc::Choose (const TShape &rShape, double fStep)
 	m_nLevels = nLevels;
 	m_nApart = nApart;
 	m_nBits = nBits;
-	m_nSteps =   Kind == KindSteps ? (m_Wave == Triangle ? 2 * nLevels : nLevels)
+	m_nSteps =   Kind == KindSteps ? (m_Wave == WaveTriangle ? 2 * nLevels : nLevels)
 		   : Kind == KindNoise ? (nBits == 15 ? 32 : (1 << nBits) - 1) : 0;
 	Place ();
 	return true;
@@ -258,7 +258,7 @@ float CChipOsc::Rise (double fWidthStep) const
 double CChipOsc::StepOf (const TShape &rShape)
 {
 	double f = rShape.fStep;
-	const unsigned nSteps = rShape.Wave == Noise ? 32 : rShape.Wave == Metal ? 127 : rShape.Wave == Buzz ? 15 : 0;
+	const unsigned nSteps = rShape.Wave == WaveNoise ? 32 : rShape.Wave == WaveMetal ? 127 : rShape.Wave == WaveBuzz ? 15 : 0;
 	while (nSteps * f > rShape.fMostSteps) f *= 0.5;
 	return f;
 }

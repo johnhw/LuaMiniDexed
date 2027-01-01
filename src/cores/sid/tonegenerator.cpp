@@ -50,10 +50,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 		rChip.fGainNow = 0;
 	}
 	OnClear ();
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[OscWave] = 4, Any[OscWidth] = 2048, Any[OscSustain] = 15, Any[OscRelease] = 5;
-	Any[ParamFilterCutoff] = 1024, Any[ParamFilterLow] = 1;
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)

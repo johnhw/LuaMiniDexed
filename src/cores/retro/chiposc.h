@@ -28,6 +28,7 @@
 #define _chiposc_h
 
 #include <stdint.h>
+#include "params.h"
 
 namespace retro
 {
@@ -35,13 +36,11 @@ namespace retro
 class CChipOsc
 {
 public:
-	enum TWave : uint8_t { Off, Pulse, Triangle, Saw, Noise, Metal, Buzz, Waves };
-	enum TLink : uint8_t { LinkNone, LinkSync, LinkRing, LinkGate, Links };
 	static const unsigned Taps = 16, Late = Taps / 2;	// (what comes out is so many samples late)
 
 	struct TShape
 	{
-		TWave Wave;		// (Off: Skip)
+		TWave Wave;		// (WaveOff: Skip)
 		double fStep;		// cycles a sample: more than 0, less than 0.5
 		double fWidth;		// 0.01 to 0.99
 		unsigned nLevels;	// a triangle's and a saw's steps, 2 to 64; 0: smooth
@@ -80,7 +79,7 @@ private:
 
 	enum TKind : uint8_t { KindNone, KindPulse, KindTriangle, KindSaw, KindSteps, KindNoise };
 	TKind m_Kind = KindNone;		// how it is drawn
-	TWave m_Wave = Off;
+	TWave m_Wave = WaveOff;
 	uint8_t m_nBits = 15;			// a noise's register: how long
 	unsigned m_nSteps = 0;			// in a cycle: a noise's, a stair's
 	unsigned m_nLevels = 0, m_nApart = 0, m_nApartNext = 0;	// a stair's levels; its two saws' distance, in steps, now and from the next cycle

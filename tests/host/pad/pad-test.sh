@@ -50,7 +50,7 @@ fi
 "$OUT/pad-test" "${DAMAGED:-200}" || exit 1
 "$OUT/pad-test" nomemory || exit 1
 # (its loops, each against the plain lines)
-g++ -O2 -std=c++14 -Wall -Wno-psabi $SAN -Icores/pad -o "$OUT/pad-loops-test" "$HERE/loops-test.cpp" || exit 1
+g++ -O2 -std=c++14 -Wall -Wno-psabi $SAN -Iaudio -Icores/pad -o "$OUT/pad-loops-test" "$HERE/loops-test.cpp" || exit 1
 "$OUT/pad-loops-test" || exit 1
 # shellcheck disable=SC2086
 "$LUAJIT" "$REPO/tools/corecheck.lua" . pad $NAMES || { echo "FAILED: its names"; exit 1; }

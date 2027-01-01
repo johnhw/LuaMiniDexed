@@ -39,7 +39,8 @@ async function serve(fetched) {
 }
 const skip = !path && 'no Chromium on this computer ($CHROME says where one is), or a Node before 22';
 
-test('the page: the synth of a TG, its voice and its controls', { skip, timeout: 60000 }, async () => {
+// (every synth's page in turn: half a minute by itself, twice that beside other tests. The limit is for one that hangs)
+test('the page: the synth of a TG, its voice and its controls', { skip, timeout: 180000 }, async () => {
 	const fetched = [];
 	const server = await serve(fetched);
 	const { url } = server, b = await startBrowser(path);

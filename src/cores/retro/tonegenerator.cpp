@@ -44,11 +44,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 		rRetro.fVelocity = rRetro.fFrame = rRetro.fMean = rRetro.fGainNow[0] = rRetro.fGainNow[1] = 0;
 		rRetro.Moved = TMoved ();
 	}
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[OscWave] = CChipOsc::Pulse;
-	Any[OscWidth] = Any[OscParams + OscWidth] = 50, Any[OscTrack] = Any[OscParams + OscTrack] = 1;
-	Any[ParamVelocity] = 50, Any[ParamEnvSustain] = 99, Any[ParamEnvRelease] = 20;
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
@@ -100,14 +96,14 @@ void CToneGenerator::RenderNote (unsigned i, float *pBuffer, unsigned nFrames, f
 		rRetro.fFrame = rRetro.fFrame < 2 ? rRetro.fFrame - floorf (rRetro.fFrame) : 0;
 		const float fSteps = m_nLevels - 1.0f;
 		rMoved.fGain =   NoteLevel * (m_nLevels > 0 ? roundf (fEnv * fSteps) / fSteps : fEnv)
-			       * powf (rRetro.fVelocity, Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f)) * exp2f (Limit (p[ParamLevel], -96, 12) * (1 / 6.0206f));
-		rMoved.fPitch = Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f + Vibrato (i);
+			       * powf (rRetro.fVelocity, Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f)) * FromDecibels (Limit (p[ParamLevel], -96, 12));
+		rMoved.fPitch = Tuned (0, p, ParamCoarse, ParamFine) + Vibrato (i);
 		const float fWheel = Sourced (SourceEGBias) * WheelWidth;
 		for (unsigned n = 0; n < 2; n++, p += OscParams)
 		{
 			rMoved.fWidth[n] = Limit (p[OscWidth] + fWheel, 1, 99) * 0.01f;
-			rMoved.fOscPitch[n] = Limit (p[OscCoarse], -96, 96) + Limit (p[OscFine], -1200, 1200) * 0.01f;
-			rMoved.fOscGain[n] = p[OscLevel] > Quietest ? exp2f (fminf (p[OscLevel], 6) * (1 / 6.0206f)) : 0;
+			rMoved.fOscPitch[n] = Tuned (0, p, OscCoarse, OscFine);
+			rMoved.fOscGain[n] = p[OscLevel] > Quietest ? FromDecibels (fminf (p[OscLevel], 6)) : 0;
 		}
 	}
 
@@ -116,18 +112,18 @@ void CToneGenerator::RenderNote (unsigned i, float *pBuffer, unsigned nFrames, f
 	{
 		const unsigned nFirst = n * OscParams;
 		const float fPitch = (m_fParam[nFirst + OscTrack] >= 0.5f ? fKey : 60 + fShared + m_Note[i].fOffset) + rMoved.fPitch + rMoved.fOscPitch[n];
-		Shape[n].Wave = (CChipOsc::TWave) (unsigned) Param (nFirst + OscWave, 0, CChipOsc::Waves - 1);
+		Shape[n].Wave = (TWave) (unsigned) Param (nFirst + OscWave, 0, Waves - 1);
 		Shape[n].fStep = fminf (Hz (Limit (fPitch, -40, 150)) / m_fSampleRate, 0.45f);
 		Shape[n].fWidth = rMoved.fWidth[n];
 		Shape[n].nLevels = m_nLevels;
 		Shape[n].fMostSteps = MostNoiseHz / m_fSampleRate;
 	}
-	const CChipOsc::TLink Link = (CChipOsc::TLink) (unsigned) Param (ParamLink, 0, CChipOsc::Links - 1);
+	const TLink Link = (TLink) (unsigned) Param (ParamLink, 0, Links - 1);
 	float fMost = 0;
 	for (unsigned n = 2; n-- > 0;)			// (the second first: the first drives it)
 	{
 		float &rNow = rRetro.fGainNow[n];
-		const float fGain = Shape[n].Wave != CChipOsc::Off ? rMoved.fGain * rMoved.fOscGain[n] * m_Note[i].fGain : 0;
+		const float fGain = Shape[n].Wave != WaveOff ? rMoved.fGain * rMoved.fOscGain[n] * m_Note[i].fGain : 0;
 		fMost = fmaxf (fMost, fGain);
 		if (fGain == 0 && rNow == 0)
 		{
@@ -135,7 +131,7 @@ void CToneGenerator::RenderNote (unsigned i, float *pBuffer, unsigned nFrames, f
 			continue;
 		}
 		float Work[MaxFrames + CChipOsc::Taps] __attribute__ ((aligned (16)));
-		if (n == 0 || Link == CChipOsc::LinkNone) rRetro.Osc[n].Render (Work, nFrames, Shape[n]);
+		if (n == 0 || Link == LinkNone) rRetro.Osc[n].Render (Work, nFrames, Shape[n]);
 		else
 		{
 			rRetro.Osc[1].Render (Work, nFrames, Shape[1], Link, &rRetro.Osc[0], &Shape[0]);

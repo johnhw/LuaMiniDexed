@@ -33,8 +33,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 :	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling)
 {
 	memset (m_Pulse, 0, sizeof m_Pulse);
-	static const float Any[ParamCount] = { 5, 60, 70, 30, 50 };	// (until Lua gives it a voice)
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)

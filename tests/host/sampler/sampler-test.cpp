@@ -98,7 +98,7 @@ static uint32_t s_nRandom = 1;
 static unsigned Random (unsigned n)	{ s_nRandom = s_nRandom * 1664525 + 1013904223; return (s_nRandom >> 8) % n; }
 
 // Fonts whose sample loops: a second and more of it, and as loud as at first
-static int Loops (int nFiles, char **ppPath)
+static int LoopsOf (int nFiles, char **ppPath)
 {
 	const size_t nArena = 16 << 20;
 	CArena::Large ().Setup (aligned_alloc (4096, nArena), nArena);
@@ -541,7 +541,7 @@ static int Waves (const std::string &rDir)
 int main (int argc, char **argv)
 {
 	if (argc > 2 && !strcmp (argv[1], "waves")) return Waves (argv[2]);
-	if (argc > 1 && !strcmp (argv[1], "loop")) return Loops (argc - 2, argv + 2);
+	if (argc > 1 && !strcmp (argv[1], "loop")) return LoopsOf (argc - 2, argv + 2);
 	if (argc > 1 && !strcmp (argv[1], "names"))
 	{
 		for (unsigned n = 0; n < Info.nVoiceParams; n++) printf ("%s ", Info.GetParamName (n));

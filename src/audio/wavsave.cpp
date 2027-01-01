@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "wavsave.h"
+#include "sums.h"
 #include <string.h>
 
 // The subformats of WAVE_FORMAT_EXTENSIBLE (more than 2 channels): the
@@ -340,9 +341,9 @@ void CWavSave::Convert (uint8_t *pTo, const float *pFrom, size_t nSamples)
 int16_t CWavSave::ToPCM16 (float fSample)
 {
 	uint32_t r = m_nRandom;
-	r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+	NextRandom (r);
 	uint32_t r2 = r;
-	r2 ^= r2 << 13; r2 ^= r2 >> 17; r2 ^= r2 << 5;
+	NextRandom (r2);
 	m_nRandom = r2;
 	float fDither = ((float) (r >> 8) + (float) (r2 >> 8)) * (1.0f / 16777216.0f) - 1.0f;
 

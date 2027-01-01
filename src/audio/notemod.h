@@ -21,6 +21,7 @@
 #define _notemod_h
 
 #include "beats.h"
+#include "sums.h"
 #include <circle/spinlock.h>
 #include <math.h>
 #include <stdint.h>
@@ -137,6 +138,7 @@ public:
 		Sources = SourceControllers + 4
 	};
 
+	static void Init (float *)	{}		// (a plain voice's, where it is not 0: dx7notes.h)
 	static const char *Name (unsigned n)
 	{
 		static const char *const pName[Params] =
@@ -317,8 +319,7 @@ private:
 	static float Signed (uint32_t n)			{ return (int32_t) n * (1.0f / 2147483648.0f); }
 	uint32_t Random (void)
 	{
-		m_nRandom ^= m_nRandom << 13, m_nRandom ^= m_nRandom >> 17, m_nRandom ^= m_nRandom << 5;
-		return m_nRandom;
+		return NextRandom (m_nRandom);
 	}
 	static uint32_t NextSeed (void)			// (another for each TG)
 	{

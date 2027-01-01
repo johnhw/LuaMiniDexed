@@ -37,6 +37,7 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, false
 {
 public:
 	static constexpr const char *const *VoiceParamName = ParamName;
+	static constexpr const float *VoiceParamDefault = ParamDefault;
 	static const unsigned Channels = 2;
 
 	// (made at twice the rate at least)

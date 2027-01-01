@@ -51,6 +51,7 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, true,
 {
 public:
 	static constexpr const char *const *VoiceParamName = ParamName;
+	static constexpr const float *VoiceParamDefault = ParamDefault;
 	static const unsigned Channels = 2;
 	static const unsigned MostGrains = 128;		// a TG's; 8 for each note that it may play
 

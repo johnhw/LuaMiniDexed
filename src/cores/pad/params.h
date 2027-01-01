@@ -17,6 +17,25 @@ static constexpr const char *const ParamName[ParamCount] =
 	"filter.track", "filter.velocity"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	0, 0, 100, 0, 0, 2, 135, 0, 0, 0
+};
+
+// (wave.shape)
+enum TShape
+{
+	ShapeSaw, ShapeSquare, ShapeTriangle, ShapePulse, ShapeOrgan, ShapeStrings, ShapeAh, ShapeEe, ShapeOo,
+	ShapeBell, ShapeHollow, Shapes
+};
+
+// (filter.type)
+enum TFilter
+{
+	FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, Filters
+};
+
 }
 
 #endif

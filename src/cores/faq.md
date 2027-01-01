@@ -46,7 +46,7 @@ first.
 
 **A route does nothing.** Is `NoteParams (i)` read for that parameter, or still `m_fParam`? Is it asked for once a block? A second call moves the note's envelopes on twice.
 
-**The sanitiser stops in `LoadVoiceParams`.** With the host's envelopes and routes there are more values than your own: `float Any[VoiceParams]`, not `[ParamCount]`.
+**The sanitiser stops in `LoadVoiceParams`.** With the host's envelopes and routes there are more values than your own. In the constructor say `LoadDefaults ()`; an array of your own is `float V[VoiceParams]`, not `[ParamCount]`.
 
 **It is much louder than the others.** One note at full velocity should peak at about -18 dB. The level of a voice is a parameter, the level of a synth is a constant.
 

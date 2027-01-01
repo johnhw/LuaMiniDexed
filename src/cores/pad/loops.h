@@ -27,6 +27,8 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "params.h"
+#include "sums.h"
 #ifdef __ARM_NEON
 #include <arm_neon.h>
 #endif
@@ -36,9 +38,6 @@ namespace pad
 
 // Numbers done at once: NEON's on every Pi but the first
 typedef float V2 __attribute__ ((vector_size (8)));		// left, right
-typedef float V4 __attribute__ ((vector_size (16)));
-typedef int32_t I4 __attribute__ ((vector_size (16)));
-typedef uint32_t U4 __attribute__ ((vector_size (16)));
 
 // a + b * c, and a - b * c: rounded once on a 64-bit Pi, whichever product the compiler would have joined to its sum
 static inline V4 MulAdd (V4 a, V4 b, V4 c)
@@ -67,7 +66,6 @@ static inline V4 Rounded (V4 a)
 }
 static inline V4 Load (const void *p)	{ V4 x; memcpy (&x, p, sizeof x); return x; }
 static inline void Store (void *p, V4 x)	{ memcpy (p, &x, sizeof x); }
-static inline V4 All (float f)		{ return (V4) { f, f, f, f }; }
 // The first halves of both, or the second
 static inline V4 Halves (V4 a, V4 b)		{ return __builtin_shuffle (a, b, (I4) { 0, 1, 4, 5 }); }
 static inline V4 OtherHalves (V4 a, V4 b)	{ return __builtin_shuffle (a, b, (I4) { 2, 3, 6, 7 }); }
@@ -97,17 +95,6 @@ static inline void Points (const int16_t *p0, const int16_t *p1, const int16_t *
 	r.fHalf = __builtin_convertvector (b - d, V4) * 0.5f;
 #endif
 }
-// 2^32 parts of one, their last bits 0 (not more of them than a float has)
-static inline V4 Parts (U4 n)
-{
-#ifdef __aarch64__
-	return vcvtq_n_f32_u32 (n, 32);
-#else
-	return __builtin_convertvector ((I4) (n >> 8), V4) * (1.0f / (1 << 24));
-#endif
-}
-
-enum { FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, FilterTypes };
 
 #define EACH for (unsigned i = 0; i < N; i++)
 

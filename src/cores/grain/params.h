@@ -20,6 +20,18 @@ static constexpr const char *const ParamName[ParamCount] =
 	"grain.reverse", "grain.shape", "level", "width", "coarse", "fine", "track"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	0, 0, 0, 0, 0, 0, 5, 0, 120, 20, 0, 100, 0, 0, 0, 0, 0, 100, 0, 0, 100
+};
+
+// (sound.shape)
+enum TShape
+{
+	ShapeChoir, ShapeStrings, ShapeBells, ShapeDrops, ShapeWind, Shapes
+};
+
 }
 
 #endif

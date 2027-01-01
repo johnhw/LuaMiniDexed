@@ -42,7 +42,7 @@ performance, as a channel of a multitimbral synth is. Eight TGs are eight object
 and does not know where a value comes from: a file, a knob, an undo, a curve on its way.
 
 **A parameter is written once, in the Lua:** its name, range, default, label and choices. What C++ has of it is made from that at each build, in the core's `params.h`: its number
-(`filter.cutoff` is `ParamFilterCutoff`) and its name. The order is the Lua's; files go by the names, so it may change.
+(`filter.cutoff` is `ParamFilterCutoff`), its name, its default, and a choice's names (`FilterLow12`). The order is the Lua's; files go by the names, so it may change.
 
 ## Which engine
 

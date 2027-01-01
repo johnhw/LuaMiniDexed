@@ -19,6 +19,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "tonegenerator.h"
+#include "sums.h"
 #include "clip.h"
 #include <math.h>
 #include <stdio.h>
@@ -34,9 +35,6 @@ static const float NoteLevel = 1.41f;
 static const float HalfPi = 1.57079633f;
 static const unsigned LeastFrames = 32;		// of a grain
 
-typedef float V4 __attribute__ ((vector_size (16)));
-typedef int32_t I4 __attribute__ ((vector_size (16)));
-typedef uint32_t U4 __attribute__ ((vector_size (16)));
 
 CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 :	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, 1),		// (a grain may fold as it is played high, but twice the rate would halve how many there can be)
@@ -44,10 +42,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 {
 	memset (m_Grain, 0, sizeof m_Grain);
 	memset (m_Cloud, 0, sizeof m_Cloud);
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamGrainSize] = 120, Any[ParamGrainRate] = 20, Any[ParamTrack] = 100;
-	CDX7Notes::Init (Any + ParamCount);
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 CToneGenerator::~CToneGenerator (void)
@@ -109,8 +104,7 @@ float CToneGenerator::GetLevel (unsigned i) const
 
 float CToneGenerator::Chance (void)
 {
-	m_nRandom ^= m_nRandom << 13, m_nRandom ^= m_nRandom >> 17, m_nRandom ^= m_nRandom << 5;
-	return (m_nRandom >> 8) * (1.0f / (1 << 24));
+	return (NextRandom (m_nRandom) >> 8) * (1.0f / (1 << 24));
 }
 
 // Full scale at the most, and as it was up to half of that
@@ -265,16 +259,6 @@ static inline void Four (const int16_t *const *p, V4 &a, V4 &b, V4 &c, V4 &d)
 	d = (V4) { (float) p[0][3], (float) p[1][3], (float) p[2][3], (float) p[3][3] };
 #endif
 }
-// 2^32 parts of one
-static inline V4 Parts (U4 n)
-{
-#ifdef __aarch64__
-	return vcvtq_n_f32_u32 (n, 32);
-#else
-	return __builtin_convertvector ((I4) (n >> 8), V4) * (1.0f / (1 << 24));
-#endif
-}
-
 struct TRead
 {
 	const int16_t *pSide;
@@ -383,7 +367,7 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 		const float fKey = NotePitch (i, fShared, n);
 		const float *p = NoteParams (i);		// (what moves this note alone is in these. Once a block: its envelopes go on by it)
 		Level[i] = Limit (p[ParamLevel], -96, 24);
-		const float fPitch = Limit (fKey + Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f + Vibrato (i), -60, 200);
+		const float fPitch = Limit (Tuned (fKey, p, ParamCoarse, ParamFine) + Vibrato (i), -60, 200);
 		if (m_Note[i].State != NoteEnding) StartGrains (i, p, fPitch, n);
 		Pitch[i] = exp2f ((60 + (fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f - Root (p)) * (1 / 12.0f));
 	}
@@ -399,7 +383,7 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 		if (i < Alone)
 		{
 			if (!IsOn (i)) continue;
-			fTo = NoteLevel * EnvelopeLevel (i) * exp2f (Level[i] * (1 / 6.0206f)) * m_Note[i].fGain;
+			fTo = NoteLevel * EnvelopeLevel (i) * FromDecibels (Level[i]) * m_Note[i].fGain;
 			fFrom = m_Cloud[i].fGainNow;
 			m_Cloud[i].fGainNow = fTo;
 		}

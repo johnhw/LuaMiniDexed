@@ -51,6 +51,7 @@ public:
 	static const bool HasTone = false;
 	static int GetTGDefault (unsigned nParam, int nDefault)	{ return nDefault; }	// (a TG parameter's; a core may have its own)
 	static constexpr const char *const *VoiceParamName = nullptr;
+	static constexpr const float *VoiceParamDefault = nullptr;	// (where nVoiceParams is not 0: both are params.h's)
 	static const char *GetModName (unsigned)		{ return 0; }	// (the host's own)
 	static const char *GetParamName (unsigned n)	// 0: there is no such parameter
 	{

@@ -35,6 +35,7 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, true>
 {
 public:
 	static constexpr const char *const *VoiceParamName = ParamName;
+	static constexpr const float *VoiceParamDefault = ParamDefault;
 
 	// (made at twice the rate at least, and at no more than the chip's clock has cycles for)
 	CToneGenerator (const TTGSetup &rSetup);

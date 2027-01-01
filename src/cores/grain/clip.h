@@ -26,11 +26,10 @@
 #define _clip_h
 
 #include <stdint.h>
+#include "params.h"
 
 namespace grain
 {
-
-enum TShape { ShapeChoir, ShapeStrings, ShapeBells, ShapeDrops, ShapeWind, Shapes };
 
 class CClip
 {

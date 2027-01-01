@@ -36,6 +36,7 @@
 #define _wave_h
 
 #include <stdint.h>
+#include "params.h"
 
 namespace pad
 {
@@ -55,12 +56,6 @@ struct TWaveSpec
 	float fTilt;		// dB an octave
 	float fOdd;		// 1: no even ones; -1: of the odd ones only the first
 	float fFormants;	// 0: harmonic n is as loud at any pitch; 1: what is at a frequency is
-};
-
-enum TShape
-{
-	ShapeSaw, ShapeSquare, ShapeTriangle, ShapePulse, ShapeOrgan, ShapeStrings, ShapeAh, ShapeEe, ShapeOo,
-	ShapeBell, ShapeHollow, Shapes
 };
 
 class CWave

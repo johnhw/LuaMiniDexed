@@ -240,6 +240,21 @@ public:
 	unsigned GetModulation (void) const	{ return (unsigned) (Sourced (SourcePitch) * 127.0f + 0.5f) << 16; }
 
 protected:
+	// A pitch in semitones, and with it a coarse (semitones) and a fine tuning (cents) of p's
+	static float Tuned (float fPitch, const float *p, unsigned nCoarse, unsigned nFine)
+	{
+		return fPitch + Limit (p[nCoarse], -96, 96) + Limit (p[nFine], -1200, 1200) * 0.01f;
+	}
+
+	// For the constructor: a voice until Lua gives it one, as the description's defaults (params.h) have it
+	void LoadDefaults (void)
+	{
+		float f[CBase::VoiceParams] = { 0 };
+		for (unsigned n = 0; n < nVoiceParams; n++) f[n] = TCore::VoiceParamDefault[n];
+		if (bNoteMod) CMod::Init (f + nVoiceParams);
+		this->LoadVoiceParams (f);
+	}
+
 	// The most notes, the audio rate and the oversampling, as the constructor has them
 	CTGNotes (unsigned nNotes, unsigned nSampleRate, unsigned nOversampling)
 	:	m_nTimes (CDownsample::Times (nOversampling)),

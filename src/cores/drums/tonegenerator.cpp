@@ -30,9 +30,6 @@ static const float HitLevel = 0.4f;
 static const float Silent = 3e-5f;		// (-90 dB)
 static const float ClapSeconds = 0.011f;	// from one burst to the next
 static const float ClapLeft = 0.0035f;		// (s: a burst dies away by 1/e)
-enum TWave { WaveSine, WaveTriangle, WaveSquare };
-enum TSource { SourceWhite, SourceMetal, SourceCymbal };
-enum TFilter { FilterOff, FilterLow, FilterBand, FilterHigh };
 // Six squares as an old drum machine's cymbal has them (Hz: 205.3, 304.4, 369.6, 522.7, 540, 800), and six between and above them
 static const float Metal[12] = { 1, 1.4827f, 1.8003f, 2.5460f, 2.6303f, 3.8967f, 1.3421f, 2.1137f, 3.1719f, 4.6293f, 5.4147f, 6.7901f };
 
@@ -42,10 +39,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 {
 	memset (m_Hit, 0, sizeof m_Hit);
 	memset (m_Stroke, 0, sizeof m_Stroke);
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice: a plain tone on every key)
-	float *const pDrum = Any + ParamDrum1;
-	pDrum[DrumOn] = 1, pDrum[DrumLast] = 127, pDrum[DrumPitch] = 60, pDrum[DrumTone] = 99, pDrum[DrumTime] = 75, pDrum[DrumCurve] = 70, pDrum[DrumRatio] = 1;
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 // A drum with neither tone nor noise is none
@@ -205,7 +199,7 @@ void CToneGenerator::RenderHit (THit &r, float *pL, float *pR, unsigned nFrames,
 	CDecay Strike (Seconds (Of (d, DrumBendTime, 0, 99)), Of (d, DrumBendCurve, -99, 99), fPart, r.fBendTime);
 	CDecay Sweep (Seconds (Of (d, DrumSweepTime, 0, 99)), Of (d, DrumSweepCurve, -99, 99), fPart, r.fSweepTime);
 	const float fBurstLeft = expf (-fPart / ClapLeft);
-	const float fTone = LevelOf (Of (d, DrumTone, 0, 99)), fNoise = LevelOf (Of (d, DrumNoise, 0, 99)) * exp2f (Param (ParamNoise, -48, 24) * (1 / 6.0206f));
+	const float fTone = LevelOf (Of (d, DrumTone, 0, 99)), fNoise = LevelOf (Of (d, DrumNoise, 0, 99)) * FromDecibels (Param (ParamNoise, -48, 24));
 	const unsigned nWave = (unsigned) Of (d, DrumWave, 0, 2), nFilter = (unsigned) Of (d, DrumFilter, 0, 3), nSource = (unsigned) Of (d, DrumSource, 0, 2);
 	const unsigned nMetals = nSource == SourceCymbal ? 12 : 6;
 
@@ -230,7 +224,7 @@ void CToneGenerator::RenderHit (THit &r, float *pL, float *pR, unsigned nFrames,
 	// How loud, and to which side
 	const float fDrive = Of (d, DrumDrive, 0, 99), fHard = 1 + fDrive * fDrive * (30.0f / 9801), fEven = 1 / Bend (fHard);
 	const float fSoft = (1 - rStroke.fVelocity) * Of (d, DrumVelocity, 0, 7) * 6;		// (dB, at the softest: 7 is 42)
-	const float fLevel = exp2f ((Of (d, DrumLevel, -48, 24) + Param (ParamLevel, -48, 24) - fSoft) * (1 / 6.0206f)), fGain = HitLevel * rNote.fGain * fLevel;
+	const float fLevel = FromDecibels (Of (d, DrumLevel, -48, 24) + Param (ParamLevel, -48, 24) - fSoft), fGain = HitLevel * rNote.fGain * fLevel;
 	const float a = (1 + Of (d, DrumPan, -100, 100) * 0.01f) * 0.78539816f;
 	const float To[2] = { fGain * 1.4142f * cosf (a), fGain * 1.4142f * sinf (a) };
 	if (r.bNew)

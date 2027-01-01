@@ -29,6 +29,8 @@
 
 #include <stdint.h>
 #include <string.h>
+#include "params.h"
+#include "sums.h"
 #ifdef __aarch64__
 #include <arm_neon.h>
 #endif
@@ -36,14 +38,10 @@
 namespace analog
 {
 
-typedef float V4 __attribute__ ((vector_size (16)));
-typedef int32_t I4 __attribute__ ((vector_size (16)));
-typedef uint32_t U4 __attribute__ ((vector_size (16)));
 
 static const unsigned Lanes = 4;
 static const unsigned Slice = 64;		// the samples done at a time
 
-static inline V4 All (float f)		{ return (V4) { f, f, f, f }; }
 static inline V4 Floor (V4 x)
 {
 #ifdef __aarch64__
@@ -97,7 +95,6 @@ static inline V4 Sine (V4 x)
 	return z + 0.00098f * (z * Abs (z) - z);
 }
 
-enum TWave { WaveOff, WaveSine, WaveTriangle, WaveSaw, WavePulse, Waves };
 
 // An oscillator's numbers for a slice, each lane a note
 struct TOsc

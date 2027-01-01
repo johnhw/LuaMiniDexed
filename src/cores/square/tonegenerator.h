@@ -40,6 +40,7 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, SQUARE_VO
 {
 public:
 	static constexpr const char *const *VoiceParamName = ParamName;
+	static constexpr const float *VoiceParamDefault = ParamDefault;
 
 	CToneGenerator (const TTGSetup &rSetup);
 

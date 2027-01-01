@@ -36,19 +36,12 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 	m_nNoise ((U4) { 0x9E3779B9u, 0x7F4A7C15u, 0xF39CC060u, 0x5CEDC834u } ^ m_nRandom)
 {
 	memset (m_Analog, 0, sizeof m_Analog);
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[OscWave] = WaveSaw;
-	Any[OscWidth] = Any[OscParams + OscWidth] = 50, Any[OscTrack] = Any[OscParams + OscTrack] = 1;
-	Any[OscStack] = Any[OscParams + OscStack] = 1;
-	Any[ParamRing] = Any[ParamNoise] = Quietest, Any[ParamFilterCutoff] = 135;
-	CDX7Notes::Init (Any + ParamCount);
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 float CToneGenerator::Random (void)
 {
-	m_nRandom ^= m_nRandom << 13, m_nRandom ^= m_nRandom >> 17, m_nRandom ^= m_nRandom << 5;
-	return (int32_t) m_nRandom * (1.0f / 2147483648.0f);
+	return (int32_t) NextRandom (m_nRandom) * (1.0f / 2147483648.0f);
 }
 
 void CToneGenerator::StartNote (unsigned i, bool bIdle)
@@ -68,8 +61,6 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	}
 }
 
-static inline float Decibels (float f)	{ return f == 0 ? 1 : exp2f (f * (1 / 6.0206f)); }	// (0 is usual)
-
 // Where note i is to be at the end of this block. fShared: the semitones that all have
 void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
 {
@@ -78,7 +69,7 @@ void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
 	float *const To = r.To;
 	const float fKey = NotePitch (i, fShared, nFrames);
 	const float *p = NoteParams (i);		// (what moves this note alone is in these)
-	const float fAll = Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f + Vibrato (i);
+	const float fAll = Tuned (0, p, ParamCoarse, ParamFine) + Vibrato (i);
 	const float fDrift = Limit (p[ParamDrift], 0, 100) * 0.01f;
 	for (unsigned n = 0; n < 2; n++)
 	{
@@ -87,11 +78,11 @@ void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
 				     + Limit (o[OscCoarse], -96, 96) + Limit (o[OscFine], -1200, 1200) * 0.01f + r.fDrift[n] * fDrift;
 		r.fStep[n] = fminf (Hz (Limit (fPitch, -40, 150)) / m_fSampleRate, 0.4f);
 		To[Width + n] = Limit (o[OscWidth], 1, 99) * 0.01f;
-		To[Level1 + n] = o[OscLevel] > Quietest ? Decibels (fminf (o[OscLevel], 6)) : 0;
+		To[Level1 + n] = o[OscLevel] > Quietest ? FromDecibels (fminf (o[OscLevel], 6)) : 0;
 	}
-	To[SubLevel] = p[ParamSubLevel] > Quietest ? Decibels (fminf (p[ParamSubLevel], 6)) : 0;
-	To[Ring] = p[ParamRing] > Quietest ? Decibels (fminf (p[ParamRing], 6)) : 0;
-	To[Noise] = p[ParamNoise] > Quietest ? Decibels (fminf (p[ParamNoise], 6)) : 0;
+	To[SubLevel] = p[ParamSubLevel] > Quietest ? FromDecibels (fminf (p[ParamSubLevel], 6)) : 0;
+	To[Ring] = p[ParamRing] > Quietest ? FromDecibels (fminf (p[ParamRing], 6)) : 0;
+	To[Noise] = p[ParamNoise] > Quietest ? FromDecibels (fminf (p[ParamNoise], 6)) : 0;
 	// As an operator's output level: 99 is 2 turns either way, every 8 steps less half of it
 	const float fPush = Limit (p[ParamMod], 0, 99);
 	To[Push] = fPush < 1 ? fPush * 0.00041f : 2 * exp2f ((fPush - 99) * (1 / 8.0f));
@@ -115,11 +106,11 @@ void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
 		// after it: all before it, and nothing would be left of the resonance
 		const float fBass = nType == FilterLow12 || nType == FilterLow24 ? Limit (p[ParamFilterBass], 0, 100) * 0.01f : 0;
 		const float fMade = 1 + fBack * fminf (fBass, 0.5f);
-		To[In] = FilterLevel * Decibels (fDrive) * fMade;
-		To[Out] = 1 / FilterLevel * Decibels (-0.25f * fDrive) * (1 + fBack * fBass) / fMade;
+		To[In] = FilterLevel * FromDecibels (fDrive) * fMade;
+		To[Out] = 1 / FilterLevel * FromDecibels (-0.25f * fDrive) * (1 + fBack * fBass) / fMade;
 	}
 
-	To[Gain] = NoteLevel * EnvelopeLevel (i) * Decibels (Limit (p[ParamLevel], -96, 24)) * rNote.fGain;
+	To[Gain] = NoteLevel * EnvelopeLevel (i) * FromDecibels (Limit (p[ParamLevel], -96, 24)) * rNote.fGain;
 	if (r.bFresh)
 	{
 		memcpy (r.f + Ramped, To + Ramped, (Gain - Ramped) * sizeof *To);	// (all but the gain is there at once)
@@ -265,13 +256,13 @@ void CToneGenerator::Sound (TFour &r, unsigned nAt, unsigned nFrames)
 	}
 
 	// The sub, in the middle
-	const unsigned nSub = (unsigned) Param (ParamSubWave, 0, 2);
-	if (nSub > 0)
+	const unsigned nSub = (unsigned) Param (ParamSubWave, 0, SubWaves - 1);
+	if (nSub != SubWaveOff)
 	{
 		const float fDown = m_fParam[ParamSubOctaves] >= 1.5f ? 0.25f : 0.5f;
 		TOsc Osc = { r.Is[SubPhase], r.fStep[0] * fDown, All (0.5f), All (0), r.Is[Hold + 2] };
 		memset (One, 0, nFrames * sizeof (V4));
-		DoWave<false, false, false> (nSub == 1 ? WaveSine : WavePulse, Osc, One, PushBy, Wraps, nFrames);
+		DoWave<false, false, false> (nSub == SubWaveSine ? WaveSine : WavePulse, Osc, One, PushBy, Wraps, nFrames);
 		r.Is[SubPhase] = Osc.fPhase, r.Is[Hold + 2] = Osc.fHold;
 		V4 f = r.Is[SubLevel];
 		for (unsigned k = 0; k < nFrames; k++) f += r.Step[SubLevel], One[k] *= f;
@@ -306,7 +297,7 @@ void CToneGenerator::Sound (TFour &r, unsigned nAt, unsigned nFrames)
 			a += da, b += db, c += dc;
 			V4 x = pOne[k] * (a + c * pTwo[k]) + pTwo[k] * b;
 			if (bNoise) d += dd, x += Hiss[k] * d;
-			if (nSub > 0) x += One[k];
+			if (nSub != SubWaveOff) x += One[k];
 			x -= fMean;
 			fMean += x * fPart;
 			r.Sound[s][k] = x;
@@ -322,10 +313,10 @@ void CToneGenerator::Place (void)
 	// Two single oscillators not all the way apart: they are to beat together still. The louder one nearer to the middle, so that the sound is there
 	m_fSingle[0] = m_fSingle[1] = 0;
 	bool bSingle = true;
-	for (unsigned n = 0; n < 2; n++) bSingle = bSingle && Param (n * OscParams + OscWave, 0, Waves - 1) >= 1 && m_fParam[n * OscParams + OscLevel] > Quietest && Param (n * OscParams + OscStack, 1, MostStack) < 2;
+	for (unsigned n = 0; n < 2; n++) bSingle = bSingle && Param (n * OscParams + OscWave, 0, Waves - 1) != WaveOff && m_fParam[n * OscParams + OscLevel] > Quietest && Param (n * OscParams + OscStack, 1, MostStack) < 2;
 	if (bSingle)
 	{
-		const float f = Decibels (2 * (Param (OscParams + OscLevel, Quietest, 6) - Param (OscLevel, Quietest, 6)));
+		const float f = FromDecibels (2 * (Param (OscParams + OscLevel, Quietest, 6) - Param (OscLevel, Quietest, 6)));
 		m_fSingle[0] = -0.5f * fminf (f, 1), m_fSingle[1] = 0.5f * fminf (1 / f, 1);
 	}
 	for (unsigned n = 0; n < 2; n++)

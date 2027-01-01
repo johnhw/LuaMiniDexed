@@ -37,10 +37,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 {
 	CWave::SetRate (2.0f * rSetup.nSampleRate);		// (the tables are made for that, whatever the oversampling)
 	m_pWave = CWave::Get (0);
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamWidth] = 100, Any[ParamFilterCutoff] = 135;
-	CDX7Notes::Init (Any + ParamCount);
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 bool CToneGenerator::HasFile (const void *pWave, bool bPlayed) const
@@ -60,11 +57,7 @@ void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 
 void CToneGenerator::SetPhases (TSource &rSource)
 {
-	for (uint32_t &rPhase : rSource.nPhase)
-	{
-		m_nRandom ^= m_nRandom << 13, m_nRandom ^= m_nRandom >> 17, m_nRandom ^= m_nRandom << 5;
-		rPhase = m_nRandom;
-	}
+	for (uint32_t &rPhase : rSource.nPhase) rPhase = NextRandom (m_nRandom);
 	rSource.nPhase[1] = rSource.nPhase[0] + 0x40000000u + (rSource.nPhase[1] >> 1);		// (far from the other)
 }
 
@@ -167,7 +160,7 @@ void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, unsigne
 	const TNote &rNote = m_Note[i];
 	const float fKey = NotePitch (i, fShared, nFrames);
 	const float *p = NoteParams (i);		// (what moves this note alone is in these)
-	rPad.fPitch = fKey + Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f + Vibrato (i);
+	rPad.fPitch = Tuned (fKey, p, ParamCoarse, ParamFine) + Vibrato (i);
 	const float fHz = Hz (rPad.fPitch < -40 ? -40 : rPad.fPitch > 150 ? 150 : rPad.fPitch);
 
 	// Another wave, or its table for another pitch: from the one to the other
@@ -217,7 +210,7 @@ void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, unsigne
 		+ (rPad.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff,
 		Limit (p[ParamFilterResonance], 0, 99));
 
-	const float fLevel = exp2f (Limit (p[ParamLevel], -96, 24) * (1 / 6.0206f));
+	const float fLevel = FromDecibels (Limit (p[ParamLevel], -96, 24));
 	const float fGain = NoteLevel * EnvelopeLevel (i) * fLevel * rNote.fGain;
 	const float fStep = (fGain - rPad.fGainNow) * (1.0f / 32768.0f) / nFrames;
 	rRun.fGain = rPad.fGainNow * (1.0f / 32768.0f);
@@ -231,7 +224,7 @@ template <unsigned N> void CToneGenerator::RenderNotes (const uint8_t *pNote, V2
 							unsigned nFrames, float fShared)
 {
 	TRun Run[N];
-	const unsigned nType = (unsigned) (Param (ParamFilterType, 0, FilterTypes - 1) + 0.5f);
+	const unsigned nType = (unsigned) (Param (ParamFilterType, 0, Filters - 1) + 0.5f);
 	for (unsigned i = 0; i < N; i++) Run[i].pSound = pSound + i * Apart, ReadNote (pNote[i], Run[i], nFrames, nType, fShared);
 	if (nType == FilterLow24)
 	{

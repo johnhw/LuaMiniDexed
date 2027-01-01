@@ -32,13 +32,13 @@
 namespace analog
 {
 
-enum TFilter { FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, Filters };
 
 // (its envelopes, their scaling and LFO 1 are a DX7 operator's: dx7notes.h)
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true, true, CDX7Notes>
 {
 public:
 	static constexpr const char *const *VoiceParamName = ParamName;
+	static constexpr const float *VoiceParamDefault = ParamDefault;
 	static const unsigned MostStack = 7;
 	static const unsigned Channels = 2;
 

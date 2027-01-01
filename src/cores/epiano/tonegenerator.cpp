@@ -32,8 +32,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 	m_nFading (0), m_nSeed (rSetup.nTG * 7919 + 1)
 {
 	epiano_rate (&m_Rate, m_fSampleRate);
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice: the stage piano as it is)
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 	memset (m_Piano, 0, sizeof m_Piano);
 	memset (m_Fading, 0, sizeof m_Fading);
 	OnClear ();
@@ -110,7 +109,7 @@ void CToneGenerator::Strike (unsigned i, const float *p)
 		m_Piano[k].Voice.alive = 0;
 		End (k);
 	}
-	if (!rPiano.Voice.alive) rPiano.fGain = m_Note[i].fGain * exp2f (Limit (p[ParamLevel], -96, 12) * (1 / 6.0206f)) * NoteLevel;
+	if (!rPiano.Voice.alive) rPiano.fGain = m_Note[i].fGain * FromDecibels (Limit (p[ParamLevel], -96, 12)) * NoteLevel;
 	rPiano.Knobs = Knobs;
 	epiano_strike (&rPiano.Voice, &Knobs, nKey, m_Note[i].uchVelocity, m_nSeed++ * 2654435761u);
 	if (rPiano.bLetGo) epiano_release (&rPiano.Voice, &Knobs);
@@ -127,9 +126,9 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrame
 		const float fKey = NotePitch (i, fShared, nFrames);
 		const float *p = NoteParams (i);		// (what moves this note alone is in these)
 		if (rPiano.bStrike) Strike (i, p);
-		const float fPitch =   fKey + Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f + Vibrato (i);
+		const float fPitch =   Tuned (fKey, p, ParamCoarse, ParamFine) + Vibrato (i);
 		const float fTine = Limit (rPiano.Voice.key, 21, 108);
-		const float fGain = m_Note[i].fGain * exp2f (Limit (p[ParamLevel], -96, 12) * (1 / 6.0206f)) * NoteLevel;
+		const float fGain = m_Note[i].fGain * FromDecibels (Limit (p[ParamLevel], -96, 12)) * NoteLevel;
 		const bool bRings = epiano_render (&rPiano.Voice, &m_Rate, exp2f (Limit (fPitch - fTine, -120, 120) * (1 / 12.0f)),
 						   pOut, nFrames, rPiano.fGain, fGain);
 		rPiano.fGain = fGain;

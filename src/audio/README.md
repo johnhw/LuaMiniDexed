@@ -22,6 +22,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`tap`](tap.h) | what a TG played in the chunk before, for another that makes its sound of it |
 | [`beats`](beats.h) | the notes that the delay and the LFOs may be in time with |
 | [`overdrive`](overdrive.h) (`.cpp`) | one channel of the overdrive: each TG's in the DX7's engine, and the drive on the whole mix |
+| [`sums`](sums.h) | what several synths reckon with: decibels, random numbers, four numbers at once |
 | [`halfband`](halfband.h) | the way down from an oversampled TG, 2 to 32 times the rate, every core's (`tgnotes.h` and the DX7's engine use it); and from twice the rate and up again, for the plate. Down, two sounds take the time of one (`DownTwo`; what it does, in plain lines, is `DownPlain`) |
 | [`wavsamples`](wavsamples.h) | a sample as a WAV file has it, 8 to 32 bits or a float, in 16 bits: the sampler's and the granular synth's |
 | [`effect_mixer`](effect_mixer.hpp) | the TGs summed by gain and pan; also the sends |

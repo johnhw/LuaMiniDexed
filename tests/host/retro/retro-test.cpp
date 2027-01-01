@@ -27,7 +27,7 @@ static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 {
 	G *p = new G ({ G::MaxVoices, Rate, nTimes });
 	float V[G::VoiceParams] = { 0 };
-	V[OscWave] = CChipOsc::Pulse;
+	V[OscWave] = WavePulse;
 	V[OscWidth] = V[OscParams + OscWidth] = 50;
 	V[OscTrack] = V[OscParams + OscTrack] = 1;
 	V[ParamEnvSustain] = 99;

@@ -47,7 +47,6 @@ template <unsigned N> static float At (const TPoint (&rPoints)[N], float fKey)
 	}
 	return rPoints[N - 1].fValue;
 }
-static float Decibels (float f)		{ return exp2f (f * (1 / 6.0206f)); }
 
 CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 :	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, 1),		// (all of it is linear: twice the rate would give the same)
@@ -61,9 +60,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 	{
 		(i < MaxVoices ? m_Piano[i] : m_Fading[i - MaxVoices]).pRing = m_pRings + i * m_nRing;
 	}
-	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamDetune] = 10, Any[ParamStiffness] = 28, Any[ParamRing] = 100, Any[ParamTouch] = 50;
-	LoadVoiceParams (Any);
+	LoadDefaults ();
 }
 
 CToneGenerator::~CToneGenerator (void)
@@ -136,7 +133,7 @@ void CToneGenerator::Strike (unsigned i, const float *p)
 	const float fCos = cosf (Pi2 * r.fHz / fRate);
 	const float fThrough = r.fHammerGain * r.fHammerGain / (1 + r.fHammerPole * (r.fHammerPole - 2 * fCos));
 	r.fTap /= fThrough * fThrough;
-	r.fTap *= Decibels ((fVelocity - 1) * 0.3f * Limit (p[ParamTouch], 0, 100) + Voicing[nKey - 21].fLevel);
+	r.fTap *= FromDecibels ((fVelocity - 1) * 0.3f * Limit (p[ParamTouch], 0, 100) + Voicing[nKey - 21].fLevel);
 	r.fRingTo *= r.fTap * (1 / 0.15f);
 	const float fBlock = powf (-At (BlockPole, fKey), m_fRate);
 	r.fBlockPole = fBlock;
@@ -147,14 +144,14 @@ void CToneGenerator::Strike (unsigned i, const float *p)
 	r.fStiff = Limit (At (Stiffness, fKey) * Limit (p[ParamStiffness], 0, 100) * 0.037f, -0.97f, 0.97f);
 	r.fApart = 0.5f * At (Detuning, fKey) * Limit (p[ParamDetune], 0, 100) * 0.1f;
 	const float fFaster = exp2f (Limit (p[ParamDecay], -100, 100) * -0.02f), fLost = At (DecayRate, fKey) / r.fHz;	// (dB)
-	const float fGain = Decibels (fLost * fFaster);
+	const float fGain = FromDecibels (fLost * fFaster);
 	const float fZero = At (StringZero, fKey), fOwn = At (StringPole, fKey);
 	const float fAll = 1 / (3 * (1 - fZero) - fGain * (1 - fOwn));
 	r.fBridge[0] = 2 * (fGain * (1 - fOwn) - (1 - fZero)) * fAll;
 	r.fBridge[1] = 2 * (fOwn * (1 - fZero) - fGain * (1 - fOwn) * fZero) * fAll;
 	r.fBridge[2] = (fGain * (1 - fOwn) * fZero - 3 * fOwn * (1 - fZero)) * fAll;
 	// (and by itself: the two against each other move the bridge little, which is the long end of a note's two decays)
-	r.fHeld = r.fLoop = powf (0.9996f, fFaster) * (fFaster > 1 ? Decibels (fLost * (fFaster - 1)) : 1);
+	r.fHeld = r.fLoop = powf (0.9996f, fFaster) * (fFaster > 1 ? FromDecibels (fLost * (fFaster - 1)) : 1);
 	r.fReleased = powf (At (ReleaseGain, fKey) * 0.9f, exp2f (Limit (p[ParamRelease], -100, 100) * -0.03f));
 
 	// Where the hammer strikes: what it leaves out
@@ -286,14 +283,14 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrame
 		TPiano &rPiano = m_Piano[i];
 		const float fKey = NotePitch (i, fShared, nFrames);
 		const float *p = NoteParams (i);		// (what moves this note alone is in these)
-		const float fGain = m_Note[i].fGain * Decibels (Limit (p[ParamLevel], -96, 12));
+		const float fGain = m_Note[i].fGain * FromDecibels (Limit (p[ParamLevel], -96, 12));
 		if (rPiano.bStrike)
 		{
 			Strike (i, p);
 			rPiano.fGain = fGain;
 			rPiano.fLevel = 1;
 		}
-		const float fPitch =   fKey + Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f
+		const float fPitch =   Tuned (fKey, p, ParamCoarse, ParamFine)
 				     + Vibrato (i) - rPiano.nKey;
 		Sound (rPiano, fPitch, m_Note[i].State == NoteOn, fGain, pOut, nFrames);
 		if (!rPiano.bOn) End (i);

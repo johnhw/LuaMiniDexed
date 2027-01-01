@@ -29,6 +29,20 @@ static constexpr const char *const ParamName[ParamCount] =
 	"filter.high", "coarse", "fine", "velocity", "chip"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	4, 2048, 0, 0, 0, 0, 1, 0, 9, 12, 6, 0, 2048, 0, 0, 0, 0, 1, 0, 9, 12, 6, 0, 2048, 0, 0, 0, 0, 1, 0, 9, 12, 6,
+	1024, 0, 1, 0, 0, 0, 0, 60, 0
+};
+
+// (osc1.wave)
+enum TWave
+{
+	WaveOff, WaveTriangle, WaveSaw, WaveTriSaw, WavePulse, WaveTriPulse, WaveSawPulse, WaveTriSawPulse, WaveNoise,
+	Waves
+};
+
 }
 
 #endif

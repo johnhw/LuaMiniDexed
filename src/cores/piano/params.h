@@ -16,6 +16,12 @@ static constexpr const char *const ParamName[ParamCount] =
 	"hammer", "touch", "board", "ring", "detune", "stiffness", "decay", "release", "coarse", "fine", "level"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	0, 50, 0, 100, 10, 28, 0, 0, 0, 0, 0
+};
+
 }
 
 #endif

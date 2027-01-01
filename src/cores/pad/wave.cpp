@@ -19,6 +19,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "wave.h"
+#include "sums.h"
 #include "arena.h"
 #include <fatfs/ff.h>
 #include <math.h>
@@ -29,7 +30,6 @@ namespace pad
 {
 
 // Four numbers at once: NEON's on every Pi but the first, which does them one by one
-typedef float V4 __attribute__ ((vector_size (16)));
 
 static const float LowestHz = 16.351598f;	// table 0's pitch: C0
 static const float MostOfRate = 0.26f;		// the highest harmonic, of a table's rate
@@ -578,7 +578,7 @@ void CMaker::Phase (unsigned nFrom, unsigned nTo)
 	uint32_t r = (nFrom + 1) * 2654435761u ^ (m_nTable + 1) * 0x9E3779B1u;
 	for (unsigned k = nFrom; k < nTo; k++)
 	{
-		r ^= r << 13, r ^= r >> 17, r ^= r << 5;
+		NextRandom (r);
 		const float u = (float) k * k * fSquare, fSpline = 1 - u * (1.0f / 6 - u * (1.0f / 120 - u * (1.0f / 5040)));	// (sin x / x)
 		const float f = sqrtf (m_pPower[k]) * fScale / (fSpline * fSpline * fSpline * fSpline);
 		const float a = f * m_Coarse[r >> 23].r, b = f * m_Coarse[r >> 23].i;

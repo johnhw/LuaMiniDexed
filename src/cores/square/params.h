@@ -15,6 +15,12 @@ static constexpr const char *const ParamName[ParamCount] =
 	"attack", "decay", "sustain", "release", "width"
 };
 
+// (until Lua gives a TG a voice)
+static constexpr float ParamDefault[ParamCount] =
+{
+	5, 60, 70, 30, 50
+};
+
 }
 
 #endif
