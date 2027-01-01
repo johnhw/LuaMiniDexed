@@ -1,5 +1,5 @@
 //
-// voicing.h (the core piano): made by tools/voicing.sh, for the sound at 48 kHz. For each key from A0 up, the soundboard's noise that gives its
+// voicing.h (the core piano): made by tests/host/piano/voicing.sh, for the sound at 48 kHz. For each key from A0 up, the soundboard's noise that gives its
 // strings the most even partials, and the level in dB that makes the keys as loud as each other
 //
 #ifndef _piano_voicing_h

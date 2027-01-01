@@ -128,7 +128,7 @@ int main (int argc, char **argv)
 			const double d = Level (X, 2400, 24000) - (-24 - (nKey > 60 ? (nKey - 60) * 0.08 : 0));
 			if (fabs (d) > fabs (fApart)) fApart = d, nApart = nKey;
 		}
-		snprintf (Text, sizeof Text, "every key as loud as it is to be (else tools/voicing.sh is to run again); key %d is off by dB", nApart);
+		snprintf (Text, sizeof Text, "every key as loud as it is to be (else tests/host/piano/voicing.sh is to run again); key %d is off by dB", nApart);
 		Check (fabs (fApart) < 0.6, Text, fApart);
 		Check (fPeak < 1.5f, "the highest peak of a note at velocity 100", fPeak);
 	}

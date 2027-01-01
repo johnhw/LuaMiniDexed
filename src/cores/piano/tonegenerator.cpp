@@ -21,7 +21,7 @@
 #include "tables.h"
 #ifndef MAKE_VOICING
 #include "voicing.h"
-#else				// (tools/voicing.cpp, which makes it, tries its own)
+#else				// (tests/host/piano/voicing.cpp, which makes it, tries its own)
 namespace piano { extern thread_local struct TVoicing { uint32_t nSeed; float fLevel; } Voicing[88]; }
 #endif
 #include <math.h>
@@ -120,7 +120,7 @@ void CToneGenerator::Strike (unsigned i, const float *p)
 	r.fHz = 440 * exp2f ((fKey - 69) * (1 / 12.0f));
 	memset (r.pRing, 0, m_nRing * sizeof *r.pRing);
 
-	// The soundboard, as a knock on it sounds: always the same one for a key, chosen for its even partials (tools/voicing.sh)
+	// The soundboard, as a knock on it sounds: always the same one for a key, chosen for its even partials (tests/host/piano/voicing.sh)
 	r.nSeed = Voicing[nKey - 21].nSeed;
 	r.fNoiseAt = 1;
 	const float fTime = At (BoardTime, fKey) * (0.5f + 0.5f * fVelocity) * exp2f (Limit (p[ParamBoard], -100, 100) * 0.02f);

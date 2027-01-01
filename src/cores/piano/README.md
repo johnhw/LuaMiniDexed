@@ -32,7 +32,7 @@ as a piano's does.
 The design and the tables, key by key, are those of *A commuted WaveGuide piano* by Romain Michon, in [Faust](https://github.com/grame-cncm/faust/blob/master-dev/examples/physicalModeling/faust-stk/piano.dsp) (read on 1 January 2027), after the piano of the
 [Synthesis ToolKit](https://github.com/thestk/stk) by Perry Cook and Gary Scavone, whose licence it has ([`LICENSE`](LICENSE), in the manner of MIT). The code is ours. What is different:
 
-- **Each key has a noise of its own, always the same,** chosen of 200 for even partials, and a level that makes it as loud as its neighbours ([`voicing.h`](voicing.h), made by [`tools/voicing.sh`](tools/voicing.sh)). With any noise, as in the original,
+- **Each key has a noise of its own, always the same,** chosen of 200 for even partials, and a level that makes it as loud as its neighbours ([`voicing.h`](voicing.h), made by [`voicing.sh`](../../../tests/host/piano/voicing.sh)). With any noise, as in the original,
   partials were missing at random, and the same key differed from blow to blow. **After any change to the sound run it again;** the host test says when.
 - **The strings play the top 21 keys too.** The original has other filters there, which as written there were 30 dB too soft.
 - **Velocity** reaches the hammer, as in the ToolKit's and not in Faust's; how loud a note is depends on Touch alone.
@@ -46,8 +46,7 @@ The design and the tables, key by key, are those of *A commuted WaveGuide piano*
 | [`core.mk`](core.mk) | what to compile |
 | [`lua/piano.lua`](lua/piano.lua) | the description, and the factory voices |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | the sound. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
-| [`tables.h`](tables.h), [`voicing.h`](voicing.h) | the strings and hammers, key by key; each key's noise and level |
-| [`tools/voicing.cpp`](tools/voicing.cpp) | makes `voicing.h`, in three minutes |
+| [`tables.h`](tables.h), [`voicing.h`](voicing.h) | the strings and hammers, key by key; each key's noise and level (made by [`voicing.sh`](../../../tests/host/piano/voicing.sh), in three minutes) |
 | [`editor/layout.json`](editor/layout.json) | the order of the patch editor's panel |
 
 Test: [`tests/host/piano`](../../../tests/host/piano/). To listen: `tools/hear/hear.sh piano`.

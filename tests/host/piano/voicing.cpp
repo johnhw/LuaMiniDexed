@@ -1,4 +1,4 @@
-// Makes voicing.h (tools/voicing.sh): for each key a soundboard's noise whose partials come out evenly, and the level that makes the keys as loud as their neighbours
+// Makes voicing.h (tests/host/piano/voicing.sh): for each key a soundboard's noise whose partials come out evenly, and the level that makes the keys as loud as their neighbours
 #include "tonegenerator.h"
 #include <math.h>
 #include <stdio.h>
@@ -81,7 +81,7 @@ int main (void)
 		}
 	});
 	for (std::thread &r : Threads) r.join ();
-	printf ("//\n// voicing.h (the core piano): made by tools/voicing.sh, for the sound at 48 kHz. For each key from A0 up, the soundboard's noise that gives its\n"
+	printf ("//\n// voicing.h (the core piano): made by tests/host/piano/voicing.sh, for the sound at 48 kHz. For each key from A0 up, the soundboard's noise that gives its\n"
 		"// strings the most even partials, and the level in dB that makes the keys as loud as each other\n//\n"
 		"#ifndef _piano_voicing_h\n#define _piano_voicing_h\n\nnamespace piano\n{\n\nstatic const struct { uint32_t nSeed; float fLevel; } Voicing[88] =\n{");
 	for (int i = 0; i < 88; i++) printf ("%s{ 0x%08X, %.1ff },", i % 4 == 0 ? "\n\t" : " ", Best[i].nSeed, Best[i].fLevel);
