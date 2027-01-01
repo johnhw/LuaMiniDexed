@@ -3,14 +3,16 @@
 -- is wrong, stop it.
 --
 -- Usage: luajit tools/corecheck.lua SRC NAME [PARAMETER...]   (SRC: the src folder)
---   PARAMETER...   the names the core's C++ has: one that only one side has is a mistake (but
---                  those that it says are only made of: made)
+--   PARAMETER...   the names the core's C++ has, in its order: one that only one side has is a mistake (but
+--                  those that it says are only made of: made), and so is another order: the C++ may
+--                  go by one list as it numbers them and by another as it names them
 local src, name = arg[1], arg[2]
 package.path = src .. "/cores/" .. name .. "/lua/?.lua;" .. src .. "/lua/?.lua"
 local ok, spec = pcall(require, name)
 if not ok then io.stderr:write(tostring(spec), "\n") os.exit(1) end
 
 local corespec = require "corespec"
+local named, order = pcall(corespec.names, spec)        -- (before the check, which puts the host's own after the voice's;
 local mistakes = corespec.check(spec)
 if #mistakes == 0 then
   if spec.name ~= name then mistakes[1] = "name: its folder is " .. name end
@@ -32,6 +34,12 @@ if #mistakes == 0 then
   end
   for path in pairs(#arg >= 3 and by or {}) do
     if not has[path] then mistakes[#mistakes + 1] = path .. ": the description has it, the C++ has not" end
+  end
+  for i, path in ipairs(#mistakes == 0 and #arg >= 3 and named and order or {}) do     -- ... the C++ has them last of all)
+    if arg[i + 2] ~= path then
+      mistakes[#mistakes + 1] = ("%s: the C++ has %s in its place (number %d): one order in both"):format(path, arg[i + 2], i - 1)
+      break
+    end
   end
 end
 for _, m in ipairs(mistakes) do
