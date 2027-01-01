@@ -24,9 +24,9 @@ a tagged release always has QEMU's whole run, whatever the host kernel said.
 
 ## For lua-1.8: nine known faults
 
-Chosen by the user on 1 January 2027; not begun. More on each is under [Known problems](#known-problems). To look at first, as it is not known what they are:
+Chosen by the user on 1 January 2027. More on each is under [Known problems](#known-problems). To look at first, as it is not known what they are:
 
-1. **The made-up users' nine faults** past 200 runs, before all others: seven say that a file was changed without a yes. Ours, or the harness's?
+1. Done (1 January 2027): all nine were the harness's. It did not count as an answer what hands do by chance (three Cs, a knob pressed), nor the "Yes, but start normally" that is the third answer at the end.
 2. **TCP to the kernel in QEMU** closes at once.
 3. **exFAT after a write error:** the next save is refused once more.
 
@@ -34,10 +34,7 @@ Then the small mends:
 
 4. **Notes wait while a voice is stored or kept:** the files written by a job (`files.beside`), and the menu says "Stored" when it is so.
 5. **The DX7 TG's compressor, filter mode and output click as they are switched:** a short fade there; all else the same to the bit.
-6. **The plate reverb is too long below 44.1 kHz** (at 88.2 and up it was mended in lua-1.7).
-7. **Two live pages at once on one MIDI port:** a watch for each page, by the `watcher` that it sends, and a few at the most.
-8. **`debug.profile` repeats an old peak:** a window of its own, as the CPU guard has.
-9. **The watchdog's stop may be lost once:** interrupts off in `lj_dispatch_update`, a diff to LuaJIT.
+6. to 9. Done (1 January 2027): the plate below 34 kHz runs at twice the rate; a watch for each live page; `debug.profile`'s own window; interrupts off in `lj_dispatch_update`.
 
 ## For lua-1.8: tidying
 
@@ -384,9 +381,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   the same millisecond (`telnet: Client 10.0.2.2 connected`, `disconnected`; `ftpd[1]: Connection closed`), and the client gets no byte, not
   even the telnet hello: the first `Send` seems to fail. No test talks TCP to QEMU, so it may never have worked (Circle's TCP over QEMU's
   usb-net and slirp?). With it, `docker/mdx diagnose` and `update` could be tested with no Pi (`mdx sim qemu` would forward the ports).
-- **The made-up users past the full tranche's 200** (`tests/simusers/run.sh 1000`, 27 December 2026, after the harness's two mends of that day): 9 faults of ours, not yet looked at, nor
-  whether they are the harness's: "the file was changed without a yes" (seeds 401, 408, 630, 749, 793, 824, 870: chaos users but one, lcdslip), "Volume knob was switched off unasked" (839),
-  "not working, and not said: Volume knob" (270). `run.sh -v SEED` gives each one's log.
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **The sampler's WAV files** (1.8), left out: slicing a loop over the keys, layers by velocity (names such as `kick v1`), a list of old recordings to choose from
@@ -400,8 +394,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
 - **exFAT after a write error** (a USB drive): a file whose name went to the drive and whose clusters did not, is said to have failed; the next save over it is refused once more, and the one after that goes.
-- **The watchdog's stop may be lost once:** its interrupt sets Lua's hook while LuaJIT itself changes its dispatch table (a trace begins or ends), and the table is left without it until the next
-  trace. The restart after `lua.watchdog_reboot` ends it. Interrupts off in `lj_dispatch_update` would mend it (a diff to LuaJIT).
 - **A panic on an audio core** can draw while core 0 is inside a frame: garbled at worst.
 - **`md_tg_notes`** takes each TG's render lock at the frame rate. A snapshot from the audio
   core would avoid it.
@@ -409,10 +401,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Raspberry Pi firmware:** only the Pi 4's is new on the release's card (1.4 s off the
   boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
   most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
-- **`debug.profile` repeats an old peak** (read, 29 December 2026): it prints the longest chunk since the start each second, not the last second's, as its text says (`md_audio_chunk_max(0)` never begins anew: [`main.lua`](../src/lua/main.lua)).
-- **Two live pages at once on one MIDI port** take the link's one watch from each other at each renewal (4 s), and each is told its values
-  from the first again: a synth with many values (the SID's 146) never shows the rest. A reloaded page is not that (the old one asks no more);
-  two tabs open are. A watch for each page (the `watcher` it sends) would end it.
 - **Tests that can fail on a busy host:** `debug`, `boot`'s release case, `watchdog`, `record`,
   `screen`, `screenfault`. Run the suite on an idle one. `net` failed once in six runs
   (24 December 2026: the address never shown), not reproduced, not even with every core busy.
@@ -427,7 +415,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Two names on one file:** a power cut inside a rename to another folder leaves both, and deleting one frees the other's clusters.
 - **On a Pi that loses its RAM in a reset** a hang after the first minute is not counted by the boot guard: its mark is in RAM only.
 - **A `.json` performance** whose name has letters that code page 850 has not is not listed (a `.lua` one is).
-- **The DX7 TG's own** compressor, filter mode, output and poles click as they are switched; a change of the effects' route cuts what goes out of it; the plate is too long below 44.1 kHz.
+- **The DX7 TG's own** compressor, filter mode, output and poles click as they are switched; a change of the effects' route cuts what goes out of it.
 - **A change of Mono** ends a TG's notes, but the engine keeps the pitches of the keys held: with a shift changed in between, their key up may end another key's note (read, not tried).
 - **A thru route that changes** lets notes go on cable 0 of the USB device it sent to, not on its other cables.
 - **A script's algorithm whose script is not loaded** is kept by a bank, not by a performance.
