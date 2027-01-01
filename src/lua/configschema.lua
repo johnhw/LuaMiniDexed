@@ -546,6 +546,9 @@ M.schema = {
   { "network.udp_midi",                 "bool",   false,        "MIDI over UDP" },
   { "network.udp_midi_port",            "number", 1999,         "its UDP port: received on, and sent to", min = 1, max = 65535 },
   { "network.udp_midi_address",         "ip",     nil,          "where it sends; nil: broadcast, 0.0.0.0: does not send" },
+  { "network.web_midi",                 "bool",   false,        "MIDI for a page in a browser on this network: the live page's Network (docs/patch_editor.md). It can play, and look at and set every parameter, with no password; and a site that somebody here visits could pass for such a page" },
+  { "network.web_midi_port",            "number", 8080,         "its TCP port", min = 1, max = 65535 },
+  { "network.web_midi_origins",         "string", "",           "whose pages may connect, beside a file on the computer and its own server: where they are from, apart by spaces (https://example.org; *: anyone's)" },
 
   { "bluetooth.midi",                   "bool",   false,        "experimental, tried on no hardware yet, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md)", needs = "network", safe = 1 },
 

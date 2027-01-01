@@ -61,6 +61,8 @@ public:
 	// RTP-MIDI and UDP MIDI (the devices "rtp" and "udp": udpmididevice.h)
 	bool StartRTPMIDI (const char *pName, u16 nPort);
 	bool StartUDPMIDI (u16 nPort, u32 nSendIP);
+	// A page in a browser (the device "web")
+	bool StartWebMIDI (u16 nPort, const char *pOrigins);
 	// FTP: the Wi-Fi settings (Start's pWPAConfig) are never read;
 	// transfers use the ports nPassiveFirst to nPassiveLast
 	bool StartFTP (const char *pUser, const char *pPassword, u16 nPort,
@@ -68,8 +70,8 @@ public:
 	void StartSyslog (u32 nServer, unsigned nPort);
 	bool StartTelnet (unsigned nPort);	// the console (net/telnet.h)
 	// Who is connected to a service now (from the main loop): RTP-MIDI's
-	// session and the console's client 0 or 1, FTP's as many as there are
-	enum TService { ServiceRTPMIDI, ServiceFTP, ServiceTelnet };
+	// session, the console's client and the page 0 or 1, FTP's as many as there are
+	enum TService { ServiceRTPMIDI, ServiceFTP, ServiceTelnet, ServiceWebMIDI };
 	unsigned Clients (unsigned nService) const;
 	void SetReady (bool bInit, bool bReady);	// net.lua says how far it is: the trace, the boot's times
 	void TestLink (int nState) { m_nTestLink = nState; }	// tests: 0 down, 1 up, -1 real
@@ -83,6 +85,7 @@ private:
 	CWPASupplicant *m_WPASupplicant;
 	CRTPMIDIDevice *m_pRTPMIDI;
 	CUDPMIDIDevice *m_pUDPMIDI;
+	CWebMIDIDevice *m_pWebMIDI;
 	CFTPDaemon *m_pFTPDaemon;
 	CTelnetConsole *m_pTelnet;
 	CString m_Hostname;		// (network.hostname, from Start)

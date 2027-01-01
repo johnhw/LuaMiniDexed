@@ -53,6 +53,8 @@
 //   const s = p.createSender({ request })    request: navigator.requestMIDIAccess
 //   await s.open()        asks for MIDI with SysEx; then s.outputs (names);
 //                         throws if refused or there is no Web MIDI
+//   s.add(port)           one that is not Web MIDI's (links.js) among the outputs,
+//                         by its name, until s.remove(port)
 //   await s.send(output, messages, progress)   progress(done, total);
 //                         throws an Error that says what went wrong (with
 //                         .status, the Pi's, if it answered so: Status.
@@ -181,9 +183,10 @@ export function piProtocol(sysex) {
 	function createSender({ request, timeout = 3000, endTimeout = 10000 } = {}) {
 		request ??= globalThis.navigator?.requestMIDIAccess?.bind(globalThis.navigator);
 		let access = null;
+		const added = new Map();	// name -> port
 		const s = { outputs: [], onChange: () => {} };
 		function list() {
-			s.outputs = access ? [...access.outputs.values()].map(o => o.name || 'MIDI output') : [];
+			s.outputs = [...added.keys(), ...(access ? [...access.outputs.values()].map(o => o.name || 'MIDI output') : [])];
 		}
 		s.open = async () => {
 			if (!request) throw new Error('this browser has no Web MIDI (Chrome, Edge and Firefox have it)');
@@ -197,10 +200,13 @@ export function piProtocol(sysex) {
 			}
 			list();
 		};
+		s.add = port => { added.set(port.name, port); list(); s.onChange(); };
+		s.remove = port => { if (added.get(port.name) === port) added.delete(port.name); list(); s.onChange(); };
 		s.connect = async outputName => {
-			const output = access && [...access.outputs.values()].find(o => (o.name || 'MIDI output') === outputName);
+			const own = added.get(outputName);
+			const output = own ?? (access && [...access.outputs.values()].find(o => (o.name || 'MIDI output') === outputName));
 			if (!output) throw new Error(`no MIDI output ${outputName}`);
-			const inputs = [...access.inputs.values()];
+			const inputs = own ? [own] : [...access.inputs.values()];
 			const waiting = new Set();	// { match, resolve }
 			const link = { onTold: () => {} };
 			const listen = e => {

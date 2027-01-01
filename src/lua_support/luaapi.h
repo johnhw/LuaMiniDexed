@@ -912,17 +912,19 @@ extern "C"
 	/* RTP-MIDI (AppleMIDI, UDP nPort and nPort + 1) under session name */ \
 	/* pName, the device "rtp"; MIDI over UDP received on nPort, sent to */ \
 	/* nSendIP at nPort (0xFFFFFFFF: broadcast, 0: not sent), the device */ \
-	/* "udp"; FTP on TCP nPort, its transfers on nPassiveFirst to */ \
+	/* "udp"; MIDI for a page in a browser on TCP nPort, the device "web", */ \
+	/* for pages of pOrigins (net/websocket.h); FTP on TCP nPort, its transfers on nPassiveFirst to */ \
 	/* nPassiveLast. 1 if it listens. */ \
 	X (int, md_net_rtpmidi, (const char *pName, unsigned nPort)) \
 	X (int, md_net_udpmidi, (unsigned nPort, uint32_t nSendIP)) \
+	X (int, md_net_webmidi, (unsigned nPort, const char *pOrigins)) \
 	X (int, md_net_ftp, (const char *pUser, const char *pPassword, unsigned nPort, \
 			     unsigned nPassiveFirst, unsigned nPassiveLast)) \
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
 	/* The console over telnet (net/telnet.h) on nPort; 1 if it listens */ \
 	X (int, md_net_telnet, (unsigned nPort)) \
 	/* How many are connected to a service now: 0 RTP-MIDI (a session), */ \
-	/* 1 FTP, 2 telnet (CNetwork::TService) */ \
+	/* 1 FTP, 2 telnet, 3 a page (CNetwork::TService) */ \
 	X (unsigned, md_net_clients, (unsigned nService)) \
 	X (void, md_net_ready, (int bInit, int bReady)) \
 	/* UDP for Lua (lua/osc.lua, lua/mdns.lua, any protocol a script */ \

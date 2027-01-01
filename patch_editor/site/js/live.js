@@ -12,6 +12,7 @@
 // too. How a value reads is the Pi's text for it, once it has come.
 
 import { createState, scope } from './state.js';
+import { Ways } from './links.js';
 import { outputOf, piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
@@ -24,10 +25,11 @@ import { field } from './ui/field.js';
 import { coalesce, prefs } from './util.js';
 
 const by = id => document.getElementById(id);
-const out = by('out'), connect = by('connect'), page = by('page'), nav = by('tabs');
+const way = by('way'), address = by('address'), out = by('out'), connect = by('connect'), page = by('page'), nav = by('tabs');
 const undo = by('undo'), redo = by('redo');
 const say = (text, bad = false) => { by('status').textContent = text; by('status').classList.toggle('bad', bad); };
 const kept = prefs('minidexed-editor-topi', { output: '' });	// (the editor's too)
+const ways = prefs('minidexed-live-way', { way: 'midi', address: 'minidexed.local', known: [] });
 const described = prefs('minidexed-live', { hash: 0, size: 0, text: '' });	// (what the last Pi had: remote.js)
 
 const schema = await fetch('schema.json').then(r => r.json());
@@ -44,25 +46,69 @@ function fill() {
 }
 sender.onChange = fill;
 
-connect.addEventListener('click', async () => {
-	connect.disabled = true;
-	try {
+// The ways that this browser has; what each asks for beside it
+way.replaceChildren(new Option('MIDI port', 'midi'), ...Object.entries(Ways).filter(([, w]) => w.there()).map(([id, w]) => new Option(w.label, id)));
+way.value = ways.way;
+if (!way.value) way.value = 'midi';
+address.value = ways.address;
+function showWay() {
+	out.hidden = way.value !== 'midi';
+	address.hidden = way.value !== 'network';
+	by('addresses').replaceChildren(...ways.known.map(a => new Option(a)));
+}
+way.addEventListener('change', showWay);
+address.addEventListener('keydown', e => { if (e.key === 'Enter') connect.click(); });
+showWay();
+
+let port = null;		// the way's (links.js), not a MIDI port
+function dropPort() {
+	if (port) sender.remove(port);
+	port?.close();
+	port = null;
+}
+// The output to talk to: the chosen MIDI port's name, or a port opened the other way
+async function output() {
+	if (way.value === 'midi') {
 		if (!sender.outputs.length) {
 			await sender.open();
 			fill();
 			if (!sender.outputs.length) throw new Error('no MIDI outputs: connect the Pi (or its MIDI interface)');
 		}
+		return out.value;
+	}
+	const opened = await Ways[way.value].open(address.value);
+	port = opened;
+	port.onclose = () => { if (port === opened) { dropPort(); live?.lost(new Error('the connection has ended')); } };
+	sender.add(port);
+	if (way.value === 'network') {
+		ways.address = address.value.trim();
+		ways.known = [ways.address, ...ways.known.filter(a => a !== ways.address)].slice(0, 8);
+	}
+	return port.name;
+}
+
+connect.addEventListener('click', async () => {
+	connect.disabled = true;
+	try {
 		live?.close();
 		live = null;
+		dropPort();
+		const to = await output();
 		say('Asking what it has…');
-		const synth = await connectSynth(Pi, sender, out.value, { kept: described,
+		const synth = await connectSynth(Pi, sender, to, { kept: described,
 			progress: (done, total) => say(`Asking what it has… ${Math.round(100 * done / total)}%`) });
 		described.save();
-		kept.output = out.value;
-		kept.save();
+		if (way.value === 'midi') {
+			kept.output = to;
+			kept.save();
+		}
+		ways.way = way.value;
+		ways.save();
+		showWay();
 		live = createLive(synth);
 		say(titleOf(synth.description));
 	} catch (e) {
+		dropPort();
 		say(`Not connected: ${e.message}.`, true);
 	}
 	connect.disabled = false;
@@ -320,7 +366,7 @@ function createLive(synth) {
 	history();
 
 	const self = {
-		state, synth, show,
+		state, synth, show, lost,
 		undo: () => { endRun(); state.undo(); },
 		redo: () => { endRun(); state.redo(); },
 		close: () => { synth.close(); },

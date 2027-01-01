@@ -20,7 +20,7 @@
 - **A watch cannot flood or be left behind:** only the last value of each parameter, at a limited rate; it ends unless it is renewed, and at a reset. A change is not sent back to the one who
   set it, and our own answers that come back are ignored: two synths joined in a ring must not talk for ever.
 - **The value is the one that is saved,** not where the matrix has moved it at this moment.
-- **Notes come first:** the answers are made in the main loop, in pieces. The settings that allow scripts over MIDI (`lua.script_sysex`, `lua.script_sysex_network`) hold for these too; the Identity Request is always answered.
+- **Notes come first:** the answers are made in the main loop, in pieces. The settings that allow scripts over MIDI (`lua.script_sysex`, `lua.script_sysex_network`) hold for these too, but that a browser's page (`web`) and Bluetooth may look and set parameters with no more than their own setting (`upload.LookDevices`); the Identity Request is always answered.
 
 What building it showed:
 

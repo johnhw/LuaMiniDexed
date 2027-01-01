@@ -376,6 +376,9 @@
 -- network.udp_midi = false        -- MIDI over UDP
 -- network.udp_midi_port = 1999    -- 1 to 65535; its UDP port: received on, and sent to
 -- network.udp_midi_address = nil  -- where it sends; nil: broadcast, 0.0.0.0: does not send
+-- network.web_midi = false        -- MIDI for a page in a browser on this network: the live page's Network (docs/patch_editor.md). It can play, and look at and set every parameter, with no password; and a site that somebody here visits could pass for such a page
+-- network.web_midi_port = 8080    -- 1 to 65535; its TCP port
+-- network.web_midi_origins = ""   -- whose pages may connect, beside a file on the computer and its own server: where they are from, apart by spaces (https://example.org; *: anyone's)
 
 ---------------------------------------------------------------------------
 -- Bluetooth

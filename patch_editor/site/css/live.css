@@ -8,7 +8,9 @@ h1 { font-size: 14px; font-weight: 700; margin: 0; flex-basis: 100%; }
 .hrow .grp { display: flex; gap: var(--gap); align-items: center; }
 .hrow .right { margin-left: auto; }
 .hrow a { color: inherit; }
-#out { width: 200px; }
+#out, #address { width: 200px; }
+#way { width: 110px; }
+#out[hidden], #address[hidden] { display: none; }
 #volume { width: 130px; }
 #status { color: var(--ink-dim); }
 #status.bad { color: var(--bad); }

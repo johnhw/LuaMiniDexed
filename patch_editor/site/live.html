@@ -8,6 +8,7 @@
 <!-- the theme is the editor's (index.html) -->
 <script>{ let theme = 'dos'; try { theme = JSON.parse(localStorage.getItem('minidexed-editor-page'))?.theme ?? theme; } catch (e) { /* none kept */ } document.documentElement.dataset.theme = theme; }</script>
 <link rel="modulepreload" href="js/live.js">
+<link rel="modulepreload" href="js/links.js">
 <link rel="modulepreload" href="js/matrix.js">
 <link rel="modulepreload" href="js/names.js">
 <link rel="modulepreload" href="js/remote.js">
@@ -44,8 +45,11 @@
 	<h1>LuaMiniDexed Live</h1>
 	<div class="hrow">
 		<span class="grp">
+		<select id="way" class="pick" aria-label="Connected by" title="How this computer reaches the Pi"></select>
+		<input id="address" list="addresses" aria-label="The Pi's address" title="The Pi's name or address on this network, with network.web_midi = true in its minidexed.lua" spellcheck="false" autocapitalize="off">
+		<datalist id="addresses"></datalist>
 		<select id="out" class="pick" aria-label="MIDI out" title="The Pi's MIDI output on this computer. It must be connected both ways"></select>
-		<button id="connect" title="Ask the synth on it what it has. The browser asks for MIDI with SysEx first">Connect</button>
+		<button id="connect" title="Ask the synth on it what it has. The browser asks you first">Connect</button>
 		</span>
 		<span class="grp">
 		<button id="undo" title="Ctrl+Z: a change made here" disabled>Undo</button>

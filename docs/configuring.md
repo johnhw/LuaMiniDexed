@@ -1426,7 +1426,7 @@ The device names are:
 - `ukbd1`: a USB PC keyboard.
 
 These go in the files. The menus (a TG's Device, Thru In and Thru Out) show names that people know: a USB keyboard's own, such as
-*Keystation 49*, or *MIDI DIN* for `ttyS1`, *Network MIDI*, *UDP MIDI*, *Bluetooth*, *PC keyboard*. Two alike have their
+*Keystation 49*, or *MIDI DIN* for `ttyS1`, *Network MIDI*, *UDP MIDI*, *Browser* (the live page by the network), *Bluetooth*, *PC keyboard*. Two alike have their
 number after them: *Keystation 2* is `umidi2`. A USB device that does not say what it is stays *umidi1*. `umidi1` is whichever was
 found first, so with several keyboards look at Device again after you plug them in anew.
 
@@ -1468,7 +1468,7 @@ Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clo
    `synaptics/` there, renamed to `BCM43430A1.hcd` or `BCM43430B0.hcd`.) MiniDexed does not bring them.
 4. `bluetooth.midi = true`, and a start. After some seconds the log says `to be found as ...`. Connect in the app or the system's MIDI settings, not in the general list of Bluetooth devices: on a Mac in Audio MIDI Setup, on an iPad in the music app.
 
-- **Anyone within some ten metres can connect and play:** there is no pairing. One at a time. Scripts and performances sent as SysEx are refused, unless `lua.script_sysex_network` allows them.
+- **Anyone within some ten metres can connect and play:** there is no pairing. One at a time. The [live page](patch_editor.md#the-live-page) can set every parameter this way. Scripts and performances sent as SysEx are refused, unless `lua.script_sysex_network` allows them.
 - **Notes come up to 15 ms late,** each by another amount: the tablet or computer decides how often it sends. That is fine for pads, sequences and knobs, and felt in fast playing. A cable is better.
 - It is off in a safe boot and the lockdowns. After a fault it stays off until the next start, with the reason in the menu's Problems; the sound goes on.
 - On the console, `bluetooth` shows all there is to know about it: **please send these lines with a report.** `bluetooth on` and `off` switch it at once, `bluetooth ask` only asks the chip what it is.
@@ -1643,7 +1643,7 @@ its own switch, so you can run only what you need:
 
 | Setting | As it comes | What it opens |
 |---|---|---|
-| `network.ftp`, `network.telnet`, `network.osc`, `network.udp_midi`, `network.syslog` | off | files, the console, Open Sound Control, MIDI over UDP, the log sent to a computer |
+| `network.ftp`, `network.telnet`, `network.osc`, `network.udp_midi`, `network.web_midi`, `network.syslog` | off | files, the console, Open Sound Control, MIDI over UDP, MIDI for the patch editor's [live page](patch_editor.md#the-ways-to-connect), the log sent to a computer |
 | `network.rtp_midi`, `network.mdns` | on | MIDI from a Mac, iOS or rtpMIDI; the name `HOSTNAME.local` |
 
 Their ports, addresses and passwords are in [Every setting](settings.md#network).

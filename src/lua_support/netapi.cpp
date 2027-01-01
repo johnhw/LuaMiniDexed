@@ -88,6 +88,12 @@ int md_net_udpmidi (unsigned nPort, uint32_t nSendIP)
 	return Synth () != 0 && Synth ()->GetNetwork ()->StartUDPMIDI (nPort, nSendIP) ? 1 : 0;
 }
 
+int md_net_webmidi (unsigned nPort, const char *pOrigins)
+{
+	if (pOrigins == 0 || nPort == 0 || nPort > 65535) return 0;
+	return Synth () != 0 && Synth ()->GetNetwork ()->StartWebMIDI (nPort, pOrigins) ? 1 : 0;
+}
+
 int md_net_ftp (const char *pUser, const char *pPassword, unsigned nPort,
 		unsigned nPassiveFirst, unsigned nPassiveLast)
 {
@@ -258,6 +264,7 @@ int md_net_info (md_net_status *)			{ return 0; }
 int md_net_heard (unsigned, md_wifi_network *)		{ return 0; }
 int md_net_rtpmidi (const char *, unsigned)		{ return 0; }
 int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
+int md_net_webmidi (unsigned, const char *)		{ return 0; }
 int md_net_ftp (const char *, const char *, unsigned, unsigned, unsigned) { return 0; }
 void md_net_syslog (uint32_t, unsigned)			{ }
 int md_net_telnet (unsigned)				{ return 0; }

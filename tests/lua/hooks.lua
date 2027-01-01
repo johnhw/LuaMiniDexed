@@ -297,6 +297,11 @@ function M.run(log)
   local function from_net(t) return sysex(t, "udp") end
   check("network: refused", from_net(unload_none), St.disabled)
   check("network: reboot refused", from_net(cat(Header, { 6, 0xF7 })), St.disabled)
+  for _, device in ipairs { "web", "ble" } do
+    for _, command in ipairs { { 4, 0 }, { 6, 0xF7 }, { 1, 0 }, { 7, 0 } } do        -- (unload, reboot, a script, a performance)
+      check(device .. ": command " .. command[1] .. " refused", sysex(cat(Header, command, { 0xF7 }), device), St.disabled)
+    end
+  end
   upload.sysex_network = true
   check("network: allowed", from_net(unload_none), St.not_loaded)
   upload.sysex_network = false

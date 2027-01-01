@@ -250,10 +250,8 @@ Before a performance with <a href="#other-synths">another synth</a> goes, the ed
 <p>The Pi takes all of this as it takes scripts over SysEx: <code>lua.script_sysex = false</code> refuses it, and from network MIDI only <code>lua.script_sysex_network = true</code> accepts it. From a command line, <code>tools/lua-sysex.py</code> does the same: <code>perf FILE.json --port NAME [--store]</code>, <code>get --port NAME [-o FILE.json]</code> and <code>load FILE.lua --port NAME [--store | --library]</code>.</p>
 <p><strong>Scripts</strong> (the Performance tab) names the scripts the performance needs, apart by spaces: <code>arpeggio autochord</code>. The Pi loads them with the performance and unloads them when the next performance doesn't name them, so a sound that is "this voice with this arpeggio" is one performance. A release's card has the example scripts in <code>lua/library</code>. The editor itself doesn't run scripts: here the field is only kept with the performance.</p>
 <h3 id="the-live-page">The live page</h3>
-<p>Open <strong>Live</strong> in the editor's header to control the sound already playing on the Pi. Choose the Pi's MIDI output and press <strong>Connect</strong>. Turn a control in the browser to hear it on the Pi. Turn the Pi's own control and you will see the value update in the browser. To keep these edits, save the performance on the Pi.</p>
+<p>Open <strong>Live</strong> in the editor's header to control the sound already playing on the Pi. Choose <a href="#the-ways-to-connect">how the Pi is connected</a> and press <strong>Connect</strong>. Turn a control in the browser to hear it on the Pi. Turn the Pi's own control and you will see the value update in the browser. To keep these edits, save the performance on the Pi.</p>
 <ul><li>
-The page needs a MIDI cable or USB between the computer and the Pi, not Wi-Fi alone. From a tablet or a phone over Wi-Fi, use an OSC app: every parameter has an address there (a layout for the stage).
-</li><li>
 The page asks the Pi what it has, so it shows the parameters of whatever synth is in its kernel, not only the DX7's, with your own labels and ranges (<code>synth.params</code> in <code>minidexed.lua</code>). It needs a LuaMiniDexed newer than 1.6.
 </li><li>
 Where the kernel has several synths, a TG's tab is made for the one it plays, which you can change there.
@@ -267,6 +265,24 @@ There is a tab for each TG, with its voice, picked by bank and name, and its set
 It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it with <strong>Get the Pi's</strong> in the editor.
 </li><li>
 Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has), and a TG's tab about 7 s to fill: what is still pale has not come yet, and cannot be changed until then.
+</li></ul>
+<h4 id="the-ways-to-connect">The ways to connect</h4>
+<table><thead><tr><th>Connected by</th><th>What it needs</th><th>Browsers</th></tr></thead><tbody>
+<tr><td><strong>MIDI port</strong></td><td>a MIDI cable both ways, or USB: whatever MIDI port of this computer reaches the Pi</td><td>Chrome, Edge, Firefox</td></tr>
+<tr><td><strong>Network</strong></td><td><code>network.web_midi = true</code> in the Pi's <code>minidexed.lua</code>, and its name or address, typed: <code>minidexed.local</code>, or <code>192.168.1.50</code>. The ones that worked are offered again</td><td>all, for the page as a file on the computer</td></tr>
+<tr><td><strong>Bluetooth</strong></td><td>a kernel with Bluetooth. The browser lists what is near</td><td>Chrome, Edge</td></tr>
+<tr><td><strong>USB serial</strong></td><td>a USB serial cable to the Pi's MIDI pins, at <code>midi.baud_rate = 31250</code>, as it comes</td><td>Chrome, Edge, on a computer</td></tr>
+</tbody></table>
+<ul><li>
+<strong>The page cannot search the network:</strong> no browser lets a page do that. The Pi shows its address in Status.
+</li><li>
+<strong>Network is off as it comes,</strong> as it has no password: whoever is on your network can play, and set every parameter. So could a web site that you visit there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless <code>lua.script_sysex_network</code> allows them.
+</li><li>
+A page from the web instead of a file must be named in <code>network.web_midi_origins</code> (<code>"https://example.org"</code>), and the browser may refuse it all the same.
+</li><li>
+One page at a time by the network: a new one takes the connection.
+</li><li>
+Bluetooth and USB serial have been tried with stand-ins only, not with a real browser and Pi.
 </li></ul>
 <p><strong>To the Pi, as a file:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
 <p><strong>From the Pi:</strong> on the Pi, Performance → Save → Export JSON writes the current performance to <code>export/BANK_NUMBER_NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>

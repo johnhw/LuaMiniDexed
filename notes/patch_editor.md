@@ -100,6 +100,7 @@ export has that again where the value was not changed since. A wave that is not 
 ([`js/remote.js`](../patch_editor/site/js/remote.js); the Pi's side is [`src/lua/remote.lua`](../src/lua/remote.lua)), so it is right for any synth core and knows no parameter.
 It has the editor's controls and themes, and none of its engine, schema or layout.
 
+- **A MIDI port is one way of four:** [`js/links.js`](../patch_editor/site/js/links.js) makes a port of the network, Bluetooth or a serial cable, which `topi.js`'s sender takes beside Web MIDI's ([what came out of it](plan-1.8.md#the-live-pages-ways-to-a-pi)).
 - **A change goes at once,** the last value of each parameter, one request at a time: the link sets the pace.
 - **What the Pi answers is the state.** Its texts are shown for the values they were made for; until one
   comes, the number.

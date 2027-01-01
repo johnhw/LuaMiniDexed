@@ -246,6 +246,9 @@ function M.run(log)
   local network = upload.sysex_network
   upload.sysex_network = false
   check(ask({ get = { "tg1.pan" } }, "udp") == St.disabled, "from the network")
+  check(ask({ get = { "tg1.pan" } }, "web").values["tg1.pan"] == 20 and ask({ set = { "tg1.pan", 21 } }, "ble").values["tg1.pan"] == 21,
+        "but a page's own ways may look and set")
+  synth.set(1, "pan", 20)
   upload.sysex_network = network
 
   -- the name; a voice picked

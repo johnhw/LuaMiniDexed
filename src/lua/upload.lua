@@ -136,7 +136,10 @@ local Send, Reply = C.send, C.reply
 
 M.sysex_enabled = true
 M.sysex_network = false         -- from M.NetworkDevices too
-M.NetworkDevices = { rtp = true, udp = true, osc = true, ble = true }   -- (RTP-MIDI, UDP MIDI, OSC's /midi/raw and Bluetooth: anyone on the network, or near)
+M.NetworkDevices = { rtp = true, udp = true, osc = true, ble = true, web = true }   -- (RTP-MIDI, UDP MIDI, OSC's /midi/raw, Bluetooth, a browser's page: anyone on the network, or near)
+-- Those of them that the live page comes by, and are off until they are set: they may look, and set parameters, as
+-- they may play. Not load or store
+M.LookDevices = { ble = true, web = true }
 -- STEPS: 1 begin, 2 data by number, 3 end: all there and its sum right, then loaded and stored; cut before 3: nothing has changed; retry: a new begin drops the old
 local transfer = nil    -- { name, size, store, performance, buf, got, seq }
 
@@ -396,7 +399,8 @@ local network_warned = false
 function M.sysex(device, data, n, cable)
   local command = data[4]
   if command == Reply or command == Send then return end        -- our own answer, echoed
-  if M.NetworkDevices[device] and not M.sysex_network then
+  local looks = M.LookDevices[device] and (command == Get or command == Read or command == Ask)
+  if M.NetworkDevices[device] and not M.sysex_network and not looks then
     if not network_warned then
       network_warned = true
       log("script SysEx from %s refused (lua.script_sysex_network)", device)

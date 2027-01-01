@@ -32,6 +32,7 @@
 #include <circle/string.h>
 #include "net/applemidi.h"
 #include "net/udpmidi.h"
+#include "net/webmidi.h"
 
 class CMiniDexed;
 
@@ -88,6 +89,23 @@ private:
 	CSocket *m_pSendSocket;
 	CIPAddress m_DestAddress;
 	u16 m_nDestPort;
+};
+
+// A page in a browser (net/webmidi.h), the device "web"
+class CWebMIDIDevice : public CNetMIDIDevice
+{
+public:
+	CWebMIDIDevice (CMiniDexed *pSynthesizer);
+	~CWebMIDIDevice (void);
+
+	// On TCP port nPort, for the pages of pOrigins. False if it cannot listen. Started once; again: true.
+	bool Start (u16 nPort, const char *pOrigins);
+	bool IsConnected (void) const	{ return m_pServer != 0 && m_pServer->IsConnected (); }
+
+private:
+	void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) override;
+
+	CWebMIDIServer *m_pServer;
 };
 
 #endif

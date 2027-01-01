@@ -491,13 +491,11 @@ scripts: here the field is only kept with the performance.
 ### The live page
 
 Open **Live** in the editor's header to control the sound already
-playing on the Pi. Choose the Pi's MIDI output and press **Connect**.
+playing on the Pi. Choose [how the Pi is connected](#the-ways-to-connect) and press **Connect**.
 Turn a control in the browser to hear it on the Pi. Turn the Pi's own
 control and you will see the value update in the browser. To keep these
 edits, save the performance on the Pi.
 
-- The page needs a MIDI cable or USB between the computer and the Pi, not Wi-Fi alone. From a tablet or a phone over Wi-Fi, use an
-  [OSC](configuring.md#osc) app: every parameter has an address there ([a layout for the stage](tablet_stage.md)).
 - The page asks the Pi what it has, so it shows the parameters of whatever synth is in its
   kernel, not only the DX7's, with your own labels and ranges (`synth.params` in
   `minidexed.lua`). It needs a LuaMiniDexed newer than 1.6.
@@ -514,6 +512,22 @@ edits, save the performance on the Pi.
   with **Get the Pi's** in the editor.
 - Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has),
   and a TG's tab about 7 s to fill: what is still pale has not come yet, and cannot be changed until then.
+
+#### The ways to connect
+
+| Connected by | What it needs | Browsers |
+|---|---|---|
+| **MIDI port** | a MIDI cable both ways, or USB: whatever MIDI port of this computer reaches the Pi | Chrome, Edge, Firefox |
+| **Network** | `network.web_midi = true` in the Pi's `minidexed.lua`, and its name or address, typed: `minidexed.local`, or `192.168.1.50`. The ones that worked are offered again | all, for the page as a file on the computer |
+| **Bluetooth** | a kernel with [Bluetooth](configuring.md#midi-over-bluetooth). The browser lists what is near | Chrome, Edge |
+| **USB serial** | a USB serial cable to the Pi's [MIDI pins](wiring.md), at `midi.baud_rate = 31250`, as it comes | Chrome, Edge, on a computer |
+
+- **The page cannot search the network:** no browser lets a page do that. The Pi shows its address in Status.
+- **Network is off as it comes,** as it has no password: whoever is on your network can play, and set every parameter. So could a web site that you visit
+  there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless `lua.script_sysex_network` allows them.
+- A page from the web instead of a file must be named in `network.web_midi_origins` (`"https://example.org"`), and the browser may refuse it all the same.
+- One page at a time by the network: a new one takes the connection.
+- Bluetooth and USB serial have been tried with stand-ins only, not with a real browser and Pi.
 
 **To the Pi, as a file:** export the performance, and copy the `.json` file into a
 performance bank on the card, for example

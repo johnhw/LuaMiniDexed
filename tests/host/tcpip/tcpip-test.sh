@@ -2,7 +2,7 @@
 #
 # Host test of the network: Circle's TCP/IP stack with our patches
 # (circle-tcp*.diff), and our FTP server, telnet
-# console and RTP-MIDI on top of it, against a simulated host that sends
+# console, RTP-MIDI and MIDI for a page in a browser on top of it, against a simulated host that sends
 # Ethernet frames, under the address sanitizer: damaged packets, clients that
 # vanish, reset or are killed at any moment, lost packets, hosts that do not
 # answer, a new address. Each case is a process of its own: an assert, which
@@ -24,14 +24,14 @@ for h in circle/{types,string,util,timer,logger,device,debug,spinlock,synchroniz
 done
 
 Flags=(-O1 -g -std=c++17 -w -DRASPPI=3 -DARM_ALLOW_MULTI_CORE -fsanitize=address -fno-omit-frame-pointer
-	-I"$OUT/inc" -I"$HERE" -I"$OUT/circle/include" -I"$SRC/net" -I"$SRC/midi")
+	-I"$OUT/inc" -I"$HERE" -I"$OUT/circle/include" -I"$SRC/net" -I"$SRC/midi" -I"$SRC")
 L=$OUT/circle/lib
 {
 	ls "$L"/net/{arphandler,checksumcalculator,icmphandler,igmphandler,ipaddress,linklayer,netconfig,netdevlayer}.cpp
 	ls "$L"/net/{networklayer,netqueue,netsocket,routecache,retranstimeoutcalc,socket,netbuffer,netbufferqueue,reassemblyqueue}.cpp
 	ls "$L"/net/{tcpconnection,tcprejector,transportlayer,udpconnection,netconnection,netsubsystem,nettask,dhcpclient}.cpp
 	ls "$L"/{sched/synchronizationevent,macaddress,netdevice,ptrarray,ptrlist}.cpp
-	ls "$SRC"/net/{ftpworker,ftpdaemon,telnet,applemidi,rtpjournal}.cpp "$SRC/midi/midiparser.cpp"
+	ls "$SRC"/net/{ftpworker,ftpdaemon,telnet,applemidi,rtpjournal,websocket,webmidi}.cpp "$SRC"/{midi/midiparser,support/sha1}.cpp
 	ls "$HERE"/*.cpp
 } | xargs -P 8 -I{} sh -c 'o=$1/o/$(basename "$2" .cpp).o; shift 2; exec g++ "$@" -c {} -o "$o"' sh "$OUT" {} "${Flags[@]}"
 g++ -fsanitize=address "$OUT"/o/*.o -o "$OUT/tcpip-test"

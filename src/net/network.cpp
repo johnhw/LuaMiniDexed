@@ -42,6 +42,7 @@ CNetwork::CNetwork (CMiniDexed *pSynth)
 	m_WPASupplicant (nullptr),
 	m_pRTPMIDI (nullptr),
 	m_pUDPMIDI (nullptr),
+	m_pWebMIDI (nullptr),
 	m_pFTPDaemon (nullptr),
 	m_pTelnet (nullptr),
 	m_bSyslog (false),
@@ -293,6 +294,20 @@ bool CNetwork::StartUDPMIDI (u16 nPort, u32 nSendIP)
 	return m_pUDPMIDI->Start (nPort, nSendIP);
 }
 
+bool CNetwork::StartWebMIDI (u16 nPort, const char *pOrigins)
+{
+	TRACE (TraceNet, "webmidi port=%u", nPort);
+	if (!m_pNet)
+	{
+		return false;
+	}
+	if (!m_pWebMIDI)
+	{
+		m_pWebMIDI = new CWebMIDIDevice (m_pSynth);
+	}
+	return m_pWebMIDI->Start (nPort, pOrigins);
+}
+
 bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort,
 			 u16 nPassiveFirst, u16 nPassiveLast)
 {
@@ -320,6 +335,7 @@ unsigned CNetwork::Clients (unsigned nService) const
 	case ServiceRTPMIDI:	return m_pRTPMIDI != nullptr && m_pRTPMIDI->IsConnected () ? 1 : 0;
 	case ServiceFTP:	return CFTPWorker::GetInstanceCount ();
 	case ServiceTelnet:	return CTelnetConsole::Connected () ? 1 : 0;
+	case ServiceWebMIDI:	return m_pWebMIDI != nullptr && m_pWebMIDI->IsConnected () ? 1 : 0;
 	default:		return 0;
 	}
 }

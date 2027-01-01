@@ -14,7 +14,7 @@
 | [`page.test.mjs`](page.test.mjs) | the page itself in a headless Chromium, if there is one (else said, and left out): the synth's dropdown, its controls and voices, undo, the kept edit; no error anywhere |
 | [`dx7.test.mjs`](dx7.test.mjs), [`perffile.test.mjs`](perffile.test.mjs), [`voicelibrary.test.mjs`](voicelibrary.test.mjs) | files: the DX7's, the editor's, zips of banks; loudness |
 | [`bank.test.mjs`](bank.test.mjs) | a DX7 bank put together, and its file read by the Pi's own Lua |
-| [`midi.test.mjs`](midi.test.mjs), [`topi.test.mjs`](topi.test.mjs), [`remote.test.mjs`](remote.test.mjs), [`matrix.test.mjs`](matrix.test.mjs) | MIDI in and MIDI files; the Pi over MIDI; the live page's values and its modulation |
+| [`midi.test.mjs`](midi.test.mjs), [`topi.test.mjs`](topi.test.mjs), [`links.test.mjs`](links.test.mjs), [`remote.test.mjs`](remote.test.mjs), [`matrix.test.mjs`](matrix.test.mjs) | MIDI in and MIDI files; the Pi over MIDI, and by the network, Bluetooth and a serial cable (stand-ins); the live page's values and its modulation |
 | [`ui.test.mjs`](ui.test.mjs), [`widgets.test.mjs`](widgets.test.mjs), [`saving.test.mjs`](saving.test.mjs) | what typed text means, undo; the widgets' logic; what the browser keeps |
 
 | Beside them | What |

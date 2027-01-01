@@ -5,7 +5,7 @@
 -- With network.local_only the synth speaks to its own network alone: C++
 -- drops what goes to a router or comes through one, whichever service's or
 -- script's it is.
--- The protocols (UDP MIDI, RTP-MIDI, FTP, syslog, the telnet console's bytes)
+-- The protocols (UDP MIDI, RTP-MIDI, web MIDI, FTP, syslog, the telnet console's bytes)
 -- stay in C++: each step is a native, traced as "net" by C++ whoever calls
 -- it. The names and services others see are mdns.lua's.
 --
@@ -24,7 +24,7 @@
 -- name is chosen the same way, and "net.up" runs again with it. (DHCP
 -- keeps network.hostname.)
 --   net.names(hostname)   the names tried, in order
---   net.clients(name)     how many are connected to "rtp", "ftp" or "telnet"
+--   net.clients(name)     how many are connected to "rtp", "ftp", "telnet" or "web"
 --   net.name()            the name chosen (without ".local"); until then,
 --                         network.hostname
 --   net.wifi_unset        true if Wi-Fi is on but no network was put in
@@ -103,6 +103,13 @@ M.Services = {
     if why then fault.warn("net", "UDP MIDI is not sent: " .. why) end
     if native.md_net_udpmidi(n.udp_midi_port, to) == 0 then
       return nil, ("UDP port %d not free (network.udp_midi_port)"):format(n.udp_midi_port)
+    end
+    end },
+  { name = "web MIDI", setting = "web_midi",
+    ports = function(n) return { "tcp:" .. n.web_midi_port } end,
+    start = function(n)
+    if native.md_net_webmidi(n.web_midi_port, n.web_midi_origins) == 0 then
+      return nil, ("TCP port %d not free (network.web_midi_port)"):format(n.web_midi_port)
     end
     end },
   { name = "FTP", setting = "ftp", port = 21,
@@ -426,6 +433,7 @@ function M.tick()
     -- (the note offs and pedal ups to come are lost)
     native.md_midi_release("rtp")
     native.md_midi_release("udp")
+    native.md_midi_release("web")
     hooks.run("net.down")               -- (OSC's: osc.lua)
   elseif not ready and running then
     log("the network is up again")
@@ -470,8 +478,8 @@ function M.state()
 end
 
 -- How many are connected to a service now: "rtp" (an RTP-MIDI session),
--- "ftp" or "telnet"; nil for another name
-local Counted = { rtp = 0, ftp = 1, telnet = 2 }        -- (CNetwork::TService)
+-- "ftp", "telnet" or "web" (a page); nil for another name
+local Counted = { rtp = 0, ftp = 1, telnet = 2, web = 3 }        -- (CNetwork::TService)
 function M.clients(name)
   local n = Counted[name]
   return n and native.md_net_clients(n)

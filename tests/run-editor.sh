@@ -84,7 +84,7 @@ ed note note C4
 has "the page's own sound, from a MIDI keyboard" "^Meanwhile, the page: sound"
 ed live open live
 ed live click Connect
-has "the live page: connected" "Volume 27 .*DX7"
+has "the live page: connected" "(Volume 27 .*|^  )DX7, "
 shows live Voice "Voice: E\.PIANO 1 "
 has "a voice that is not the bank's of its number" "Voice: E\.PIANO 1 \(the performance's own\)"
 ed live set Voice/Voice "15 BASS 1"
@@ -95,6 +95,23 @@ does live say 'lua print("LIVE", require("targets").find("tg1.op2.level").get(1)
 has "a value moved there is the Pi's" "LIVE	40$"
 shows live OP2 "^  Output Level 33 "
 has "one moved on the Pi is the page's" "^  Output Level 33 "
+
+# the same by the network: a real WebSocket to the kernel's own service, which a page from a file may use
+WEB=$((30000 + 4 * ($$ % 7000) + 2))
+does web say "lua native = require 'native'; print('WEB', native.md_net_webmidi($WEB, ''))"
+has "the page's port opens" "WEB	1"
+ed live open live
+ed live set "Connected by" Network
+ed live set "The Pi's address" "127.0.0.1:1"		# (Enter in it connects)
+has "the live page: no Pi at that address" "Not connected: no answer from 127\.0\.0\.1:1"
+ed live set "The Pi's address" "127.0.0.1:$WEB"
+shows live OP2 "^  Output Level 33 "
+has "the live page by the network: a value" "^  Output Level 33 "
+ed live set "OP2/Output Level" 44
+does live say 'lua print("LIVE", require("targets").find("tg1.op2.level").get(1), require("net").clients("web")); require("targets").find("tg1.op2.level").set(1, 35)'
+has "a value moved there is the Pi's" "LIVE	44	1$"
+shows live OP2 "^  Output Level 35 "
+has "one moved on the Pi is the page's" "^  Output Level 35 "
 
 if grep -aE "tg\.[0-9]|\(the page's errors|it failed" "$BOX/log.txt"; then echo "editor: FAILED: a path inside, or an error in the page (above)"; STATUS=1; fi
 NAME=lines; box editor quit; box off

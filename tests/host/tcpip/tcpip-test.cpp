@@ -11,6 +11,7 @@
 #include "midiparser.h"
 #include "openport.h"
 #include "telnet.h"
+#include "webmidi.h"
 
 extern unsigned g_nStep;
 typedef std::string Bytes;
@@ -1247,16 +1248,158 @@ static void RTPLossy (unsigned nSeed)
 }
 static void RTPLosses () { for (unsigned i = 1; i <= 12; i++) s_nFailed += !Case (("rtp-losses, seed " + std::to_string (i)).c_str (), [=] { RTPLossy (i); }); }
 
-// Random clients of FTP and telnet, with losses, resets, repeated and
+// A page in a browser: its request, and its frames, masked
+static CWebMIDIServer *s_pWeb;
+struct CPage : CClient
+{
+	CPage (u8 n, const char *pOrigin = "file://", const char *pKey = "dGhlIHNhbXBsZSBub25jZQ==") : CClient (Host (n), 8080)
+	{
+		s_pDev->Rx.push_back (ARP (h, 1, OwnIP));
+		Send (SYN);
+		Run ({this}, 30);
+		Bytes Request = Bytes ("GET / HTTP/1.1\r\nHost: x\r\nupgrade: WebSocket\r\nConnection: Upgrade\r\n") + (pOrigin ? Bytes ("Origin: ") + pOrigin + "\r\n" : "")
+			+ "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + pKey + "\r\n\r\n";
+		Send (PSH | ACK, Request.substr (0, 40));		// (in two parts)
+		Run ({this}, 30);
+		Send (PSH | ACK, Request.substr (40));
+		Run ({this}, 60);
+	}
+	bool Yes () { return Got.find ("101 Switching") != Bytes::npos; }
+	static Bytes Frame (int nCode, const Bytes &Data, bool bFinal = true)
+	{
+		Bytes f (1, (char) ((bFinal ? 0x80 : 0) | nCode)), Mask ("\x11\xF2\x33\x84", 4);
+		if (Data.size () < 126) f += (char) (0x80 | Data.size ());
+		else f += (char) (0x80 | 126) + B16 (Data.size ());
+		f += Mask;
+		for (size_t i = 0; i < Data.size (); i++) f += (char) (Data[i] ^ Mask[i & 3]);
+		return f;
+	}
+	void Says (const Bytes &f) { Got.clear (); Send (PSH | ACK, f); Run ({this}, 30); }
+};
+
+static void StartWeb (const char *pOrigins)
+{
+	Start ();
+	s_pWeb = new CWebMIDIServer (OpenPort (IPPROTO_TCP, 8080), &s_Handler, pOrigins);
+	Run (30);
+}
+
+static void Web ()
+{
+	StartWeb ("https://b.example https://a.example");
+	{
+		CPage p (50);
+		Check (p.Yes () && p.Got.find ("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n") != Bytes::npos, "RFC 6455's own example");
+		Check (s_pWeb->IsConnected (), "connected");
+		s_Played.clear ();
+		p.Says (CPage::Frame (2, "\x90\x3C\x64"));
+		Check (s_Played.size () == 1 && s_Played[0] == "\x90\x3C\x64", "a note");
+		// a message over frames and segments, a ping between its parts
+		Bytes SysEx = "\xF0" + Bytes (3000, 'a') + "\xF7", All = CPage::Frame (2, SysEx.substr (0, 200), false) + CPage::Frame (9, "hey")
+			+ CPage::Frame (0, SysEx.substr (200, 1000), false) + CPage::Frame (0, "", false) + CPage::Frame (0, SysEx.substr (1200));
+		s_Played.clear ();
+		p.Got.clear ();
+		for (size_t i = 0; i < All.size (); i += 701) { p.Send (PSH | ACK, All.substr (i, 701)); Run ({&p}, 10); }
+		Check (s_Played.size () == 1 && s_Played[0] == SysEx, "a long SysEx in parts", s_Played.size ());
+		Check (p.Got == "\x8A\3hey", "a pong", p.Got.size ());
+		p.Got.clear ();
+		s_pWeb->SendMIDI ((const u8 *) SysEx.data (), SysEx.size ());
+		Run ({&p}, 30);
+		Check (p.Got.size () == SysEx.size () + 3 * 4 - 0 && p.Got.substr (0, 4) == Bytes ("\x82\x7E\4\0", 4), "sent in frames", p.Got.size ());
+
+		// another takes it; what the first held is let go
+		unsigned nEnds = s_nEnds;
+		CPage q (51, nullptr);
+		Run ({&p, &q}, 50);
+		Check (q.Yes () && s_nEnds == nEnds + 1, "taken by a new one");
+		Check (p.bFIN || p.bRST, "the first is told");
+		q.Says (CPage::Frame (8, "\3\xE8"));
+		Run ({&q}, 50);
+		Check (!s_pWeb->IsConnected () && s_nEnds == nEnds + 2, "closed by the page");
+	}
+	const struct { const char *p; bool b; } Origins[] = { {"https://a.example", true}, {"HTTPS://A.example", true}, {"null", true}, {"http://localhost:8000", true},
+		{"http://127.0.0.1", true}, {"https://a.example.evil.example", false}, {"http://localhost.evil.example", false}, {"https://evil.example", false}, {"https://a.exampl", false},
+		{"file://evil", false} };
+	for (auto &o : Origins)
+	{
+		CPage p (52, o.p);
+		Check (p.Yes () == o.b, o.p);
+		if (!o.b) Check (p.Got.find ("403") != Bytes::npos && p.bFIN, "refused and closed");
+		p.Send (RST | ACK);
+		Run ({&p}, 50);
+	}
+	// one that is there, and another that is refused or says nothing: the first plays on
+	CPage p (50);
+	{ CPage evil (53, "https://evil.example"); }
+	CClient slow (Host (54), 8080);
+	s_pDev->Rx.push_back (ARP (slow.h, 1, OwnIP));
+	slow.Send (SYN);
+	Run ({&p, &slow}, 20);
+	slow.Send (PSH | ACK, "GET / HTTP/1.1\r\n");
+	Run ({&p, &slow}, 200);
+	s_Played.clear ();
+	p.Says (CPage::Frame (2, "\x90\x3C\x64"));
+	Check (s_Played.size () == 1, "plays on beside them");
+	Run ({&p, &slow}, 5500);
+	Check (slow.bFIN || slow.bRST, "one that never ends its request is closed");
+	// a page that goes without a word: its notes are let go
+	unsigned nEnds = s_nEnds;
+	p.bMute = true;
+	Run ({&p}, 31000);
+	Check (!s_pWeb->IsConnected () && s_nEnds == nEnds + 1, "one that has vanished");
+	CPage last (55);
+	Check (last.Yes (), "and the next is served");
+}
+
+// What no browser sends: the connection ends, and nothing else
+static void WebFrames ()
+{
+	StartWeb ("*");
+	const Bytes Bad[] = { "\x82\3abc", "\xC2\x80\1\2\3\4", CPage::Frame (1, "text"), CPage::Frame (3, ""), CPage::Frame (9, Bytes (126, 'x')), CPage::Frame (9, "x", false) };
+	for (const Bytes &f : Bad)
+	{
+		CPage p (50);
+		Check (p.Yes (), "open");
+		p.Says (f);
+		Run ({&p}, 50);
+		Check (!s_pWeb->IsConnected () && (p.bFIN || p.bRST), "ended");
+	}
+	{ CPage p (50, "x", "short"); Check (p.Got.find ("426") != Bytes::npos, "a bad key"); }
+	{ CClient p (Host (51), 8080); s_pDev->Rx.push_back (ARP (p.h, 1, OwnIP)); p.Send (SYN); Run ({&p}, 30);
+	  for (unsigned i = 0; i < 3; i++) { p.Send (PSH | ACK, Bytes (1000, 'x')); Run ({&p}, 30); }
+	  Check (p.bFIN || p.bRST, "a request with no end"); }
+	// a length of 64 bits: taken as it comes, never stored
+	CPage p (52);
+	s_Played.clear ();
+	p.Says (Bytes ("\x82\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0\0\0\0\x90\x3C\x64", 17));
+	Check (s_Played.size () == 1 && s_pWeb->IsConnected (), "a frame said to be endless");
+
+	// the reader alone, with noise
+	struct : CWebSocketReader::CHandler { size_t n = 0; void OnData (const u8 *, size_t k) override { n += k; } void OnPing (const u8 *, size_t k) override { n += k; } } Sink;
+	srand (1);
+	for (unsigned i = 0; i < 200000; i++)
+	{
+		CWebSocketReader r;
+		u8 *b = new u8[40];
+		for (unsigned k = 0; k < 40; k++) b[k] = rand ();
+		b[0] = (b[0] & 0x8F) % 11 | 0x80; b[1] |= 0x80;
+		for (unsigned k = 0, n; k < 40; k += n) { n = 1 + rand () % (40 - k); if (!r.Read (b + k, n, &Sink)) break; }
+		delete [] b;
+	}
+}
+
+// Random clients of FTP, telnet and the page's port, with losses, resets, repeated and
 // reordered packets
 static void Fuzz (unsigned nSeed)
 {
 	srand (nSeed);
 	StartFTP ();
+	s_pWeb = new CWebMIDIServer (OpenPort (IPPROTO_TCP, 8080), &s_Handler, "");
 	auto R = [] (unsigned n) { return (unsigned) rand () % n; };
 	const char *Lines[] = { "USER u\r\n", "PASS p\r\n", "USER u\r\nPASS p\r\nPASV\r\n", "PASV\r\n", "RETR SD/a.lua\r\n",
 		"STOR SD/a.lua\r\n", "PORT 192,168,1,50,20,20\r\n", "LIST\r\n", "QUIT\r\n", "help\r\n", "\4",
-		"NOOP\r\nPORT 192,168,1,50,20,20\r\nRETR SD/a.lua\r\n", "ABOR\r\n" };
+		"NOOP\r\nPORT 192,168,1,50,20,20\r\nRETR SD/a.lua\r\n", "ABOR\r\n", "GET / HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+		"\x82\x83\1\2\3\4\x91\x3E\x67", "\x89\x81\1\2\3\4x", "\x82\xFE\x10" };
 	for (u8 n = 50; n < 53; n++) s_pDev->Rx.push_back (ARP (Host (n), 1, OwnIP));
 	unsigned nLoss = R (3) ? R (15) : 0;
 	std::vector<Bytes> Seen;
@@ -1265,8 +1408,8 @@ static void Fuzz (unsigned nSeed)
 	{
 		if (Clients.empty () || R (100) < 8)
 		{
-			u16 Ports[] = {21, 21, 23, (u16) (9000 + R (16))};
-			Clients.push_back (new CClient (Host (50 + R (3)), Ports[R (4)]));
+			u16 Ports[] = {21, 21, 23, 8080, (u16) (9000 + R (16))};
+			Clients.push_back (new CClient (Host (50 + R (3)), Ports[R (5)]));
 			Clients.back ()->Send (SYN);
 		}
 		CClient *c = Clients[Clients.size () - 1 - R (std::min<size_t> (Clients.size (), 6))];
@@ -1317,7 +1460,7 @@ static const struct { const char *pName; void (*pCase) (); } Cases[] =
 	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"dhcp-moved", DHCPMoved},
 	{"repeated-syn", RepeatedSYN}, {"unreading", Unreading}, {"unreachable", Unreachable},
 	{"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"ftp-files", FTPFiles}, {"telnet", Telnet}, {"rtp", RTP}, {"rtp-sync", RTPSync},
-	{"rtp-losses", RTPLosses},
+	{"rtp-losses", RTPLosses}, {"web", Web}, {"web-frames", WebFrames},
 };
 
 static bool Case (const char *pName, std::function<void ()> f)

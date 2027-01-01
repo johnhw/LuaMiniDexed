@@ -167,3 +167,35 @@ void CUDPMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCab
 		nLength -= nPart;
 	}
 }
+
+CWebMIDIDevice::CWebMIDIDevice (CMiniDexed *pSynthesizer)
+:	CNetMIDIDevice (pSynthesizer, "web"),
+	m_pServer (nullptr)
+{
+}
+
+CWebMIDIDevice::~CWebMIDIDevice (void)
+{
+	delete m_pServer;
+}
+
+bool CWebMIDIDevice::Start (u16 nPort, const char *pOrigins)
+{
+	if (m_pServer != nullptr)
+	{
+		return true;
+	}
+	CSocket *pListen = OpenPort (IPPROTO_TCP, nPort);
+	if (pListen == nullptr)
+	{
+		return false;
+	}
+	m_pServer = new CWebMIDIServer (pListen, this, pOrigins);
+	LOGNOTE ("MIDI for a page in a browser on port %u", nPort);
+	return true;
+}
+
+void CWebMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCable)
+{
+	m_pServer->SendMIDI (pMessage, nLength);
+}

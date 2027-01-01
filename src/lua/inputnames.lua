@@ -16,7 +16,7 @@ local M = {}
 
 M.Width = 14                    -- (an LCD's 16, without the arrows)
 -- (a number after the name is the second game pad's, the third's)
-M.Plain = { ttyS1 = "MIDI DIN", rtp = "Network MIDI", udp = "UDP MIDI", ble = "Bluetooth", ukbd = "PC keyboard",
+M.Plain = { ttyS1 = "MIDI DIN", rtp = "Network MIDI", udp = "UDP MIDI", web = "Browser", ble = "Bluetooth", ukbd = "PC keyboard",
             upad = "Game pad" }
 
 -- What a USB device calls itself, in letters that every display has: "" if it does not

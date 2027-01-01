@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 31 and A to E are done; [what is left](#what-is-left-in-order), to 35, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 32 and A to E are done; [what is left](#what-is-left-in-order), to 35, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -32,10 +32,11 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 29 | Done, to be heard: **the analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
 | 30 | Done: **the user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. Brighter is [to be heard](engines.md#brighter-on-every-voice) | medium, most parts small |
 | 31 | Done: **what the made-up users met** in the review of 1 January 2027 ([`open.md`](open.md#for-lua-18-what-the-made-up-users-met)): packs with their samples, the set list after an update, memory left for the synths, the console's `menu`; and smaller ones | medium, most parts small |
-| 32 | **The live page reaches a Pi without a MIDI port of the computer's:** over the network, Bluetooth and a USB serial cable ([below](#the-live-pages-ways-to-a-pi)). The user's wish of 1 January 2027 | medium to large |
+| 32 | Done: **the live page reaches a Pi without a MIDI port of the computer's:** over the network, Bluetooth and a USB serial cable ([below](#the-live-pages-ways-to-a-pi)). The user's wish of 1 January 2027 | medium to large |
 | 33 | **A review of the users' docs** (the user, 1 January 2027), after all the others: can a user find and use each feature that there is? Are the documents clear, complete, consistent and literate? | medium |
 | 34 | **A code review of the oldest parts** (the user, 1 January 2027): the oldest fifth or so of our code, by the age of its lines in git (not the upstream code: Circle, LuaJIT, the cores' own) | medium to large |
 | 35 | **A full bug hunt** (the user, 1 January 2027), last, over all of it | large |
+| 36 | **Sixteen drums, grouped** (the user, 1 January 2027; done after 32, before 33): a 4 by 4 array, as a drum machine's pads, in the menus (four groups of four) and in the patch editor (sixteen pads, and the one picked below), each with a name that says what it is. For any synth's group of so many, not the drums' alone. And for each drum: an **on/off**, as an operator has, and a **fixed frequency** in Hz that no key moves, beside the pitch as a note | medium |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
@@ -122,15 +123,13 @@ Not in it: finding out by itself what is plugged in, and edits that go both ways
 
 ## The live page's ways to a Pi
 
-Now: Web MIDI alone, so a port that the computer knows (a cable, or the Pi as a USB MIDI device, `usb.gadget`, which works). What a page in a browser may do, read up on 1 January 2027, not tried:
+Built on 1 January 2027: [`links.js`](../patch_editor/site/js/links.js) in the page, [`webmidi`](../src/net/webmidi.h) on the Pi ([for who uses it](../docs/patch_editor.md#the-ways-to-connect)). What came out of it:
 
-| Way | What it takes | In doubt |
-|---|---|---|
-| **Network** | a WebSocket server on the Pi that carries MIDI bytes; the page tries `minidexed.local` and those it knew, or an address is typed. **No page can search a network.** Chrome lets a page from https to `ws://` of a local name or address, and asks the user first | other browsers from https (from a file, or served by the Pi itself, it is allowed); any web page that a person on that network opens could ask for the same: so off until it is set, the page's `Origin` looked at, a password if `network.ftp_password`'s is to hold |
-| **Bluetooth** | Web Bluetooth (Chrome, Edge; not Safari or Firefox) to our MIDI service; the browser shows its own list of what is near, which is the search | that the service is not on Chrome's blocklist; long SysEx through packets of 20 bytes and more; one central at a time |
-| **USB serial** | Web Serial (Chrome, Edge, on a computer): a USB cable to the Pi's serial MIDI pins, as the real thing at 31250 baud, or faster if the Pi is set so | which adapters take 31250 |
-
-One link for all in the page: what [`topi.js`](../patch_editor/site/js/topi.js) and [`midiin.js`](../patch_editor/site/js/midiin.js) have of Web MIDI behind an interface of two functions, send and received, and the three beside it. First each tried by itself in a page of ten lines, as the doubts decide.
+- **No page can search a network.** So an address is typed, and those that worked are remembered.
+- **A page from a file says that it is from `null`,** in Chromium too. A frame of any site's can say the same, so the `Origin` keeps out only who does not try. Hence off until it is set, and no scripts or performances by it. A password would mend it: not made, as nobody has asked.
+- **BLE MIDI is not on the browsers' blocklist** (read on 1 January 2027). Packets are of 20 bytes, as a page is not told what the connection takes.
+- **Tried:** the network in Chromium with the simulated Pi, both ways (`run-editor.sh`); bad clients (`tcpip`). Bluetooth and serial with stand-ins (`links.test.mjs`).
+- **Not tried:** Bluetooth and a serial cable with a real browser and Pi; Firefox, Safari; a page from https; the editor's own *Pi over MIDI* has only MIDI ports still.
 
 ## SFZ files
 
