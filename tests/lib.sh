@@ -7,7 +7,7 @@
 #                               tests/expected/NAME.gz (or FREEZE=1, unless
 #                               the runner's STATUS says that a run failed)
 #   run NAME CMD...             runs CMD; if it fails, adds NAME to FAILED
-#   card [SETTING...]           makes the test card (qemu/make-sd.sh), quietly.
+#   card [SETTING...]           makes the test card (qemu/make-sd.sh), quietly, after kernel_fresh if QEMU is to run.
 #                               If that fails the runner ends: the card there
 #                               is the last suite's, or half of one
 #   check LABEL LOG PATTERN     LOG has a line matching PATTERN (grep -E): says
@@ -30,7 +30,7 @@
 #                               "none" (it is run by itself: tests/tranches.txt); without the line, QEMU's alone
 #   inkernel_names              the in-kernel tests' names (not the helpers)
 #   kernel_fresh                QEMU's kernel (src/kernel8.img) is there and newer than the Lua and
-#                               C++ it holds; else says so and the runner ends (STALE_OK=1: only says)
+#                               C++ it holds (qemu/fresh.sh); else says so and the runner ends (STALE_OK=1: only says)
 #   jobs_ok N                   N is a number of jobs (1 or more); else says so and the runner ends
 #
 # Expected outputs: the expected files were the C++ code's output, frozen
@@ -52,13 +52,10 @@ FAILED=()
 
 # (the Lua is inside the kernel: a test of a kernel older than the files tests what they were. agents.md's first trap)
 kernel_fresh() {
-	local k=$REPO/src/kernel8.img newer
-	[ -f "$k" ] || { echo "$(basename "$0"): no QEMU kernel ($k): run qemu/build.sh" >&2; exit 1; }
-	newer=$(cd "$REPO/src" && find lua lua_support ./*/lua cores/*/lua -name '*.lua' -newer "$k" 2>/dev/null | head -3
-		find . cores -maxdepth 2 \( -name '*.cpp' -o -name '*.h' \) -not -path '*/upstream/*' -newer "$k" | head -3)
-	[ -z "$newer" ] && return 0
-	echo "$(basename "$0"): src/kernel8.img is older than $(echo $newer | sed 's|\./||g')...: run qemu/build.sh (the Lua is inside the kernel)" >&2
-	[ -n "${STALE_OK:-}" ] || exit 1
+	local said
+	said=$("$REPO/qemu/fresh.sh" 2>&1) && return
+	echo "$(basename "$0"): $said" >&2
+	[ -n "${STALE_OK:-}" ] && [ -f "$REPO/src/kernel8.img" ] || exit 1
 }
 jobs_ok() {
 	[[ $1 =~ ^[1-9][0-9]*$ ]] || { echo "$(basename "$0"): -j takes a number of jobs, 1 or more, not \"$1\"" >&2; exit 2; }
@@ -132,6 +129,7 @@ suites() {
 }
 
 card() {
+	[ -n "$HOST_CARD$RUNNER" ] || kernel_fresh
 	# (on the host, whose runs have a folder each: a copy of the one that run-all.sh made)
 	if [ -n "$HOST_CARD" ] && [ $# = 0 ]; then
 		mkdir -p "$QOUT" && cp --sparse=always "$HOST_CARD/sd.img" "$HOST_CARD/minidexed.lua" "$QOUT/"

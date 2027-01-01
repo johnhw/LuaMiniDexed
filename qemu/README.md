@@ -8,6 +8,7 @@ The emulator runs the real kernel, on a Pi 3 that has no sound. It is the first 
 | [`make-sd.sh`](make-sd.sh) | the card's image: the settings, the tests and their data, the examples |
 | [`run.sh`](run.sh) | starts it: a time limit, console commands from a file, a debugger, the network, USB devices |
 | [`screenshot.sh`](screenshot.sh) | a picture of the HDMI screen |
+| [`fresh.sh`](fresh.sh) | whether the kernel has the source as it is now: the tests refuse one that has not, `run.sh` only says so |
 
 They run in that order. What they make is in `qemu/out/` (the card, logs, traces); what you put in `qemu/extra/` goes on the card
 as well. Git ignores both. The tests start all of this themselves ([`tests/`](../tests/README.md)).

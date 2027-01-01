@@ -45,5 +45,10 @@ fi
 
 echo "*** Building MiniDexed"
 cd src
+BEGUN=$(mktemp)
+trap 'rm -f "$BEGUN"' EXIT
 make_kernel
+# (nothing to do for a file that this kernel has not, another synth core's say: it has the source as it is all the same.
+# So qemu/fresh.sh, which goes by the times, is told)
+[ kernel8.img -nt "$BEGUN" ] || touch -r "$BEGUN" kernel8.elf kernel8.img
 ls -la kernel8.img kernel8.elf

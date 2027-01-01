@@ -70,6 +70,7 @@ shift $((OPTIND-1))
 [ "$1" == "--" ] && shift
 
 [ -f "$KERNEL" ] || { echo "$KERNEL missing: run qemu/build.sh" >&2; exit 1; }
+"$QDIR/fresh.sh" || true	# (only said)
 [ -f "$IMG" ] || { echo "$IMG missing: run qemu/make-sd.sh" >&2; exit 1; }
 
 # Interactive: serial multiplexed with the QEMU monitor on the terminal

@@ -134,6 +134,7 @@ if [ -n "$HOST" ]; then
 	"$H/../../qemu/make-sd.sh" >/dev/null || { echo "run-fuzz.sh: qemu/make-sd.sh failed" >&2; exit 1; }
 fi
 . "$(dirname "$0")/lib.sh"
+[ -n "$HOST" ] || kernel_fresh
 SECONDS_=${1:-60}
 SEED=${2:-1}
 [ "$SEED" = random ] && SEED=$RANDOM && echo "run-fuzz.sh: seed $SEED"
