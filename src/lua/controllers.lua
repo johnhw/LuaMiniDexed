@@ -276,8 +276,9 @@ function M.make(usb, done)
   local text = "-- A controller file (controllers.lua): what is on this device. Made from what MIDI learn had\nreturn "
     .. datafile.serialize({ usb = was and was.names or usb, about = was and was.about, feedback = was and was.feedback, controls = named(list, was and was.controls or {}) }, "") .. "\n"
   local lfs = require "lfs"
-  if not lfs.attributes(M.Folder) then
-    local ok, why = lfs.mkdir(M.Folder)
+  local folder = path:match("^(.*)/")   -- (a drive's file may be in one of its own)
+  if not lfs.attributes(folder) then
+    local ok, why = lfs.mkdirs(folder)
     if not ok then return nil, why end
   end
   local old = datafile.read(path)

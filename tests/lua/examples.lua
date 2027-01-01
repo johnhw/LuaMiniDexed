@@ -1830,6 +1830,26 @@ function M.run(log)
       util.same(t.ops, as_it_was.ops) and t.voice_data == as_it_was.voice_data and next(t.ops) ~= nil, true)
     menu.event("down")
     check("dx7eg: and back, off", util.same(own().ops, as_it_was.ops), true)
+    -- a TG that plays another synth keeps its voice, here and in a save
+    local other
+    for _, c in ipairs(require("cores").list) do if c.Name ~= "dexed" then other = other or c.Name end end
+    if other then synth.play_synth(2, other) end
+    local theirs = own().voice_data
+    menu.event("up")
+    check("dx7eg: another synth's voice saved as it was", util.same(own().voice_data, theirs), true)
+    menu.event("down")
+    if other then
+      synth.play_synth(2, "dexed")
+      check("dx7eg: and not its own TG", (function()
+        synth.play_synth(1, other)
+        local is = util.copy(performance.capture().tg[1].core)
+        menu.event("up")
+        local same = util.same(is, performance.capture().tg[1].core)
+        menu.event("down")
+        synth.play_synth(1, "dexed")
+        return same
+      end)(), true)
+    end
     for tg = 1, 2 do synth.voice_load(tg, synth.voice_bytes(tg)) end
   end)
 
@@ -2189,6 +2209,12 @@ function M.run(log)
       inject(0x90, 50, 100)
       check("midimap: channel 1 as it is", down(), "50")
       inject(0x90, 50, 0)
+      put("midimap", { transpose1 = 12 })
+      inject(0x94, 48, 100)
+      inject(0xB6, 123, 0)              -- (another channel's All Notes Off)
+      inject(0x84, 48, 0)
+      check("midimap: a key up after another channel's All Notes Off", down(), "")
+      put("midimap", { transpose1 = 0 })
       put("midimap", { from2 = 1, cc2 = 20, to_cc2 = 7, input3 = "ttyS1", to3 = 17 })
       local seen = {}
       local function see(_, cc, v) seen[#seen + 1] = cc .. "=" .. v end

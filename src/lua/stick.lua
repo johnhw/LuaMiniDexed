@@ -29,11 +29,13 @@
 -- Install: a performance bank goes into the card's of the same name, or in its own number, or the first that is free; sysex
 -- goes to sysex/library/DRIVE; scripts only if they may run.
 
+local datafile = require "datafile"
 local files = require "files"
 local hooks = require "hooks"
 local jobs = require "jobs"
 local lfs = require "lfs"
 local log = require("util").logger("stick")
+local sched = require "sched"
 local storage = require "storage"
 
 local M = {}
@@ -156,6 +158,54 @@ local function copy(source, to, count)
   return true
 end
 
+-- A performance into a bank's folder that is there. Its number may be another's by now: then it gets the next free one, as of
+-- two with one number only the first is listed, which may not be the user's own
+local function copy_performance(source, to, name, count)
+  local number, title = name:match("^(%d+)_(.*)$")
+  local taken, there, same = {}, false, {}
+  local ok, why = beside(lfs.each, to, function(other)
+    local n, of = other:match("^(%d+)_(.*)$")
+    if n then taken[tonumber(n)] = true end
+    if other:lower() == name:lower() then there = true
+    elseif number and of and of:lower() == title:lower() then same[#same + 1] = other end
+  end)
+  if not ok then return nil, why end
+  number = tonumber(number)
+  if there or not number or not taken[number] then return copy(source, to .. "/" .. name, count) end
+  local text = beside(datafile.read, source)
+  for _, other in ipairs(same) do       -- (installed before, at another number)
+    if text and beside(datafile.read, to .. "/" .. other) == text then
+      count.there = count.there + 1
+      return true
+    end
+  end
+  for n = to:match("/0*1_[^/]*$") and 2 or 1, 128 do    -- (bank 1's first is performance.lua)
+    if not taken[n] then
+      log("%s: its number is another's: now %d", source, n)
+      count.moved = count.moved + 1
+      return copy(source, ("%s/%06d_%s"):format(to, n, title), count)
+    end
+  end
+  log("left out: %s: the bank is full", source)
+  count.out = count.out + 1
+  return true
+end
+
+-- The card's folder of samples has WAVs of its own that the pack's has not: the pack's others would move the keys of that
+-- kit, which go by the order of the names (wavfont.lua)
+local function is_own_kit(to, list)
+  local theirs, own, new = {}, false, false
+  for _, x in ipairs(list) do if one_of(x[1], ".wav") then theirs[x[1]:lower()] = true end end
+  if not next(theirs) or lfs.attributes(to, "mode") ~= "directory" then return false end
+  local ok, why = beside(lfs.each, to, function(name)
+    local key = name:lower()
+    if theirs[key] then theirs[key] = nil elseif one_of(name, ".wav") and name:sub(1, 1) ~= "." then own = true end
+  end)
+  new = next(theirs) ~= nil
+  if not ok then return nil, why end
+  return own and new
+end
+
 -- A folder and those in it: every file whose name ends in one of fits (".lua .json")
 local function copy_dir(source, to, fits, count, depth)
   local list = {}
@@ -163,6 +213,12 @@ local function copy_dir(source, to, fits, count, depth)
     if name:sub(1, 1) ~= "." and (a.attrib or 0) % 8 < 2 then list[#list + 1] = { name, a.mode } end
   end)
   if not ok then return nil, why end
+  table.sort(list, function(a, b) return a[1] < b[1] end)
+  if to:sub(1, 12) == "SD:/samples/" and is_own_kit(to, list) then
+    log.warn("left out: %s: %s has other sounds of its own", source, to)
+    count.kits = count.kits + 1
+    return true
+  end
   local made = false
   for _, x in ipairs(list) do
     local name, mode = unpack(x)
@@ -180,17 +236,28 @@ local function copy_dir(source, to, fits, count, depth)
         if not ok and beside(lfs.absent, to) then return nil, why end
         made = true
       end
-      ok, why = copy(source .. "/" .. name, to .. "/" .. name, count)
+      if to:sub(1, 16) == "SD:/performance/" then
+        ok, why = copy_performance(source .. "/" .. name, to, name, count)
+      else
+        ok, why = copy(source .. "/" .. name, to .. "/" .. name, count)
+      end
       if not ok then return nil, why end
     end
   end
   return true
 end
 
--- The card's folder for a bank of performances: the one of its name; its own number; the first free one
-local function bank_for(banks, number, title)
-  for n, name in pairs(banks.names) do
-    if n <= 128 and name:lower() == title:lower() then return banks.dirs[n] end
+-- The card's folder for a bank of performances: the one of its name (of several that of its number; each for one of the drive's
+-- only: two of one name there do not run into one); its own number; the first free one
+local function bank_for(banks, number, title, used)
+  local at
+  for n = 128, 1, -1 do
+    local name = banks.names[n]
+    if name and not used[n] and name:lower() == title:lower() and (at ~= number or not at) then at = n end
+  end
+  if at then
+    used[at] = true
+    return banks.dirs[at]
   end
   if number < 1 or number > 128 or banks.names[number] then
     number = nil
@@ -198,12 +265,12 @@ local function bank_for(banks, number, title)
   end
   if not number then return nil, "every bank of the card is taken" end
   local dir = ("%03d_%s"):format(number, title)
-  banks.names[number], banks.dirs[number] = title, dir
+  banks.names[number], banks.dirs[number], used[number] = title, dir, true
   return dir
 end
 
 local function install(d)
-  local count, perf = { copied = 0, there = 0, out = 0 }, require "perffile"
+  local count, perf = { copied = 0, there = 0, out = 0, moved = 0, kits = 0 }, require "perffile"
   local ok, why = true, nil
   local source = d.root .. "/performance"
   if lfs.attributes(source, "mode") == "directory" then
@@ -215,9 +282,10 @@ local function install(d)
     end)
     if not ok then return nil, why end
     table.sort(list, function(a, b) return a[1] < b[1] end)
+    local used = {}
     for _, b in ipairs(list) do
       local dir
-      dir, why = bank_for(banks, b[2], b[3])
+      dir, why = bank_for(banks, b[2], b[3], used)
       if not dir then return nil, why end
       ok, why = copy_dir(source .. "/" .. b[1], perf.Dir .. "/" .. dir, ".lua .json", count, 7)
       if not ok then return nil, why end
@@ -233,25 +301,50 @@ local function install(d)
       if not ok then return nil, why end
     end
   end
-  return true, ("%d new, %d kept"):format(count.copied, count.there) .. (count.out > 0 and (", %d left out"):format(count.out) or "")
+  local said = ("%d new, %d kept"):format(count.copied, count.there)
+  for _, x in ipairs { { "out", "left out" }, { "moved", "renumbered" }, { "kits", "own kits kept" } } do
+    if count[x[1]] > 0 then said = ("%s, %d %s"):format(said, count[x[1]], x[2]) end
+  end
+  return true, said
+end
+
+-- A job for each file, the next asked for in the pass after: a performance asked for meanwhile, the menus and the network
+-- have their turn between two
+local installing, More = false, "(more)"
+local function next_file(work, done)
+  jobs.add { kind = "install", where = "install", done = function(ok, why)
+    if why == More then return sched.after(1, next_file, work, done) end
+    installing = false
+    done(ok, why)
+  end, fn = function()
+    while true do
+      local ran, ok, why = coroutine.resume(work)
+      if not ran then return nil, tostring(ok) end
+      if coroutine.status(work) == "dead" then return ok, why end
+      if ok == "install" then return true, More end
+      coroutine.yield(ok)
+    end
+  end }
 end
 
 function M.install(root, done)
+  if installing then return nil, "an install is running" end
   for _, d in ipairs(M.drives()) do
     if d.root == root then
-      jobs.add { kind = "install", where = "install", done = function(ok, why)
-        -- (what is listed is read again: the card's banks and files are others now)
-        hooks.run("file.changed", "SD:/performance/", "write")
-        hooks.run("file.changed", "SD:/sysex/library/", "write")
-        hooks.run("file.changed", "SD:/controllers/x.lua", "write")
-        if done then done(ok, why) end
-      end, fn = function()
+      installing = true
+      hooks.as(false, next_file, coroutine.create(function()
         storage.hold(root, true, "install")
         local ran, ok, why = pcall(install, d)
         storage.hold(root, false, "install")
         if not ran then return nil, tostring(ok) end
         return ok, why
-      end }
+      end), function(ok, why)
+        -- (what is listed is read again: the card's banks and files are others now)
+        hooks.run("file.changed", "SD:/performance/", "write")
+        hooks.run("file.changed", "SD:/sysex/library/", "write")
+        hooks.run("file.changed", "SD:/controllers/x.lua", "write")
+        if done then done(ok, why) end
+      end)
       return true
     end
   end

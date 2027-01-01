@@ -43,7 +43,11 @@ local function set(list, tg, on)
   return on and true or false
 end
 function M.mute(tg, on) return set(muted, tg, on) end
-function M.solo(tg, on) return set(soloed, tg, on) end
+function M.solo(tg, on)
+  local is, why = set(soloed, tg, on)
+  if is and muted[tg] then set(muted, tg, false) end    -- (it is to be heard: a mute of before would leave silence)
+  return is, why
+end
 
 function M.solo_off()
   soloed = {}

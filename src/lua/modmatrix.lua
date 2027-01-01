@@ -1095,7 +1095,7 @@ function M.get()
   local m, list = copy(perf), {}
   if m and type(m.routes) == "table" then       -- (without the free numbers)
     local kept, now = {}, {}                    -- now[a route's number] = the one it gets
-    for i, r in ipairs(m.routes) do if r then kept[#kept + 1] = r now[i] = #kept end end
+    for i, r in ipairs(m.routes) do if type(r) == "table" then kept[#kept + 1] = r now[i] = #kept end end
     for _, r in ipairs(kept) do                 -- (what moves a route's depth goes with it; one that is gone: a free number)
       local of = type(r.target) == "string" and tonumber(r.target:match("^mod%.route(%d+)%.depth$"))
       if of then r.target = ("mod.route%d.depth"):format(now[of] or math.min(#kept + 1, M.Routes)) end

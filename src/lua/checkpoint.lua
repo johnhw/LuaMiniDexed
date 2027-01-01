@@ -20,8 +20,8 @@
 --                               settings file has them (what a script set
 --                               is not kept, and stays while it is loaded)
 --
--- What a checkpoint leaves out (settings, master_volume, tune_offset) stays as it is: the menus' undo of a
--- load has only what a load changes.
+-- What a checkpoint leaves out (settings, master_volume, tune_offset) stays as it is, and the tunings if they are
+-- false: the menus' undo of a load has only what a load changes.
 --
 --   checkpoint.take([o])         the configuration now. Tens of ms with many
 --                                TGs: in a job, o.step (jobs.pause) is called
@@ -104,7 +104,7 @@ function M.restore(cp, done, before)
   end
   if type(cp.tune_offset) == "number" then tuning.set_offset(cp.tune_offset) end
   local tunings = type(cp.tunings) == "table" and cp.tunings or {}
-  for tg = 1, native.md_tg_count() do
+  for tg = 1, cp.tunings == false and 0 or native.md_tg_count() do
     local ok, why = true, nil
     if type(tunings[tg]) == "table" then ok, why = tuning.set(tg, tunings[tg]) else tuning.clear(tg) end
     if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end

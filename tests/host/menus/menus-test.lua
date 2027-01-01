@@ -796,6 +796,32 @@ for _ = 1, 300 do
 end
 check("random algorithms that are none", strange, 0)
 
+-- All TGs: what TG 1's synth has not is shown, and set, by the first TG that has it
+for tg = 1, 3 do synth.play_synth(tg, "dexed") end
+synth.play_synth(1, "sid")
+go "/All TGs/Phase"
+check("All TGs, by TG 2", ({ menu.shown_text() })[3] ~= "?", true)
+local phase = synth.get(2, "phase")
+menu.event "up"
+menu.event "down"
+menu.event "up"
+check("and set there", synth.get(2, "phase") ~= phase or synth.get(3, "phase") ~= phase, true)
+
+-- A name longer than the display is wide: the part with the cursor
+synth.play_synth(1, "pad")
+go "/TG1/Edit Voice/Name"
+for _ = 1, 17 do menu.event "press_up" end
+menu.event "up"
+local typed = ({ menu.shown_text() })[3]
+check("the cursor is on the display", tonumber(typed:match "2;(%d+)H") <= require("display").columns(), true)
+
+-- Muted, then soloed: it is heard
+local mutesolo = require "mutesolo"
+mutesolo.mute(2, true)
+mutesolo.solo(2, true)
+check("a muted TG soloed", mutesolo.silent(2), false)
+mutesolo.clear()
+
 if failed > 0 then
   for _, text in ipairs(world.said) do print("  said: " .. text) end
   os.exit(1)

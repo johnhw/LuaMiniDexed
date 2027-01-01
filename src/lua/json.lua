@@ -122,7 +122,7 @@ local value
 local function string_at(s, i)          -- (s:sub(i, i) is the opening quote)
   local out, j = {}, i + 1
   while true do
-    local k = s:find('["\\%c]', j)
+    local k = s:find('["\\%z\1-\31]', j)         -- (127 is none of JSON's control characters)
     if not k then fail(s, i, "a string not ended") end
     out[#out + 1] = s:sub(j, k - 1)
     local c = s:sub(k, k)

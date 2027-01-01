@@ -117,6 +117,7 @@ function M.regions(path, pause)
       comment, text = false, text:sub(stop + 1)
     end
     text = text:gsub("/%*.-%*/", " "):gsub("//.*", "")
+    text = text:gsub("%s+", " ")        -- (what follows takes the square of a run of spaces)
     local open = text:find("/*", 1, true)
     if open then comment, text = true, text:sub(1, open - 1) end
     local name, value = text:match "^%s*#define%s+%$([%w_]+)%s+(%S+)"

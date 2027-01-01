@@ -491,7 +491,9 @@ local function show()
   local label = r.label or it.alone and "" or p and p.label or it.name
   local text = r.text
   if r.cursor then                      -- (on, and at the character: ESC [?25h ESC [2;<column>H)
-    text = ("%s \27[?25h\27[2;%dH"):format(text, r.cursor + 2)
+    local room = display.columns() - 2          -- (a name that is longer: the part with the cursor)
+    local first = math.max(0, r.cursor + 1 - room)
+    text = ("%s \27[?25h\27[2;%dH"):format(text:sub(first + 1, first + room), r.cursor - first + 2)
   end
   if type(value) == "number" and p then
     screen(title, label, text, value > p.min, value < p.max, part)
@@ -633,10 +635,16 @@ end
 
 -- r: the value of target e, now
 local function read(r, e)
-  local v = e.t.get(e.tg)
+  local tg, v = e.tg, e.t.get(e.tg)
+  if v == nil and e.t.tg == "all" then  -- (TG 1's synth has none: the first TG's that has)
+    for other = 2, s.tgs do
+      tg, v = other, e.t.get(other)
+      if v ~= nil then break end
+    end
+  end
   if v == nil then return nil end
   r.get = e.get
-  r.p, r.value, r.text = D.shown(e.p, e.t, e.tg, v, e.get)
+  r.p, r.value, r.text = D.shown(e.p, e.t, tg, v, e.get)
   return r
 end
 

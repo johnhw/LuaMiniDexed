@@ -184,14 +184,14 @@ function Core.new(name, number_of)
   function M.own_table(t)
     local given, cores = type(t.core) == "table" and t.core or {}, {}
     for name, x in pairs(given) do if name ~= DX7 then cores[name] = x end end
-    local own = util.copy(cores[M.Name] or {})
+    local own = type(cores[M.Name]) == "table" and util.copy(cores[M.Name]) or {}
     for _, k in ipairs { "bank", "voice", "voice_data" } do own[k], t[k] = t[k], nil end
     for k in pairs(tone_names) do own[k], t[k] = t[k], nil end
     for k, v in pairs(type(t[M.Name]) == "table" and t[M.Name] or {}) do own[k] = v end
     t[M.Name] = nil
     cores[M.Name] = next(own) and own or nil
     if next(cores) or type(t.core) == "table" then t.core = next(cores) and cores or nil end
-    for k, v in pairs(given[DX7] or {}) do t[k] = v end
+    for k, v in pairs(type(given[DX7]) == "table" and given[DX7] or {}) do t[k] = v end
   end
 
   -- The voice of a TG (perffile.parse's form), a voice table; nil: it has none (the bank's)

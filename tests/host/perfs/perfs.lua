@@ -1,5 +1,5 @@
 -- perfs.lua: performances loaded, saved, undone and taken from, over world.lua. Usage: luajit
--- perfs.lua REPO OUT [broken|few|two|small]: the most of it; a card whose performance.lua cannot
+-- perfs.lua REPO OUT [broken|few|two|small|kept]: the most of it; a card whose performance.lua cannot
 -- be read; a Pi that plays one TG; two synths in the kernel; and smaller things.
 
 local repo, out, part = arg[1], arg[2], arg[3] or ""
@@ -41,6 +41,7 @@ local files = {
   ["SD:/lua/library/other.lua"] = "return {}",
 }
 if part == "two" then
+  files[Bank .. "000011_Odd.lua"] = 'return { tg = { { synth = "sid", channel = 1, core = { sid = 5 } } } }'
   files[Bank .. "000010_Pad.lua"] = [[return { tg = { { channel = 1 },
     { channel = 2, synth = "pad", volume = 66, core = { pad = { voice_data = { name = "My Pad", cutoff = 55 } } } } } }]]
 end
@@ -99,6 +100,8 @@ elseif part == "few" then               -- a Pi 1 or Zero plays one TG
   check("few: its TG", tg[1].volume, 12)
   check("few: the TGs it does not play", #tg == 6 and tg[5].volume == 55 and tg[6].volume, 66)
 elseif part == "two" then
+  load(11)
+  check("a synth's own table that is none: saved", save(), "done")
   -- No memory for a TG's synth: another plays, and a save has the file's sound
   world.no_memory = true
   load(10)
@@ -325,7 +328,7 @@ elseif part == "small" then
   check("two at a time: each its place", said[3] and said[3][1] == bank and place - said[3][2], 1)
   check("the first", S.bank_voice_name(bank, place - 1):match("%S+"), "KEPT1")
   check("the second", S.bank_voice_name(bank, place):match("%S+"), "KEPT2")
-else
+elseif part == "" then
   -- What is asked for is done in the order asked
   do
     load(2)
@@ -735,6 +738,119 @@ if part == "" then
   check("not for ever", jobs.doing ~= nil or perf.current() == 9)
   N.md_card_busy, N.md_clock_us = function() return 0 end, was
   settle()
+end
+
+-- What must be kept: what a file holds that is no performance's, a tuning, a script's settings, the files there
+if part == "kept" then
+  local menu, tuning, stick, datafile = require "menu", require "tuning", require "stick", require "datafile"
+  local scriptdata, scripts = require "scriptdata", require "scripts"
+  perf.bank_select(1)
+  settle()
+
+  -- contents of the wrong kind: it loads, is saved, and the menus' loads (which note an undo) leave it
+  for i, text in ipairs {
+    'return { tg = { { synth = "dexed", channel = 1, core = { dexed = 5, sid = 5 } } } }',
+    'return { tg = { { channel = 1 } }, mod = { routes = { 5, { source = "lfo1", target = "tg1.cutoff", depth = -9 } } } }',
+    'return { tg = { { channel = 1, voice_data = { name = "X", [true] = 1 } } } }' } do
+    world.write(Bank .. ("%06d_Odd.lua"):format(20 + i), text)
+    perf.bank_select(1)
+    settle()
+    load(2)
+    load(20 + i)
+    check("odd " .. i .. ": saved", save(), "done")
+    world.write(Bank .. ("%06d_Odd.lua"):format(20 + i), text)
+    load(2)
+    load(20 + i)
+    menu.go "/Performance/Load"
+    key "down"
+    settle()
+    world.wait(900)
+    settle()
+    check("odd " .. i .. ": the menus leave it", perf.current() ~= 20 + i)
+  end
+
+  -- a tuning that came while a performance played is no load's to undo
+  local function later() world.wait(900) end   -- (two loads at once are one step)
+  load(2)
+  menu.undo_clear() later()
+  load(3) later()
+  local t = tuning.equal()
+  for n = 0, 127 do t[n] = t[n] * 432 / 440 end
+  tuning.set("all", t)
+  load(4) later()
+  menu.undo() settle() menu.undo() settle()
+  check("two loads undone", perf.current(), 2)
+  check("the tuning stays", math.floor(tuning.get(1)[69] + 0.5), 432)
+  tuning.clear("all")
+
+  -- an undo goes back to the samples of where the performance came from
+  local from
+  local real = stick.came_from
+  stick.came_from = function(path) from = path return real(path) end
+  load(3) later()
+  load(4) later()
+  menu.undo() settle()
+  stick.came_from = real
+  check("its samples' place", from, Bank .. "000003_Three.lua")
+
+  -- and to no TG with a channel, if it was so
+  load(3) later()
+  for tg = 1, 4 do S.set(tg, "channel", require("channels").Disabled) end
+  load(4) later()
+  menu.undo() settle()
+  check("every channel off, undone: off", S.channel(1), require("channels").Disabled)
+
+  -- one whose file is gone: whether it was changed cannot be told, so it is not said that it was not
+  local is
+  load(3)
+  os.remove(Bank .. "000003_Three.lua")
+  perf.ask_edited(function(_, _, e) is = e end)
+  settle()
+  check("no file to compare with: edited", is, true)
+
+  -- a script's settings for the box, and a reset before they are written
+  world.write("SD:/lua/library/boxed.lua", [[require("performance").script_settings("boxed",
+    { box = true, { "vol", "number", 50, min = 0, max = 100 } })]])
+  perf.set_load_scripts("boxed")
+  check("a script with settings", scripts.is_loaded("boxed"))
+  perf.set_setting(scriptdata.find "boxed", "vol", 77)
+  check("set", scriptdata.find("boxed").vol, 77)
+  scripts.reset()
+  check("loaded again at once", scripts.is_loaded("boxed"))
+  check("its settings", scriptdata.find("boxed").vol, 77)
+  settle()
+  world.wait(3000)
+  settle()
+  check("and on the card", read("SD:/scripts/boxed.lua"):find("vol = 77", 1, true) ~= nil)
+
+  -- Use at start on a card that fails: a performance.lua that did not load is put back
+  world.write("SD:/performance.lua", Broken)
+  perf.select(1)
+  settle()
+  load(4)
+  local write = datafile.write
+  datafile.write = function() return nil, "the card failed" end
+  told = nil
+  perf.save_as(true, done)
+  settle()
+  datafile.write = write
+  check("not saved", told ~= "done")
+  check("performance.lua is as it was", read("SD:/performance.lua"), Broken)
+
+  -- Add to Setlist with a list that cannot be read: it is not written over
+  local List = 'return { { bank = 1, perf = 2 }, { bank = 1, perf = 4 } }\n'
+  world.write("SD:/setlist.lua", List)
+  local f = assert(io.open(repo .. "/examples/scripts/setlist.lua", "rb"))
+  world.write("SD:/lua/library/setlist.lua", f:read "*a")
+  f:close()
+  perf.set_load_scripts("setlist")
+  check("the set list", scripts.is_loaded("setlist"))
+  local read_it = datafile.read
+  datafile.read = function(path, ...) if path == "SD:/setlist.lua" then return nil, "a read error" end return read_it(path, ...) end
+  require("actions").run("song_add")
+  settle()
+  datafile.read = read_it
+  check("it is as it was", read("SD:/setlist.lua"), List)
 end
 
 print(("%d checks, %d failed (%s)"):format(count, failed, part == "" and "all" or part))

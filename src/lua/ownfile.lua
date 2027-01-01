@@ -32,7 +32,13 @@ local loaded = {}               -- [path] = its again, or false
 
 function M.keep(path) aside[path] = "it had a mistake" end
 
+local unwritten
 function M.load(path, again)
+  local later = unwritten(path)
+  if later then
+    loaded[path] = again or false
+    return (datafile.run(later, path, {}))
+  end
   aside[path], loaded[path] = nil, again or false
   local text, why = datafile.read(path)
   if not text then
@@ -61,6 +67,12 @@ function M.bad_name(path)
   end
 end
 
+-- What is given to it and is not on the card yet is what load gives: a script that is loaded again at once has its settings
+local writing = {}              -- [path] = the text that a job writes now
+function unwritten(path)
+  return waiting[path] or writing[path] or failed[path] and failed[path].text
+end
+
 local function put_aside(path)
   if aside[path] and not lfs.absent(path) then
     local to, unread = M.bad_name(path)
@@ -86,10 +98,12 @@ function M.save(path, text)
   if asked then return end              -- (the job that waits writes this one)
   hooks.as(false, jobs.write_file, path, function()
     text, waiting[path] = waiting[path], nil
+    writing[path] = text
     local ok, why = files.beside(put_aside, path)
     if not ok then return nil, why end
     return text
   end, function(ok)
+    writing[path] = nil
     if ok or waiting[path] then return end      -- (a later one comes)
     local wait = last and last.wait * 2 or M.RetryMs
     failed[path] = { text = text, wait = wait, at = sched.now() + wait * 1000 }

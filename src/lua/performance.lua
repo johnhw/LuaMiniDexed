@@ -1230,12 +1230,14 @@ local function do_save(default)
     path, why = own_file()
     if not path then return nil, why end
   end
+  local kept                            -- (what one that is put aside is called)
   if (unread[path] or is_another(path)) and not beside(lfs.absent, path) then
     local file = path:match("[^/]*$")
     if not default then
       return nil, file .. " did not load: it is not written over. Save as new, or mend it and load it again"
     end
-    local kept, why = beside(ownfile.bad_name, path)
+    local why
+    kept, why = beside(ownfile.bad_name, path)
     if not kept then return nil, why end
     local ok
     ok, why = beside(lfs.replace, path, kept)
@@ -1246,7 +1248,10 @@ local function do_save(default)
   local name = safe_name(st.now.title or "") == st.now.name and st.now.title or nil
   if path == perf.DefaultFile then name = M.name() ~= perf.DefaultName and M.name() or nil end
   local ok, why = save_to(path, name)
-  if not ok then return nil, why end
+  if not ok then
+    if kept and beside(lfs.absent, path) then beside(lfs.replace, kept, path) end      -- (as it was)
+    return nil, why
+  end
   if path == perf.DefaultFile then st.startup = name end
   if default then                       -- SD:/performance.lua, selected if bank 1 is listed
     set_bank(1)
@@ -1362,11 +1367,12 @@ end
 -- Whether what plays differs from the current performance's file: what a save would write of each is
 -- compared, a TG a step. (Asked only when a program change picks the performance that plays, so a
 -- load costs nothing more, nor a change.) A file that cannot be read: false (a load says why)
+-- (true too if it cannot be read, as of a drive that is out, or is in no file: nothing says that it is as it was saved)
 local function edited()
   local text = st.now.path and read_file(st.now.path)
   local root = text and perf.run(text, st.now.path)
   yield("run")
-  if not root then return false end
+  if not root then return true end
   local saved = perf.parse(root, native.md_tg_count(), function() yield("parse TG") end)
   local now, extra, count = gather(function() yield("gather TG") end)
   if #saved.tg > count then return true end
@@ -1478,6 +1484,7 @@ end
 
 local function do_apply(arg)
   local where = arg.where
+  require("stick").came_from(where and where.path or st.now.path or "")         -- (an undo goes back to another's samples)
   local p = prepare(arg.root, "performance", true)
   local path = where and where.path or st.now.path
   local was = path and unread[path]
@@ -1488,7 +1495,7 @@ local function do_apply(arg)
   end
   apply(p)
   if path then unread[path] = was end
-  ensure_playable()
+  if not where then ensure_playable() end               -- (an undo: as it was, even if no TG had a channel)
   if where then S.display_changed() end
   return true
 end

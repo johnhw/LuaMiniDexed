@@ -36,6 +36,7 @@
 -- controls.buttons = { { pin = 16, click = "song_next", long_press = "song_prev" } }
 
 local hooks = require "hooks"
+local lfs = require "lfs"
 local menu = require "menu"
 local actions = require "actions"
 local performance = require "performance"
@@ -119,7 +120,7 @@ end
 
 local function show()
   if pos == 0 then return end
-  menu.message("Set List", ("%d/%d"):format(pos, #songs), label(pos))
+  menu.message("Set List", ("%d/%d"):format(pos, #songs), label(pos), nil, true)
 end
 
 local function choose(n)
@@ -223,7 +224,11 @@ local function add_this()
   local where, name = this()
   if not where then return menu.message("", "Not added", name) end
   if adding then return end
-  local text = datafile.read(Path)
+  local text, unread = datafile.read(Path)
+  if not text and not lfs.absent(Path) then     -- (there is one: a new list would be written over it)
+    log.warn("%s: %s", Path, tostring(unread))
+    return menu.message("", "Not added", "List not read")
+  end
   local new = added(text, where.bank, where.id, name)
   if not new then
     fault.warn("setlist", Path .. ": it has code in it, so no line can be added: add the song by hand")

@@ -159,7 +159,7 @@ local function whole_now(cp)
   now.where = perfs.where()
   -- (what a load does not change stays as it is set since: the volume turned down would jump up, and a
   -- changed record.mode would let the recording go)
-  now.settings, now.master_volume, now.tune_offset = nil, nil, nil
+  now.settings, now.master_volume, now.tune_offset, now.tunings = nil, nil, nil, false
   for k, v in pairs(now) do cp[k] = v end
 end
 local function apply_whole(cp, now)
@@ -192,7 +192,15 @@ do
   function load_step(ask)
     local path, t = M.path(), sched.now()
     local step
-    applying(ask, function() step = load_begins(path, t) end, function(ok) load_ended(step, ok) end)
+    applying(ask, function()
+      local noted, why = pcall(function() step = load_begins(path, t) end)
+      -- (the load is done all the same, and then what was before it cannot be undone: a box with one knob would stay in
+      -- a performance that cannot be written down)
+      if not noted then
+        fault.warn("menu.undo", why)
+        M.undo_clear()
+      end
+    end, function(ok) load_ended(step, ok) end)
   end
 
   -- One that the menus did not ask for (a program change, a button, a script): a step too, and its name on

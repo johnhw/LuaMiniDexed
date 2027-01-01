@@ -97,7 +97,12 @@ hooks.on("midi.in", function(device, data, n, cable)
   if n > 2 then data[2] = d2 end
 end, { order = -50 })
 
-hooks.on("midi.panic", function() playing = {} end)
+-- (ch nil: every channel)
+hooks.on("midi.panic", function(ch)
+  for key, to in pairs(playing) do
+    if ch == nil or to and math.floor(to / 128) == ch then playing[key] = nil end
+  end
+end)
 
 hooks.on("menu.build", function(menus)
   local items = {}

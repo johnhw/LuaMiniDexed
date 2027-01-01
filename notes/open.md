@@ -82,6 +82,8 @@ Found, minor, and not mended. The reports: `~/build/hunt-2027-01-01/`, on the us
 
 - **A droned note whose voice was taken** by another needs its key twice to sound again: the first press ends a drone that nobody hears. The engine does not know which keys have a voice still.
 - **RTP-MIDI from a sender that has no recovery journal:** a note off that the network delivers after the packet sent next is dropped as late, and the note hangs. macOS, iOS and rtpMIDI have a journal. Older than lua-1.8.
+- **Take TGs from a performance of a USB drive:** if the card and the drive have a sample of the same name, the TG taken plays the card's. Where a performance came from is kept for all of it, not for each TG.
+- **A large file holds up an Install's other work:** each file is one job, so a performance asked for during a soundfont of 100 MB waits for that file.
 - **A USB drive swapped for another within half a second,** or while a file is written, keeps the first one's name and free space, so that `record.target` by name may mean the wrong drive. The driver would have to count connections.
 
 ## For lua-1.9

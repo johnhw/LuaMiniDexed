@@ -438,6 +438,10 @@ local function start()
   stop()
   if not cfg.on then return end
   local ref = cfg.tg
+  if synth.synth(ref) ~= "dexed" then
+    cfg.on = false
+    return warn("TG" .. ref .. " does not play the DX7")
+  end
   local v, ext = synth.voice_bytes(ref), synth.voice_ext(ref)
   voice = {}
   for i = 0, VoiceSize - 1 do voice[i] = v[i] end
@@ -454,6 +458,7 @@ local function start()
   end
   local file = require("performance").capture().tg
   for tg = ref, min(ref + cfg.voices - 1, synth.tg_count()) do
+    if synth.synth(tg) ~= "dexed" then break end       -- (another synth's: its voice is its own)
     group[#group + 1] = tg
     local mask = synth.tg_state(tg) and synth.tg_state(tg).op_mask
     local _, kept = synth.kept(tg)              -- (what its file had that is not understood)
@@ -529,7 +534,7 @@ end)
 -- A save has the TGs' voices as they were
 hooks.on("performance.save", function(perf)
   for tg, v in pairs(saved) do
-    if opened(tg) then
+    if synth.synth(tg) == "dexed" and opened(tg) then
       local t = perf.tg[tg]
       t.voice_data, t.ops, t.voice_kept = util.hex(v[1], VoiceSize), v[4], v[5]
     end

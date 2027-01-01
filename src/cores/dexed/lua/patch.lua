@@ -707,7 +707,7 @@ function text_of(v, ext, indent, kept)
     if type(top[k]) == "table" then
       lines[#lines + 1] = ("%s  %s = %s,"):format(indent, k, inline(top[k], Order[k]))
     else
-      scalars[#scalars + 1] = k .. " = " .. inline(top[k])
+      scalars[#scalars + 1] = tostring(k) .. " = " .. inline(top[k])
     end
   end
   if ops then

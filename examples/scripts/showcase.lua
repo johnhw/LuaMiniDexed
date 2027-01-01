@@ -126,7 +126,7 @@ local function begin()
   stop()
   show = Shows[performance.name()]
   if not show then return end
-  menu.message(("%d %s"):format(show[1], performance.name()), show[2], show[3], 6000)
+  menu.message(("%d %s"):format(show[1], performance.name()), show[2], show[3], 6000, true)
   start_task = sched.after(900, start)          -- (a list gone past in Load plays nothing)
 end
 
@@ -163,7 +163,8 @@ local function step(d)
   local id = where.id
   for _ = 1, 128 do
     id = (id + d - 1) % 128 + 1
-    if performance.valid(id) and playable(folder .. "/" .. performance.listed_file(id)) then performance.select(id) return end
+    local file = performance.valid(id) and performance.listed_file(id)        -- (the built-in default is in none)
+    if file and playable(folder .. "/" .. file) then performance.select(id) return end
   end
 end
 

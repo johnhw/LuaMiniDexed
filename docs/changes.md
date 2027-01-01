@@ -92,6 +92,12 @@ Follow the [update steps](quickstart.md#updating-to-a-newer-release). A TG that 
 - The plate reverb was up to twice as long at sample rates below 44.1 kHz.
 - Two live pages open on one MIDI port took each other's values.
 - A save could be refused ("not enough memory") just after a script had taken all the memory. A script that hung just as LuaJIT compiled something could be stopped late. A script that changed a table it had given to `config.set` changed the setting, unchecked.
+- **Install** from a USB drive put a performance beside one of yours with the same number, and only one of the two was listed then: it gets the next free number now. A drum kit of yours with the name of one on the drive keeps its own files, so its keys stay. Performances can be changed while an install runs.
+- **Unlock** on a card that is read-only restarted with no question if the file of the performance that plays could not be read (its USB drive taken out): what you had changed was lost. It asks now.
+- Undo of a load took away a tuning that had come over MIDI since, played samples of the same name from the wrong drive, and put TG 1 on every channel if no TG had one.
+- A script's setting changed just before a System Reset (the metronome's level) went back to its old value.
+- A TG that was muted and then soloed by a button left everything silent. All TGs showed "?" for a setting that TG 1's synth has not.
+- `dx7eg.lua` saved a DX7 voice over that of a TG with another synth. With `midimap.lua`, All Notes Off on one channel could leave a note of another hanging. With `setlist.lua` and `showcase.lua`, every second click of the knob was lost.
 - A loop recording in the background whose save failed half way (the drive pulled, or full) could be saved again only from where that save had ended. Now all that is still held is. A recording asked for just after a reset, while the one before is being finished, begins once that is done.
 - A modulation LFO with the shape random or smooth that starts with the key took the same value for every note. A route that moves another's depth goes with it when a route before that one is taken out.
 - A performance whose file has a name of its own counted as edited as soon as it was loaded, so the menus asked about changes that there were not.
