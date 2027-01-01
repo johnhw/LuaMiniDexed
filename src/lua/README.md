@@ -204,6 +204,7 @@ edit).
 | [`hardware`](hardware.lua) **S** | Whether the controls, the display and the DAC are there; the unit's name |
 | [`animals`](animals.lua), [`words`](words.lua) | The names a unit and a session are given |
 | [`osc`](osc.lua) **S** | Open Sound Control over UDP |
+| [`samplefiles`](samplefiles.lua) | the card's WAV files, SD:/samples/*.wav (and in folders in it), as what a synth core's voices name and as voice banks, for a core that makes its sound of one of them (the pad, the granular synth) |
 
 ## Third-party
 
