@@ -3,6 +3,7 @@
 using namespace epiano;
 namespace epiano { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
+#include "../cores/play.h"
 #include "cases.h"
 #include <math.h>
 #include <stdio.h>
@@ -12,16 +13,8 @@ namespace epiano { extern const TCoreInfo Info; }
 #include <string>
 #include <vector>
 
-typedef CToneGenerator G;
-typedef std::vector<float> Sound;
-static const unsigned Rate = 48000, Block = 64;
-static int s_nFailed = 0;
+static const unsigned Block = 64;
 
-static void Check (bool bOK, const char *pWhat, double fGot = 0)
-{
-	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", pWhat, fGot);
-	if (!bOK) s_nFailed++;
-}
 
 static epiano_knobs_t Knobs (const float *c, int nType)
 {
@@ -91,34 +84,11 @@ static void Original (const char *pFile)
 
 static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 {
-	G *p = new G ({ G::MaxVoices, Rate, nTimes });
 	float V[G::VoiceParams] = { 0 };
-	for (size_t n = 0; n < rVoice.size ();)
-	{
-		const size_t nIs = rVoice.find ('=', n), nEnd = std::min (rVoice.find (' ', n), rVoice.size ());
-		const std::string Name = rVoice.substr (n, nIs - n);
-		unsigned i = 0;
-		while (i < G::VoiceParams && Name != Info.GetParamName (i)) i++;
-		if (i == G::VoiceParams) Check (false, ("no such parameter: " + Name).c_str ());
-		else V[i] = atof (rVoice.c_str () + nIs + 1);
-		n = nEnd + 1;
-	}
-	p->LoadVoiceParams (V);
-	p->SetVoices (G::MaxVoices);
-	return p;
+	SetNamed (V, rVoice);
+	return MakeWith (V, Rate, nTimes);
 }
-static Sound Play (G *p, unsigned nFrames)
-{
-	Sound X;
-	while (X.size () < nFrames)
-	{
-		float B[Block];
-		p->Render (B, Block);
-		X.insert (X.end (), B, B + Block);
-	}
-	for (float f : X) if (!(fabsf (f) < 2000)) { Check (false, "a finite sample", f); break; }
-	return X;
-}
+static Sound Play (G *p, unsigned nFrames)	{ return PlayBoth (p, nFrames, Block).L; }
 static double Level (const Sound &X, size_t nFrom, size_t nTo)	// dB, rms
 {
 	double f = 1e-20;
@@ -135,7 +105,6 @@ static double Partial (const Sound &X, size_t nFrom, size_t n, double fHz)	// dB
 	}
 	return 20 * log10 (4 * sqrt (c * c + s * s) / n + 1e-12);
 }
-static unsigned Notes (G *p) { unsigned nDown, nPedals; return p->GetVoiceCount (nDown, nPedals); }
 
 int main (int argc, char **argv)
 {

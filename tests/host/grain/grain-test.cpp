@@ -15,57 +15,27 @@
 using namespace grain;
 namespace grain { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
+#include "../cores/play.h"
 
 const uint8_t *ff_file = 0;
 uint32_t ff_size = 0, ff_fail_at = ~0u;
 int ff_open_files = 0;
 
-typedef CToneGenerator G;
-struct Stereo { std::vector<float> L, R; };
-static const unsigned Rate = 48000, Block = 128;
-static int s_nFailed = 0;
-static void Check (bool bOK, const std::string &rWhat, double fGot = 0)
-{
-	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", rWhat.c_str (), fGot);
-	if (!bOK) s_nFailed++;
-}
+static const unsigned Block = 128;
 
 static std::vector<float> Values (const std::string &rVoice)
 {
 	std::vector<float> V (G::VoiceParams, 0);
 	CDX7Notes::Init (V.data () + ParamCount);
 	V[ParamGrainSize] = 100, V[ParamGrainRate] = 10, V[ParamTrack] = 100;
-	for (size_t n = 0; n < rVoice.size ();)
-	{
-		const size_t nIs = rVoice.find ('=', n), nEnd = std::min (rVoice.find (' ', n), rVoice.size ());
-		unsigned i = 0;
-		while (i < G::VoiceParams && rVoice.substr (n, nIs - n) != Info.GetParamName (i)) i++;
-		if (nIs == nEnd || n == nEnd) { }
-		else if (i == G::VoiceParams) Check (false, "no such parameter: " + rVoice);
-		else V[i] = atof (rVoice.c_str () + nIs + 1);
-		n = nEnd + 1;
-	}
+	SetNamed (V.data (), rVoice);
 	return V;
 }
 static G *Make (const std::string &rVoice, unsigned nRate = Rate)
 {
-	G *p = new G ({ G::MaxVoices, nRate });
-	p->LoadVoiceParams (Values (rVoice).data ());
-	p->SetVoices (G::MaxVoices);
-	return p;
+	return MakeWith (Values (rVoice).data (), nRate);
 }
-static Stereo Play (G *p, unsigned nFrames)
-{
-	Stereo X;
-	while (X.L.size () < nFrames)
-	{
-		float B[2 * Block] = { 0 };
-		p->Render (B, Block);
-		X.L.insert (X.L.end (), B, B + Block), X.R.insert (X.R.end (), B + Block, B + 2 * Block);
-	}
-	for (auto *pX : { &X.L, &X.R }) for (float f : *pX) if (!(fabsf (f) < 2000)) { Check (false, "a finite sample", f); break; }
-	return X;
-}
+static Stereo Play (G *p, unsigned nFrames)	{ return PlayBoth (p, nFrames, Block); }
 static Stereo One (const std::string &rVoice, int nKey, unsigned nFrames, unsigned nRate = Rate)
 {
 	G *p = Make (rVoice, nRate);

@@ -6,6 +6,7 @@
 using namespace drums;
 namespace drums { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
+#include "../cores/play.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,15 +14,7 @@ namespace drums { extern const TCoreInfo Info; }
 #include <string>
 #include <vector>
 
-typedef CToneGenerator G;
-struct Stereo { std::vector<float> L, R; };
-static const unsigned Rate = 48000, Block = 128;
-static int s_nFailed = 0;
-static void Check (bool bOK, const std::string &rWhat, double fGot = 0)
-{
-	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", rWhat.c_str (), fGot);
-	if (!bOK) s_nFailed++;
-}
+static const unsigned Block = 128;
 static std::vector<float> Values (const std::string &rVoice)
 {
 	std::vector<float> V (G::VoiceParams, 0);
@@ -32,41 +25,17 @@ static std::vector<float> Values (const std::string &rVoice)
 		p[DrumKey] = p[DrumLast] = 40 + d, p[DrumPitch] = 60, p[DrumTime] = 75, p[DrumBendTime] = p[DrumSweepTime] = 50, p[DrumCurve] = p[DrumBendCurve] = p[DrumSweepCurve] = 70;
 		p[DrumOn] = 1, p[DrumHz] = 100, p[DrumClaps] = 1, p[DrumCutoff] = 100, p[DrumRatio] = 1;
 	}
-	for (size_t n = 0; n < rVoice.size ();)
-	{
-		const size_t nIs = rVoice.find ('=', n), nEnd = std::min (rVoice.find (' ', n), rVoice.size ());
-		unsigned i = 0;
-		if (nEnd > n)
-		{
-			while (i < G::VoiceParams && rVoice.substr (n, nIs - n) != Info.GetParamName (i)) i++;
-			if (i == G::VoiceParams) Check (false, "no such parameter: " + rVoice.substr (n, nIs - n));
-			else V[i] = atof (rVoice.c_str () + nIs + 1);
-		}
-		n = nEnd + 1;
-	}
+	SetNamed (V.data (), rVoice);
 	return V;
 }
 static G *Make (const std::string &rVoice, unsigned nRate = Rate)
 {
-	G *p = new G ({ G::MaxVoices, nRate });
-	p->LoadVoiceParams (Values (rVoice).data ());
-	p->SetVoices (G::MaxVoices);
+	G *p = MakeWith (Values (rVoice).data (), nRate);
 	float B[2 * Block];				// (a new TG's volume comes up in its first block)
 	p->Render (B, Block);
 	return p;
 }
-static Stereo Play (G *p, unsigned nFrames)
-{
-	Stereo X;
-	while (X.L.size () < nFrames)
-	{
-		float B[2 * Block] = { 0 };
-		if (p->Render (B, Block)) p->FinishChunk (B, Block);
-		X.L.insert (X.L.end (), B, B + Block), X.R.insert (X.R.end (), B + Block, B + 2 * Block);
-	}
-	for (auto *pX : { &X.L, &X.R }) for (float f : *pX) if (!(fabsf (f) < 1e5f)) { Check (false, "a finite sample", f); break; }
-	return X;
-}
+static Stereo Play (G *p, unsigned nFrames)	{ return PlayBoth (p, nFrames, Block, 1e5f); }
 static Stereo One (const std::string &rVoice, int nKey, unsigned nFrames, unsigned nRate = Rate, int nVelocity = 127)
 {
 	G *p = Make (rVoice, nRate);
@@ -95,7 +64,6 @@ static double Hz (const std::vector<float> &X, size_t nFrom, size_t nTo, unsigne
 	return n > 0 ? n * nRate / (fLast - fFirst) : 0;
 }
 static double Key (double fHz)	{ return 69 + 12 * log2 (fHz / 440); }
-static unsigned Notes (G *p)	{ unsigned a, b; return p->GetVoiceCount (a, b); }
 
 static int Render (void)
 {

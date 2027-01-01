@@ -3,25 +3,17 @@
 using namespace analog;
 namespace analog { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
+#include "../cores/play.h"
 #include "../cores/spectrum.h"
 #include <stdio.h>
 #include <string.h>
 #include <string>
 
-typedef CToneGenerator G;
-typedef std::vector<float> Sound;
-static const unsigned Rate = 48000, Chunk = 128, N = 1 << 15;
-static int s_nFailed = 0;
-static void Check (bool bOK, const char *pWhat, double fGot = 0)
-{
-	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", pWhat, fGot);
-	if (!bOK) s_nFailed++;
-}
+static const unsigned Chunk = 128, N = 1 << 15;
 
 // A TG whose voice is a plain one, no filter, but for what the text says: "osc1.wave=2 mod=60"
 static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 {
-	G *p = new G ({ G::MaxVoices, Rate, nTimes });
 	float V[G::VoiceParams] = { 0 };
 	V[OscWave] = WaveSaw;
 	V[OscWidth] = V[OscParams + OscWidth] = 50;
@@ -29,38 +21,17 @@ static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 	V[OscStack] = V[OscParams + OscStack] = 1;
 	V[ParamRing] = V[ParamNoise] = -48, V[ParamFilterCutoff] = 135, V[ParamKeySync] = 1;
 	CDX7Notes::Init (V + ParamCount);
-	for (size_t n = 0; n < rVoice.size ();)
-	{
-		const size_t nIs = rVoice.find ('=', n), nEnd = std::min (rVoice.find (' ', n), rVoice.size ());
-		const std::string Name = rVoice.substr (n, nIs - n);
-		unsigned i = 0;
-		while (i < G::VoiceParams && Name != Info.GetParamName (i)) i++;
-		if (i == G::VoiceParams) Check (false, ("no such parameter: " + Name).c_str ());
-		else V[i] = atof (rVoice.c_str () + nIs + 1);
-		n = nEnd + 1;
-	}
-	p->LoadVoiceParams (V);
-	p->SetVoices (G::MaxVoices);
-	return p;
+	SetNamed (V, rVoice);
+	return MakeWith (V, Rate, nTimes);
 }
 static Sound Right;			// (Play's other side)
 static Sound Play (G *p, unsigned nFrames)
 {
-	Sound X;
-	Right.clear ();
-	while (X.size () < nFrames)
-	{
-		float B[2 * Chunk];
-		p->Render (B, Chunk);
-		X.insert (X.end (), B, B + Chunk), Right.insert (Right.end (), B + Chunk, B + 2 * Chunk);
-	}
-	X.resize (nFrames), Right.resize (nFrames);
-	for (float f : Right) if (!(fabsf (f) < 1000)) { Check (false, "a finite sample on the right", f); break; }
-	for (float f : X) if (!(fabsf (f) < 1000)) { Check (false, "a finite sample", f); break; }
-	return X;
+	Stereo X = PlayBoth (p, nFrames, Chunk, 1000);
+	X.L.resize (nFrames), X.R.resize (nFrames);
+	Right = X.R;
+	return X.L;
 }
-static float Peak (const Sound &rX) { float f = 0; for (float x : rX) f = fmaxf (f, fabsf (x)); return f; }
-static unsigned Sounding (G *p) { unsigned a, b; return p->GetVoiceCount (a, b); }
 static Sound Note (const std::string &rVoice, uint8_t uchKey, unsigned nFrames = N, float fOwn = 0)
 {
 	G *p = Make (rVoice);
@@ -274,7 +245,7 @@ int main (int nArgs, char **)
 		p->keyup (60);
 		Play (p, 96000);
 		snprintf (Text, sizeof Text, "%s: it ends", pVoice);
-		Check (Sounding (p) == 0 && Peak (Play (p, 1000)) == 0 && (f > 0.05f || strstr (pVoice, "osc1.wave=0")), Text, f);
+		Check (Notes (p) == 0 && Peak (Play (p, 1000)) == 0 && (f > 0.05f || strstr (pVoice, "osc1.wave=0")), Text, f);
 		delete p;
 	}
 	Check (Peak (Note ("osc1.wave=0", 60)) == 0, "no oscillator: silence", Peak (Note ("osc1.wave=0", 60)));
