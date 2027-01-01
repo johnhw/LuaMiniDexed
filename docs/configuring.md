@@ -2564,7 +2564,7 @@ whichever synths it plays. At 0 the sound is as it was, and turning one up only 
 
 | Macro | Does |
 |---|---|
-| 1 Brighter | the target `brighter` of every TG: on the DX7 more of the operators that modulate, on a synth with a filter a higher cutoff |
+| 1 Brighter | the target `brighter` of every TG: on the DX7 more of the operators that modulate; on the other synths a higher cutoff if the voice has a lowpass, and the top of the sound lifted, as loud as it was |
 | 2 Longer | the target `longer`: the notes ring on after the keys |
 | 3 Reverb | more of each TG into the reverb, and more reverb |
 | 4 Echo | the delay, from none |

@@ -146,22 +146,34 @@ function Module.install(c)
   function M.feel_target(name)
     if name ~= "brighter" and name ~= "longer" or not (code.feel or spec.feel and spec.feel[name]) then return nil end
     local S, now = c.all, feel[name] or {}
+    -- (the DX7 has enough by its modulators, and sounds as it always did)
+    local lifts = name == "brighter" and tone.has(spec) and not spec.bare
     feel[name] = now
     local function set(tg, v)
       local is, voice = now[tg], S.voice_now(tg)
       -- (another voice: the moves of the one before have gone with it)
       if is and is.voice == voice then
         for path in pairs(is.moves) do S.voice_move(tg, path, nil) end
+        if lifts then S.voice_lift(tg, 0) end
       end
       now[tg] = nil
       if not voice or not v or v <= 0 then return end
       local moves = code.feel and code.feel(voice, name) or spec.feel[name]
       for path, by in pairs(moves) do
         local row = by_path[path].row
-        local lo, hi = spec_of.own(row, "min"), spec_of.own(row, "max")
-        local to = S.voice_number(tg, path) + by * v / 99
+        local lo, hi, from = spec_of.own(row, "min"), spec_of.own(row, "max"), S.voice_number(tg, path)
+        local stop, with
+        if type(by) == "table" then by, stop, with = by[1], by[2], by.unless end
+        for other, is in pairs(with or {}) do       -- (a bandpass or highpass moved up leaves the sound behind)
+          local now = from_number(by_path[other].row, S.voice_number(tg, other))
+          for _, one in ipairs(type(is) == "table" and is or { is }) do if now == one then by = 0 end end
+        end
+        local to = from + by * v / 99
+        -- (no further than that: a pulse of 1% is hardly there. A voice that is past it stays where it is)
+        if stop then to = by > 0 and math.max(from, math.min(to, stop)) or math.min(from, math.max(to, stop)) end
         S.voice_move(tg, path, util.clamp(row[2] == "number" and math.floor(to + 0.5) or to, lo, hi))
       end
+      if lifts then S.voice_lift(tg, v) end
       now[tg] = { v = v, voice = voice, moves = moves }
     end
     return { kind = "engine", per_tg = true, row = { name, "number", 0, min = 0, max = 99 }, min = 0, max = 99, numbers = true,

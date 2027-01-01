@@ -29,7 +29,7 @@ return {
       { "sustain", "number", 99, min = 0, max = 99, label = "Sustain" },
       { "release", "number", 20, min = 0, max = 99, label = "Release" } },
   },
-  feel = { brighter = { ["osc1.width"] = -25, ["osc2.width"] = -25 }, longer = { ["env.release"] = 35 } },
+  feel = { brighter = { ["osc1.width"] = { -25, 12 }, ["osc2.width"] = { -25, 12 } }, longer = { ["env.release"] = 35 } },
   cc = { [74] = "voice.osc1.width" },
   banks = {
     { name = "Retro", voices = {

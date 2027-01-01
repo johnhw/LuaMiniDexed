@@ -59,7 +59,7 @@ return {
       { "drive", "number", 0, each = { 25, 12, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, min = 0, max = 99, label = "Drive", page = "Volume", move = "audio", doc = "dense, and then square: harder as it is struck, and cleaner as it dies away" },
       { "pan", "number", 0, each = { 0, 0, 20, 20, -25, 15, 35, -35, 0, 0, 20, 20, -25, -35, 0, 0 }, min = -100, max = 100, label = "Pan", page = "Volume", scale = "pan", step = 5, move = "audio" } },
   },
-  feel = { brighter = { noise = 12 }, longer = { decay = 30 } },
+  feel = { brighter = { noise = 4 }, longer = { decay = 30 } },
   cc = { [72] = "voice.decay", [74] = "voice.noise" },
   banks = {
     { name = "Kits", voices = {

@@ -47,10 +47,9 @@ Put in by the user on 1 January 2027, and done that day. What is not to be looke
 
 From a review against [`ui-design.md`](ui-design.md) on 1 January 2027; all of it put in by the user that day. Played in the real Lua at 16 columns, on the HDMI screen in QEMU, or read; no real display. What was decided then is in it.
 
-1. to 13. and 15. Done (1 January 2027), with the guide's own text and the small slips: in [`ui-design.md`](ui-design.md), and for a synth's description in [`api.md`](../src/cores/api.md) (`scale`, `least`, `most`, `texts`).
+All fifteen mends, the small slips and the guide's own text are in (1 January 2027): [`ui-design.md`](ui-design.md), and for a synth's description [`api.md`](../src/cores/api.md) (`scale`, `least`, `most`, `texts`, `feel`).
 
-14. **Brighter is to be heard on every voice.** The user, of Thin Lead and Night Organ: "subtle if present at all". By the descriptions it cannot do much on 19: analog's 4 and the pad's 5 whose cutoff is open or off (Sub Bass, Two Operators, Metal Bell, Analogue Kick; Choir Ah, Choir Oo, Glass Bells, Night Organ, Scoop and Fall),
-    the SID's Ring Bell and Chip Organ, retro's 7 and the square's 1 whose pulse goes to 1%. So a second way where the first has no room (a level of the brighter part, a lift of the top), and a floor for a pulse's width. Stage 29 opens more of analog's filters, which makes more such.
+**To be heard:** Brighter, which did next to nothing on 69 of 135 voices, not 19 ([`engines.md`](engines.md#brighter-on-every-voice)). Measured, not heard.
 
 ## For lua-1.8: USB drives
 

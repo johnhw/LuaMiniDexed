@@ -336,3 +336,14 @@ Made anew the same day, after it was heard: the kits lacked punch, and the hats 
 - **A scale does not reach a kit:** a key says which drum. With one drum over the keyboard it does.
 - **Middle C plays:** keys that no drum has play the kit an octave or more away, else a keyboard of 25 or 49 keys would be silent where a player tries it first.
 - **Left out:** a send and a filter for each drum of the TG's kind (the same kit on two TGs, with a range of keys each, does it); samples in the same kit (the sampler has kits of files); the curves drawn in the editor.
+
+## Brighter, on every voice
+
+The user heard Brighter as "subtle if present at all" on some voices. Measured on 1 January 2027, a phrase of each factory voice with it at 0 and at 99, as the middle of its spectrum in octaves: next to nothing (under 0.15, and under 3 dB more above 2 kHz) on 69 of 135, among them all 12 of the grains and 15 of 16 electric pianos.
+
+- **A synth's own parameter reaches only some voices.** A filter that is open has no room. A pulse made narrower came out 5 to 14 dB quieter (retro's Jump, Power Up). A bandpass or highpass moved up left its sound behind: the pad's Air and Hollow Wind 15 to 17 dB quieter. So a description can say where a move stops, and in which voices it is not made (`feel`, [`api.md`](../src/cores/api.md)).
+- **So the top of the TG's sound is lifted too,** in the stage that all but the DX7 and the square share ([`tgtone.h`](../src/audio/tgtone.h)): up to 15 dB above 1 kHz, 6 dB an octave, and then the whole held at the level it had. Without that bright voices were up to 9 dB louder, and louder is what one hears.
+- **What holds the level must be slower than a wave.** A cap on each block of 1.3 ms bent the basses. A mean of 150 ms, begun again with each attack, does not, and has no burst at a note out of silence.
+- **Now** three of 135 are, whose sound is all top (the analogue Wind, the grains' Wind, Music Box); a sine with nothing above it (Sub Bass, Analogue Kick) moves by 0.15 to 0.2. Loudness within 4 dB, most within 1.5.
+
+The DX7 is as it was, bit for bit: its modulators do it.

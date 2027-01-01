@@ -322,6 +322,11 @@ function M.run(log)
     local t = targets.find("tg1." .. name)
     local ok = t ~= nil and t.set(1, 99) and t.applied(1) == 99
     check(ok and t.set(1, 0) and t.applied(1) == 0 and t.get(1) == 0, "it has " .. name)
+    if name == "brighter" and S.voice_lift and not core.spec.bare then           -- (its top lifted: gone with the voice)
+      t.set(1, 99)
+      S.voice_init(1)
+      check(t.applied(1) == 0, "brighter: gone with the voice", t.applied(1))
+    end
   end
 
   check(menu.go("/TG1/Edit Voice"), "the voice editor's menu")

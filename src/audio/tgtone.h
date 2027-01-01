@@ -25,6 +25,10 @@
 // CTGNotes (tgnotes.h) has one of these for each TG; the DX7's engine has its own. With both off it does
 // one test for each.
 //
+// Between them the lift, which "brighter" moves: what is above 1 kHz up to 15 dB louder, and then all of it as loud as it
+// was, by the power of the last 150 ms. So every sound has more of its top, whatever its voice can do by itself,
+// and none is louder for it.
+//
 // Its owner's lock is held at each call. The settings are taken as a chunk begins.
 //
 #ifndef _tgtone_h
@@ -71,6 +75,7 @@ private:
 		PluginFxNL NL[2];
 	};
 	void Filter (TFilter &rFilter, float *pLeft, float *pRight, unsigned nFrames);
+	void Lift (float *pLeft, float *pRight, unsigned nFrames);
 	void Compress (float *pLeft, float *pRight, unsigned nFrames);
 	void TakeFilter (void);
 	void TakeCompressor (void);
@@ -80,6 +85,7 @@ private:
 	struct TSettings
 	{
 		float fMode = 0, fCutoff = 1, fResonance = 0, fFilterDrive = 0, fOutput = 0, fPoles = 4;
+		float fLift = 0;		// 0..1
 		float fCompressor = 0;		// 0 off, 1 on
 		float fComp[5] = { 0, -20, 5, 5, 200 };	// dB before it, the threshold, the ratio, the attack and release in ms
 	};
@@ -91,6 +97,12 @@ private:
 	unsigned m_nFilter = 0;			// which it is
 	unsigned m_nFade = 0;			// frames left of the other
 	const float m_fSampleRate;
+	const float m_fLiftLow, m_fLiftHold;	// the steps of its one pole, and of the powers (a block)
+	bool m_bLift = false;			// it is at work
+	float m_fLift = 0;			// how much of it there is now
+	float m_fLiftGain = 1;			// what holds the level
+	float m_fLiftStep = 1;			// how far the powers go with a block
+	float m_fLow[2] = {}, m_fPower[2] = {};	// each side below the corner; the power before it and after it
 	Compressor m_Left, m_Right;		// (the right side's high pass; all else is the left's)
 	float m_fCompressed = 0;		// how much of it is heard: 0 off, 1 all
 	bool m_bCalm = false;

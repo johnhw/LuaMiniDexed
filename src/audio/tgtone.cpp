@@ -24,6 +24,8 @@
 
 CTGTone::CTGTone (float fSampleRate)
 :	m_fSampleRate (fSampleRate),
+	m_fLiftLow (1 - expf (-2 * (float) M_PI * 1000 / fSampleRate)),
+	m_fLiftHold (1 - expf (-(float) Block / (0.15f * fSampleRate))),
 	m_Left (fSampleRate), m_Right (fSampleRate)
 {
 	for (float &f : m_fCompNow) f = NAN;
@@ -47,6 +49,7 @@ bool CTGTone::ApplyParam (unsigned nParam, float f)
 	case TGParamFilterDrive:	m_Set.fFilterDrive = f / 99.0f;	break;
 	case TGParamFilterOutput:	m_Set.fOutput = f;		break;
 	case TGParamFilterPoles:	m_Set.fPoles = f;		break;
+	case TGParamLift:		m_Set.fLift = f / 99.0f;	break;
 	case TGParamCompressor:		m_Set.fCompressor = f;		break;
 	case TGParamCompressorPreGain:	m_Set.fComp[0] = f;		break;
 	case TGParamCompressorThreshold: m_Set.fComp[1] = f;		break;
@@ -71,6 +74,7 @@ void CTGTone::Clear (void)
 	m_Left.resetStates ();
 	m_Right.resetStates ();
 	m_nFade = 0;
+	m_bLift = false;
 	m_fCompressed = 0;
 	m_bCalm = false;
 	m_bNew = true;
@@ -143,6 +147,63 @@ void CTGTone::TakeCompressor (void)
 	m_Left.setRelease_sec (f[4] / 1000.0f, m_fSampleRate);
 }
 
+void CTGTone::Lift (float *pLeft, float *pRight, unsigned nFrames)
+{
+	const float Most = 4.62f;			// (15 dB: that much of the top is added)
+	float *const pSide[2] = { pLeft, pRight };
+	const unsigned nSides = pRight == 0 ? 1 : 2;
+	if (!m_bLift)					// (from off: nothing of what sounded before)
+	{
+		m_bLift = true;
+		m_fLift = 0, m_fLiftGain = m_fLiftStep = 1;
+		for (unsigned c = 0; c < 2; c++) m_fLow[c] = m_fPower[c] = 0;
+	}
+	for (unsigned i = 0; i + Block <= nFrames; i += Block)
+	{
+		// (some 10 ms from one setting to the next)
+		float fTo = m_fLift + (m_Set.fLift - m_fLift) * 0.125f;
+		if (fabsf (m_Set.fLift - fTo) < 0.001f) fTo = m_Set.fLift;
+		const float fStep = (fTo - m_fLift) * (Most / Block);
+		float fIn = 0, fOut = 0;
+		for (unsigned c = 0; c < nSides; c++)
+		{
+			float *const p = pSide[c] + i;
+			float fLow = m_fLow[c], fAdd = m_fLift * Most;
+			for (unsigned n = 0; n < Block; n++)
+			{
+				const float x = p[n];
+				fLow += (x - fLow) * m_fLiftLow;
+				const float fHigh = x - fLow;
+				fAdd += fStep;
+				const float fMore = fHigh * (1 + fAdd), y = x + fHigh * fAdd;
+				p[n] = y;
+				// (the top counts for more, as it does to the ear)
+				fIn += x * x + 0.5f * fHigh * fHigh;
+				fOut += y * y + 0.5f * fMore * fMore;
+			}
+			m_fLow[c] = fLow;
+		}
+		// (an attack comes sooner than they follow: they begin again with it, as the mean since then. Its level is
+		// held from its first sample)
+		const bool bAttack = fIn > 10 * m_fPower[0] + 1e-6f;
+		if (bAttack) m_fLiftStep = 1;
+		for (unsigned k = 0; k < 2; k++) m_fPower[k] += ((k == 0 ? fIn : fOut) - m_fPower[k]) * m_fLiftStep;
+		m_fLiftStep = fmaxf (m_fLiftStep / (1 + m_fLiftStep), m_fLiftHold);
+		const float fGain = sqrtf ((m_fPower[0] + 1e-9f) / (m_fPower[1] + 1e-9f));
+		if (bAttack && fGain < m_fLiftGain) m_fLiftGain = fGain;
+		const float fGainStep = (fGain - m_fLiftGain) / Block;
+		for (unsigned c = 0; c < nSides; c++)
+		{
+			float f = m_fLiftGain;
+			for (unsigned n = 0; n < Block; n++) pSide[c][i + n] *= f += fGainStep;
+		}
+		m_fLiftGain = fGain;
+		m_fLift = fTo;
+	}
+	// (back at 0 the level is still held, till the powers are alike again: off at once, it would step)
+	if (m_fLift == 0 && m_Set.fLift == 0 && fabsf (m_fLiftGain - 1) < 0.0005f) m_bLift = false;
+}
+
 // Two blocks, the one going to the other in a line: fFrom to fTo of pWas is heard
 static void Blend (float *pNow, const float *pWas, unsigned n, float fFrom, float fTo)
 {
@@ -187,6 +248,8 @@ void CTGTone::Process (float *pLeft, float *pRight, unsigned nFrames)
 		m_nFade -= Block;
 	}
 	if (i < nFrames) Filter (m_Filter[m_nFilter], pLeft + i, Right (i), nFrames - i);
+
+	if (m_Set.fLift > 0 || m_bLift) Lift (pLeft, pRight, nFrames);
 
 	if (m_bCalm && IsSilent (pLeft, nFrames) && IsSilent (pRight, nFrames))
 	{

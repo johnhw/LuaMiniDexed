@@ -19,7 +19,7 @@ return {
     { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
     { "level", "number", 0, min = -48, max = 12, label = "Level", unit = "dB", move = "note" },
   },
-  feel = { brighter = { tone = 40, bark = 25 }, longer = { decay = 40, release = 35 } },
+  feel = { brighter = { tone = 60, bark = 50 }, longer = { decay = 40, release = 35 } },
   cc = { [71] = "voice.bark", [72] = "voice.release", [74] = "voice.tone" },
   banks = {
     { name = "Electric Piano", voices = {

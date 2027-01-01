@@ -35,7 +35,7 @@ return {
     { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
     { "velocity", "number", 60, min = 0, max = 99, label = "Velocity", doc = "how much softer a soft note is (the chip has none)" },
   },
-  feel = { brighter = { ["filter.cutoff"] = 1000 }, longer = { ["osc1.release"] = 5, ["osc2.release"] = 5, ["osc3.release"] = 5 } },
+  feel = { brighter = { ["filter.cutoff"] = { 1000, unless = { ["filter.band"] = true, ["filter.high"] = true } } }, longer = { ["osc1.release"] = 5, ["osc2.release"] = 5, ["osc3.release"] = 5 } },
   cc = { [71] = "voice.filter.resonance", [74] = "voice.filter.cutoff" },
   banks = {
     { name = "SID", voices = {

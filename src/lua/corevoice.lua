@@ -50,6 +50,7 @@ function Module.install(c)
     function M.plays(tg) return state(tg) ~= nil end
     function M.leave(tg)
       if store.leave then store.leave(tg) end
+      S.voice_lift(tg, 0)
       voices[tg], moved[tg] = nil, nil
       for _, row in ipairs(own_rows) do S.heard[tg][row[1]] = nil end
     end
@@ -75,7 +76,10 @@ function Module.install(c)
       return m.voice
     end
     -- Another voice in the place of a TG's, all of it, once the engine is told
-    local function put(tg, voice) voices[tg], moved[tg] = voice, nil end
+    local function put(tg, voice)
+      S.voice_lift(tg, 0)
+      voices[tg], moved[tg] = voice, nil
+    end
 
     local library
     -- Another voice for a TG; kept: what its file had that is not understood (synth.keep)
@@ -222,6 +226,13 @@ function Module.install(c)
       m.values[path] = v
       store.set(m.voice, path, from_number(by_path[path].row, v))
       store.send_one(tg, m.voice, path)
+    end
+    -- The top of the TG's sound lifted, 0 to 99 (audio/tgtone.h): "brighter"'s, and gone with the voice as its other moves are
+    local lifted = {}
+    function S.voice_lift(tg, v)
+      if (lifted[tg] or 0) == v then return end
+      lifted[tg] = v
+      native.md_tg_param(tg, S.params.lift.id, v)
     end
     function S.voice_now(tg) return state(tg) and voices[tg] end        -- (the voice itself, to know it again: not to be changed)
     function S.voice_applied(tg, path)

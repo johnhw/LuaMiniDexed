@@ -331,7 +331,12 @@ function M.check(spec)
     if name ~= "brighter" and name ~= "longer" then bad("feel", tostring(name) .. ": brighter or longer") end
     for path, by in pairs(type(moves) == "table" and moves or {}) do
       if not seen[path] then bad("feel", tostring(path) .. ": no parameter of the voice") end
-      if type(by) ~= "number" then bad("feel", tostring(path) .. ": how far, a number") end
+      if type(by) ~= "number" and not (type(by) == "table" and type(by[1]) == "number" and (by[2] == nil or type(by[2]) == "number")) then
+        bad("feel", tostring(path) .. ": how far, a number, or { that, where it stops, unless = { [parameter] = value } }")
+      end
+      for other in pairs(type(by) == "table" and type(by.unless) == "table" and by.unless or {}) do
+        if not seen[other] then bad("feel", tostring(path) .. ": unless: no parameter " .. tostring(other)) end
+      end
     end
   end
 

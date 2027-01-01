@@ -35,7 +35,7 @@ return {
     { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
     { "track", "number", 100, min = 0, max = 100, label = "Key Track", unit = "%", step = 5, move = "audio", doc = "0: every key plays the sound as it is (a recording of a place, a beat)" },
   },
-  feel = { brighter = { ["grain.rate"] = 40 }, longer = { ["env.rate4"] = -35 } },
+  feel = { brighter = {}, longer = { ["env.rate4"] = -35 } },
   cc = { [71] = "voice.grain.spray", [72] = "-voice.env.rate4", [73] = "-voice.env.rate1", [74] = "voice.grain.position" },
   banks = {
     { name = "Clouds", voices = {

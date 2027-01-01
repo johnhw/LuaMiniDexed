@@ -155,6 +155,66 @@ int main (void)
 		Check (nDiffer == 0 && nSounds > 3000000, "and are the DX7's one, samples that differ", nDiffer);
 	}
 
+	// The lift: more of the top, as loud as it was; both sides alike, and one as two; back at 0 nothing of it is left, and
+	// neither way clicks
+	{
+		for (int nSound = 0; nSound < 2; nSound++)	// (the chord, and noise)
+		{
+			CTGTone Tone (Rate), One (Rate);
+			TSet Set;
+			TChord Chord;
+			Chord.fLevel = 0.1;
+			std::vector<float> X, Y;
+			unsigned nDiffer = 0, nLeft = 0;
+			for (unsigned c = 0; c < 2400; c++)
+			{
+				Set.f[TGParamLift] = c >= 400 && c < 1200 ? 99 : 0;
+				Set.To (Tone), Set.To (One);
+				float L[N], R[N], O[N];
+				for (unsigned i = 0; i < N; i++) X.push_back (L[i] = R[i] = O[i] = nSound == 0 ? Chord.Next () : Noise () * 0.2f);
+				Run (Tone, L, R);
+				One.Process (O, 0, N);
+				nDiffer += memcmp (L, R, sizeof L) != 0;
+				for (unsigned i = 0; i < N; i++) nDiffer += fabsf (O[i] - L[i]) > 1e-5f;
+				Y.insert (Y.end (), L, L + N);
+				if (c >= 2200) nLeft += memcmp (L, &X[c * N], sizeof L) != 0;
+			}
+			// (the top: what is left of a first difference)
+			auto Power = [] (const std::vector<float> &r, unsigned a, unsigned b, bool bTop)
+			{
+				double f = 0;
+				for (unsigned i = a * N + 1; i < b * N; i++) { const double x = bTop ? r[i] - r[i - 1] : r[i]; f += x * x; }
+				return f;
+			};
+			// (noise is nearly all top as it is)
+			const std::string What = nSound == 0 ? "the lift, a chord: " : "the lift, noise: ";
+			const double fTop = 10 * log10 (Power (Y, 600, 1200, true) / Power (X, 600, 1200, true) * Power (X, 600, 1200, false) / Power (Y, 600, 1200, false));
+			const double fLoud = 10 * log10 (Power (Y, 600, 1200, false) / Power (X, 600, 1200, false));
+			Check (fTop > (nSound == 0 ? 1.5 : 0.1), What + "its top is up, dB", fTop);
+			Check (fabs (fLoud) < 3, What + "its level stays, dB", fLoud);
+			Check (nDiffer == 0, What + "the sides alike, and one side as two", nDiffer);
+			Check (nLeft == 0, What + "back at 0: no sample is changed", nLeft);
+			if (nSound != 0) continue;
+			const double fSteady = Bend (Y, 700 * N, 1100 * N);
+			Check (fSteady < 6 * Bend (X, 700 * N, 1100 * N), What + "the level does not flutter inside a wave", fSteady / Bend (X, 700 * N, 1100 * N));
+			Check (Bend (Y, 395 * N, 600 * N) < 1.2 * fSteady && Bend (Y, 1195 * N, 2400 * N) < 1.2 * fSteady, What + "no click as it comes and goes", fSteady);
+		}
+		CTGTone Tone (Rate);		// (from silence, and into it)
+		TSet Set;
+		Set.f[TGParamLift] = 99;
+		Set.To (Tone);
+		bool bFinite = true;
+		double fMost = 0;
+		for (unsigned c = 0; c < 300; c++)
+		{
+			float L[N], R[N];
+			for (unsigned i = 0; i < N; i++) L[i] = R[i] = c % 100 < 50 ? 0 : 0.5f * Noise ();
+			Run (Tone, L, R);
+			for (float f : L) bFinite = bFinite && isfinite (f), fMost = fmax (fMost, fabs (f));
+		}
+		Check (bFinite && fMost < 1.5, "the lift from silence and into it: no burst, at the most", fMost);
+	}
+
 	// The picture: what is twice as loud on the left stays so through the compressor
 	{
 		CTGTone Tone (Rate);
