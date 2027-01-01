@@ -28,6 +28,8 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 25 | **Drums that hit:** up to 16 sounds, layered on a key, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
 | 26 | **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
 | 27 | **Grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth. After the drums | medium |
+| 28 | **What the user heard** on 1 January 2027, [below](#what-the-user-heard): the piano out of builds, the showcase, the grains no draft. The piano with stage 18, the rest after 25 and 29 | small to medium |
+| 29 | **The analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
@@ -161,6 +163,43 @@ Asked for by the user on 1 January 2027; not begun. [`grain`](../src/cores/grain
 - A source is a TG's number: Take TGs, the undo of it and the editor's copying of a TG must carry it along. What a source that is the TG itself, or a TG that is not there, means in a file.
 - What ends a drone: Panic surely; and how it goes with the pedals, mono and Unison.
 - The cost: the grains' is known (some 0.6 µs each), the copying of a TG's sound is to be measured, with as many sources as there may be.
+
+## What the user heard
+
+On 1 January 2027, from recordings, and the grains and the analogue synth played live. Not begun.
+
+- **`retro` ("fantastic"), `epiano` ("great"), Brighter and Longer:** nothing to the sound.
+- **`grain`: "sounds good live, I think it's ready".** So no draft, once its names, ranges and defaults are looked at once more: they are promises then. Before that, whether [live grains](#grains-of-another-tg) change any of them.
+- **`drums`:** [Drums that hit](#drums-that-hit). **`analog`:** [the next part](#the-analogue-synth-thicker-and-brighter).
+- **`piano`: "probably not good enough to keep as a regular kernel".** It stays in the repository, marked experimental, and is in no build that is not asked for by name. Several places take every folder of `src/cores/` for a synth to build (the `all-synths` row, the docs' lists, the editor's engine):
+  one mark that they all read. Its own tests go on, so that it does not rot.
+- **The showcase:**
+
+  | | To do |
+  |---|---|
+  | 1 Two Hands, 2 Four Knobs | thicker unison to show it off; the strings of 1 are a bit thin |
+  | 3 Beyond FM | thicker, and its heavy vibrato gone. Most likely the mod wheel's, by reading: the phrase takes it to 127 to open the waves, and it is the DX7's vibrato too. `mod_wheel = { pitch = false }` in its TGs, then listen, and only then touch the detuning. 5, 6 and 8 may have the same |
+  | 4 Falling Steps | more bass under the lead, and soft chords |
+  | 5 Night Drive | the new drums |
+  | 6 Frozen Voices | more reverb |
+
+- **Not heard yet:** the packs, and the seven new scripts.
+
+## The analogue synth, thicker and brighter
+
+The user, who has played it: "still a bit disappointing ... feels thin and slightly dull". Not begun. Found by reading, to be proved by ear and by measuring, one thing at a time:
+
+- **Dull: the factory voices are dark.** Their filters are low and steep: Saw Lead's stands at 92, which is 1.7 kHz at middle C, with 24 dB an octave above it, and opens with nothing but the wheel; Warm Pad's at 74, 590 Hz. **First of all, the voices:** most of them opened, and moved by EG 1 and velocity.
+  If they are then bright enough, the engine is not to blame.
+- **Dull: the waves' own top.** A polyBLEP rounds the corners, which takes some off the highest octave. To be measured against an ideal saw; if it is more than a dB or two at 10 kHz, mended by a gentle lift after the mix.
+- **Thin: it is in mono.** Seven Saws has all seven in the middle. Left out when it was made, for the filter would cost twice. To be tried: a stack's waves to both sides and two filters, only in voices with a *Width* above 0; or cheaper, each note whole at a place of its own.
+- **Thin: two oscillators, and no sub.** A voice with both busy has no bottom. A sub-oscillator (a square or a sine, one or two octaves down) costs little beside a stack.
+- **Thin: the resonance takes the bass away,** and only half of it is given back. All of it, or a number for how much.
+- **Clean: the filter bends only what goes in.** A bend in the loop or between its stages is what makes an old filter thick when driven. One more `x - 4/27 x^3` in the loop first, its cost measured, before a tanh in each stage.
+- **Level:** whether it is simply quieter than the DX7 beside it, which is heard as thin. Measured first, as it costs nothing.
+
+**How it is judged:** the same phrases on the old and the new, at the same loudness, for the user to hear; and against the pad's and retro's saws. **The cost now:** 2.8 to 4.1 µs a note a block for most voices, 8.4 for the largest stack; what is not used costs nothing.
+It is a draft, so its voices and names may change.
 
 ## The kernels
 
