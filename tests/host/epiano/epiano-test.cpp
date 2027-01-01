@@ -91,7 +91,7 @@ static void Original (const char *pFile)
 
 static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 {
-	G *p = new G (G::MaxVoices, Rate, nTimes);
+	G *p = new G ({ G::MaxVoices, Rate, nTimes });
 	float V[G::VoiceParams] = { 0 };
 	for (size_t n = 0; n < rVoice.size ();)
 	{

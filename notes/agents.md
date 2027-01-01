@@ -126,6 +126,7 @@ was there two or three times (Save over an unreadable performance, then the same
 
 ### "My change does nothing"
 
+- **A synth's own host tests (`tests/host/CORE`) are in medium, not in light.** After a change to what all cores are made with (`src/audio/tg.h`, `tgbase.h`, `tgnotes.h`): `tests/host/run.sh -j 4 @cores`, else they may not even compile for days (1 January 2027: six of them).
 - **The Lua is inside the kernel.** After an edit in [`src/lua/`](../src/lua/) run [`qemu/build.sh`](../qemu/build.sh);
   [`qemu/make-sd.sh`](../qemu/make-sd.sh) alone tests the old code. This is the commonest mistake of all. ([`tests/lua/`](../tests/lua/) is
   on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.) Every suite in QEMU refuses

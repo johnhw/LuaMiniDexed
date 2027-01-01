@@ -13,8 +13,8 @@
 --      takes is printed.
 --      perf_up, perf_down: the name shown, undone, one that is broken passed over.
 --      Several loads in one pass: each step counted from the one asked for;
---      undone and redone, the current performance and its file too. A save,
---      a delete refused: said once done, not before.
+--      undone and redone, the current performance and its file too. A save
+--      is said once done, not before. Delete passes over the start-up sound.
 --   3b. Unison: the TGs it took back as they were; its Detune leaves the
 --      other TGs' voices (and a note held on one) alone. A note limit set by
 --      a key, and Split's: a step each, asked for on the item shown only.
@@ -342,17 +342,12 @@ function M.run(log)
     performance.bank_select(performance.bank())         -- (listed again)
     performance.select(before)
     settle()
-    -- a request refused as it runs: said then, not "Completed" before
-    menu.go("/Performance/Delete")
+    -- Delete does not come to the start-up sound, also when that is what plays
     if performance.bank() == 1 and performance.valid(1) then
       while performance.current() ~= 1 do performance.select(1) settle() end
       menu.event("home")
       menu.go("/Performance/Delete")
-      menu.event("select")
-      menu.event("up")
-      menu.event("select")
-      check("delete: refused, and why", (select(3, menu.shown_text())),
-            "Start-up sound")
+      check("delete: passes over the start-up sound", (menu.shown_text()):find("001:001", 1, true), nil)
       menu.event("back")
     end
   end

@@ -21,7 +21,7 @@ static void Check (bool bOK, const char *pWhat, double fGot = 0)
 // A TG whose voice is a plain one, no filter, but for what the text says: "osc1.wave=2 mod=60"
 static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 {
-	G *p = new G (G::MaxVoices, Rate, nTimes);
+	G *p = new G ({ G::MaxVoices, Rate, nTimes });
 	float V[G::VoiceParams] = { 0 };
 	V[OscWave] = WaveSaw;
 	V[OscWidth] = V[OscParams + OscWidth] = 50;

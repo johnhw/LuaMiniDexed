@@ -24,7 +24,7 @@ static void Check (bool bOK, const char *pWhat, double fGot = 0)
 
 static G *Make (const std::string &rVoice, unsigned nRate = Rate)
 {
-	G *p = new G (G::MaxVoices, nRate);
+	G *p = new G ({ G::MaxVoices, nRate });
 	float V[G::VoiceParams] = { 0 };
 	V[ParamTouch] = 50, V[ParamRing] = 100, V[ParamDetune] = 10, V[ParamStiffness] = 28;
 	for (size_t n = 0; n < rVoice.size ();)

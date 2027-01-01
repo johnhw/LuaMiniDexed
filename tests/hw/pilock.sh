@@ -7,7 +7,7 @@
 
 pi_lock() {
 	local dir=${XDG_CACHE_HOME:-$HOME/.cache}/minidexed file
-	[ "$MINIDEXED_PI_LOCKED" != "$MINIDEXED_IP" ] && command -v flock > /dev/null || return 0
+	[ "${MINIDEXED_PI_LOCKED:-}" != "${MINIDEXED_IP:-}" ] && command -v flock > /dev/null || return 0
 	file=$dir/pi-${MINIDEXED_IP//[^A-Za-z0-9.-]/_}.lock
 	mkdir -p "$dir" && exec {PiLock}>> "$file" || return 0
 	if ! flock -n "$PiLock"; then

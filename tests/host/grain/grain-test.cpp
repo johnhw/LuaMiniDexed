@@ -49,7 +49,7 @@ static std::vector<float> Values (const std::string &rVoice)
 }
 static G *Make (const std::string &rVoice, unsigned nRate = Rate)
 {
-	G *p = new G (G::MaxVoices, nRate);
+	G *p = new G ({ G::MaxVoices, nRate });
 	p->LoadVoiceParams (Values (rVoice).data ());
 	p->SetVoices (G::MaxVoices);
 	return p;
@@ -139,7 +139,7 @@ static int Render (void)
 		float V[G::VoiceParams];
 		for (float &f : V) if (scanf ("%f", &f) != 1) return 2;
 		V[ParamSoundFile] = n;
-		G *p = new G (G::MaxVoices, Rate);
+		G *p = new G ({ G::MaxVoices, Rate });
 		p->LoadVoiceParams (V);
 		p->SetVoices (G::MaxVoices);
 		Stereo X;
@@ -367,7 +367,7 @@ int main (int argc, char **argv)
 	{
 		std::vector<float> V = Values (n % 2 ? T : B);
 		for (unsigned i = 1; i < G::VoiceParams; i++) if (rand () % 3 == 0) V[i] = (rand () % 20001 - 10000) * (rand () % 2 ? 1 : 0.01f);
-		G *p = new G (G::MaxVoices, n % 5 ? Rate : 192000);
+		G *p = new G ({ G::MaxVoices, n % 5 ? Rate : 192000 });
 		p->LoadVoiceParams (V.data ());
 		p->SetVoices (1 + rand () % G::MaxVoices);
 		for (unsigned k = 0; k < 20; k++) p->keydown (rand () % 128, 1 + rand () % 127), Play (p, Block * (1 + rand () % 8)), p->MoveVoiceParam (1 + rand () % (G::VoiceParams - 1), k % 4 ? rand () % 2000 - 1000 : NAN);
