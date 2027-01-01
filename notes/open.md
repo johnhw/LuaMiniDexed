@@ -61,12 +61,8 @@ Put in by the user on 1 January 2027; not begun. No feature goes, and nothing th
 
 From a review against [`ui-design.md`](ui-design.md) on 1 January 2027; all of it put in by the user that day, not begun. Played in the real Lua at 16 columns, on the HDMI screen in QEMU, or read; no real display. What was decided then is in it.
 
-1. **DX7 Exchange > Send Bank asks first** (`Replace all 32?`): it wipes a real DX7's voices at one press ([`dx7menus.lua`](../src/cores/dexed/lua/dx7menus.lua)).
-2. **Progress eats no turns:** `Wave /strings 45%` comes over the value every 0.4 s, and the next detent only ends it ([`prepare.lua`](../src/lua/prepare.lua)). Passive, and only when no knob was turned for a second.
-3. **Line 1 always has the TG and the part's number.** Now `Rate 1  Envelope` in analog, pad and grain, and `Strike Rate Drum` with no number. `display.is_part` ([`display.lua`](../src/lua/display.lua)) goes by a pattern that knows only `OP1` and `TG1`:
-   the menu is to say that its title is a part; short titles (`D8`, `Env`, `PEG`).
-4. **A mark never takes the place of a name:** with TG3 muted, TG1's oscillator shows `TG Mute` ([`mutesolo.lua`](../src/lua/mutesolo.lua)). And `M:` is both a muted TG and the muted output: one letter for one state. After 3.
-5. **Mutes on the HDMI screen:** `MUTED` in the volume's bar and large on the stage layout; M or S in the TGs' table.
+1. to 5. Done (1 January 2027): Send Bank asks; progress takes no turn; line 1 has the TG and the part, in a short form if need be (`display.part`); a mark never takes a name's place, and `X:` is the muted output; mutes on both HDMI layouts.
+
 6. **Mute/Solo is `Solo`, `Heard`, `Muted`,** standing on Heard (the user's yes): one detent either way. Now it says On for a TG that another's solo silences. In All TGs an item that ends them all.
 7. **DX7 Exchange says which TG,** and `Press: send`, `Press: get`; a port that is not there `No MIDI DIN`.
 8. **No reason is cut:** `Not saved / the USB drive i`. The display's own short words (`Drive not here`, `No free bank`, `12 new, 3 kept`, `No MYTAKES`), and a check that logs what a message cuts.

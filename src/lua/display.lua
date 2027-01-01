@@ -148,25 +148,64 @@ function M.set_chunk(n) native.md_lcd_chunk_set(n) end
 M.Chunk = { hd44780 = 8 }       -- (an I2C one's characters take 0.2-0.3 ms each)
 M.ChunkOther = 100
 
--- A title that says which TG or part it is ("TG16", "OP1", and marked: "M:TG16")
+-- A title that says which TG or part it is ("TG16", "OP1", "TG2 OP1", and marked: "M:TG16"). One of another look ("TG3 Drum 8",
+-- "Envelope") is known by what M.part makes of it, which goes with the write
 function M.is_part(title) return title:find("^%u?:?%u%u+%d+$") ~= nil or title:find("^%u?:?TG%d+ %u+%d+$") ~= nil end
--- The mark of a state ("MUTED", "Learn") in the title's place; a part's stays, with the mark's letter before it
-function M.marked(mark, title) return M.is_part(title) and mark:sub(1, 1) .. ":" .. title or mark end
+-- A part's title, for a write: its forms, the longest first, of which line 1 has the first that leaves the item's name whole, and tg.
+-- tg: nil where there is one TG alone. name: "Drum 8", "Envelope"; short: "D8", "Env", if it has one.
+-- The TG goes last, and only where the part has a number of its own
+function M.part(tg, name, short)
+  local forms, tight = {}, name:gsub(" (%d+)$", "%1")
+  local function add(form) if form ~= forms[#forms] then forms[#forms + 1] = form end end
+  for _, where in ipairs { tg and "TG" .. tg .. " " or "", "" } do
+    if where ~= "" or #forms == 0 or name:find("%d$") then
+      add(where .. name)
+      add(where .. tight)
+      if short then add(where .. short) end
+    end
+  end
+  if tg and not name:find("%d$") then add("TG" .. tg) end
+  return { tg = tg, forms = forms }
+end
+local function forms_of(title, part)
+  if part then return part.forms end
+  if not M.is_part(title) then return nil end
+  local alone = title:gsub("TG%d+ (.)", "%1")
+  return alone ~= title and { title, alone } or { title }
+end
+-- A part's title with the letter of a state before it ("M:TG16"); nil if the title is no part's
+local function lettered(letter, title, part)
+  local forms = forms_of(title, part)
+  if not forms then return nil end
+  local out = {}
+  for i, form in ipairs(forms) do out[i] = letter .. ":" .. form end
+  return out[1], { tg = part and part.tg or tonumber(title:match("TG(%d+)")), forms = out }
+end
+-- The mark of a state ("Learn") in the title's place; a part's stays, with the mark's letter before it: the title, and its part
+function M.marked(mark, title, part)
+  local marked, its = lettered(mark:sub(1, 1), title, part)
+  if not marked then return mark end
+  return marked, its
+end
 
 -- The two lines of a write on a display of COLUMNS columns, and what
 -- follows them. Each line is cut to the width, the first padded. What PARAM says
 -- counts more than MENU, the title, which is cut, or left out, where there is no room for both; but
--- for a title that says which TG or part it is: PARAM is cut then. VALUE is
+-- for a title that says which TG or part it is (PART: M.part's): a shorter form of it, and then PARAM is cut. VALUE is
 -- cut to fit between the arrows. It may end in
 -- escape sequences (from ESC on: the tail, not cut or counted).
-function M.lines(columns, menu, param, value, down, up)
+function M.lines(columns, menu, param, value, down, up, part)
   local marked = M.midi_activity and columns > 1
   -- (the activity mark has the last column; if the texts need that, the space between them)
   local function room() return #param + #menu + (#param > 0 and #menu > 0 and 1 or 0) end
   local w = marked and room() < columns and columns - 1 or columns
   if room() > w then
-    menu = menu:gsub("TG%d+ (.)", "%1")         -- (a TG's operator: which operator, where there is no room for both)
-    if room() > w and not M.is_part(menu) then
+    local forms = forms_of(menu, part)
+    for _, form in ipairs(forms or {}) do
+      menu = form
+      if room() <= w then break end
+    end
+    if room() > w and not forms then
       menu = menu:sub(1, math.max(w - #param - 1, 0))
       if #param > 0 and #menu < 3 then menu = "" end
     end
@@ -273,7 +312,7 @@ end
 
 -- Written again: the title's mark (M.mark_title) is another
 function M.refresh() rewrite() end
-M.mark_title = nil              -- fn(menu) -> the title marked, or nil (mutesolo.lua)
+M.mark = nil                    -- fn(tg) -> the word and the letter of a TG's state, tg nil: of any; or nil (mutesolo.lua)
 
 -- A MIDI message arrived ("note" or "cc"): the mark shows it
 function M.activity(kind)
@@ -331,9 +370,30 @@ local function send(columns, line1, line2, tail, extra)
   M.flush()
 end
 
+-- Line 1 with the mark of a state: the output's mute ("MUTED", X), a TG's (M.mark: M, S). A part's title has the letter
+-- before it ("M:TG3"), and only of its own TG. Another title gives way to the word, or the letter where there is no room for it; but
+-- one that is the item's own name (no param) stays, with the mark beside it
+function M.stated(menu, param, part)
+  local out = muted == 1
+  if forms_of(menu, part) then
+    local tg = part and part.tg or not part and tonumber(menu:match("TG(%d+)")) or nil
+    local _, letter
+    if out then letter = "X" elseif tg and M.mark then _, letter = M.mark(tg) end
+    if not letter then return menu, param, part end
+    menu, part = lettered(letter, menu, part)
+    return menu, param, part
+  end
+  local word, letter
+  if out then word, letter = "MUTED", "X" elseif M.mark then word, letter = M.mark() end
+  if not word then return menu, param, part end
+  if param == "" then param = menu end
+  local left = M.columns() - #param - 1
+  return #word <= left and word or #letter <= left and letter or "", param, part
+end
+
 -- Shows w, a write's arguments (under the welcome: only traced)
 function show(w)
-  local menu, param, value, down, up = w[1], w[2], w[3], w[4], w[5]
+  local menu, param, value, down, up, part = w[1], w[2], w[3], w[4], w[5], w.part
   if trace.enabled("lcd") then
     trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
           escape(value), down and "<" or " ", up and ">" or " ")
@@ -341,10 +401,10 @@ function show(w)
   if welcome then return end            -- (shown when it ends)
   -- (as long as it lasts, in the place of the menu's title: else a box that is silent looks like any other)
   if w == last and not param:find("%?$") then   -- (a question has the line)
-    menu = muted == 1 and M.marked("MUTED", menu) or M.mark_title and M.mark_title(menu) or menu
+    menu, param, part = M.stated(menu, param, part)
   end
   local columns = M.columns()
-  local line1, line2, tail = M.lines(columns, menu, param, value, down, up)
+  local line1, line2, tail = M.lines(columns, menu, param, value, down, up, part)
   local extra = nil
   local nrows = M.rows()
   local hooked = hooks.lists["display.draw"]
@@ -370,8 +430,9 @@ function show(w)
   send(columns, line1, line2, tail, extra)
 end
 
-function M.write(menu, param, value, down, up)
-  last = { menu, param, value, down, up }
+-- part: the title's (M.part), if it is one
+function M.write(menu, param, value, down, up, part)
+  last = { menu, param, value, down, up, part = part }
   if not over then show(last) end
 end
 
@@ -390,8 +451,8 @@ end
 -- The structured value behind an external edit, only while its message is up.
 function M.edit() return over and over.edit end
 
-function M.message(menu, param, value, ms, passive, edit)
-  set_over { menu, param, value, time = sched.now() + ms * 1000, passive = passive, edit = edit }
+function M.message(menu, param, value, ms, passive, edit, part)
+  set_over { menu, param, value, time = sched.now() + ms * 1000, passive = passive, edit = edit, part = part }
 end
 
 function M.dismiss()

@@ -1070,7 +1070,7 @@ to follow a complete task.
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
 | **Volume**, **Pan**, **Reverb Send**, **Delay Send**, **Detune** | the mix |
-| **Mute/Solo** | On; Muted: this TG is not heard; Solo: only the TGs that are at Solo are. For playing and listening: no save keeps it, and the next performance has every TG On. Line 1 says so meanwhile: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. Its notes go on unheard, so it takes as much of the processor as before |
+| **Mute/Solo** | On; Muted: this TG is not heard; Solo: only the TGs that are at Solo are. For playing and listening: no save keeps it, and the next performance has every TG On. Line 1 says so meanwhile: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. (`X:TG2` and `MUTED`: the whole output is muted.) So does the HDMI dashboard. Its notes go on unheard, so it takes as much of the processor as before |
 | **Overdrive** | the TG's own drive |
 | **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
 | **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |

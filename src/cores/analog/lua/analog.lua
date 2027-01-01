@@ -6,7 +6,7 @@ return {
   envelopes = "dx7",                            -- (what else a voice has: src/lua/notemod.lua)
   controllers = { pitch = "Pitch", amplitude = "Level", eg_bias = "Cutoff" },
   voice = {
-    { group = "osc", count = 2, label = "Osc",
+    { group = "osc", count = 2, label = "Osc", short = "O",
       { "wave", "choice", "off", each = { "saw", "off" }, choices = { "off", "sine", "triangle", "saw", "pulse" }, label = "Wave" },
       { "width", "number", 50, min = 1, max = 99, label = "Width", unit = "%", move = "note", doc = "of a pulse, how long it is up; of a triangle, how long it rises. 50 is plain" },
       { "coarse", "number", 0, min = -48, max = 48, label = "Coarse", unit = "st", move = "note" },

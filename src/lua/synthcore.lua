@@ -796,7 +796,8 @@ function Core.new(name, number_of)
           if row.count then
             local label = group_label(row)
             group.part = label:find("%d", 1, true) and label or label:gsub("%%", "%%%%") .. " %d"
-          elseif row.titled then group.part = group_label(row):gsub("%%", "%%%%")
+            group.short = row.short and row.short .. "%d"
+          elseif row.titled then group.part, group.short = group_label(row):gsub("%%", "%%%%"), row.short
           end
           add(group, row)
           if #group > 0 then
@@ -834,7 +835,7 @@ function Core.new(name, number_of)
        -- (its range as the user has it: synth.params)
        row = setmetatable({ min = row.min and lo, max = row.min and hi }, { __index = row }),
        key = p.n and ("%s%s.%s"):format(spec.bare and "" or "voice.", group, row[1]) or nil,
-       part = group and { n = p.n, label = group_label(p.group, p.n), prefix = group .. (p.n or "") .. "." } or nil,
+       part = group and { n = p.n, label = group_label(p.group, p.n), short = p.group.short and p.group.short .. (p.n or ""), prefix = group .. (p.n or "") .. "." } or nil,
        fixed = row.move == "no" or not row.min and row.move ~= "step",
        curve = (row.move == "audio" or row.move == "note") and curve_of(number[path]) or nil,
        get = function(tg) return S.voice_number(tg, path) end,

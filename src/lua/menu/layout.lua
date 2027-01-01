@@ -626,7 +626,7 @@ function M.build(H, L)
   end
   local function fill(menu, list)
     if type(list) == "function" then list = list() end
-    menu.wrap, menu.part = list.wrap, list.part
+    menu.wrap, menu.part, menu.short = list.wrap, list.part, list.short
     menu.fill = type(list.fill) == "function" and list.fill or H[list.fill]      -- (a core's own is a function)
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}

@@ -61,7 +61,8 @@ local function stages(rates, levels, more)
   for _, row in ipairs(more or {}) do rows[#rows + 1] = row end
   return rows
 end
-local function group(name, label, rows, count)
+local function group(name, label, rows, count, short)
+  rows.short = short
   rows.group, rows.label, rows.count, rows.titled = name, label, count, not count or nil   -- (several have a "Rate 1")
   return rows
 end
@@ -78,9 +79,9 @@ local function dx7()
     { "velocity_sens", "number", 3, min = 0, max = 7, label = "K Vel. Sens." } })
   env[8].doc = "above 0 the note sounds on, the key up"
   return {
-    group("env", "Envelope", env),
+    group("env", "Envelope", env, nil, "Env"),
     group("pitch_eg", "Pitch EG", stages({ 99, 99, 99, 99 }, { 50, 50, 50, 50 }, {
-      { "range", "choice", 8, choices = { 8, 2, 1, 0.5 }, unit = "Oct", label = "Range", doc = "octaves, from level 0 to 99; 50 is none" } })),
+      { "range", "choice", 8, choices = { 8, 2, 1, 0.5 }, unit = "Oct", label = "Range", doc = "octaves, from level 0 to 99; 50 is none" } }), nil, "PEG"),
     group("eg", "EG", stages({ 99, 70, 57, 59 }, { 99, 25, 0, 0 }), M.EGs),
     { group = "lfo1", label = "LFO 1", titled = true,
       { "wave", "choice", "triangle", choices = { "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }, label = "Wave" },
@@ -102,7 +103,7 @@ function M.rows(moved, envelopes)
     most = math.max(most, p.row.max - p.row.min)
   end
   local rows = envelopes == "dx7" and dx7() or plain()
-  rows[#rows + 1] = { group = "route", count = M.Routes, label = "Route",
+  rows[#rows + 1] = { group = "route", count = M.Routes, label = "Route", short = "R",
     { "source", "choice", "off", label = "Source", choices = M.Sources,
       doc = "0 to 1; the LFOs, random and the key (middle C 0, C9 1) -1 to 1" },
     { "by", "choice", "off", label = "By", choices = M.Sources, doc = "a second source, which scales the depth" },

@@ -67,10 +67,18 @@ function M.run(log)
   check(mutesolo.mute(0) == nil and mutesolo.solo(N.md_tg_count() + 1) == nil and mutesolo.mute("1") == nil, "no such TG")
 
   -- the display's title
-  local function mark(title) return display.mark_title(title) or title end
+  local function mark(title, param, part) return (display.stated(title, param or "Cutoff", part)) end
   check(mark("TG1") == "TG1", "no mark")
   mutesolo.mute(1, true)
   check(mark("TG1") == "M:TG1" and mark("TG2") == "TG2" and mark("Effects") == "TG Mute", "marks: a mute")
+  local one, two = display.part(1, "Drum 8", "D8"), display.part(2, "Drum 8", "D8")
+  check(mark("TG1 Drum 8", nil, one) == "M:TG1 Drum 8" and mark("TG2 Drum 8", nil, two) == "TG2 Drum 8", "marks: of a part's own TG only")
+  check(select(2, display.stated("Master Volume", "")) == "Master Volume" and mark("Master Volume", "") == "M", "marks: an item's own name stays")
+  N.md_mute_set(1)
+  display.flush()
+  check(mark("TG1") == "X:TG1" and mark("TG2") == "X:TG2" and mark("Effects") == "MUTED", "marks: the output's mute has its own")
+  N.md_mute_set(0)
+  display.flush()
   mutesolo.clear()
   mutesolo.solo(2, true)
   check(mark("TG1") == "M:TG1" and mark("TG2") == "S:TG2" and mark("Effects") == "Solo", "marks: a solo")

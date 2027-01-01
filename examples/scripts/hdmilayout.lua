@@ -38,6 +38,7 @@ local storage = require "storage"
 local ui = require "ui"
 local gamepad = require "gamepad"
 local util = require "util"
+local mutesolo = require "mutesolo"
 
 ---------------------------------------------------------------------------
 -- Sources
@@ -257,7 +258,10 @@ local Audio = { weight = 30, name = "audio", title = "Audio", role = "audio", wi
   P.gap(),
   P.vu("R", P.output(2)),
   P.gap(),
-  P.bar("Master volume", function() return synth.master_volume() end, { min = 0, max = 127 }),
+  -- (-1: the output muted: a box that is silent looks like a fault)
+  P.bar("Master volume", function() return synth.muted() and -1 or synth.master_volume() end, { min = 0, max = 127,
+    format = function(v) return v < 0 and "MUTED" or ("%d%%"):format(v / 1.27 + 0.5) end,
+    fg_fn = function() return synth.muted() and "bright_red" or nil end }),
   P.gap(),
   P.indicators({ { "I2S", device("i2s") }, { "HDMI", hdmi_sound }, { "Phones", device("pwm") } },
                { columns = 3, column_width = 9 }),
@@ -317,6 +321,7 @@ local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", ro
   P.gap(),
   P.table({
     { heading = "TG", fn = function(tg) return tg end, width = 2, align = "right" },
+    { heading = "", fn = function(tg) return (select(2, mutesolo.mark(tg))) or "" end, width = 1 },     -- (M: not heard, S: soloed)
     { heading = "Ch", fn = synth.channel, format = channels.name, width = 4, align = "right" },
     { heading = "Voice", fn = synth.voice_name, width = 10 },
     { heading = "Vol", fn = tg_setting("volume"), width = 3, align = "right" },

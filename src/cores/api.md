@@ -56,8 +56,9 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 |---|---|---|
 | `{ group = "osc", count = 3, label = "Osc", row, ... }` | `osc1.width` to `osc3.width` | Osc 1 to Osc 3; press and turn goes from one to the next |
 | `{ group = "filter", label = "Filter", row, ... }` | `filter.cutoff` | Filter |
-| `{ group = "pitch_eg", titled = true, ... }` | the same | the same, and its pages have its label for a title, not the TG: for groups whose rows have the same names |
+| `{ group = "pitch_eg", titled = true, ... }` | the same | the same, and its pages have its label for a title, beside the TG: for groups whose rows have the same names |
 
+`short`, one to three letters, is for line 1 where there is no room for the label beside the TG: `short = "D"` makes `TG3 D8` of `TG3 Drum 8`.
 A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu another name in
 `layout.Menus` than `voice.GROUP`. A row outside a group may have dots (`lfo.speed`): it is in the voice's own menu.
 

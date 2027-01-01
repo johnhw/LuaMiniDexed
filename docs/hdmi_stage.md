@@ -3,7 +3,8 @@
 Use the stage dashboard when you need to read the current performance and tempo
 at a glance on a small HDMI monitor. It shows the clock source and whether the
 transport is running. If a running MIDI clock drops out while MIDI is still
-selected as the source, the clock badge flashes amber.
+selected as the source, the clock badge flashes amber. A third badge turns red
+and says `MUTED` while the output is muted.
 
 ![Stage dashboard showing the current performance, running transport, internal clock and tempo](images/hdmi_stage.png)
 

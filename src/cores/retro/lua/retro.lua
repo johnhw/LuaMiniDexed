@@ -5,7 +5,7 @@ return {
   name = "retro", label = "Retro", draft = true, name_size = 16,
   controllers = { pitch = "Vibrato", eg_bias = "Width" },
   voice = {
-    { group = "osc", count = 2, label = "Osc",
+    { group = "osc", count = 2, label = "Osc", short = "O",
       { "wave", "choice", "off", each = { "pulse", "off" }, choices = { "off", "pulse", "triangle", "saw", "noise", "metal", "buzz" }, label = "Wave",
         doc = "the last three are a shift register's noise: without end, a loop of 127 steps, one of 15" },
       { "width", "number", 50, min = 1, max = 99, label = "Width", unit = "%", move = "note",

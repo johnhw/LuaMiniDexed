@@ -324,7 +324,8 @@ end
 ---------------------------------------------------------------------------
 -- The voices: the cores' functions, put in M (cores.lua)
 
-core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole, say = display.message, synth = M,
+core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole, synth = M,
+  say = function(...) require("menu").progress(...) end,
   params = config.current and config.current.synth.params })
 
 function M.synths()

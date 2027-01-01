@@ -103,6 +103,15 @@ function M.run(log)
     if got ~= c[4] then failed = failed + 1 log(("FAILED %s, %s: %q"):format(c[2], c[3], got)) end
   end
   display.midi_activity = activity
+  for _, c in ipairs {          -- a part's title: whole, shorter, without the TG if it has a number, and then the name is cut
+    { "Coarse", 3, "Osc 1", "O1", "Coarse TG3 Osc 1" }, { "Waveform", 3, "Osc 1", "O1", "Waveform  TG3 O1" }, { "Depth", 12, "Route 1", "R1", "Depth    TG12 R1" },
+    { "Strike Rate", 3, "Drum 8", "D8", "Strike Rate   D8" }, { "Strike Rate One", 3, "Drum 8", "D8", "Strike Rate O D8" }, { "L Key Depth", 3, "Envelope", "Env", "L Key Depth  TG3" },
+    { "Rate 1", 3, "Envelope", "Env", "Rate 1   TG3 Env" }, { "Output Level", nil, "Envelope", "Env", "Output Level Env" }, { "Rate", 2, "LFO 2", nil, "Rate   TG2 LFO 2" },
+  } do
+    local part = display.part(c[2], c[3], c[4])
+    local got = display.lines(16, part.forms[1], c[1], "", false, false, part)
+    if got ~= c[5] then failed = failed + 1 log(("FAILED %s, %s: %q"):format(part.forms[1], c[1], got)) end
+  end
 
   local ok = M.run_update(log, h)
   log("hash " .. h:hex())

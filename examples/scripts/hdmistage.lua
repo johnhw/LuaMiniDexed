@@ -5,6 +5,7 @@
 
 local P = require "panels"
 local performance = require "performance"
+local synth = require "synth"
 local tempo = require "tempo"
 
 local function bpm()
@@ -37,6 +38,12 @@ assert(P.show {
           off_text = "INTERNAL", off_fg = "bright_white", off_bg = 237,
           fg = "black", bg = "bright_cyan",
           highlight = { when = midi_clock_lost, fg = "black", bg = "bright_yellow", period = 900 },
+        })),
+        P.label("", { width = 2 }),
+        assert(P.indicator("MUTED", synth.muted, {
+          font = "compact",
+          off_text = "SOUND", off_fg = "bright_white", off_bg = 237,
+          fg = "bright_white", bg = "red",
         }))
       ),
     } },

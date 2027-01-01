@@ -13,7 +13,7 @@ return {
       doc = "the C64's first chip (a dark, uneven filter, and a thump in each note) or its later one (clean)" },
   },
   voice = {
-    { group = "osc", count = 3, label = "Osc",
+    { group = "osc", count = 3, label = "Osc", short = "O",
       { "wave", "choice", "off", each = { "pulse", "off", "off" }, choices = Waves, label = "Wave" },
       { "width", "number", 2048, min = 0, max = 4095, label = "Width", step = 32, move = "note", doc = "the pulse's: 2048 is a square" },
       { "coarse", "number", 0, min = -48, max = 48, label = "Coarse", unit = "st", move = "note" },

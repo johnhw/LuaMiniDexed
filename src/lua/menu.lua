@@ -170,9 +170,9 @@ local function shown_again() hooks.run("menu.shown", M.shown_text()) end
 
 -- Writes the screen; in learn mode a parameter's screen says "Learn" on
 -- line 1, where its menu's name goes (learn.lua: moving a control learns it)
-local function screen(menu, param, value, ...)
-  if learn.mode() and learn.listening() then menu = display.marked("Learn", menu) end
-  write(menu, param, value, ...)
+local function screen(menu, param, value, down, up, part)
+  if learn.mode() and learn.listening() then menu, part = display.marked("Learn", menu, part) end
+  write(menu, param, value, down, up, part)
   value_line = value
   shown_again()
 end
@@ -709,17 +709,20 @@ local function show()
   elseif not V.own and not V.aside then
     learn.target(nil)                   -- (not one a control can learn: nor the one shown before it, under its name)
   end
-  local part = part_menu()
-  local title = r.title or it.alone and it.name or part and (tg and s.tgs > 1 and "TG" .. tg .. " " or "") .. part.part:format(up) or tg and "TG" .. tg or parent_name()
+  local list, part = part_menu(), nil
+  if list and not r.title and not it.alone then
+    part = display.part(tg and s.tgs > 1 and tg or nil, list.part:format(up), list.short and list.short:format(up))
+  end
+  local title = r.title or it.alone and it.name or part and part.forms[1] or tg and "TG" .. tg or parent_name()
   local label = r.label or it.alone and "" or p and p.label or it.name
   local text = r.text
   if r.cursor then                      -- (on, and at the character: ESC [?25h ESC [2;<column>H)
     text = ("%s \27[?25h\27[2;%dH"):format(text, r.cursor + 2)
   end
   if type(value) == "number" and p then
-    screen(title, label, text, value > p.min, value < p.max)
+    screen(title, label, text, value > p.min, value < p.max, part)
   else
-    screen(title, label, text, r.less or false, r.more or false)
+    screen(title, label, text, r.less or false, r.more or false, part)
   end
 end
 
@@ -1603,10 +1606,17 @@ function M.other_loading(id)
   if display.welcome_lines() then M.welcome(nil) end
   if sched.now() >= keys_until then M.message("Performance", pad3(id), perfs.name(id), nil, true) end
 end
-local function edit_message(menu, param, value, record, ms)
+local function edit_message(menu, param, value, record, ms, part)
   if sched.now() < keys_until then return end
   local shown, _, _, passive = M.message_text()
-  display.message(menu, param, value, ms or M.MessageTime, not shown or passive, record)
+  display.message(menu, param, value, ms or M.MessageTime, not shown or passive, record, part)
+end
+
+-- How far something is that goes on by itself (a sound made ready): said only to who is not at the keys, and a turn
+-- goes to the menus under it
+function M.progress(menu, param, value, ms)
+  local shown, _, _, passive = M.message_text()
+  if sched.now() >= keys_until and (not shown or passive) then M.message(menu, param, value, ms, true) end
 end
 
 -- The record also lets an auxiliary display show the number in its own base.
@@ -1624,7 +1634,8 @@ end
 local function say_edit(e, label, value, record, ms)
   local where = where_of(e)
   if where == "" then where, label = label, "" end
-  edit_message(where, label, value, record, ms)
+  local part = e.t.part
+  edit_message(where, label, value, record, ms, part and display.part(e.tg, part.label, part.short))
 end
 
 -- (the last one: { path, text, before = the text before that, at, till = when its message ends (us) })

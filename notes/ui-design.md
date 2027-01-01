@@ -41,7 +41,7 @@ The same movement does the same thing everywhere:
 - **Each word with a capital:** *Vel Low*. (*Use at start* is a sentence, and the exception.) No hyphen for a space, no full stop but in *Mod. Wheel*, abbreviations in capitals (*EQ*, *LFO*, *SVF*, *PEG Rate 1*).
 - **The DX7's own words stay for the DX7's own things** (*Algorithm*, *Output Level*, *EG Rate*), as its players know them.
 - **Files are not names.** Show *Standard*, not `hdmilayout`; a USB keyboard's product name, not `umidi1`. The file keeps its own spelling.
-- **At most 15 characters,** better 12: line 1 has the TG beside it.
+- **At most 12 characters beside a TG, 10 in a menu of numbered parts** (`Osc 1`, `Drum 8`), 14 elsewhere: line 1 has the rest.
 - **An old name is kept as `was =`,** so that `goto:` and `menu.go` still find it. A script's `menu.add(list, item, "Old name")` does not, so a name is changed before a release, not after it.
 
 ## Values and units
@@ -62,8 +62,9 @@ Cutoff       TG2      Volume     M:TG2      Overwrite?
 99 ########..         100 ########..        No
 ```
 
-- **The TG or operator is never cut.** A player changed the wrong TG because its number was under a mark. If there is no room, the item's name is cut.
-- **A state stands beside it as one letter:** `M:` muted, `L:` learning. Only where there is no TG is it a word.
+- **The TG and the number of a part are never cut,** whatever the part is called: an operator, an oscillator, a drum, an envelope. A player changed the wrong TG because its number was under a mark. If there is no room, the part has its short name (`TG3 D8`: `short` in the synth's description), then
+  the item's name is cut; only beside a numbered part does the TG give way first. A new synth's menus are looked at on 16 columns with a mute on.
+- **A state stands beside it as one letter:** `M:` a TG not heard, `S:` soloed, `X:` the output muted, `L:` learning. One letter for one state. Only where there is no TG is it a word, and never in the place of the item's own name.
 - **An item that acts on something names it before the press:** *Undo* what it would take back, *Use at start* `Now: First Light`, *Overwrite* the file.
 - **A question has the line to itself.**
 
@@ -71,7 +72,7 @@ Cutoff       TG2      Volume     M:TG2      Overwrite?
 
 - **What was done is one word: the item's, in the past:** `Saved`, `Deleted`, `Undone`, with what: `Saved 001:123`. Not *Completed*, *OK* or *Done*.
 - **What was not done is `Not` and that word,** and why: `Not saved`, `Card full`. Never *Error*, and never silence: a press that can do nothing says so.
-- **What can go on for a while says so,** and what not to do: `Saving`, then `Saved`. Do not say *Saved* before it is on the card.
+- **What can go on for a while says so,** and what not to do: `Saving`, then `Saved`. Do not say *Saved* before it is on the card. How far something is that goes on by itself is passive (`menu.progress`): it takes no turn, and waits until nobody is at the knob.
 - **What to do is `Press: X`,** with X in one or two words: `Press: keep`. There is no *Select* on any knob.
 - **1.5 seconds,** over the menus, which go on underneath. A state (muted, locked, learning) stays while it lasts.
 - **The display has the short form, the log the sentence.** `return nil, why` gives a sentence for a person ([`coding.md`](coding.md)); give the display words of its own if that is over 15 characters.

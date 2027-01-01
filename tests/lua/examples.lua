@@ -2348,8 +2348,8 @@ function M.run(log)
     end
     -- the synth's table: TG 1's row (its number, its channel)
     local synth_pane = panels.get("synth") and panels.get("synth").text_pane
-    local tg1 = synth_pane and synth_pane:read(1, 4, 7) or ""
-    check("hdmilayout: TG 1's row", tg1, (" 1 %4s"):format(require("channels").name(synth.get(1, "channel"))))
+    local tg1 = synth_pane and synth_pane:read(1, 4, 9) or ""
+    check("hdmilayout: TG 1's row", tg1, (" 1   %4s"):format(require("channels").name(synth.get(1, "channel"))))
     local in_use = 0
     for tg = 1, synth.tg_count() do
       if synth.get(tg, "channel") ~= "off" then in_use = in_use + 1 end

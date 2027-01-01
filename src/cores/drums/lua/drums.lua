@@ -25,7 +25,7 @@ return {
     { "decay", "number", 0, min = -99, max = 99, label = "Decay", move = "audio", doc = "of all: 8 is twice as long" },
     { "noise", "number", 0, min = -48, max = 24, label = "All Noise", unit = "dB", move = "audio", doc = "of all: brighter, or only the tones" },
     { "level", "number", 0, min = -48, max = 24, label = "Level", unit = "dB", move = "audio" },
-    { group = "drum", count = 8, label = "Drum",
+    { group = "drum", count = 8, label = "Drum", short = "D",
       { "key", "number", 60, each = { 35, 37, 42, 46, 41, 39, 56, 49 }, min = 0, max = 127, label = "Key", doc = "the first that plays it (as General MIDI has them: 36 a kick, 38 a snare, 42 and 46 the hi-hats)" },
       { "last", "number", 60, each = { 36, 40, 44, 46, 50, 39, 56, 59 }, min = 0, max = 127, label = "Last Key", doc = "where two drums have a key, the one that begins there plays, else the one with fewer" },
       { "choke", "number", 0, each = { 0, 0, 1, 1, 0, 0, 0, 0 }, min = 0, max = 4, label = "Choke Group", doc = "those of one group end each other, as a closed hi-hat ends the open one; 0: none" },

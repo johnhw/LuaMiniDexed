@@ -12,7 +12,7 @@
 --                close(n)    -> true: it is gone; false: a note still sounds with it
 --                keep        ms one that nobody wants is kept, if not M.Keep
 --     ready    fn(tg): what that TG wants is ready, or there is no getting it
---     say      fn(line 1, 2, 3, ms): how far a load is, for the display
+--     say      fn(line 1, 2, 3, ms): how far a load is, for the display: "Wave", "Strings", "45%"
 --   p.want(key, tg, name)  -> n if it is ready, 0 if it cannot be had; nil: ready(tg) comes
 --                     later. key: who wants it, one name at a time. "" is no name: 0
 --   p.tick()          one step
@@ -33,6 +33,12 @@ M.Keep = 60000          -- ms one that nobody wants is kept, for who comes back 
 M.ShowAfter = 400       -- ms after which a load shows how far it is, and how often
 
 local function shown_name(it) return it.name:match("^[^\n]*") end
+-- ... and as the display has it: a computed one ("/strings"), a folder ("samples/808/"), a file without its folder
+local function title_of(it)
+  local name = shown_name(it)
+  if name:sub(1, 1) == "/" then return (name:sub(2):gsub("_", " "):gsub("^%l", string.upper)) end
+  return (name:match("([^/]+)/?$") or name):gsub("%.%w+$", ""):gsub("_", " ")
+end
 local function now() return fault.clock() / 1000 end
 
 function M.result(n, why)
@@ -105,7 +111,7 @@ function M.new(what, kind, ready, say)
   local function show(it)
     if now() - it.shown < M.ShowAfter then return end
     it.shown = now()
-    say(what, shown_name(it), ("%d%%"):format(it.done * 100), 2 * M.ShowAfter)
+    say(what, title_of(it), ("%d%%"):format(it.done * 100), 2 * M.ShowAfter)
   end
 
   function P.tick()

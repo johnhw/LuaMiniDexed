@@ -93,10 +93,15 @@ function M.run(log)
   local lines, activity, cut = display.lines, display.midi_activity, {}
   display.set_size(16, 2)
   display.midi_activity = true
-  display.lines = function(columns, title, param, value, down, up)
-    local l1, l2, tail = lines(columns, title, param, value, down, up)
+  display.lines = function(columns, title, param, value, down, up, part)
+    local l1, l2, tail = lines(columns, title, param, value, down, up, part)
     local text = value:gsub("\27.*", "")
-    local fits = l1:sub(1, #param) == param and (not display.is_part(title) or l1:find((title:gsub("TG%d+ (.)", "%1")), #param + 1, true) ~= nil)
+    local fits = l1:sub(1, #param) == param
+    if part then
+      local found = false
+      for _, form in ipairs(part.forms) do found = found or l1:find(form, #param + 1, true) ~= nil end
+      fits = fits and found
+    elseif display.is_part(title) then fits = fits and l1:find((title:gsub("TG%d+ (.)", "%1")), #param + 1, true) ~= nil end
     if not fits or #text > (up and 14 or 15) and not param:find("^%d%d%d$") then cut[param .. "|" .. title .. "|" .. text] = menu.path() end
     return l1, l2, tail
   end
