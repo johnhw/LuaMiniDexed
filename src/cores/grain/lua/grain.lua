@@ -2,7 +2,7 @@
 -- ranges leave to chance. Data only: what each field is for is in src/cores/api.md; the sounds, in this core's README.md. The
 -- card's WAV files are clips.lua's: each is a voice in a bank after these.
 return {
-  name = "grain", label = "Granular", draft = true, name_size = 20,
+  name = "grain", label = "Granular", name_size = 20,
   envelopes = "dx7",                            -- (what else a voice has: src/lua/notemod.lua)
   controllers = { pitch = "Pitch", amplitude = "Level", eg_bias = "Position" },
   code = "clips",

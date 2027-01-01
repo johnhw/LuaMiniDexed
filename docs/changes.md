@@ -9,7 +9,7 @@ if you are moving from the original MiniDexed.
 **Before you update from lua-1.6 or older:** old copies of the kernel's Lua modules on the card have to go, if it has any ([which](quickstart.md#upgrading-from-lua-16-or-before)).
 From lua-1.7 on they are known for what they are.
 
-- **All the synths are in the release.** Each TG can be a DX7 as before, or a sampler, pad, SID, retro or analogue synth, electric piano, grains or a drum kit: TG menu → Synth ([how](configuring.md#other-synths)). Nothing of yours changes, and a TG that says nothing is a DX7. All but the DX7, the pad, the SID and the sampler are drafts: their sounds may still change.
+- **All the synths are in the release.** Each TG can be a DX7 as before, or a sampler, pad, SID, retro or analogue synth, electric piano, grains or a drum kit: TG menu → Synth ([how](configuring.md#other-synths)). Nothing of yours changes, and a TG that says nothing is a DX7. All but the DX7, the pad, the SID, the sampler and the grains are drafts: their sounds may still change.
   The kernels with the DX7 alone are there too, in a zip of their own.
 - **Voices and banks to a real DX7, and from one:** a TG's menu DX7 Exchange. What a DX7 has not is asked about before it is sent. Not yet tried with a real one ([how](configuring.md#with-a-real-dx7)).
 - **Sounds from a USB drive:** a drive with the card's folders on it (`performance`, `sysex`, `controllers`) has its sounds there as it is plugged in: its banks from number 129 on, its voices in the Library. *Performance → USB Drive → Install* copies them to the card, over nothing that is there. Its scripts run only once you say so. The same folders in a zip are a **pack**, to pass on ([how](performances.md#share-sounds-packs-and-usb-drives)).
