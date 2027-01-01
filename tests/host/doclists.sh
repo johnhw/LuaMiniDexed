@@ -112,12 +112,13 @@ import subprocess
 from pathlib import PurePosixPath as Path
 
 # Folders that need none: only part of a path, one test's, or described in the README above
-NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/(cores/)?\w+/(lua|patches|editor|engine/tools|port(/.*)?)|tests/host/.+|tests/(cmd|data)|"
+NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/(cores/)?\w+/(lua|patches|editor|engine/tools|port(/.*)?)|tests/host/.+|examples/performances/.+|tests/(cmd|data)|"
 	r"docs/images|notes/hdmi-layout|patch_editor/site(/.*)?|patch_editor/tests/(vectors|native)(/.*)?|\.github(/.*)?")
 # (one made for each synth core that the patch editor has)
 Made = {"patch_editor/site/cores", "patch_editor/tests/vectors/cores"}
 # READMEs that do not name every file: another list has them, or a pattern does
-NotAll = {".", "notes", "src/patches", "tests", "tests/host", "tests/expected",
+NotAll = {".", "notes", "examples/performances",	# (names with spaces: links there, which doclinks checks)
+	  "src/patches", "tests", "tests/host", "tests/expected",
 	  "src/lua/menu"}	# (src/lua/README.md has the menu's modules)
 
 entries = subprocess.check_output(["git", "ls-files", "-s"], text=True).splitlines()
