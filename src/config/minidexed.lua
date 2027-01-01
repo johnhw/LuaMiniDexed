@@ -351,34 +351,34 @@
 ---------------------------------------------------------------------------
 -- Network
 
--- network.enabled = false         -- the master switch: false, no network at all (the device is not started, nor any service below)
--- network.type = "wlan"           -- wlan (Wi-Fi) or ethernet (a cable)
--- network.hostname = "MiniDexed"  -- the name on the network (DHCP, mDNS): letters, digits and -
--- network.dhcp = true             -- false: the addresses below
--- network.ip_address = nil        -- the Pi's address, with dhcp = false
--- network.subnet_mask = nil       -- and its network's mask
--- network.default_gateway = nil   -- the router's address: needed only with local_only = false
--- network.dns_server = nil        -- the DNS server's address
--- network.local_only = true       -- only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too
--- network.ftp = false             -- the FTP server (port 21; transfers on ports 9000-9015): the SD card's files, for anyone on the network; SITE REBOOT reboots, SITE REBOOT NORMAL into a boot that can write a read-only card
--- network.ftp_user = "admin"      -- its user name
--- network.ftp_password = "admin"  -- and password (sent in plain text: FTP has no encryption)
--- network.mdns = true             -- announce the services on (mDNS, as HOSTNAME.local)
--- network.telnet = false          -- the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log
--- network.telnet_port = 23        -- 1 to 65535; its TCP port
--- network.syslog = false          -- the log, sent to a syslog server (python3 tools/syslogserver.py on that computer shows it)
--- network.syslog_server = nil     -- that server's address
--- network.syslog_port = 8514      -- 1 to 65535; its UDP port
--- network.osc = false             -- Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network
--- network.osc_port = 8000         -- 1 to 65535; its UDP port
--- network.osc_reply_port = 0      -- 0 to 65535; where answers go (/get, /ping): this port of the sender (TouchOSC: 9000); 0: the port it sent from
--- network.rtp_midi = true         -- RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI
--- network.udp_midi = false        -- MIDI over UDP
--- network.udp_midi_port = 1999    -- 1 to 65535; its UDP port: received on, and sent to
--- network.udp_midi_address = nil  -- where it sends; nil: broadcast, 0.0.0.0: does not send
--- network.web_midi = false        -- MIDI for a page in a browser on this network: the live page's Network (docs/patch_editor.md). It can play, and look at and set every parameter, with no password; and a site that somebody here visits could pass for such a page
--- network.web_midi_port = 8080    -- 1 to 65535; its TCP port
--- network.web_midi_origins = ""   -- whose pages may connect, beside a file on the computer and its own server: where they are from, apart by spaces (https://example.org; *: anyone's)
+-- network.enabled = false                                -- the master switch: false, no network at all (the device is not started, nor any service below)
+-- network.type = "wlan"                                  -- wlan (Wi-Fi) or ethernet (a cable)
+-- network.hostname = "MiniDexed"                         -- the name on the network (DHCP, mDNS): letters, digits and -
+-- network.dhcp = true                                    -- false: the addresses below
+-- network.ip_address = nil                               -- the Pi's address, with dhcp = false
+-- network.subnet_mask = nil                              -- and its network's mask
+-- network.default_gateway = nil                          -- the router's address: needed only with local_only = false
+-- network.dns_server = nil                               -- the DNS server's address
+-- network.local_only = true                              -- only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too
+-- network.ftp = false                                    -- the FTP server (port 21; transfers on ports 9000-9015): the SD card's files, for anyone on the network; SITE REBOOT reboots, SITE REBOOT NORMAL into a boot that can write a read-only card
+-- network.ftp_user = "admin"                             -- its user name
+-- network.ftp_password = "admin"                         -- and password (sent in plain text: FTP has no encryption)
+-- network.mdns = true                                    -- announce the services on (mDNS, as HOSTNAME.local)
+-- network.telnet = false                                 -- the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log
+-- network.telnet_port = 23                               -- 1 to 65535; its TCP port
+-- network.syslog = false                                 -- the log, sent to a syslog server (python3 tools/syslogserver.py on that computer shows it)
+-- network.syslog_server = nil                            -- that server's address
+-- network.syslog_port = 8514                             -- 1 to 65535; its UDP port
+-- network.osc = false                                    -- Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network
+-- network.osc_port = 8000                                -- 1 to 65535; its UDP port
+-- network.osc_reply_port = 0                             -- 0 to 65535; where answers go (/get, /ping): this port of the sender (TouchOSC: 9000); 0: the port it sent from
+-- network.rtp_midi = true                                -- RTP-MIDI (AppleMIDI, UDP ports 5004-5005): MIDI from a Mac, iOS or rtpMIDI
+-- network.udp_midi = false                               -- MIDI over UDP
+-- network.udp_midi_port = 1999                           -- 1 to 65535; its UDP port: received on, and sent to
+-- network.udp_midi_address = nil                         -- where it sends; nil: broadcast, 0.0.0.0: does not send
+-- network.web_midi = false                               -- MIDI for a page in a browser on this network: the live page's Network (docs/patch_editor.md). It can play, and look at and set every parameter, with no password; and a site that somebody here visits could pass for such a page
+-- network.web_midi_port = 8080                           -- 1 to 65535; its TCP port
+-- network.web_midi_origins = "https://johnhw.github.io"  -- whose pages may connect, beside a file on the computer and its own server: where they are from, apart by spaces (the patch editor's own page; *: anyone's)
 
 ---------------------------------------------------------------------------
 -- Bluetooth

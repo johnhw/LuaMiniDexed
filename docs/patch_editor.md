@@ -525,7 +525,7 @@ edits, save the performance on the Pi.
 - **The page cannot search the network:** no browser lets a page do that. The Pi shows its address in Status.
 - **Network is off as it comes,** as it has no password: whoever is on your network can play, and set every parameter. So could a web site that you visit
   there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless `lua.script_sysex_network` allows them.
-- A page from the web instead of a file must be named in `network.web_midi_origins` (`"https://example.org"`), and the browser may refuse it all the same.
+- A page from the web instead of a file must be named in `network.web_midi_origins`. The [patch editor's own](https://johnhw.github.io/patch_editor/index.html) is there as it comes. A browser may refuse such a page all the same: then use the file.
 - One page at a time by the network: a new one takes the connection.
 - Bluetooth and USB serial have been tried with stand-ins only, not with a real browser and Pi.
 
