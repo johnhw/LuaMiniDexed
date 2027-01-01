@@ -298,7 +298,7 @@ parameters, so Lua, the matrix and each note's own LFOs move them; and a script 
 - **The loudness** goes by how many there are at once, n: each is (1 + n²)^-1/4, so that few are as loud as they are, and many, which have nothing in common, add up to the same. Within 3 dB from 1 to 60.
 - **By chance means exponential waits.** The first version cut the long ones off where the rate had gone up, and 13 % too many came; now the wait that is left is scaled with the rate. The host test counts ten minutes of them.
 - **A row at a pitch** needs each grain to begin between two frames: it is begun at the next, and so much further into the sound. Without that 440 Hz would be a mixture of 109 and 110 frames.
-- **Left out:** grains from the live input (the kernel has none), or from what the TGs play (it would be an effect); a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.
+- **Left out:** grains from the live input (the kernel has none), or from what the TGs play ([for lua-1.8](plan-1.8.md#grains-of-another-tg), as a source of the synth's, not an effect); a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.
 
 ## The drums: `src/cores/drums`
 

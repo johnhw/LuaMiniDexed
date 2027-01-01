@@ -27,6 +27,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 24 | **Two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (Filter Pos and Found when empty, banks with no performance, Delete on the first performance); and a save is offered before the restart that unlocks the card | small each |
 | 25 | **Drums that hit:** up to 16 sounds, layered on a key, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
 | 26 | **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
+| 27 | **Grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth. After the drums | medium |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
@@ -141,6 +142,25 @@ Asked for by the user on 1 January 2027, after hearing the kits: they lack punch
 - **The menus.** The drums are the farthest of any synth already: 23 items a drum, 18.2 actions to one on average ([`ui-graph.md`](ui-graph.md#what-it-found)). Sixteen with some 28 need a better way in: a sound chosen by playing its key, its items in Pitch, Filter, Volume and Noise. In the editor, the curves drawn.
 - **How many numbers:** some 450 a TG, from 190. What that does to a performance's file (only what is not the default is written), the matrix's list of targets, and the time to load.
 - **Whether the DX7's rates stay** for the decays, or milliseconds: times are plainer where a curve has its own number.
+
+## Grains of another TG
+
+Asked for by the user on 1 January 2027; not begun. [`grain`](../src/cores/grain/README.md) stays a synth that is played: **no effect slot for it** (the user's word). Worked out by reading, nothing tried.
+
+- **A source beside File and Shape:** TG 1 to 32. It is one more kind of clip: the last ten seconds or so of that TG, written round and round. In mono at first: 1 MB. The whole mix as a source may follow by the same way.
+- **One chunk late.** TGs are computed side by side on several cores, so a grain reads only what was finished in the chunk before: 3 to 5 ms, and no TG waits for another.
+- **Taken before the TG's volume,** so the original can be turned down and its grains stay.
+- **Position** is then how long ago, *Spray* how far about it, and *Scan* as now. **Freeze** stops the writing; a pedal, a button or the matrix can do it.
+- **Both on one channel, with Key Track 0:** each note brings its own cloud. On two channels: one is played, the other shapes it.
+- **Feedback:** a grain TG may be its own source, or two may be each other's, and an amount says how much of its own sound goes back into what is written. Always through a soft limit in the loop, and a filter of the lows that would pile up, so that it can be turned up and played, never run away.
+- **Drone, for every synth:** a switch in a TG's menu that holds the notes played until they are played again or it is turned off, and that a performance keeps, so that a cloud or a pad sounds with no key down. It is the host's, not the grain's. A script does it now ([`playing_together.md`](../docs/playing_together.md#a-drone)), on a TG whose channel is off; that TG's drone outlives a visitor's All Notes Off, and the switch's should too.
+
+**To settle first:**
+
+- Grains above their pitch, or any near the newest sound, run into the place being written: they begin far enough back for their length and speed, or they click.
+- A source is a TG's number: Take TGs, the undo of it and the editor's copying of a TG must carry it along. What a source that is the TG itself, or a TG that is not there, means in a file.
+- What Drone plays when a performance with it is loaded: its notes at once, or none until a key. What ends it: Panic surely; and how it goes with the pedals, mono and Unison.
+- The cost: the grains' is known (some 0.6 µs each), the copying of a TG's sound is to be measured, with as many sources as there may be.
 
 ## The kernels
 
