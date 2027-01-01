@@ -103,7 +103,9 @@
 	/* the DX7's filter), in dB (0: off) */				\
 	X (Overdrive,	"overdrive",	0,	60,	0,	1)			\
 	/* of several keys held in mono, the one that sounds (TMonoPriority) */	\
-	X (MonoPriority, "mono_priority", 0,	3,	0,	1)
+	X (MonoPriority, "mono_priority", 0,	3,	0,	1)	\
+	/* the notes played go on until they are played again (CSynthEngine::KeyDown) */ \
+	X (Drone,	"drone",	0,	1,	0,	1)
 
 enum TTGParam
 {

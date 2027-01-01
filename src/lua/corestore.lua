@@ -33,10 +33,10 @@ function Module.store(c, settings, ready, say)
   local prepared, waiting, dropped = {}, {}, {}
   local function held(tg) return waiting[tg] and not dropped[tg] end
   -- What a string's group says of it beside its text: what is made of both (cores/api.md, key)
-  local function key_of(p, voice)
+  local function key_of(p, voice, tg)
     local key, group = code.lists[p.row.list].key, p.path:match("^(.*%.)") or ""
     local v = voice.values[p.path]
-    return key and key(v, function(name) return voice.values[group .. name] end) or v
+    return key and key(v, function(name) return voice.values[group .. name] end, tg) or v
   end
   for name, kind in pairs(code.lists or {}) do
     if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, ready, say) end
@@ -61,7 +61,7 @@ function Module.store(c, settings, ready, say)
     for path, n in pairs(number) do
       local p = by_path[path]
       if p and prepared[p.row.list] then
-        local got = prepared[p.row.list].want(path .. " " .. tg, tg, key_of(p, voice))
+        local got = prepared[p.row.list].want(path .. " " .. tg, tg, key_of(p, voice, tg))
         if not got then waiting[tg] = true end
         values[n] = got or 0
       else
@@ -75,7 +75,7 @@ function Module.store(c, settings, ready, say)
   function store.drop(tg) dropped[tg] = true end
   function store.send_one(tg, voice, path)
     local row = by_path[path].row
-    if waiting[tg] or prepared[row.list] or row.made then store.send(tg, voice)
+    if waiting[tg] or prepared[row.list] or row.made or row.keyed then store.send(tg, voice)
     elseif number[path] then native.md_tg_voice_param(tg, number[path], spec_of.to_engine(row, voice.values[path], number)) end
   end
   function store.update(tg, _, voice) store.send(tg, voice) end         -- (the notes play on)

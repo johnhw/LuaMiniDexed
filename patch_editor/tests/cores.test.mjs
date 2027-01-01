@@ -42,7 +42,9 @@ function anyVoice(core, d, roll) {
 	return v;
 }
 // (a number that the engine has, and nothing is made of)
-const slide = core => core.names.find(p => fieldOf(core, p).type === 'number');
+// (not one that what is got ready first hangs on: the voice is sent with that)
+const keysWith = (core, path, v) => { const voice = core.initVoice(); put(voice, path, v); return core.wants(voice).map(w => w.key).join(); };
+const slide = core => core.names.find(p => { const f = fieldOf(core, p); return f.type === 'number' && keysWith(core, p, f.min) === keysWith(core, p, f.max); });
 const fieldOf = (core, path) => core.panel(layout.tg).schema.sections.voice.get(path);
 
 // (what its page fetches when it is first played)
@@ -207,7 +209,8 @@ test('every factory voice sounds, and as the same code does on this computer', a
 					if (buffer) apart = Math.max(apart, Math.abs(x - buffer.readFloatLE(4 * (256 * (n * Chunks + c) + i))));
 				}
 			}
-			assert.ok(most > 0.002, `${what}: silent (${most})`);
+			// (one made of what another TG plays: there is none here)
+			if (!(v.sound?.tg > 0)) assert.ok(most > 0.002, `${what}: silent (${most})`);
 			if (buffer) t.diagnostic(`${what}: peak ${most.toFixed(3)}, ${(100 * apart / most).toFixed(4)}% apart`);
 			assert.ok(apart < 5e-3 * Math.max(most, 0.01), `${what}: ${apart} apart, of ${most}`);
 		}

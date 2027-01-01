@@ -1174,6 +1174,15 @@ local function do_take(arg)
     end
     put_tg(x.to, tg)
   end
+  -- (a voice that is made of what another TG plays: of those taken with it, at its number here)
+  local at = {}
+  for _, x in ipairs(list) do at[x.tg] = x.to end
+  for _, x in ipairs(list) do
+    for _, path in ipairs(cores.of(x.to).OfTG) do
+      local to = at[S.voice_number(x.to, path)]
+      if to then S.voice_put(x.to, path, to) end
+    end
+  end
   S.display_changed()
   return true, nil, was
 end

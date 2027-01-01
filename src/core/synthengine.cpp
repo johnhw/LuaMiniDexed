@@ -21,6 +21,7 @@
 #include "common.h"
 #include "trace.h"
 #include "ramp.h"
+#include "tap.h"
 #include "notemod.h"
 #include "dsp/dsp.h"
 #include <string.h>
@@ -71,6 +72,7 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		m_nNoteLimitHigh[i] = 127;
 		m_nNoteShift[i] = 0;
 		memset (m_nKeyPitch[i], -1, sizeof m_nKeyPitch[i]);
+		memset (m_nDroned[i], 0, sizeof m_nDroned[i]);
 
 		m_pTG[i] = 0;
 		m_Played[i] = { 0, false };
@@ -133,7 +135,7 @@ CTG *CSynthEngine::GetSynth (unsigned nTG, unsigned nCore)
 	{
 		if (rCore.nChannels == 2 && !m_TGDelay[nTG][1].IsAllocated ()) m_TGDelay[nTG][1].Allocate (m_nMaxTGDelay);
 		m_pSynth[nTG][nCore] = (*rCore.pCreate) (m_nSampleRate, m_nOversampling, nTG, m_nEngineType);
-		if (m_pSynth[nTG][nCore] != 0) m_pSynth[nTG][nCore]->SetInfo (&rCore);
+		if (m_pSynth[nTG][nCore] != 0) m_pSynth[nTG][nCore]->SetInfo (&rCore), m_pSynth[nTG][nCore]->SetNumber (nTG);
 	}
 	return m_pSynth[nTG][nCore];
 }
@@ -149,6 +151,7 @@ bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 
 	m_pTG[nTG]->Control (CTG::ControlPanic, 0);
 	memset (m_nKeyPitch[nTG], -1, sizeof m_nKeyPitch[nTG]);
+	memset (m_nDroned[nTG], 0, sizeof m_nDroned[nTG]);
 	m_Curves.StopCores (nTG);
 	pNew->ClearSound ();			// (what its filters still had as the TG left it)
 	for (unsigned n = 0; n < pNew->GetInfo ()->nVoiceParams; n++) pNew->MoveVoiceParam (n, NAN);
@@ -172,6 +175,8 @@ static const unsigned TGDelayFade = 512;
 
 // The chunk
 
+static_assert (CTap::TGs >= CConfig::AllToneGenerators && CTap::MostFrames >= CConfig::MaxChunkSize, "tap.h");
+
 void CSynthEngine::BeginChunk (unsigned nFrames)
 {
 	assert (nFrames <= CConfig::MaxChunkSize);
@@ -182,6 +187,7 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 	m_KeysLock.Release ();
 	m_Curves.Process (nFrames, m_nSampleRate);
 	CBeat::Advance (nFrames, m_nSampleRate);
+	CTap::Begin ();
 
 	m_nShareNext = 0;
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
@@ -457,6 +463,7 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 	}
 	m_nTGParam[nTG][nParam] = nValue;
 	ApplyTGParam (nParam, nTG, (float) nValue);
+	if (nParam == TGParamDrone && nValue == 0) EndDrone (nTG, -1);
 }
 
 // A value to the engine, in the parameter's range (from a curve: between
@@ -477,6 +484,7 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 		break;
 	case TGParamReverbSend:	m_Effects.SetSend (CEffects::BusReverb, nTG, fValue / 99.0f);	break;
 	case TGParamDelaySend:	m_Effects.SetSend (CEffects::BusDelay, nTG, fValue / 99.0f);	break;
+	case TGParamDrone:	break;		// (SetTGParam's)
 	case TGParamPolyphony:	pTG->SetVoices ((uint8_t) Voices (nTG, (unsigned) lrintf (fValue)));	break;
 	case TGParamDelay:		// hundredths of a ms, to the nearest sample
 		m_nTGDelay[nTG] = (unsigned) lrintf (lrintf (fValue) * (float) m_nSampleRate
@@ -587,6 +595,7 @@ void CSynthEngine::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 	if (pitch >= 0 && pitch <= 127)
 	{
 		int nKey = pitch;
+		if (IsDroned (nTG, nKey)) return;	// (it goes on: EndDrone)
 		pitch = m_nKeyPitch[nTG][nKey];		// as it went down (-1: it did not)
 		m_nKeyPitch[nTG][nKey] = -1;
 	}
@@ -619,6 +628,13 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 		(*m_pEventHook) (m_pEventParam, CEventLog::KindKeyDown, nTG, pitch, velocity, nDelayUs);
 	}
 	int nKey = pitch;
+	if (nKey >= 0 && nKey <= 127 && IsDroned (nTG, nKey))	// played again: it ends
+	{
+		TGKeyUp (nTG, m_nKeyPitch[nTG][nKey], nDelayUs);
+		m_nKeyPitch[nTG][nKey] = -1;
+		m_nDroned[nTG][nKey / 32] &= ~(1u << nKey % 32);
+		return;
+	}
 	pitch = ApplyNoteLimits (pitch, nTG);
 	if (nKey >= 0 && nKey <= 127)
 	{
@@ -636,6 +652,23 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 	if (pitch >= 0)
 	{
 		TGKeyDown (nTG, pitch, velocity, nDelayUs, fGain);
+		if (nKey >= 0 && nKey <= 127 && m_nTGParam[nTG][TGParamDrone] != 0)
+		{
+			m_nDroned[nTG][nKey / 32] |= 1u << nKey % 32;
+			if (m_nTGParam[nTG][TGParamMono] != 0) EndDrone (nTG, nKey);	// (one note: the last)
+		}
+	}
+}
+
+// The notes that a TG's drone holds are let go, but for the key nBut (-1: all)
+void CSynthEngine::EndDrone (unsigned nTG, int nBut)
+{
+	for (int nKey = 0; nKey < 128; nKey++)
+	{
+		if (nKey == nBut || !IsDroned (nTG, nKey)) continue;
+		m_nDroned[nTG][nKey / 32] &= ~(1u << nKey % 32);
+		if (m_nKeyPitch[nTG][nKey] >= 0) TGKeyUp (nTG, m_nKeyPitch[nTG][nKey], 0);
+		m_nKeyPitch[nTG][nKey] = -1;
 	}
 }
 
@@ -761,10 +794,15 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	}
 	if (nControl == CTG::ControlPanic && nValue == 0)
 		for (unsigned i = CTG::ControlSustain; i <= CTG::ControlHold; i++) m_uchControl[nTG][i] = 0;
+	// (a drone outlives all notes off: a visitor's keyboard sends one. All its keys are the drone's)
+	if (nControl == CTG::ControlNotesOff && nValue == 0 && m_nTGParam[nTG][TGParamDrone] != 0) return;
 	// (their notes have ended: a key still held has none, and its key up must not end another key's
 	// that is at the same pitch by now)
 	if ((nControl == CTG::ControlPanic || nControl == CTG::ControlNotesOff) && nValue == 0)
+	{
 		memset (m_nKeyPitch[nTG], -1, sizeof m_nKeyPitch[nTG]);
+		memset (m_nDroned[nTG], 0, sizeof m_nDroned[nTG]);
+	}
 	m_uchControl[nTG][nControl] = nValue > 255 ? 255 : (uint8_t) nValue;
 	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue);
 	if (nControl == CTG::ControlPanic && nValue == 0) __atomic_store_n (&m_bTGDelayEnds[nTG], true, __ATOMIC_RELEASE);

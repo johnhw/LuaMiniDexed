@@ -89,6 +89,7 @@ public:
 	// Which core it is (whoever makes it says)
 	const TCoreInfo *GetInfo (void) const		{ return m_pInfo; }
 	void SetInfo (const TCoreInfo *pInfo)		{ m_pInfo = pInfo; }
+	void SetNumber (unsigned nTG)			{ m_nNumber = nTG; }	// whose it is, from 0 (tap.h)
 
 	// The queue's (tgevents.h)
 	virtual void keyup (int16_t pitch, unsigned nDelay = 0) = 0;
@@ -144,6 +145,8 @@ public:
 
 protected:
 	CTG (void) {}
+
+	unsigned m_nNumber = ~0u;
 
 private:
 	const TCoreInfo *m_pInfo = 0;

@@ -63,7 +63,7 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
   feel = "table", struck = "boolean" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, scale = 1, page = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
+  init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1, keyed = 1, of_tg = 1 }
 local GroupFields = { group = 1, count = 1, label = 1, short = 1, menu = 1, titled = 1, together = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }
@@ -192,6 +192,10 @@ local function check_row(row, count, bad)
   if row.move ~= nil and not Moves[row.move] then bad(path, "move: note, audio, step or no") end
   if (row.move == "audio" or row.move == "note") and not number then bad(path, "only a number moves at audio rate") end
   if row.target ~= nil then bad(path, "target: the host's routes' alone") end
+  for _, k in ipairs { "keyed", "of_tg" } do
+    if row[k] ~= nil and not (row[k] == true and kind ~= "string" and row.move == "no") then bad(path, k .. ': true, of one that is no string and has move = "no"') end
+  end
+  if row.of_tg and kind ~= "number" then bad(path, "of_tg: a number") end
   if row.affects ~= nil and not (row.affects == true and count) then
     bad(path, "affects: true, in a group with a count")
   end

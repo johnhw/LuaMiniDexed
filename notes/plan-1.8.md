@@ -27,7 +27,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 24 | Done: **two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (but an empty bank is, to be saved in); and changes are saved on a USB drive, or asked about, before the restart that unlocks the card | small each |
 | 25 | Done, to be heard: **drums that hit:** up to 16 sounds, layered, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
 | 26 | Done: **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
-| 27 | **Grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth. After the drums | medium |
+| 27 | Done, to be heard: **grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth | medium |
 | 28 | **What the user heard** on 1 January 2027, [below](#what-the-user-heard): the piano out of builds, the showcase, the grains no draft. The piano with stage 18, the rest after 25 and 29 | small to medium |
 | 29 | **The analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
 | 30 | **The user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. 1 to 5 first; 12 before any synth stops being a draft | medium, most parts small |
@@ -147,7 +147,7 @@ Asked for by the user on 1 January 2027, after hearing the kits: they lacked pun
 
 ## Grains of another TG
 
-Asked for by the user on 1 January 2027; not begun. [`grain`](../src/cores/grain/README.md) stays a synth that is played: **no effect slot for it** (the user's word). Worked out by reading, nothing tried.
+Asked for by the user on 1 January 2027, and made the same day. [`grain`](../src/cores/grain/README.md) stays a synth that is played: **no effect slot for it** (the user's word). Not heard by anybody yet.
 
 - **A source beside File and Shape:** TG 1 to 32. It is one more kind of clip: the last ten seconds or so of that TG, written round and round. In mono at first: 1 MB. The whole mix as a source may follow by the same way.
 - **One chunk late.** TGs are computed side by side on several cores, so a grain reads only what was finished in the chunk before: 3 to 5 ms, and no TG waits for another.
@@ -157,12 +157,11 @@ Asked for by the user on 1 January 2027; not begun. [`grain`](../src/cores/grain
 - **Feedback:** a grain TG may be its own source, or two may be each other's, and an amount says how much of its own sound goes back into what is written. Always through a soft limit in the loop, and a filter of the lows that would pile up, so that it can be turned up and played, never run away.
 - **Drone, for every synth:** a switch in a TG's menu that holds the notes played until they are played again or it is turned off, and that a performance keeps, so that a cloud or a pad sounds with no key down. It is the host's, not the grain's. A script does it now ([`playing_together.md`](../docs/playing_together.md#a-drone)), on a TG whose channel is off; that TG's drone outlives a visitor's All Notes Off, and the switch's should too. A performance that is loaded with it on waits for a key: loading makes no sound by itself (the user, 1 January 2027).
 
-**To settle first:**
+**As built** ([`engines.md`](engines.md#the-granular-synth-srccoresgrain), [for who plays it](../src/cores/grain/README.md#what-another-tg-plays)): 
 
-- Grains above their pitch, or any near the newest sound, run into the place being written: they begin far enough back for their length and speed, or they click.
-- A source is a TG's number: Take TGs, the undo of it and the editor's copying of a TG must carry it along. What a source that is the TG itself, or a TG that is not there, means in a file.
-- What ends a drone: Panic surely; and how it goes with the pedals, mono and Unison.
-- The cost: the grains' is known (some 0.6 µs each), the copying of a TG's sound is to be measured, with as many sources as there may be.
+- A grain above its pitch begins far enough back for its length and speed, one below it not too near the oldest end.
+- The source is a field of the voice, *Sound → TG*, not a choice of File or Shape. Take TGs and its undo carry it along. Its own number: only what is fed back. A TG that is not there: silence.
+- A drone is the engine's (`CSynthEngine::KeyDown`): a panic, the switch off and another synth end it; an All Notes Off does not. Pedals do as ever; in mono the last key alone; Unison has the switch for all its TGs, as they hear the same keys.
 
 ## What the user heard
 

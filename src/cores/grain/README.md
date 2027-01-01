@@ -15,6 +15,8 @@ else at its default. Mono or stereo, 8 to 32 bits, any rate; a minute in mono ta
 
 **Computed,** with no file (*Shape*): a choir that sings its way through the vowels, strings, bells, drops of water, wind. Six seconds each, and different all along, so that it matters where a grain is from.
 
+**Of another TG,** as it plays (*Sound → TG*): [below](#what-another-tg-plays).
+
 A file that is not there, or cannot be read: Problems says so, a plain tone plays, and the performance keeps the name.
 
 ## A voice
@@ -22,6 +24,7 @@ A file that is not there, or cannot be read: Problems says so, a plain tone play
 | Menu | What |
 |---|---|
 | Sound | *File* or *Shape*. *Root*: the key that plays it as it is; 0 is its own, if the file says one, else middle C |
+| TG, Feedback, Freeze | [what another TG plays](#what-another-tg-plays) |
 | Position, Spray | where in the sound the grains are from, and how far about that place. Spray 100 is anywhere |
 | Scan | how fast the place goes on, whatever the key: 100 as fast as the sound is, 25 four times as slow, 0 frozen, below 0 backwards. So a melody or a beat can be slowed down at its own pitch, and played at another with its own speed |
 | Size, Rate | how long a grain is, and how many there are a second. They overlap if size times rate is more than a second's worth: 100 ms at 40 Hz is four at once |
@@ -39,6 +42,22 @@ A file that is not there, or cannot be read: Problems says so, a plain tone play
 The mod wheel gives vibrato; EG Bias moves the position. A pitch bend or a vibrato moves the grains that sound already; all else is read as each grain begins. Volume, filter, overdrive and compressor are the TG's, as in every synth.
 
 **How many:** 16 notes, and 128 grains a TG (fewer if *Polyphony* is less). More than that are left out. The loudness stays about the same however many there are at once.
+
+## What another TG plays
+
+Set *Sound → TG* to another TG's number, and the grains are of what that TG has played in the last ten seconds or so, whichever synth it plays. File and Shape then do nothing.
+
+**To begin:** a piano or a pad on TG 1, *Cloud of TG 1* on TG 2, both on the same MIDI channel. Each key plays a note and its cloud. Now turn TG 1's volume down: the cloud stays, as it is taken before the volume and the filter.
+
+- *Position* is how long ago: 0 is now, 10 about a second, 100 some ten. *Spray* is how far about that.
+- *Scan* 0 keeps so long behind. Above 0 the grains catch up, below 0 they fall back further.
+- *Key Track* 0 plays it at its own pitch. Above 0 the key transposes it once more.
+- *Feedback* puts the grains' own sound back in with it, so that it builds up and changes each time round. It is held to full scale and its lows are taken out, so it can go to 100.
+- *Freeze*: nothing new comes in, and what was there can be played for as long as you like. The matrix, a button or a pedal can switch it (`voice.sound.freeze`).
+
+**On two channels,** one player plays and another shapes it. **With [Drone](../../../docs/playing_together.md#a-drone) on,** the cloud goes on with no key down.
+
+It is in mono, and 3 to 5 ms late at the soonest: a grain at a higher pitch, or a longer one, begins further back, so that it does not run into what is not yet played. A TG that is not there is silence, and so is the TG's own number with no feedback: *Cloud of TG 1* on TG 1 plays nothing. Each such TG takes 1 MB. In the other TG, what its effect sends, filter and compressor add is not heard.
 
 ## From a script
 
@@ -63,7 +82,7 @@ go through the TG's volume and effects, and a panic ends them.
 | [`core.mk`](core.mk) | what to compile |
 | [`lua/grain.lua`](lua/grain.lua) | the description, and the factory voices |
 | [`lua/clips.lua`](lua/clips.lua) | the card's files, got ready step by step by [`src/lua/prepare.lua`](../../lua/prepare.lua); `synth.grain` |
-| [`clip.cpp`](clip.cpp) | the sounds in memory: a file read, or a shape computed. What a WAV file says of itself is read by [`src/lua/wavhead.lua`](../../lua/wavhead.lua), its samples by [`audio/wavsamples.h`](../../audio/wavsamples.h), both the sampler's too |
+| [`clip.cpp`](clip.cpp) | the sounds in memory: a file read, a shape computed, or the last seconds of another TG ([`audio/tap.h`](../../audio/tap.h)). What a WAV file says of itself is read by [`src/lua/wavhead.lua`](../../lua/wavhead.lua), its samples by [`audio/wavsamples.h`](../../audio/wavsamples.h), both the sampler's too |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | the grains: when each begins, and what it adds to a block. Envelopes and LFO 1 are [`audio/dx7notes.h`](../../audio/dx7notes.h); notes, pedals and glides the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
 | [`params.h`](params.h) | its parameters' numbers and names for the C++, made of the Lua at each build |
 | [`coreapi.cpp`](coreapi.cpp) | the natives that [`clips.lua`](lua/clips.lua) uses |

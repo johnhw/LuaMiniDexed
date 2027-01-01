@@ -181,11 +181,11 @@ export function described(d, { schema, engine: M, number: place, first }) {
 	// A file of the person's, by its name: the parameter of a voice that names such a one: { path, value, to (where on the
 	// card it belongs) }, or null
 	const takes = file => listed.flatMap(p => { const got = p.list.dropped?.(file); return got ? [{ path: p.path, ...got }] : []; })[0] ?? null;
-	function wants(voice) {
+	function wants(voice, t = 0) {		// (t: which TG's, from 0)
 		return listed.flatMap(p => {
 			const v = valueOf(voice, p), { list } = p, of = p.path.slice(0, p.path.length - p.row.path.length);
 			if (!list.open || !(list.file || list.names().includes(v))) return [];
-			const key = list.file ? list.file : list.key ? list.key(v, name => valueOf(voice, byPath.get(of + name))) : v;
+			const key = list.file ? list.file : list.key ? list.key(v, name => valueOf(voice, byPath.get(of + name)), t + 1) : v;
 			if (key === '') return [];
 			const place = (name, x) => byPath.get(of + name).row.choices.indexOf(x);
 			return [{ at: p.at, key: `${p.row.list}\n${key}`, open: list.open(key, place), step: list.step, close: list.close, error: list.error, keep: list.keep, file: list.file }];
@@ -198,7 +198,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		const sent = Array.from({ length: tgs }, () => null);
 		return {
 			sync(t, voice, tg) {
-				const now = values(voice, tg), was = sent[t], need = wants(voice);
+				const now = values(voice, tg), was = sent[t], need = wants(voice, t);
 				const changed = was ? now.flatMap((v, i) => (v === was.now[i] ? [] : [i])) : [];
 				const keys = need.map(w => w.key).join('\0');
 				if (!was || keys !== was.keys || changed.length > LoadOver) call('prepare', t, Float32Array.from(now), need);

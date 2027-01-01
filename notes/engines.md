@@ -298,7 +298,10 @@ parameters, so Lua, the matrix and each note's own LFOs move them; and a script 
 - **The loudness** goes by how many there are at once, n: each is (1 + n²)^-1/4, so that few are as loud as they are, and many, which have nothing in common, add up to the same. Within 3 dB from 1 to 60.
 - **By chance means exponential waits.** The first version cut the long ones off where the rate had gone up, and 13 % too many came; now the wait that is left is scaled with the rate. The host test counts ten minutes of them.
 - **A row at a pitch** needs each grain to begin between two frames: it is begun at the next, and so much further into the sound. Without that 440 Hz would be a mixture of 109 and 110 frames.
-- **Left out:** grains from the live input (the kernel has none), or from what the TGs play ([for lua-1.8](plan-1.8.md#grains-of-another-tg), as a source of the synth's, not an effect); a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.
+- **Of another TG** (stage 27): each TG that is asked for leaves its last chunk in [`tap.h`](../src/audio/tap.h), before its volume, and the granular TG writes that into a ring of its own as its chunk begins. So no TG waits for another, nobody reads what is being written, and a TG nobody asks for costs a test of a number.
+  The ring is the TG's (`clips.key` has its number), as two TGs with one source have their own feedback and freeze. Places count up and are made smaller every six hours, so that they never run out of bits. Its length is a power of two: 10.9 s at 48 kHz, 1 MB.
+- **A source beside the others, not one more of File's or Shape's choices,** since it is a number that Take TGs must carry along (`of_tg` in the description).
+- **Left out:** grains from the live input (the kernel has none); the whole mix as a source, and another TG's sound in stereo; a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.
 
 ## The drums: `src/cores/drums`
 

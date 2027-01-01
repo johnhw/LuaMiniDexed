@@ -22,6 +22,7 @@
 #define _tonegenerator_h
 
 #include <synth_dexed.h>
+#include "tap.h"
 #include "tgbase.h"
 #include "tgparam.h"
 #include <stdint.h>
@@ -264,6 +265,7 @@ public:
 		m_SpinLock.Acquire ();
 		setGain (m_fGainSet);
 		startCompressor ();
+		m_nTapped = 0;
 		Take ();
 		bool bShrink = m_nVoicesTo != 0 && m_nVoicesTo < used_notes;
 		if (bShrink)
@@ -296,6 +298,14 @@ public:
 		}
 		m_SpinLock.Release ();
 		return bCompress && bWhole;
+	}
+
+	// (Dexed's, each part of a chunk as it is made; oversampled: of so many times the samples)
+	void tapped (const float *pBuffer, uint16_t nSamples)
+	{
+		const unsigned nTimes = over, nFrames = nSamples / nTimes;
+		if (CTap::IsWanted (m_nNumber)) CTap::Give (m_nNumber, pBuffer, 0, m_nTapped, nFrames, nTimes);
+		m_nTapped += nFrames;
 	}
 
 	// The compressor on a chunk Render left to it, under the lock
@@ -389,6 +399,7 @@ private:
 
 	// The events, as they fall due (CTGEvents)
 	friend CEvents;
+	unsigned m_nTapped = 0;			// frames of this chunk
 	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity, float fGain)
 	{
 		Dexed::keydown (uchKey, uchVelocity, fGain);

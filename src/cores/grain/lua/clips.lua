@@ -2,7 +2,8 @@
 -- (samplefiles.lua: each is a voice, too), or some that are computed, got ready by prepare.lua in steps (the C++ side: clip.h);
 -- and single grains for scripts.
 --
---   clips.key(file, get)    what a sound is known by: its file, or "/" and its shape
+--   clips.key(file, get, tg)   what a sound is known by: its file, or "/" and its shape; or "/live" and the TG that has it, as each
+--                           that plays another's sound has a ring of its own (sound.tg)
 --   synth.grain(tg, { at =, size =, pitch =, level =, pan =, shape =, reverse =, delay = })   one grain of the sound that TG has,
 --                           each field optional: where it begins (%, 0), ms (100), semitones from the sound as it is (0), dB (0),
 --                           -100 to 100 (0), the voice's shape (0), backwards, ms from now (0, to 10000; exact to the sample).
@@ -16,7 +17,10 @@ local M = {}
 M.StepBytes = 16384     -- of a file, in a pass of the main loop
 M.Keep = 30000          -- ms a sound that nobody plays is kept
 
-function M.key(file, get) return file ~= "" and file or "/" .. get("shape") end
+function M.key(file, get, tg)
+  if get("tg") > 0 then return "/live_sound_" .. tg end
+  return file ~= "" and file or "/" .. get("shape")
+end
 
 function M.start()
   require("native").md_clip_clear()             -- (Lua starts again: what was loaded is not known)
@@ -38,6 +42,7 @@ M.lists = {
     names = function() return files.names end,
     open = function(key)
       local native = require "native"
+      if key:find "^/live_sound_" then return result(native.md_clip_ring()) end
       if key:sub(1, 1) == "/" then return result(native.md_clip_shape(files.shape(key:sub(2)))) end
       local path = samplefiles.Dir .. "/" .. key
       local w, why = require("wavhead").read(path)
@@ -50,6 +55,7 @@ M.lists = {
 }
 
 M.looks = files.looks "Its Own"
+M.looks["sound.tg"] = { format = function(v) return v == 0 and "None" or "TG" .. v end }
 
 -- (a grain's numbers: the field, if it is not said, what is one in the C++, the least and the most)
 local Fields = { { "delay", 0, 1, 0, 10000 }, { "at", 0, 0.01, 0, 100 }, { "size", 100, 1, 1, 20000 }, { "pitch", 0, 1, -96, 72 },

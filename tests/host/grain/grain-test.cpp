@@ -167,6 +167,127 @@ static int Render (void)
 	return 0;
 }
 
+// A TG that makes its grains of what another plays: that one is a function of the time here
+template <typename F> static Stereo Live (G *p, unsigned nFrames, F Source, size_t nFrom = 0)
+{
+	Stereo X;
+	for (size_t n = nFrom; X.L.size () < nFrames; n += Block)
+	{
+		float S[Block];
+		for (unsigned i = 0; i < Block; i++) S[i] = Source (n + i);
+		CTap::Begin ();
+		if (CTap::IsWanted (0)) CTap::Give (0, S, 0, 0, Block);
+		const Stereo B = Play (p, Block);
+		X.L.insert (X.L.end (), B.L.begin (), B.L.end ()), X.R.insert (X.R.end (), B.R.begin (), B.R.end ());
+	}
+	return X;
+}
+static G *MakeLive (const std::string &rVoice)
+{
+	const unsigned nRing = CClip::OpenRing (Rate);
+	while (CClip::Step (nRing, 0) < 1) { }
+	G *p = new G ({ G::MaxVoices, Rate, 1, 2 });
+	p->SetNumber (2);
+	CTap::Begin (), CTap::Begin ();			// (what the test before gave is over)
+	p->LoadVoiceParams (Values ("sound.file=" + std::to_string (nRing) + " sound.tg=1 grain.rate=40 grain.size=100 width=0 env.rate1=99 env.rate4=99 " + rVoice).data ());
+	p->SetVoices (G::MaxVoices);
+	return p;
+}
+static void EndLive (G *p)
+{
+	delete p;
+	for (unsigned n = 1; n <= CClip::MaxClips; n++) CClip::Close (n);
+}
+static float Sine (size_t n, double fHz)	{ return 0.3f * sin (2 * M_PI * fHz * n / Rate); }
+// How much of it is not at fHz or close by (the grains' comings and goings): dB
+static double Besides (const std::vector<float> &X, double fHz)
+{
+	double c = 0, s = 0, t = 0;
+	std::vector<float> Rest = X;
+	for (size_t i = 0; i < X.size (); i++) Rest[i] *= pow (sin (M_PI * i / X.size ()), 4);
+	const double fAll = Power (Rest);
+	// (by a few narrow bands taken out one after the other)
+	for (double f = fHz - 120; f <= fHz + 120; f += (double) Rate / Rest.size ())
+	{
+		c = s = 0;
+		for (size_t i = 0; i < Rest.size (); i++) { const double a = 2 * M_PI * f * i / Rate; c += Rest[i] * cos (a), s += Rest[i] * sin (a); }
+		c *= 2.0 / Rest.size (), s *= 2.0 / Rest.size ();
+		for (size_t i = 0; i < Rest.size (); i++) { const double a = 2 * M_PI * f * i / Rate; Rest[i] -= c * cos (a) + s * sin (a); }
+	}
+	for (float f : Rest) t += f * f;
+	return 10 * log10 (t / Rest.size () + 1e-20) - 10 * log10 (fAll + 1e-20);
+}
+static void TestLive (void)
+{
+	char Text[200];
+	// As it is played, at its pitch; higher, lower, backwards, and no jump where the ring goes round or is written
+	for (const char *pVoice : { "track=0", "coarse=12", "coarse=24 grain.size=400", "coarse=-12 grain.size=400", "track=0 grain.reverse=100", "track=0 grain.position=99.9 grain.size=300" })
+	{
+		G *p = MakeLive (pVoice);
+		const double fHz = strstr (pVoice, "=12") ? 1000 : strstr (pVoice, "=24") ? 2000 : strstr (pVoice, "-12") ? 250 : 500;
+		p->keydown (60, 127);
+		Live (p, 11 * Rate, [] (size_t n) { return Sine (n, 500); });
+		const size_t nAt = 11 * Rate / Block * Block + Block;
+		const Stereo X = Live (p, Rate / 4, [] (size_t n) { return Sine (n, 500); }, nAt - Block + (nAt - Block < 11 * Rate ? Block : 0));
+		const double f = Besides (X.L, fHz);
+		sprintf (Text, "of another TG, %s: all at %g Hz, %.1f dB besides", pVoice, fHz, f);
+		Check (f < -45 && Level (X) > -25, Text, Level (X));
+		EndLive (p);
+	}
+	// How long ago: a knock is heard so much later. And how late at the soonest
+	for (double fPosition : { 0.0, 5.0, 50.0 })
+	{
+		G *p = MakeLive ("track=0 grain.size=40 grain.rate=100 grain.position=" + std::to_string (fPosition));
+		p->keydown (60, 127);
+		const std::vector<size_t> nStart = Starts (Live (p, 7 * Rate, [] (size_t n) { return n >= Rate && n < Rate + 50 ? 0.5f : 0; }));
+		const double fMs = nStart.empty () ? -1 : (nStart[0] - (double) Rate) * 1000 / Rate, fDue = fPosition * 0.01 * 524288 / Rate * 1000;
+		sprintf (Text, "position %g: %.1f ms later", fPosition, fMs);
+		Check (fMs >= fDue - 1 && fMs < fDue + 8, Text, fDue);
+		EndLive (p);
+	}
+	// Frozen: what comes then is not heard, and what was there is, for as long as one likes, past the place where the samples are numbered anew
+	{
+		G *p = MakeLive ("track=0 grain.spray=10 grain.position=10 grain.jitter=100");
+		auto Two = [] (size_t n) { return n < 3 * Rate ? Sine (n, 500) : Sine (n, 1700); };
+		p->keydown (60, 127);
+		Live (p, 3 * Rate - Block, Two);
+		p->SetVoiceParam (ParamSoundFreeze, 1);
+		Live (p, 20 * Rate, Two, 3 * Rate);
+		Stereo X = Live (p, Rate, Two, 23 * Rate);
+		Check (Partial (X.L, 1700) < Level (X) - 40 && Level (X) > -30, "frozen: the old one alone, 20 seconds on", Level (X));
+		p->SetVoiceParam (ParamSoundFreeze, 0);
+		Live (p, 4 * Rate, Two, 24 * Rate);
+		X = Live (p, Rate, Two, 28 * Rate);
+		Check (Partial (X.L, 500) < Level (X) - 40 && Level (X) > -30, "and going on again: the new one alone", Level (X));
+		EndLive (p);
+	}
+	// What goes round: none, some, and all there is, loud: it stays within bounds
+	for (int nFeedback : { 0, 50, 100 })
+	{
+		G *p = MakeLive ("track=0 grain.position=5 grain.spray=4 grain.size=200 level=" + std::string (nFeedback == 100 ? "24" : "0") + " sound.feedback=" + std::to_string (nFeedback));
+		for (int k : { 60, 64, 67, 71 }) if (k == 60 || nFeedback == 100) p->keydown (k, 127);
+		auto Burst = [] (size_t n) { return n < Rate / 4 ? Sine (n, 500) : 0; };
+		Live (p, 3 * Rate, Burst);
+		const Stereo X = Live (p, 2 * Rate, Burst, 3 * Rate);
+		if (nFeedback == 100) Live (p, 20 * Rate, Burst, 5 * Rate);
+		const Stereo Y = nFeedback == 100 ? Live (p, 2 * Rate, Burst, 25 * Rate) : X;
+		sprintf (Text, "feedback %d: %.1f dB, later %.1f", nFeedback, Level (X), Level (Y));
+		Check (nFeedback == 0 ? Level (X) < -150 : nFeedback == 50 ? Level (X) > -90 && Level (X) < -12 : fabs (Level (X) - Level (Y)) < 6, Text);
+		EndLive (p);
+	}
+	// Its own number: nothing comes from elsewhere. None: the kernel's own sound again. Nobody left: nothing is copied
+	{
+		G *p = MakeLive ("track=0 sound.tg=3");
+		p->keydown (60, 127);
+		Check (Level (Live (p, Rate, [] (size_t n) { return Sine (n, 500); })) < -150, "of itself, with no feedback: silence");
+		p->SetVoiceParam (ParamSoundTg, 1);
+		const bool bWanted = CTap::IsWanted (0) && CTap::IsWanted (2);
+		p->SetVoiceParam (ParamSoundTg, 0);
+		Check (bWanted && !CTap::IsWanted (0) && !CTap::IsWanted (2), "a TG's sound is copied while it is wanted");
+		EndLive (p);
+	}
+}
+
 int main (int argc, char **argv)
 {
 	if (argc > 1 && !strcmp (argv[1], "names"))
@@ -381,6 +502,7 @@ int main (int argc, char **argv)
 	GivenUp (Any, false, Check);
 	Keys (Any, Check);
 	for (unsigned n : { nTone, nLate, nBoth, nHigh }) CClip::Close (n);
+	TestLive ();
 	free (pMemory);
 	printf ("%d failed\n", s_nFailed);
 	return s_nFailed > 0;

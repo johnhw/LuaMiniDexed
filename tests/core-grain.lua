@@ -65,6 +65,44 @@ function M.playing()
   end
   print("NOTES", all, nan)
 end
+-- What another TG plays: TG 4 turned down and heard through TG 5's grains; frozen; and its notes over
+local function peak(tg)
+  local most = 0
+  require("tests.pump").wait(150, function() most = math.max(most, N.md_tg_peak(tg)) end)
+  return most
+end
+function M.live()
+  S.silence(4) S.silence(5)
+  S.set(4, "volume", 0)
+  S.set(5, "voice_data", nil)
+  S.load_bank_voice(5, 1, 13)
+  S.voice_put(5, "sound.tg", 4)
+end
+function M.live_notes()
+  S.note_on(4, 60, 100) S.note_on(5, 60, 100)
+  require("tests.pump").wait(300)
+  local through, own = peak(5) > 0.001, peak(4) == 0
+  S.voice_put(5, "sound.freeze", true)
+  S.silence(4)
+  require("tests.pump").wait(600)
+  local frozen = peak(5) > 0.001
+  S.voice_put(5, "sound.freeze", false)
+  require("tests.pump").wait(1200)
+  print("LIVE", through, own, frozen, peak(5) < 0.0001, S.voice_name(5))
+  S.set(4, "volume", 100)
+  menu.go("/TG5/Edit Voice/Sound/TG")
+  print("LIVETG", shown())
+end
+-- Two TGs taken from another performance, one made of the other: of that one, where it is now
+function M.taken()
+  local function tg(sound) return { core = { grain = { voice_data = { name = "Taken", sound = sound } } }, synth = "grain" } end
+  local performance = require "performance"
+  local root = { tg = { tg { shape = "bells" }, tg { tg = 1 }, tg { tg = 7 } } }
+  local peek = { name = "Other", scripts = "", p = require("perffile").parse(root, 1), tgs = { {}, {}, {} } }
+  assert(performance.take(peek, { { tg = 1, to = 6 }, { tg = 2, to = 7 }, { tg = 3, to = 8 } }, function(ok)
+    print("TAKEN", ok, S.voice_get(7, "sound.tg"), S.voice_get(8, "sound.tg"))
+  end))
+end
 function M.saved()
   local d = S.get(1, "voice_data")
   print("SAVED", d.sound.file, d.grain.rate, S.get(3, "voice_data").sound.file)

@@ -439,6 +439,7 @@ class Dexed
     // 1x and played in over runs of _N_ samples
     void refreshNotes(void);
     void effects(float *buffer, uint16_t n_samples);
+    virtual void tapped(const float *buffer, uint16_t n_samples) {} // MiniDexed: the notes together, before the volume and filter
     void getSamplesOver(float *buffer, uint16_t n_samples);
     void notesOver(float *out);
     void addRun(ProcessorVoice &voice, const int32_t *in, int at, int n, int32_t *sum, float *out);

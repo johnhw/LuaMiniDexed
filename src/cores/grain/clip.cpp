@@ -135,6 +135,32 @@ unsigned CClip::Open (TShape Shape)
 	return n;
 }
 
+unsigned CClip::OpenRing (float fRate)
+{
+	static const float Seconds = 10;
+	unsigned n, nFrames = 1 << 16;
+	while (nFrames < Seconds * fRate) nFrames *= 2;
+	CClip *p = Free (n);
+	if (p == 0 || !p->Room (nFrames, 1, fRate)) return 0;
+	p->m_nMask = nFrames - 1;
+	return n;
+}
+
+bool CClip::Write (const float *pFrames, unsigned n)
+{
+	for (unsigned i = 0; i < n; i++)
+	{
+		const uint32_t nAt = (uint32_t) (m_nEnd + i) & m_nMask;
+		const int16_t s = (int16_t) (pFrames[i] * 32767);
+		m_pSide[0][nAt] = s;
+		if (nAt < Guard) m_pSide[0][nAt + m_nFrames] = s;	// (four are read at once, over its end)
+	}
+	m_nEnd += n;
+	if (m_nEnd < 2 * Renumber) return false;
+	m_nEnd -= Renumber;
+	return true;
+}
+
 float CClip::Step (unsigned n, unsigned nBytes)
 {
 	if (IsReady (n)) return 1;
@@ -142,7 +168,7 @@ float CClip::Step (unsigned n, unsigned nBytes)
 	s_bNoMemory = false;
 	if (n < 1 || n > MaxClips || !s_Clip[n].m_bOpen) return -1;
 	CClip &r = s_Clip[n];
-	const float f = r.m_bFile ? r.Read (nBytes) : r.Compute (512);
+	const float f = r.m_bFile ? r.Read (nBytes) : r.m_nMask == 0 ? r.Compute (512) : r.Silence (1 << 14);
 	if (f >= 1) __atomic_store_n (&r.m_bReady, true, __ATOMIC_RELEASE);
 	return f;
 }
@@ -159,6 +185,15 @@ void CClip::Close (unsigned n)
 	__atomic_store_n (&r.m_bReady, false, __ATOMIC_RELEASE);
 	CArena::Large ().Free (r.m_pMemory);
 	r = CClip ();
+}
+
+// A ring's memory, so many samples a step
+float CClip::Silence (unsigned n)
+{
+	if (n > m_nFrames - m_nDone) n = m_nFrames - m_nDone;
+	memset (m_pSide[0] + m_nDone, 0, n * sizeof *m_pMemory);
+	m_nDone += n;
+	return m_nDone < m_nFrames ? (float) m_nDone / m_nFrames * 0.999f : 1;
 }
 
 float CClip::Read (unsigned nBytes)

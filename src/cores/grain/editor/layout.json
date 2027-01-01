@@ -5,6 +5,10 @@
 			{ "path": "sound.file", "when": { "path": "sound.file", "not": "" } },
 			{ "path": "sound.shape", "when": { "path": "sound.file", "is": "" } },
 			"sound.root" ] },
+		{ "group": "sound", "title": "Another TG's sound", "part": "sound", "items": [
+			"sound.tg",
+			"sound.feedback",
+			{ "path": "sound.freeze", "toggle": true } ] },
 		{ "group": "grain", "part": "sound", "items": [
 			{ "row": ["grain.position", "grain.spray"] },
 			"grain.scan",

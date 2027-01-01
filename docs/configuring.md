@@ -1106,6 +1106,7 @@ to follow a complete task.
 | **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
 | **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI](#midi)) |
 | **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Every Nth, and then Which Nth), Priority (only in mono: which of several keys held sounds), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
+| **Drone** | the notes you play go on until you play them again, or turn this Off ([how](playing_together.md#a-drone)) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
 | **Output Delay** | the whole TG sounds this many ms late |
 | **Compressor** | the TG's own: On, Pre-gain, Threshold, Ratio, Attack, Release |
@@ -2286,6 +2287,7 @@ with its range. The useful ones:
 | `pitch_bend = { range = 12, step = 1 }` | The bend's range in semitones (0-12). `step` 0 bends smoothly; 1-12 bends in steps of that many semitones, up to the range (range 12, step 1: a chromatic run to the octave). The wheel's travel is shared out evenly between the steps, so a wheel that sends only 7 bits reaches the top one too. |
 | `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. In mono it glides back too, when the upper key is let go. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
 | `mono = true` | One note at a time. Of several keys held the DX7 plays the highest, the other synths the last one struck: `mono_priority` has it otherwise. |
+| `drone = true` | The notes played go on, the keys up, until they are played again ([a drone](playing_together.md#a-drone)). TG menu: Drone. |
 | `mono_priority = "last"` | In mono, which of several keys held sounds: `"last"` (struck), `"highest"`, `"lowest"`, or `"synth"` (the default): as the synth has it. As that key is let go, the next by the same rule sounds. |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch` (see [Response curves](#response-curves)). TG menu: Response. |
 | `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and [`ini2lua.py`](../tools/ini2lua.py) write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |

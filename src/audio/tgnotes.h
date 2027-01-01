@@ -26,6 +26,7 @@
 #include "overdrive.h"
 #include "tgtone.h"
 #include "notemod.h"
+#include "tap.h"
 #include <stdio.h>
 #include <type_traits>
 
@@ -103,6 +104,7 @@ public:
 		{
 			if (m_Drive[c].active ()) m_Drive[c].process (pBuffer + c * nFrames, nFrames);
 		}
+		if (CTap::IsWanted (this->m_nNumber)) CTap::Give (this->m_nNumber, pBuffer, TCore::Channels == 2 ? pBuffer + nFrames : 0, 0, nFrames);
 		ApplyGain (pBuffer, nFrames);
 		m_Tone.Process (pBuffer, TCore::Channels == 2 ? pBuffer + nFrames : 0, nFrames);
 		this->m_SpinLock.Release ();

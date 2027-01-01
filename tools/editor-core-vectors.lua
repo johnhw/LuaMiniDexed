@@ -73,7 +73,7 @@ local function wants(v)
     if of and of.open then
       local group, there = p.path:match("^(.*%.)") or "", false
       for _, name in ipairs(of.names()) do there = there or name == v.values[p.path] end
-      local key = of.key and of.key(v.values[p.path], function(name) return v.values[group .. name] end) or v.values[p.path]
+      local key = of.key and of.key(v.values[p.path], function(name) return v.values[group .. name] end, 1) or v.values[p.path]
       if there and key ~= "" then
         of.open(key)
         some[#some + 1] = { key = key, open = called }

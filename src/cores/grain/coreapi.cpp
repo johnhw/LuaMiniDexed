@@ -46,6 +46,11 @@ int md_clip_shape (unsigned nShape)
 	return nShape < Shapes ? Opened (CClip::Open ((TShape) nShape)) : -1;
 }
 
+int md_clip_ring (void)
+{
+	return Opened (CClip::OpenRing (CLuaAPI::GetSynthesizer ()->GetEngine ()->GetSampleRate ()));
+}
+
 float md_clip_step (int nClip, unsigned nBytes)
 {
 	return CClip::Step ((unsigned) nClip, nBytes);

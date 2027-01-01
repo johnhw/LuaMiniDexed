@@ -40,7 +40,7 @@ typedef uint32_t U4 __attribute__ ((vector_size (16)));
 
 CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 :	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, 1),		// (a grain may fold as it is played high, but twice the rate would halve how many there can be)
-	m_pClip (CClip::Get (0)), m_nRandom (0x2545F491u * (rSetup.nTG + 1) | 1)
+	m_pClip (CClip::Get (0)), m_nTG (rSetup.nTG), m_nRandom (0x2545F491u * (rSetup.nTG + 1) | 1)
 {
 	memset (m_Grain, 0, sizeof m_Grain);
 	memset (m_Cloud, 0, sizeof m_Cloud);
@@ -48,6 +48,24 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 	Any[ParamGrainSize] = 120, Any[ParamGrainRate] = 20, Any[ParamTrack] = 100;
 	CDX7Notes::Init (Any + ParamCount);
 	LoadVoiceParams (Any);
+}
+
+CToneGenerator::~CToneGenerator (void)
+{
+	Want (0);
+}
+
+// What it makes its sound of: TG nSource's, from 1 (and its own, for what is fed back); 0: none
+void CToneGenerator::Want (unsigned nSource)
+{
+	if (nSource == m_nSource) return;
+	for (unsigned n : { m_nSource, nSource })
+	{
+		if (n == 0) continue;
+		CTap::Want (n - 1, n == nSource);
+		CTap::Want (m_nTG, n == nSource);
+	}
+	m_nSource = nSource;
 }
 
 bool CToneGenerator::IsClipUsed (const CClip *pClip)
@@ -75,7 +93,13 @@ void CToneGenerator::ClearClips (void)
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	if (n == ParamSoundFile) m_pClip = CClip::Get ((unsigned) Param (ParamSoundFile, 0, CClip::MaxClips));
+	if (n == ParamSoundFile)
+	{
+		const unsigned nClip = (unsigned) Param (ParamSoundFile, 0, CClip::MaxClips);
+		m_pClip = CClip::Get (nClip);
+		m_pRing = CClip::GetRing (nClip);
+	}
+	else if (n == ParamSoundTg) Want ((unsigned) Param (ParamSoundTg, 0, CTap::TGs));
 }
 
 void CToneGenerator::OnClear (void)
@@ -105,6 +129,41 @@ float CToneGenerator::Chance (void)
 	return (m_nRandom >> 8) * (1.0f / (1 << 24));
 }
 
+// Full scale at the most, and as it was up to half of that
+static inline float Held (float f)
+{
+	const float a = fabsf (f);
+	return a <= 0.5f ? f : copysignf (1 - 0.25f / a, f);
+}
+
+// What the other TG played in the chunk before, and how much of this one's own is to go round again, put into the ring: a block. The lows of
+// what goes round are taken out, as they would pile up; and it can be no louder than full scale, whatever the amount. Frozen,
+// the ring stays as it is
+void CToneGenerator::WriteRing (unsigned n)
+{
+	if (m_nChunk != CTap::Chunk ()) m_nChunk = CTap::Chunk (), m_nInChunk = 0;
+	const unsigned nFrom = m_nInChunk;
+	m_nInChunk += n;
+	const bool bFrozen = Param (ParamSoundFreeze, 0, 1) >= 0.5f;
+	if (bFrozen && m_fHeard == 0) return;
+	const float *pOther = m_nSource > 0 && m_nSource - 1 != m_nTG ? CTap::Get (m_nSource - 1, nFrom, n) : 0;
+	const float *pOwn = CTap::Get (m_nTG, nFrom, n);
+	// (ramps, so that a freeze or a knob does not click)
+	const float fHeard = bFrozen ? 0 : 1, fFed = fHeard * Param (ParamSoundFeedback, 0, 100) * 0.01f;
+	const float fHeardStep = (fHeard - m_fHeard) / n, fFedStep = (fFed - m_fFed) / n, fLow = 1 - expf (-6.2831853f * 40 / m_fSampleRate);
+	float X[BlockFrames];
+	for (unsigned i = 0; i < n; i++)
+	{
+		m_fHeard += fHeardStep, m_fFed += fFedStep;
+		const float fOwn = pOwn != 0 ? pOwn[i] : 0;
+		m_fLow += fLow * (fOwn - m_fLow);
+		X[i] = Held ((pOther != 0 ? pOther[i] * m_fHeard : 0) + (fOwn - m_fLow) * m_fFed);
+	}
+	m_fHeard = fHeard, m_fFed = fFed;
+	if (!m_pRing->Write (X, n)) return;
+	for (TGrain &r : m_Grain) if (r.pClip == m_pClip) r.nAt -= CClip::Renumber << 32;
+}
+
 CToneGenerator::TGrain *CToneGenerator::FreeGrain (void)
 {
 	const unsigned nMost = m_nVoices * (MostGrains / MaxVoices);	// (fewer notes, on a slow Pi: fewer grains)
@@ -122,10 +181,24 @@ void CToneGenerator::Cut (TGrain &r, const CClip *pClip, float fPosition, float 
 	const float fAll = pClip->GetFrames (), fMostFrames = 20 * m_fSampleRate;
 	r.nFrames = (unsigned) (fFrames < LeastFrames ? LeastFrames : fFrames < fMostFrames ? fFrames : fMostFrames);
 	// (it stays within the sound: what would go past its end is cut from a little before)
-	const float fSpan = fabsf (fStep) * r.nFrames;
-	float fAt = (fPosition - floorf (fPosition)) * fAll;
-	if (fAt + fSpan > fAll) fAt = fSpan < fAll ? fAll - fSpan : 0;
-	r.nAt = (int64_t) ((double) (fStep < 0 ? fAt + fSpan : fAt) * 4294967296.0);
+	fPosition -= floorf (fPosition);
+	if (pClip->GetMask () != 0)
+	{
+		// (a ring: how long ago. It goes on as the grain does: one that is quicker begins so far back that it does not come to where
+		// the sound ends, a slower one not where the ring is written over meanwhile. Frozen, the ring waits for none)
+		const float fOn = m_fHeard == 0 ? 0 : 1, fRoom = fAll - 4 * BlockFrames;
+		if (fabsf (fStep - fOn) * r.nFrames > 0.9f * fRoom) r.nFrames = (unsigned) (0.9f * fRoom / fabsf (fStep - fOn));
+		const float fGains = (fStep - fOn) * r.nFrames;
+		const float fLeast = BlockFrames + 8 * fabsf (fStep) + 4 + (fGains > 0 ? fGains : 0), fMost = fRoom + (fGains < 0 ? fGains : 0);
+		r.nAt = ((int64_t) pClip->GetEnd () << 32) - (int64_t) ((double) Limit (fPosition * fAll, fLeast, fMost) * 4294967296.0);
+	}
+	else
+	{
+		const float fSpan = fabsf (fStep) * r.nFrames;
+		float fAt = fPosition * fAll;
+		if (fAt + fSpan > fAll) fAt = fSpan < fAll ? fAll - fSpan : 0;
+		r.nAt = (int64_t) ((double) (fStep < 0 ? fAt + fSpan : fAt) * 4294967296.0);
+	}
 	r.nDone = 0;
 	const float fTop = 0.5f + 0.48f * fShape;
 	r.fUp = 1 / fTop, r.fDown = 1 / (1 - fTop);
@@ -170,7 +243,8 @@ void CToneGenerator::StartGrains (unsigned i, const float *p, float fPitch, unsi
 	const float fPosition = Limit (p[ParamGrainPosition], 0, 100) * 0.0099999f + Sourced (SourceEGBias);
 	for (; rCloud.fNext < nFrames; rCloud.fNext += fEvery * (1 + fJitter * (-logf (1 - Chance ()) - 1)))
 	{
-		const float fAt = fPosition + rCloud.fScan + fSpray * (Chance () - 0.5f);
+		float fAt = fPosition + rCloud.fScan + fSpray * (Chance () - 0.5f);
+		if (m_pRing != 0) fAt = fabsf (fPosition + fSpray * (Chance () - 0.5f)) - rCloud.fScan;	// (how long ago: none is yet to come)
 		float fOctave = fScatter * (2 * Chance () - 1);
 		if (Chance () < fOctaves) fOctave += Chance () < 0.5f ? -1 : 1;
 		const float fWay = Chance () < fReverse ? -1 : 1, fPan = 2 * Chance () - 1;
@@ -219,14 +293,16 @@ static inline V4 Parts (U4 n)
 struct TRead
 {
 	const int16_t *pSide;
-	int64_t nAt, nStep, nLast;
+	int64_t nAt, nStep, nFirst, nLast;
+	uint32_t nMask;
 	V4 At, Each, Up, Down;		// the window: how far through, and what is one over its two parts
 	float fGain[2];
 };
 // nFrames of it, a multiple of 8, added to both sides: eight at a time, step by step, as a Pi 4 does not look far ahead. Between the samples a cubic through
 // the four about it; the window is x * x * (3 - 2 x), up and down, which is nearly a cosine's, and nothing past its end.
-// Inside: no place is past an end of the sound
-template <bool Inside> static void ReadLoop (const TRead &r, float *pL, float *pR, unsigned nFrames)
+// Inside: no place is past an end of the sound. Ring: nor is any, but it goes round
+enum TWhere { Inside, AtAnEnd, Ring };
+template <TWhere Where> static void ReadLoop (const TRead &r, float *pL, float *pR, unsigned nFrames)
 {
 	static const unsigned N = 2;
 #define EACH for (unsigned i = 0; i < N; i++)
@@ -246,8 +322,8 @@ template <bool Inside> static void ReadLoop (const TRead &r, float *pL, float *p
 			for (const int16_t *&rq : q)
 			{
 				int64_t nSample = nAt >> 32;
-				if (!Inside) nSample = nSample < -3 ? -3 : nSample > r.nLast ? r.nLast : nSample;
-				rq = r.pSide + nSample - 1;
+				if (Where != Inside) nSample = nSample < r.nFirst ? r.nFirst : nSample > r.nLast ? r.nLast : nSample;
+				rq = Where == Ring ? r.pSide + ((uint32_t) (nSample - 1) & r.nMask) : r.pSide + nSample - 1;
 				nAt += nStep;
 			}
 			Four (q, a[i], b[i], c[i], d[i]);
@@ -288,7 +364,10 @@ void CToneGenerator::Read (TGrain &r, float fPitch, float *pL, float *pR, unsign
 	t.nAt = r.nAt;
 	t.nStep = (int64_t) (Limit (r.fStep * fPitch, -64, 64) * 4294967296.0);
 	// (the pitch may have gone up since it was cut: what is past an end is the last sample there, and the window goes on)
+	t.nFirst = -3;
 	t.nLast = (int64_t) r.pClip->GetFrames () + CClip::Guard - 3;
+	t.nMask = r.pClip->GetMask ();
+	if (t.nMask != 0) t.nLast = r.pClip->GetEnd () - 3, t.nFirst = r.pClip->GetEnd () - t.nMask + 2;
 	const float u = 1.0f / r.nFrames;
 	const V4 One = { 1, 1, 1, 1 }, Steps = { 0, 1, 2, 3 };
 	t.At = (Steps + (float) r.nDone + 0.5f) * u;
@@ -297,8 +376,9 @@ void CToneGenerator::Read (TGrain &r, float fPitch, float *pL, float *pR, unsign
 	t.fGain[0] = r.fGain[0], t.fGain[1] = r.fGain[1];
 	const int64_t nFirst = r.nAt >> 32, nEnd = (r.nAt + nAll * t.nStep) >> 32;
 	const bool bInside = nFirst >= 0 && nEnd >= 0 && nFirst < t.nLast && nEnd < t.nLast;
-	if (bInside) ReadLoop<true> (t, pL + nFrom, pR + nFrom, nAll);
-	else ReadLoop<false> (t, pL + nFrom, pR + nFrom, nAll);
+	if (t.nMask != 0) ReadLoop<Ring> (t, pL + nFrom, pR + nFrom, nAll);
+	else if (bInside) ReadLoop<Inside> (t, pL + nFrom, pR + nFrom, nAll);
+	else ReadLoop<AtAnEnd> (t, pL + nFrom, pR + nFrom, nAll);
 	r.nAt += n * t.nStep;
 	r.nDone += n;
 	if (r.nDone < r.nFrames) return;
@@ -308,6 +388,7 @@ void CToneGenerator::Read (TGrain &r, float fPitch, float *pL, float *pR, unsign
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 {
+	if (m_pRing != 0) WriteRing (n);
 	const float fShared = SharedPitch ();
 	float Pitch[MaxVoices], Sound[2][MaxFrames + 8];
 	uint8_t nOf[MaxVoices + 1] = { 0 };

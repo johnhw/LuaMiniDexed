@@ -43,6 +43,12 @@ lua T.changed()
 lua T.menus()
 lua T.saved()
 wait until 9000 T.quiet()
+lua T.taken()
+wait until 9000 T.quiet()
+lua T.live()
+wait until 9000 T.ready()
+lua T.live_notes()
+wait until 9000 T.quiet()
 lua T.single()
 wait until 9000 T.quiet()
 lua T.notes()
@@ -67,4 +73,7 @@ check "grain: a script's own" "$L" "SINGLE	true	true	2"
 check "grain: and what it may not say" "$L" "WRONG	nil	size: a number"
 check "grain: nor ask of no TG" "$L" "WRONG2	nil"
 check "grain: no more than there may be" "$L" "MOST	[0-9]"
+check "grain: another TG's sound, turned down; frozen; over" "$L" "LIVE	true	true	true	true	Cloud of TG 1"
+check "grain: taken from another performance with its TG; one whose TG stays behind" "$L" "TAKEN	true	6	7"
+check "grain: which, in the menu" "$L" "LIVETG	TG5[|]TG[|]TG4"
 check "grain: every TG, all its notes" "$L" "NOTES	true	false"

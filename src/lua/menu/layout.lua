@@ -440,7 +440,7 @@ M.Menus = {
     { "Overdrive", "overdrive", uses = "overdrive" }, { "Scale", "@tuning", uses = "tuning" },
     { "Pitch Bend", menu = "pitch_bend", uses = "pitch_bend" },
     { "Portamento", menu = "portamento", uses = "portamento" },
-    { "Poly/Mono", "mono", uses = "mono" }, { "Polyphony", "polyphony" },
+    { "Poly/Mono", "mono", uses = "mono" }, { "Drone", "drone" }, { "Polyphony", "polyphony" },
     { "Modulation", menu = "modulation", uses = "controllers" }, { "Channel", "channel" }, { "Device", "@device" },
     { "Note Limits", menu = "note_limits" },
     { "Unison", menu = "unison", multi = true }, { "Output Delay", "delay_ms", was = "Delay" },

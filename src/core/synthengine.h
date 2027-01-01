@@ -259,6 +259,8 @@ public:
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
+	bool IsDroned (unsigned nTG, int nKey) const	{ return (m_nDroned[nTG][nKey / 32] >> nKey % 32 & 1) != 0; }
+	void EndDrone (unsigned nTG, int nBut);
 	int16_t HeldPitch (int16_t pitch, unsigned nTG);	// a held key's note, else ApplyNoteLimits'
 	unsigned DelayFrames (unsigned nDelayUs) const;
 	void TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs);
@@ -328,6 +330,7 @@ private:
 	// The pitch each key went down as (-1: up): its key up goes there, if
 	// the limits or the shift have changed since
 	int8_t m_nKeyPitch[CConfig::AllToneGenerators][128];
+	uint32_t m_nDroned[CConfig::AllToneGenerators][4];	// a bit a key: held by the TG's drone (TGParamDrone), till it is played again
 	// SHARED: core 0 sets it, and core 1 for a curve, core 1 reads; guard: atomic
 	std::atomic<float> nMasterVolume;
 	float m_fMasterVolumeApplied;	// the gain of the last audio buffer: a

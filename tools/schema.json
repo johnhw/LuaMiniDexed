@@ -336,6 +336,7 @@
 	{"path": "compressor.release", "kind": "number", "default": 200, "min": 10, "max": 5000, "doc": "ms, and up"},
 	{"path": "mono", "kind": "bool", "default": false},
 	{"path": "mono_priority", "kind": "choice", "default": "synth", "choices": ["synth", "last", "highest", "lowest"], "doc": "in mono, which of several keys held sounds; synth: as the synth has it, the DX7 the highest, the others the last struck"},
+	{"path": "drone", "kind": "bool", "default": false, "doc": "the notes played go on, the keys up, until they are played again, or this is off; a panic ends them, an All Notes Off does not"},
 	{"path": "polyphony", "kind": "number", "default": 0, "min": 0, "max": 64, "doc": "the most notes the TG plays at once; 0: engine.polyphony"},
 	{"path": "phase", "kind": "choice", "default": "random", "choices": ["random", "sync"], "doc": "where each note's oscillators start: \"random\", a random phase (at zero if the voice has oscillator key sync on); \"sync\", at zero, as with key sync, so TGs playing one note together (a unison) start in phase"},
 	{"path": "pitch_bend.range", "kind": "number", "default": 2, "min": 0, "max": 12, "doc": "semitones"},

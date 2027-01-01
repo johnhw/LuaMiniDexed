@@ -540,6 +540,7 @@ inline void Dexed::effects(float *buffer, uint16_t n_samples)
   if (fx_drive.active())        // MiniDexed: the overdrive
     fx_drive.process(buffer, n_samples);
 
+  tapped(buffer, n_samples);
   filter(buffer, n_samples);
 }
 

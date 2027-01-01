@@ -55,6 +55,7 @@ public:
 	static const unsigned MostGrains = 128;		// a TG's; 8 for each note that it may play
 
 	CToneGenerator (const TTGSetup &rSetup);
+	~CToneGenerator (void);
 
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
@@ -98,11 +99,20 @@ private:
 	float Root (const float *pParam) const;
 	float Chance (void);			// 0 to 1
 	TGrain *FreeGrain (void);
+	void WriteRing (unsigned nFrames);
+	void Want (unsigned nSource);
 	void Cut (TGrain &rGrain, const CClip *pClip, float fPosition, float fFrames, float fStep, float fShape, float fGain, float fPan, float fWidth);
 	void StartGrains (unsigned i, const float *pParam, float fPitch, unsigned nFrames);
 	void Read (TGrain &rGrain, float fPitch, float *pL, float *pR, unsigned nFrames);
 
 	const CClip *m_pClip;
+	CClip *m_pRing = 0;			// the same, if it is another TG's sound, which is written here
+	const unsigned m_nTG;
+	unsigned m_nSource = 0;			// from 1; 0: none
+	uint32_t m_nChunk = 0;			// (tap.h)
+	unsigned m_nInChunk = 0;		// frames of it done
+	float m_fLow = 0;			// of what is fed back: taken out
+	float m_fFed = 0, m_fHeard = 0;		// how much of each was written last
 	TGrain m_Grain[MostGrains];
 	TCloud m_Cloud[MaxVoices];
 	unsigned m_nAsked = 0;			// grains that no note has

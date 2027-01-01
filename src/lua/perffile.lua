@@ -105,6 +105,7 @@ local HostRows = {
   { "mono", "bool", false },
   { "mono_priority", "choice", "synth", choices = { "synth", "last", "highest", "lowest" },
     doc = "in mono, which of several keys held sounds; synth: as the synth has it, the DX7 the highest, the others the last struck" },
+  { "drone", "bool", false, doc = "the notes played go on, the keys up, until they are played again, or this is off; a panic ends them, an All Notes Off does not" },
   { "polyphony", "number", 0, min = 0, max = 64, doc = "the most notes the TG plays at once; 0: engine.polyphony" },
   { "pitch_bend.range", "number", 2, min = 0, max = 12, doc = "semitones" },
   { "pitch_bend.step", "number", 0, min = 0, max = 12, doc = "0: smooth; else in steps of this many semitones, up to the range" },

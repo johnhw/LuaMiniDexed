@@ -7,16 +7,17 @@ namespace grain
 
 enum TVoiceParam
 {
-	ParamSoundFile, ParamSoundRoot, ParamGrainPosition, ParamGrainSpray, ParamGrainScan, ParamGrainSize,
-	ParamGrainRate, ParamGrainRateTrack, ParamGrainJitter, ParamGrainScatter, ParamGrainOctaves, ParamGrainReverse,
-	ParamGrainShape, ParamLevel, ParamWidth, ParamCoarse, ParamFine, ParamTrack, ParamCount
+	ParamSoundFile, ParamSoundTg, ParamSoundFeedback, ParamSoundFreeze, ParamSoundRoot, ParamGrainPosition,
+	ParamGrainSpray, ParamGrainScan, ParamGrainSize, ParamGrainRate, ParamGrainRateTrack, ParamGrainJitter,
+	ParamGrainScatter, ParamGrainOctaves, ParamGrainReverse, ParamGrainShape, ParamLevel, ParamWidth, ParamCoarse,
+	ParamFine, ParamTrack, ParamCount
 };
 
 static constexpr const char *const ParamName[ParamCount] =
 {
-	"sound.file", "sound.root", "grain.position", "grain.spray", "grain.scan", "grain.size", "grain.rate",
-	"grain.rate_track", "grain.jitter", "grain.scatter", "grain.octaves", "grain.reverse", "grain.shape", "level",
-	"width", "coarse", "fine", "track"
+	"sound.file", "sound.tg", "sound.feedback", "sound.freeze", "sound.root", "grain.position", "grain.spray",
+	"grain.scan", "grain.size", "grain.rate", "grain.rate_track", "grain.jitter", "grain.scatter", "grain.octaves",
+	"grain.reverse", "grain.shape", "level", "width", "coarse", "fine", "track"
 };
 
 }

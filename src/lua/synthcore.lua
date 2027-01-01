@@ -257,6 +257,8 @@ function Core.new(name, number_of)
       end
     end
   end
+  M.OfTG = {}                             -- (the parameters that are a TG's number: performance.take)
+  for _, p in ipairs(params) do if p.row.of_tg then M.OfTG[#M.OfTG + 1] = p.path end end
   M.names = names_of                      -- (what a string of this list may be)
   local function last_place(row) return #names_of(row.list) + #(others[row.list] or {}) - 1 end
 

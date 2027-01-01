@@ -80,6 +80,8 @@ A path is small letters, with dots for groups. `name`, `v`, `core`, `bank`, `voi
 | `made` | `true`, of one that is no string and has `move = "no"`: the engine does not have it. What a string of its group names is made with it (the pad's wave: `key`, below), again when it is set |
 | `after` | a TG's setting of a `bare` core: the host's row that it and those next to it come after, in a file |
 | `label`, `unit`, `step`, `doc` | how it is shown and stepped |
+| `keyed` | `true`: a string's `key` (below) hangs on it, so a change of it is a change of what the voice names. The C++ has it as well |
+| `of_tg` | `true`, of a number: a TG's (0: none). Taken from another performance with that TG, it is the TG's number here |
 | `scale` | `"time"`, of a number from 0 to 99: shown as the time that it stands for, 1 ms at 0 to 10 s at 99 (ten times as long every 24.75). The engine gets the number |
 | `page` | in a group with a count: the menu in the group's menu that has it (`"Filter"`). Press and turn goes to the same item of the next one there too. Names in files do not have it |
 
@@ -103,7 +105,7 @@ host's modules, but only inside its functions: the host's tools load it with no 
 | `banks()` | voice banks after the description's, from the card: the same form, `{ name =, voices = { [n] = voice } }`, n from 1 to 128. Numbers may be left out: the menus step over them, and a program change to one plays the nearest below |
 | `lists` | `{ fonts = { names = fn, ... } }`: `names()` gives the texts that a string may be, the first the default's |
 | | with `label`, `open`, `step` and `close` too, what a string names is **got ready first** ([`src/lua/prepare.lua`](../lua/prepare.lua) says what each does, and `prepare.result` makes it of what a native gave): read in steps in the main loop, while the TG plays on with the voice it had, and shared by the TGs. The class is given the voice when it is ready, and for the string `open`'s number, from 1; 0 if it cannot be had |
-| | `key(v, get)`, if what is got ready is not the text `v` alone: the name that `open` gets, made of others of the string's group too (`get("bandwidth")`). The same name is the same thing. What follows a line's end in it is not shown. `keep`: ms that one nobody wants is kept, if not a minute |
+| | `key(v, get, tg)`, if what is got ready is not the text `v` alone: the name that `open` gets, made of others of the string's group too (`get("bandwidth")`). The same name is the same thing. What follows a line's end in it is not shown. `keep`: ms that one nobody wants is kept, if not a minute |
 | `looks` | `{ ["font.program"] = { format = fn (value, get) } }`: how a parameter shows and steps, as [`menu/layout.lua`](../lua/menu/layout.lua)'s `Looks` has it. `get (name)`: another of its group |
 | `menus(layout)` | what the description cannot say of the menus, after they are made of it ([`menu/layout.lua`](../lua/menu/layout.lua); `layout.insert` puts an item after the one that edits a path, never by a name shown) |
 | `live(tg, path, v)` | sets one of `live` |
@@ -257,7 +259,7 @@ before the vectors. What the three write is committed.
 | Export | What |
 |---|---|
 | `lists.NAME` | `dropped(file)`: a file dropped on the page, by its name: the text a voice has for it and where it belongs on the card, `{ value, to }`, or null. `names()`: the texts that can be had without a card. `without`: what plays in place of one that cannot, as the page says it (the C++ is given 0) |
-| | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms. `file`: a file of the page's own that all of them open, fetched when a TG first has the synth ([`files.txt`](sampler/editor/files.txt): a line for each, and what prints it) |
+| | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get, tg)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms. `file`: a file of the page's own that all of them open, fetched when a TG first has the synth ([`files.txt`](sampler/editor/files.txt): a line for each, and what prints it) |
 | `drawings.NAME` | how loud each frequency comes through a filter: `reads`, the paths that it hangs on, and `curve(get, native)`, which gives `{ db, text }`: `db(Hz)`, a function, and what is said under it. `native(name, ...)` calls one of the core's natives, numbers only. Draw what the engine does, and hold it to that by a test ([`sid.test.mjs`](../../patch_editor/tests/sid.test.mjs)) |
 | `looks` | `{ "wave.root": (v, how) => text }`: how a value reads. `how.note(n)`: a key's name |
 
