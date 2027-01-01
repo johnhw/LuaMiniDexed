@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 are done, 16 is not begun; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 are done, 16 and 17 not begun; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -25,6 +25,7 @@
 | 14 | **The everything kernel, measured,** with all the synths in ([below](#the-kernels)) | small, then as it turns out |
 | 15 | **The showcase:** some eight performances and a script. Last, as it shows the rest | medium |
 | 16 | **SFZ files** in the sampler, with round robin ([below](#sfz-files); the user, 1 January 2027) | medium |
+| 17 | **Nine known faults** ([`open.md`](open.md#for-lua-18-nine-known-faults); the user, 1 January 2027) | small each, but for the first |
 
 **Hardware,** whenever the parts are there: the Surenoo SOC1602G; analogue inputs (ADS1115, MCP3008); an I2C encoder and a ring of LEDs; pin expanders (MCP23017); touch pads (MPR121). A decent range, though not all of it is tried: the docs say which is not.
 

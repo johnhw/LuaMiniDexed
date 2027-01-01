@@ -22,6 +22,23 @@ mechanisms written again in each module, and the price of the checks. **No featu
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
 a tagged release always has QEMU's whole run, whatever the host kernel said.
 
+## For lua-1.8: nine known faults
+
+Chosen by the user on 1 January 2027; not begun. More on each is under [Known problems](#known-problems). To look at first, as it is not known what they are:
+
+1. **The made-up users' nine faults** past 200 runs, before all others: seven say that a file was changed without a yes. Ours, or the harness's?
+2. **TCP to the kernel in QEMU** closes at once.
+3. **exFAT after a write error:** the next save is refused once more.
+
+Then the small mends:
+
+4. **Notes wait while a voice is stored or kept:** the files written by a job (`files.beside`), and the menu says "Stored" when it is so.
+5. **The DX7 TG's compressor, filter mode and output click as they are switched:** a short fade there; all else the same to the bit.
+6. **The plate reverb is too long below 44.1 kHz** (at 88.2 and up it was mended in lua-1.7).
+7. **Two live pages at once on one MIDI port:** a watch for each page, by the `watcher` that it sends, and a few at the most.
+8. **`debug.profile` repeats an old peak:** a window of its own, as the CPU guard has.
+9. **The watchdog's stop may be lost once:** interrupts off in `lj_dispatch_update`, a diff to LuaJIT.
+
 ## For lua-1.8: USB drives
 
 Tried on 31 December 2026 on two Pi 4s, with a FAT32 stick and an exFAT one. Recording to both works, at a stop and in the background, and 50 MB came back whole each time ([`recording.md`](recording.md#usb-drives)).
