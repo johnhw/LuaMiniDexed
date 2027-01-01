@@ -14,17 +14,19 @@ local fault = require "fault"
 local midi = require "midi"
 local mutesolo = require "mutesolo"
 local native = require "native"
+local perfs = require "performance"
 local response = require "response"
 local sched = require "sched"
 local sdram = require "sdram"
+local storage = require "storage"
 local tuning = require "tuning"
 local util = require "util"
 
 local Module = {}
 
 function Module.install(M, H, E)
-local names_item =
-  E.names_item
+local ask, is_open, names_item, redraw =
+  E.ask, E.is_open, E.names_item, E.redraw
 
 -- The MIDI devices registered so far (events.devices: those plugged in
 -- since boot; never taken away), as lists to choose from: "" (none, or
@@ -143,6 +145,34 @@ H.problems = { own = true,
 -- Unlock? Yes, then Select: a reboot that opens it, for that boot. Or to Sync? Yes: what has
 -- changed in RAM is written to it
 local unlock = false
+-- A restart loses what was changed and cannot be saved on a card that is locked: it is saved on a USB drive, if there is
+-- one; else that is asked first, as it is of other files that are in RAM alone
+local function unlock_card(it)
+  local function restart(said)
+    M.message("SD", "Restarting", said or "to unlock it")
+    card.reboot("normal")
+  end
+  local function if_sure(lost, said)
+    if not lost then return restart(said) end
+    if is_open(it) then
+      ask(it, "Lose changes?", nil, restart)
+      redraw()
+    end
+  end
+  local ram = sdram.status()
+  local files = ram.state == "on" and ram.unwritten > 0
+  perfs.ask_edited(function(_, _, edited)
+    local drive = edited and storage.first()
+    if not drive then return if_sure(edited or files) end
+    M.message("", "Saving", "on the USB drive", 30000, true)
+    local function done(ok, why)
+      if not ok then fault.warn("unlock", tostring(why)) end
+      if_sure(not ok or files, "Saved on USB")
+    end
+    local path, why = perfs.save_aside(drive, done)
+    if not path then done(nil, why) end
+  end)
+end
 H.card = { own = true,
   begin = function(_, _, fresh) if fresh then unlock = false end end,
   get = function(r)
@@ -159,12 +189,11 @@ H.card = { own = true,
     return r
   end,
   step = function(more) unlock = more end,
-  select = function()
+  select = function(it)
     if not unlock then return end
     unlock = false
     if card.mode() == "normal" then actions.run("sync") return end
-    M.message("SD", "Restarting", "to unlock it")
-    card.reboot("normal")
+    unlock_card(it)
   end,
 }
 end

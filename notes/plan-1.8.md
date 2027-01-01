@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 23, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 35, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 24, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 35, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -24,7 +24,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 21 | Done: **the patch editor:** files dropped anywhere on the page are imported, each as its Import takes it, for the TG shown or the one whose tab they are dropped on ([`drop.js`](../patch_editor/site/js/drop.js)); a WAV or a font is named in the voice, and the page says where on the card it goes (it is not heard in the page). The card's showcase and its start-up performance can be picked there. The bank of 32, the name kept and the number told were in 1.7 | medium |
 | 22 | Done: **a search through all menus** (Ctrl+F in a list on the HDMI screen: [`menu/find.lua`](../src/lua/menu/find.lua)), by words in any order of an item, its menu or what it sets; Enter highlights it there. A setting that is only in the file is found too: Enter says its value, and that it is in `minidexed.lua` | medium |
 | 23 | Done: **tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |
-| 24 | **Two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (Filter Pos and Found when empty, banks with no performance, Delete on the first performance); and a save is offered before the restart that unlocks the card | small each |
+| 24 | Done: **two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (but an empty bank is, to be saved in); and changes are saved on a USB drive, or asked about, before the restart that unlocks the card | small each |
 | 25 | **Drums that hit:** up to 16 sounds, layered on a key, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
 | 26 | **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
 | 27 | **Grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth. After the drums | medium |

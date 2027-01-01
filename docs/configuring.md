@@ -1075,7 +1075,7 @@ to follow a complete task.
 
 | In the top menu | |
 |---|---|
-| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Echoes Go On, whether the echoes and the reverb ring on [into the next performance](#performances) (`performance.tails`); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library`: Off, On (this performance has it: saved with it) or Always (there whatever performance plays, from now on: `lua.always_load`); [Take TGs](#where-they-live); USB Drive, for one with [sounds on it](performances.md#share-sounds-packs-and-usb-drives) |
+| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Echoes Go On, whether the echoes and the reverb ring on [into the next performance](#performances) (`performance.tails`); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library`: Off, On (this performance has it: saved with it) or Always (there whatever performance plays, from now on: `lua.always_load`); [Take TGs](#where-they-live); USB Drive, while one with [sounds on it](performances.md#share-sounds-packs-and-usb-drives) is plugged in |
 | **Tone** | the menu for each TG. When groups such as **TG1-8** appear, open the group first. |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
@@ -1483,7 +1483,7 @@ voice or operator parameter, an effect's parameter. MIDI → Learn has:
 | *Learn CC* | Learns one control for the parameter you showed last: Select, then move it. |
 | *Learnt CCs* | Each CC learnt and what it moves (turn to go through them). Select asks what to do with the one shown: *Keep*, *Forget*, or, if it moves the value wrongly, say what it is: *A knob*, *An encoder* (it sends 1 up, 127 or 65 down) or *Encoder from 64* (65 up, 63 down). |
 | *Forget CCs* | Select forgets them all: it asks first. |
-| *Save as File* | A [controller file](#controller-files) of what was learnt from one USB device: turn to choose which, Select asks. |
+| *Save as File* | A [controller file](#controller-files) of what was learnt from one USB device: turn to choose which, Select asks. There once something has been learnt from one. |
 | *Knob Pickup* | On: a learnt knob does nothing until it reaches its parameter's value, so the sound does not jump at the first touch. The screen says where both are: `50, knob 78`. A button does not wait. Kept over a restart. |
 
 **Two controllers** may send the same CC on the same channel. If they are USB devices with different names, each keeps its own job:
@@ -2109,7 +2109,7 @@ these, then edit `minidexed.lua`.
 | The reset button (`reset_button.pin`), as you power on | Hold it down, then switch on: a safe boot, with the card open | every mode |
 | The card, in a computer | Edit `minidexed.lua` | every mode |
 | The reset button, while running | Hold it for 10 s (`reset_button.unlock_hold`; it makes a safe reset on the way, at 3 s). It does not matter if it is still down as the Pi restarts | all but `headless-lockdown` |
-| The menus | **SD Card**, near the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select | all but `headless-lockdown` |
+| The menus | **SD Card**, near the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select. A performance that was changed and not saved is first saved on a USB drive, in its bank *Before Unlock*; without a drive you are asked | all but `headless-lockdown` |
 | A button or an encoder | Give it the action `reboot_normal`: `{ pin = 5, hold = "reboot_normal", hold_time = 10000 }` | all but `headless-lockdown` |
 | The serial console | `reboot normal` | all but `headless-lockdown` |
 | Telnet | `reboot normal` | `readonly`, `iron` |
@@ -2689,7 +2689,7 @@ them: you find a voice, hear it, and keep the ones you like.
   looked for in the voices' names and in those of their files and folders, in any order and any case: `yamaha brass 1`. A
   sound that is there many times, under whatever names, is found once.
 - **On the HDMI screen, Ctrl+F** anywhere in Library searches all of it as you type. The arrows play what
-  they go to, and Enter or Esc closes the list. Found keeps what Text looked for.
+  they go to, and Enter or Esc closes the list. Found keeps what Text looked for, and is there once something was found.
 - **To keep a voice,** press Select on it, or use Library → Keep. It goes into the first free place of a bank called
   Favourites, which is made when it is first needed (and another when it is full), and the TG has it from
   there. From then on it is a voice like any other, with a bank and a number. Edit Voice → Keep and

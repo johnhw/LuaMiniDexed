@@ -113,7 +113,7 @@ function M.run(log)
 
   -- 2. find
   menu.go("/TG1/Library/Find")
-  check("find", items(), "Text,Found")
+  check("find", items(), "Text")
   menu.event("select")
   local t = menu.text()
   check("a text", t and t.size, 16)

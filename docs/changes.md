@@ -41,6 +41,8 @@ From lua-1.7 on they are known for what they are.
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
 - **Widgets of your own on the HDMI screen:** a script draws in a panel with `panels.widget` ([how](configuring.md#hdmi-screen)).
 - **Large fonts of your own on the HDMI screen:** put them in `SD:/fonts`, and they are beside the built-in ones, by name. *Stage Fonts*, in the main menu while the Stage dashboard is on, chooses those of the performance's name and the tempo ([how](hdmi_stage.md#import-a-thedraw-font)).
+- **What can do nothing now is not in the menus:** *USB Drive* with no drive, *Save as File* with nothing learnt, *Found* with nothing found; and Delete passes over the start-up sound. An empty bank says so: save in it.
+- **Unlocking a read-only card loses no changes:** they are saved on a USB drive before the restart, or you are asked ([how](configuring.md#getting-back)).
 - **Ctrl+F searches all the menus** on the HDMI screen, and the settings that only the file has ([keys](quickstart.md)).
 - **Patch editor: drop files on the page** to import them: voices, banks, zips, performances, a TG; and a WAV or SoundFont for a synth that plays them ([how](patch_editor.md#files)).
 - **Patch editor: more to hear.** The card's showcase is in the list of performances.

@@ -1040,6 +1040,24 @@ function M.export_current(done)
   return path
 end
 
+-- Saves the performance as it is now on a USB drive ("USB:"), as a new file of a bank of its own there: for what the
+-- card cannot take (menu/box.lua: before the restart that unlocks it). done as M.save_new's. Returns the file's path,
+-- or nil and why (then done is not called)
+M.AsideBank = "001_Before Unlock"
+function M.save_aside(root, done)
+  local dir, name, n = ("%s/performance/%s"):format(root, M.AsideBank), safe_name(M.name()), 1
+  local taken = {}
+  local read, why = lfs.each(dir, function(file) taken[tonumber(file:match("^(%d+)_")) or 0] = true end)
+  if not read and not lfs.absent(dir) then return nil, why end          -- (else a number might only seem free)
+  while taken[n] do n = n + 1 end
+  local path = ("%s/%06d_%s%s"):format(dir, n, name, perf.Extension)
+  M.write_file(path, function()
+    beside(lfs.mkdirs, dir)
+    return M.text(jobs.pause("save"))
+  end, done)
+  return path
+end
+
 -- Puts a TG file (the editor's JSON: perfjson.lua) into TG t; the others
 -- play on. Returns true, or nil and why it was not.
 function M.load_tg(t, path, done)
@@ -1379,6 +1397,7 @@ local function do_select(arg)   -- (a select asked meanwhile is done after)
   end
   local id = arg.id
   if id == nil then
+    if st.perfs and not first_valid() then return nil, "Empty: Save, New" end    -- (a new folder, to be filled)
     id = first_valid() or 1
     strace("perf_set id=%u", id)
   end

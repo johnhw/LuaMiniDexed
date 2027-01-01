@@ -971,7 +971,8 @@ do
 end
 
 -- The box's own: devices, tuning, problems, the card (menu/box.lua)
-require("menu.box").install(M, H, { names_item = names_item })
+require("menu.box").install(M, H, { ask = ask, is_open = is_open,
+  names_item = names_item, redraw = redraw })
 
 ---------------------------------------------------------------------------
 -- Program, performance (the next and its name, whatever is shown), bank and TG up/down (buttons)

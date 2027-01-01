@@ -486,14 +486,14 @@ M.Menus = {
   macros = { fill = "macros_fill" },    -- (named as the performance has them)
   scripts = { fill = "scripts_fill" },  -- (the card's, for this performance)
 
-  performance = {
+  performance = { fill = "fx_fill",
     { "Load", "@performance", "load" }, { "Save", menu = "save", writes = true },
     { "Delete", "@performance", "delete", writes = true },
     { "Bank", "@perf_bank" }, { "PC Channel", "performance.select_channel", was = "PCCH", kept = true },
     { "Echoes Go On", "performance.tails", kept = true },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
     { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
-    { "USB Drive", menu = "stick" },
+    { "USB Drive", menu = "stick", when = function() return #require("stick").drives() > 0 end },
   },
   stick = { fill = "stick_fill" },      -- (a drive with sounds on it: menu/stick.lua)
   take = {                      -- (some of another performance's TGs: menu/take.lua)
@@ -519,10 +519,13 @@ M.Menus = {
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
     { "Learn", menu = "learn", inside = true },
   },
-  learn = {
+  learn = { fill = "fx_fill",
     { "Learn CC", "@learn", "learn", kept = true }, { "Learn Mode", "@learn", "mode", kept = true },
     { "Learnt CCs", "@learn", "list", kept = true }, { "Forget CCs", "@learn", "forget", kept = true },
-    { "Save as File", "@learn", "file" },
+    { "Save as File", "@learn", "file", when = function()       -- (of what a USB device taught)
+      for _, e in ipairs(require("learn").list()) do if e.usb then return true end end
+      return false
+    end },
     { "Knob Pickup", "midi.learn_pickup", kept = true },
   },
 }

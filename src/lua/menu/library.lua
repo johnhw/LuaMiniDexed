@@ -163,9 +163,9 @@ function M.install(H, E)
     if not folder then return end               -- (read again since: it has another number)
     for k = #m, 1, -1 do m[k] = nil end
     if i == 1 then
-      m[1] = { name = "Find", handler = H.menu, param = 0, menu = {
+      m[1] = { name = "Find", handler = H.menu, param = 0, menu = { fill = H.fx_fill,
         { name = "Text", handler = H.text, param = "library_find" },
-        { name = "Found", handler = H.library_voice, param = "found" } } }
+        { name = "Found", handler = H.library_voice, param = "found", when = function() return #voices_in("found") > 0 end } } }
       m[2] = { name = "Keep", handler = H.keep, writes = true }
     end
     -- (a folder and a file, or a zip, may be of one name; menu.go goes by names, and so does undo)
@@ -221,7 +221,7 @@ function M.install(H, E)
     done = function(text)
       local _, n = look_for((text:gsub("%s+$", "")))
       E.handle("back")
-      E.handle("up")                    -- (on Found)
+      if n > 0 then E.handle("up") end  -- (on Found)
       menu.message("Library", found_text, n == 1 and "1 voice" or n .. " voices")
     end,
   }

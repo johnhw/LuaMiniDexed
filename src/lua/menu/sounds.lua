@@ -231,10 +231,17 @@ local function load_perf(id, told)
   end)
 end
 
+-- What Load or Delete (it) goes to: not the start-up sound, which cannot be deleted
+local function can_have(it)
+  -- (another bank chosen and not listed yet: its first is meant)
+  local first = it.param == "delete" and perfs.bank() == 1 and perfs.chosen_bank() == 1
+  return function(id) return perfs.valid(id) and not (first and id == 1) end
+end
+
 -- Load and Delete (its param): turn through the bank's performances. Load loads each
 -- as it is come to, or on Select (select_to_load); Delete asks first
 H.performance = {
-  begin = function(_, _, fresh)
+  begin = function(it, _, fresh)
     -- a redraw starts again from the performance loaded, or asked for (not a
     -- parameter's redraw: a knob turned while browsing, or asked to delete); so
     -- does a bank change that left the selection out of step
@@ -246,6 +253,7 @@ H.performance = {
       s.selected_perf = next_valid(0, perfs.last() + 1, perfs.last(), true, perfs.valid)
       if not perfs.valid(s.selected_perf) then s.selected_perf = perfs.wanted() end
     end
+    if not can_have(it)(s.selected_perf) then s.selected_perf = next_valid(1, 1, perfs.last(), true, can_have(it)) end
   end,
   get = function(r, it)
     if not is_open(it) then
@@ -261,7 +269,7 @@ H.performance = {
   end,
   step = function(more, it)
     local value = s.selected_perf
-    s.selected_perf = next_valid(value, value, perfs.last(), more, perfs.valid)
+    s.selected_perf = next_valid(value, value, perfs.last(), more, can_have(it))
     if it.param == "load" and not select_to_load() then load_perf(s.selected_perf) end
   end,
   turn = function(more)                 -- (the bank)
@@ -291,7 +299,7 @@ H.performance = {
     end
   end,
   choices = function(it)
-    local names, ids = pick_banks(perfs.name, valid_to(perfs.last(), perfs.valid))
+    local names, ids = pick_banks(perfs.name, valid_to(perfs.last(), can_have(it)))
     local bank = perfs.bank()
     return { names = names, current = place(ids, s.selected_perf),
       choose = function(k)
