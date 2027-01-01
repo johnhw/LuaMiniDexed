@@ -1,0 +1,27 @@
+{
+	"parts": [["kit", "Kit"], ["drum1", "Drum 1"], ["drum2", "Drum 2"], ["drum3", "Drum 3"], ["drum4", "Drum 4"], ["drum5", "Drum 5"], ["drum6", "Drum 6"], ["drum7", "Drum 7"], ["drum8", "Drum 8"]],
+	"groups": [
+		{ "group": "", "title": "The kit", "part": "kit", "items": [
+			"play",
+			{ "path": "gate", "label": "Keys End It", "toggle": true },
+			"tune",
+			"decay",
+			"noise",
+			"level" ] },
+		{ "group": "drum", "part": "drum{n}", "items": [
+			{ "row": ["drum{n}.key", "drum{n}.last"] },
+			{ "row": ["drum{n}.choke", "drum{n}.claps"] },
+			"drum{n}.wave",
+			{ "row": ["drum{n}.tone", "drum{n}.tone_rate"] },
+			{ "row": ["drum{n}.pitch", "drum{n}.track"] },
+			{ "row": ["drum{n}.bend", "drum{n}.strike_rate"] },
+			{ "row": ["drum{n}.ratio", "drum{n}.mod"] },
+			"drum{n}.source",
+			{ "row": ["drum{n}.noise", "drum{n}.noise_rate"] },
+			"drum{n}.filter",
+			{ "row": ["drum{n}.cutoff", "drum{n}.resonance"] },
+			"drum{n}.drive",
+			"drum{n}.velocity",
+			{ "row": ["drum{n}.level", "drum{n}.pan"] } ] }
+	]
+}

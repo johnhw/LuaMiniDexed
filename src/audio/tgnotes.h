@@ -270,6 +270,13 @@ protected:
 		return false;
 	}
 
+	// The tuning is log2 (Hz) * (1 << 24); note 0 is 8.1758 Hz
+	float KeyPitch (uint8_t uchKey) const
+	{
+		const int32_t *p = m_pTuning;
+		return p != 0 ? (ReadShared (p[uchKey]) / 16777216.0f - 3.0313597f) * 12.0f : (float) uchKey;
+	}
+
 	// Each block: what bend and detune add to every note, in semitones; and note i's
 	// pitch in semitones (69: A4), fShared added, nFrames on in its glide
 	float SharedPitch (void) const
@@ -619,12 +626,6 @@ private:
 		unsigned n = 0;
 		for (unsigned i = 0; i < m_nHeld; i++) if (m_uchHeld[i] != uchKey) m_uchHeld[n++] = m_uchHeld[i];
 		m_nHeld = n;
-	}
-	// The tuning is log2 (Hz) * (1 << 24); note 0 is 8.1758 Hz
-	float KeyPitch (uint8_t uchKey) const
-	{
-		const int32_t *p = m_pTuning;
-		return p != 0 ? (ReadShared (p[uchKey]) / 16777216.0f - 3.0313597f) * 12.0f : (float) uchKey;
 	}
 	float LogLevel (unsigned i)		// log2: 1 is 6 dB, 0 silent
 	{

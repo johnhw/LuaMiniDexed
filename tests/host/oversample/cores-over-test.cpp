@@ -55,6 +55,10 @@ static CTG *Make (unsigned nCore, unsigned nTimes, bool bBright)
 		else if (!strcmp (q, "filter.type")) f = 1;
 		else if (!strcmp (q, "grain.size")) f = 100;
 		else if (!strcmp (q, "grain.rate")) f = 30;
+		else if (!strcmp (q, "play") || !strcmp (q, "gate") || !strcmp (q, "drum1.ratio")) f = 1;	// (the drums: one, whose notes hold)
+		else if (!strcmp (q, "drum1.wave")) f = 2;
+		else if (!strcmp (q, "drum1.pitch")) f = 60;
+		else if (!strcmp (q, "drum1.tone")) f = 99;
 		p->SetVoiceParam (n, f);
 	}
 	return p;

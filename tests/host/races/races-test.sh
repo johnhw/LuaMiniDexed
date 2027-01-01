@@ -6,7 +6,7 @@
 # Usage: tests/host/races/races-test.sh [SECONDS [SEED]]	(4 s, of a seed of its own)
 #
 . "$(dirname "$0")/../lib.sh"
-need_cores dexed square pad retro sampler analog epiano piano grain
+need_cores dexed square pad retro sampler analog epiano piano grain drums
 need_upstream sampler
 need_circle
 python3 "$SRC/cores/sampler/builtin.py" "$OUT/builtin.sf2"
@@ -19,7 +19,7 @@ FLAGS=(-O1 -g -std=c++17 -w -D__circle__ -DRASPPI=4 -fsanitize=thread --param ts
 "$PATCHES" copy circle "$OUT/circle-copy" include
 PIDS=()
 N=0
-for f in "$HERE/races-test.cpp" "${Engine[@]}" "$SRC/core/secondoutput.cpp" "$SRC"/cores/{dexed,square,pad,retro,sampler,analog,epiano,piano,grain}/tonegenerator.cpp "$SRC/cores/grain/clip.cpp" "$SRC/cores/epiano/engine/epiano.c" \
+for f in "$HERE/races-test.cpp" "${Engine[@]}" "$SRC/core/secondoutput.cpp" "$SRC"/cores/{dexed,square,pad,retro,sampler,analog,epiano,piano,grain,drums}/tonegenerator.cpp "$SRC/cores/grain/clip.cpp" "$SRC/cores/epiano/engine/epiano.c" \
 	 "$SRC/cores/pad/wave.cpp" "$SRC/cores/retro/chiposc.cpp" "$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC/support/arena.cpp" "$DEXED"/*.cpp \
 	 "$SRC"/audio/{recorder,venue_eq,click,eventlog,usbsound,usbaudioformat}.cpp; do
 	N=$((N + 1))

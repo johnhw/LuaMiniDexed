@@ -1,7 +1,7 @@
 # The engines: a SID, a sampler, pads and old chips
 
 > **Read it** before you change a core but `dexed`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
-> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026), `analog`, `epiano`, `piano` and `grain` (1 January 2027) are built, not yet heard.
+> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026), `analog`, `epiano`, `piano`, `grain` and `drums` (1 January 2027) are built, not yet heard.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
 > A DX7 note takes 1.2 us a block, a sampler's voice 1.1, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
 
@@ -296,3 +296,14 @@ parameters, so Lua, the matrix and each note's own LFOs move them; and a script 
 - **By chance means exponential waits.** The first version cut the long ones off where the rate had gone up, and 13 % too many came; now the wait that is left is scaled with the rate. The host test counts ten minutes of them.
 - **A row at a pitch** needs each grain to begin between two frames: it is begun at the next, and so much further into the sound. Without that 440 Hz would be a mixture of 109 and 110 frames.
 - **Left out:** grains from the live input (the kernel has none), or from what the TGs play (it would be an effect); a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.
+
+## The drums: `src/cores/drums`
+
+Our own, made on 1 January 2027 by [the plan](plan-1.8.md) ([its README](../src/cores/drums/README.md) has what a drum is made of). A whole kit on one TG, as a player expects, and not a drum to a TG, which would take eight of sixteen.
+
+- **What it costs:** COST
+- **Eight of one group:** 23 values a drum, 190 in all, the most of any synth here. The description says each row once (`count = 8`, and `each` for what differs); in C++ the names are made of one list too (`GetParamName`).
+- **No envelopes, LFOs and routes for each note:** a drum has its own rates, and with them the matrix would have had some 250 more rows to offer. Written down with the other exceptions in [`common.md`](../src/cores/common.md#the-exceptions-there-are).
+- **A scale does not reach a kit:** a key says which drum. With one drum over the keyboard it does.
+- **Middle C plays:** keys that no drum has play the kit an octave or more away, else a keyboard of 25 or 49 keys would be silent where a player tries it first.
+- **Left out:** a send and a filter for each drum (the host has them for a TG: the same kit on two TGs, with a range of keys each, does it); samples in the same kit (the sampler has kits of files). Not heard by the user yet.

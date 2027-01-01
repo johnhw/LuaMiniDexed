@@ -312,6 +312,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 
 - **The piano** (`piano`), an experiment, is a draft until the user has heard it: to keep, to make better ([`engines.md`](engines.md#the-piano-srccorespiano)) or to take out.
 - **The granular synth** (`grain`) is a draft until the user has heard it ([`engines.md`](engines.md#the-granular-synth-srccoresgrain)).
+- **The drums** (`drums`) are a draft until the user has heard them ([`engines.md`](engines.md#the-drums-srccoresdrums)).
 - **The electric piano** (`epiano`) is built, and a draft until the user has heard it. Left out, as the host has neither: the key's release velocity (a quick lift damps faster, and knocks) and a half pedal; the pedal's own thud, as a core is not told of the pedal; the stereo spread of the keys. Each would be for more than one core.
 - **`tools/audiopath.py` on a kernel with more synths than the DX7** (lint runs it on that one alone): the pad calls through a pointer (`RenderNotes`), which wants a line in its `Indirect`, and its `RenderBlock` has 50,800 bytes of stack, where 40,960 are allowed and a core has 128 KB. To settle with the everything kernel, stage 14 of [the plan](plan-1.8.md).
 - **After the synth cores' move into their folders** (27 December 2026): the whole QEMU suite, a build for every Pi, and the other cores on a real one. Done so far: the same machine code in QEMU's kernels (the DX7 alone, all five), the tests of what changed, and the DX7's kernel on the Pi 4.

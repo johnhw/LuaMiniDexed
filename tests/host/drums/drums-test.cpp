@@ -1,0 +1,300 @@
+// drums-test.cpp: the core drums: which drum a key plays, its pitch and its fall, how fast tone and noise die away, the noise's filter, chokes,
+// claps, pans, one drum over the keyboard, any numbers at all. drums-test.sh runs it.
+//	drums-test names		the parameters' names
+//	drums-test play < voices	each kit: its drums one by one, then a beat, as 16 bits stereo
+#include "tonegenerator.h"
+using namespace drums;
+namespace drums { extern const TCoreInfo Info; }
+#include "../cores/everycore.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+#include <vector>
+
+typedef CToneGenerator G;
+struct Stereo { std::vector<float> L, R; };
+static const unsigned Rate = 48000, Block = 128;
+static int s_nFailed = 0;
+static void Check (bool bOK, const std::string &rWhat, double fGot = 0)
+{
+	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", rWhat.c_str (), fGot);
+	if (!bOK) s_nFailed++;
+}
+static std::vector<float> Values (const std::string &rVoice)
+{
+	std::vector<float> V (G::VoiceParams, 0);
+	// (eight plain drums, a key each from 40 on)
+	for (unsigned d = 0; d < Drums; d++)
+	{
+		float *p = V.data () + ParamDrums + d * DrumParams;
+		p[DrumKey] = p[DrumLast] = 40 + d, p[DrumPitch] = 60, p[DrumToneRate] = p[DrumNoiseRate] = 40, p[DrumClaps] = 1, p[DrumCutoff] = 100, p[DrumRatio] = 1;
+	}
+	for (size_t n = 0; n < rVoice.size ();)
+	{
+		const size_t nIs = rVoice.find ('=', n), nEnd = std::min (rVoice.find (' ', n), rVoice.size ());
+		unsigned i = 0;
+		if (nEnd > n)
+		{
+			while (i < G::VoiceParams && rVoice.substr (n, nIs - n) != Info.GetParamName (i)) i++;
+			if (i == G::VoiceParams) Check (false, "no such parameter: " + rVoice.substr (n, nIs - n));
+			else V[i] = atof (rVoice.c_str () + nIs + 1);
+		}
+		n = nEnd + 1;
+	}
+	return V;
+}
+static G *Make (const std::string &rVoice, unsigned nRate = Rate)
+{
+	G *p = new G (G::MaxVoices, nRate);
+	p->LoadVoiceParams (Values (rVoice).data ());
+	p->SetVoices (G::MaxVoices);
+	return p;
+}
+static Stereo Play (G *p, unsigned nFrames)
+{
+	Stereo X;
+	while (X.L.size () < nFrames)
+	{
+		float B[2 * Block] = { 0 };
+		if (p->Render (B, Block)) p->FinishChunk (B, Block);
+		X.L.insert (X.L.end (), B, B + Block), X.R.insert (X.R.end (), B + Block, B + 2 * Block);
+	}
+	for (auto *pX : { &X.L, &X.R }) for (float f : *pX) if (!(fabsf (f) < 1e5f)) { Check (false, "a finite sample", f); break; }
+	return X;
+}
+static Stereo One (const std::string &rVoice, int nKey, unsigned nFrames, unsigned nRate = Rate, int nVelocity = 127)
+{
+	G *p = Make (rVoice, nRate);
+	p->keydown (nKey, nVelocity);
+	const Stereo X = Play (p, nFrames);
+	delete p;
+	return X;
+}
+static double Level (const std::vector<float> &X, size_t nFrom = 0, size_t nTo = ~(size_t) 0)
+{
+	double f = 1e-20;
+	nTo = std::min (nTo, X.size ());
+	for (size_t i = nFrom; i < nTo; i++) f += X[i] * X[i];
+	return 10 * log10 (f / (nTo - nFrom));
+}
+// Its pitch there, by where it goes up through nothing
+static double Hz (const std::vector<float> &X, size_t nFrom, size_t nTo, unsigned nRate = Rate)
+{
+	double fFirst = -1, fLast = -1;
+	unsigned n = 0;
+	for (size_t i = nFrom + 1; i < nTo; i++) if (X[i - 1] < 0 && X[i] >= 0)
+	{
+		fLast = i - X[i] / (X[i] - X[i - 1]);
+		if (fFirst < 0) fFirst = fLast; else n++;
+	}
+	return n > 0 ? n * nRate / (fLast - fFirst) : 0;
+}
+static double Key (double fHz)	{ return 69 + 12 * log2 (fHz / 440); }
+static unsigned Notes (G *p)	{ unsigned a, b; return p->GetVoiceCount (a, b); }
+
+static int Render (void)
+{
+	char Name[100];
+	while (scanf ("%99s", Name) == 1)
+	{
+		float V[G::VoiceParams];
+		for (float &f : V) if (scanf ("%f", &f) != 1) return 2;
+		G *p = new G (G::MaxVoices, Rate);
+		p->LoadVoiceParams (V);
+		p->SetVoices (G::MaxVoices);
+		fprintf (stderr, "%-16s", Name);
+		auto Put = [] (const Stereo &X) { for (size_t i = 0; i < X.L.size (); i++) for (float f : { X.L[i], X.R[i] })
+		{
+			const int16_t s = (int16_t) (32767 * (f > 1 ? 1 : f < -1 ? -1 : f));
+			fwrite (&s, 2, 1, stdout);
+		} };
+		float fPeak = 0;
+		auto Peak = [&] (const Stereo &X) { float f = 0; for (size_t i = 0; i < X.L.size (); i++) f = fmaxf (f, fmaxf (fabsf (X.L[i]), fabsf (X.R[i]))); fPeak = fmaxf (fPeak, f); return f; };
+		const bool bKit = V[ParamPlay] < 1;
+		static const int Tune[8] = { 36, 48, 43, 51, 60, 55, 63, 67 };
+		for (unsigned d = 0; d < 8; d++)	// (each: its peak, and its loudest tenth of a second)
+		{
+			const int nKey = bKit ? (int) V[ParamDrums + d * DrumParams + DrumKey] + (d == 1) : Tune[d];
+			p->keydown (nKey, 110);
+			const Stereo X = Play (p, Rate / 2);
+			p->keyup (nKey);
+			Put (X);
+			fprintf (stderr, " %5.1f/%5.1f", 20 * log10 (Peak (X) + 1e-9), 10 * log10 (pow (10, Level (X.L, 0, 4800) / 10) + pow (10, Level (X.R, 0, 4800) / 10)));
+		}
+		static const struct { int nKey; const char *pSteps; } Beat[] = {
+			{ 36, "x..x..x...x.....x..x..x...x....." }, { 38, "....x.......x..o....x.......x..." }, { 42, "x.o.x.o.x.o.x...x.o.x.o.x.o.x..." }, { 46, "..............x...............x." },
+			{ 39, "....................x.......x..." }, { 45, "..........................x..x.." }, { 41, "...........................x...x" }, { 56, "..x..x..x.....x................." }, { 49, "x..............................." } };
+		double fBeat = 0;
+		for (unsigned s = 0; s < 40; s++)
+		{
+			for (const auto &r : Beat) if (bKit && s < 32 && r.pSteps[s] != '.') p->keydown (r.nKey, r.pSteps[s] == 'x' ? 110 : 60);
+			if (!bKit && s < 32) p->keydown (Tune[s % 8], 100);
+			const Stereo X = Play (p, Rate / 8);
+			if (!bKit && s < 32) p->keyup (Tune[s % 8]);
+			Put (X), Peak (X);
+			fBeat += pow (10, Level (X.L) / 10) + pow (10, Level (X.R) / 10);
+		}
+		fprintf (stderr, "  beat %5.1f, peak %5.1f\n", 10 * log10 (fBeat / 40), 20 * log10 (fPeak));
+		delete p;
+	}
+	return 0;
+}
+
+int main (int argc, char **argv)
+{
+	if (argc > 1 && !strcmp (argv[1], "names"))
+	{
+		for (unsigned i = 0; i < G::VoiceParams; i++) printf ("%s ", Info.GetParamName (i));
+		return Info.GetParamName (G::VoiceParams) != 0;
+	}
+	if (argc > 1) return Render ();
+	char Text[200];
+
+	// A tone: its pitch at each rate, and the key has none of it in a kit
+	for (unsigned nRate : { 44100u, 48000u, 96000u, 192000u })
+	{
+		const double f = Key (Hz (One ("drum1.tone=99 drum1.pitch=57", 40, nRate, nRate).L, nRate / 10, nRate / 2, nRate));
+		sprintf (Text, "its pitch, at %u Hz", nRate);
+		Check (fabs (f - 57) < 0.02, Text, f);
+	}
+	// Which drum
+	auto Which = [&] (const std::string &rKeys, int nKey)	// (each of another pitch)
+	{
+		std::string V = rKeys;
+		for (unsigned d = 0; d < Drums; d++) V += " drum" + std::to_string (d + 1) + ".tone=99 drum" + std::to_string (d + 1) + ".pitch=" + std::to_string (50 + 4 * d);
+		const Stereo X = One (V, nKey, Rate / 2);
+		return Level (X.L) < -100 ? 0 : (int) lround ((Key (Hz (X.L, Rate / 10, Rate / 2)) - 50) / 4) + 1;
+	};
+	bool bAll = true;
+	for (int d = 0; d < 8; d++) bAll = bAll && Which ("", 40 + d) == d + 1;
+	Check (bAll, "a key each");
+	bAll = true;
+	for (int d = 0; d < 8; d++) for (int o = -3; o <= 6; o++) bAll = bAll && Which ("", 40 + d + 12 * o) == d + 1;
+	Check (bAll, "and again in each octave");
+	const std::string Over = "drum1.key=40 drum1.last=50 drum2.key=44 drum2.last=46 drum3.key=49 drum3.last=70 drum4.key=46 drum4.last=46";
+	for (int k = 5; k <= 8; k++) bAll = bAll && Which (Over + " drum" + std::to_string (k) + ".key=0 drum" + std::to_string (k) + ".last=0", 42) == 1;
+	const std::string Away = Over + " drum5.key=0 drum5.last=0 drum6.key=0 drum6.last=0 drum7.key=0 drum7.last=0 drum8.key=0 drum8.last=0";
+	Check (bAll && Which (Away, 44) == 2 && Which (Away, 45) == 2 && Which (Away, 46) == 4 && Which (Away, 48) == 1 && Which (Away, 49) == 3 && Which (Away, 50) == 1 && Which (Away, 51) == 3,
+		"over each other: the one that begins there, else the one with fewer keys");
+	double f = Key (Hz (One ("drum1.tone=99 drum1.pitch=50 drum1.last=50 drum1.track=100", 47, Rate).L, Rate / 10, Rate / 2));
+	f = Key (Hz (One ("drum1.tone=99 drum1.pitch=50 drum1.last=52 drum1.track=100", 50, Rate).L, Rate / 10, Rate / 2));
+	Check (fabs (f - 60) < 0.02, "its pitch goes up with its keys", f);
+	f = Key (Hz (One ("play=1 drum1.tone=99 drum1.pitch=50", 67, Rate).L, Rate / 10, Rate / 2));
+	Check (fabs (f - 57) < 0.02, "one drum over the keyboard", f);
+	// The bend: from above down to its pitch
+	{
+		const Stereo X = One ("drum1.tone=99 drum1.pitch=57 drum1.bend=24 drum1.strike_rate=50 drum1.tone_rate=20", 40, Rate);
+		const double a = Key (Hz (X.L, 0, Rate / 50)), b = Key (Hz (X.L, Rate * 3 / 4, Rate));
+		sprintf (Text, "a bend: from %.1f to %.2f", a, b);
+		Check (a > 75 && a < 81 && fabs (b - 57) < 0.1, Text);
+	}
+	// How fast they die away: 60 dB in the rate's time
+	for (int r : { 20, 40, 60, 80 })
+	{
+		const double fTime = 0.004 * exp2 ((99 - r) / 7.7);
+		for (const char *pWhat : { "tone", "noise" })
+		{
+			const Stereo X = One ("drum1." + std::string (pWhat) + "=99 drum1." + pWhat + "_rate=" + std::to_string (r), 40, (unsigned) (Rate * fTime) + Block);
+			const size_t n = (size_t) (fTime * Rate), w = n / 5;
+			const double fFall = Level (X.L, 0, w) - Level (X.L, 3 * w, 4 * w);
+			sprintf (Text, "%s at rate %d: so many dB down in three fifths of its %.3f s", pWhat, r, fTime);
+			Check (fabs (fFall - 36) < (r == 80 ? 6 : 4), Text, fFall);
+		}
+	}
+	// A second sine: sidebands where a DX7 has them: the tone's own goes, the others come
+	{
+		auto Part = [] (const std::vector<float> &X, double fHz)
+		{
+			double c = 0, s = 0;
+			for (size_t i = 0; i < X.size (); i++)
+			{
+				const double w = 0.5 - 0.5 * cos (2 * M_PI * i / X.size ()), a = 2 * M_PI * fHz * i / Rate;
+				c += w * X[i] * cos (a), s += w * X[i] * sin (a);
+			}
+			return 20 * log10 (sqrt (c * c + s * s) + 1e-9);
+		};
+		const std::vector<float> X = One ("drum1.tone=99 drum1.pitch=81 drum1.mod=80 drum1.ratio=0.5 drum1.strike_rate=0 drum1.tone_rate=0", 40, Rate / 2).L;
+		// (index 13.07 rad * 2^(-19/8) = 2.52, a little less as it falls: J0 -0.06, J1 0.49, J2 0.45)
+		const double a = Part (X, 880), b = Part (X, 1320), c = Part (X, 1760);
+		sprintf (Text, "moved by a second sine: %.1f dB, beside it %.1f and %.1f", a, b, c);
+		Check (b > a + 8 && fabs (b - c) < 4, Text);
+	}
+	// The noise's filter, white and metal
+	for (const char *pKind : { "0", "1" })
+	{
+		auto Of = [&] (const char *pFilter, const char *pCutoff) { const std::vector<float> X = One (std::string ("drum1.noise=99 drum1.noise_rate=20 drum1.source=") + pKind + " drum1.filter=" + pFilter + " drum1.cutoff=" + pCutoff, 40, Rate / 2).L;
+			double d = 0; for (size_t i = 1; i < X.size (); i++) d += pow (X[i] - X[i - 1], 2); return 10 * log10 (d / X.size ()) - Level (X); };	// (how high it is: its slope against itself)
+		const double l = Of ("1", "70"), b = Of ("2", "95"), h = Of ("3", "120"), o = Of ("0", "0");
+		sprintf (Text, "noise %s, low, band, high, without: %.1f, %.1f, %.1f, %.1f", pKind, l, b, h, o);
+		Check (l < b - 3 && b < h - 3 && l < o - 3 && o < h + 1, Text);
+	}
+	f = Level (One ("drum1.noise=99 drum1.filter=1 drum1.cutoff=100", 40, 8820, 44100).L) - Level (One ("drum1.noise=99 drum1.filter=1 drum1.cutoff=100", 40, 35280, 176400).L);
+	Check (fabs (f) < 1.5, "white noise is as loud at any rate", f);
+	// Choked: by its group, by itself, and by no other
+	{
+		auto After = [&] (const std::string &rVoice, int nFirst, int nThen)
+		{
+			G *p = Make ("drum1.noise=99 drum1.noise_rate=10 drum2.noise=99 drum2.noise_rate=99 " + rVoice);
+			p->keydown (nFirst, 127);
+			Play (p, 4800);
+			if (nThen > 0) p->keydown (nThen, 127);
+			Play (p, 4800);
+			const unsigned n = Notes (p);
+			delete p;
+			return n;
+		};
+		Check (After ("drum1.choke=1 drum2.choke=1", 40, 41) == 0 && After ("drum1.choke=1 drum2.choke=2", 40, 41) == 1 && After ("", 40, 41) == 1 && After ("", 40, 40) == 1
+			&& After ("drum1.last=52 drum1.key=40", 40, 48) >= 1 && After ("play=1", 40, 45) == 2, "chokes: its group, itself struck again, and no other");
+	}
+	// Claps
+	{
+		const std::vector<float> X = One ("drum1.noise=99 drum1.claps=4 drum1.noise_rate=70", 40, Rate / 4).L;
+		unsigned n = 0;
+		bool bUp = false;
+		for (size_t i = 0; i + 96 < X.size (); i += 96)
+		{
+			const double a = Level (X, i, i + 96), b = i >= 96 ? Level (X, i - 96, i) : -200;
+			if (a > b + 5 && a > -40 && !bUp) n++, bUp = true; else if (a < b) bUp = false;
+		}
+		Check (n == 4, "four hands", n);
+	}
+	// Its side, its level by velocity, the drive
+	{
+		const Stereo L = One ("drum1.tone=99 drum1.pan=-100", 40, 4800), M = One ("drum1.tone=99", 40, 4800);
+		Check (Level (L.R) < -80 && M.L == M.R && fabs (Level (L.L) - Level (M.L) - 3) < 0.1, "its side", Level (L.L) - Level (M.L));
+		f = Level (One ("drum1.tone=99 drum1.velocity=3", 40, 4800, Rate, 127).L) - Level (One ("drum1.tone=99 drum1.velocity=3", 40, 4800, Rate, 64).L);
+		Check (f > 7 && f < 11 && One ("drum1.tone=99", 40, 4800, Rate, 1).L == M.L, "softer by velocity, or not", f);
+		const std::vector<float> D = One ("drum1.tone=99 drum1.drive=99", 40, 4800).L;
+		float a = 0, b = 0;
+		for (float x : D) a = fmaxf (a, fabsf (x));
+		for (float x : M.L) b = fmaxf (b, fabsf (x));
+		Check (Level (D) > Level (M.L) + 1.5 && a < 1.3 * b, "driven: denser, and not much higher", Level (D) - Level (M.L));
+	}
+	// A key let go: nothing, or its end
+	{
+		auto After = [&] (const char *pVoice) { G *p = Make (std::string ("drum1.tone=99 drum1.tone_rate=10 ") + pVoice); p->keydown (40, 100); Play (p, 4800); p->keyup (40); Play (p, Rate / 2); const unsigned n = Notes (p); delete p; return n; };
+		Check (After ("") == 1 && After ("gate=1") == 0, "a key let go ends it if the kit says so");
+	}
+	// Any numbers
+	srand (1);
+	for (unsigned n = 0; n < 300; n++)
+	{
+		std::vector<float> V = Values ("");
+		for (float &v : V) if (rand () % 3) v = (rand () % 20001 - 10000) * (rand () % 2 ? 1 : 0.01f);
+		G *p = new G (G::MaxVoices, n % 5 ? Rate : 192000);
+		p->LoadVoiceParams (V.data ());
+		p->SetVoices (1 + rand () % G::MaxVoices);
+		for (unsigned k = 0; k < 20; k++) p->keydown (rand () % 128, 1 + rand () % 127), Play (p, Block * (1 + rand () % 8)), p->MoveVoiceParam (rand () % G::VoiceParams, k % 4 ? rand () % 2000 - 1000 : NAN);
+		delete p;
+	}
+	Check (true, "300 kits of any numbers");
+	// What every core does, by one drum over the keyboard whose notes hold
+	auto Any = [] { return Make ("play=1 gate=1 drum1.tone=99 drum1.tone_rate=0 drum1.velocity=3"); };
+	GivenUp (Any, false, Check);
+	Obeys (Any, Check);
+	Keys (Any, Check);
+	printf ("%d failed\n", s_nFailed);
+	return s_nFailed > 0;
+}

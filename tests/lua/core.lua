@@ -105,7 +105,7 @@ function M.run(log)
   check(not others, "the other pedals", others)
   quiet()
   local most = N.md_tg_voices(1)        -- (a core may have three, or one)
-  for n = 40, 47 do S.note_on(1, n, 90) end
+  for _, n in ipairs { 36, 38, 39, 41, 45, 47, 48, 56 } do S.note_on(1, n, 90) end      -- (in a drum kit none of these ends another)
   wait_ms(30)
   check(sounding() == math.min(8, most), "eight notes, or as many as it has", sounding())
   quiet()
