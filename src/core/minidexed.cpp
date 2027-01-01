@@ -146,7 +146,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nChunkMaxMicros (0),
 	m_nChunksDone (0),
 	m_ChunkMaxParts (),
-	m_nChunkWindowMicros (0),
+	m_nChunkWindowMicros (),
 	m_nChunkTimes (),
 	m_nLateTold (0),
 	m_nRefusedTold (0),
@@ -842,10 +842,7 @@ void CMiniDexed::ChunkDone (unsigned nStartTicks, const unsigned (&rParts)[Chunk
 			m_ChunkMaxParts[i] = rParts[i];
 		}
 	}
-	if (nMicros > m_nChunkWindowMicros)
-	{
-		m_nChunkWindowMicros = nMicros;
-	}
+	for (volatile unsigned &r : m_nChunkWindowMicros) if (nMicros > r) r = nMicros;
 
 	const unsigned nTenth = m_nQueueSizeFrames / 2 * 100000 / m_pConfig->GetSampleRate ();	// us
 	const unsigned nTenths = nTenth == 0 ? 0 : nMicros / nTenth;
@@ -888,10 +885,11 @@ float CMiniDexed::GetOutputPeak (unsigned nChannel, bool bReset)
 
 unsigned CMiniDexed::GetChunkMax (unsigned nMode)
 {
-	if (nMode == 2)
+	if (nMode == 2 || nMode == 3)
 	{
-		unsigned nMicros = m_nChunkWindowMicros;
-		m_nChunkWindowMicros = 0;
+		volatile unsigned &rWindow = m_nChunkWindowMicros[nMode - 2];
+		const unsigned nMicros = rWindow;
+		rWindow = 0;
 
 		return nMicros;
 	}

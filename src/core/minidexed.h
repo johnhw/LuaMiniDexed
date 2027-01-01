@@ -251,7 +251,7 @@ private:
 	volatile unsigned m_nChunkMaxMicros;
 	volatile unsigned m_nChunksDone;
 	unsigned m_ChunkMaxParts[ChunkParts];
-	volatile unsigned m_nChunkWindowMicros;
+	volatile unsigned m_nChunkWindowMicros[2];	// (md_audio_chunk_max (2) and (3))
 	volatile unsigned m_nChunkTimes[ChunkBins];
 
 	// core 1's: what the black box was told of

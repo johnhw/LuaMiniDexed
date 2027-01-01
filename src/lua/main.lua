@@ -344,7 +344,7 @@ M.boot = {
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
     if cfg.debug.profile then
       sched.every(1000, function()
-        log("GetChunk: Maximum duration was %dus", native.md_audio_chunk_max(0))
+        log("GetChunk: Maximum duration was %dus", native.md_audio_chunk_max(3))
       end)
     end
   end },

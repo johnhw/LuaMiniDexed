@@ -570,7 +570,8 @@ extern "C"
 	X (void, md_tg_voice_param, (unsigned nTG, unsigned nParam, float fValue)) \
 	X (void, md_tg_voice_params, (unsigned nTG, const float *pValues)) \
 	/* The longest audio chunk so far (us); nMode 1: start again; 2: */ \
-	/* instead the longest since the last such call (the CPU guard's) */ \
+	/* instead the longest since the last such call (the CPU guard's); */ \
+	/* 3: the same for debug.profile, as each has its own */ \
 	X (unsigned, md_audio_chunk_max, (int nMode)) \
 	/* Chunks the sound device had to fill with silence (underruns: */ \
 	/* the audio was late), since the first chunk (a caller wanting */ \
