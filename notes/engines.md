@@ -172,6 +172,9 @@ NEON's own words (`Points`). On ARM a note is as on a PC within 3 millionths.
 | each factory voice, a note, 8 TGs of 8 | 4.9 to 5.3 us | 2.9 to 3.1 |
 | 32 TGs of 8, 16, 20 notes, the longest chunk of 2,666 us | 1,176, 2,143, 2,628 us | 812, 1,471, 1,797 |
 
+**Measured again** on 1 January 2027, in a kernel with all eleven synths: 825, 1,474 and 1,799 us, as above. But the first line of the table is too low, as `chunkbench` did not wait for a voice's wave then, and timed the voice before it:
+each voice by itself takes 3.0 (Bright Ensemble) to 3.5 us (Slow Sweep, Hollow Wind, Dark Drone).
+
 So some 950 notes fit now, reckoned from the last (640 did). The DX7 is as it was: `synthbench` 1214 to 1227 ns, main 1216 to 1219, by turns, 350aa0e4 each time.
 
 - **Two notes' filters side by side,** in steps: each sample waits for the last, some 27 cycles; now two notes take 27 to 32 together. What is kept of a sample is `z - 2 v`, one operation, with its sign turned: so two samples a turn.
