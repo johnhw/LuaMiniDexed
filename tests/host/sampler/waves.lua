@@ -128,6 +128,12 @@ table.sort(said)
 assert(#said == 2 and said[1]:find "^rig.sfz: gone.wav: No such file or directory, and 1 more like it$" or error(table.concat(said, "\n")))
 local names = "rig.sfz: not played here: cutoff_onccN, fil_veltrack, loccN, sample=*noise, sw_last, trigger=release"
 assert(said[2] == names or error(said[2]))
+write("loopsteps.sfz", "<region> sample=steps.wav loop_mode=loop_continuous loop_start=4800 loop_end=14399")
+write("root1.sfz", "<group> pitch_keycenter=60\n<region> sample=looped.wav pitch_keycenter=sample")
+write("root2.sfz", "<global> pitch_keycenter=60\n<group> pitch_keycenter=sample\n<region> sample=looped.wav")
+write("root3.sfz", "<group> pitch_keycenter=sample\n<region> sample=looped.wav pitch_keycenter=71")
+write("root4.sfz", "<group> pitch_keycenter=72\n<region> sample=mono.wav pitch_keycenter=sample")
+for _, name in ipairs { "loopsteps", "root1", "root2", "root3", "root4" } do assert(make(name, name .. ".sfz") == 1, name) end
 write("none.sfz", "a text\n<region> sample=")
 write("flac.sfz", "<region> sample=x.flac\n<region> sample=y.ogg")
 write("round.sfz", '#include "round.sfz"')

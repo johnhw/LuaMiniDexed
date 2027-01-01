@@ -97,8 +97,12 @@ function M.regions(path, pause)
       into.sample = value:sub(1, 1) == "*" and value or plain(folder .. control.default_path .. value)
       return
     elseif Texts[name] then into[name] = value:lower() return end
+    if name == "pitch_keycenter" and value:lower() == "sample" then
+      into[name] = false                -- (the file's own, whatever a level above says)
+      return
+    end
     local v = Keys[name] and key_of(value) or tonumber(value)
-    if not v then return end            -- (pitch_keycenter=sample too: none is given)
+    if not v then return end
     if Keys[name] and v >= 0 then v = v + control.note_offset + 12 * control.octave_offset end
     if name == "key" then into.lokey, into.hikey, into.pitch_keycenter = v, v, v
     else into[name] = v end

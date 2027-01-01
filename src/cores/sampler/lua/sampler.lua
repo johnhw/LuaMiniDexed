@@ -15,7 +15,7 @@ return {
     { group = "sample", label = "Sample",
       { "start", "number", 0, min = 0, max = 99, label = "Start", unit = "%", doc = "where a note begins in it" },
       { "finish", "number", 100, min = 1, max = 100, label = "End", unit = "%", doc = "and where it ends" },
-      { "loop", "choice", "file", choices = { "file", "on", "off" }, label = "Loop", doc = "file: as its file says. on: from Start to End, whatever that says" },
+      { "loop", "choice", "file", choices = { "file", "on", "off" }, label = "Loop", doc = "file: as its file says, if Start and End leave all of its loop. on: from Start to End, whatever that says" },
       { "one_shot", "bool", false, label = "To Its End", doc = "a note sounds to the end of its sample, or till it has died away, though its key goes up (a drum kit does so anyway)" } },
     { "level", "number", 0, min = -48, max = 24, label = "Level", unit = "dB", move = "note" },
     { "width", "number", 100, min = 0, max = 200, label = "Stereo Width", unit = "%", step = 5, move = "audio", doc = "0: mono" },

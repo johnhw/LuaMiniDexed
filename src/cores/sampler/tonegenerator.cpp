@@ -186,7 +186,10 @@ void CToneGenerator::Trim (tsf_region &rRegion) const
 		rRegion.loop_start = rRegion.offset;
 		rRegion.loop_end = rRegion.end - 1;
 	}
-	else if (nLoop == 2 || rRegion.loop_end > rRegion.end) rRegion.loop_mode = TSF_LOOPMODE_NONE;
+	// The file's loop, if all of it is still there. (loop_end is the last that it plays, end is past it; but a loop to
+	// the file's very end may say end itself)
+	else if (nLoop == 2 || rRegion.loop_start < rRegion.offset
+		 || rRegion.loop_end > (nEnd < nFrames ? rRegion.end - 1 : rRegion.end)) rRegion.loop_mode = TSF_LOOPMODE_NONE;
 }
 
 // How loud a note of that velocity is, by the voice's Velocity

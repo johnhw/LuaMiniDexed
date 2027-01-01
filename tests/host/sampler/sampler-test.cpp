@@ -359,6 +359,17 @@ static int Waves (const std::string &rDir)
 		Check (fabs (Hz (X.L, 1000, 47000) - 1000) < 0.05 && Residue (X.L, 1000) < -50, "the file's own loop and key: Hz", Hz (X.L, 1000, 47000));
 		X = Key (n, 83, 24000, { { ParamSampleLoop, 2 } });
 		Check (RMS (X.L, 5000, 24000) == 0, "and with Loop off");
+		static const struct { const char *pName; int nKey; double fHz; const char *pWhat; } Roots[] = {
+			{ "root1", 83, 1000, "SFZ: pitch_keycenter=sample, over its group's" }, { "root2", 83, 1000, "SFZ: ... a group's, over all's" },
+			{ "root3", 71, 1000, "SFZ: ... a number, over its group's sample" }, { "root4", 60, C3, "SFZ: ... and a file that says none" } };
+		for (const auto &r : Roots)
+		{
+			const unsigned nRoot = Make (rDir + r.pName);
+			X = Key (nRoot, r.nKey, 24000);
+			Check (fabs (Hz (X.L, 1000, 20000) - r.fHz) < 0.5, r.pWhat, Hz (X.L, 1000, 20000));
+			CToneGenerator::ClearFonts ();
+			CFont::Close (nRoot);
+		}
 		CToneGenerator::ClearFonts ();
 		CFont::Close (n);
 	}
@@ -383,6 +394,18 @@ static int Waves (const std::string &rDir)
 		Key (n, 127, 3000, { { ParamSampleStart, NAN }, { ParamSampleFinish, NAN }, { ParamSampleLoop, 9 } });
 		Check (true, "an End before its Start");
 		CToneGenerator::ClearFonts ();
+		const unsigned nLoop = Make (rDir + "loopsteps");		// (its second and third step)
+		Steps (Key (nLoop, 60, 30000), { 1, 2, 3, 2, 3, 2 }, "a file's loop");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleStart, 20 } }), { 2, 3, 2, 3, 2, 3 }, "from where its loop starts");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleFinish, 60 } }), { 1, 2, 3, 2, 3, 2 }, "to where its loop ends");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleStart, 40 } }), { 3, 4, 5, 0, 0, 0 }, "from inside its loop: nothing before Start is heard");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleStart, 80 } }), { 5, 0, 0, 0 }, "from after its loop");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleFinish, 40 } }), { 1, 2, 0, 0 }, "to inside its loop");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleFinish, 20 } }), { 1, 0, 0 }, "to before its loop");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleStart, 40 }, { ParamSampleLoop, 1 } }), { 3, 4, 5, 3, 4, 5 }, "Loop on, from inside it");
+		Steps (Key (nLoop, 60, 30000, { { ParamSampleLoop, 2 } }), { 1, 2, 3, 4, 5, 0 }, "Loop off");
+		CToneGenerator::ClearFonts ();
+		CFont::Close (nLoop);
 		CFont::Close (n), CFont::Close (nBack);
 	}
 	{

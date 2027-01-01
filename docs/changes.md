@@ -48,6 +48,7 @@ From lua-1.7 on they are known for what they are.
 - **Fixed:** on a Pi 3 or Zero 2, a message from a USB MIDI keyboard (or a USB serial or network adapter) could be lost when it came at just the wrong moment.
 - **Fixed:** storing or keeping a voice no longer holds up the notes while the card writes. The DX7's filter type and output, and its compressor, no longer click as they are switched.
 - **Fixed:** the plate reverb was up to twice as long at sample rates below 44.1 kHz. Two live pages open on one MIDI port took each other's values. A script that hung just as LuaJIT compiled something could be stopped late.
+- **Fixed:** with the *scale* script, two keyboards on one channel that play different TGs could leave a note on. A sampler voice whose Start was after the start of its file's loop went back to before Start. An SFZ file's `pitch_keycenter=sample` did not put aside a key that its group gave.
 - **Fixed:** a save could be refused ("not enough memory") just after a script had taken all the memory. A script that changed a table it had given to `config.set` changed the setting, unchecked.
 
 ## lua-1.7 (since lua-1.6)
