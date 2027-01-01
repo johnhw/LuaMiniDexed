@@ -76,7 +76,7 @@ bool CToneGenerator::IsClipUsed (const CClip *pClip)
 		rTG.Locked ([&]
 		{
 			if (rTG.m_pClip == pClip) bUsed = true;
-			for (const TGrain &rGrain : rTG.m_Grain) if (rGrain.pClip == pClip) bUsed = true;
+			for (const TGrain &rGrain : rTG.m_Grain) if (rGrain.pClip == pClip && rTG.IsPlayed ()) bUsed = true;
 		});
 	});
 	return bUsed;
@@ -86,8 +86,8 @@ void CToneGenerator::ClearClips (void)
 {
 	ForEach ([] (CToneGenerator &rTG)
 	{
+		rTG.SetVoiceParam (ParamSoundFile, 0);	// (first: a key that comes between has no clip that is to go)
 		rTG.ClearSound ();
-		rTG.SetVoiceParam (ParamSoundFile, 0);
 	});
 }
 
@@ -178,6 +178,7 @@ CToneGenerator::TGrain *CToneGenerator::FreeGrain (void)
 // A grain as it is to begin. fStep: samples a frame, as it is begun; fWidth: how far from the middle fPan is heard
 void CToneGenerator::Cut (TGrain &r, const CClip *pClip, float fPosition, float fFrames, float fStep, float fShape, float fGain, float fPan, float fWidth)
 {
+	fStep = Limit (fStep, -64, 64);			// (as Read has it)
 	const float fAll = pClip->GetFrames (), fMostFrames = 20 * m_fSampleRate;
 	r.nFrames = (unsigned) (fFrames < LeastFrames ? LeastFrames : fFrames < fMostFrames ? fFrames : fMostFrames);
 	// (it stays within the sound: what would go past its end is cut from a little before)
@@ -390,13 +391,14 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 {
 	if (m_pRing != 0) WriteRing (n);
 	const float fShared = SharedPitch ();
-	float Pitch[MaxVoices], Sound[2][MaxFrames + 8];
+	float Pitch[MaxVoices], Level[MaxVoices], Sound[2][MaxFrames + 8];
 	uint8_t nOf[MaxVoices + 1] = { 0 };
 	for (unsigned i = 0; i < MaxVoices; i++)
 	{
 		if (!IsOn (i)) continue;
 		const float fKey = NotePitch (i, fShared, n);
-		const float *p = NoteParams (i);		// (what moves this note alone is in these)
+		const float *p = NoteParams (i);		// (what moves this note alone is in these. Once a block: its envelopes go on by it)
+		Level[i] = Limit (p[ParamLevel], -96, 24);
 		const float fPitch = Limit (fKey + Limit (p[ParamCoarse], -96, 96) + Limit (p[ParamFine], -1200, 1200) * 0.01f + Vibrato (i), -60, 200);
 		if (m_Note[i].State != NoteEnding) StartGrains (i, p, fPitch, n);
 		Pitch[i] = exp2f ((60 + (fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f - Root (p)) * (1 / 12.0f));
@@ -413,11 +415,11 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 		if (i < Alone)
 		{
 			if (!IsOn (i)) continue;
-			const float *p = NoteParams (i);
-			fTo = NoteLevel * EnvelopeLevel (i) * exp2f (Limit (p[ParamLevel], -96, 24) * (1 / 6.0206f)) * m_Note[i].fGain;
+			fTo = NoteLevel * EnvelopeLevel (i) * exp2f (Level[i] * (1 / 6.0206f)) * m_Note[i].fGain;
 			fFrom = m_Cloud[i].fGainNow;
 			m_Cloud[i].fGainNow = fTo;
 		}
+		else if (m_bPanic) fTo = 0;			// (those that a script asked for: out in this block)
 		if (nOf[i] > 0)
 		{
 			memset (Sound[0], 0, (n + 8) * sizeof (float)), memset (Sound[1], 0, (n + 8) * sizeof (float));
@@ -433,6 +435,12 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 			}
 		}
 		if (i < Alone && IsNoteOver (i)) End (i);
+	}
+	if (m_bPanic)
+	{
+		for (TGrain &rGrain : m_Grain) if (rGrain.nWhose == Alone) rGrain.pClip = 0;
+		m_nAsked = 0;
+		m_bPanic = false;
 	}
 }
 

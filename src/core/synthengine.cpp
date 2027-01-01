@@ -628,6 +628,10 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 		(*m_pEventHook) (m_pEventParam, CEventLog::KindKeyDown, nTG, pitch, velocity, nDelayUs);
 	}
 	int nKey = pitch;
+	if (nKey >= 0 && nKey <= 127 && IsDroned (nTG, nKey) && !IsKeyHeard (nTG, nKey))
+	{
+		m_nDroned[nTG][nKey / 32] &= ~(1u << nKey % 32);	// (its note has ended by itself: a drum's, or another took its voice)
+	}
 	if (nKey >= 0 && nKey <= 127 && IsDroned (nTG, nKey))	// played again: it ends
 	{
 		TGKeyUp (nTG, m_nKeyPitch[nTG][nKey], nDelayUs);
@@ -658,6 +662,19 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 			if (m_nTGParam[nTG][TGParamMono] != 0) EndDrone (nTG, nKey);	// (one note: the last)
 		}
 	}
+}
+
+// Whether the note of a key that is down sounds still
+bool CSynthEngine::IsKeyHeard (unsigned nTG, int nKey)
+{
+	int nNote;
+	bool bDown, bSustained, bSounding;
+	float fLevel, fGain, fPitch;
+	for (unsigned n = 0; GetVoiceInfo (nTG, n, nNote, bDown, bSustained, bSounding, fLevel, fGain, fPitch); n++)
+	{
+		if (nNote == m_nKeyPitch[nTG][nKey] && bDown && bSounding) return true;
+	}
+	return false;
 }
 
 // The notes that a TG's drone holds are let go, but for the key nBut (-1: all)

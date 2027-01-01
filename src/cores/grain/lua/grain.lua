@@ -50,7 +50,7 @@ return {
       { name = "Wind", level = -4, sound = { shape = "wind" }, grain = { scan = 60, spray = 10, size = 400, rate = 16 }, env = { rate1 = 44, rate4 = 40 } },
       { name = "Vowel Pulse", level = -5, grain = { spray = 0, size = 9, rate = 261.6, rate_track = 100, jitter = 0 }, track = 0, env = { rate1 = 78, rate4 = 62 }, lfo2 = { rate = 0.2 }, route1 = { source = "lfo2", target = "grain.position", depth = 45 } },
       { name = "Torn Strings", level = 4, sound = { shape = "strings" }, grain = { spray = 60, size = 35, rate = 26, shape = -60, reverse = 30 }, env = { rate4 = 60 } },
-      { name = "Falling Apart", level = -5, grain = { spray = 3, size = 200, rate = 45 }, env = { rate1 = 80, rate4 = 44 }, eg1 = { rate1 = 24, level2 = 99, level3 = 99 },
+      { name = "Falling Apart", level = -5, grain = { spray = 3, size = 200, rate = 45 }, env = { rate1 = 80, rate4 = 44 }, eg1 = { rate1 = 30, level2 = 99, level3 = 99 },
         route1 = { source = "eg1", target = "grain.scatter", depth = 500 }, route2 = { source = "eg1", target = "grain.spray", depth = 60 } },
       { name = "Cloud of TG 1", sound = { tg = 1 }, grain = { spray = 6, size = 180, rate = 30 }, track = 0, env = { rate1 = 70, rate4 = 48 } },
       { name = "Octaves of TG 1", sound = { tg = 1, feedback = 40 }, grain = { position = 4, spray = 8, size = 240, rate = 26, octaves = 50, reverse = 20 }, track = 0, env = { rate1 = 60, rate4 = 42 } },

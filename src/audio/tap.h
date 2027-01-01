@@ -41,7 +41,7 @@ public:
 		TTap &r = Tap (nTG);
 		if (!bWant)
 		{
-			__atomic_fetch_sub (&r.nWanted, 1, __ATOMIC_RELAXED);
+			if (r.nWanted > 0) __atomic_fetch_sub (&r.nWanted, 1, __ATOMIC_RELAXED);	// (one that there was no memory for was not counted)
 			return true;
 		}
 		if (r.pFrames == 0) r.pFrames = new (std::nothrow) float[2 * MostFrames];

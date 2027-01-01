@@ -46,6 +46,7 @@
 //	void LegatoNote (unsigned i)			if more than its pitch is to change: it goes on at another key
 //	void StopNote (unsigned i)			the same: it is given up (below)
 //	void OnClear (void)				if it has more than its notes to forget, a filter
+//	void OnPanic (void)				if it sounds with no note: that ends too, without a click
 //							after them: every note has ended (ClearSound)
 //	bool IsSounding (void)				if it may sound with no note there: it does
 //
@@ -84,6 +85,7 @@ public:
 	{
 		memset (pBuffer, 0, TCore::Channels * nFrames * sizeof *pBuffer);
 		this->m_SpinLock.Acquire ();
+		m_nPlayed = CTap::Chunk ();
 		this->Take ();
 		if (bNoteMod) m_Mod.BeginChunk ();
 		this->RenderEvents (nFrames, [&] (unsigned nPos, unsigned nCount)
@@ -192,6 +194,9 @@ public:
 			}
 		});
 	}
+	// Whether the engine still has this one rendered: a synth that its TG has left keeps the notes that it had, which nobody
+	// hears, and the files they played are free (it begins with none: CSynthEngine::SetCore). Under the lock
+	bool IsPlayed (void) const	{ return CTap::Chunk () - m_nPlayed < 3; }
 	// Silence, now: a sample that was no number came out, or the TG comes back to this synth
 	void ClearSound (void)
 	{
@@ -209,6 +214,7 @@ public:
 	void ReleaseNote (unsigned i) {}
 	void StopNote (unsigned i) {}
 	void OnClear (void) {}
+	void OnPanic (void) {}
 	bool IsSounding (void) { return false; }
 
 	// How much the sources move the pitch, in 1/127ths, as the DX7's
@@ -473,6 +479,7 @@ protected:
 			if (uchControl == CBase::ControlPanic)
 			{
 				m_bPedal[0] = m_bPedal[1] = m_bPedal[2] = false;
+				Synth ()->OnPanic ();
 				m_Tone.Calm ();
 			}
 			break;
@@ -637,6 +644,7 @@ private:
 
 	uint32_t m_nAge = 0;
 	bool m_bEnding = false;			// a note is
+	uint32_t m_nPlayed = 0;			// the chunk that it was last rendered in
 	unsigned m_nQuiet = 0;			// blocks with none
 	uint32_t m_nVibrato = 0;		// Vibrato's sine: its place, 5.5 Hz
 

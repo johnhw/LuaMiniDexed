@@ -72,6 +72,7 @@ public:
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void OnClear (void);
+	void OnPanic (void)			{ m_bPanic = m_nAsked > 0; }
 	bool IsSounding (void)			{ return m_nAsked > 0; }
 	float GetLevel (unsigned i) const;
 
@@ -116,6 +117,7 @@ private:
 	TGrain m_Grain[MostGrains];
 	TCloud m_Cloud[MaxVoices];
 	unsigned m_nAsked = 0;			// grains that no note has
+	bool m_bPanic = false;			// those are to end
 	unsigned m_nLook = 0;			// where the last free one was
 	uint32_t m_nRandom;
 };

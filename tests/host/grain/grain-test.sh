@@ -15,7 +15,7 @@ need_cores grain
 SAN="-fsanitize=undefined,address -fno-sanitize-recover=all"
 [ -z "$RENDER" ] || SAN=
 # shellcheck disable=SC2086
-g++ -O2 -std=c++17 -Wall -Wno-psabi $SAN -I"$REPO/tests/host/sampler/inc" -Icores/grain "${TGNotes[@]}" -o "$OUT/grain-test" \
+g++ -O2 -std=c++17 -Wall -Wno-psabi -fno-access-control $SAN -I"$REPO/tests/host/sampler/inc" -Icores/grain "${TGNotes[@]}" -o "$OUT/grain-test" \
 	"$HERE/grain-test.cpp" cores/grain/tonegenerator.cpp cores/grain/clip.cpp support/arena.cpp || exit 1
 NAMES=$("$OUT/grain-test" names)
 if [ -n "$RENDER" ]; then

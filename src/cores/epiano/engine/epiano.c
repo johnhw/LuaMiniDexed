@@ -751,33 +751,33 @@ float epiano_level(const epiano_voice_t *v)
 
 /* ---- After the sum: two-pole filters, each {b0 b1 b2 a1 a2} */
 enum { Low, Peak, LowShelf, HighShelf };
-static void design(float *c, const epiano_rate_t *r, int kind, float hz, float q, float db)
+static void design(double *c, const epiano_rate_t *r, int kind, double hz, double q, double db)
 {
-	const float fs = 44100.0f / r->step;
-	if (hz > fs * 0.45f) hz = fs * 0.45f;
+	const double fs = 44100.0 / r->step;
+	if (hz > fs * 0.45) hz = fs * 0.45;
 	if (kind == Low)
 	{
-		const float K = tanf(3.14159265f * hz / fs), n = 1.0f / (1.0f + K / q + K * K);
-		c[0] = c[2] = K * K * n; c[1] = 2.0f * c[0];
-		c[3] = 2.0f * (K * K - 1.0f) * n; c[4] = (1.0f - K / q + K * K) * n;
+		const double K = tan(3.141592653589793 * hz / fs), n = 1.0 / (1.0 + K / q + K * K);
+		c[0] = c[2] = K * K * n; c[1] = 2.0 * c[0];
+		c[3] = 2.0 * (K * K - 1.0) * n; c[4] = (1.0 - K / q + K * K) * n;
 	}
 	else
 	{
-		const float A = powf(10.0f, db / 40.0f), w = 6.2831853f * hz / fs, co = cosf(w), al = sinf(w) / (2.0f * q);
-		const float s = 2.0f * sqrtf(A) * al, d = kind == LowShelf ? co : -co, p = A + 1.0f, m = A - 1.0f, t = kind == LowShelf ? 1.0f : -1.0f;
-		float a0, i;
+		const double A = pow(10.0, db / 40.0), w = 6.283185307179586 * hz / fs, co = cos(w), al = sin(w) / (2.0 * q);
+		const double s = 2.0 * sqrt(A) * al, d = kind == LowShelf ? co : -co, p = A + 1.0, m = A - 1.0, t = kind == LowShelf ? 1.0 : -1.0;
+		double a0, i;
 		if (kind == Peak)
 		{
-			a0 = 1.0f + al / A;
-			c[0] = 1.0f + al * A; c[1] = c[3] = -2.0f * co; c[2] = 1.0f - al * A; c[4] = 1.0f - al / A;
+			a0 = 1.0 + al / A;
+			c[0] = 1.0 + al * A; c[1] = c[3] = -2.0 * co; c[2] = 1.0 - al * A; c[4] = 1.0 - al / A;
 		}
 		else
 		{
 			a0 = p + m * d + s;
-			c[0] = A * (p - m * d + s); c[1] = t * 2.0f * A * (m - p * d); c[2] = A * (p - m * d - s);
-			c[3] = t * -2.0f * (m + p * d); c[4] = p + m * d - s;
+			c[0] = A * (p - m * d + s); c[1] = t * 2.0 * A * (m - p * d); c[2] = A * (p - m * d - s);
+			c[3] = t * -2.0 * (m + p * d); c[4] = p + m * d - s;
 		}
-		i = 1.0f / a0;
+		i = 1.0 / a0;
 		c[0] *= i; c[1] *= i; c[2] *= i; c[3] *= i; c[4] *= i;
 	}
 }
@@ -803,17 +803,17 @@ static void filter(epiano_chain_t *c, float *p, unsigned frames)
 	int i;
 	for (i = 0; i < c->count; i++)
 	{
-		const float b0 = c->c[i][0], b1 = c->c[i][1], b2 = c->c[i][2], a1 = c->c[i][3], a2 = c->c[i][4];
-		float s1 = c->s[i][0], s2 = c->s[i][1];
+		const double b0 = c->c[i][0], b1 = c->c[i][1], b2 = c->c[i][2], a1 = c->c[i][3], a2 = c->c[i][4];
+		double s1 = c->s[i][0], s2 = c->s[i][1];
 		unsigned j;
 		for (j = 0; j < frames; j++)
 		{
-			const float in = p[j], o = b0 * in + s1;
+			const double in = p[j], o = b0 * in + s1;
 			s1 = b1 * in - a1 * o + s2;
 			s2 = b2 * in - a2 * o;
-			p[j] = o;
+			p[j] = (float) o;
 		}
-		c->s[i][0] = fabsf(s1) > 1e-15f ? s1 : 0; c->s[i][1] = fabsf(s2) > 1e-15f ? s2 : 0;
+		c->s[i][0] = fabs(s1) > 1e-15 ? s1 : 0; c->s[i][1] = fabs(s2) > 1e-15 ? s2 : 0;
 	}
 }
 

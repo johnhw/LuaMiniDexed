@@ -12,7 +12,7 @@ cd "$SRC" || exit 1
 need_cores epiano
 Strict=(-O2 -Wall -fsanitize=undefined,address -fno-sanitize-recover=all)
 gcc "${Strict[@]}" -std=c99 -c -o "$OUT/epiano-engine.o" cores/epiano/engine/epiano.c
-g++ "${Strict[@]}" -std=c++17 -Wno-psabi -Icores/epiano "${TGNotes[@]}" \
+g++ "${Strict[@]}" -std=c++17 -Wno-psabi -fno-access-control -Icores/epiano "${TGNotes[@]}" \
 	-o "$OUT/epiano-test" "$HERE/epiano-test.cpp" cores/epiano/tonegenerator.cpp "$OUT/epiano-engine.o"
 gunzip -c "$HERE/reference.bin.gz" > "$OUT/epiano-reference.bin"
 "$OUT/epiano-test" "$OUT/epiano-reference.bin"

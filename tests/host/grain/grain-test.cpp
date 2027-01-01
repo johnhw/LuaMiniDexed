@@ -497,6 +497,41 @@ int main (int argc, char **argv)
 		delete p;
 	}
 	Check (true, "300 voices of any numbers");
+	// A panic ends the grains that a script asked for, those that wait too
+	{
+		G *p = Make ("sound.file=" + std::to_string (nTone));
+		p->Ask ({ 0, 0, 6, 0, 1, 0, 0, false });
+		p->Ask ({ 3 * Rate, 0, 6, 0, 1, 0, 0, false });
+		const double fBefore = Level (Play (p, 2 * Rate));
+		p->Control (G::ControlPanic, 0);
+		Play (p, 2 * Block);
+		const double fAfter = Level (Play (p, 2 * Rate));
+		Check (fBefore > -60 && fAfter < -150, "a script's grains after a panic, dB", fAfter);
+		delete p;
+	}
+	// A TG that has gone to another synth holds no clip, though its grains never ended
+	{
+		G *p = Make ("sound.file=" + std::to_string (nTone));
+		p->Ask ({ 0, 0, 6, 0, 1, 0, 0, false });
+		Play (p, Block);
+		p->SetVoiceParam (ParamSoundFile, 0);
+		Play (p, Block);
+		const bool bUsed = G::IsClipUsed (CClip::Get (nTone));
+		for (unsigned i = 0; i < 3; i++) CTap::Begin ();	// (chunks that it has no part in)
+		Check (bUsed && !G::IsClipUsed (CClip::Get (nTone)), "a clip is free once its TG is not played any more");
+		delete p;
+	}
+	// Its envelopes go at the speed of every other synth's (twice as fast, it is at the top in less than a second)
+	{
+		G *p = Make ("eg1.rate1=30 eg1.level1=99 eg1.level2=99 eg1.level3=99 route1.source=" + std::to_string ((unsigned) CNoteMod::SourceEG) + " route1.target=3 route1.depth=1");
+		p->keydown (60, 100);
+		Play (p, Rate);
+		const double fHalf = p->m_NoteMod[0].Own[0].nLevel;
+		Play (p, 2 * Rate);
+		const double fAll = p->m_NoteMod[0].Own[0].nLevel;
+		Check (p->m_Mod.IsUsed () && fAll > 0 && fHalf / fAll > 0.4 && fHalf / fAll < 0.85, "EG 1 after one second of two, of its top", fHalf / fAll);
+		delete p;
+	}
 	// What every core's notes do
 	auto Any = [] { return Make ("env.rate4=90 grain.rate=100 grain.size=50 grain.spray=20"); };
 	GivenUp (Any, false, Check);

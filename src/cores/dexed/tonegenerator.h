@@ -291,6 +291,7 @@ public:
 		});
 		defer_compressor = false;
 		if (bFade) FadeCompressor (pBuffer, nFrames, fTo);
+		if (m_nCalm > 0 && --m_nCalm == 0) EndFilters (pBuffer, nFrames);
 
 		if (bShrink)
 		{
@@ -397,6 +398,18 @@ private:
 	}
 	float m_fCompressed = 0;		// how much of the compressor is heard: 0 off, 1 all
 
+	// After a panic, once every voice has ended: a filter that sings by itself is out in this chunk, and silent then
+	unsigned m_nCalm = 0;
+	void EndFilters (float *pBuffer, unsigned nFrames)
+	{
+		for (uint8_t i = 0; i < used_notes; i++) if (voices[i].live) return;
+		float fMost = 0;
+		for (unsigned i = 0; i < nFrames; i++) fMost = fmaxf (fMost, fabsf (pBuffer[i]));
+		if (fMost < 1e-5f) return;
+		for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= (float) (nFrames - 1 - i) / nFrames;
+		Dexed::clearSound ();
+	}
+
 	// The events, as they fall due (CTGEvents)
 	friend CEvents;
 	unsigned m_nTapped = 0;			// frames of this chunk
@@ -416,6 +429,7 @@ private:
 			if (uchValue == 0)
 			{
 				panic ();
+				m_nCalm = 2;		// (this chunk, and the next)
 				resetCompressor ();	// (the performance before's held the next notes down)
 				setSustain (false);
 				setSostenuto (false);

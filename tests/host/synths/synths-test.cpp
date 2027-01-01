@@ -7,6 +7,7 @@
 #include "synthengine.h"
 #include "synth_dexed.h"
 #include "freqlut.h"
+#include "cores/sampler/tonegenerator.h"
 
 // (the pad's files: none is opened here)
 #include <fatfs/ff.h>
@@ -251,6 +252,66 @@ int main (void)
 		}
 		printf ("a note of level %.2f, shown as %.2f\n", fMost, Level[60] / 16.0f);
 		Check (fMost > 16.0f && Level[60] == 255, "a very loud note is shown so");
+	}
+
+	// A filter that sings by itself, and a panic: it ends, in every synth, and the next note is as it was
+	{
+		CSynthEngine &rE = *new CSynthEngine (1, 16, Rate, Frames, 0);
+		rE.SetMasterVolume (1.0f);
+		for (unsigned nCore : { Dexed_, Square, Pad, Sampler }) for (unsigned nMode : { 1, 2 })
+		{
+			rE.SetCore (0, nCore);
+			Voice (rE, 0);
+			rE.SetTGParam (TGParamFilterMode, nMode, 0);
+			rE.SetTGParam (TGParamCutoff, 60, 0);
+			rE.SetTGParam (TGParamResonance, 99, 0);
+			rE.KeyDown (60, 100, 0);
+			Run (rE, 100, 0);
+			const float fSung = rE.GetTGPeak (0);
+			rE.SetTGControl (0, CTG::ControlPanic, 0);
+			Run (rE, 20, 0);
+			char Text[100];
+			snprintf (Text, sizeof Text, "%s, filter %u at resonance 99: %.3f, after a panic %g", rE.GetTG (0)->GetInfo ()->pName, nMode, fSung, rE.GetTGPeak (0));
+			Check (rE.GetTGPeak (0) < 1e-5f, Text);
+		}
+	}
+
+	// Drone: a key whose note another took sounds again at its next press
+	{
+		CSynthEngine &rE = *new CSynthEngine (1, 16, Rate, Frames, 0);
+		rE.SetMasterVolume (1.0f);
+		rE.SetCore (0, Square);
+		Voice (rE, 0);
+		for (unsigned n = 0; n < rE.GetTG (0)->GetInfo ()->nVoiceParams; n++)
+		{
+			if (strstr (rE.GetTG (0)->GetInfo ()->GetParamName (n), "sustain")) rE.GetTG (0)->SetVoiceParam (n, 99);
+		}
+		rE.SetTGParam (TGParamDrone, 1, 0);
+		rE.SetTGParam (TGParamPolyphony, 2, 0);
+		auto Press = [&] (int nKey) { rE.KeyDown (nKey, 100, 0); rE.KeyUp (nKey, 0); Run (rE, 20, 0); };
+		auto Plays = [&] (int nKey) { uint8_t State[128] = { 0 }, Level[128]; rE.GetNotes (0, State, Level); return State[nKey] == 3; };
+		for (int nKey : { 60, 64, 67 }) Press (nKey);
+		Check (!Plays (60) && Plays (64) && Plays (67), "a drone of two notes: the third takes the first's place");
+		Press (60);
+		Check (Plays (60), "and that one sounds at its next press");
+		Press (60);
+		Check (!Plays (60), "and ends at the one after");
+	}
+
+	// A synth that its TG has left is known to be (the files that it played are free: grain-test.cpp)
+	{
+		CSynthEngine &rE = *new CSynthEngine (1, 16, Rate, Frames, 0);
+		rE.SetCore (0, Sampler);
+		Voice (rE, 0);
+		auto *p = static_cast<sampler::CToneGenerator *> (rE.GetTG (0));
+		rE.KeyDown (60, 100, 0);
+		Run (rE, 10, 0);
+		const bool bPlayed = p->IsPlayed ();
+		rE.SetCore (0, Square);
+		Run (rE, 1, 0);
+		const bool bLast = p->IsPlayed ();	// (it is rendered once more)
+		Run (rE, 5, 0);
+		Check (bPlayed && bLast && !p->IsPlayed (), "a synth that its TG has left is no longer played");
 	}
 
 	printf ("%d failed\n", s_nFailed);

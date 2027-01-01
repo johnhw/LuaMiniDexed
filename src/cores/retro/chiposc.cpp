@@ -98,9 +98,9 @@ struct CChipOsc::TWork
 	{
 		const unsigned n = (unsigned) ceil (t);
 		const float x = (float) (n - t) * Rows;
-		const unsigned r = (unsigned) x;
+		const unsigned r = x < Rows - 1 ? (unsigned) x : Rows - 1;	// (n - t just below 1 may come to Rows)
 		const float y = x - r, a0 = fStep * (1 - y), a1 = fStep * y;
-		const V4 *s0 = s_Step[r], *s1 = s_Step[r + 1];		// (r < Rows: n - t < 1)
+		const V4 *s0 = s_Step[r], *s1 = s_Step[r + 1];
 		V4 v[Taps / 4];
 		memcpy (v, p + n, sizeof v);
 		for (unsigned k = 0; k < Taps / 4; k++) v[k] += a0 * s0[k] + a1 * s1[k];

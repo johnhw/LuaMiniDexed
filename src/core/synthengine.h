@@ -261,6 +261,7 @@ private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
 	bool IsDroned (unsigned nTG, int nKey) const	{ return (m_nDroned[nTG][nKey / 32] >> nKey % 32 & 1) != 0; }
 	void EndDrone (unsigned nTG, int nBut);
+	bool IsKeyHeard (unsigned nTG, int nKey);
 	int16_t HeldPitch (int16_t pitch, unsigned nTG);	// a held key's note, else ApplyNoteLimits'
 	unsigned DelayFrames (unsigned nDelayUs) const;
 	void TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs);

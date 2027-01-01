@@ -74,7 +74,7 @@ typedef struct
 /* After the sum of the notes: the pickups' electrical load, and the cabinet's filters */
 typedef struct
 {
-	float c[3][5], s[3][2];
+	double c[3][5], s[3][2];	/* (floats are too near 1 at the rates of a high oversampling) */
 	int count;
 } epiano_chain_t;
 typedef struct

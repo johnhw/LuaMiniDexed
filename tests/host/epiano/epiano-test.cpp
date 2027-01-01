@@ -211,6 +211,22 @@ int main (int argc, char **argv)
 			delete p;
 			return X;
 		};
+		// (192 kHz, 32 times over: 6 MHz, where a body's filters are all but at 1)
+		for (const char *pType : { "", "type=1", "type=2", "type=3" })
+		{
+			auto At = [pType] (unsigned nTimes)
+			{
+				G *pHigh = new G ({ G::MaxVoices, 192000, nTimes }), *pLike = Make (pType);
+				pHigh->LoadVoiceParams (pLike->m_fParam);
+				for (int n : { 48, 55, 64 }) pHigh->keydown (n, 80);
+				const Sound X = Play (pHigh, 48000);
+				delete pHigh;
+				delete pLike;
+				return Level (X, 9600, 48000);
+			};
+			const double f = At (32) - At (1);
+			Check (fabs (f) < 0.3, "192 kHz and 32 times that, dB from as it is", f);
+		}
 		const double f = Level (Chord ("", 4), 4800, 24000) - Level (Chord ("", 1), 4800, 24000);
 		Check (fabs (f) < 0.1, "at 4 times the rate, dB from as it is", f);
 		G *p = Make ("type=2");

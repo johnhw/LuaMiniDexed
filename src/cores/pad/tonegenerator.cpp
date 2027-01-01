@@ -53,7 +53,7 @@ bool CToneGenerator::IsWaveUsed (const CWave *pWave)
 			if (rTG.m_pWave == pWave) bUsed = true;
 			for (unsigned i = 0; i < MaxVoices; i++)
 			{
-				if (rTG.IsOn (i) && (rTG.m_Pad[i].Source[0].pWave == pWave || rTG.m_Pad[i].Source[1].pWave == pWave)) bUsed = true;
+				if (rTG.IsPlayed () && rTG.IsOn (i) && (rTG.m_Pad[i].Source[0].pWave == pWave || rTG.m_Pad[i].Source[1].pWave == pWave)) bUsed = true;
 			}
 		});
 	});
@@ -64,8 +64,8 @@ void CToneGenerator::ClearWaves (void)
 {
 	ForEach ([] (CToneGenerator &rTG)
 	{
+		rTG.SetVoiceParam (ParamWaveFile, 0);	// (first: a key that comes between has none that is to go)
 		rTG.ClearSound ();
-		rTG.SetVoiceParam (ParamWaveFile, 0);
 	});
 }
 

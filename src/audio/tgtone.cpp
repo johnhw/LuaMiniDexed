@@ -222,6 +222,26 @@ static bool IsSilent (const float *p, unsigned n)
 	return true;
 }
 
+// What the filters still give, out in this chunk, and they have nothing left
+void CTGTone::EndFilters (float *pLeft, float *pRight, unsigned nFrames)
+{
+	for (unsigned i = 0; i < nFrames; i++)
+	{
+		const float f = (float) (nFrames - 1 - i) / nFrames;
+		pLeft[i] *= f;
+		if (pRight != 0) pRight[i] *= f;
+	}
+	for (unsigned c = 0; c < 2; c++)
+	{
+		for (TFilter &rFilter : m_Filter)
+		{
+			rFilter.Fx[c].clearAll ();
+			rFilter.NL[c].reset ();
+		}
+	}
+	m_nFade = 0;
+}
+
 void CTGTone::Compress (float *pLeft, float *pRight, unsigned nFrames)
 {
 	if (pRight == 0) m_Left.doCompression (pLeft, nFrames);
@@ -236,6 +256,7 @@ void CTGTone::Process (float *pLeft, float *pRight, unsigned nFrames)
 	auto Right = [&] (unsigned n) { return pRight == 0 ? 0 : pRight + n; };
 	const float fStep = (float) Block / FadeFrames;
 
+	const bool bEnds = m_bCalm && IsSilent (pLeft, nFrames) && IsSilent (pRight, nFrames);
 	TakeFilter ();
 	unsigned i = 0;
 	for (; m_nFade > 0 && i + Block <= nFrames; i += Block)
@@ -257,6 +278,7 @@ void CTGTone::Process (float *pLeft, float *pRight, unsigned nFrames)
 		m_Left.resetStates ();
 		m_Right.resetStates ();
 	}
+	else if (bEnds) EndFilters (pLeft, pRight, nFrames);
 	const float fTo = m_Set.fCompressor >= 0.5f ? 1 : 0;
 	if (fTo > 0 || m_fCompressed > 0)
 	{
