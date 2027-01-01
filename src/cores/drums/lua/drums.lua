@@ -27,7 +27,7 @@ for name, keys in pairs { Kick = { 35, 36 }, Snare = { 38, 40 }, Tom = { 41, 43,
 end
 
 return {
-  name = "drums", label = "Drums", draft = true, name_size = 20, struck = true, code = "drumkeys",
+  name = "drums", label = "Drums", name_size = 20, struck = true, code = "drumkeys",
   controllers = { pitch = "Pitch" },
   voice = {
     { "play", "choice", "kit", choices = { "kit", "drum1", "drum2", "drum3", "drum4", "drum5", "drum6", "drum7", "drum8", "drum9", "drum10", "drum11", "drum12", "drum13", "drum14", "drum15", "drum16" }, label = "Play",

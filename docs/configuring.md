@@ -322,7 +322,7 @@ A TG is a DX7, but it can be another synth:
 The release's card has them all. The kernels in `MiniDexed-VERSION-dx7-kernels.zip` have the DX7 alone, and one that you build has those you name ([src/cores/README.md](../src/cores/README.md)).
 A kernel without the electric piano is under the GPL version 3 or later.
 
-**The drums are a draft:** a later release may change how their voices sound.
+**They were played on a Raspberry Pi 4.** On other models they are built but not tried, and a slower one plays fewer notes at once.
 
 **Each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
 

@@ -521,8 +521,8 @@ edits, save the performance on the Pi.
   it back too.
 - It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it
   with **Get the Pi's** in the editor.
-- Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has),
-  and a TG's tab about 7 s to fill: what is still pale has not come yet, and cannot be changed until then.
+- Over a MIDI cable or a USB serial cable, the first Connect takes the better part of a minute, as the Pi tells all that its synths have.
+  The page counts it, and the browser keeps it for the next time. A TG's tab takes about 7 s to fill: what is still pale has not come yet, and cannot be changed until then.
 
 #### The ways to connect
 

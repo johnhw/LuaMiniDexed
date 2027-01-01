@@ -18,7 +18,7 @@ Follow the [update steps](quickstart.md#updating-to-a-newer-release). A TG that 
 
 ### New synths
 
-- **Each TG can be another synth than the DX7:** TG menu → Synth ([how](configuring.md#other-synths)). They are all on the release's card. The drums are a draft: their sounds may still change.
+- **Each TG can be another synth than the DX7:** TG menu → Synth ([how](configuring.md#other-synths)). They are all on the release's card. They were played on a Raspberry Pi 4; on other models they are built, but not tried.
   The kernels with the DX7 alone are in a zip of their own.
 - **Sampler:** soundfonts, SFZ files and WAV files from the card ([how](../src/cores/sampler/README.md)).
   - A folder of WAV files is a drum kit, or an instrument if their names end in notes (`Cello C2.wav`). *Last Take* plays what was just recorded. Any part of a sample can be played, looped, to its end or backwards.

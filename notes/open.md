@@ -127,6 +127,10 @@ To find sounds by chance: of a TG, of the effects, and of a performance (all its
   each synth's description, whose ranges and groups serve any of them; the effects' own.
 - **The risk:** many results dull or silent. Some hundreds rendered on this computer first, for silence and loudness; the scale itself is judged by ear.
 
+### More drum kits
+
+The kits do not use all that the drums can do by now (the user, 1 January 2027: "good enough"): up to sixteen sounds, layers, a fixed frequency, curves, moving filters. New kits go after the twelve, as those are kept.
+
 ### Mallets and a reed piano
 
 Put in by the user on 1 January 2027, **as more types of `epiano`, not a synth of their own** (the user's word): what that core [`epiano`](../src/cores/epiano/README.md) left out of Frodhes ([`PROVENANCE.md`](../src/cores/epiano/engine/PROVENANCE.md#left-out)). Read only, nothing tried.
@@ -393,10 +397,9 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
 - **The piano** (`piano`), an experiment, is a draft until the user has heard it: to keep, to make better ([`engines.md`](engines.md#the-piano-srccorespiano)) or to take out.
-- **The drums** (`drums`) are a draft until the user has heard them ([`engines.md`](engines.md#the-drums-srccoresdrums)).
 - **The electric piano** (`epiano`) is no draft since 1 January 2027. More types are to come in lua-1.9 (below), at the end of `type`: what there is stays as it is. Left out, as the host has neither: the key's release velocity (a quick lift damps faster, and knocks) and a half pedal; the pedal's own thud, as a core is not told of the pedal; the stereo spread of the keys. Each would be for more than one core.
 - **After the synth cores' move into their folders** (27 December 2026): the whole QEMU suite, a build for every Pi, and the other cores on a real one. Done so far: the same machine code in QEMU's kernels (the DX7 alone, all five), the tests of what changed, and the DX7's kernel on the Pi 4.
-- **Before a release has them all:** built for every Pi (done, [the plan](plan-1.8.md#the-kernels)), and measured on one that is no 4. The pad, the SID and the sampler are no drafts since 26 December 2026, so what their files mean is fixed; `grain`, `analog`, `epiano` and `retro` are none since 1 January 2027; the drums are, until the user has heard them. The user has no Pi but the 4 (1 January 2027): the release says that the new synths are untried on others.
+- **Before a release has them all:** built for every Pi (done, [the plan](plan-1.8.md#the-kernels)), and measured on one that is no 4. The pad, the SID and the sampler are no drafts since 26 December 2026, so what their files mean is fixed; `grain`, `analog`, `epiano` and `retro` are none since 1 January 2027; so are the drums. The user has no Pi but the 4 (1 January 2027): the release says that the new synths are untried on others.
 - **Blending two voices** for every synth ([`morph.lua`](../examples/scripts/morph.lua) knows the DX7's bytes only): `S.voice_random` in [`synthcore.lua`](../src/lua/synthcore.lua) does it already between two voices of a described synth, at random. With a place given in place of chance it is a small function for scripts; the script needs a branch for it.
 - **The overdrive oversampled for the others too,** as the DX7's is: it runs at twice the rate inside in any case. Only if somebody hears it.
 

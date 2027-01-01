@@ -1,7 +1,7 @@
 # Drums (the core `drums`)
 
 <!-- In the lists: a drum kit on one TG: up to sixteen computed drums, each on its own keys or struck with another; or one of them over the whole keyboard -->
-A drum kit on one TG: up to sixteen computed drums, each on its own keys or struck with another as its layer, with no samples. Or one of them over the whole keyboard, as a bass or a tuned tom. In stereo. **A draft:** its kits may still change.
+A drum kit on one TG: up to sixteen computed drums, each on its own keys or struck with another as its layer, with no samples. Or one of them over the whole keyboard, as a bass or a tuned tom. In stereo.
 
 **To play it:** a TG's menu → **Synth** → **Drums**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
 
