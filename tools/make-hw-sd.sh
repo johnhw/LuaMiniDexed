@@ -68,7 +68,7 @@ if [ ! -f "$CACHE/wpa_supplicant.conf" ]; then
 fi
 
 # The voice banks
-if [ "$VOICES" = none ] && [ ! -d "$CACHE/sysex/voice" ]; then
+if [ "$VOICES" = none ]; then	# (it fetches those that are not there)
 	(cd "$CACHE" && sh "$CLONE/tools/getsysex.sh")
 fi
 

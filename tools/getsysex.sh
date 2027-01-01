@@ -7,13 +7,18 @@ mkdir -p sysex/voice/
 
 # (a Mac has curl and no wget)
 if command -v wget > /dev/null; then
-	get() { wget -c "$1" -O "$2"; }
+	fetch() { wget "$1" -O "$2"; }
 elif command -v curl > /dev/null; then
-	get() { [ -s "$2" ] || { curl -fL "$1" -o "$2.part" && mv "$2.part" "$2"; }; }	# (one cut short is fetched again)
+	fetch() { curl -fL "$1" -o "$2"; }
 else
 	echo "getsysex.sh: needs wget or curl" >&2
 	exit 1
 fi
+# One that is there is kept, and one cut short is fetched again. Exit status 1 if one did not come
+Failed=0
+get() {
+	[ -s "$2" ] || { fetch "$1" "$2.part" && mv "$2.part" "$2"; } || Failed=$((Failed + 1))
+}
 
 DIR="https://yamahablackboxes.com/patches/dx7/factory"
 
@@ -51,3 +56,5 @@ get "${DIR}"/vrc111a.syx sysex/voice/000024_vrc111a.syx
 get "${DIR}"/vrc111b.syx sysex/voice/000025_vrc111b.syx
 get "${DIR}"/vrc112a.syx sysex/voice/000026_vrc112a.syx
 get "${DIR}"/vrc112b.syx sysex/voice/000027_vrc112b.syx
+
+[ "$Failed" = 0 ] || { echo "getsysex.sh: $Failed voice banks did not come: run it again" >&2; exit 1; }
