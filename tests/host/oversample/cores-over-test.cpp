@@ -53,6 +53,8 @@ static CTG *Make (unsigned nCore, unsigned nTimes, bool bBright)
 		else if (!strcmp (q, "ring") || !strcmp (q, "noise")) f = -48;		// (the analog's: none)
 		else if (!strcmp (q, "filter.cutoff")) f = bSampler ? 0 : !strcmp (pInfo->pName, "sid") ? 2047 : bBright ? 136 : 80;
 		else if (!strcmp (q, "filter.type")) f = 1;
+		else if (!strcmp (q, "grain.size")) f = 100;
+		else if (!strcmp (q, "grain.rate")) f = 30;
 		p->SetVoiceParam (n, f);
 	}
 	return p;
@@ -107,7 +109,7 @@ int main (void)
 	for (unsigned c = 0; CSynthEngine::GetCoreInfo (c) != 0; c++)
 	{
 		const char *pName = CSynthEngine::GetCoreInfo (c)->pName;
-		const bool bPad = !strcmp (pName, "pad");			// (no harmonics: bands)
+		const bool bPad = !strcmp (pName, "pad") || !strcmp (pName, "grain");	// (no harmonics: bands, grains)
 		double fRest1 = 0, fPitch1 = 0;
 		Sound First;
 		std::string Rests;

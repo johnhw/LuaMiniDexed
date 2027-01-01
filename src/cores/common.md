@@ -124,8 +124,10 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | `piano` | oversampling | none | should not: nothing in it makes partials that could fold back, so twice the rate would give the same sound at twice the price |
 | `piano` | the voice's parameters | as `epiano`: all but the pitch and the level from the next note on | the same |
 | `piano` | controllers: amplitude | as `sid`, `sampler`, `retro`: a tremolo is a route | the same |
+| `grain` | oversampling | none | should not: a grain played higher than its sound was recorded may fold, but the card's files are mostly played near their own pitch, and twice the rate would halve the grains |
+| `grain` | the voice's parameters | those of a grain are read as it begins; the next has the new ones | there are many a second |
 | `pad` | `phase` | notes always start anywhere, as the DX7's do by default, with no setting for it | not recorded |
 | `retro` | microtuning, glides | with an oscillator's Key Track off it plays middle C whatever the key, in equal temperament. The bend, detune and a note's own pitch still work | the voice asks for it, for a noise in a drum ([`README.md`](retro/README.md)) |
 | `retro` | controllers | with Frames above 0 they take effect only so many times a second | a game did it so ([`README.md`](retro/README.md)) |
 
-The most notes of a TG (`MaxVoices`) are 64 for the DX7, `epiano` and the square, 32 for the pad, the sampler, `retro`, `analog` and `piano`, and 16 for the SID, by what a note costs ([`engines.md`](../../notes/engines.md)).
+The most notes of a TG (`MaxVoices`) are 64 for the DX7, `epiano` and the square, 32 for the pad, the sampler, `retro`, `analog` and `piano`, and 16 for the SID and `grain`, by what a note costs ([`engines.md`](../../notes/engines.md)).

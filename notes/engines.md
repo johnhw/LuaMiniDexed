@@ -1,7 +1,7 @@
 # The engines: a SID, a sampler, pads and old chips
 
 > **Read it** before you change a core but `dexed`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
-> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026), `analog`, `epiano` and `piano` (1 January 2027) are built, not yet heard.
+> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026), `analog`, `epiano`, `piano` and `grain` (1 January 2027) are built, not yet heard.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
 > A DX7 note takes 1.2 us a block, a sampler's voice 1.1, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
 

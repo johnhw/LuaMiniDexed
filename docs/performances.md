@@ -139,7 +139,7 @@ folders in it and a README that says what it is and who made it:
 | `controllers/` | [controller files](configuring.md#controller-files): what is on a keyboard |
 | `lua/library/` | scripts that its performances need |
 | `soundfonts/`, `tuning/` | SoundFonts for the sampler; Scala scales |
-| `samples/` | WAV files for the sampler and the pad; a folder in it is a drum kit or an instrument ([how](../src/cores/sampler/README.md#wav-files)) |
+| `samples/` | WAV files for the sampler, the pad and the granular synth; a folder in it is a drum kit or an instrument ([how](../src/cores/sampler/README.md#wav-files)) |
 
 Leave out what you do not need. Pass it on however you like.
 

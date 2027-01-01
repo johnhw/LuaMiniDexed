@@ -20,6 +20,7 @@
 //
 #include "tsfsynth.h"
 #include "font.h"
+#include "wavsamples.h"
 #include "arena.h"
 #include <stdlib.h>
 
@@ -266,21 +267,8 @@ bool CFont::Part (unsigned n, const char *pPath, const TPart &rPart)
 float CFont::StepPart (unsigned nBytes)
 {
 	const TPart &r = m_Part;
-	const unsigned nSample = r.nFormat == 5 ? 4 : r.nFormat, nFrame = nSample * r.nChannels;
+	const unsigned nSample = WavBytes (r.nFormat), nFrame = nSample * r.nChannels;
 	short *const pTo = m_pSynth->fontSamples;
-	auto Value = [&] (const uint8_t *p) -> short
-	{
-		switch (r.nFormat)
-		{
-		case 1:	return (short) ((p[0] - 128) * 256);	// (8 bits have no sign)
-		case 2:	return (short) (p[0] | p[1] << 8);
-		case 3:	return (short) (p[1] | p[2] << 8);
-		case 4:	return (short) (p[2] | p[3] << 8);
-		}
-		float f;
-		memcpy (&f, p, sizeof f);
-		return (short) (f > -1.0f ? (f < 1.0f ? f * 32767.0f : 32767.0f) : -32767.0f);	// (no number: -32767)
-	};
 	for (unsigned nDone = 0; nDone < nBytes && m_nFramesRead < r.nFrames;)
 	{
 		const uint32_t nAt = r.nAt + m_nFramesRead * nFrame, nLeft = r.nFrames - m_nFramesRead;
@@ -298,7 +286,7 @@ float CFont::StepPart (unsigned nBytes)
 		{
 			short *p = pTo + (c == 0 ? r.nTo : r.nToRight) + (r.bReversed ? r.nFrames - 1 - m_nFramesRead : m_nFramesRead);
 			const uint8_t *pFrom = s_Buffer + (c < r.nChannels ? c * nSample : 0);
-			for (unsigned k = 0; k < nFrames; k++, pFrom += nFrame) *p = Value (pFrom), p += r.bReversed ? -1 : 1;
+			for (unsigned k = 0; k < nFrames; k++, pFrom += nFrame) *p = WavSample (pFrom, r.nFormat), p += r.bReversed ? -1 : 1;
 		}
 		m_nFramesRead += nFrames;
 		nDone += nFrames * nFrame;

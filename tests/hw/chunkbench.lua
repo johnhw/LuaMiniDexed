@@ -55,8 +55,13 @@ local function chord(tg)
   local step = math.max(1, math.floor(80 / notes))
   for k = 0, notes - 1 do S.note_on(tg, 30 + k * step, 100) end
 end
+local last
 for n = 1, want.whole and 0 or math.min(16, core.PerBank) do
-  for tg = 1, some do S.load_bank_voice(tg, 1, n) chord(tg) end
+  for tg = 1, some do S.load_bank_voice(tg, 1, n) end
+  if S.voice_name(1) == last then break end             -- (the bank has no more)
+  last = S.voice_name(1)
+  ready()                               -- (else what is heard is the voice before)
+  for tg = 1, some do chord(tg) end
   local _, us = longest(250)
   say("%-16s %6.2f us a note a block of 64", S.voice_name(1), (us - one) / notes / some / (chunk / 64))
   all(S.silence)

@@ -1,0 +1,53 @@
+-- grain.lua (the core grain): clouds of grains, short pieces of a sound, each from a place, at a pitch and to a side that the voice's
+-- ranges leave to chance. Data only: what each field is for is in src/cores/api.md; the sounds, in this core's README.md. The
+-- card's WAV files are clips.lua's: each is a voice in a bank after these.
+return {
+  name = "grain", label = "Granular", draft = true, name_size = 20,
+  envelopes = "dx7",                            -- (what else a voice has: src/lua/notemod.lua)
+  controllers = { pitch = "Pitch", amplitude = "Level", eg_bias = "Position" },
+  code = "clips",
+  voice = {
+    { group = "sound", label = "Sound",
+      { "file", "string", "", list = "clips", size = 100, label = "File", doc = "a WAV in SD:/samples; empty: the shape's" },
+      { "shape", "choice", "choir", choices = { "choir", "strings", "bells", "drops", "wind" }, label = "Shape", made = true, move = "no",
+        doc = "a sound that is computed, with no file: each changes all along, so it matters where a grain is from" },
+      { "root", "number", 0, min = 0, max = 127, label = "Root", doc = "the key that plays it as it is; 0: its own, if the file says one, else middle C" } },
+    { group = "grain", label = "Grains",
+      { "position", "real", 0, min = 0, max = 100, label = "Position", unit = "%", step = 1, move = "note", doc = "where in the sound they are from" },
+      { "spray", "real", 5, min = 0, max = 100, label = "Spray", unit = "%", step = 1, move = "note", doc = "how far about that place: 100 is anywhere" },
+      { "scan", "number", 0, min = -400, max = 400, label = "Scan", unit = "%", step = 5, move = "note",
+        doc = "how fast the place goes on, whatever the key: 100 as fast as the sound is, 0 it stays, below 0 backwards" },
+      { "size", "real", 120, min = 1, max = 2000, label = "Size", unit = "ms", step = 5, move = "note" },
+      { "rate", "real", 20, min = 0.1, max = 500, label = "Rate", unit = "Hz", step = 1, move = "note", doc = "how many a second. Above 30 or so an even row of them is a pitch of its own" },
+      { "rate_track", "number", 0, min = 0, max = 100, label = "Rate Track", unit = "%", step = 5, move = "audio", doc = "100: twice as many an octave up (the rate is middle C's: 261.6 is in tune)" },
+      { "jitter", "number", 100, min = 0, max = 100, label = "Jitter", unit = "%", step = 5, move = "note", doc = "0: as even as a clock; 100: as rain falls" },
+      { "scatter", "number", 0, min = 0, max = 1200, label = "Scatter", unit = "ct", step = 5, move = "note", doc = "how far their pitch may be from the key's" },
+      { "octaves", "number", 0, min = 0, max = 100, label = "Octaves", unit = "%", step = 5, move = "note", doc = "how many are an octave up or down" },
+      { "reverse", "number", 0, min = 0, max = 100, label = "Reverse", unit = "%", step = 5, move = "note", doc = "how many are backwards" },
+      { "shape", "number", 0, min = -100, max = 100, label = "Shape", step = 5, move = "note", doc = "-100: struck, and dying away; 0: a hump; 100: swelling, and cut" } },
+    { "level", "number", 0, min = -48, max = 24, label = "Level", unit = "dB", move = "note" },
+    { "width", "number", 100, min = 0, max = 100, label = "Stereo Width", unit = "%", step = 5, move = "audio", doc = "0: mono" },
+    { "coarse", "number", 0, min = -48, max = 48, label = "Coarse", unit = "st", move = "note" },
+    { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
+    { "track", "number", 100, min = 0, max = 100, label = "Key Track", unit = "%", step = 5, move = "audio", doc = "0: every key plays the sound as it is (a recording of a place, a beat)" },
+  },
+  feel = { brighter = { ["grain.rate"] = 40 }, longer = { ["env.rate4"] = -35 } },
+  cc = { [71] = "voice.grain.spray", [72] = "-voice.env.rate4", [73] = "-voice.env.rate1", [74] = "voice.grain.position" },
+  banks = {
+    { name = "Clouds", voices = {
+      { name = "Frozen Choir", level = -4, grain = { spray = 8, size = 260, rate = 30 }, env = { rate4 = 48 }, lfo2 = { rate = 0.07 }, route1 = { source = "lfo2", target = "grain.position", depth = 30 } },
+      { name = "Choir, Slowly", level = -4, grain = { scan = 20, spray = 2, size = 180, rate = 40 }, env = { rate1 = 66, rate4 = 52 } },
+      { name = "Bowed Cloud", level = 1, sound = { shape = "strings" }, grain = { spray = 100, size = 350, rate = 24, scatter = 8 }, env = { rate1 = 52, rate4 = 44 } },
+      { name = "Shimmer", sound = { shape = "strings" }, grain = { spray = 40, size = 200, rate = 32, octaves = 45, scatter = 10 }, coarse = 12, env = { rate1 = 48, rate4 = 40 } },
+      { name = "Bell Dust", level = 3, sound = { shape = "bells" }, grain = { spray = 100, size = 90, rate = 18, shape = -80 }, env = { rate4 = 42 } },
+      { name = "Bells Backwards", level = 3, sound = { shape = "bells" }, grain = { spray = 100, size = 500, rate = 9, reverse = 100 }, env = { rate1 = 62, rate4 = 44 } },
+      { name = "Rain", level = 1, sound = { shape = "drops" }, grain = { spray = 100, rate = 40, scatter = 300 }, env = { rate1 = 56, rate4 = 42 } },
+      { name = "Rain Arpeggio", level = -1, sound = { shape = "drops" }, grain = { scan = 100, spray = 0, size = 60, rate = 8, jitter = 0, shape = -70, octaves = 30 }, env = { rate4 = 50 } },
+      { name = "Wind", level = -4, sound = { shape = "wind" }, grain = { scan = 60, spray = 10, size = 400, rate = 16 }, env = { rate1 = 44, rate4 = 40 } },
+      { name = "Vowel Pulse", level = -5, grain = { spray = 0, size = 9, rate = 261.6, rate_track = 100, jitter = 0 }, track = 0, env = { rate1 = 78, rate4 = 62 }, lfo2 = { rate = 0.2 }, route1 = { source = "lfo2", target = "grain.position", depth = 45 } },
+      { name = "Torn Strings", level = 4, sound = { shape = "strings" }, grain = { spray = 60, size = 35, rate = 26, shape = -60, reverse = 30 }, env = { rate4 = 60 } },
+      { name = "Falling Apart", level = -5, grain = { spray = 3, size = 200, rate = 45 }, env = { rate1 = 80, rate4 = 44 }, eg1 = { rate1 = 24, level2 = 99, level3 = 99 },
+        route1 = { source = "eg1", target = "grain.scatter", depth = 500 }, route2 = { source = "eg1", target = "grain.spray", depth = 60 } },
+    } },
+  },
+}

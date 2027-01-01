@@ -116,6 +116,7 @@ edit).
 | [`kept`](kept.lua) | What a file has that is not understood here, kept for a save to put back |
 | [`tgpresets`](tgpresets.lua) | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | [`remote`](remote.lua) | The synth asked over MIDI: what it has, its values by name, set and watched |
+| [`wavhead`](wavhead.lua) | What a WAV file says of itself (its rate, its key, its loop), for the synths that play them |
 | [`perfjson`](perfjson.lua) | Performances and TGs as JSON (the patch editor's exchange format) |
 | [`json`](json.lua) | JSON text from Lua values and back |
 | [`record`](record.lua) **S** | Recording the output to memory, and saving it as a WAV |

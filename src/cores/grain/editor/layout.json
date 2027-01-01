@@ -1,0 +1,37 @@
+{
+	"parts": [["sound", "Sound"], ["envelopes", "Envelopes"], ["movement", "LFOs, routes"]],
+	"groups": [
+		{ "group": "sound", "part": "sound", "items": [
+			{ "path": "sound.file", "when": { "path": "sound.file", "not": "" } },
+			{ "path": "sound.shape", "when": { "path": "sound.file", "is": "" } },
+			"sound.root" ] },
+		{ "group": "grain", "part": "sound", "items": [
+			{ "row": ["grain.position", "grain.spray"] },
+			"grain.scan",
+			{ "row": ["grain.size", "grain.shape"] },
+			{ "row": ["grain.rate", "grain.jitter"] },
+			"grain.rate_track",
+			{ "row": ["grain.scatter", "grain.octaves"] },
+			"grain.reverse" ] },
+		{ "group": "", "part": "sound", "items": [
+			"level", "width",
+			{ "row": ["coarse", "fine"] },
+			"track" ] },
+		{ "group": "env", "title": "Amplitude envelope", "part": "envelopes", "items": [
+			{ "envelope": "env" },
+			"env.velocity_sens",
+			{ "row": [{ "path": "env.rate_scaling", "label": "Rate Sc." }, { "path": "env.amp_mod_sens", "label": "A Mod" }] } ] },
+		{ "group": "env", "title": "Level by key", "part": "envelopes", "items": [
+			{ "scaling": "env" },
+			"env.output_level",
+			"env.breakpoint",
+			{ "row": [{ "path": "env.left_curve", "label": "Left" }, { "path": "env.right_curve", "label": "Right" }] },
+			{ "row": [{ "path": "env.left_depth", "label": "Depth" }, { "path": "env.right_depth", "label": "Depth" }] } ] },
+		{ "group": "pitch_eg", "part": "envelopes" },
+		{ "group": "eg1", "part": "envelopes" },
+		{ "group": "eg2", "part": "envelopes" },
+		{ "group": "lfo1", "part": "movement" },
+		{ "group": "lfo2", "part": "movement" },
+		{ "group": "route", "part": "movement" }
+	]
+}

@@ -14,6 +14,7 @@ the same for every core. **A core is a folder here:** a class in C++ that makes 
 | `analog` | two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do ([`analog/README.md`](analog/README.md)) |
 | `epiano` | an electric piano, by a physical model of its tines and pickups (after Frodhes) ([`epiano/README.md`](epiano/README.md)). Its `engine/` is GPL version 3 only |
 | `piano` | a piano, by a model of its strings, as an experiment (after Faust's and the Synthesis ToolKit's) ([`piano/README.md`](piano/README.md)) |
+| `grain` | clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains ([`grain/README.md`](grain/README.md)) |
 | `pad` | long, soft waves made from a sampled sound's harmonics, as PADsynth makes them ([`pad/README.md`](pad/README.md)) |
 
 In each: `lua/NAME.lua`, what it is; `tonegenerator.h` and `tonegenerator.cpp`, its sound; `core.mk`, what to compile; perhaps `coreapi.h` and `coreapi.cpp`, functions for its own Lua.
