@@ -393,11 +393,10 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
 - **The piano** (`piano`), an experiment, is a draft until the user has heard it: to keep, to make better ([`engines.md`](engines.md#the-piano-srccorespiano)) or to take out.
-- **The granular synth** (`grain`) is a draft until the user has heard it ([`engines.md`](engines.md#the-granular-synth-srccoresgrain)).
 - **The drums** (`drums`) are a draft until the user has heard them ([`engines.md`](engines.md#the-drums-srccoresdrums)).
-- **The electric piano** (`epiano`) is built, and a draft until the user has heard it. Left out, as the host has neither: the key's release velocity (a quick lift damps faster, and knocks) and a half pedal; the pedal's own thud, as a core is not told of the pedal; the stereo spread of the keys. Each would be for more than one core.
+- **The electric piano** (`epiano`) is no draft since 1 January 2027. More types are to come in lua-1.9 (below), at the end of `type`: what there is stays as it is. Left out, as the host has neither: the key's release velocity (a quick lift damps faster, and knocks) and a half pedal; the pedal's own thud, as a core is not told of the pedal; the stereo spread of the keys. Each would be for more than one core.
 - **After the synth cores' move into their folders** (27 December 2026): the whole QEMU suite, a build for every Pi, and the other cores on a real one. Done so far: the same machine code in QEMU's kernels (the DX7 alone, all five), the tests of what changed, and the DX7's kernel on the Pi 4.
-- **Before a release has them all:** built for every Pi (done, [the plan](plan-1.8.md#the-kernels)), and measured on one that is no 4. The pad, the SID and the sampler are no drafts since 26 December 2026, so what their files mean is fixed; the rest are, the square as the one to copy.
+- **Before a release has them all:** built for every Pi (done, [the plan](plan-1.8.md#the-kernels)), and measured on one that is no 4. The pad, the SID and the sampler are no drafts since 26 December 2026, so what their files mean is fixed; `grain`, `analog`, `epiano` and `retro` are none since 1 January 2027; the drums are, until the user has heard them. The user has no Pi but the 4 (1 January 2027): the release says that the new synths are untried on others.
 - **Blending two voices** for every synth ([`morph.lua`](../examples/scripts/morph.lua) knows the DX7's bytes only): `S.voice_random` in [`synthcore.lua`](../src/lua/synthcore.lua) does it already between two voices of a described synth, at random. With a place given in place of chance it is a small function for scripts; the script needs a branch for it.
 - **The overdrive oversampled for the others too,** as the DX7's is: it runs at twice the rate inside in any case. Only if somebody hears it.
 
@@ -405,8 +404,7 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 
 - **The overdrive of the other synths by ear** (the pad and the sampler: how loud it leaves them, as its make-up was measured on DX7 voices), and its time on a Pi (28 December 2026, none answered): on a PC a chunk of 8 notes takes as long as before with it off, and 3 to 6 µs more with it on.
 - **Several synths by ear,** and on another Pi than the 4: not tried.
-- **The core `retro`** ([`engines.md`](engines.md#retro-srccoresretro)), new on 29 December 2026, is a draft until the user has heard it: seven recordings of its chiptune effects are in `~/build/w-retro-out`. To judge: whether they sound like what they are called, how loud they are beside each other, whether `frames` and `bits` are coarse in the right way (a level's step takes 1.3 ms, a chip's
-  is at once), the drums. Before it is no draft: its names and choices looked at once more, as they are promises then. **Its time on a Pi** is not measured (none answered): [`chunkbench.lua`](../tests/hw/chunkbench.lua), and Open Hat with all its notes.
+- **The core `retro`** ([`engines.md`](engines.md#retro-srccoresretro)) is no draft since 1 January 2027 ("retro sounds fantastic", the user). **Its time on a Pi** is not measured: [`chunkbench.lua`](../tests/hw/chunkbench.lua), and Open Hat with all its notes.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is.
 

@@ -2,7 +2,7 @@
 
 <!-- In the lists: what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps -->
 What the sound chips of the old home computers, consoles and arcade machines had in common, and none of them in particular: square,
-triangle and saw, a shift register's noise, and their coarse steps. No filter in the voice, and no samples. All of it is our own code. For the C64's chip, with its filter, there is [`sid`](../sid/README.md). **A draft:** its voices may still change.
+triangle and saw, a shift register's noise, and their coarse steps. No filter in the voice, and no samples. All of it is our own code. For the C64's chip, with its filter, there is [`sid`](../sid/README.md).
 
 **To play it:** a TG's menu → **Synth** → **Retro**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
 

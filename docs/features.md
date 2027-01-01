@@ -49,14 +49,14 @@ Choose one with **Synth** in a TG's menu. One performance can mix them: a DX7 ba
 | **DX7** | The FM synth, as it comes |
 | **Analogue** | Two oscillators and a filter for each note. [More](../src/cores/analog/README.md) |
 | **Drums** (draft) | A kit of up to sixteen computed drums on one TG, or one drum over the whole keyboard. [More](../src/cores/drums/README.md) |
-| **Electric Piano** (draft) | A physical model of tines, hammers and pickups, with no samples. [More](../src/cores/epiano/README.md) |
+| **Electric Piano** | A physical model of tines, hammers and pickups, with no samples. [More](../src/cores/epiano/README.md) |
 | **Granular** | A WAV file or a computed sound in clouds of short grains, slowed down or frozen. It can also play what another TG plays, live. [More](../src/cores/grain/README.md) |
 | **Pad** | Long, soft waves made from a WAV file or a computed sound. [More](../src/cores/pad/README.md) |
-| **Retro** (draft) | Pulse, triangle, saw and noise, as old game consoles had them. [More](../src/cores/retro/README.md) |
+| **Retro** | Pulse, triangle, saw and noise, as old game consoles had them. [More](../src/cores/retro/README.md) |
 | **Sampler** | SoundFonts, SFZ files and your own WAV files, from `soundfonts/` and `samples/` on the card. It also plays the last recording. [More](../src/cores/sampler/README.md) |
 | **SID** | The sound chip of the C64, a whole one for each note. [More](../src/cores/sid/README.md) |
 
-The sounds of a **draft** may still change in a later release. If you want the DX7 alone, the release has kernels for that in a ZIP of their own.
+The drums are a **draft**: their sounds may still change in a later release. If you want the DX7 alone, the release has kernels for that in a ZIP of their own.
 
 ## Build a performance
 

@@ -2,7 +2,7 @@
 -- had in common, and none of them in particular. Data only: what each field is for is in src/cores/api.md;
 -- what the sounds are made of, in this core's README.md.
 return {
-  name = "retro", label = "Retro", draft = true, name_size = 16,
+  name = "retro", label = "Retro", name_size = 16,
   controllers = { pitch = "Vibrato", eg_bias = "Width" },
   voice = {
     { group = "osc", count = 2, label = "Osc", short = "O",

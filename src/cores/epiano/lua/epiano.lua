@@ -2,7 +2,7 @@
 -- src/cores/api.md; how it sounds as it does, in this core's README.md. All but the pitch and the level are read as a note is
 -- struck: a note that sounds goes on as it is.
 return {
-  name = "epiano", label = "Electric Piano", draft = true, name_size = 16,
+  name = "epiano", label = "Electric Piano", name_size = 16,
   controllers = { pitch = "Vibrato" },
   voice = {
     { "type", "choice", "stage", choices = { "stage", "suitcase", "felt", "bell" }, label = "Type",
