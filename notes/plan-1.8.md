@@ -153,13 +153,13 @@ Asked for by the user on 1 January 2027; not begun. [`grain`](../src/cores/grain
 - **Position** is then how long ago, *Spray* how far about it, and *Scan* as now. **Freeze** stops the writing; a pedal, a button or the matrix can do it.
 - **Both on one channel, with Key Track 0:** each note brings its own cloud. On two channels: one is played, the other shapes it.
 - **Feedback:** a grain TG may be its own source, or two may be each other's, and an amount says how much of its own sound goes back into what is written. Always through a soft limit in the loop, and a filter of the lows that would pile up, so that it can be turned up and played, never run away.
-- **Drone, for every synth:** a switch in a TG's menu that holds the notes played until they are played again or it is turned off, and that a performance keeps, so that a cloud or a pad sounds with no key down. It is the host's, not the grain's. A script does it now ([`playing_together.md`](../docs/playing_together.md#a-drone)), on a TG whose channel is off; that TG's drone outlives a visitor's All Notes Off, and the switch's should too.
+- **Drone, for every synth:** a switch in a TG's menu that holds the notes played until they are played again or it is turned off, and that a performance keeps, so that a cloud or a pad sounds with no key down. It is the host's, not the grain's. A script does it now ([`playing_together.md`](../docs/playing_together.md#a-drone)), on a TG whose channel is off; that TG's drone outlives a visitor's All Notes Off, and the switch's should too. A performance that is loaded with it on waits for a key: loading makes no sound by itself (the user, 1 January 2027).
 
 **To settle first:**
 
 - Grains above their pitch, or any near the newest sound, run into the place being written: they begin far enough back for their length and speed, or they click.
 - A source is a TG's number: Take TGs, the undo of it and the editor's copying of a TG must carry it along. What a source that is the TG itself, or a TG that is not there, means in a file.
-- What Drone plays when a performance with it is loaded: its notes at once, or none until a key. What ends it: Panic surely; and how it goes with the pedals, mono and Unison.
+- What ends a drone: Panic surely; and how it goes with the pedals, mono and Unison.
 - The cost: the grains' is known (some 0.6 µs each), the copying of a TG's sound is to be measured, with as many sources as there may be.
 
 ## The kernels
