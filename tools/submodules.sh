@@ -5,6 +5,10 @@
 #
 # Usage: [BLE=1] tools/submodules.sh [--missing | --moved]     those not checked out; or at another commit than this tree's
 #
+case $1 in
+''|--missing|--moved) ;;
+*) echo "submodules.sh: $1? --missing or --moved, or nothing" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/.." || exit 1
 git config -f .gitmodules --get-regexp '\.path$' | while read -r key path; do
 	only=$(git config -f .gitmodules "${key%.path}.only")

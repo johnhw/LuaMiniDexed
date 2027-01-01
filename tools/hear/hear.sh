@@ -8,7 +8,7 @@
 #
 # Usage: tools/hear/hear.sh NAME [OUT.wav]		(default: NAME.wav, here)
 #
-set -e
+set -e -o pipefail
 NAME=$1
 WAV=$(realpath -m "${2:-$NAME.wav}")
 . "$(dirname "$0")/../../tests/host/lib.sh"

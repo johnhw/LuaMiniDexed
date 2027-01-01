@@ -3,7 +3,7 @@
 # tools/lint.sh's part that runs clang-tidy, from src/: the build's own commands made clang's, every file on
 # every core of this computer, and what is found less what is known (tools/lint-known.txt).
 #
-# Usage: lint.py CLANG_TIDY WORK ALL [FILE...]   (WORK/command: the compiler with its options,
+# Usage: lint.py CLANG_TIDY WORK ALL [FILE...]   (WORK/commands: the compiler with its options,
 # then the objects, a line each; a header named: every file)
 
 import concurrent.futures
