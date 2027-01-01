@@ -250,6 +250,11 @@ A tanh in each stage would be nearer to a transistor ladder, at several times th
 
 **What it costs** on a Pi 4 at 1.5 GHz ([`chunkbench.lua`](../tests/hw/chunkbench.lua), 32 notes a TG, us a note a block of 64):
 
-ANALOGCOSTS
+| | |
+|---|---|
+| one or two oscillators and the filter (most voices) | 2.8 to 4.1 |
+| two sines, no filter (Two Operators) | 3.0 |
+| stacks: 3 and 2 waves; 5 and 1; 7 and 3 | 4.8 to 5.2; 6.3; 8.4 |
+| 32 TGs of 32 notes, a mixture of the voices | 3,179 us of the 2,666 there are: late. So some 800 notes, and 512 in 1.6 ms |
 
 **Not taken:** stereo in a voice (two TGs panned apart do it, and the filter would cost twice); a sub-oscillator (Osc 2 an octave down); an envelope of the filter's own (EG 1 by a route: one way for all). Not heard by the user yet.
