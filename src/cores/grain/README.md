@@ -10,7 +10,7 @@ SYNTH_CORE="dexed grain" qemu/build.sh      # or tools/build.sh, tools/build-hw-
 ## Sounds
 
 **From the card:** WAV files in `samples/`, in folders if you like, the same that the sampler and the pad have. Put them there and reset. Each folder is a voice bank after the built-in one, and each file in it a voice: that file, with all
-else at its default. Mono or stereo, 8 to 32 bits, any rate; a minute in mono takes 5 MB of memory, and a second or so to read. Of a stereo file each grain has one side, and is heard there.
+else at its default. Mono or stereo, 8 to 32 bits, any rate; a minute in mono takes 5 MB of memory, and two seconds to read. Of a stereo file each grain has one side, and is heard there.
 
 **Computed,** with no file (*Shape*): a choir that sings its way through the vowels, strings, bells, drops of water, wind. Six seconds each, and different all along, so that it matters where a grain is from.
 
