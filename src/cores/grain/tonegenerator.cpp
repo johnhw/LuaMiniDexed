@@ -38,14 +38,6 @@ typedef float V4 __attribute__ ((vector_size (16)));
 typedef int32_t I4 __attribute__ ((vector_size (16)));
 typedef uint32_t U4 __attribute__ ((vector_size (16)));
 
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"sound.file", "sound.root",
-	"grain.position", "grain.spray", "grain.scan", "grain.size", "grain.rate", "grain.rate_track", "grain.jitter",
-	"grain.scatter", "grain.octaves", "grain.reverse", "grain.shape",
-	"level", "width", "coarse", "fine", "track",
-};
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate, 1),		// (a grain may fold as it is played high, but twice the rate would halve how many there can be)
@@ -54,7 +46,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	memset (m_Grain, 0, sizeof m_Grain);
 	memset (m_Cloud, 0, sizeof m_Cloud);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamSize] = 120, Any[ParamRate] = 20, Any[ParamTrack] = 100;
+	Any[ParamGrainSize] = 120, Any[ParamGrainRate] = 20, Any[ParamTrack] = 100;
 	CDX7Notes::Init (Any + ParamCount);
 	LoadVoiceParams (Any);
 }
@@ -78,13 +70,13 @@ void CToneGenerator::ClearClips (void)
 	ForEach ([] (CToneGenerator &rTG)
 	{
 		rTG.ClearSound ();
-		rTG.SetVoiceParam (ParamClip, 0);
+		rTG.SetVoiceParam (ParamSoundFile, 0);
 	});
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	if (n == ParamClip) m_pClip = CClip::Get ((unsigned) Param (ParamClip, 0, CClip::MaxClips));
+	if (n == ParamSoundFile) m_pClip = CClip::Get ((unsigned) Param (ParamSoundFile, 0, CClip::MaxClips));
 }
 
 void CToneGenerator::OnClear (void)
@@ -154,7 +146,7 @@ void CToneGenerator::Cut (TGrain &r, const CClip *pClip, float fPosition, float 
 // The key at which the sound is as it was recorded
 float CToneGenerator::Root (const float *p) const
 {
-	const float f = Limit (p[ParamRoot], 0, 127);
+	const float f = Limit (p[ParamSoundRoot], 0, 127);
 	return f < 1 ? m_pClip->GetRoot () : f;
 }
 
@@ -163,20 +155,20 @@ void CToneGenerator::StartGrains (unsigned i, const float *p, float fPitch, unsi
 {
 	TCloud &rCloud = m_Cloud[i];
 	const float fKeys = (fPitch - 60) * (1 / 12.0f);
-	const float fRate = Limit (Limit (p[ParamRate], 0.05f, 500) * exp2f (fKeys * Limit (p[ParamRateTrack], 0, 100) * 0.01f), 0.05f, 4000);
-	const float fEvery = m_fSampleRate / fRate, fFrames = Limit (p[ParamSize], 1, 4000) * 0.001f * m_fSampleRate;
+	const float fRate = Limit (Limit (p[ParamGrainRate], 0.05f, 500) * exp2f (fKeys * Limit (p[ParamGrainRateTrack], 0, 100) * 0.01f), 0.05f, 4000);
+	const float fEvery = m_fSampleRate / fRate, fFrames = Limit (p[ParamGrainSize], 1, 4000) * 0.001f * m_fSampleRate;
 	const float fSeconds = m_pClip->GetFrames () / m_pClip->GetRate ();
-	rCloud.fScan += Limit (p[ParamScan], -400, 400) * 0.01f * nFrames / (m_fSampleRate * fSeconds);
+	rCloud.fScan += Limit (p[ParamGrainScan], -400, 400) * 0.01f * nFrames / (m_fSampleRate * fSeconds);
 	rCloud.fScan -= floorf (rCloud.fScan);
 	if (rCloud.fNext > 0) rCloud.fNext *= fEvery / rCloud.fEvery;	// (the rate has changed meanwhile)
 	rCloud.fEvery = fEvery;
 	// As loud however many there are at once: they add up as what has nothing in common
 	const float fAtOnce = fminf (fFrames / fEvery, MostGrains);
 	const float fGain = 1 / sqrtf (sqrtf (1 + fAtOnce * fAtOnce));
-	const float fJitter = Limit (p[ParamJitter], 0, 100) * 0.01f, fSpray = Limit (p[ParamSpray], 0, 100) * 0.01f;
-	const float fReverse = Limit (p[ParamReverse], 0, 100) * 0.01f, fOctaves = Limit (p[ParamOctaves], 0, 100) * 0.01f;
-	const float fScatter = Limit (p[ParamScatter], 0, 2400) * (1 / 1200.0f);
-	const float fPosition = Limit (p[ParamPosition], 0, 100) * 0.0099999f + Sourced (SourceEGBias);
+	const float fJitter = Limit (p[ParamGrainJitter], 0, 100) * 0.01f, fSpray = Limit (p[ParamGrainSpray], 0, 100) * 0.01f;
+	const float fReverse = Limit (p[ParamGrainReverse], 0, 100) * 0.01f, fOctaves = Limit (p[ParamGrainOctaves], 0, 100) * 0.01f;
+	const float fScatter = Limit (p[ParamGrainScatter], 0, 2400) * (1 / 1200.0f);
+	const float fPosition = Limit (p[ParamGrainPosition], 0, 100) * 0.0099999f + Sourced (SourceEGBias);
 	for (; rCloud.fNext < nFrames; rCloud.fNext += fEvery * (1 + fJitter * (-logf (1 - Chance ()) - 1)))
 	{
 		const float fAt = fPosition + rCloud.fScan + fSpray * (Chance () - 0.5f);
@@ -193,7 +185,7 @@ void CToneGenerator::StartGrains (unsigned i, const float *p, float fPitch, unsi
 		r.fStep = fWay * exp2f (fOctave) * m_pClip->GetRate () / m_fSampleRate;
 		const float fKey = 60 + (fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f;
 		const float fBy = exp2f ((fKey - Root (p)) * (1 / 12.0f));
-		Cut (r, m_pClip, fAt, fFrames, r.fStep * fBy, Limit (p[ParamShape], -100, 100) * 0.01f, fGain, fPan, Param (ParamWidth, 0, 100) * 0.01f);
+		Cut (r, m_pClip, fAt, fFrames, r.fStep * fBy, Limit (p[ParamGrainShape], -100, 100) * 0.01f, fGain, fPan, Param (ParamWidth, 0, 100) * 0.01f);
 		// (it was due between two frames: so much of it is gone already. A quick row of them has a pitch, which is heard)
 		if (rCloud.fNext > 0) r.nAt += (int64_t) ((fWait - rCloud.fNext) * r.fStep * fBy * 4294967296.0);
 	}
@@ -391,8 +383,8 @@ unsigned CToneGenerator::GetGrains (void)
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
-	return snprintf (pBuffer, nSize, "grain sound %u of %u frames, size %g rate %g", (unsigned) Param (ParamClip, 0, CClip::MaxClips),
-			 (unsigned) m_pClip->GetFrames (), (double) m_fParam[ParamSize], (double) m_fParam[ParamRate]);
+	return snprintf (pBuffer, nSize, "grain sound %u of %u frames, size %g rate %g", (unsigned) Param (ParamSoundFile, 0, CClip::MaxClips),
+			 (unsigned) m_pClip->GetFrames (), (double) m_fParam[ParamGrainSize], (double) m_fParam[ParamGrainRate]);
 }
 
 SYNTH_CORE (grain)

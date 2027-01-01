@@ -110,7 +110,7 @@ static int Loops (int nFiles, char **ppPath)
 		if (p != 0) fclose (p);
 		const unsigned n = Load (F);
 		CToneGenerator TG (32, 48000);
-		TG.SetVoiceParam (ParamFont, n);
+		TG.SetVoiceParam (ParamFontFile, n);
 		TG.keydown (69, 127);
 		TStereo X;
 		Play (TG, X, 72000);
@@ -297,7 +297,7 @@ static int Waves (const std::string &rDir)
 	auto Key = [&] (unsigned nFont, int nKey, unsigned nFrames, std::vector<std::pair<unsigned, float>> Set = {}, unsigned nHeld = ~0u)
 	{
 		float V[CToneGenerator::VoiceParams] = { 0 };
-		V[ParamFont] = nFont, V[ParamWidth] = V[ParamFinish] = 100;
+		V[ParamFontFile] = nFont, V[ParamWidth] = V[ParamSampleFinish] = 100;
 		for (auto &r : Set) V[r.first] = r.second;
 		TG.ClearSound ();
 		TG.LoadVoiceParams (V);
@@ -342,9 +342,9 @@ static int Waves (const std::string &rDir)
 		Check (RMS (X.L, 23000, 23900) > 0.1 && RMS (X.L, 24200, 30000) == 0, "it ends with its file");
 		X = Key (n, 60, 24000, {}, 6400);
 		Check (RMS (X.L, 10000, 20000) < 1e-3, "and when its key goes up", RMS (X.L, 10000, 20000));
-		X = Key (n, 60, 24000, { { ParamOneShot, 1 } }, 6400);
+		X = Key (n, 60, 24000, { { ParamSampleOneShot, 1 } }, 6400);
 		Check (RMS (X.L, 10000, 20000) > 0.1, "but for To Its End", RMS (X.L, 10000, 20000));
-		X = Key (n, 60, 60000, { { ParamOneShot, 1 }, { ParamLoop, 1 } }, 48000);
+		X = Key (n, 60, 60000, { { ParamSampleOneShot, 1 }, { ParamSampleLoop, 1 } }, 48000);
 		Check (RMS (X.L, 40000, 47000) > 0.1 && RMS (X.L, 55000, 60000) < 1e-3, "a loop of all of it goes on till its key is up");
 		X = Key (nCut, 60, 24000);
 		Check (RMS (X.L, 10000, 11900) > 0.1 && RMS (X.L, 12100, 24000) == 0, "a file cut short has what there is");
@@ -357,7 +357,7 @@ static int Waves (const std::string &rDir)
 		const unsigned n = Make (rDir + "looped");
 		TStereo X = Key (n, 83, 48000);
 		Check (fabs (Hz (X.L, 1000, 47000) - 1000) < 0.05 && Residue (X.L, 1000) < -50, "the file's own loop and key: Hz", Hz (X.L, 1000, 47000));
-		X = Key (n, 83, 24000, { { ParamLoop, 2 } });
+		X = Key (n, 83, 24000, { { ParamSampleLoop, 2 } });
 		Check (RMS (X.L, 5000, 24000) == 0, "and with Loop off");
 		CToneGenerator::ClearFonts ();
 		CFont::Close (n);
@@ -376,11 +376,11 @@ static int Waves (const std::string &rDir)
 		};
 		Steps (Key (n, 60, 30000), { 1, 2, 3, 4, 5, 0 }, "a file in steps");
 		Steps (Key (nBack, 60, 30000), { 5, 4, 3, 2, 1, 0 }, "backwards");
-		Steps (Key (n, 60, 30000, { { ParamStart, 40 } }), { 3, 4, 5, 0 }, "from Start");
-		Steps (Key (n, 60, 30000, { { ParamStart, 20 }, { ParamFinish, 60 } }), { 2, 3, 0 }, "to End");
-		Steps (Key (n, 60, 36000, { { ParamStart, 20 }, { ParamFinish, 60 }, { ParamLoop, 1 } }), { 2, 3, 2, 3, 2, 3 }, "round and round");
-		Key (n, 60, 3000, { { ParamStart, 99 }, { ParamFinish, 1 }, { ParamLoop, 1 } });
-		Key (n, 127, 3000, { { ParamStart, NAN }, { ParamFinish, NAN }, { ParamLoop, 9 } });
+		Steps (Key (n, 60, 30000, { { ParamSampleStart, 40 } }), { 3, 4, 5, 0 }, "from Start");
+		Steps (Key (n, 60, 30000, { { ParamSampleStart, 20 }, { ParamSampleFinish, 60 } }), { 2, 3, 0 }, "to End");
+		Steps (Key (n, 60, 36000, { { ParamSampleStart, 20 }, { ParamSampleFinish, 60 }, { ParamSampleLoop, 1 } }), { 2, 3, 2, 3, 2, 3 }, "round and round");
+		Key (n, 60, 3000, { { ParamSampleStart, 99 }, { ParamSampleFinish, 1 }, { ParamSampleLoop, 1 } });
+		Key (n, 127, 3000, { { ParamSampleStart, NAN }, { ParamSampleFinish, NAN }, { ParamSampleLoop, 9 } });
 		Check (true, "an End before its Start");
 		CToneGenerator::ClearFonts ();
 		CFont::Close (n), CFont::Close (nBack);
@@ -475,7 +475,7 @@ int main (int argc, char **argv)
 	if (argc > 1 && strcmp (argv[1], "play")) Quick (), Four ();
 	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
 	float V[CToneGenerator::VoiceParams] = { 0 };
-	V[ParamWidth] = V[ParamFinish] = 100, V[ParamVelocity] = 99;
+	V[ParamWidth] = V[ParamSampleFinish] = 100, V[ParamVelocity] = 99;
 
 	if (argc > 2 && !strcmp (argv[1], "play"))	// each line: a name and the parameters
 	{
@@ -487,11 +487,11 @@ int main (int argc, char **argv)
 		while (scanf ("%63s", Name) == 1)
 		{
 			for (float &r : V) if (scanf ("%f", &r) != 1) return 1;
-			V[ParamFont] = nFont;
+			V[ParamFontFile] = nFont;
 			rTG.ClearSound ();
 			rTG.LoadVoiceParams (V);
 			TStereo X;
-			const auto *pNote = V[ParamBank] == 128 ? Beat : Phrase;
+			const auto *pNote = V[ParamFontBank] == 128 ? Beat : Phrase;
 			for (int t = 0; t < 14; t++)
 			{
 				for (const int (*p)[3] = pNote; (*p)[0] >= 0; p++)
@@ -534,7 +534,7 @@ int main (int argc, char **argv)
 		std::string Worst;
 		for (int p = 0; p < pSynth->presetNum; p++)
 		{
-			V[ParamFont] = nFont, V[ParamBank] = pSynth->presets[p].bank, V[ParamProgram] = pSynth->presets[p].preset;
+			V[ParamFontFile] = nFont, V[ParamFontBank] = pSynth->presets[p].bank, V[ParamFontProgram] = pSynth->presets[p].preset;
 			rTG.LoadVoiceParams (V);
 			for (int nKey : { 41, 60, 76 })
 			{
@@ -630,7 +630,7 @@ int main (int argc, char **argv)
 		}
 		return (n - 1) * 48000 / (fLast - fFirst);
 	};
-	V[ParamFont] = 0, V[ParamBank] = 0, V[ParamProgram] = 80, V[ParamVelocity] = 0;
+	V[ParamFontFile] = 0, V[ParamFontBank] = 0, V[ParamFontProgram] = 80, V[ParamVelocity] = 0;
 	rTG.LoadVoiceParams (V);
 	Check (fabs (Hz (69) - 440) < 0.1, "A4 is 440 Hz", Hz (69));
 	V[ParamCoarse] = 12, V[ParamFine] = 100;
@@ -652,7 +652,7 @@ int main (int argc, char **argv)
 
 	// Gains that ramp: no step in the sound larger than its own slope, over a change of level,
 	// the end of a note, and one stopped
-	V[ParamProgram] = 72, V[ParamBank] = 0;
+	V[ParamFontProgram] = 72, V[ParamFontBank] = 0;
 	rTG.LoadVoiceParams (V);
 	{
 		auto Step = [] (const Sound &rX) { double f = 0; for (size_t i = 2; i < rX.size (); i++) f = fmax (f, fabs (rX[i] - 2 * rX[i - 1] + rX[i - 2])); return f; };
@@ -678,7 +678,7 @@ int main (int argc, char **argv)
 	}
 
 	// Stereo: the strings' sides differ, not at width 0
-	V[ParamProgram] = 48, V[ParamBank] = 0;
+	V[ParamFontProgram] = 48, V[ParamFontBank] = 0;
 	rTG.LoadVoiceParams (V);
 	{
 		rTG.ClearSound ();
@@ -730,12 +730,12 @@ int main (int argc, char **argv)
 			for (int bMoved = 0; bMoved < 2; bMoved++)
 			{
 				float W[CToneGenerator::VoiceParams] = { 0 };
-				W[ParamWidth] = W[ParamFinish] = 100, W[ParamProgram] = r.fProgram;
+				W[ParamWidth] = W[ParamSampleFinish] = 100, W[ParamFontProgram] = r.fProgram;
 				if (bMoved)
 				{
-					W[ParamCutoff] = r.fCutoff, W[ParamResonance] = r.fQ;
+					W[ParamFilterCutoff] = r.fCutoff, W[ParamFilterResonance] = r.fQ;
 					W[Named ("lfo1.shape")] = r.fShape, W[Named ("lfo1.rate")] = r.fRate;
-					W[Named ("route1.source")] = 3, W[Named ("route1.target")] = ParamCutoff + 1;
+					W[Named ("route1.source")] = 3, W[Named ("route1.target")] = ParamFilterCutoff + 1;
 					W[Named ("route1.depth")] = r.fDepth;
 				}
 				rTG.LoadVoiceParams (W);
@@ -753,7 +753,7 @@ int main (int argc, char **argv)
 	}
 
 	// More notes than it has voices, layered: all are heard of, none is lost; a hi-hat's group
-	V[ParamWidth] = V[ParamFinish] = 100, V[ParamVelocity] = 99;
+	V[ParamWidth] = V[ParamSampleFinish] = 100, V[ParamVelocity] = 99;
 	rTG.LoadVoiceParams (V);
 	for (int n = 0; n < 500; n++) rTG.keydown (20 + n * 7 % 88, 60 + n % 60, 0), rTG.keyup (20 + n * 5 % 88, 0);
 	{
@@ -761,7 +761,7 @@ int main (int argc, char **argv)
 		Play (rTG, X, 4800);
 		for (float f : X.L) if (!(fabsf (f) < 20)) { Check (false, "500 notes", f); break; }
 	}
-	V[ParamBank] = 128, V[ParamProgram] = 0;
+	V[ParamFontBank] = 128, V[ParamFontProgram] = 0;
 	rTG.LoadVoiceParams (V);
 	rTG.ClearSound ();
 	{
@@ -785,7 +785,7 @@ int main (int argc, char **argv)
 		{
 			float W[CToneGenerator::VoiceParams];
 			for (unsigned k = 0; k < ParamCount; k++) W[k] = Random (3) ? V[k] : Wild[Random (9)];
-			W[ParamFont] = Random (70);
+			W[ParamFontFile] = Random (70);
 			rTG.LoadVoiceParams (W);
 			for (int k = 0; k < 4; k++) rTG.keydown (Random (128), 1 + Random (127), 0);
 			TStereo X;
@@ -853,7 +853,7 @@ int main (int argc, char **argv)
 		const tsf *pSynth = CFont::Get (n)->GetSynth ();
 		for (int p = 0; p < pSynth->presetNum && p < 20; p++)
 		{
-			V[ParamFont] = n, V[ParamBank] = pSynth->presets[p].bank, V[ParamProgram] = pSynth->presets[p].preset;
+			V[ParamFontFile] = n, V[ParamFontBank] = pSynth->presets[p].bank, V[ParamFontProgram] = pSynth->presets[p].preset;
 			rTG.LoadVoiceParams (V);
 			for (int i = 0; i < 4; i++) rTG.keydown ((k * 7 + i * 19 + p) % 128, 90, 0);
 			TStereo X;
@@ -872,7 +872,7 @@ int main (int argc, char **argv)
 		{
 			CToneGenerator *p = new CToneGenerator (32, 48000);
 			TPlaying ().Set (p, TGParamMono, 1);
-			p->SetVoiceParam (ParamBank, nBank);
+			p->SetVoiceParam (ParamFontBank, nBank);
 			TStereo Skipped, X;
 			if (uchFirst != 0) { p->keydown (uchFirst, 100); Play (*p, Skipped, 4800); }
 			p->keydown (uchThen, 100);
@@ -896,9 +896,9 @@ int main (int argc, char **argv)
 	auto MakeTG = []
 	{
 		CToneGenerator *p = new CToneGenerator (32, 48000);
-		p->SetVoiceParam (ParamProgram, 48);
-		p->SetVoiceParam (ParamRelease, -99);
-		p->SetVoiceParam (ParamCutoff, -40);
+		p->SetVoiceParam (ParamFontProgram, 48);
+		p->SetVoiceParam (ParamEnvRelease, -99);
+		p->SetVoiceParam (ParamFilterCutoff, -40);
 		return p;
 	};
 	GivenUp (MakeTG, true, Check);

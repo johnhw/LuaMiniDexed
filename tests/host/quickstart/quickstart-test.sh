@@ -38,17 +38,15 @@ def edit(path, change):
 lua, h, cpp = "src/cores/reed/lua/reed.lua", "src/cores/reed/tonegenerator.h", "src/cores/reed/tonegenerator.cpp"
 edit(lua, lambda s: re.sub(r'( *\{ "width".*\n)', lambda m: m[1] + block('{ "sub", "number"'), s))
 edit(lua, lambda s: re.sub(r'( *\{ name = "Pulse".*\n)', lambda m: m[1] + block('name = "Deep"'), s))
-edit(h, lambda s: re.sub(r"enum TVoiceParam .*\n", lambda m: block("enum TVoiceParam"), s))
 edit(h, lambda s: s.replace("\t\tuint32_t nPhase;\n", block("nPhase, nSub")))
-edit(cpp, lambda s: re.sub(r'\t"attack",.*\n', lambda m: block('"width", "sub"'), s))
 edit(cpp, lambda s: s.replace("\tfor (unsigned i = 0; i < nFrames; i++)\n", block("const float fSub") + "\tfor (unsigned i = 0; i < nFrames; i++)\n", 1))
 edit(cpp, lambda s: s.replace("\t\tpBuffer[i] += x *", block("const float y") + "\t\tpBuffer[i] += (x + fSub * y) *"))
 PY
 tools/hear/hear.sh reed after.wav | sed '$d' | cut -c1-40 > after
 grep -q "^Deep .*dB" after || { echo "FAILED: the voice it adds"; cat after; exit 1; }
 diff before <(grep -v "^Deep" after) || { echo "FAILED: the voices that were there sound as before"; exit 1; }
-# a name that only one side has
-sed -i 's/"width", "sub"/"width", "subs"/' src/cores/reed/tonegenerator.cpp
+# a name that only the C++ has
+sed -i 's/{ "sub", /{ "subs", /; s/sub = 80/subs = 80/' src/cores/reed/lua/reed.lua
 tools/hear/hear.sh reed > said 2>&1 && { echo "FAILED: a wrong name is not seen"; exit 1; }
-grep -q "subs: the C++ has it" said || { echo "FAILED: a wrong name:"; cat said; exit 1; }
+grep -q "ParamSub. was not declared" said || { echo "FAILED: a wrong name:"; cat said; exit 1; }
 echo "the quickstart: followed, $(wc -l < after) voices"

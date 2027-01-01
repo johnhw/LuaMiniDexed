@@ -27,26 +27,18 @@
 #include "tgnotes.h"
 #include "dx7notes.h"
 #include "voices.h"
+#include "params.h"
 
 namespace analog
 {
 
-// The voice, in the order of VoiceParamName
-enum TAnalogParam
-{
-	OscWave, OscWidth, OscCoarse, OscFine, OscTrack, OscLevel, OscStack, OscSpread, OscParams,	// (osc2's are after osc1's)
-	ParamPush = 2 * OscParams, ParamSync, ParamRing, ParamNoise, ParamKeySync, ParamDrift,
-	ParamCoarse, ParamFine, ParamLevel,
-	ParamFilterType, ParamCutoff, ParamResonance, ParamDrive, ParamTrack, ParamFilterVelocity,
-	ParamCount
-};
 enum TFilter { FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, Filters };
 
 // (its envelopes, their scaling and LFO 1 are a DX7 operator's: dx7notes.h)
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true, true, CDX7Notes>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 	static const unsigned MostStack = 7;
 
 	// (made at twice the rate at least; and only one engine type)

@@ -47,6 +47,7 @@ The design and the tables, key by key, are those of *A commuted WaveGuide piano*
 | [`core.mk`](core.mk) | what to compile |
 | [`lua/piano.lua`](lua/piano.lua) | the description, and the factory voices |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | the sound. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
+| [`params.h`](params.h) | its parameters' numbers and names for the C++, made of the Lua at each build |
 | [`tables.h`](tables.h), [`voicing.h`](voicing.h) | the strings and hammers, key by key; each key's noise and level (made by [`voicing.sh`](../../../tests/host/piano/voicing.sh), in three minutes) |
 | [`editor/layout.json`](editor/layout.json) | the order of the patch editor's panel |
 

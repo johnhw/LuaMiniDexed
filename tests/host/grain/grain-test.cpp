@@ -34,7 +34,7 @@ static std::vector<float> Values (const std::string &rVoice)
 {
 	std::vector<float> V (G::VoiceParams, 0);
 	CDX7Notes::Init (V.data () + ParamCount);
-	V[ParamSize] = 100, V[ParamRate] = 10, V[ParamTrack] = 100;
+	V[ParamGrainSize] = 100, V[ParamGrainRate] = 10, V[ParamTrack] = 100;
 	for (size_t n = 0; n < rVoice.size ();)
 	{
 		const size_t nIs = rVoice.find ('=', n), nEnd = std::min (rVoice.find (' ', n), rVoice.size ());
@@ -138,7 +138,7 @@ static int Render (void)
 		while (CClip::Step (n, 0) < 1) { }
 		float V[G::VoiceParams];
 		for (float &f : V) if (scanf ("%f", &f) != 1) return 2;
-		V[ParamClip] = n;
+		V[ParamSoundFile] = n;
 		G *p = new G (G::MaxVoices, Rate);
 		p->LoadVoiceParams (V);
 		p->SetVoices (G::MaxVoices);

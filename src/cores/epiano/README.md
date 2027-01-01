@@ -45,6 +45,7 @@ On a Pi 4 a note takes 1.5 us a block of 64 samples, little more than a DX7's. 1
 | [`lua/epiano.lua`](lua/epiano.lua) | the description, and the factory voices |
 | [`engine/`](engine/README.md) | the model of one note, and what comes after them all: it stands alone |
 | [`tonegenerator`](tonegenerator.h) | a TG of it |
+| [`params.h`](params.h) | its parameters' numbers and names for the C++, made of the Lua at each build |
 | [`editor/layout.json`](editor/layout.json) | the order of its panel in the patch editor |
 
 Tests: [`tests/host/epiano`](../../../tests/host/epiano/), `SYNTH_CORE=epiano tests/run-core.sh --host`. To hear it: `tools/hear/hear.sh epiano`.

@@ -12,14 +12,16 @@ set -e -o pipefail
 NAME=$1
 WAV=$(realpath -m "${2:-$NAME.wav}")
 . "$(dirname "$0")/../../tests/host/lib.sh"
+. "$REPO/tests/host/luajit.sh"
 [ -n "$NAME" ] && [ -f "$REPO/src/cores/$NAME/core.mk" ] || { sed -n '3,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 1; }
+# (the C++'s numbers and names of its parameters, src/cores/NAME/params.h, as its Lua has them now)
+"$LUAJIT" "$REPO/tools/generate.lua" --kernel "$REPO" > /dev/null
 TEST=$REPO/tests/host/$NAME/$NAME-test.sh
 if grep -qs '"\$RENDER"' "$TEST"; then
 	RENDER=$WAV "$TEST" || exit
 	echo "$WAV"
 	exit
 fi
-. "$REPO/tests/host/luajit.sh"
 cd "$SRC"
 need_cores "$NAME"
 SOURCES=$(ls cores/"$NAME"/*.cpp | grep -v 'coreapi\.cpp$')

@@ -26,29 +26,15 @@
 
 #include "tgnotes.h"
 #include "upstream/src/sid.h"
+#include "params.h"
 
 namespace sid
 {
 
-// The voice, in the order of VoiceParamName: an oscillator's, for each of three, then the
-// rest; and what is the TG's own (lua/sid.lua's tg)
-enum TOscParam
-{
-	OscWave, OscWidth, OscCoarse, OscFine, OscSync, OscRing, OscFilter,
-	OscAttack, OscDecay, OscSustain, OscRelease, OscParams
-};
-enum TSIDParam
-{
-	ParamCutoff = 3 * OscParams, ParamResonance, ParamLow, ParamBand, ParamHigh,
-	ParamCoarse, ParamFine, ParamVelocity,
-	ParamChip,
-	ParamCount
-};
-
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, true>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 
 	// (made at twice the rate at least, and at no more than the chip's clock has cycles for; only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,

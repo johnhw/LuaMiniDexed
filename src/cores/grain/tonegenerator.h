@@ -27,22 +27,14 @@
 
 #include "tgnotes.h"
 #include "dx7notes.h"
+#include "params.h"
 
 namespace grain
 {
 
 class CClip;
 
-// The voice, in the order of VoiceParamName. Of its sound only the number comes here (clip.h)
-enum TGrainParam
-{
-	ParamClip, ParamRoot,
-	ParamPosition, ParamSpray, ParamScan, ParamSize, ParamRate, ParamRateTrack, ParamJitter,
-	ParamScatter, ParamOctaves, ParamReverse, ParamShape,
-	ParamLevel, ParamWidth, ParamCoarse, ParamFine, ParamTrack,
-	ParamCount
-};
-
+// (params.h: of the voice's sound only the number comes here: clip.h)
 // One that a script asks for
 struct TAsked
 {
@@ -58,7 +50,7 @@ struct TAsked
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, true, true, CDX7Notes>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 	static const unsigned Channels = 2;
 	static const unsigned MostGrains = 128;		// a TG's; 8 for each note that it may play
 

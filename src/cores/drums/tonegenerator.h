@@ -25,32 +25,18 @@
 #define _tonegenerator_h
 
 #include "tgnotes.h"
+#include "params.h"
 
 namespace drums
 {
 
-static const unsigned Drums = 8;
-
-// The voice, in the order of VoiceParamName: what all drums have, then each drum's
-enum TKitParam { ParamPlay, ParamGate, ParamTune, ParamDecay, ParamNoise, ParamLevel, ParamDrums };
-enum TDrumParam
-{
-	DrumKey, DrumLast, DrumChoke,
-	DrumWave, DrumPitch, DrumTrack, DrumBend, DrumStrikeRate, DrumRatio, DrumMod, DrumTone, DrumToneRate,
-	DrumSource, DrumNoise, DrumNoiseRate, DrumClaps, DrumFilter, DrumCutoff, DrumResonance,
-	DrumDrive, DrumVelocity, DrumLevel, DrumPan,
-	DrumParams
-};
-enum { ParamCount = ParamDrums + Drums * DrumParams };
+static const unsigned Drums = DrumCount;
 
 // (false: no modulation for each note: each drum has its own envelopes)
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, false, true>
 {
 public:
-	// (a name for each drum's, made of the one row: GetParamName)
-	static const char *const KitParamName[ParamDrums];
-	static const char *const DrumParamName[DrumParams];
-	static const char *GetParamName (unsigned n);
+	static constexpr const char *const *VoiceParamName = ParamName;
 	static const unsigned Channels = 2;
 
 	// (made at twice the rate at least; and only one engine type)
@@ -85,7 +71,7 @@ private:
 		float z1, z2;			// the filter's
 	};
 	unsigned Find (unsigned nKey, uint8_t &rKey) const;
-	float Of (unsigned nDrum, unsigned n, float fMin, float fMax) const	{ return Param (ParamDrums + nDrum * DrumParams + n, fMin, fMax); }
+	float Of (unsigned nDrum, unsigned n, float fMin, float fMax) const	{ return Param (ParamDrum1 + nDrum * DrumParams + n, fMin, fMax); }
 	void RenderHit (unsigned i, float *pL, float *pR, unsigned nFrames, float fShared);
 
 	THit m_Hit[MaxVoices];

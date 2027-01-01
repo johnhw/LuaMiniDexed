@@ -30,9 +30,9 @@
 // the voice's parameters, and what a core may leave out, doing nothing. The host calls it as
 // a CTG (tg.h); here a core's member of the same name takes the place of the one below.
 //
-// The parameters are numbered in the core's own order, nVoiceParams of them, and the
-// core has only their names (VoiceParamName): what they are is said by its
-// lua/NAME.lua, and Lua matches the two by name as it starts (lua/synthcore.lua). For
+// The parameters are numbered in the order of the core's lua/NAME.lua, which says what
+// they are, nVoiceParams of them; the C++ has only their numbers and names, made from it
+// (params.h), and Lua matches the two by name as it starts (lua/synthcore.lua). For
 // each the core is told, under the lock, the value it sounds at:
 //	void OnVoiceParam (unsigned n, float fValue);
 // The value is finite, but the core keeps it to what is safe for it: one from a file

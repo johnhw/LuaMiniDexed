@@ -12,7 +12,7 @@ REPO=$(cd "$HOST/../.." && pwd)
 "$LUAJIT" "$REPO/tools/generate.lua" --check "$REPO" || exit 1
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/tools" "$T/src/lua/3rdparty" && cp "$REPO"/tools/gen*.lua "$T/tools/" && cp -r "$REPO/src/lua" "$REPO/src/core" "$REPO/src/audio" "$T/src/" && mkdir -p "$T/src/cores" && cp -r "$REPO/src/cores/dexed" "$T/src/cores/"
+mkdir -p "$T/tools" "$T/src/lua/3rdparty" && cp "$REPO"/tools/gen*.lua "$T/tools/" && cp -r "$REPO/src/lua" "$REPO/src/core" "$REPO/src/audio" "$T/src/" && mkdir -p "$T/src/cores" && cp -r "$REPO/src/cores/dexed" "$REPO/src/cores/square" "$T/src/cores/"
 STATUS=0
 spoilt() {	# WHAT FILE SED: --kernel says that something is stale, or fails
 	cp "$T/$2" "$T/kept"; sed -i "$3" "$T/$2"
@@ -23,5 +23,7 @@ spoilt() {	# WHAT FILE SED: --kernel says that something is stale, or fails
 spoilt "another default in C++" src/audio/effect_chorus.h 's/"rate", 0.05f, 5.0f, 0.6f/"rate", 0.05f, 5.0f, 0.7f/'
 spoilt "a row with no text" src/audio/effect_chorus.h 's/, "Hz, the sweep")/)/'
 spoilt "another default in the Lua" src/lua/configschema.lua '/"boot.usb_settle"/s/60,/61,/'
+spoilt "a synth's parameter of another name" src/cores/square/lua/square.lua 's/"decay", "number"/"fall", "number"/'
+spoilt "two parameters in another order" src/cores/square/params.h 's/"attack", "decay"/"decay", "attack"/'
 [ $STATUS = 0 ] && echo "generated: all current"
 exit $STATUS

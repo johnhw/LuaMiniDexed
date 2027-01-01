@@ -26,22 +26,15 @@
 
 #include "tgnotes.h"
 #include "engine/epiano.h"
+#include "params.h"
 
 namespace epiano
 {
 
-// The voice, in the order of VoiceParamName
-enum TPianoParam
-{
-	ParamType, ParamTone, ParamBark, ParamBell, ParamHammer, ParamTouch, ParamDecay, ParamRelease, ParamNoise,
-	ParamCoarse, ParamFine, ParamLevel,
-	ParamCount
-};
-
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 64, true>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 
 	// (only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,

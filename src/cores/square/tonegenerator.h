@@ -26,6 +26,7 @@
 #define _tonegenerator_h
 
 #include "tgnotes.h"
+#include "params.h"
 
 #ifndef SQUARE_VOICES
 #define SQUARE_VOICES	64			// (the tests build it with 3, and 1)
@@ -34,14 +35,11 @@
 namespace square
 {
 
-// The voice: one set of numbers for all the TG's notes, in the order of VoiceParamName
-enum TSquareParam { ParamAttack, ParamDecay, ParamSustain, ParamRelease, ParamWidth, ParamCount };
-
 // (false, false: no modulation for each note, and no filter and compressor for the TG)
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, SQUARE_VOICES, false, false>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 
 	// (only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,

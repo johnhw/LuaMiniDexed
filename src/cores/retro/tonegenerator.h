@@ -26,24 +26,15 @@
 
 #include "tgnotes.h"
 #include "chiposc.h"
+#include "params.h"
 
 namespace retro
 {
 
-// The voice, in the order of VoiceParamName
-enum TRetroParam
-{
-	OscWave, OscWidth, OscCoarse, OscFine, OscTrack, OscLevel, OscParams,		// (osc2's are after osc1's)
-	ParamLink = 2 * OscParams, ParamBits, ParamFrames,
-	ParamCoarse, ParamFine, ParamLevel, ParamVelocity,
-	ParamAttack, ParamDecay, ParamSustain, ParamRelease,
-	ParamCount
-};
-
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 
 	// (only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,

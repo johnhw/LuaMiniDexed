@@ -165,7 +165,7 @@ static unsigned Random (unsigned n)	{ s_nRandom = s_nRandom * 1664525 + 10139042
 // between them, dB against them all, below 18 kHz
 static double Harmonics (CToneGenerator &rTG, float *V, unsigned nWave, int nKey, unsigned nMost, std::vector<double> &rH, double fWidth = 0)
 {
-	V[ParamWave] = nWave;
+	V[ParamWaveFile] = nWave;
 	rTG.ClearSound ();
 	rTG.LoadVoiceParams (V);
 	rTG.keydown (nKey, 127, 0);
@@ -257,9 +257,9 @@ int main (int argc, char **argv)
 			for (float &r : V) if (scanf ("%f", &r) != 1) return 1;
 			const TWaveSpec Spec = { (int) S[0], S[1], (int) S[2], S[3], S[4], S[5], S[6], S[7], S[8] };
 			rTG.ClearSound ();
-			rTG.SetVoiceParam (ParamWave, 0);
+			rTG.SetVoiceParam (ParamWaveFile, 0);
 			for (unsigned n = 1; n <= CWave::MaxWaves; n++) CWave::Close (n);
-			V[ParamWave] = Make (Spec);
+			V[ParamWaveFile] = Make (Spec);
 			rTG.LoadVoiceParams (V);
 			TStereo X;
 			for (int t = 0; t < 22; t++)
@@ -286,7 +286,7 @@ int main (int argc, char **argv)
 		return 0;
 	}
 
-	V[ParamWidth] = 100, V[ParamCutoff] = 135;
+	V[ParamWidth] = 100, V[ParamFilterCutoff] = 135;
 	// (the host's, for each note: dx7notes.h)
 	auto Named = [] (const char *pName) { unsigned n = 0; while (strcmp (Info.GetParamName (n), pName)) n++; return n; };
 	CDX7Notes::Init (V + ParamCount);
@@ -358,7 +358,7 @@ int main (int argc, char **argv)
 		double d = 0;
 		for (size_t i = 9600; i < M.L.size (); i++) d = fmax (d, fabs (M.L[i] - M.R[i]));
 		Check (d < 1e-6 && fabs (Decibels (RMS (M.L) / RMS (X.L, 9600))) < 3, "width 0: mono, and as loud, dB", Decibels (RMS (M.L) / RMS (X.L, 9600)));
-		V[ParamWidth] = 100, V[ParamWave] = 0;
+		V[ParamWidth] = 100, V[ParamWaveFile] = 0;
 		rTG.ClearSound ();
 		rTG.LoadVoiceParams (V);
 		CWave::Close (n);
@@ -370,7 +370,7 @@ int main (int argc, char **argv)
 		unsigned n = Make (Spec);
 		Harmonics (rTG, V, n, 69, 5, H);
 		Check (H[1] < -60 && fabs (H[2] + 2 * 9.54) < 0.7, "no even ones, 6 dB an octave darker: the third, dB", H[2]);
-		rTG.SetVoiceParam (ParamWave, 0), rTG.ClearSound ();
+		rTG.SetVoiceParam (ParamWaveFile, 0), rTG.ClearSound ();
 		CWave::Close (n);
 		Spec = Saw, Spec.nShape = ShapeAh, Spec.fFormants = 1;
 		n = Make (Spec);
@@ -381,7 +381,7 @@ int main (int argc, char **argv)
 			const double a = H[(int) lround (660 / f) - 1], b = H[(int) lround (1760 / f) - 1];
 			Check (a > b + 4, "formants stay where they are: 660 Hz over 1760, dB", a - b);
 		}
-		rTG.SetVoiceParam (ParamWave, 0), rTG.ClearSound ();
+		rTG.SetVoiceParam (ParamWaveFile, 0), rTG.ClearSound ();
 		CWave::Close (n);
 	}
 
@@ -405,7 +405,7 @@ int main (int argc, char **argv)
 		for (unsigned k = 2; k <= H.size () && k * r.fHz < 0.4 * r.nRate; k++) fOff = fmax (fOff, fabs (H[k - 1] - 20 * log10 (Level (k) / Level (1))));
 		Check (fOff < 1.5, "  and its harmonics, dB off", fOff);
 		Check (ff_open_files == 0, "  and the file is closed", ff_open_files);
-		rTG.SetVoiceParam (ParamWave, 0), rTG.ClearSound ();
+		rTG.SetVoiceParam (ParamWaveFile, 0), rTG.ClearSound ();
 		CWave::Close (n);
 	}
 	for (unsigned nFrames : { 600, 2048, 3000, 4096 })		// one cycle, whatever its pitch, with an offset
@@ -419,7 +419,7 @@ int main (int argc, char **argv)
 		for (unsigned k = 2; k <= H.size (); k++) fOff = fmax (fOff, fabs (H[k - 1] - 20 * log10 (Level (k) / Level (1))));
 		snprintf (Text, sizeof Text, "a file of one cycle of %u: its harmonics, dB off", nFrames);
 		Check (n > 0 && fOff < 0.6, Text, fOff);
-		rTG.SetVoiceParam (ParamWave, 0), rTG.ClearSound ();
+		rTG.SetVoiceParam (ParamWaveFile, 0), rTG.ClearSound ();
 		CWave::Close (n);
 	}
 	{
@@ -476,7 +476,7 @@ int main (int argc, char **argv)
 
 	// A held note goes from one wave to another, and from table to table: never quiet, no click
 	{
-		V[ParamWave] = nSaw, V[ParamCutoff] = 70, V[ParamFilterType] = 2;
+		V[ParamWaveFile] = nSaw, V[ParamFilterCutoff] = 70, V[ParamFilterType] = 2;
 		rTG.ClearSound ();
 		rTG.LoadVoiceParams (V);
 		rTG.keydown (50, 127, 0);
@@ -488,11 +488,11 @@ int main (int argc, char **argv)
 		TWaveSpec Spec = Saw;
 		Spec.fBandwidth = 20;
 		const unsigned n = Make (Spec);
-		rTG.SetVoiceParam (ParamWave, n);
+		rTG.SetVoiceParam (ParamWaveFile, n);
 		Check (CToneGenerator::IsWaveUsed (CWave::Get (nSaw)), "a note still has the wave that was changed");
 		Play (rTG, X, 24000);
 		Check (!CToneGenerator::IsWaveUsed (CWave::Get (nSaw)), "and then has it no more");
-		rTG.SetVoiceParam (ParamWave, nSaw);
+		rTG.SetVoiceParam (ParamWaveFile, nSaw);
 		Play (rTG, X, 24000);
 		double fMost = 0;
 		for (size_t i = 48000; i < X.L.size (); i++) fMost = fmax (fMost, fabs (X.L[i] - X.L[i - 1]));
@@ -509,8 +509,8 @@ int main (int argc, char **argv)
 		fMost = 0;
 		for (size_t i = 1; i < Y.L.size (); i++) fMost = fmax (fMost, fabs (Y.L[i] - Y.L[i - 1]));
 		Check (fMost < 6 * fJump, "nor as the pitch goes through the tables", fMost / fJump);
-		pRoute[0] = 0, V[ParamCutoff] = 135, V[ParamFilterType] = 0;
-		rTG.ClearSound (), rTG.SetVoiceParam (ParamWave, 0);
+		pRoute[0] = 0, V[ParamFilterCutoff] = 135, V[ParamFilterType] = 0;
+		rTG.ClearSound (), rTG.SetVoiceParam (ParamWaveFile, 0);
 		CWave::Close (n);
 	}
 
@@ -519,7 +519,7 @@ int main (int argc, char **argv)
 	{
 		auto Level = [&] (int nVelocity, int nPressure, int nWheel)
 		{
-			V[ParamWave] = nSaw, V[ParamVelocity] = 0;
+			V[ParamWaveFile] = nSaw, V[ParamVelocity] = 0;
 			rTG.ClearSound ();
 			rTG.LoadVoiceParams (V);
 			rTG.Control (CToneGenerator::ControlModWheel, nWheel);
@@ -612,7 +612,7 @@ int main (int argc, char **argv)
 	// A pitch that jumps up, further than a table goes: what is not of the new note, 5 ms on
 	for (int nUp : { 12, 24, 36, 48 })
 	{
-		V[ParamWave] = nSaw, V[ParamFilterType] = 0;
+		V[ParamWaveFile] = nSaw, V[ParamFilterType] = 0;
 		rTG.ClearSound ();
 		rTG.LoadVoiceParams (V);
 		rTG.keydown (60, 127, 0);
@@ -635,7 +635,7 @@ int main (int argc, char **argv)
 
 	// Notes end, and a panic is silence without a click
 	{
-		V[ParamWave] = nSaw;
+		V[ParamWaveFile] = nSaw;
 		rTG.ClearSound ();
 		rTG.LoadVoiceParams (V);
 		for (int k = 0; k < 40; k++) rTG.keydown (30 + 2 * k, 100, 0);
@@ -653,7 +653,7 @@ int main (int argc, char **argv)
 		CToneGenerator &rNew = *new CToneGenerator (32, 48000);
 		float U[CToneGenerator::VoiceParams];
 		memcpy (U, V, sizeof U);
-		U[ParamWave] = nSaw, U[ParamLevel4] = 90;
+		U[ParamWaveFile] = nSaw, U[ParamLevel4] = 90;
 		unsigned a, b;
 		auto Hang = [&] (unsigned nNotes)
 		{
@@ -709,7 +709,7 @@ int main (int argc, char **argv)
 		CToneGenerator &rNew = *new (p) CToneGenerator (32, 48000, 1, 1);
 		float U[CToneGenerator::VoiceParams];
 		memcpy (U, V, sizeof U);
-		U[ParamWave] = nSaw, U[ParamFilterType] = 2, U[ParamCutoff] = 80, U[ParamRate + 1] = 80, U[ParamRate + 5] = U[ParamRate + 6] = 0;
+		U[ParamWaveFile] = nSaw, U[ParamFilterType] = 2, U[ParamFilterCutoff] = 80, U[ParamRate + 1] = 80, U[ParamRate + 5] = U[ParamRate + 6] = 0;
 		rNew.LoadVoiceParams (U);
 		rNew.keydown (60, 100, 0);
 		rNew.Control (CToneGenerator::ControlPanic, 0);
@@ -726,13 +726,13 @@ int main (int argc, char **argv)
 
 	// The filter: a low one takes the top away, a resonance does not make it much louder
 	{
-		V[ParamFilterType] = 2, V[ParamCutoff] = 69;
+		V[ParamFilterType] = 2, V[ParamFilterCutoff] = 69;
 		Harmonics (rTG, V, nSaw, 57, 12, H);
 		Check (H[7] < -18 - 40, "low, 24 dB an octave: harmonic 8, two octaves up, dB", H[7]);
 		double fPlain = 0;
 		for (int r : { 0, 50, 99 })
 		{
-			V[ParamResonance] = r;
+			V[ParamFilterResonance] = r;
 			rTG.ClearSound ();
 			rTG.LoadVoiceParams (V);
 			rTG.keydown (57, 127, 0);
@@ -742,7 +742,7 @@ int main (int argc, char **argv)
 			if (r == 0) fPlain = f;
 			else Check (Decibels (f / fPlain) < 9 && Decibels (f / fPlain) > -9, "resonance: how much louder, dB", Decibels (f / fPlain));
 		}
-		V[ParamResonance] = 0;
+		V[ParamFilterResonance] = 0;
 	}
 
 	// The TG's own overdrive, filter and compressor, after all its notes (the tone test has what they do): its volume is
@@ -785,12 +785,12 @@ int main (int argc, char **argv)
 					rNew.ApplyParam (n, P);
 				}
 				if (c % 7 == 0) rNew.SetVoiceParam (ParamFilterType, Random (5));
-				if (c % 5 == 0) rNew.SetVoiceParam (ParamCutoff, Random (136));
-				if (c % 5 == 1) rNew.SetVoiceParam (ParamResonance, Random (100));
+				if (c % 5 == 0) rNew.SetVoiceParam (ParamFilterCutoff, Random (136));
+				if (c % 5 == 1) rNew.SetVoiceParam (ParamFilterResonance, Random (100));
 				if (c % 11 == 0) rNew.SetVoiceParam (Named ("lfo1.speed"), Random (99));
 				if (c % 11 == 1) for (unsigned i = 0; i < 4; i++)		// (LFO 1 to the cutoff, all the way)
 				{
-					const float Route[] = { CNoteMod::SourceLFO, 0, ParamCutoff + 1, 135 };
+					const float Route[] = { CNoteMod::SourceLFO, 0, ParamFilterCutoff + 1, 135 };
 					rNew.SetVoiceParam (ParamRoute + i, Route[i]);
 				}
 				if (c % 20 == 0) rNew.keydown (24 + Random (80), 1 + Random (127), 0);
@@ -826,9 +826,9 @@ int main (int argc, char **argv)
 	{
 		CToneGenerator *p = new CToneGenerator (32, 48000);
 		for (unsigned i = 0; i < CToneGenerator::VoiceParams; i++) p->SetVoiceParam (i, V[i]);
-		p->SetVoiceParam (ParamWave, nSaw);
+		p->SetVoiceParam (ParamWaveFile, nSaw);
 		p->SetVoiceParam (ParamFilterType, 1);
-		p->SetVoiceParam (ParamCutoff, 60);
+		p->SetVoiceParam (ParamFilterCutoff, 60);
 		return p;
 	};
 	GivenUp (MakeTG, true, Check);

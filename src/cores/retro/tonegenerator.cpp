@@ -31,15 +31,6 @@ static const float Quietest = -48;		// an oscillator at this level, dB, is off
 static const float WheelWidth = 40;		// what the controllers add to the widths at the most, %
 static const double MostNoiseHz = 128000;	// the steps of a noise a second, at the most (metal's up to B5)
 
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"osc1.wave", "osc1.width", "osc1.coarse", "osc1.fine", "osc1.track", "osc1.level",
-	"osc2.wave", "osc2.width", "osc2.coarse", "osc2.fine", "osc2.track", "osc2.level",
-	"link", "bits", "frames",
-	"coarse", "fine", "level", "velocity",
-	"env.attack", "env.decay", "env.sustain", "env.release",
-};
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate, nOversampling)
@@ -57,16 +48,16 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
 	Any[OscWave] = CChipOsc::Pulse;
 	Any[OscWidth] = Any[OscParams + OscWidth] = 50, Any[OscTrack] = Any[OscParams + OscTrack] = 1;
-	Any[ParamVelocity] = 50, Any[ParamSustain] = 99, Any[ParamRelease] = 20;
+	Any[ParamVelocity] = 50, Any[ParamEnvSustain] = 99, Any[ParamEnvRelease] = 20;
 	LoadVoiceParams (Any);
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	if (n >= ParamAttack && n <= ParamRelease)
+	if (n >= ParamEnvAttack && n <= ParamEnvRelease)
 	{
-		m_Times.Set (n - ParamAttack, fValue, GetBlockRate ());
-		if (n == ParamSustain) m_Times.fSustain *= m_Times.fSustain;
+		m_Times.Set (n - ParamEnvAttack, fValue, GetBlockRate ());
+		if (n == ParamEnvSustain) m_Times.fSustain *= m_Times.fSustain;
 	}
 	else if (n == ParamBits)
 	{

@@ -30,15 +30,6 @@ static const float WheelCutoff = 48;		// what the controllers add to the cutoff 
 static const float FilterLevel = 0.4f;		// what an oscillator at 0 dB is in the filter: 1 is as far as it goes
 static const float MeanHz = 5;			// what is slower is taken off before the filter: no thump of a wave that leans
 
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"osc1.wave", "osc1.width", "osc1.coarse", "osc1.fine", "osc1.track", "osc1.level", "osc1.stack", "osc1.spread",
-	"osc2.wave", "osc2.width", "osc2.coarse", "osc2.fine", "osc2.track", "osc2.level", "osc2.stack", "osc2.spread",
-	"mod", "sync", "ring", "noise", "key_sync", "drift",
-	"coarse", "fine", "level",
-	"filter.type", "filter.cutoff", "filter.resonance", "filter.drive", "filter.track", "filter.velocity",
-};
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate, nOversampling < 2 ? 2 : nOversampling),
@@ -50,7 +41,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	Any[OscWave] = WaveSaw;
 	Any[OscWidth] = Any[OscParams + OscWidth] = 50, Any[OscTrack] = Any[OscParams + OscTrack] = 1;
 	Any[OscStack] = Any[OscParams + OscStack] = 1;
-	Any[ParamRing] = Any[ParamNoise] = Quietest, Any[ParamCutoff] = 135;
+	Any[ParamRing] = Any[ParamNoise] = Quietest, Any[ParamFilterCutoff] = 135;
 	CDX7Notes::Init (Any + ParamCount);
 	LoadVoiceParams (Any);
 }
@@ -102,7 +93,7 @@ void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
 	To[Ring] = p[ParamRing] > Quietest ? Decibels (fminf (p[ParamRing], 6)) : 0;
 	To[Noise] = p[ParamNoise] > Quietest ? Decibels (fminf (p[ParamNoise], 6)) : 0;
 	// As an operator's output level: 99 is 2 turns either way, every 8 steps less half of it
-	const float fPush = Limit (p[ParamPush], 0, 99);
+	const float fPush = Limit (p[ParamMod], 0, 99);
 	To[Push] = fPush < 1 ? fPush * 0.00041f : 2 * exp2f ((fPush - 99) * (1 / 8.0f));
 
 	// The filter
@@ -111,12 +102,12 @@ void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
 	else
 	{
 		const float fPitch = fKey + fAll;
-		const float fCutoff =   Limit (p[ParamCutoff], -136, 272) + (fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f
+		const float fCutoff =   Limit (p[ParamFilterCutoff], -136, 272) + (fPitch - 60) * Limit (p[ParamFilterTrack], 0, 100) * 0.01f
 				      + (r.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff;
 		const float g = tanf (3.1415927f * fminf (Hz (Limit (fCutoff, 0, 136)) / m_fSampleRate, 0.45f));
 		const float G = g / (1 + g);
-		const float fBack = Limit (p[ParamResonance], 0, 99) * (4.6f / 99.0f);
-		const float fDrive = Limit (p[ParamDrive], 0, 99) * (36.0f / 99.0f);
+		const float fBack = Limit (p[ParamFilterResonance], 0, 99) * (4.6f / 99.0f);
+		const float fDrive = Limit (p[ParamFilterDrive], 0, 99) * (36.0f / 99.0f);
 		To[Coeff] = G;
 		To[Back] = fBack;
 		To[Solve] = 1 / (1 + fBack * G * G * G * G);
@@ -323,7 +314,7 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrame
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
 	return snprintf (pBuffer, nSize, "analog waves %g %g mod %g cutoff %g", (double) m_fParam[OscWave],
-			 (double) m_fParam[OscParams + OscWave], (double) m_fParam[ParamPush], (double) m_fParam[ParamCutoff]);
+			 (double) m_fParam[OscParams + OscWave], (double) m_fParam[ParamMod], (double) m_fParam[ParamFilterCutoff]);
 }
 
 SYNTH_CORE (analog)

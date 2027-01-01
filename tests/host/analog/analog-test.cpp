@@ -27,7 +27,7 @@ static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 	V[OscWidth] = V[OscParams + OscWidth] = 50;
 	V[OscTrack] = V[OscParams + OscTrack] = 1;
 	V[OscStack] = V[OscParams + OscStack] = 1;
-	V[ParamRing] = V[ParamNoise] = -48, V[ParamCutoff] = 135, V[ParamKeySync] = 1;
+	V[ParamRing] = V[ParamNoise] = -48, V[ParamFilterCutoff] = 135, V[ParamKeySync] = 1;
 	CDX7Notes::Init (V + ParamCount);
 	for (size_t n = 0; n < rVoice.size ();)
 	{

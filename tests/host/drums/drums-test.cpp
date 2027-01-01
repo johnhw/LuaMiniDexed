@@ -28,7 +28,7 @@ static std::vector<float> Values (const std::string &rVoice)
 	// (eight plain drums, a key each from 40 on)
 	for (unsigned d = 0; d < Drums; d++)
 	{
-		float *p = V.data () + ParamDrums + d * DrumParams;
+		float *p = V.data () + ParamDrum1 + d * DrumParams;
 		p[DrumKey] = p[DrumLast] = 40 + d, p[DrumPitch] = 60, p[DrumToneRate] = p[DrumNoiseRate] = 40, p[DrumClaps] = 1, p[DrumCutoff] = 100, p[DrumRatio] = 1;
 	}
 	for (size_t n = 0; n < rVoice.size ();)
@@ -116,7 +116,7 @@ static int Render (void)
 		static const int Tune[8] = { 36, 48, 43, 51, 60, 55, 63, 67 };
 		for (unsigned d = 0; d < 8; d++)	// (each: its peak, and its loudest tenth of a second)
 		{
-			const int nKey = bKit ? (int) V[ParamDrums + d * DrumParams + DrumKey] + (d == 1) : Tune[d];
+			const int nKey = bKit ? (int) V[ParamDrum1 + d * DrumParams + DrumKey] + (d == 1) : Tune[d];
 			p->keydown (nKey, 110);
 			const Stereo X = Play (p, Rate / 2);
 			p->keyup (nKey);

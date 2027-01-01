@@ -1,5 +1,5 @@
 // hear.cpp: a synth core on this computer (hear.sh): each voice on stdin, "NAME value value ...",
-// its parameters in the order of VoiceParamName, plays a phrase into a WAV (argv[1]). With "names":
+// its parameters in the order of its description, plays a phrase into a WAV (argv[1]). With "names":
 // the parameters' names. Without a TG of the kernel's: only the core, and what audio/ has for it.
 #include "tonegenerator.h"
 #include <stdio.h>

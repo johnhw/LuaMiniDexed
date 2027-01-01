@@ -27,6 +27,7 @@
 #define _tonegenerator_h
 
 #include "tgnotes.h"
+#include "params.h"
 
 struct tsf_region;
 struct tsf_preset;
@@ -36,21 +37,11 @@ namespace sampler
 
 class CFont;
 
-// The voice, in the order of VoiceParamName
-enum TSamplerParam
-{
-	ParamFont, ParamBank, ParamProgram,		// (the font's number: CFont)
-	ParamStart, ParamFinish, ParamLoop, ParamOneShot,
-	ParamLevel, ParamWidth, ParamCoarse, ParamFine, ParamVelocity,
-	ParamCutoff, ParamResonance,
-	ParamAttack, ParamDecay, ParamRelease,
-	ParamCount
-};
-
+// (params.h: of the voice's font only the number comes here, CFont)
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 	static const unsigned Channels = 2;
 	static const unsigned SampleVoices = 64;	// a TG's, for all its notes
 

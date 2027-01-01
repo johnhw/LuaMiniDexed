@@ -370,7 +370,7 @@ int main (int nArgs, char **ppArgs)
 	p->keyup (69);
 	Play (p, 1000);
 	Check (Sounding (p) == 0 && Play (p, 40) == 0, "it ends");
-	p->SetVoiceParam (ParamCutoff, 2047);
+	p->SetVoiceParam (ParamFilterCutoff, 2047);
 	p->keydown (117, 127);
 	Play (p, 200);
 	Check (fabsf (s_fHz - 7040) < 10, "a note above the chip's 4 kHz", s_fHz);

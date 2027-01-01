@@ -15,7 +15,7 @@ For whoever writes one. The [quickstart](quickstart.md) and the [guide](guide.md
 
 ## Building
 
-**`error: ... no such parameter`, or `the C++ has it, the description has not`.** The names in `VoiceParamName` and in the Lua are not the same set. The settings in `tg` belong in `VoiceParamName` too. A row with `made = true` does not.
+**`'ParamDepth' was not declared in this scope`.** The Lua has no parameter of that name: the numbers are made from it, in `params.h` (`env.depth` is `ParamEnvDepth`). A row with `made = true` has none. **`params.h: No such file`:** it is made by a build, by `tools/hear/hear.sh`, or by `luajit tools/generate.lua`.
 
 **`undefined reference to pad::Info`.** `SYNTH_CORE (pad)` is not at the end of `tonegenerator.cpp`, or it is outside the namespace.
 

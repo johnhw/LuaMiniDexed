@@ -65,6 +65,7 @@ go through the TG's volume and effects, and a panic ends them.
 | [`lua/clips.lua`](lua/clips.lua) | the card's files, got ready step by step by [`src/lua/prepare.lua`](../../lua/prepare.lua); `synth.grain` |
 | [`clip.cpp`](clip.cpp) | the sounds in memory: a file read, or a shape computed. What a WAV file says of itself is read by [`src/lua/wavhead.lua`](../../lua/wavhead.lua), its samples by [`audio/wavsamples.h`](../../audio/wavsamples.h), both the sampler's too |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | the grains: when each begins, and what it adds to a block. Envelopes and LFO 1 are [`audio/dx7notes.h`](../../audio/dx7notes.h); notes, pedals and glides the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
+| [`params.h`](params.h) | its parameters' numbers and names for the C++, made of the Lua at each build |
 | [`coreapi.cpp`](coreapi.cpp) | the natives that [`clips.lua`](lua/clips.lua) uses |
 | [`editor/`](editor/) | the patch editor's part: [`layout.json`](editor/layout.json), the order of its panel, and [`code.js`](editor/code.js), which gets a shape made |
 

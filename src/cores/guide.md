@@ -41,8 +41,8 @@ performance, as a channel of a multitimbral synth is. Eight TGs are eight object
 **Lua has the voice.** It keeps every value, loads and saves them, and tells the class: first the whole voice, then each change. The class never says what it has,
 and does not know where a value comes from: a file, a knob, an undo, a curve on its way.
 
-**The two sides know each other by the parameters' names.** `VoiceParamName` in C++ and the rows in Lua must be the same set. The order and
-numbering are the C++'s. Ranges, defaults, labels and choices are written in Lua and nowhere else.
+**A parameter is written once, in the Lua:** its name, range, default, label and choices. What C++ has of it is made from that at each build, in the core's `params.h`: its number
+(`filter.cutoff` is `ParamFilterCutoff`) and its name. The order is the Lua's; files go by the names, so it may change.
 
 ## Which engine
 
@@ -90,7 +90,7 @@ Randomize see as a unit, too.
 | `"no"` | only what a person sets | a change restarts something: a file, a table |
 
 **What stays when the voice changes is not the voice's:** the SID's chip, 6581 or 8580. That is a setting of the TG's, a row in `tg`. The class sees no difference: it
-is one more name in `VoiceParamName`.
+is one more number after the voice's (`ParamChip`).
 
 **Factory voices** are written as people would save them: only what is not at its default. Twelve that show the range of the synth are better than a hundred. The first one
 is what everybody hears first, on a TG that has just been turned to your synth.

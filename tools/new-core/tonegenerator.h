@@ -25,17 +25,15 @@
 #define _tonegenerator_h
 
 #include "tgnotes.h"
+#include "params.h"		// (made of lua/@NAME@.lua: each parameter's number, ParamWidth, and its name)
 
 namespace @NAME@
 {
 
-// The voice: one set of numbers for all the TG's notes, in the order of VoiceParamName
-enum TVoiceParam { ParamAttack, ParamDecay, ParamSustain, ParamRelease, ParamWidth, ParamCount };
-
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 
 	// (only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,

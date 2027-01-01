@@ -46,5 +46,6 @@ What it sounds like, what it is made of, and what it cannot do. It is a draft.
 | [\`core.mk\`](core.mk) | what to compile |
 | [\`lua/$NAME.lua\`](lua/$NAME.lua) | the description, and the factory voices |
 | [\`tonegenerator\`](tonegenerator.h) | the sound |
+| \`params.h\` | its parameters' numbers and names for the C++, made of the Lua at each build |
 EOF
 echo "src/cores/$NAME. To hear it: tools/hear/hear.sh $NAME; in the synth: SYNTH_CORE=$NAME tests/run-core.sh"

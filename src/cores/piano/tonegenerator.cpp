@@ -37,12 +37,6 @@ static const float Pi2 = 6.2831853f;
 
 typedef float TPair __attribute__ ((vector_size (8)));	// (the two strings side by side)
 
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"hammer", "touch", "board", "ring", "detune", "stiffness", "decay", "release",
-	"coarse", "fine", "level",
-};
-
 template <unsigned N> static float At (const TPoint (&rPoints)[N], float fKey)
 {
 	if (fKey <= rPoints[0].fKey) return rPoints[0].fValue;

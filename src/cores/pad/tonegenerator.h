@@ -28,27 +28,19 @@
 #include "tgnotes.h"
 #include "dx7notes.h"
 #include "loops.h"
+#include "params.h"
 
 namespace pad
 {
 
 class CWave;
 
-// The voice, in the order of VoiceParamName. Of a wave's own only its number comes here: the
-// rest is what it was made with (coreapi.h)
-enum TPadParam
-{
-	ParamWave,
-	ParamLevel, ParamWidth, ParamCoarse, ParamFine,
-	ParamFilterType, ParamCutoff, ParamResonance, ParamTrack, ParamFilterVelocity,
-	ParamCount
-};
-
+// (params.h: of a wave's own only its number comes here. The rest is what it was made with: coreapi.h)
 // (its envelopes, their scaling and LFO 1 are a DX7 operator's: dx7notes.h)
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true, true, CDX7Notes>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 	static const unsigned Channels = 2;
 
 	// (made at twice the rate at least; and only one engine type)

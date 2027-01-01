@@ -29,11 +29,6 @@ namespace square
 static const float NoteLevel = 0.12f;		// one note at full velocity (0 dBFS is 1)
 static const float Silent = 1e-4f;		// an envelope below it has ended
 
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"attack", "decay", "sustain", "release", "width",
-};
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate, nOversampling)

@@ -52,6 +52,7 @@ On a Pi 4 a note takes 3 to 4 us a block, as a pad's or a SID's; a stack of seve
 | [`lua/analog.lua`](lua/analog.lua) | the description, and the factory voices |
 | [`voices.h`](voices.h) | four notes side by side: the oscillators and the filter |
 | [`tonegenerator`](tonegenerator.h) | what moves each note, and a TG's notes four at a time |
+| [`params.h`](params.h) | its parameters' numbers and names for the C++, made of the Lua at each build |
 | [`editor/layout.json`](editor/layout.json) | the order of its panel in the patch editor |
 
 Tests: [`tests/host/analog`](../../../tests/host/analog/), `SYNTH_CORE=analog tests/run-core.sh --host`. To hear it: `tools/hear/hear.sh analog`.

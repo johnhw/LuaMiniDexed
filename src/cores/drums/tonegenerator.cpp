@@ -35,25 +35,6 @@ enum TFilter { FilterOff, FilterLow, FilterBand, FilterHigh };
 // A cymbal's six squares, as an old drum machine has them (Hz: 205.3, 304.4, 369.6, 522.7, 540, 800)
 static const float Metal[6] = { 1, 1.4827f, 1.8003f, 2.5460f, 2.6303f, 3.8967f };
 
-const char *const CToneGenerator::KitParamName[ParamDrums] = { "play", "gate", "tune", "decay", "noise", "level" };
-const char *const CToneGenerator::DrumParamName[DrumParams] =
-{
-	"key", "last", "choke",
-	"wave", "pitch", "track", "bend", "strike_rate", "ratio", "mod", "tone", "tone_rate",
-	"source", "noise", "noise_rate", "claps", "filter", "cutoff", "resonance",
-	"drive", "velocity", "level", "pan",
-};
-
-const char *CToneGenerator::GetParamName (unsigned n)
-{
-	if (n < ParamDrums) return KitParamName[n];
-	if (n >= ParamCount) return 0;
-	static char Name[Drums * DrumParams][20];	// (core 0 alone asks)
-	n -= ParamDrums;
-	if (Name[n][0] == 0) snprintf (Name[n], sizeof Name[n], "drum%u.%s", n / DrumParams + 1, DrumParamName[n % DrumParams]);
-	return Name[n];
-}
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate, nOversampling < 2 ? 2 : nOversampling),
@@ -61,7 +42,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 {
 	memset (m_Hit, 0, sizeof m_Hit);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice: a plain tone on every key)
-	Any[ParamDrums + DrumLast] = 127, Any[ParamDrums + DrumPitch] = 60, Any[ParamDrums + DrumTone] = 99, Any[ParamDrums + DrumToneRate] = 40;
+	Any[ParamDrum1 + DrumLast] = 127, Any[ParamDrum1 + DrumPitch] = 60, Any[ParamDrum1 + DrumTone] = 99, Any[ParamDrum1 + DrumToneRate] = 40;
 	LoadVoiceParams (Any);
 }
 
@@ -282,7 +263,7 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrame
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
-	return snprintf (pBuffer, nSize, "drums play %g, drum 1 at %g", (double) m_fParam[ParamPlay], (double) m_fParam[ParamDrums + DrumPitch]);
+	return snprintf (pBuffer, nSize, "drums play %g, drum 1 at %g", (double) m_fParam[ParamPlay], (double) m_fParam[ParamDrum1 + DrumPitch]);
 }
 
 SYNTH_CORE (drums)

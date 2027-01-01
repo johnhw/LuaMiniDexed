@@ -27,12 +27,6 @@ namespace epiano
 
 static const float NoteLevel = 2.0f;		// the original's full scale (0 dBFS is 1): as loud as the other synths
 
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"type", "tone", "bark", "bell", "hammer", "touch", "decay", "release", "noise",
-	"coarse", "fine", "level",
-};
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate, nOversampling),

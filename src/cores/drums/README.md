@@ -53,6 +53,7 @@ The effects, the filter and the compressor are the TG's, so all drums have the s
 | [`core.mk`](core.mk) | what to compile |
 | [`lua/drums.lua`](lua/drums.lua) | the description, and the factory kits |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | which drum a key plays, and its sound. Notes and pedals are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
+| [`params.h`](params.h) | its parameters' numbers and names for the C++, made of the Lua at each build |
 | [`editor/layout.json`](editor/layout.json) | the order of the patch editor's panel |
 
 Why it is so, and what it costs: [`notes/engines.md`](../../../notes/engines.md). Tests: [`tests/host/drums`](../../../tests/host/drums/) (with `RENDER=FILE.wav` the factory kits, each drum and a beat, to listen to), `SYNTH_CORE=drums tests/run-core.sh`.

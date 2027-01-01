@@ -54,5 +54,6 @@ Why it is made so, and times: [`notes/engines.md`](../../../notes/engines.md#ret
 | [`lua/retro.lua`](lua/retro.lua) | the description, and the 32 factory voices |
 | [`chiposc`](chiposc.h) | an oscillator: straight lines, and the table that rounds their steps and corners |
 | [`tonegenerator`](tonegenerator.h) | a TG's notes: envelope, frames, the two oscillators' levels |
+| [`params.h`](params.h) | its parameters' numbers and names for the C++, made of the Lua at each build |
 
 Tests: [`tests/host/retro`](../../../tests/host/retro/), `SYNTH_CORE=retro tests/run-core.sh --host`. To hear it: `tools/hear/hear.sh retro`.

@@ -30,19 +30,6 @@ static const float NoteLevel = 0.15f;		// one oscillator's swing (0 dBFS is 1 up
 static const float WheelCutoff = 1024;		// what the controllers add to the cutoff, at the most
 static const float Silent = 5e-4f;
 
-#define OSC(n)										\
-	"osc" n ".wave", "osc" n ".width", "osc" n ".coarse", "osc" n ".fine",		\
-	"osc" n ".sync", "osc" n ".ring", "osc" n ".filter",				\
-	"osc" n ".attack", "osc" n ".decay", "osc" n ".sustain", "osc" n ".release"
-
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	OSC ("1"), OSC ("2"), OSC ("3"),
-	"filter.cutoff", "filter.resonance", "filter.low", "filter.band", "filter.high",
-	"coarse", "fine", "velocity",
-	"chip",
-};
-
 // Each sample is a whole number of the chip's cycles: from 5 on, its clock is within 10% of the C64's, and with
 // fewer it would run at another speed. So 4 times 48 kHz is the most
 static unsigned Times (unsigned nWanted, unsigned nSampleRate)
@@ -66,7 +53,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	OnClear ();
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
 	Any[OscWave] = 4, Any[OscWidth] = 2048, Any[OscSustain] = 15, Any[OscRelease] = 5;
-	Any[ParamCutoff] = 1024, Any[ParamLow] = 1;
+	Any[ParamFilterCutoff] = 1024, Any[ParamFilterLow] = 1;
 	LoadVoiceParams (Any);
 }
 
@@ -151,13 +138,13 @@ float CToneGenerator::MoveNote (unsigned i, unsigned nFrames, float fShared)
 		f = Hz (f > 200 ? 200 : f > -200 ? f : -200) * fUnits;
 		rChip.Chip.frequency (n, (unsigned) (f > fMost ? fMost : f));
 	}
-	const float fCutoff = p[ParamCutoff] + Sourced (SourceEGBias) * WheelCutoff;
+	const float fCutoff = p[ParamFilterCutoff] + Sourced (SourceEGBias) * WheelCutoff;
 	const unsigned nCutoff = fCutoff <= 0 ? 0 : fCutoff >= 2047 ? 2047 : (unsigned) fCutoff;
 	Write (rChip, 21, nCutoff & 7);
 	Write (rChip, 22, nCutoff >> 3);
-	Write (rChip, 23, Whole (p[ParamResonance], 15) << 4 | Whole (p[OscFilter], 1)
+	Write (rChip, 23, Whole (p[ParamFilterResonance], 15) << 4 | Whole (p[OscFilter], 1)
 			  | Whole (p[OscParams + OscFilter], 1) << 1 | Whole (p[2 * OscParams + OscFilter], 1) << 2);
-	Write (rChip, 24, 15 | Whole (p[ParamLow], 1) << 4 | Whole (p[ParamBand], 1) << 5 | Whole (p[ParamHigh], 1) << 6);
+	Write (rChip, 24, 15 | Whole (p[ParamFilterLow], 1) << 4 | Whole (p[ParamFilterBand], 1) << 5 | Whole (p[ParamFilterHigh], 1) << 6);
 	if (rChip.bSettle) rChip.Chip.settle ();
 	rChip.bSettle = false;
 
@@ -202,7 +189,7 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned, unsigned nFrames)
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
 	return snprintf (pBuffer, nSize, "sid %u waves %g %g %g cutoff %g", m_nModel == 0 ? 6581 : 8580,
-			 m_fParam[OscWave], m_fParam[OscParams + OscWave], m_fParam[2 * OscParams + OscWave], m_fParam[ParamCutoff]);
+			 m_fParam[OscWave], m_fParam[OscParams + OscWave], m_fParam[2 * OscParams + OscWave], m_fParam[ParamFilterCutoff]);
 }
 
 SYNTH_CORE (sid)

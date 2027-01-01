@@ -43,7 +43,7 @@ turn up Overdrive, or down Cutoff, in the TG's menu.
 
 ## 4. Give it a parameter
 
-A second oscillator, an octave below. Four places, and no more:
+A second oscillator, an octave below. Three places, and no more:
 
 **What it is**, in `lua/reed.lua`, after `width`:
 
@@ -52,23 +52,15 @@ A second oscillator, an octave below. Four places, and no more:
 ```
 
 The default is 0, so that the voices there are sound as before. `move = "audio"` lets the modulation matrix move it smoothly.
+Its number in the C++ is `ParamSub`, by itself: `hear.sh` and every build make `params.h` of this file.
 
-**Its name**, in the C++. In `tonegenerator.h` its place among the parameters, and where each note is in its wave:
+**Its sound**, in the C++. In `tonegenerator.h`, where each note is in its wave:
 
-```cpp
-enum TVoiceParam { ParamAttack, ParamDecay, ParamSustain, ParamRelease, ParamWidth, ParamSub, ParamCount };
-```
 ```cpp
 		uint32_t nPhase, nSub;
 ```
 
-and in `tonegenerator.cpp` the same name as in Lua, in the same order as the `enum`:
-
-```cpp
-	"attack", "decay", "sustain", "release", "width", "sub",
-```
-
-**Its sound**, in `RenderNote`. Before the loop:
+In `tonegenerator.cpp`, in `RenderNote`, before the loop:
 
 ```cpp
 	const float fSub = m_Voice[ParamSub] / 99.0f;
@@ -88,7 +80,7 @@ and in it, before the line that begins with `pBuffer[i] +=`, which gets `(x + fS
       { name = "Deep", width = 30, sub = 80 },
 ```
 
-Hear it again. A name that only one side has stops `hear.sh` and says which; so does a mistake in the Lua, there and at each build. Then
+Hear it again. A parameter that the Lua has not stops the compiler (`'ParamSub' was not declared`); a mistake in the Lua stops `hear.sh`, and each build. Then
 `SYNTH_CORE=reed tests/run-core.sh --host`: Sub is in the menus, the files and the matrix, with no code for any of them.
 
 ## What next

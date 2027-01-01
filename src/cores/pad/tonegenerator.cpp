@@ -31,13 +31,6 @@ static const float NoteLevel = 0.283f;		// a table's full scale: a note's mean i
 static const float WheelCutoff = 48;		// what the controllers add to the cutoff at the most, semitones
 static const float FadeSeconds = 0.06f;		// from one wave, or table, to the next
 static const float QuickSeconds = 0.004f;	// from a table that the pitch has left behind
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"wave.file",
-	"level", "width", "coarse", "fine",
-	"filter.type", "filter.cutoff", "filter.resonance", "filter.track", "filter.velocity",
-};
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate, nOversampling < 2 ? 2 : nOversampling),
@@ -46,7 +39,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	CWave::SetRate (2.0f * nSampleRate);		// (the tables are made for that, whatever the oversampling)
 	m_pWave = CWave::Get (0);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamWidth] = 100, Any[ParamCutoff] = 135;
+	Any[ParamWidth] = 100, Any[ParamFilterCutoff] = 135;
 	CDX7Notes::Init (Any + ParamCount);
 	LoadVoiceParams (Any);
 }
@@ -73,13 +66,13 @@ void CToneGenerator::ClearWaves (void)
 	ForEach ([] (CToneGenerator &rTG)
 	{
 		rTG.ClearSound ();
-		rTG.SetVoiceParam (ParamWave, 0);
+		rTG.SetVoiceParam (ParamWaveFile, 0);
 	});
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	if (n == ParamWave) m_pWave = CWave::Get ((unsigned) Param (ParamWave, 0, CWave::MaxWaves));
+	if (n == ParamWaveFile) m_pWave = CWave::Get ((unsigned) Param (ParamWaveFile, 0, CWave::MaxWaves));
 }
 
 void CToneGenerator::SetPhases (TSource &rSource)
@@ -237,9 +230,9 @@ void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, unsigne
 	}
 
 	SetFilter (rPad, rRun, nFrames, nType,
-		  Limit (p[ParamCutoff], -136, 272) + (rPad.fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f
+		  Limit (p[ParamFilterCutoff], -136, 272) + (rPad.fPitch - 60) * Limit (p[ParamFilterTrack], 0, 100) * 0.01f
 		+ (rPad.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff,
-		Limit (p[ParamResonance], 0, 99));
+		Limit (p[ParamFilterResonance], 0, 99));
 
 	const float fLevel = exp2f (Limit (p[ParamLevel], -96, 24) * (1 / 6.0206f));
 	const float fGain = NoteLevel * EnvelopeLevel (i) * fLevel * rNote.fGain;
@@ -297,8 +290,8 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
 	const CWave *pWave = m_pWave;		// (core 0's own to change)
-	return snprintf (pBuffer, nSize, "pad wave %u of %.2f Hz, cutoff %g", (unsigned) Param (ParamWave, 0, CWave::MaxWaves),
-			 (double) pWave->GetPitch (), (double) m_fParam[ParamCutoff]);
+	return snprintf (pBuffer, nSize, "pad wave %u of %.2f Hz, cutoff %g", (unsigned) Param (ParamWaveFile, 0, CWave::MaxWaves),
+			 (double) pWave->GetPitch (), (double) m_fParam[ParamFilterCutoff]);
 }
 
 SYNTH_CORE (pad)

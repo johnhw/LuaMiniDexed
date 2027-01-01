@@ -30,7 +30,7 @@ static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 	V[OscWave] = CChipOsc::Pulse;
 	V[OscWidth] = V[OscParams + OscWidth] = 50;
 	V[OscTrack] = V[OscParams + OscTrack] = 1;
-	V[ParamSustain] = 99;
+	V[ParamEnvSustain] = 99;
 	for (size_t n = 0; n < rVoice.size ();)
 	{
 		const size_t nIs = rVoice.find ('=', n), nEnd = std::min (rVoice.find (' ', n), rVoice.size ());

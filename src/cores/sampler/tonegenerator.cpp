@@ -34,15 +34,6 @@ static const float NoteLevel = 0.4f * 1.41421356f;
 static const float WheelCutoff = 6000;		// what the controllers add to the cutoff at the most: 5 octaves
 static const float MostSeconds = 100;		// an envelope's longest part
 
-const char *const CToneGenerator::VoiceParamName[ParamCount] =
-{
-	"font.file", "font.bank", "font.program",
-	"sample.start", "sample.finish", "sample.loop", "sample.one_shot",
-	"level", "width", "coarse", "fine", "velocity",
-	"filter.cutoff", "filter.resonance",
-	"env.attack", "env.decay", "env.release",
-};
-
 struct CToneGenerator::TVoice
 {
 	struct tsf_voice V;		// (its playingPreset: -1 for one that is free)
@@ -64,7 +55,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	CFont::SetSampleRate ((unsigned) m_fSampleRate);
 	m_pFont = CFont::Get (0);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamWidth] = Any[ParamFinish] = 100, Any[ParamVelocity] = 99;
+	Any[ParamWidth] = Any[ParamSampleFinish] = 100, Any[ParamVelocity] = 99;
 	LoadVoiceParams (Any);
 }
 
@@ -95,14 +86,14 @@ void CToneGenerator::ClearFonts (void)
 	ForEach ([] (CToneGenerator &rTG)
 	{
 		rTG.ClearSound ();
-		rTG.SetVoiceParam (ParamFont, 0);
+		rTG.SetVoiceParam (ParamFontFile, 0);
 	});
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	if (n > ParamProgram) return;
-	if (n == ParamFont) m_pFont = CFont::Get ((unsigned) Param (ParamFont, 0, CFont::MaxFonts));
+	if (n > ParamFontProgram) return;
+	if (n == ParamFontFile) m_pFont = CFont::Get ((unsigned) Param (ParamFontFile, 0, CFont::MaxFonts));
 	m_pPreset = 0;				// (the font's last may be given up from now)
 	m_bFind = true;
 }
@@ -119,7 +110,7 @@ const tsf_preset *CToneGenerator::Preset (void)
 		const tsf *pSynth = m_pFont->GetSynth ();
 		if (pSynth != 0 && pSynth->presetNum > 0)
 		{
-			const int nBank = (int) Param (ParamBank, 0, 65535), nProgram = (int) Param (ParamProgram, 0, 65535);
+			const int nBank = (int) Param (ParamFontBank, 0, 65535), nProgram = (int) Param (ParamFontProgram, 0, 65535);
 			int n = tsf_get_presetindex (pSynth, nBank, nProgram);
 			if (n < 0 && nBank == 128) n = tsf_get_presetindex (pSynth, nBank, 0);
 			for (int k = 0; n < 0 && nBank != 128 && k < pSynth->presetNum; k++)
@@ -175,7 +166,7 @@ static float Longer (float fSeconds, float fBy)
 // Where a sample ends, in per cent. (0: nobody has said, and it is whole)
 float CToneGenerator::Finish (void) const
 {
-	const float f = Param (ParamFinish, 0, 100);
+	const float f = Param (ParamSampleFinish, 0, 100);
 	return f == 0 ? 100 : f < 1 ? 1 : f;
 }
 
@@ -183,9 +174,9 @@ float CToneGenerator::Finish (void) const
 void CToneGenerator::Trim (tsf_region &rRegion) const
 {
 	const unsigned nFrom = rRegion.offset, nFrames = rRegion.end > nFrom ? rRegion.end - nFrom : 0, Least = 8;
-	const unsigned nLoop = (unsigned) Param (ParamLoop, 0, 2);		// (as the file, on, off)
+	const unsigned nLoop = (unsigned) Param (ParamSampleLoop, 0, 2);		// (as the file, on, off)
 	if (nFrames <= Least) return;
-	const unsigned nStart = (unsigned) (Param (ParamStart, 0, 99) * 0.01 * nFrames);
+	const unsigned nStart = (unsigned) (Param (ParamSampleStart, 0, 99) * 0.01 * nFrames);
 	const unsigned nEnd = (unsigned) (Finish () * 0.01 * nFrames);
 	rRegion.offset = nFrom + (nStart < nFrames - Least ? nStart : nFrames - Least);
 	rRegion.end = nFrom + nEnd > rRegion.offset + Least ? nFrom + nEnd : rRegion.offset + Least;
@@ -207,7 +198,7 @@ void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion
 	rVoice.uchKey = m_Note[i].uchKey;
 	rVoice.nAge = m_nVoiceAge;
 	rVoice.pRegion = pRegion;
-	if (Param (ParamStart, 0, 99) > 0 || Finish () < 100 || Param (ParamLoop, 0, 2) >= 1)
+	if (Param (ParamSampleStart, 0, 99) > 0 || Finish () < 100 || Param (ParamSampleLoop, 0, 2) >= 1)
 	{
 		rVoice.Trimmed = *pRegion;
 		Trim (rVoice.Trimmed);
@@ -216,8 +207,8 @@ void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion
 	tsf_voice_start (pSynth, &rVoice.V, pRegion, nKey, 1.0f, nVelocity);
 	rVoice.V.playingPreset = 0;
 
-	const float fAttack = Param (ParamAttack, -99, 99), fDecay = Param (ParamDecay, -99, 99),
-		    fRelease = Param (ParamRelease, -99, 99);
+	const float fAttack = Param (ParamEnvAttack, -99, 99), fDecay = Param (ParamEnvDecay, -99, 99),
+		    fRelease = Param (ParamEnvRelease, -99, 99);
 	if (fAttack != 0 || fDecay != 0 || fRelease != 0)
 	{
 		struct tsf_envelope Env = pRegion->ampenv;
@@ -291,7 +282,7 @@ void CToneGenerator::LegatoNote (unsigned i)
 
 void CToneGenerator::ReleaseNote (unsigned i)
 {
-	const bool bToEnd = Param (ParamOneShot, 0, 1) >= 0.5f;
+	const bool bToEnd = Param (ParamSampleOneShot, 0, 1) >= 0.5f;
 	for (unsigned n = 0; n < SampleVoices; n++)
 	{
 		TVoice &rVoice = m_pVoice[n];
@@ -341,8 +332,8 @@ CToneGenerator::TMove CToneGenerator::MoveNote (unsigned i, float fShared, unsig
 	const float fPlayed = NotePitch (i, -rNote.fOffset, nFrames);		// (its glide and its tuning)
 	const float *p = NoteParams (i);		// (what moves this note alone is in these)
 	const float fPitch =   100.0f * (rNote.fOffset + fShared) + Limit (p[ParamFine], -2400, 2400) + 100.0f * Vibrato (i);
-	const float fCutoff = 100.0f * Limit (p[ParamCutoff], -240, 240) + Sourced (SourceEGBias) * WheelCutoff;
-	const float fQ = 10.0f * Limit (p[ParamResonance], 0, 48);
+	const float fCutoff = 100.0f * Limit (p[ParamFilterCutoff], -240, 240) + Sourced (SourceEGBias) * WheelCutoff;
+	const float fQ = 10.0f * Limit (p[ParamFilterResonance], 0, 48);
 	const float fVelocity = powf (rNote.uchVelocity * (1.0f / 127.0f), Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f));
 	const float fGain = NoteLevel * rNote.fGain * fVelocity * powf (10.0f, Limit (p[ParamLevel], -96, 24) * 0.05f);
 	return { fPlayed, fPitch, fCutoff, fQ, fGain };
@@ -424,7 +415,7 @@ unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 	{
 		const tsf_preset *p = Preset ();
 		if (p != 0) memcpy (Name, p->presetName, sizeof Name), nPreset = p->bank * 1000 + p->preset;
-		nFont = (unsigned) Param (ParamFont, 0, CFont::MaxFonts);
+		nFont = (unsigned) Param (ParamFontFile, 0, CFont::MaxFonts);
 	});
 	for (char &rc : Name) if (rc != 0 && (rc <= ' ' || rc > '~')) rc = '_';
 	return snprintf (pBuffer, nSize, "sampler font %u preset %u %s", nFont, nPreset, Name);

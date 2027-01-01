@@ -25,22 +25,15 @@
 #define _tonegenerator_h
 
 #include "tgnotes.h"
+#include "params.h"
 
 namespace piano
 {
 
-// The voice, in the order of VoiceParamName
-enum TPianoParam
-{
-	ParamHammer, ParamTouch, ParamBoard, ParamRing, ParamDetune, ParamStiffness, ParamDecay, ParamRelease,
-	ParamCoarse, ParamFine, ParamLevel,
-	ParamCount
-};
-
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true>
 {
 public:
-	static const char *const VoiceParamName[ParamCount];
+	static constexpr const char *const *VoiceParamName = ParamName;
 
 	// (only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
