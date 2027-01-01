@@ -1,0 +1,31 @@
+circle-usb-nak: what a USB device sends just after a NAK is not thrown away
+
+A read that ends at the device's first NAK ("nothing yet") is not ended by it if the data has come since.
+
+Why: on a Pi 1 to 3 and a Zero 2 (the DWC2 controller) the channel tries again by itself until it is
+disabled. When the interrupt was served a little late, both flags were set, NAK and transfer complete;
+NAK was looked at first, and the data, which the device had seen taken, was lost. So are read: USB MIDI
+(a note's message), USB serial, and a USB network adapter's frames. In QEMU nearly every frame of up to
+64 bytes went that way, and with them every TCP connection.
+
+Checked by: `tests/run-net.sh`, its case `tcp` (telnet and FTP in QEMU). Not seen to happen on a Pi 3.
+
+diff --git a/lib/usb/dwhcixferstagedata.cpp b/lib/usb/dwhcixferstagedata.cpp
+index d5d2544c70..895bd9fb4b 100644
+--- a/lib/usb/dwhcixferstagedata.cpp
++++ b/lib/usb/dwhcixferstagedata.cpp
+@@ -202,6 +202,14 @@ void CDWHCITransferStageData::TransactionComplete (u32 nStatus, u32 nPacketsLeft
+ 	}
+ #endif
+ 
++	// MiniDexed: the NAK of a try before the one that brought the data: both are set
++	// if the interrupt is served late
++	if (   (nStatus & DWHCI_HOST_CHAN_INT_XFER_COMPLETE)
++	    && m_pURB->IsCompleteOnNAK ())
++	{
++		nStatus &= ~DWHCI_HOST_CHAN_INT_NAK;
++	}
++
+ 	m_nTransactionStatus = nStatus;
+ 
+ 	if (  nStatus

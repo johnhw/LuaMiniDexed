@@ -72,7 +72,7 @@ own card again. It is on the network as a Pi is, from Circle's sockets down: tel
 ```
 
 `docker/mdx sim qemu` runs a Pi 3 in QEMU instead: Circle's own drivers, slowly (some minutes to build the first time). Ctrl-A X ends it.
-QEMU has no network to reach it by (TCP to the kernel closes at once: [`notes/open.md`](../notes/open.md)).
+It has no network here (the kernel's network in QEMU works: [`tests/run-net.sh`](../tests/run-net.sh), `tcp`; the ports are not forwarded yet).
 
 ## What has been tried
 

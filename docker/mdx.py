@@ -664,7 +664,7 @@ def cmd_sim(a):
         env["QOUT"] = card
         say("QEMU: the kernel and the card (the first time: some minutes)")
         run(["bash", "qemu/build.sh"], env=env, log=os.path.join(card, "build.log"), quiet=True)
-        # (no network to it: TCP to the kernel in QEMU closes at once, notes/open.md)
+        # (no network to it: the ports are not forwarded; tests/run-net.sh, tcp, shows how)
         run("qemu/make-sd.sh > " + shlex.quote(card + "/card.log") + " 2>&1", env=env)
         say("a Pi 3 in QEMU, slowly: type console commands; Ctrl-A X ends it")
         cmd = ["bash", "qemu/run.sh", "-L", "3"] + opts

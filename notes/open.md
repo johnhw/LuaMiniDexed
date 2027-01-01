@@ -27,7 +27,7 @@ a tagged release always has QEMU's whole run, whatever the host kernel said.
 Chosen by the user on 1 January 2027. More on each is under [Known problems](#known-problems). To look at first, as it is not known what they are:
 
 1. Done (1 January 2027): all nine were the harness's. It did not count as an answer what hands do by chance (three Cs, a knob pressed), nor the "Yes, but start normally" that is the third answer at the end.
-2. **TCP to the kernel in QEMU** closes at once.
+2. Done (1 January 2027): TCP to the kernel in QEMU goes. It was Circle's, and a Pi 1 to 3's and Zero 2's too: what a USB device sent just after a NAK was thrown away, a MIDI message as well as a frame (`circle-usb-nak.diff`; `tests/run-net.sh`, its case `tcp`). Not tried on such a Pi.
 3. Done (1 January 2027): after a write error on an exFAT drive the next save over the same name goes, and is not refused once more.
 
 Then the small mends:
@@ -374,11 +374,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 ## Known problems
 
-- **TCP to the kernel in QEMU closes at once** (28 December 2026, while making `docker/mdx`): with the static network of `tests/run-net.sh`,
-  telnet and FTP on, and QEMU's user network forwarding host ports to 21, 23 and 9000-9015, a client's connection is accepted and closed in
-  the same millisecond (`telnet: Client 10.0.2.2 connected`, `disconnected`; `ftpd[1]: Connection closed`), and the client gets no byte, not
-  even the telnet hello: the first `Send` seems to fail. No test talks TCP to QEMU, so it may never have worked (Circle's TCP over QEMU's
-  usb-net and slirp?). With it, `docker/mdx diagnose` and `update` could be tested with no Pi (`mdx sim qemu` would forward the ports).
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **The sampler's WAV files** (1.8), left out: slicing a loop over the keys, layers by velocity (names such as `kick v1`), a list of old recordings to choose from

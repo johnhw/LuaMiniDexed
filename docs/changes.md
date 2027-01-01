@@ -37,6 +37,7 @@ if you are moving from the original MiniDexed.
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
 - **A mute is on the HDMI screen:** `MUTED` in the dashboard's volume and large on the stage display, and M or S at each TG in the dashboard's table.
 - **Line 1 says whose value it is** in every synth's menus: `Depth    TG12 R1`, `Rate 1   TG3 Env`. The mark of a mute stands before it (`M:TG3`; `X:TG3` if it is the whole output), and no longer in its place. How far a sound is that is being got ready comes only when nobody turns a knob.
+- **Fixed:** on a Pi 3 or Zero 2, a message from a USB MIDI keyboard (or a USB serial or network adapter) could be lost when it came at just the wrong moment.
 - **Fixed:** storing or keeping a voice no longer holds up the notes while the card writes. The DX7's filter type and output, and its compressor, no longer click as they are switched.
 - **Fixed:** the plate reverb was up to twice as long at sample rates below 44.1 kHz. Two live pages open on one MIDI port took each other's values. A script that hung just as LuaJIT compiled something could be stopped late.
 - **Fixed:** a save could be refused ("not enough memory") just after a script had taken all the memory. A script that changed a table it had given to `config.set` changed the setting, unchecked.

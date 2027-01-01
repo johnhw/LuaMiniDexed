@@ -14,6 +14,8 @@
 #   minimal    static address, FTP off, syslog on without a server
 #   nodevice   ethernet, but no network device
 #   disabled   NetworkEnabled=0
+#   tcp        a computer talks to it: telnet, and a file there and back by FTP
+#              (tests/nettcp.py; no hash)
 #   pulled     the USB adapter pulled out while the network runs, and put back:
 #              the link goes and comes, and the log says so (no hash)
 #              Only when named (CASES=pulled): with nothing else to slow it, QEMU's
@@ -23,7 +25,7 @@
 # An unknown network.type is refused by the settings (lua/config.lua, the
 # configlua test), and so never reaches the bring-up.
 #
-# The protocols themselves are not exercised: tests/host/tcpip does that.
+# The protocols themselves are exercised by tests/host/tcpip; here, in tcp, with Circle's USB under them.
 #
 # Usage: tests/run-net.sh   (after qemu/build.sh; CASES="..." for some;
 #        FREEZE=1 to accept)
@@ -40,12 +42,13 @@ settings() {
 	minimal)  echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC NetworkFTPEnabled=0 NetworkSyslogEnabled=1 NetworkSyslogServerIPAddress=" ;;
 	nodevice) echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC" ;;
 	disabled) echo "NetworkEnabled=0" ;;
+	tcp)      echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC NetworkFTPEnabled=1 network.telnet=true" ;;
 	esac
 }
 
 STATUS=0
-for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
-	[ $case != pulled ] || continue
+for case in ${CASES:-static dhcp noaddr minimal nodevice disabled tcp}; do
+	[ $case != pulled ] && [ $case != tcp ] || continue
 	OPTS="-a trace=68"			# net and lcd
 	[ $case == nodevice ] || OPTS="$OPTS -n none"
 	CMD=$TESTS/cmd/net-link.cmd
@@ -62,6 +65,22 @@ for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
 	} > "$OUT/net-$case"
 	expect "net-$case" "$OUT/net-$case" "net $case" || STATUS=1
 done
+
+case " ${CASES:-tcp} " in *" tcp "*)
+	# shellcheck disable=SC2046
+	card $(settings tcp)
+	read -r TELNET FTP <<< "$(python3 -c "
+import socket
+s = [socket.create_server(('127.0.0.1', 0)) for _ in (1, 2)]
+print(*(x.getsockname()[1] for x in s))")"
+	# (it ends itself when the client is done: that says it by telnet, and at the latest after 90 s)
+	"$TESTS/../qemu/run.sh" -t 90 -L 4 -n "hostfwd=tcp:127.0.0.1:$TELNET-:23,hostfwd=tcp:127.0.0.1:$FTP-:21" -l "$OUT/net-tcp.log" > /dev/null 2>&1 &
+	python3 "$TESTS/nettcp.py" "$TELNET" "$FTP" > "$OUT/net-tcp.txt" 2>&1
+	wait $!
+	check "the console over telnet" "$OUT/net-tcp.txt" "^telnet: answered"
+	check "a file by FTP, there and back" "$OUT/net-tcp.txt" "^ftp: the same file came back"
+	;;
+esac
 
 # Pulled out and put back three times: what the hub's driver does then, called at its
 # address in the kernel, as tests/hw/usbport.py does. (QEMU itself ends, on an assert,
