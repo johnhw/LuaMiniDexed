@@ -37,7 +37,7 @@ SYNTH_CORE="dexed pad sid" qemu/build.sh      # or tools/build.sh, make: the def
 A TG that says nothing plays the DX7, or the first if that is not there. With more than one, each TG chooses (`synth = "pad"`, the TG menu's Synth). With one there is nothing to choose,
 and nothing of the others in the kernel, its menus or its files.
 
-**A release's card has all but those "by name only"** (a line in `core.mk`; now the piano, an experiment that is not good enough to keep), and its second set of kernels the DX7 alone. [`tools/synths.sh`](../../tools/synths.sh) gives the list, as a build takes it:
+**A release's card has all but those "by name only"** (a line in `core.mk`; now the piano, an experiment that is not good enough to keep, and `square`, which is there to begin from), and its second set of kernels the DX7 alone. [`tools/synths.sh`](../../tools/synths.sh) gives the list, as a build takes it:
 
 ```
 SYNTH_CORE="$(tools/synths.sh)" tools/build-hw-all.sh "$PWD" 4        # the release's

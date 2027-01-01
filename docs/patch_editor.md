@@ -131,14 +131,13 @@ Phone for a phone or a window as narrow, Wide where all of it fits (about
 | [**Retro**](../src/cores/retro/README.md) | the sounds of old home computers and consoles |
 | [**Sampler**](../src/cores/sampler/README.md) | soundfonts, SFZ and WAV files |
 | [**SID**](../src/cores/sid/README.md) | the C64's sound chip, a whole one for each note |
-| [**Pulse Wave**](../src/cores/square/README.md) | a plain pulse wave with one envelope |
 
 - The voice you leave stays with the TG: choose the DX7 again, and it is back with its edits. Undo takes the choice back too.
 - The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those
   that it does nothing by. In an **envelope**, drag A, D and R along for how long the attack, decay and release take, and S, or D, up and down for the
   sustain. The drawing shows no times: a longer stage is a higher value.
 - **The envelopes of the Pad, Analogue and Granular** are the DX7's, drawn and dragged as an operator's are: a point sideways for its rate, up and down for its level. **Level by key** shows how loud each key is, by the output level, the break point, and each side's curve and depth.
-- **All but the Drums and the Pulse Wave** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
+- **All but the Drums** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
   **Add a route**, then choose the source, what it moves (→) and how far, in that thing's own units. A second source (×) scales it: vibrato as far as the mod wheel is up,
   say. Each envelope and LFO says in its title what it moves. × at the right takes a route out ([What moves each note](configuring.md#what-moves-each-note)).
 - **A change in the Pad's Wave** makes the wave anew, which is heard about half a second after the slider rests; until then the old one plays. If it takes longer the title says how far it is.

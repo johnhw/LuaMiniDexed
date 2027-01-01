@@ -26,7 +26,6 @@ to be there whatever plays, such as `setlist`, choose **Always**: the box rememb
 
 Most save their settings with the performance. Those of `metronome`, `midimap`, `soundcue`, `showcase` and the fonts of
 `hdmistage` are the box's, in `SD:/scripts/`, and the set list's place has a file of its own, `SD:/setlist-place.lua`.
-`transpose` keeps nothing: it is at 0 each time it loads.
 
 **For a foot switch, a button or a knob:** many have actions, such as `loop` or `song_next`. The top of the file names them, with the line
 for `minidexed.lua`. Most numbers and choices in the scripts' menus can be learnt by a knob, as any other item ([MIDI learn](../../docs/quickstart.md#6-use-your-knobs-midi-learn)).

@@ -171,6 +171,7 @@ function M.run(log)
     menu.event("up") menu.event("up")
     inject(0x90, 60, 100)
     check("transpose: up 2", down(), "62")
+    check("transpose: saved with the performance", (performance.capture().scripts or {}).transpose.transpose, 2)
     menu.event("down")          -- the note off goes to the note played
     inject(0x80, 60, 0)
     check("transpose: released", down(), "")

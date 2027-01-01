@@ -55,7 +55,6 @@ Choose one with **Synth** in a TG's menu. One performance can mix them: a DX7 ba
 | **Retro** (draft) | Pulse, triangle, saw and noise, as old game consoles had them. [More](../src/cores/retro/README.md) |
 | **Sampler** | SoundFonts, SFZ files and your own WAV files, from `soundfonts/` and `samples/` on the card. It also plays the last recording. [More](../src/cores/sampler/README.md) |
 | **SID** | The sound chip of the C64, a whole one for each note. [More](../src/cores/sid/README.md) |
-| **Pulse Wave** (draft) | A pulse wave with one envelope, the simplest of them. [More](../src/cores/square/README.md) |
 
 The sounds of a **draft** may still change in a later release. If you want the DX7 alone, the release has kernels for that in a ZIP of their own.
 

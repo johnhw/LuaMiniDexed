@@ -317,13 +317,12 @@ A TG is a DX7, but it can be another synth:
 | [`retro`](../src/cores/retro/README.md) | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps |
 | [`sampler`](../src/cores/sampler/README.md) | soundfonts, SFZ and WAV files from the card, in stereo (TinySoundFont) |
 | [`sid`](../src/cores/sid/README.md) | the C64's sound chip (reSID), a whole one for each note |
-| [`square`](../src/cores/square/README.md) | a pulse wave with one envelope: the least that is a whole synth |
 <!-- end -->
 
 The release's card has them all. The kernels in `MiniDexed-VERSION-dx7-kernels.zip` have the DX7 alone, and one that you build has those you name ([src/cores/README.md](../src/cores/README.md)).
 A kernel without the electric piano is under the GPL version 3 or later.
 
-**Some are drafts:** the drums, the electric piano, `retro` and `square`. A later release may change how their voices sound.
+**Some are drafts:** the drums, the electric piano and `retro`. A later release may change how their voices sound.
 
 **Each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
 
@@ -332,7 +331,7 @@ A kernel without the electric piano is under the GPL version 3 or later.
 - **In a performance file** it is the TG's `synth`: `{ channel = 2, synth = "pad", core = { pad = { voice = 3 } } }`. A TG without it is a DX7.
   What is the synth's own is in `core`, under its name. A kernel without that synth plays a DX7 there, says so in Problems, and a save keeps
   what the file had.
-- **Every synth but `square` has the DX7's TG filter and compressor** (`cutoff`, `resonance`, `filter`, `compressor`). They come after the TG's overdrive and volume, and work on all its notes together.
+- **Every synth has the DX7's TG filter and compressor** (`cutoff`, `resonance`, `filter`, `compressor`). They come after the TG's overdrive and volume, and work on all its notes together.
   They are the same on each synth, in the menus and for a CC, a route or a script, and a TG that you change from one synth to another keeps them.
   Both are off unless the file says otherwise (`compressor = { enabled = true }`); on a DX7 the compressor is on. If you have not turned that switch yourself, it goes to what the new synth has.
 - **In a file** they are in the synth's own table: `core = { pad = { voice = 3, cutoff = 60, filter = { mode = "ladder" } } }`. The overdrive is not: it is beside `volume`, on every synth.
@@ -372,7 +371,7 @@ A kernel without the electric piano is under the GPL version 3 or later.
 
 #### What moves each note
 
-The [modulation matrix](#modulation) moves the whole sound of a TG, every note alike. In a voice of most of the [other synths](#other-synths) (not `drums` and `square`) **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. They
+The [modulation matrix](#modulation) moves the whole sound of a TG, every note alike. In a voice of most of the [other synths](#other-synths) (not `drums`) **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. They
 are written much as the matrix's are. This is for `epiano`, `retro`, `sampler` and `sid`:
 
 ```lua
