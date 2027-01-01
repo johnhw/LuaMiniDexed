@@ -9,6 +9,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 # (a synth core's submodule: with our diffs on it, as it was built; one that is not checked out is not looked at)
 LIST=$(cat patch_editor/wasm/built-from)
+[ -n "$LIST" ] || { echo "engine: not known what it was built from (patch_editor/wasm/built-from is empty or gone): run patch_editor/wasm/build.sh"; exit 1; }
 for u in $(grep -o 'src/cores/[a-z0-9]*/upstream/' patch_editor/wasm/built-from | sort -u); do
 	c=${u#src/cores/} c=${c%%/*}
 	if [ -e "${u}.git" ]; then sh src/cores/apply-patches.sh "$c" > /dev/null

@@ -23,7 +23,7 @@ RESULT=0
 if (. ../../tests/host/luajit.sh) 2>/dev/null; then
 	bash ./make-vectors.sh --check || RESULT=1
 else
-	echo "golden vectors: not checked (no host LuaJIT)"
+	echo "skipped: the golden vectors were not checked (no host LuaJIT)"	# (tests/test.sh: NOT TESTED, not passed)
 fi
 # (EDITOR_ENGINE=warn: only said where there is no Emscripten to make it again, as who changes a line of
 # C++ may have none; light's row sets it. With Emscripten, an engine older than its sources fails: a
