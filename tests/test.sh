@@ -230,7 +230,7 @@ lane() {
 		[ $status = 0 ] && grep -aq "^skipped: \|: skipped (" "$OUT/$id.log" && status=77 &&
 			echo "skipped: $(sed -n 's/^skipped: //p; s/^.*: skipped (\(.*\))$/\1/p' "$OUT/$id.log" | sort -u | head -3 | paste -sd';')" >> "$OUT/$id.log"
 		local took; took=$(printf '%d:%02d' $(((SECONDS - begun) / 60)) $(((SECONDS - begun) % 60)))
-		[ $((SECONDS - begun)) -gt "$(awk -v m="$minutes" 'BEGIN { print int(m * 60) + 30 }')" ] && echo "$id $took, not $minutes" >> "$OUT/slow"
+		[ $((SECONDS - begun)) -gt "$(awk -v m="$minutes" 'BEGIN { print int(m * 60) + 30 }')" ] && echo "$id $took for $minutes" >> "$OUT/slow"
 		case $status in
 		0)
 			echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed"
