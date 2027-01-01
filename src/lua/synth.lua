@@ -587,7 +587,8 @@ function M.set_fade(target, ms, notes)
   fade_target = target
   if target >= 1 then
     native.md_fade_set(1, ms)
-    native.md_notes_fade_set(1, ms)
+    if of_notes or native.md_notes_fade_get() < 1 then native.md_notes_fade_set(1, ms) end
+    of_notes = false
     return
   end
   of_notes = notes and true or false
