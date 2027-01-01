@@ -31,10 +31,14 @@ return {
   load_scripts = "showcase",
   tempo = 72,
   tg = {
-    { voice_data = glass, channel = "omni", volume = 96, reverb_send = 40, delay_send = 15 },
-    { voice_data = choir, channel = "omni", volume = 0, pan = 44, reverb_send = 80 },
-    { voice_data = choir, channel = "omni", volume = 0, pan = 84, detune = 7, note_shift = 12, reverb_send = 80 },
+    { voice_data = glass, channel = "omni", volume = 90, pan = 40, detune = -5, reverb_send = 40, delay_send = 15 },
+    { voice_data = choir, channel = "omni", volume = 0, pan = 20, detune = -6, reverb_send = 80 },
+    { voice_data = choir, channel = "omni", volume = 0, pan = 108, detune = 7, note_shift = 12, reverb_send = 80 },
     { voice_data = sub, channel = "omni", note_high = 64, note_shift = -12, volume = 0 },
+    -- (the glass and the choir once more, to the other side and a little out of tune: thicker than one)
+    { voice_data = glass, channel = "omni", volume = 90, pan = 88, detune = 5, reverb_send = 40, delay_send = 15 },
+    { voice_data = choir, channel = "omni", volume = 0, pan = 92, detune = 8, reverb_send = 80 },
+    { voice_data = choir, channel = "omni", volume = 0, pan = 36, detune = -9, note_shift = 12, reverb_send = 80 },
   },
   effects = {
     reverb = { type = "dattorro", size = 0.95, level = 0.5 },
@@ -45,12 +49,13 @@ return {
     macros = { { name = "Choir" }, { name = "Depth" }, { name = "Motion" }, { name = "Space" } },
     lfos = { { shape = "smooth", rate = 0.4 } },
     routes = {
-      { source = "macro1", target = "volume", tg = { 2, 3 }, depth = 92 },
+      { source = "macro1", target = "volume", tg = { 2, 3, 6, 7 }, depth = 86 },
       { source = "macro2", target = "volume", tg = 4, depth = 100 },
       { source = "lfo1", target = "pan", tg = 1, depth = 50, via = "macro3" },
+      { source = "lfo1", target = "pan", tg = 5, depth = -50, via = "macro3" },
       { source = "macro3", target = "chorus.level", depth = 0.6 },
-      { source = "macro4", target = "reverb_send", tg = { 1, 2, 3 }, depth = 60 },
-      { source = "macro4", target = "delay_send", tg = 1, depth = 70 },
+      { source = "macro4", target = "reverb_send", tg = { 1, 2, 3, 5, 6, 7 }, depth = 60 },
+      { source = "macro4", target = "delay_send", tg = { 1, 5 }, depth = 70 },
     },
   },
 }

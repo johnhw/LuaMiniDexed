@@ -6,7 +6,7 @@ return {
   tempo = 104,
   tg = {
     { synth = "analog", core = { analog = { voice_data = { name = "Night Lead", level = -5, osc2 = { wave = "saw", fine = 9 }, filter = { cutoff = 84, resonance = 25, drive = 15, track = 50, velocity = 20 }, env = { rate1 = 88, rate4 = 60 },
-      lfo1 = { speed = 34, delay = 40 }, eg1 = { rate2 = 55, level2 = 60, level3 = 40 }, route1 = { source = "eg1", target = "filter.cutoff", depth = 18 } } } }, channel = 1, volume = 90, reverb_send = 30, delay_send = 45 },
+      lfo1 = { speed = 34, delay = 40 }, eg1 = { rate2 = 55, level2 = 60, level3 = 40 }, route1 = { source = "eg1", target = "filter.cutoff", depth = 18 } } } }, channel = 1, mod_wheel = { pitch = false }, volume = 90, reverb_send = 30, delay_send = 45 },
     { synth = "analog", core = { analog = { voice_data = { name = "Night Bass", level = 4, osc2 = { wave = "pulse", coarse = -12, level = -3 }, coarse = -12, filter = { cutoff = 46, resonance = 35, drive = 25, track = 40, velocity = 25 }, key_sync = true,
       env = { rate2 = 50, rate4 = 72, level2 = 90, level3 = 80 }, eg1 = { rate2 = 68, rate3 = 55, level2 = 20, level3 = 0 }, route1 = { source = "eg1", target = "filter.cutoff", depth = 34 } } } }, channel = 2, volume = 100 },
     { synth = "analog", core = { analog = { voice_data = { name = "Night Air", level = -6, osc2 = { wave = "saw", fine = -8 }, osc1 = { stack = 3, spread = 25 }, filter = { type = "low12", cutoff = 70, track = 40 }, env = { rate1 = 48, rate4 = 44 } } } }, channel = 3, volume = 78, reverb_send = 60 },

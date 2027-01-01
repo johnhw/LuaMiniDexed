@@ -8,6 +8,8 @@
 --             keys went down)
 --   Channel   the keys it takes: All, or one MIDI channel's, so that a bass
 --             or drums on others play as they are
+--   Chord Channel  Off, or a MIDI channel on which the keys held are played
+--             as they are, as long as the notes run: a bass, a soft pad
 --   Steps     notes a beat: 1 (quarter notes), 2 (eighths), 3 (triplets)
 --             or 4 (sixteenths)
 --   Octaves   the pattern repeats this many octaves up, 1-4
@@ -78,6 +80,27 @@ local function pattern()
   return notes
 end
 
+-- The chord itself, on a channel of its own (Chord Channel): what is held, and no more
+local under = {}                -- [note] = the channel it sounds on
+local function chord()
+  local want = {}
+  if on() and not stopped and cfg.chord_channel > 0 then
+    for _, k in ipairs(held) do want[k.note] = k.vel end
+  end
+  for note, ch in pairs(under) do
+    if not want[note] or ch ~= cfg.chord_channel then
+      midi.note_off(ch, note)
+      under[note] = nil
+    end
+  end
+  for note, vel in pairs(want) do
+    if not under[note] then
+      midi.note_on(cfg.chord_channel, note, vel)
+      under[note] = cfg.chord_channel
+    end
+  end
+end
+
 local early = nil               -- the beat of a note played at once (a key went down)
 
 -- A step: beat is the grid's (nil: at once, for a key that went down)
@@ -124,6 +147,7 @@ local function unhold()
     if not held[i].down then table.remove(held, i) end
   end
   if #held == 0 then release() end
+  chord()
 end
 
 hooks.on("midi.note_on", function(ch, note, vel)
@@ -144,6 +168,7 @@ hooks.on("midi.note_on", function(ch, note, vel)
     step()
     early = tempo.beat()
   end
+  chord()
   return true
 end)
 
@@ -154,6 +179,7 @@ hooks.on("midi.note_off", function(ch, note)
       -- (the note off goes on, to the scripts after this one and to the synth: a key struck before the arpeggio was on and
       -- again since, with one note off, left on what it had played first. The arpeggio's own, of that note, ends with it)
       if sounding and sounding[1] == ch and sounding[2] == note then release() end
+      chord()
       return
     end
   end
@@ -166,25 +192,30 @@ hooks.on("midi.panic", function(ch)
     if ch == nil or held[i].ch == ch then table.remove(held, i) end
   end
   if sounding and (ch == nil or sounding[1] == ch) then sounding = nil end
+  for note, on_ch in pairs(under) do if ch == nil or on_ch == ch then under[note] = nil end end
+  chord()
 end)
 
 hooks.on("tempo.stop", function()
   stopped = true
   release()
+  chord()
 end)
-hooks.on("tempo.start", function() stopped, pos = false, 0 end)
-hooks.on("tempo.continue", function() stopped = false end)
+hooks.on("tempo.start", function() stopped, pos = false, 0 chord() end)
+hooks.on("tempo.continue", function() stopped = false chord() end)
 
 -- The settings, saved with the performance; the menu is made of them
 cfg = performance.script_settings("arpeggio", {
   { "mode", "choice", "Up", choices = Modes },
   { "channel", "number", 0, min = 0, max = 16, format = function(v) return v == 0 and "All" or tostring(v) end },
+  { "chord_channel", "number", 0, min = 0, max = 16, label = "Chord Channel", format = function(v) return v == 0 and "Off" or tostring(v) end },
   { "steps", "number", 2, min = 1, max = 4 },
   { "octaves", "number", 1, min = 1, max = 4 },
   { "gate", "number", 50, min = 5, max = 100, format = function(v) return v .. "%" end },
   { "hold", "bool", false },
 }, function()                   -- a performance is loaded
   held = {}
+  chord()
   restart()
 end, function(_, key)           -- one is set in the menu
   if key == "hold" then
@@ -192,6 +223,7 @@ end, function(_, key)           -- one is set in the menu
     return
   end
   if key == "mode" and not on() or key == "channel" then held = {} end
+  chord()
   restart()
 end)
 restart()                       -- (loaded while a performance that has it on plays)
@@ -200,4 +232,4 @@ hooks.on("menu.build", function(menus)
   menu.add(menus.main, menu.settings("Arpeggio", cfg))
 end)
 
-return { unload = release }
+return { unload = function() held = {} chord() release() end }

@@ -5,7 +5,7 @@ return {
   load_scripts = "showcase",
   tempo = 138,
   tg = {
-    { synth = "retro", core = { retro = { voice = 4 } }, channel = 1, volume = 92, pan = 74, delay_send = 30 },
+    { synth = "retro", core = { retro = { voice = 4 } }, channel = 1, mod_wheel = { pitch = false }, volume = 92, pan = 74, delay_send = 30 },
     { synth = "retro", core = { retro = { voice = 2 } }, channel = 2, volume = 66, pan = 44, delay_send = 10 },
     { synth = "retro", core = { retro = { voice = 8 } }, channel = 3, volume = 100 },
     { synth = "retro", core = { retro = { voice = 19 } }, channel = 10, note_high = 37, volume = 104 },

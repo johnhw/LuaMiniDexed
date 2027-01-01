@@ -171,13 +171,13 @@ On 1 January 2027, from recordings, and the grains and the analogue synth played
 - **`grain`: "sounds good live, I think it's ready".** So no draft, once its names, ranges and defaults are looked at once more: they are promises then. Before that, whether [live grains](#grains-of-another-tg) change any of them.
 - **`drums`:** [Drums that hit](#drums-that-hit). **`analog`:** [the next part](#the-analogue-synth-thicker-and-brighter).
 - **`piano`: "probably not good enough to keep as a regular kernel".** Done: it stays in the repository, marked experimental ("by name only" in its `core.mk`), and is in no build that does not ask for it by name, nor in the editor or the users' lists. Its own tests go on, so that it does not rot.
-- **The showcase:**
+- **The showcase:** done, to be heard again.
 
-  | | To do |
+  | | What it was to get |
   |---|---|
-  | 1 Two Hands, 2 Four Knobs | thicker unison to show it off; the strings of 1 are a bit thin |
-  | 3 Beyond FM | thicker, and its heavy vibrato gone. Most likely the mod wheel's, by reading: the phrase takes it to 127 to open the waves, and it is the DX7's vibrato too. `mod_wheel = { pitch = false }` in its TGs, then listen, and only then touch the detuning. 5, 6 and 8 may have the same |
-  | 4 Falling Steps | more bass under the lead, and soft chords |
+  | 1 Two Hands, 2 Four Knobs | thicker unison to show it off; the strings of 1 are a bit thin. Now four of them, two basses, and in 2 everything twice: each out of tune and at a place of its own |
+  | 3 Beyond FM | thicker, and its heavy vibrato gone. It was the mod wheel's: the phrase takes it to 127 to open the waves. The wheel gives no vibrato there now, nor in 5, 6 and 8, where it has a job of its own too |
+  | 4 Falling Steps | more bass under the lead, and soft chords: by a new setting of the script `arpeggio`, *Chord Channel* |
   | 5 Night Drive | the new drums: done, to be heard |
   | 6 Frozen Voices | more reverb |
 

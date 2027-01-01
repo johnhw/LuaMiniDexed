@@ -1,5 +1,5 @@
 -- Showcase 1: a split. Below middle C a bass, above it tines with a pad behind them, from one keyboard on any channel.
--- Shown: note limits, layers, sends. What plays by itself: the script showcase.
+-- Shown: note limits, layers, unison, sends. What plays by itself: the script showcase.
 local function eg(r1, r2, r3, r4, l1, l2, l3, l4)
   return { rates = { r1, r2, r3, r4 }, levels = { l1, l2, l3, l4 } }
 end
@@ -27,10 +27,11 @@ local tines = { name = "CLEAR TINES", algorithm = 5, feedback = 3, pitch_mod_sen
   } }
 local pad = { name = "WIDE PAD", algorithm = 32,
   ops = {
-    op { eg = eg(40, 25, 20, 34, 99, 95, 90, 0), level = 86, detune = -3, wave = "all", slope = 75, count = 10 },
-    op { eg = eg(40, 25, 20, 34, 99, 95, 90, 0), level = 86, detune = 3, wave = "all", slope = 75, count = 10 },
-    op { eg = eg(38, 25, 20, 34, 99, 95, 90, 0), level = 70, coarse = 2 },
-    off, off, off,
+    op { eg = eg(40, 25, 20, 34, 99, 95, 90, 0), level = 86, detune = -3, wave = "all", slope = 62, count = 16 },
+    op { eg = eg(40, 25, 20, 34, 99, 95, 90, 0), level = 86, detune = 3, wave = "all", slope = 62, count = 16 },
+    op { eg = eg(44, 25, 20, 34, 99, 95, 90, 0), level = 82, detune = 7, wave = "all", slope = 68, count = 12 },
+    op { eg = eg(38, 25, 20, 34, 99, 95, 90, 0), level = 74, coarse = 2, detune = -5 },
+    off, off,
   } }
 
 return {
@@ -38,10 +39,14 @@ return {
   load_scripts = "showcase",
   tempo = 92,
   tg = {
-    { voice_data = bass, channel = "omni", note_high = 59, volume = 104, reverb_send = 8 },
+    { voice_data = bass, channel = "omni", note_high = 59, volume = 98, pan = 52, detune = -4, reverb_send = 8 },
     { voice_data = tines, channel = "omni", note_low = 60, volume = 100, reverb_send = 35, delay_send = 12 },
-    { voice_data = pad, channel = "omni", note_low = 60, volume = 60, pan = 30, cutoff = 66, detune = -5, reverb_send = 70 },
-    { voice_data = pad, channel = "omni", note_low = 60, volume = 60, pan = 98, cutoff = 66, detune = 5, reverb_send = 70 },
+    -- (the strings four times over, and the bass twice, each a little out of tune and to a side of its own)
+    { voice_data = pad, channel = "omni", note_low = 60, volume = 62, pan = 10, cutoff = 76, detune = -11, reverb_send = 60 },
+    { voice_data = pad, channel = "omni", note_low = 60, volume = 62, pan = 118, cutoff = 76, detune = 11, reverb_send = 60 },
+    { voice_data = pad, channel = "omni", note_low = 60, volume = 60, pan = 46, cutoff = 72, detune = 4, reverb_send = 70 },
+    { voice_data = pad, channel = "omni", note_low = 60, volume = 60, pan = 82, cutoff = 72, detune = -4, reverb_send = 70 },
+    { voice_data = bass, channel = "omni", note_high = 59, volume = 98, pan = 76, detune = 4, reverb_send = 8 },
   },
   effects = {
     reverb = { type = "dattorro", size = 0.8, level = 0.45 },
@@ -49,7 +54,7 @@ return {
   },
   mod = { macros = { { name = "Pad" }, { name = "Brightness" } },
     routes = {
-      { source = "macro1", target = "volume", tg = { 3, 4 }, depth = 40 },
-      { source = "macro2", target = "cutoff", tg = { 3, 4 }, depth = 30 },
+      { source = "macro1", target = "volume", tg = { 3, 4, 5, 6 }, depth = 40 },
+      { source = "macro2", target = "cutoff", tg = { 3, 4, 5, 6 }, depth = 30 },
     } },
 }

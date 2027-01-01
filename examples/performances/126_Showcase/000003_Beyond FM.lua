@@ -25,14 +25,19 @@ local open_up = { name = "RICH AND EVEN", algorithm = 32,
   } }
 local low = { name = "LOW ODDS", algorithm = 32, ops = { op { eg = eg(90, 30, 20, 50, 99, 94, 88, 0), level = 99, wave = "odds", slope = 80, count = 6 }, off, off, off, off, off } }
 
+-- (the wheel opens the waves, and nothing else: no vibrato with it)
+local wheel = { pitch = false }
+
 return {
   name = "Beyond FM",
   load_scripts = "showcase",
   tempo = 108,
   tg = {
-    { voice_data = saws, channel = "omni", volume = 96, pan = 44, cutoff = 76, resonance = 15, reverb_send = 30, delay_send = 20 },
-    { voice_data = open_up, channel = "omni", volume = 104, pan = 84, reverb_send = 45 },
-    { voice_data = low, channel = "omni", note_high = 55, note_shift = -12, volume = 88 },
+    { voice_data = saws, channel = "omni", volume = 90, pan = 24, detune = -6, cutoff = 80, resonance = 15, reverb_send = 30, delay_send = 20, mod_wheel = wheel },
+    { voice_data = open_up, channel = "omni", volume = 96, pan = 98, detune = -3, reverb_send = 45, mod_wheel = wheel },
+    { voice_data = low, channel = "omni", note_high = 55, note_shift = -12, volume = 94, mod_wheel = wheel },
+    { voice_data = saws, channel = "omni", volume = 90, pan = 104, detune = 6, cutoff = 80, resonance = 15, reverb_send = 30, delay_send = 20, mod_wheel = wheel },
+    { voice_data = open_up, channel = "omni", volume = 96, pan = 30, detune = 4, reverb_send = 45, mod_wheel = wheel },
   },
   effects = {
     reverb = { type = "dattorro", size = 0.7, level = 0.4 },
@@ -41,10 +46,10 @@ return {
   mod = {
     lfos = { { shape = "triangle", beats = 8 } },
     routes = {
-      { source = "mod_wheel", target = "op1.amount", tg = 2, depth = 90 },
-      { source = "mod_wheel", target = "op2.amount", tg = 2, depth = 80 },
-      { source = "mod_wheel", target = "cutoff", tg = 1, depth = 22 },
-      { source = "lfo1", target = "cutoff", tg = 1, depth = 10 },
+      { source = "mod_wheel", target = "op1.amount", tg = { 2, 5 }, depth = 90 },
+      { source = "mod_wheel", target = "op2.amount", tg = { 2, 5 }, depth = 80 },
+      { source = "mod_wheel", target = "cutoff", tg = { 1, 4 }, depth = 22 },
+      { source = "lfo1", target = "cutoff", tg = { 1, 4 }, depth = 10 },
     },
   },
 }
