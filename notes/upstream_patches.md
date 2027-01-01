@@ -100,6 +100,7 @@ applies and still does what it says.
 | [`tsf-render.diff`](../src/cores/sampler/patches/tsf-render.diff) | TinySoundFont | gains that go in a line over a block; a cubic through four samples, round the loop too, in place of a line through two | steps every 64 samples were heard in quick envelopes; what is not the sample's is 24 dB lower |
 | [`tsf-filter.diff`](../src/cores/sampler/patches/tsf-filter.diff) | TinySoundFont | **a fix:** a voice's filter is a state variable filter, with the same answer | an LFO on the cutoff made the biquad louder than the note, by up to 600,000 times full scale |
 | [`tsf-quick.diff`](../src/cores/sampler/patches/tsf-quick.diff) | TinySoundFont | a voice in less time, the same samples: read four and sixteen samples at a time, four voices' filters side by side, powers kept | a voice cost 2 us a block, twice a DX7 note |
+| [`tsf-sfz.diff`](../src/cores/sampler/patches/tsf-sfz.diff) | TinySoundFont | what an SFZ region has and a soundfont's has not: its turn, its chance, the group that ends it, a gain up or down, less of the velocity. As generators 200 to 204, which [`sfz.lua`](../src/cores/sampler/lua/sfz.lua) writes | an SFZ file is played as a soundfont made in memory |
 
 ## How they are applied
 

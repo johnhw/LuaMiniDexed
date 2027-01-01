@@ -9,6 +9,13 @@
 --                               bytes; and each file's place among them: { left, right (nil: mono) }
 --   wavfont.job(n, files, reversed)  -> step(bytes): font n (native.md_font_new) made of them, a little in each call: how much
 --                               is done, 0 to 1; or nil, why, and whether it is memory that is missing
+--
+-- And for what makes its zones itself (sfz.lua):
+--   wavfont.gen(number, value)  a generator of a zone
+--   wavfont.place(heads)        each file's place among the samples, and how many samples they are
+--   wavfont.tables(regions, count)   the image of zones that are ready: { lo, hi, from, to, first, last (its loop), rate, root, cents, gens }
+--   wavfont.run(n, plan)        -> step, as job. plan(pause) gives: paths, heads, places, image, hole_at, hole; or nil and why. It calls
+--                               pause(part) every few ms, and is gone on with in the next step
 
 local wavhead = require "wavhead"
 
@@ -75,71 +82,89 @@ local function gen(number, value) return le(number, 2) .. le(value, 2) end      
 local Range, Pan, Release, Loop, Scale, Group, Sample, Instrument = 43, 17, 38, 54, 56, 57, 53, 41
 local function timecents(seconds) return math.floor(1200 * math.log(seconds) / math.log(2)) end
 
-function M.image(zones, heads, reversed)
-  local at, places = 0, {}
-  local ibag, igen, shdr, gens, bags, samples = {}, {}, {}, 0, 0, 0
+M.gen = gen
+
+function M.place(heads)
+  local places, at = {}, 0
   for i, w in ipairs(heads) do
-    local z, place = zones[i], {}
-    places[i] = place
-    local stereo = w.channels > 1
+    places[i] = { left = at }
+    at = at + w.frames + After
+    if w.channels > 1 then
+      places[i].right = at
+      at = at + w.frames + After
+    end
+  end
+  return places, at
+end
+
+function M.tables(regions, count)
+  local ibag, igen, shdr, gens = {}, {}, {}, 0
+  for i, r in ipairs(regions) do
+    shdr[i] = name20("s" .. i - 1) .. le(r.from, 4) .. le(r.to, 4) .. le(r.first, 4) .. le(r.last, 4)
+      .. le(r.rate, 4) .. string.char(r.root) .. le(r.cents, 1) .. le(0, 2) .. le(1, 2)
+    igen[i] = le(Range, 2) .. string.char(r.lo, r.hi) .. r.gens .. gen(Sample, i - 1)
+    ibag[i] = le(gens, 2) .. le(0, 2)
+    gens = gens + #igen[i] / 4
+  end
+  if gens > 65535 then return nil, "it has too many regions" end         -- (the format counts them in 16 bits)
+  local none = ("\0"):rep(10)
+  local phdr = name20 "WAV" .. ("\0"):rep(18) .. name20 "EOP" .. le(0, 4) .. le(1, 2) .. ("\0"):rep(12)
+  local pdta = "pdta" .. chunk("phdr", phdr) .. chunk("pbag", le(0, 4) .. le(1, 4)) .. chunk("pmod", none)
+    .. chunk("pgen", gen(Instrument, 0) .. le(0, 4)) .. chunk("inst", name20 "WAV" .. le(0, 2) .. name20 "EOI" .. le(#regions, 2))
+    .. chunk("ibag", table.concat(ibag) .. le(gens, 2) .. le(0, 2)) .. chunk("imod", none)
+    .. chunk("igen", table.concat(igen) .. le(0, 4)) .. chunk("shdr", table.concat(shdr) .. name20 "EOS" .. ("\0"):rep(26))
+  local info = chunk("LIST", "INFO" .. chunk("ifil", le(2, 2) .. le(1, 2)))
+  local hole = count * 2
+  local after = chunk("LIST", pdta)
+  local front = "sfbk" .. info .. "LIST" .. le(hole + 12, 4) .. "sdta" .. "smpl" .. le(hole, 4)
+  local image = "RIFF" .. le(#front + hole + #after, 4) .. front .. after
+  return image, 8 + #front, hole
+end
+
+function M.image(zones, heads, reversed)
+  local places, count = M.place(heads)
+  local regions = {}
+  for i, w in ipairs(heads) do
+    local z = zones[i]
     local first, last = 0, 0
     if w.loop and not z.drum then
       first, last = w.loop.first, w.loop.last + 1         -- (the format's is the first after it)
       if reversed then first, last = w.frames - last, w.frames - first end
     end
-    for side = 1, stereo and 2 or 1 do
-      place[side == 1 and "left" or "right"] = at
-      shdr[#shdr + 1] = name20("s" .. samples) .. le(at, 4) .. le(at + w.frames, 4) .. le(at + first, 4) .. le(at + last, 4)
-        .. le(w.rate, 4) .. string.char(z.root) .. le(z.drum and 0 or w.cents or 0, 1) .. le(0, 2) .. le(1, 2)
-      local t = { le(Range, 2) .. string.char(z.lo, z.hi) }
-      if stereo then t[#t + 1] = gen(Pan, side == 1 and -500 or 500) end
-      -- (a drum sounds to its end, whenever its key goes up; what has a pitch stops in 50 ms)
-      t[#t + 1] = gen(Release, timecents(z.drum and 100 or 0.05))
-      if last > first then t[#t + 1] = gen(Loop, 1) end
-      if z.drum then t[#t + 1] = gen(Scale, 0) end
-      if (z.group or 0) > 0 then t[#t + 1] = gen(Group, z.group) end
-      t[#t + 1] = gen(Sample, samples)
-      igen[#igen + 1], ibag[#ibag + 1] = table.concat(t), le(gens, 2) .. le(0, 2)
-      gens, bags, samples = gens + #t, bags + 1, samples + 1
-      at = at + w.frames + After
+    for _, side in ipairs { "left", "right" } do
+      local at = places[i][side]
+      if at then
+        local t = {}
+        if places[i].right then t[#t + 1] = gen(Pan, side == "left" and -500 or 500) end
+        -- (a drum sounds to its end, whenever its key goes up; what has a pitch stops in 50 ms)
+        t[#t + 1] = gen(Release, timecents(z.drum and 100 or 0.05))
+        if last > first then t[#t + 1] = gen(Loop, 1) end
+        if z.drum then t[#t + 1] = gen(Scale, 0) end
+        if (z.group or 0) > 0 then t[#t + 1] = gen(Group, z.group) end
+        regions[#regions + 1] = { lo = z.lo, hi = z.hi, from = at, to = at + w.frames, first = at + first, last = at + last,
+          rate = w.rate, root = z.root, cents = z.drum and 0 or w.cents or 0, gens = table.concat(t) }
+      end
     end
   end
-  local none = ("\0"):rep(10)
-  local phdr = name20 "WAV" .. ("\0"):rep(18) .. name20 "EOP" .. le(0, 4) .. le(1, 2) .. ("\0"):rep(12)
-  local pdta = "pdta" .. chunk("phdr", phdr) .. chunk("pbag", le(0, 4) .. le(1, 4)) .. chunk("pmod", none)
-    .. chunk("pgen", gen(Instrument, 0) .. le(0, 4)) .. chunk("inst", name20 "WAV" .. le(0, 2) .. name20 "EOI" .. le(bags, 2))
-    .. chunk("ibag", table.concat(ibag) .. le(gens, 2) .. le(0, 2)) .. chunk("imod", none)
-    .. chunk("igen", table.concat(igen) .. le(0, 4)) .. chunk("shdr", table.concat(shdr) .. name20 "EOS" .. ("\0"):rep(26))
-  local info = chunk("LIST", "INFO" .. chunk("ifil", le(2, 2) .. le(1, 2)))
-  local hole = at * 2
-  local after = chunk("LIST", pdta)
-  local front = "sfbk" .. info .. "LIST" .. le(hole + 12, 4) .. "sdta" .. "smpl" .. le(hole, 4)
-  local image = "RIFF" .. le(#front + hole + #after, 4) .. front .. after
-  return image, 8 + #front, hole, places
+  local image, hole_at, hole = M.tables(regions, count)
+  return image, hole_at, hole, places
 end
 
-function M.job(n, files, reversed)
+function M.run(n, plan)
   local native, result = require "native", require("prepare").result
   local function go(bytes)
-    local heads, kept = {}, {}
-    for i, path in ipairs(files) do             -- (a file's head takes a few ms)
-      local w, why = wavhead.read(path)
-      if w then heads[#heads + 1], kept[#kept + 1] = w, path
-      elseif #files == 1 then return nil, why
-      else require("fault").warn("Samples", ("%s: %s"):format(path, why)) end
-      bytes = coroutine.yield(i / #files * 0.05)
-    end
-    if #kept == 0 then return nil, "no file in it can be played" end
+    local function pause(part) bytes = coroutine.yield(part * 0.05) end
+    local paths, heads, places, image, hole_at, hole = plan(pause)
+    if not paths then return nil, heads end
     local all = 0
     for _, w in ipairs(heads) do all = all + (w.frames + After) * math.min(w.channels, 2) * 2 end
     if all > 2 ^ 31 then return nil, "there is no memory for it", true end
-    local image, hole_at, hole, places = M.image(M.zones(kept, heads), heads, reversed)
     local got, why, memory = result(native.md_font_image(n, image, #image, hole_at, hole), native.md_font_error)
     if not got then return nil, why, memory end
     local done = 0
     for i, w in ipairs(heads) do
-      got, why = result(native.md_font_part(n, kept[i], w.at, w.frames, w.format, w.channels, places[i].left,
-        places[i].right or -1, reversed and 1 or 0), native.md_font_error)
+      got, why = result(native.md_font_part(n, paths[i], w.at, w.frames, w.format, w.channels, places[i].left,
+        places[i].right or -1, paths.reversed and 1 or 0), native.md_font_error)
       local part = (w.frames + After) * math.min(w.channels, 2) * 2 / all
       if got then
         repeat
@@ -147,7 +172,7 @@ function M.job(n, files, reversed)
           got, why = result(native.md_font_step(n, bytes), native.md_font_error)
         until not got or got >= 1
       end
-      if not got then return nil, (#files > 1 and kept[i]:match("[^/]*$") .. ": " or "") .. why end
+      if not got then return nil, (#paths > 1 and paths[i]:match("[^/]*$") .. ": " or "") .. why end
       done = done + part
     end
     return result(native.md_font_made(n), native.md_font_error)
@@ -158,6 +183,23 @@ function M.job(n, files, reversed)
     if not ok then error(a, 0) end
     return a, b, c
   end
+end
+
+function M.job(n, files, reversed)
+  return M.run(n, function(pause)
+    local heads, kept = {}, { reversed = reversed }
+    for i, path in ipairs(files) do             -- (a file's head takes a few ms)
+      local w, why = wavhead.read(path)
+      if w then heads[#heads + 1], kept[#kept + 1] = w, path
+      elseif #files == 1 then return nil, why
+      else require("fault").warn("Samples", ("%s: %s"):format(path, why)) end
+      pause(i / #files)
+    end
+    if #kept == 0 then return nil, "no file in it can be played" end
+    local image, hole_at, hole, places = M.image(M.zones(kept, heads), heads, reversed)
+    if not image then return nil, hole_at end
+    return kept, heads, places, image, hole_at, hole
+  end)
 end
 
 return M

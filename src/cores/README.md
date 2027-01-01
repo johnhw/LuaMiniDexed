@@ -15,7 +15,7 @@ the same for every core. **A core is a folder here:** a class in C++ that makes 
 | [`pad`](pad/README.md) | long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them | 32 |
 | [`piano`](piano/README.md) | a piano, by a model of its strings, as an experiment | 32 |
 | [`retro`](retro/README.md) | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps | 32 |
-| [`sampler`](sampler/README.md) | soundfonts and WAV files from the card, in stereo (TinySoundFont) | 32 |
+| [`sampler`](sampler/README.md) | soundfonts, SFZ and WAV files from the card, in stereo (TinySoundFont) | 32 |
 | [`sid`](sid/README.md) | the C64's sound chip (reSID), a whole one for each note | 16 |
 | [`square`](square/README.md) | a pulse wave with one envelope: the least that is a whole synth | 64 |
 <!-- end -->

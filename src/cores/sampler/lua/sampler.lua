@@ -8,7 +8,7 @@ return {
   code = "fonts",
   voice = {
     { group = "font", label = "Soundfont",
-      { "file", "string", "", list = "fonts", size = 100, label = "File", doc = "a soundfont in SD:/soundfonts; or WAV files: one, samples/clap.wav, or a folder of them, samples/808/; empty: the soundfont in the kernel" },
+      { "file", "string", "", list = "fonts", size = 100, label = "File", doc = "a soundfont in SD:/soundfonts; or WAV files: one, samples/clap.wav, or a folder of them, samples/808/; or an SFZ file, soundfonts/Piano/Piano.sfz; empty: the soundfont in the kernel" },
       { "bank", "number", 0, min = 0, max = 255, label = "Bank", move = "no", doc = "the file's own: 0, or a variation; 128 has the drums" },
       { "program", "number", 0, min = 0, max = 127, label = "Preset", move = "no" },
       { "reverse", "bool", false, label = "Reverse", made = true, move = "no", doc = "WAV files alone: backwards" } },

@@ -436,7 +436,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
-- **SFZ files in the sampler, with round robin:** for lua-1.8, not begun ([the plan](plan-1.8.md#sfz-files)).
 - **The piano** (`piano`), an experiment, is a draft until the user has heard it: to keep, to make better ([`engines.md`](engines.md#the-piano-srccorespiano)) or to take out.
 - **The granular synth** (`grain`) is a draft until the user has heard it ([`engines.md`](engines.md#the-granular-synth-srccoresgrain)).
 - **The drums** (`drums`) are a draft until the user has heard them ([`engines.md`](engines.md#the-drums-srccoresdrums)).

@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 and A to E are done; [what is left](#what-is-left-in-order), 16 to 32, is begun (1 January 2027), 30's first five mends first; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 16, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -16,7 +16,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | C | Done: **a parameter's name is written once,** in the Lua; `params.h` is made of it at each build ([`guide.md`](../src/cores/guide.md#the-voice)) | |
 | D | Done: **the DX7's speed before and after, by one command:** [`dx7speed.py`](../tests/hw/dx7speed.py). Eight minutes with both kernels to build | |
 | E | Done: **the WAV files as voice banks in one module,** [`samplefiles.lua`](../src/lua/samplefiles.lua) | |
-| 16 | SFZ files, [below](#sfz-files) | medium |
+| 16 | Done: SFZ files, [below](#sfz-files) | medium |
 | 17 | Nine known faults ([`open.md`](open.md#for-lua-18-nine-known-faults)) | small each, but for the first |
 | 18 | **The release's two kernels:** one with all the synths, one with the DX7 alone ([below](#the-licence-of-a-kernel)), by [`package-release.sh`](../tools/package-release.sh), and the card's showcase to suit | small |
 | 19 | **A kernel without the electric piano is under "version 3 or later"** again ([below](#the-licence-of-a-kernel)) | small to medium |
@@ -131,12 +131,12 @@ One link for all in the page: what [`topi.js`](../patch_editor/site/js/topi.js) 
 
 ## SFZ files
 
-Added by the user on 1 January 2027; not begun. Lua reads the text and fills TinySoundFont's table of regions, which descends from an SFZ player's; the samples go the way of 1.8's WAV files ([the sampler](../src/cores/sampler/README.md#wav-files)).
+Done on 1 January 2027 ([what is played](../src/cores/sampler/README.md#sfz-files)). [`sfz.lua`](../src/cores/sampler/lua/sfz.lua) reads the text and writes a soundfont's tables, as for WAV files. What was to settle:
 
-- **In it:** ranges of keys and velocities, root key and tuning, loops, volume and pan, envelopes, a plain filter, groups that end each other, `<global>`, `<group>` and `<region>` with what they pass down, and **round robin**
-  (`seq_length`, `seq_position`), a small patch to TinySoundFont, as it has nothing of the kind.
-- **Not in it:** controllers that choose or shape samples, samples at the release of a key, the format's own effects, streaming from the card. What a file asks for and does not get is said once, in Problems.
-- **To settle first:** the samples are read whole, so how large a set may be; the limit of 128 files that a folder has; many free sets are FLAC or Ogg, and only WAV is read: a decoder, or a word in the docs on converting them.
+- **How large a set:** what the memory holds. It is refused as a soundfont is, before a sample is read.
+- **The limit of 128 files** is a folder's alone. A set has what the format's 16 bits count: some 4000 regions.
+- **FLAC and Ogg:** not read. The README has the two commands that convert a set; a decoder is for later, if it is asked for.
+- **Not tried:** a large free set, on a Pi.
 
 ## Drums that hit
 

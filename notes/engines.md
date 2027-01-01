@@ -14,7 +14,7 @@
 | Retro | **reSID** 0.16 (GPL 2 or later) | the 6581 and the 8580 (the TG setting `chip`); several cycles at a time, so it is cheap | floooh/chips: only a 6581, a simple filter, every cycle stepped. cSID-light: a player of tunes, to be cut up. game-music-emu: plays files, and has no SID |
 | Sampler | **TinySoundFont** (MIT) | one file; stereo, a filter, envelopes, LFOs; a set number of voices; TGs share the samples; presets are banks and programs | sfzq: takes no new note when its voices are used up, no filter, only WAV, and a bad number in its file would end the kernel. sfizz: 50,000 lines |
 
-SFZ files can come later: TinySoundFont descends from a player of them, by sfzq's author, and has much the same table of regions. Lua would read the SFZ, and fill it.
+SFZ files are played by it too: TinySoundFont descends from a player of them, by sfzq's author, and has much the same table of regions. Lua reads the SFZ and writes a soundfont's tables of it ([`sfz.lua`](../src/cores/sampler/lua/sfz.lua)).
 
 ## How their code is kept
 
@@ -110,7 +110,7 @@ The 9 ms are the file's opening, once. (The tables are at a file's end, and FatF
 
 **The built-in font** (520 KB of the kernel, made by [`builtin.py`](../src/cores/sampler/builtin.py)) is what plays when there is no file, so there is always a sound.
 
-**Not done:** SF3 and SFZ; the format's modulators but the usual three; a new font listed without a reset; a file read as it plays, for more than the memory holds.
+**Not done:** SF3; the format's modulators but the usual three; a new font listed without a reset; a file read as it plays, for more than the memory holds.
 
 ## A damaged soundfont
 

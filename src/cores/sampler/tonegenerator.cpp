@@ -43,6 +43,7 @@ struct CToneGenerator::TVoice
 	int nNote;			// -1: its note is gone, and it fades
 	uint8_t uchKey;			// the key it started at
 	uint32_t nAge;
+	float fVelocity;		// what its region makes of its note's velocity: a factor
 };
 
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
@@ -189,6 +190,12 @@ void CToneGenerator::Trim (tsf_region &rRegion) const
 	else if (nLoop == 2 || rRegion.loop_end > rRegion.end) rRegion.loop_mode = TSF_LOOPMODE_NONE;
 }
 
+// How loud a note of that velocity is, by the voice's Velocity
+static float VelocityGain (unsigned nVelocity, float fVelocity)
+{
+	return powf (nVelocity * (1.0f / 127.0f), (fVelocity < 0 ? 0 : fVelocity > 99 ? 99 : fVelocity) * (2.0f / 99.0f));
+}
+
 void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion, int nKey)
 {
 	tsf *pSynth = const_cast<tsf *> (m_pFont->GetSynth ());
@@ -205,6 +212,12 @@ void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion
 		pRegion = &rVoice.Trimmed;
 	}
 	tsf_voice_start (pSynth, &rVoice.V, pRegion, nKey, 1.0f, nVelocity);
+	rVoice.fVelocity = 1;
+	if (pRegion->velocity_less > 0)
+	{
+		const float fLess = pRegion->velocity_less * 0.01f, fNote = VelocityGain (nVelocity, NoteParams (i)[ParamVelocity]);
+		rVoice.fVelocity = (fLess + (1 - fLess) * fNote) / fNote;
+	}
 	rVoice.V.playingPreset = 0;
 
 	const float fAttack = Param (ParamEnvAttack, -99, 99), fDecay = Param (ParamEnvDecay, -99, 99),
@@ -231,6 +244,13 @@ static bool Plays (const tsf_region &r, int nKey, int nVelocity)
 	return nKey >= r.lokey && nKey <= r.hikey && nVelocity >= r.lovel && nVelocity <= r.hivel;
 }
 
+// nBack: 1, which it was for the last note
+inline bool CToneGenerator::Chosen (const tsf_region &r, unsigned nBack) const
+{
+	if (r.seq_length > 1 && (uint16_t) (m_nTurn[r.lokey & 127] - nBack) % r.seq_length + 1u != r.seq_position) return false;
+	return r.random_hi == 0 || (m_uchRandom >= r.random_lo && m_uchRandom < r.random_hi);
+}
+
 void CToneGenerator::StartNote (unsigned i, bool bIdle)
 {
 	if (!bIdle) StopNote (i);
@@ -239,22 +259,28 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	m_nVoiceAge++;
 	m_bSounds = true;
 	const int nKey = PlayedKey (i);
+	m_nRandom = m_nRandom * 1664525 + 1013904223;
+	m_uchRandom = (m_nRandom >> 16) % 255;
+	uint64_t ulTurns[2] = { 0, 0 };			// whose turn goes on after this note: a bit a key
 	for (int r = 0; r < pPreset->regionNum; r++)
 	{
 		tsf_region &rRegion = pPreset->regions[r];
 		if (!Plays (rRegion, nKey, m_Note[i].uchVelocity)) continue;
+		if (rRegion.seq_length > 1) ulTurns[(rRegion.lokey & 127) / 64] |= 1ull << rRegion.lokey % 64;
+		if (!Chosen (rRegion, 0)) continue;
 		if (rRegion.group != 0)			// a hi-hat closes the open one
 		{
 			for (unsigned n = 0; n < SampleVoices; n++)
 			{
 				TVoice &rVoice = m_pVoice[n];
-				if (IsOn (rVoice) && rVoice.nNote != (int) i && rVoice.V.region->group == rRegion.group) FadeVoice (rVoice);
+				if (IsOn (rVoice) && rVoice.nNote != (int) i && rVoice.V.region->off_by == rRegion.group) FadeVoice (rVoice);
 			}
 		}
 		TVoice *pVoice = FreeVoice (i);
 		if (pVoice == 0) break;
 		StartVoice (*pVoice, i, &rRegion, nKey);
 	}
+	for (unsigned k = 0; k < 128; k++) if (ulTurns[k / 64] >> k % 64 & 1) m_nTurn[k]++;
 }
 
 // Mono, from key to key: the samples that sound go on at the new pitch if they are the new key's too. If it has
@@ -269,7 +295,7 @@ void CToneGenerator::LegatoNote (unsigned i)
 	for (int r = 0; r < pPreset->regionNum; r++)
 	{
 		const tsf_region &rRegion = pPreset->regions[r];
-		if (!Plays (rRegion, nKey, m_Note[i].uchVelocity)) continue;
+		if (!Plays (rRegion, nKey, m_Note[i].uchVelocity) || !Chosen (rRegion, 1)) continue;
 		nWanted++;
 		for (unsigned n = 0; n < SampleVoices; n++)
 		{
@@ -334,7 +360,7 @@ CToneGenerator::TMove CToneGenerator::MoveNote (unsigned i, float fShared, unsig
 	const float fPitch =   100.0f * (rNote.fOffset + fShared) + Limit (p[ParamFine], -2400, 2400) + 100.0f * Vibrato (i);
 	const float fCutoff = 100.0f * Limit (p[ParamFilterCutoff], -240, 240) + Sourced (SourceEGBias) * WheelCutoff;
 	const float fQ = 10.0f * Limit (p[ParamFilterResonance], 0, 48);
-	const float fVelocity = powf (rNote.uchVelocity * (1.0f / 127.0f), Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f));
+	const float fVelocity = VelocityGain (rNote.uchVelocity, p[ParamVelocity]);
 	const float fGain = NoteLevel * rNote.fGain * fVelocity * powf (10.0f, Limit (p[ParamLevel], -96, 24) * 0.05f);
 	return { fPlayed, fPitch, fCutoff, fQ, fGain };
 }
@@ -371,7 +397,7 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 				rVoice.V.move.pitch = (r.fPlayed - rVoice.uchKey) * rVoice.V.region->pitch_keytrack + r.fPitch;
 				rVoice.V.move.filterFc = r.fCutoff;
 				rVoice.V.move.filterQ = r.fQ;
-				rVoice.V.move.gain = r.fGain;
+				rVoice.V.move.gain = r.fGain * rVoice.fVelocity;
 			}
 			pVoice[nVoices] = &rVoice;
 			pSynth[nVoices] = const_cast<tsf *> (rVoice.pFont->GetSynth ());

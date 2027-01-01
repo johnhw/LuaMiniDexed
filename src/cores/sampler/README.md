@@ -1,7 +1,7 @@
 # The core `sampler`
 
-<!-- In the lists: soundfonts and WAV files from the card, in stereo (TinySoundFont) -->
-Soundfonts (`.sf2`) and WAV files, by TinySoundFont (Bernhard Schelling) with six patches of ours
+<!-- In the lists: soundfonts, SFZ and WAV files from the card, in stereo (TinySoundFont) -->
+Soundfonts (`.sf2`), SFZ files and WAV files, by TinySoundFont (Bernhard Schelling) with seven patches of ours
 ([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). In stereo.
 
 ```
@@ -23,10 +23,29 @@ name, not by the bank's number.
   One that no TG has is kept for a minute, or until another needs the memory.
 - **A file that is not there, or is damaged:** Problems says so, the built-in font plays the preset nearest
   to it, and the performance keeps the name.
-- **Not read:** SF3 (compressed), SFZ, 24-bit samples' last 8 bits, and the format's modulators; of
+- **Not read:** SF3 (compressed), 24-bit samples' last 8 bits, and the format's modulators; of
   these the usual ones are there: velocity, the mod wheel's vibrato, the pitch bend.
 
 The built-in font, half a megabyte, is made by [`builtin.py`](builtin.py): 13 presets and drums, all computed.
+
+## SFZ files
+
+A `.sfz` is a text that says which WAV file each key plays. Put it in `soundfonts/` or `samples/`, with its WAV files where it looks for them (mostly a folder beside it), and reset.
+Each is a voice of the bank `SFZ`.
+
+- **Played:** ranges of keys and velocities, layers and crossfades between them (as a change in their middle), root key, tuning and key tracking, offset, end and loops, volume, pan, velocity tracking, the volume's envelope, a low pass
+  filter with its envelope, groups that end one another (`off_by`), **round robin** (`seq_length`, `seq_position`), layers by chance (`lorand`, `hirand`); `<global>`, `<master>`, `<group>`, `<control>`, `#define` and `#include`.
+- **Not played:** controllers that choose or shape samples, samples at the release of a key, key switches but for the one that is on at the start, other filters, equalisers, LFOs, the format's effects.
+  Problems names what a file asks for and does not get, once as it is loaded.
+- **WAV only.** Many free sets are FLAC or Ogg: convert the files, and change their names in the text:
+
+  ```
+  for f in samples/*.flac; do ffmpeg -i "$f" "${f%.flac}.wav"; done
+  sed -i 's/\.flac/.wav/g' "My Set.sfz"
+  ```
+
+- **Size:** all its samples are read into memory, 16 bits each, like a soundfont's. There is no limit on how many files; about 4000 regions (half as many in stereo) is the most.
+- Round robin goes on by the note, for each group of regions that start at the same key. Two TGs each have their own turn.
 
 ## WAV files
 
@@ -74,6 +93,7 @@ A note takes one voice of 64 for each layer of the preset that it is in: a stere
 | [`lua/sampler.lua`](lua/sampler.lua) | the description, and the factory voices |
 | [`lua/fonts.lua`](lua/fonts.lua) | the card's soundfonts: listed, and loaded by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
 | [`lua/wavfont.lua`](lua/wavfont.lua) | WAV files as a soundfont made in memory: which keys each has, and its tables. The samples are `font.cpp`'s |
+| [`lua/sfz.lua`](lua/sfz.lua) | an SFZ file: read, and made into the same kind of tables |
 | [`font.cpp`](font.cpp) | a font in memory: read in steps, checked, given back |
 | [`tsfsynth.h`](tsfsynth.h) | TinySoundFont, as `font.cpp` and `tonegenerator.cpp` include it |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | which regions a note plays, and what moves them. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |

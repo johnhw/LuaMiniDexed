@@ -21,13 +21,18 @@ package.loaded.native = {
   md_font_made = function() return 1 end,
   md_font_error = function() return error_text end,
 }
-local W = require "wavfont"
+local W, Sfz = require "wavfont", require "sfz"
 
 local function make(name, files, reversed)
   out = name
   count = assert(io.open(D .. name .. ".parts", "w"))
-  for i, f in ipairs(files) do files[i] = D .. f end
-  local step, done, why, before = W.job(1, files, reversed), 0, nil, 0
+  local step
+  if type(files) == "string" then step = Sfz.job(1, D .. files)
+  else
+    for i, f in ipairs(files) do files[i] = D .. f end
+    step = W.job(1, files, reversed)
+  end
+  local done, why, before = 0, nil, 0
   for _ = 1, 1000 do
     done, why = step(16384)
     if not done then break end
@@ -68,3 +73,85 @@ local many = {}
 for i = 1, 100 do many[i] = ("%d x.wav"):format(i) end
 assert(zones(many):find "^28%-28:28 .* 127%-127:127$", "more than there are from C1 up: from lower")
 print("wavfont.lua: ok")
+
+-- SFZ: what "sampler-test waves" plays, and what is said of the rest
+local function write(name, text)
+  local f = assert(io.open(D .. name, "wb"))
+  f:write(text)
+  f:close()
+end
+write("more.sfz", "<region> key=$HIT sample=5 chat.wav seq_position=3\r\n")
+write("rig.sfz", [[
+/* All of it: <region> sample=none.wav
+   and still a comment */ <control> default_path=kit\
+#define $HIT 36
+#define $HITS 38
+<global> loop_mode=one_shot  // (drums)
+<group> seq_length=3
+<region> key=$HIT sample=1 kick.wav
+<region>
+key=$HIT
+seq_position=2
+sample=2 snare.wav
+#include "more.sfz"
+<group> key=$HITS
+<region> sample=1 kick.wav hirand=0.5 <region> sample=2 snare.wav lorand=0.5
+<group> key=40
+<region> sample=1 kick.wav hivel=63 amp_veltrack=0
+<region> sample=2 snare.wav lovel=64 volume=6
+<group>
+<region> key=42 group=1000001 sample=3 hh closed.wav
+<region> key=46 group=7 off_by=1000001 sample=4 hh open.wav
+<region> key=47 sample=5 chat.wav trigger=release
+<region> key=47 sample=5 chat.wav locc64=64
+<region> key=47 sample=5 chat.wav end=-1
+<region> key=47 sample=5 chat.wav sw_last=24
+<region> key=47 sample=gone.wav
+<region> key=47 sample=gone.flac
+<region> key=47 sample=*noise
+<region> key=48 sample=5 chat.wav sw_last=23 sw_default=23 hicc64=63
+<control> default_path=
+<master> loop_mode=no_loop
+<group> lokey=c4 hikey=b4 pitch_keycenter=c4
+<region> sample=mono.wav transpose=12 cutoff=18000 fil_veltrack=100 cutoff_oncc74=200
+<group>
+<region> key=90 pitch_keycenter=90 sample=kit/../steps.wav offset=4800 end=14399
+<region> key=92 pitch_keycenter=92 sample=steps.wav loop_mode=loop_continuous loop_start=4800 loop_end=9599
+<region> key=94 sample=form16.wav pan=100 pitch_keycenter=94
+<region> key=95 pitch_keycenter=95 sample=mono.wav cutoff=65 ampeg_sustain=50 ampeg_decay=0.01
+<region> key=96 sample=mono.wav xfin_lovel=40 xfin_hivel=80
+<region> key=96 sample=steps.wav xfout_lovel=40 xfout_hivel=80
+]])
+said = {}
+assert(make("rig", "rig.sfz") == 1)
+table.sort(said)
+assert(#said == 2 and said[1]:find "^rig.sfz: gone.wav: No such file or directory, and 1 more like it$" or error(table.concat(said, "\n")))
+local names = "rig.sfz: not played here: cutoff_onccN, fil_veltrack, loccN, sample=*noise, sw_last, trigger=release"
+assert(said[2] == names or error(said[2]))
+write("none.sfz", "a text\n<region> sample=")
+write("flac.sfz", "<region> sample=x.flac\n<region> sample=y.ogg")
+write("round.sfz", '#include "round.sfz"')
+write("heads.sfz", "<global> sample=mono.wav <group> key=60")
+for name, why in pairs { none = "names no sample", flac = "x%.flac: only WAV", round = "includes too much", heads = "no regions", ["not there"] = "No such" } do
+  local done, got = make("bad", name .. ".sfz")
+  assert(done == nil and got:find(why), ("%s: %s"):format(name, tostring(got)))
+end
+-- (whatever it says, it ends, and no number of it is outside the tables)
+math.randomseed(7)
+local text = assert(io.open(D .. "rig.sfz")):read "*a"
+local played = 0
+for _ = 1, 300 do
+  local t = {}
+  for i = 1, #text do t[i] = text:sub(i, i) end
+  for _ = 1, 20 do
+    local at = math.random(#t)
+    t[at] = math.random(3) == 1 and "" or math.random(2) == 1 and tostring(math.random(-99999, 99999)) or string.char(math.random(0, 255))
+  end
+  write("hurt.sfz", table.concat(t))
+  if make("bad", "hurt.sfz") and played < 20 then
+    make(("hurt%d"):format(played), "hurt.sfz")
+    played = played + 1
+  end
+end
+assert(played == 20)
+print("sfz.lua: ok")

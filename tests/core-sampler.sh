@@ -27,6 +27,11 @@ mmd -D s -i "$OUT/sd.img" ::/samples ::/samples/kit ::/samples/tuned 2> /dev/nul
 mcopy -o -i "$OUT/sd.img" "$D/waves/form24.wav" "$D/waves/steps.wav" "$D/waves/text.wav" ::/samples/
 mcopy -o -i "$OUT/sd.img" "$D/waves/kit/"*.wav ::/samples/kit/
 mcopy -o -i "$OUT/sd.img" "$D/waves/tuned/"*.wav ::/samples/tuned/
+mmd -D s -i "$OUT/sd.img" ::/soundfonts/rig ::/soundfonts/rig/waves 2> /dev/null
+printf '<control> default_path=waves\\\n<group> key=c4 seq_length=2\n<region> sample=kick.wav\n<region> sample=SNARE.wav seq_position=2 lfo01_freq=3\n' > "$D/Round Robin.sfz"
+mcopy -o -i "$OUT/sd.img" "$D/Round Robin.sfz" ::/soundfonts/rig/
+mcopy -o -i "$OUT/sd.img" "$D/waves/kit/1 kick.wav" ::/soundfonts/rig/waves/kick.wav
+mcopy -o -i "$OUT/sd.img" "$D/waves/kit/2 snare.wav" ::/soundfonts/rig/waves/snare.wav
 mcopy -o -i "$OUT/sd.img" "$TESTS/core-sampler.lua" ::/lua/samplertest.lua
 cat > "$D/own.cmd" <<'EOF2'
 wait until 9000 require("main").settled
@@ -64,6 +69,11 @@ lua T.pans(127, 1)
 wait 700
 lua T.record_save()
 wait until 9000 require("record").status().state == "saved"
+lua T.sfz()
+wait until 9000 T.ready()
+lua T.sfz_ready()
+wait 100
+lua T.sfz_heard()
 lua T.waves()
 wait until 9000 T.ready()
 lua T.kit()
@@ -86,7 +96,7 @@ quit 0
 EOF2
 "$TESTS/run-qemu.sh" -t 120 "$D/own.cmd" > "$D/own.out" 2>&1 || { STATUS=1; tail -5 "$D/own.out"; }
 L=$OUT/own.log
-check "sampler: the card's banks" "$L" "BANKS	Built-in|again|Small Set|Kits|Samples	Piano	true"
+check "sampler: the card's banks" "$L" "BANKS	Built-in|again|Small Set|SFZ|Kits|Samples	Piano	true"
 check "sampler: half a file, said" "$L" "SAID	half.sf2: a part of it is missing"
 check "sampler: one that is no soundfont" "$L" "SAID	text.sf2: no soundfont"
 check "sampler: one that is not there" "$L" "SAID	not there.sf2: it is not on the card"
@@ -105,6 +115,9 @@ check "sampler: saved by name, the one gone too" "$L" "SAVED	more/again.sf2	not 
 check "sampler: one passed over is not read" "$L" "PASSED	true	1	true"
 check "sampler: every TG, all its notes" "$L" "NOTES	[0-9]*	16	true	true	0"
 check "sampler: silenced" "$L" "QUIET	0	0"
+check "sampler: an SFZ file, its voice" "$L" "SFZ	Round Robin	soundfonts/rig/Round Robin.sfz"
+check "sampler: its samples, whatever the case, and what it has more" "$L" "SFZREADY	true	Round Robin.sfz: not played here: lfoN_freq"
+check "sampler: it is heard" "$L" "SFZHEARD	true"
 check "sampler: WAV files: the kits and the samples" "$L" "WAVES	kit	tuned	form24	steps"
 check "sampler: a kit, of which a file is none: said" "$L" "KIT	true	0 broken.wav: a part of it is missing"
 check "sampler: its drum sounds, and a WAV file's voice" "$L" "KITHEARD	true	true"

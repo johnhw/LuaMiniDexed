@@ -116,6 +116,17 @@ end
 local function said(what)
   for _, p in ipairs(fault.problems) do if p.text:find(what, 1, true) then return p.text end end
 end
+function M.sfz()
+  local bank = bank_of "SFZ"
+  S.load_bank_voice(1, bank, 1)
+  print("SFZ", S.bank_voice_name(bank, 1), S.get(1, "voice_data").font.file)
+end
+function M.sfz_ready()
+  print("SFZREADY", font(1) > 0, said "not played here")
+  S.silence(1)
+  S.note_on(1, 60, 120)
+end
+function M.sfz_heard() print("SFZHEARD", heard(1)) S.silence(1) end
 function M.waves()
   local kits, samples = bank_of "Kits", bank_of "Samples"
   print("WAVES", S.bank_voice_name(kits, 1), S.bank_voice_name(kits, 2), S.bank_voice_name(samples, 1), S.bank_voice_name(samples, 2))

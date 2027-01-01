@@ -1,0 +1,47 @@
+--- a/tsf.h
++++ b/tsf.h
+@@ -459,6 +459,13 @@
+ 	int freqModLFO, modLfoToPitch;
+ 	float delayVibLFO;
+ 	int freqVibLFO, vibLfoToPitch;
++	// What an SFZ region has and a soundfont's has not (generators 200 to 204 below): which notes in turn it plays, one of
++	// seq_length, from 1 (0: all); by chance, a number from random_lo on and below random_hi, of 0 to 254 (0: always); which group's
++	// notes end it (a soundfont: its own); decibels; and how many per cent of the velocity it leaves alone
++	unsigned char seq_length, seq_position, random_lo, random_hi;
++	unsigned int off_by;
++	float gain;
++	int velocity_less;
+ };
+ 
+ struct tsf_preset
+@@ -650,6 +657,12 @@
+ 	if (amount)
+ 	{
+ 		int offset;
++		// (numbers that no soundfont has: the caller writes them, for SFZ)
++		if (genOper == 200) { region->seq_length = amount->range.lo; region->seq_position = amount->range.hi; }
++		if (genOper == 201) { region->random_lo = amount->range.lo; region->random_hi = amount->range.hi; }
++		if (genOper == 202) region->off_by = amount->wordAmount;
++		if (genOper == 203) region->gain = amount->shortAmount * 0.1f;
++		if (genOper == 204) region->velocity_less = amount->range.lo;
+ 		if (genOper >= _GEN_MAX) return;
+ 		offset = genMetas[genOper].offset;
+ 		switch (genMetas[genOper].mode & _GEN_TYPE_MASK)
+@@ -661,7 +674,7 @@
+ 			case GEN_KEYRANGE:   region->lokey = amount->range.lo; region->hikey = amount->range.hi; return;
+ 			case GEN_VELRANGE:   region->lovel = amount->range.lo; region->hivel = amount->range.hi; return;
+ 			case GEN_LOOPMODE:   region->loop_mode       = ((amount->wordAmount&3) == 3 ? TSF_LOOPMODE_SUSTAIN : ((amount->wordAmount&3) == 1 ? TSF_LOOPMODE_CONTINUOUS : TSF_LOOPMODE_NONE)); return;
+-			case GEN_GROUP:      region->group           = amount->wordAmount;  return;
++			case GEN_GROUP:      region->group = region->off_by = amount->wordAmount; return;
+ 			case GEN_KEYCENTER:  region->pitch_keycenter = amount->shortAmount; return;
+ 		}
+ 	}
+@@ -1910,7 +1923,7 @@
+ 	voice->region = region;
+ 	voice->playingKey = key;
+ 	voice->heldSustain = 0;
+-	voice->noteGainDB = f->globalGainDB - region->attenuation - tsf_gainToDecibels(1.0f / vel);
++	voice->noteGainDB = f->globalGainDB - region->attenuation + region->gain - tsf_gainToDecibels(1.0f / vel);
+ 	voice->move.pitch = voice->move.filterFc = voice->move.filterQ = 0.0f;
+ 	voice->move.gain = 1.0f;
+ 

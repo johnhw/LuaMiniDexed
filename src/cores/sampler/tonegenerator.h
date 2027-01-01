@@ -89,6 +89,12 @@ private:
 	float m_fWidthNow = 1;			// as last rendered
 	bool m_bSounds = false;			// a voice is on
 	uint32_t m_nVoiceAge = 0;
+
+	// Which of an SFZ file's regions a note has: in turn, those that start at the same key together; and by chance
+	bool Chosen (const tsf_region &rRegion, unsigned nBack) const;
+	uint16_t m_nTurn[128] = { 0 };		// the notes that the regions from that key on had
+	uint32_t m_nRandom = 1;
+	uint8_t m_uchRandom = 0;		// the last note's, 0 to 254
 };
 
 }

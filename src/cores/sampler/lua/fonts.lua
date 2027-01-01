@@ -11,6 +11,8 @@
 -- "samples/808/" (an instrument, or a drum kit: wavfont.lua), and each file not in a folder one of the bank "Samples". A voice
 -- may name any other by its path on the card or a drive: a file in a folder, a recording.
 --
+-- And SFZ files (sfz.lua), with their WAV files beside them, in either place: each is a voice of the bank "SFZ".
+--
 --   fonts.Dir       where they are
 --   fonts.kits      { ["samples/808/"] = its files }
 --   fonts.files     { [name] = { [bank] = { [program] = its name } } }: what each file has
@@ -115,6 +117,9 @@ function M.start()
       require("fault").warn("Soundfonts", ("%s: %s"):format(path, err or "it has no presets"))
     end
   end
+  for _, folder in ipairs { M.Dir, "SD:/" .. M.Samples } do
+    for _, path in ipairs(require("filelist").read(folder, ".sfz", "Soundfonts")) do names[#names + 1] = folder:sub(5) .. "/" .. path end
+  end
   M.kits = {}
   local alone = {}
   for _, path in ipairs(require("filelist").read("SD:/" .. M.Samples, ".wav", "Samples")) do
@@ -130,6 +135,7 @@ function M.start()
 end
 
 local function is_font(name) return name:sub(-4):lower() == ".sf2" end
+local function is_sfz(name) return name:sub(-4):lower() == ".sfz" end
 local function title(path) return require("filelist").title(path:sub(-1) == "/" and path:sub(1, -2) .. ".x" or path) end
 local function on_card(path) return path:find(":", 1, true) and path or "SD:/" .. path end
 
@@ -164,6 +170,7 @@ function M.banks()
       end
     end
   end
+  bank("SFZ", is_sfz)
   bank("Kits", function(path) return path:sub(-1) == "/" end)
   bank("Samples", function(path) return path:lower():match("^" .. M.Samples .. "/[^/]*%.wav$") end)
   return out
@@ -184,7 +191,7 @@ end
 
 -- What is prepared: a soundfont by its name; WAV files, and whether they are backwards
 function M.key(file, get)
-  if file == "" or is_font(file) or not get("reverse") then return file end
+  if file == "" or is_font(file) or is_sfz(file) or not get("reverse") then return file end
   return file .. "\nreversed"
 end
 
@@ -197,6 +204,11 @@ M.lists = {
       local native, result = require "native", require("prepare").result
       if is_font(key) then return result(native.md_font_open(M.Dir .. "/" .. key), native.md_font_error) end
       local files, wavfont = files_of(key:match("^[^\n]*")), require "wavfont"
+      if is_sfz(files[1] or "") then
+        local n, why, memory = result(native.md_font_new(), native.md_font_error)
+        if n then jobs[n] = require("sfz").job(n, files[1]) end
+        return n, why, memory
+      end
       if #files == 0 then return nil, "there is no WAV file in it" end
       for i = #files, wavfont.MostFiles + 1, -1 do files[i] = nil end
       local n, why, memory = result(native.md_font_new(), native.md_font_error)

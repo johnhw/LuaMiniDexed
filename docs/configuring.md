@@ -337,7 +337,7 @@ A TG is a DX7, but it can be another synth:
 | [`pad`](../src/cores/pad/README.md) | long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them |
 | [`piano`](../src/cores/piano/README.md) | a piano, by a model of its strings, as an experiment |
 | [`retro`](../src/cores/retro/README.md) | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps |
-| [`sampler`](../src/cores/sampler/README.md) | soundfonts and WAV files from the card, in stereo (TinySoundFont) |
+| [`sampler`](../src/cores/sampler/README.md) | soundfonts, SFZ and WAV files from the card, in stereo (TinySoundFont) |
 | [`sid`](../src/cores/sid/README.md) | the C64's sound chip (reSID), a whole one for each note |
 | [`square`](../src/cores/square/README.md) | a pulse wave with one envelope: the least that is a whole synth |
 <!-- end -->

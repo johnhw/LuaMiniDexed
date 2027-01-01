@@ -409,6 +409,71 @@ static int Waves (const std::string &rDir)
 		CToneGenerator::ClearFonts ();
 		CFont::Close (n), CFont::Close (nTuned);
 	}
+	{
+		// An SFZ file (waves.lua's rig.sfz): notes in turn and by chance, layers, groups, what each region says of itself
+		const unsigned n = Make (rDir + "rig");
+		auto Heard = [&] (int nKey) { return Hz (Key (n, nKey, 6000).L, 1000, 5500); };
+		bool bOK = true;
+		for (unsigned i = 0; i < 9; i++) bOK = bOK && fabs (Heard (36) - (const double[]) { 200, 300, 600 }[i % 3]) < 0.5;
+		Check (bOK, "SFZ: round robin, one after another");
+		unsigned nCount[2] = { 0, 0 };
+		for (unsigned i = 0; i < 100; i++)
+		{
+			const double f = Heard (38);
+			nCount[f > 250]++;
+			bOK = bOK && (fabs (f - 200) < 0.5 || fabs (f - 300) < 0.5);
+		}
+		Check (bOK && nCount[0] > 30 && nCount[1] > 30, "by chance one of two, never both", nCount[0]);
+		auto Soft = [&] (int nKey, int nVelocity)	// (Key's, at another velocity; the voice's own Velocity is there)
+		{
+			Key (n, nKey, 0, { { ParamVelocity, 99 } });
+			TG.ClearSound ();
+			TStereo X;
+			TG.keydown (nKey, nVelocity);
+			Play (TG, X, 6000);
+			return X;
+		};
+		const double fFull = Level * 0.7071;
+		TStereo X = Soft (40, 20);
+		Check (fabs (Hz (X.L, 1000, 5500) - 200) < 0.5 && fabs (RMS (X.L, 1000, 5500) / fFull - 1) < 0.03, "a soft layer, as loud at any velocity", RMS (X.L, 1000, 5500) / fFull);
+		X = Soft (40, 100);
+		const double fWant = pow (10, 0.3) * 100 * 100 / (127.0 * 127);
+		Check (fabs (Hz (X.L, 1000, 5500) - 300) < 0.5 && fabs (RMS (X.L, 1000, 5500) / fFull / fWant - 1) < 0.03, "a hard one, 6 dB up", RMS (X.L, 1000, 5500) / fFull);
+		Key (n, 46, 1280);
+		TG.keydown (42, 127);
+		X = TStereo ();
+		Play (TG, X, 4800);
+		Check (fabs (Hz (X.L, 1500, 4500) - 400) < 1, "off_by: the closed hi-hat ends the open one: Hz", Hz (X.L, 1500, 4500));
+		Key (n, 42, 1280);
+		TG.keydown (46, 127);
+		X = TStereo ();
+		Play (TG, X, 4800);
+		Check (fabs (RMS (X.L, 1500, 4500) / fFull - sqrt (2)) < 0.05, "and the open one leaves it alone", RMS (X.L, 1500, 4500) / fFull);
+		Check (RMS (Key (n, 47, 3000).L) == 0 && RMS (Key (n, 48, 3000).L) > 0.1, "what a pedal, a switch or a key let go would choose is not played; what is so at rest is");
+		Check (fabs (Heard (72 - 12) - 2 * C3) < 0.2 && RMS (Key (n, 59, 3000).L) == 0, "keys by name, transposed: Hz", Heard (60));
+		auto Steps = [&] (int nKey, std::vector<int> Want)
+		{
+			X = Key (n, nKey, 30000);
+			bool bIs = true;
+			for (size_t i = 0; i < Want.size (); i++) bIs = bIs && lround (X.L[4800 * i + 2400] / (0.4 * 0.1)) == Want[i];
+			return bIs;
+		};
+		Check (Steps (90, { 2, 3, 0 }), "from offset to end");
+		Check (Steps (92, { 1, 2, 2, 2, 2 }), "the region's own loop");
+		X = Key (n, 94, 6000);
+		Check (RMS (X.L, 1000, 5500) < 1e-5 && RMS (X.R, 1000, 5500) > 0.05, "two sides, panned to one");
+		X = Key (n, 95, 6000);
+		Check (RMS (X.L, 3000, 5500) / fFull < 0.1, "a filter and an envelope", RMS (X.L, 3000, 5500) / fFull);
+		CToneGenerator::ClearFonts ();
+		CFont::Close (n);
+		for (unsigned i = 0; i < 20; i++)		// (damaged ones: whatever they say, played)
+		{
+			const unsigned k = Make (rDir + "hurt" + std::to_string (i));
+			for (int nKey = 20; nKey < 100; nKey += 3) Key (k, nKey, 300);
+			CToneGenerator::ClearFonts ();
+			CFont::Close (k);
+		}
+	}
 	// What cannot be: parts outside it, a card's error, one given up half way, no memory
 	{
 		const unsigned n = CFont::New ();
