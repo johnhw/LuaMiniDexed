@@ -70,6 +70,23 @@ The last two of these were tried in QEMU only. `blackbox last` said "a power cut
 **Not explained for certain:** on the test Pi the FAT32 stick dropped out, finished files read back as garbage, and the Pi restarted. The same files were whole on the other Pi, so they had been written right: most likely the
 test Pi's weak supply ("power dip" in its log). To be sure: the same stick there, with a better supply.
 
+## For lua-1.9
+
+Put in by the user on 1 January 2027. Nothing here is begun before lua-1.8 is out.
+
+### Mutation and breeding
+
+To find sounds by chance: of a TG, of the effects, and of a performance (all its TGs, without the effects). Worked out by reading, nothing tried.
+
+- **Mutation,** 0 to 100: 0 changes nothing, 100 is what *Randomize* does. How many parameters change and how far both grow with it, the distance as the square or the cube of the amount, so that 10 is a shade and 50 a relative.
+  A choice (an algorithm, a wave, a filter's type) cannot change a little: it turns only from 30 or 40 on. Level, tuning and key tracking are left alone unless one asks, or most results are out of tune, silent or too loud.
+- **Breeding:** a hard crossover of two parents, with a weight as the odds of each. **Whole groups go over** (an operator, an envelope, a filter, an LFO), not single values (the user's choice). The other parent is another TG or a favourite. Only between TGs with the same synth.
+  Two performances: TG 1 with TG 1 and so on; where the synths differ, that TG is whole from one parent, by the same odds.
+- **In the menus** *Explore*, with Mutate, Breed, Amount and Weight; each an action too, so that a button does it while a chord is held. Each result has a seed, to have it again, and is one step of undo.
+- **What there is:** a DX7 voice's ranges for Randomize ([`voices.lua`](../src/cores/dexed/lua/voices.lua)); the other synths' Randomize, which mixes two of their voices value by value ([`synthcore.lua`](../src/lua/synthcore.lua)); the seeded *Vary* of `morph.lua`, for the DX7 alone;
+  each synth's description, whose ranges and groups serve any of them; the effects' own.
+- **The risk:** many results dull or silent. Some hundreds rendered on this computer first, for silence and loudness; the scale itself is judged by ear.
+
 ## For the user to decide: tests between releases (28 December 2026)
 
 Of what lua-1.7's `full` found, four were days old: the made-up users broken by a rename (184a40ab), two tests never run in QEMU, and the
