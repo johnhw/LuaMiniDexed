@@ -26,6 +26,8 @@ few ns from day to day.
 - **[`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua):** the engine alone, 24 voices of 16 notes. It gives ns a note
   for each block of 64 frames, and a hash of the output. A change meant to leave the sound
   alone keeps every hash (the total is `350aa0e4`).
+- **[`tests/hw/dx7speed.py BEFORE`](../tests/hw/dx7speed.py):** the check above in one command: the kernel of a commit and this clone's, built, put on the
+  Pi by turns and compared by `synthbench`. It fails if the second is over 1% slower, and puts the Pi's own kernel back.
 - **`tests/hw/load.sh TGS NOTES`:** everything on, against the time a chunk plays for (2666 µs
   at the default). The longest chunk varies by about 100 µs from run to run.
 - [`tests/hw/filterbench.lua`](../tests/hw/filterbench.lua): the TG filters. `~/build/tgperf/`: scripts to build, load and
