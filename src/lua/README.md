@@ -164,7 +164,9 @@ edit).
 | Module | What it does |
 |---|---|
 | [`screen`](screen.lua) **S** | The text screen: panes, colours, the log |
-| [`panels`](panels.lua) **S** | Layouts, meters, tables, large text and indicators |
+| [`panels`](panels.lua) **S** | Layouts of framed panels, and their themes |
+| [`panels/widgets`](panels/widgets.lua) | The panels' widgets: labels, meters, tables, large text, indicators, keys, and a script's own |
+| [`panels/checks`](panels/checks.lua) | The options of panels, widgets and themes, checked |
 | [`screenfont`](screenfont.lua) **S** | Load a cell font and render text as a picture for HDMI |
 | [`ansifonts`](ansifonts.lua) | The original stage alphabet and its six styles |
 | [`themes`](themes.lua) | The panels' colour themes |

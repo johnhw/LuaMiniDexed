@@ -931,7 +931,33 @@ square lit when on. A name in yellow has a value that is not its default. It is 
 same menu as the LCD's: whatever moves one (the encoder, the keys, MIDI, a script's
 `menu.go`) moves the other, at the next frame. Frames, titles and fixed labels go on the
 background, so a panel takes a pane only for widgets that change and for its log (16
-panes at most). The comments at the top of [`lua/panels.lua`](../src/lua/panels.lua) list every option.
+panes at most). The comments at the top of [`lua/panels/widgets.lua`](../src/lua/panels/widgets.lua) list every option.
+
+`P.widget` is a widget of your own. `draw(s)` is called as the layout is shown, and `update(s, ms)` every `every` ms after it
+(80 if not given); either may be left out. `s:put(col, row, text, fg, bg)` writes in its place, from 0, and nothing of it goes
+outside: `s.width` columns and `rows` rows. Without colours it has the panel's, which are in `s` too (`s.on`, `s.off`, `s.label`).
+
+```lua
+local P = require "panels"
+local tempo = require "tempo"
+
+-- The beats of a bar as four squares, the one that plays lit
+local function beats()
+  local last
+  return P.widget {
+    name = "beats", rows = 1, every = 30,
+    draw = function(s) last = nil s:put(5, 0, "beats", s.label) end,
+    update = function(s)
+      local beat = math.floor(tempo.beat()) % 4
+      if beat == last then return end           -- (draw only what has changed)
+      last = beat
+      for i = 0, 3 do s:put(i, 0, "♦", i == beat and s.on or s.off) end
+    end,
+  }
+end
+
+P.show { name = "tempo", title = "Tempo", widgets = { beats() } }
+```
 
 `P.console()` (the last widget of its panel) is a Lua console on the screen: a log with
 an input line under it. F12 on a PC keyboard gives it the keys (they then play no

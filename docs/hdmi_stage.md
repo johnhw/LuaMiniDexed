@@ -102,7 +102,7 @@ The badge can use the same label in both states, or a second label through
 `off_text`. Give it a `font` to draw its label in large text. A label change helps you read the state when the colours are hard
 to see.
 
-For options and drawing directly into a pane, see [the panels API](../src/lua/panels.lua)
+For options and drawing directly into a pane, see [the widgets](../src/lua/panels/widgets.lua), [the panels API](../src/lua/panels.lua)
 and [the cell-font API](../src/lua/screenfont.lua).
 
 ## Import a TheDraw font

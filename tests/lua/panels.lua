@@ -684,6 +684,31 @@ function M.run(log)
     panels.update(30)
     check(square(2) == 237, "gone: unlit")
 
+    -- 15a. a script's own: in its place, and nothing outside it
+    local n, given, drawn = 0, 0, 0
+    local mine = panels.widget {
+      name = "mine", rows = 2, width = 4, every = 100,
+      draw = function(s)
+        drawn = drawn + 1
+        s:put(-2, 0, "abcdefgh") s:put(0, -1, "no") s:put(0, 2, "no") s:put(4, 0, "no") s:put(1, 1, "xyz", 214)
+        check(s.width == 4 and s.rows == 2 and s.on ~= nil, "its place is told")
+      end,
+      update = function(s, ms) n, given = n + 1, ms s:put(0, 1, tostring(n % 10)) end,
+    }
+    ok, err = panels.show { cols = { { size = 12, name = "own", widgets = {
+      panels.label("over"), panels.row(mine, panels.label("side")), panels.label("under") } }, { name = "rest" } } }
+    check(ok and drawn == 1, "a widget of a script's own: " .. tostring(err))
+    local own = panels.get("own").text_pane
+    same(own:read(1, 0, 8), "over    ", "over it")
+    same(own:read(1, 1, 8), "cdefside", "cut at its edges")
+    same(own:read(1, 2, 4), "1xyz", "its second row, updated at once")
+    same(own:read(1, 3, 8), "under   ", "under it")
+    local _, colours = own:read(2, 2, 1)
+    check(colours[1] % 256 == 214, "in its colour")
+    for _ = 1, 30 do panels.update(1) end
+    check(n >= 7 and n <= 11 and given >= 100, ("every 100 ms: %d in a second"):format(n))
+    check(not pcall(panels.widget, {}) and not pcall(panels.widget, { draw = 1 }), "a widget that is none: refused")
+
     -- 16. a picture scrolled: 5 rows (a, bb, c, d, e) through 3
     local letters = {}
     for i, t in ipairs { "a", "bb", "c", "d", "e" } do letters[i] = { t, ("\7"):rep(#t) } end

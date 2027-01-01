@@ -39,6 +39,7 @@ From lua-1.7 on they are known for what they are.
 - **For scripts:** `click.play` beeps in the output and in no recording; a task in beats can be called `early` and told the delay, so that its note is exact; a note's hook can say which TGs do not get it, and how much later it sounds (`msg.skip`, `msg.delay`);
   a script's settings can be the box's and not a performance's (`box = true`).
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
+- **Widgets of your own on the HDMI screen:** a script draws in a panel with `panels.widget` ([how](configuring.md#hdmi-screen)).
 - **Large fonts of your own on the HDMI screen:** put them in `SD:/fonts`, and they are beside the built-in ones, by name. *Stage Fonts*, in the main menu while the Stage dashboard is on, chooses those of the performance's name and the tempo ([how](hdmi_stage.md#import-a-thedraw-font)).
 - **Ctrl+F searches all the menus** on the HDMI screen, and the settings that only the file has ([keys](quickstart.md)).
 - **Patch editor: drop files on the page** to import them: voices, banks, zips, performances, a TG; and a WAV or SoundFont for a synth that plays them ([how](patch_editor.md#files)).
