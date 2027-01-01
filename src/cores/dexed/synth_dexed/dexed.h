@@ -328,8 +328,8 @@ class Dexed
       __atomic_store_n(&fx_nl.Want, mode > 2 ? 0 : mode, __ATOMIC_RELAXED);
     }
     void setFilterDrive(float drive) { fx_nl.Drive = drive; }
-    void setFilterOutput(uint8_t output) { fx_nl.Output = output > 3 ? 0 : output; }
-    void setFilterPoles(uint8_t poles) { fx_nl.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
+    void setFilterOutput(uint8_t output) { fx_output = output > 3 ? 0 : output; }
+    void setFilterPoles(uint8_t poles) { fx_poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
     // MiniDexed: the overdrive before the volume and the filter, 0-60 dB (0:
     // off, the sound untouched); taken at the start of a chunk
     void setOverdrive(float dB) { fx_drive.Want = dB; }
@@ -457,6 +457,16 @@ class Dexed
     bool reset_compressor = false;
     // SHARED: a curve (core 1) and core 0 set it, the rendering core reads; guard: lock m_SpinLock; the lock is CToneGenerator's
     int32_t op_pitch[6] = { 0 };        // MiniDexed: setOpPitch's (octaves << 24; op 0 is OP6, as a note has them)
+    // MiniDexed: another mode, output or slope of the filter fades in, as in the other synths (audio/tgtone.h):
+    // the one before plays on meanwhile, in a copy
+    static const int FadeFrames = 256;
+    void takeFilter(void);
+    void filter(float *buffer, int n_samples);
+    PluginFx fx_was;
+    PluginFxNL fx_nl_was;
+    int fx_fade = 0;            // samples left of it
+    uint8_t fx_output = 0, fx_poles = 4;        // those set (the mode: fx_nl.Want); fx_nl has those that play
+    bool fx_fresh = true;       // nothing has gone through yet: what is set is there at once
 };
 
 #endif

@@ -265,8 +265,67 @@ static void Extension (void)
 	Check (nTX > nPlain + 20 && nBack + 1 >= nPlain && nBack <= nPlain + 1, What);
 }
 
+// The compressor on and off, and another filter, output and slope: none clicks under a held sine. The bend of
+// the sound (its second difference) is next to none for a low sine; a fade of 256 frames begins and ends with 0.004
+// of the peak at most, and a switch at once has far more
+static void Switches (void)
+{
+	static const struct { const char *pName; unsigned nParam; int nFrom, nTo; } Cases[] =
+	{
+		{ "the compressor", TGParamCompressor, 0, 1 },
+		{ "the filter's mode, to the SVF", TGParamFilterMode, 0, 1 },
+		{ "the filter's mode, to the ladder", TGParamFilterMode, 0, 2 },
+		{ "the SVF's output", TGParamFilterOutput, 0, 2 },
+		{ "the ladder's slope", TGParamFilterPoles, 4, 1 },
+	};
+	for (unsigned nOver : { 1u, 2u })
+		for (const auto &r : Cases)
+		{
+			CSynthEngine *pEngine = Make (1, 48000, nOver);
+			Voice (pEngine, 0, 12);			// (an octave down)
+			const int nMode = r.nParam == TGParamFilterOutput ? 1 : r.nParam == TGParamFilterPoles ? 2 : 0;
+			pEngine->SetTGParam (TGParamFilterMode, nMode, 0);
+			pEngine->SetTGParam (TGParamCompressor, 0, 0);
+			pEngine->SetTGParam (TGParamCompressorThreshold, -30, 0);
+			pEngine->SetTGParam (TGParamCutoff, 75, 0);
+			pEngine->SetTGParam (r.nParam, r.nFrom, 0);
+			pEngine->KeyDown (48, 100, 0, 0);
+			Run (pEngine, 200);
+			float a = 0, b = 0, fBend = 0, fPeak = 0;
+			unsigned nSeen = 0;
+			auto Listen = [&] (unsigned nChunks)
+			{
+				for (unsigned c = 0; c < nChunks; c++)
+				{
+					Run (pEngine, 1);
+					for (unsigned i = 0; i < Frames; i++, nSeen++)
+					{
+						const float x = pEngine->m_OutputLevel[0][i];
+						if (nSeen >= 2) fBend = std::max (fBend, fabsf (x - 2 * a + b));
+						fPeak = std::max (fPeak, fabsf (x));
+						b = a; a = x;
+					}
+				}
+			};
+			Listen (50);
+			const float fQuiet = fBend / fPeak;
+			fBend = 0;
+			for (unsigned i = 0; i < 6; i++)
+			{
+				pEngine->SetTGParam (r.nParam, i % 2 == 0 ? r.nTo : r.nFrom, 0);
+				Listen (23);
+			}
+			char What[120];
+			snprintf (What, sizeof What, "%s, switched at %ux, does not click: a bend of %.2g of the peak, %.2g before",
+				  r.pName, nOver, fBend / fPeak, fQuiet);
+			Check (fPeak > 0.01f && fBend / fPeak < 0.01f, What);
+			delete pEngine->m_pTG[0];
+		}
+}
+
 int main (void)
 {
+	Switches ();
 	LowRates ();
 	Damaged ();
 	KeyCurve ();

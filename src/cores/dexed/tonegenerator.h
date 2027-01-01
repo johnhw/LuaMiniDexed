@@ -273,8 +273,11 @@ public:
 		}
 
 		// (Dexed's filter and compressor run on the whole of each part)
-		bool bCompress = use_compressor;
-		defer_compressor = bCompress;
+		// On or off: it fades, below (but for a TG that has not sounded yet)
+		const float fTo = use_compressor ? 1 : 0;
+		if (fx_fresh) m_fCompressed = fTo;
+		const bool bFade = m_fCompressed != fTo, bCompress = use_compressor && !bFade;
+		defer_compressor = bCompress || bFade;
 		bool bWhole = true;
 		RenderEvents (nFrames, [&] (unsigned nPos, unsigned nCount)
 		{
@@ -286,6 +289,7 @@ public:
 			}
 		});
 		defer_compressor = false;
+		if (bFade) FadeCompressor (pBuffer, nFrames, fTo);
 
 		if (bShrink)
 		{
@@ -363,6 +367,27 @@ public:
 	}
 
 private:
+	// A chunk while the compressor goes on (fTo 1) or off: as much of it heard as m_fCompressed (as CTGTone's)
+	void FadeCompressor (float *pBuffer, unsigned nFrames, float fTo)
+	{
+		static const unsigned Block = 64;
+		const float fStep = (fTo - 0.5f) / 128;	// (256 frames)
+		if (m_fCompressed == 0) compressor->resetStates ();	// (from off: as after a silence)
+		for (; m_fCompressed != fTo && nFrames >= Block; pBuffer += Block, nFrames -= Block)
+		{
+			float Plain[Block];
+			memcpy (Plain, pBuffer, sizeof Plain);
+			compressor->doCompression (pBuffer, Block);
+			for (unsigned i = 0; i < Block; i++)
+			{
+				m_fCompressed += fStep;			// (256ths: exact)
+				pBuffer[i] = Plain[i] + (pBuffer[i] - Plain[i]) * m_fCompressed;
+			}
+		}
+		if (m_fCompressed > 0 && nFrames > 0) compressor->doCompression (pBuffer, (uint16_t) nFrames);
+	}
+	float m_fCompressed = 0;		// how much of the compressor is heard: 0 off, 1 all
+
 	// The events, as they fall due (CTGEvents)
 	friend CEvents;
 	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity, float fGain)

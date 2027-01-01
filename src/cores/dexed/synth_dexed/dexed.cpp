@@ -482,17 +482,20 @@ void Dexed::startCompressor(void)
 #endif
 }
 
-// MiniDexed: what a TG's notes go through, together: the overdrive, the
-// volume and the filter
-inline void Dexed::effects(float *buffer, uint16_t n_samples)
+// MiniDexed: the filter that is set (setFilterMode and the others, from another core), taken once a block: the block plays
+// one throughout. A new mode starts from silence (PluginFxNL::start), and so does the classic, back to it
+void Dexed::takeFilter(void)
 {
-  if (fx_drive.active())        // MiniDexed: the overdrive
-    fx_drive.process(buffer, n_samples);
-
-  // MiniDexed: the filter mode set (setFilterMode, from another core), taken
-  // once a block: the block plays one mode throughout. A new mode starts
-  // from silence (PluginFxNL::start), and so does the classic, back to it
-  uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
+  const uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
+  if (fx_fade > 0 || (mode == fx.Mode && fx_output == fx_nl.Output && fx_poles == fx_nl.Poles))
+    return;
+  const bool heard = mode != fx.Mode || (mode == 1 && fx_output != fx_nl.Output) || (mode == 2 && fx_poles != fx_nl.Poles);
+  if (heard && !fx_fresh)
+  {
+    fx_was = fx;
+    fx_nl_was = fx_nl;
+    fx_fade = FadeFrames * over;
+  }
   if (mode != fx.Mode)
   {
     if (mode == 0)
@@ -500,9 +503,44 @@ inline void Dexed::effects(float *buffer, uint16_t n_samples)
     fx_nl.reset();
     fx.Mode = mode;
   }
-  fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
-  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
-    fx_nl.process(fx, buffer, n_samples);
+  fx_nl.Output = fx_output;
+  fx_nl.Poles = fx_poles;
+}
+
+static inline void runFilter(PluginFx &fx, PluginFxNL &nl, float *buffer, int n)
+{
+  fx.process(buffer, n);        // Needed for fx.Gain()!!!
+  if (fx.Mode != 0)             // (a nonlinear mode: PluginFxNL)
+    nl.process(fx, buffer, n);
+}
+
+void Dexed::filter(float *buffer, int n_samples)
+{
+  takeFilter();
+  fx_fresh = false;
+  const float step = 1.0f / (FadeFrames * over);
+  for (; fx_fade > 0 && n_samples >= _N_; buffer += _N_, n_samples -= _N_)
+  {
+    float was[_N_];
+    fx_was.Gain = fx.Gain;
+    memcpy(was, buffer, sizeof was);
+    runFilter(fx_was, fx_nl_was, was, _N_);
+    runFilter(fx, fx_nl, buffer, _N_);
+    for (int j = 0; j < _N_; j++)
+      buffer[j] += (was[j] - buffer[j]) * (step * --fx_fade);
+  }
+  if (n_samples > 0)
+    runFilter(fx, fx_nl, buffer, n_samples);
+}
+
+// MiniDexed: what a TG's notes go through, together: the overdrive, the
+// volume and the filter
+inline void Dexed::effects(float *buffer, uint16_t n_samples)
+{
+  if (fx_drive.active())        // MiniDexed: the overdrive
+    fx_drive.process(buffer, n_samples);
+
+  filter(buffer, n_samples);
 }
 
 // MiniDexed: what a TG's notes go through (the compressor too), from
@@ -514,6 +552,8 @@ void Dexed::clearSound(void)
   fx_drive.stop();
   fx.clearAll();
   fx_nl.reset();
+  fx_fade = 0;
+  fx_fresh = true;
   fx_down.Clear();
 #if !defined(TEENSYDUINO)
   compressor->resetStates();
