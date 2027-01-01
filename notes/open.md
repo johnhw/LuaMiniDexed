@@ -36,15 +36,12 @@ Then the small mends:
 
 ## For lua-1.8: tidying
 
-Put in by the user on 1 January 2027; not begun. No feature goes, and nothing that one sees or hears changes.
+Put in by the user on 1 January 2027, and done that day. What is not to be looked for again:
 
-- **Large pieces taken apart:** `synthcore.lua`'s one function of 800 lines; `scripts.lua`'s SysEx half, `config.lua`'s pins and `console.lua`'s commands in files of their own; undo out of the menus;
-  the kept values put back by two walks (`perffile.lua`, `perfjson.lua`); a core's constructor with five arguments of which it uses two; `panels.lua` in two, with a widget that a script may add.
-- **And:** [`menu.lua`](../src/lua/menu.lua) split into modules (MENUS-21); the
-  stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).
-- **Copies of modules without a mark:** done (1 January 2027). `BUILD`, `MANIFEST` and what read them are out; the log warns of the first such file used, and [the upgrade steps](../docs/quickstart.md#upgrading-from-lua-16-or-before) say what to delete.
-
-- **The tools,** what their review of 1 January 2027 left: done (1 January 2027). One Pi, one job: [`pilock.sh`](../tests/hw/pilock.sh), for what goes by `test.sh` or `tests/hw/lib.sh`; `netstorm.py`, `midifuzz.py` and `endurance.py` run by hand do not ask it.
+- **The large files are in parts:** `synthcore.lua`, `scripts.lua`, `config.lua`, `console.lua`, `panels.lua` and `menu.lua`. A script may add a widget of its own (`panels.widget`).
+- **The kept values are put back by one walk already** (`perffile.table`): there were no two.
+- **The diffs are not stacked:** Synth_Dexed has none any more, and none of Circle's takes back more than three lines of one before it, each on a subject of its own. `tsf-quick` and `resid-quick` do go over what the diffs before them made: the plain code, then the quick one.
+- **The tools:** one Pi, one job: [`pilock.sh`](../tests/hw/pilock.sh), for what goes by `test.sh` or `tests/hw/lib.sh`; `netstorm.py`, `midifuzz.py` and `endurance.py` run by hand do not ask it.
 
 ## For lua-1.8: the user interface
 
