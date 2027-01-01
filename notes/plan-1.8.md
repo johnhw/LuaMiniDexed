@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage at a time: the next begins when the user has said so.** Stages 1 (the mends), 2 (the small features), 3 (sharing), 4 (real DX7s) and 5 (modulation) are done; the others follow without a word between. No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 (the mends), 2 (the small features), 3 (sharing), 4 (real DX7s) and 5 (modulation) are done. No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
