@@ -28,7 +28,7 @@ Chosen by the user on 1 January 2027. More on each is under [Known problems](#kn
 
 1. Done (1 January 2027): all nine were the harness's. It did not count as an answer what hands do by chance (three Cs, a knob pressed), nor the "Yes, but start normally" that is the third answer at the end.
 2. **TCP to the kernel in QEMU** closes at once.
-3. **exFAT after a write error:** the next save is refused once more.
+3. Done (1 January 2027): after a write error on an exFAT drive the next save over the same name goes, and is not refused once more.
 
 Then the small mends:
 
@@ -391,7 +391,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
-- **exFAT after a write error** (a USB drive): a file whose name went to the drive and whose clusters did not, is said to have failed; the next save over it is refused once more, and the one after that goes.
 - **A panic on an audio core** can draw while core 0 is inside a frame: garbled at worst.
 - **`md_tg_notes`** takes each TG's render lock at the frame rate. A snapshot from the audio
   core would avoid it.

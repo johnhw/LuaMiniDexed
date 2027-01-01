@@ -8,6 +8,7 @@ Why: `record.target = "MYTAKES"` records to the USB drive of that name, whicheve
 Checked by: host test `fatfs` (names given and read back, on FAT32 and exFAT), and `run-usbdrive.sh`.
 
 diff --git a/addon/fatfs/ffconf.h b/addon/fatfs/ffconf.h
+index e5571e8b85..4b675c4cd8 100644
 --- a/addon/fatfs/ffconf.h
 +++ b/addon/fatfs/ffconf.h
 @@ -51,9 +51,10 @@

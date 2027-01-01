@@ -449,8 +449,8 @@ int main (void)
 				Mount ();
 				nSaid += !bOK;
 				Check (!bOK || Get (Name) == All, Where + ": said to be written, and it is not");
-				// (exFAT: a name whose clusters its bitmap has not. The first to write over it is refused, and frees it)
-				Check ((Put (Name, New) || (string (F.pName) == "exFAT" && Put (Name, New))) && Get (Name) == New, Where + ": the next one");
+				// (exFAT: it may be a name whose clusters its bitmap has not)
+				Check (Put (Name, New) && Get (Name) == New, Where + ": the next one");
 				if (bAll) break;
 			}
 		}

@@ -21,6 +21,9 @@ What, in FatFs (`ff.c`) and its glue (`ffsystem.cpp`):
   the next call; what was open then fails, as some of its clusters may have been in that sector.
 - An exFAT entry cut in two (a power cut, a write error) ended the folder there: the files
   after it could not be read, nor a new one saved. It is passed over: only its own file is lost.
+- On exFAT a write that failed may leave a name whose clusters the bitmap has as free, or with a first cluster
+  and no size. The next save over it was refused, and the one after it went. Clusters free already are passed
+  over as they are freed, and of a name with no size none is.
 - A removed file's chain is freed in pieces of 4096 clusters, the volume's lock let go
   between: 200 MB of 512-byte clusters is about 10000 sectors, seconds, in which the main loop
   could open no file.
@@ -36,7 +39,7 @@ Checked by: `tests/host/fatfs` (a cut after every sector written, in 32 folder l
 FAT16, FAT32 and exFAT; an error at each write, and at all of them; the locks), `test hunt5-files`.
 
 diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
-index 4c4f9166be..fbb9b8efd3 100644
+index 4c4f9166be..0f2ef4a476 100644
 --- a/addon/fatfs/ff.c
 +++ b/addon/fatfs/ff.c
 @@ -1071,6 +1071,11 @@ static FRESULT sync_window (	/* Returns FR_OK or FR_DISK_ERR */
@@ -51,7 +54,38 @@ index 4c4f9166be..fbb9b8efd3 100644
  			res = FR_DISK_ERR;
  		}
  	}
-@@ -1535,6 +1540,56 @@ static FRESULT remove_chain (	/* FR_OK(0):succeeded, !=0:error */
+@@ -1379,9 +1384,14 @@ static FRESULT change_bitmap (
+ 		if (move_window(fs, sect++) != FR_OK) return FR_DISK_ERR;
+ 		do {
+ 			do {
+-				if (bv == (int)((fs->win[i] & bm) != 0)) return FR_INT_ERR;	/* Is the bit expected value? */
+-				fs->win[i] ^= bm;	/* Flip the bit */
+-				fs->wflag = 1;
++				if (bv != (int)((fs->win[i] & bm) != 0)) {	/* Is the bit expected value? */
++					fs->win[i] ^= bm;	/* Flip the bit */
++					fs->wflag = 1;
++				} else if (bv) {
++					return FR_INT_ERR;
++				} else if (fs->free_clst > 0 && fs->free_clst <= fs->n_fatent - 2) {	/* Free already (a write that failed before its bitmap's): not counted twice */
++					fs->free_clst--;
++				}
+ 				if (--ncl == 0) return FR_OK;	/* All bits processed? */
+ 			} while (bm <<= 1);		/* Next bit */
+ 			bm = 1;
+@@ -1461,6 +1471,12 @@ static FRESULT remove_chain (	/* FR_OK(0):succeeded, !=0:error */
+ #endif
+ 
+ 	if (clst < 2 || clst >= fs->n_fatent) return FR_INT_ERR;	/* Check if in valid range */
++#if FF_FS_EXFAT
++	if (fs->fs_type == FS_EXFAT && pclst == 0 && obj->stat == 2 && obj->objsize == 0) {	/* A name with a cluster and no size: a write that failed. How many are its own is not known, and none is taken */
++		obj->stat = 0;
++		return FR_OK;
++	}
++#endif
+ 
+ 	/* Mark the previous cluster 'EOC' on the FAT if it exists */
+ 	if (pclst != 0 && (!FF_FS_EXFAT || fs->fs_type != FS_EXFAT || obj->stat != 2)) {
+@@ -1535,6 +1551,56 @@ static FRESULT remove_chain (	/* FR_OK(0):succeeded, !=0:error */
  
  
  
@@ -108,7 +142,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  /*-----------------------------------------------------------------------*/
  /* FAT handling - Stretch a chain or Create a new chain                  */
  /*-----------------------------------------------------------------------*/
-@@ -2364,7 +2419,10 @@ static FRESULT dir_read (
+@@ -2364,7 +2430,10 @@ static FRESULT dir_read (
  					if (res == FR_OK) {
  						dp->obj.attr = fs->dirbuf[XDIR_Attr] & AM_MASK;	/* Get attribute */
  					}
@@ -120,7 +154,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  				}
  			}
  		} else
-@@ -3758,6 +3816,9 @@ FRESULT f_mount (
+@@ -3758,6 +3827,9 @@ FRESULT f_mount (
  	if (vol < 0) return FR_INVALID_DRIVE;
  
  	cfs = FatFs[vol];			/* Pointer to the filesystem object of the volume */
@@ -130,7 +164,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  	if (cfs) {					/* Unregister current filesystem object */
  		FatFs[vol] = 0;
  #if FF_FS_LOCK					/* Clear file lock semaphores correspond to this volume */
-@@ -4297,6 +4358,35 @@ FRESULT f_sync (
+@@ -4297,6 +4369,35 @@ FRESULT f_sync (
  
  
  
@@ -166,7 +200,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  /*-----------------------------------------------------------------------*/
  /* API: Close File                                                       */
  /*-----------------------------------------------------------------------*/
-@@ -4309,8 +4399,7 @@ FRESULT f_close (
+@@ -4309,8 +4410,7 @@ FRESULT f_close (
  	FATFS *fs;
  
  #if !FF_FS_READONLY
@@ -176,7 +210,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  #endif
  	{
  		res = validate(&fp->obj, &fs);	/* Lock volume */
-@@ -4326,6 +4415,11 @@ FRESULT f_close (
+@@ -4326,6 +4426,11 @@ FRESULT f_close (
  #endif
  		}
  	}
@@ -188,7 +222,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  	return res;
  }
  
-@@ -5085,6 +5179,34 @@ FRESULT f_truncate (
+@@ -5085,6 +5190,34 @@ FRESULT f_truncate (
  
  
  
@@ -223,7 +257,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  /*-----------------------------------------------------------------------*/
  /* API: Delete a File/Directory                                          */
  /*-----------------------------------------------------------------------*/
-@@ -5154,13 +5276,17 @@ FRESULT f_unlink (
+@@ -5154,13 +5287,17 @@ FRESULT f_unlink (
  				}
  			}
  		}
@@ -243,7 +277,7 @@ index 4c4f9166be..fbb9b8efd3 100644
  #endif
  			}
  			if (res == FR_OK) res = sync_fs(fs);
-@@ -5375,6 +5501,114 @@ FRESULT f_rename (
+@@ -5375,6 +5512,114 @@ FRESULT f_rename (
  	LEAVE_FF(fs, res);
  }
  

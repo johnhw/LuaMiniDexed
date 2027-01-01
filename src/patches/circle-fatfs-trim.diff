@@ -10,10 +10,10 @@ with it otherwise: no command goes to a card.
 Checked by: host test `fatfs` (ramcard-test.cpp).
 
 diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
-index fbb9b8efd3..96e7eb9fc8 100644
+index 0f2ef4a476..80e9879498 100644
 --- a/addon/fatfs/ff.c
 +++ b/addon/fatfs/ff.c
-@@ -1558,6 +1558,9 @@ static FRESULT free_chain (	/* The volume is locked at the call, and at the retu
+@@ -1569,6 +1569,9 @@ static FRESULT free_chain (	/* The volume is locked at the call, and at the retu
  	FATFS *fs = obj->fs;
  	DWORD nxt;
  	UINT n;
@@ -23,7 +23,7 @@ index fbb9b8efd3..96e7eb9fc8 100644
  
  
  	if (fs->fs_type == FS_EXFAT) return remove_chain(obj, clst, 0);	/* (a bitmap: soon done) */
-@@ -1572,6 +1575,11 @@ static FRESULT free_chain (	/* The volume is locked at the call, and at the retu
+@@ -1583,6 +1586,11 @@ static FRESULT free_chain (	/* The volume is locked at the call, and at the retu
  				fs->free_clst++;
  				fs->fsi_flag |= 1;
  			}

@@ -12,7 +12,7 @@ Checked by: `tests/host/fatfs` (an error at each write of a file that grows whil
 exFAT: what is said to be written is there after a mount).
 
 diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
-index 10dc21c511..2920aa4478 100644
+index 83bb2565e8..4015e144a9 100644
 --- a/addon/fatfs/ff.c
 +++ b/addon/fatfs/ff.c
 @@ -1076,6 +1076,7 @@ static FRESULT sync_window (	/* Returns FR_OK or FR_DISK_ERR */
@@ -23,7 +23,7 @@ index 10dc21c511..2920aa4478 100644
  			res = FR_DISK_ERR;
  		}
  	}
-@@ -4012,6 +4013,9 @@ FRESULT f_open (
+@@ -4023,6 +4024,9 @@ FRESULT f_open (
  			fp->cltbl = 0;		/* Disable fast seek mode */
  #endif
  			fp->obj.id = fs->id;	/* Set current volume mount ID */
@@ -33,7 +33,7 @@ index 10dc21c511..2920aa4478 100644
  			fp->flag = mode;	/* Set file access mode */
  			fp->err = 0;		/* Clear error flag */
  			fp->sect = 0;		/* Invalidate current data sector */
-@@ -4355,6 +4359,12 @@ FRESULT f_sync (
+@@ -4366,6 +4370,12 @@ FRESULT f_sync (
  					fp->flag &= (BYTE)~FA_MODIFIED;
  				}
  			}

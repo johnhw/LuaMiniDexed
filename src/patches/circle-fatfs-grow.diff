@@ -10,10 +10,10 @@ And after a power cut inside `f_truncate` and `f_sync` the folder said more than
 Checked by: host test `growfile` (a cut after every sector written, on FAT16, FAT32 and exFAT).
 
 diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
-index 96e7eb9fc8..10dc21c511 100644
+index 80e9879498..83bb2565e8 100644
 --- a/addon/fatfs/ff.c
 +++ b/addon/fatfs/ff.c
-@@ -4395,6 +4395,111 @@ FRESULT f_write_sectors (
+@@ -4406,6 +4406,111 @@ FRESULT f_write_sectors (
  
  
  
