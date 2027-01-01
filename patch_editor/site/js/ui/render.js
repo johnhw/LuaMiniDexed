@@ -25,6 +25,8 @@
 //   (the group shown only then, as an item's when),
 //   rows (how many rows of its area's grid it takes),
 //   part (what of the tab the Phone layout has it with: its element's data-part),
+//   across (its area's groups side by side: a kit's drums, four by four),
+//   called: { group, n } (its title says what that one is now: rows.js),
 //   note (something small in its title, made by the page: widgets.note (note, root)),
 //   items }
 // An item: a path; or { path, label, format, expand, toggle, labels (a
@@ -56,7 +58,7 @@ import { slider } from './slider.js';
 import { bits } from './bits.js';
 import { field } from './field.js';
 import { Depends } from './formats.js';
-import { specOf } from './rows.js';
+import { showCalled, specOf } from './rows.js';
 import { refsOf, shapeOf } from './shapes.js';
 import { luaName } from '../names.js';
 
@@ -217,6 +219,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		const list = [...(g.items ?? []), ...(g.rest ? rest.get(g.schema) : [])];
 		for (const it of list) items.append(control(it, g.schema, root));
 		sec.append(head, items);
+		if (g.called) showCalled(sec, h, g.called.group, g.called.n, p => { const path = `${g.called.group.name}${g.called.n}.${p}`; return [join(root, path), schema.sections[g.schema].get(path).default]; }, state);
 		if (g.when) showWhen(sec, g.when, root, g.schema);
 		return sec;
 	}
@@ -225,6 +228,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 	const stacks = new Map();
 	const place = (g, sec) => {
 		const a = area(g.area ?? 'main');
+		if (g.across) a.style.setProperty('--across', g.across);
 		if (!g.stack) { a.append(sec); return; }
 		const key = `${g.area ?? 'main'} ${g.stack}`;
 		if (!stacks.has(key)) {

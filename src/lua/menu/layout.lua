@@ -408,8 +408,9 @@ end
 --   when = { effect, { choice = value } }   an effect's parameter, shown only while the
 --                               effect's choice has that value (fx.When; its menu's fill is fx_fill)
 -- A menu may have
---   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu),
+--   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu, param, tg),
 --                               each time it is opened
+--   siblings = { NAME, ... }    the lists that the parts of this one go on in: press and turn goes through them all
 --   wrap = false                it stops at its ends: else Down from the first item goes to the
 --                               last, and back
 --   part = "OP%d"               it is one of several alike, its param their number:
@@ -635,6 +636,11 @@ function M.build(H, L)
   local function fill(menu, list)
     if type(list) == "function" then list = list() end
     menu.wrap, menu.part, menu.short = list.wrap, list.part, list.short
+    menu.siblings = list.siblings and function()          -- (the menus of those names)
+      local all = {}
+      for k, name in ipairs(list.siblings) do all[k] = menus[name] end
+      return all
+    end
     menu.fill = type(list.fill) == "function" and list.fill or H[list.fill]      -- (a core's own is a function)
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}

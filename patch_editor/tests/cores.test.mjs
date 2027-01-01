@@ -16,6 +16,7 @@ import { createState } from '../site/js/state.js';
 import { bitOn, pressed } from '../site/js/ui/bits.js';
 import { arrange } from '../site/js/ui/panel.js';
 import { refsOf } from '../site/js/ui/shapes.js';
+import { called } from '../site/js/ui/rows.js';
 import { createMeter } from '../site/js/loudness.js';
 import { checked } from '../site/js/saving.js';
 import { at, equal, leaves, plain, put } from '../site/js/util.js';
@@ -417,4 +418,18 @@ test('a choice that is a sum of bits: each button', () => {
 	for (const core of others)
 		for (const g of core.panel(layout.tg).tab.groups) for (const it of g.items.filter(i => i.bits))
 			assert.equal(fieldOf(core, it.path).choices.length, 2 ** it.bits.length + (it.alone?.length ?? 0), it.path);
+});
+
+test('parts that are many: an array of them, each called by what it is now', () => {
+	for (const d of descriptions) for (const g of d.groups.filter(g => g.by)) {
+		const core = cores.of({ synth: d.name }), { tab } = core.panel(layout.tg);
+		const cards = tab.groups.filter(x => x.area === 'array');
+		assert.deepEqual([cards.length, new Set(cards.map(c => c.across)).size, cards[0].across], [g.count, 1, g.by]);
+		assert.ok(!g.called || cards.every(c => c.called));
+	}
+	// (the menus' names of the same: corespec.lua, tests/core-drums.sh)
+	const group = { called: { from: 'key', to: 'last', layer: 'layer', sounds: ['tone', 'noise'], names: { 37: 'Side stick', 38: 'Snare', 39: 'Clap', 40: 'Snare' } } };
+	const name = (v, n = 1) => called(group, n, p => ({ key: 37, last: 40, layer: 0, tone: 99, noise: 0, ...v })[p]);
+	assert.deepEqual([name({}), name({ last: 37 }), name({ last: 0 }), name({ layer: 3 }), name({ layer: 1 }), name({ tone: 0 }), name({ key: 24, last: 24 })],
+		['Snare', 'Side stick', 'Side stick', 'Layer of 3', 'Snare', 'Free', 'C0']);
 });

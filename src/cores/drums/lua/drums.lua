@@ -17,6 +17,15 @@ local DeepTom = { pitch = 38, bend = 12, time = 72 }
 local Wood = { tone = 99, wave = "sine", pitch = 84, ratio = 2.4, mod = 78, bend_time = 42, time = 46, curve = 60, noise = 0, level = -7 }
 local Gong = { tone = 92, pitch = 53, ratio = 1.41, mod = 92, bend_time = 88, time = 91, curve = 60, noise = 0 }
 
+-- What General MIDI has on a key: a drum is called by what most of its keys are
+local Names = { [54] = "Tambourine", [56] = "Cowbell", [58] = "Vibraslap", [69] = "Cabasa", [70] = "Maracas", [75] = "Claves",
+  [37] = "Side stick", [39] = "Clap", [42] = "Closed hat", [44] = "Closed hat", [46] = "Open hat" }
+for name, keys in pairs { Kick = { 35, 36 }, Snare = { 38, 40 }, Tom = { 41, 43, 45, 47, 48, 50 }, Cymbal = { 49, 51, 52, 53, 55, 57, 59 }, Bongo = { 60, 61 },
+  Conga = { 62, 63, 64 }, Timbale = { 65, 66 }, Agogo = { 67, 68 }, Whistle = { 71, 72 }, Guiro = { 73, 74 }, ["Wood block"] = { 76, 77 }, Cuica = { 78, 79 },
+  Triangle = { 80, 81 } } do
+  for _, key in ipairs(keys) do Names[key] = name end
+end
+
 return {
   name = "drums", label = "Drums", draft = true, name_size = 20, struck = true, code = "drumkeys",
   controllers = { pitch = "Pitch" },
@@ -29,7 +38,9 @@ return {
     { "decay", "number", 0, min = -99, max = 99, label = "Decay", move = "audio", doc = "of all: 7.5 is twice as long" },
     { "noise", "number", 0, min = -48, max = 24, label = "All Noise", unit = "dB", move = "audio", doc = "of all: brighter, or only the tones" },
     { "level", "number", 0, min = -48, max = 24, label = "Level", unit = "dB", move = "audio" },
-    { group = "drum", count = 16, label = "Drum", short = "D",
+    { group = "drum", count = 16, label = "Drum", short = "D", by = 4,
+      called = { from = "key", to = "last", layer = "layer", sounds = { "tone", "noise" }, names = Names },
+      { "on", "bool", true, move = "step", label = "On", doc = "off: silent, with its keys still its own; its layers sound" },
       { "key", "number", 60, each = { 35, 37, 42, 46, 41, 39, 56, 49, 60, 60, 60, 60, 60, 60, 60, 60 }, min = 0, max = 127, label = "Key", scale = "note", doc = "the first that plays it (as General MIDI has them: 36 a kick, 38 a snare, 42 and 46 the hi-hats)" },
       { "last", "number", 60, each = { 36, 40, 44, 46, 50, 39, 56, 59, 60, 60, 60, 60, 60, 60, 60, 60 }, min = 0, max = 127, label = "Last Key", scale = "note", doc = "where two drums have a key, the one that begins there plays, else the one with fewer" },
       { "layer", "number", 0, each = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 8, 0, 0 }, min = 0, max = 16, label = "Layer Of", least = "None", doc = "struck with the drum of that number, whatever its own keys are; 0: a drum by itself" },
@@ -37,8 +48,10 @@ return {
       { "velocity", "number", 3, min = 0, max = 7, label = "K Vel. Sens." },
       { "tone", "number", 0, each = { 99, 92, 0, 0, 98, 0, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, min = 0, max = 99, label = "Tone Level", page = "Pitch", least = "Off", move = "audio", doc = "0.75 dB a step; 0: none. A drum with neither tone nor noise is not there" },
       { "wave", "choice", "sine", each = { "sine", "triangle", "sine", "sine", "sine", "sine", "square", "sine", "sine", "sine", "sine", "sine", "sine", "sine", "sine", "sine" }, choices = { "sine", "triangle", "square" }, label = "Wave", page = "Pitch" },
-      { "pitch", "real", 60, each = { 33, 54, 58, 58, 41, 60, 73, 54, 60, 60, 60, 60, 60, 60, 60, 60 }, min = 0, max = 127, label = "Pitch", page = "Pitch", scale = "note", step = 0.5, move = "audio", doc = "as a key's number: 60 is middle C's 262 Hz; of metal, its lowest" },
-      { "track", "number", 0, each = { 0, 0, 0, 0, 100, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0 }, min = 0, max = 100, label = "Key Track", page = "Pitch", unit = "%", step = 5, move = "audio", doc = "how far its pitch goes up with its keys, from the first: so one drum is all the toms" },
+      { "fixed", "bool", false, label = "Fixed", page = "Pitch", doc = "on: its tone is at Frequency, whatever key, bend or Tune there is" },
+      { "hz", "real", 100, min = 10, max = 16000, log = true, label = "Frequency", page = "Pitch", unit = "Hz", move = "audio", when = { "fixed", true } },
+      { "pitch", "real", 60, each = { 33, 54, 58, 58, 41, 60, 73, 54, 60, 60, 60, 60, 60, 60, 60, 60 }, min = 0, max = 127, label = "Pitch", page = "Pitch", scale = "note", when = { "fixed", false }, step = 0.5, move = "audio", doc = "as a key's number: 60 is middle C's 262 Hz; of metal, its lowest" },
+      { "track", "number", 0, each = { 0, 0, 0, 0, 100, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0 }, min = 0, max = 100, label = "Key Track", page = "Pitch", unit = "%", when = { "fixed", false }, step = 5, move = "audio", doc = "how far its pitch goes up with its keys, from the first: so one drum is all the toms" },
       { "bend", "number", 0, each = { 40, 10, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, min = -96, max = 96, label = "Bend", page = "Pitch", unit = "st", move = "audio", doc = "how far above its pitch it begins; below 0: under it" },
       { "bend_time", "number", 50, each = { 46, 36, 50, 50, 56, 50, 72, 50, 50, 50, 50, 50, 50, 50, 50, 50 }, min = 0, max = 99, label = "Bend Time", page = "Pitch", scale = "time", move = "audio", doc = "until the bend and the modulator are over" },
       { "bend_curve", "number", 70, each = { 85, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70 }, min = -99, max = 99, label = "Bend Curve", page = "Pitch", move = "audio", doc = "-99 holds, then drops; 0 a straight line; 70 as a string dies away; 99 falls at once, with a long tail" },

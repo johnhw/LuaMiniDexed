@@ -29,14 +29,14 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 26 | Done: **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
 | 27 | Done, to be heard: **grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth | medium |
 | 28 | **What the user heard** on 1 January 2027, [below](#what-the-user-heard): the piano out of builds, the showcase, the grains no draft. The piano with stage 18, the rest after 25 and 29 | small to medium |
-| 29 | Done, to be heard: **the analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
-| 30 | Done: **the user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. Brighter is [to be heard](engines.md#brighter-on-every-voice) | medium, most parts small |
+| 29 | Done, and heard ("a lot better now", the user): **the analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
+| 30 | Done: **the user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. [Brighter](engines.md#brighter-on-every-voice) heard by the user: "pretty good now" | medium, most parts small |
 | 31 | Done: **what the made-up users met** in the review of 1 January 2027 ([`open.md`](open.md#for-lua-18-what-the-made-up-users-met)): packs with their samples, the set list after an update, memory left for the synths, the console's `menu`; and smaller ones | medium, most parts small |
 | 32 | Done: **the live page reaches a Pi without a MIDI port of the computer's:** over the network, Bluetooth and a USB serial cable ([below](#the-live-pages-ways-to-a-pi)). The user's wish of 1 January 2027 | medium to large |
 | 33 | **A review of the users' docs** (the user, 1 January 2027), after all the others: can a user find and use each feature that there is? Are the documents clear, complete, consistent and literate? | medium |
 | 34 | **A code review of the oldest parts** (the user, 1 January 2027): the oldest fifth or so of our code, by the age of its lines in git (not the upstream code: Circle, LuaJIT, the cores' own) | medium to large |
 | 35 | **A full bug hunt** (the user, 1 January 2027), last, over all of it | large |
-| 36 | **Sixteen drums, grouped** (the user, 1 January 2027; done after 32, before 33): a 4 by 4 array, as a drum machine's pads, in the menus (four groups of four) and in the patch editor (sixteen pads, and the one picked below), each with a name that says what it is. For any synth's group of so many, not the drums' alone. And for each drum: an **on/off**, as an operator has, and a **fixed frequency** in Hz that no key moves, beside the pitch as a note | medium |
+| 36 | Done, before 33: **sixteen drums, grouped** (the user, 1 January 2027): *Drums 1-4* to *13-16* in the menus, and an array of four by four in the patch editor and the live page, all of them shown (not pads to pick one by: tried, and not what was meant). Each is called by what it is. Each has an **on/off**, and a **fixed frequency** in Hz. For any synth's group of so many: `by` and `called` in [the description](../src/cores/api.md) | medium |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
@@ -128,7 +128,7 @@ Built on 1 January 2027: [`links.js`](../patch_editor/site/js/links.js) in the p
 - **No page can search a network.** So an address is typed, and those that worked are remembered.
 - **A page from a file says that it is from `null`,** in Chromium too. A frame of any site's can say the same, so the `Origin` keeps out only who does not try. Hence off until it is set, and no scripts or performances by it. A password would mend it: not made, as nobody has asked.
 - **BLE MIDI is not on the browsers' blocklist** (read on 1 January 2027). Packets are of 20 bytes, as a page is not told what the connection takes.
-- **Tried:** the network in Chromium with the simulated Pi, both ways (`run-editor.sh`); bad clients (`tcpip`). Bluetooth and serial with stand-ins (`links.test.mjs`).
+- **Tried:** the network in Chromium with the simulated Pi, both ways (`run-editor.sh`); the page's code with a Pi 4 over this network: 0.7 to 1.3 s to connect (a MIDI cable: 10), a value set and confirmed in 2 to 4 ms; bad clients (`tcpip`). Bluetooth and serial with stand-ins (`links.test.mjs`).
 - **Not tried:** Bluetooth and a serial cable with a real browser and Pi; Firefox, Safari; a page from https; the editor's own *Pi over MIDI* has only MIDI ports still.
 
 ## SFZ files

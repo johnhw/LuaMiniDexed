@@ -41,6 +41,9 @@
 .area-perf { grid-area: perf; --cols: 1; }
 .area-fx { grid-area: fx; }
 .area-other { grid-area: other; }
+/* parts that are many and alike, in an array as the synth has them: a kit's sixteen drums, four by four */
+.area-array { grid-column: 1 / -1; --cols: var(--across); justify-self: start; }
+.group.off { opacity: 0.55; }
 
 .group {
 	background: var(--panel);
@@ -122,6 +125,9 @@
 @media (max-width: 860px) {
 	.area { --cols: 2; }
 	.area-perf { --cols: 1; }
+}
+@media (max-width: 1129px) {
+	.area-array { --cols: 2; }
 }
 @media (max-width: 600px) {
 	.area { --cols: 1; }

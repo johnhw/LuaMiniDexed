@@ -59,6 +59,8 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 | `{ group = "filter", label = "Filter", row, ... }` | `filter.cutoff` | Filter |
 | `{ group = "pitch_eg", titled = true, ... }` | the same | the same, and its pages have its label for a title, beside the TG: for groups whose rows have the same names |
 | `{ group = "route", count = 8, together = "Routes", ... }` | the same | one item, *Routes*, with a menu of the eight: for many that are seldom wanted |
+| `{ group = "drum", count = 16, by = 4, ... }` | the same | so many to a menu: *Drums 1-4*, *Drums 5-8* and so on. Press and turn goes through them all. In the patch editor they are an array, so many side by side |
+| `called = { from, to, layer, sounds, names }` in such a group | nothing | what each is called by its values now: `names[key]`, the name that most of the keys from the row `from` to the row `to` have; *Layer of 3*, by the row `layer`; *Free*, with all the rows `sounds` at 0 |
 
 `short`, one to three letters, is for line 1 where there is no room for the label beside the TG: `short = "D"` makes `TG3 D8` of `TG3 Drum 8`.
 A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu another name in
@@ -77,6 +79,8 @@ A path is small letters, with dots for groups. `name`, `v`, `core`, `bank`, `voi
 | `choices` | the names, which files have; more may be added |
 | `list`, `size` | a string's: which of `code`'s lists has what it may be; its longest |
 | `move` | `"note"`, of a voice's number: as `"audio"`, and the voice's own [envelopes, LFOs and routes](#what-moves-each-note) move it for each note by itself; `"audio"`: a curve or a modulation route moves it at audio rate; `"step"` (a number's, if nothing is said): in steps; `"no"`: neither. A choice and a switch are not moved, unless this is `"step"` |
+| `when` | `{ "fixed", true }`, in a group: shown only while the row of that name beside it has that value, as it does nothing else |
+| `log` | `true`, of a `real` above 0: its steps are in proportion, a hundredth or so |
 | `affects` | `true`, in a group with a count: setting it changes others of its group (the DX7's wave sets P1 and P2), so undo puts the group back |
 | `made` | `true`, of one that is no string and has `move = "no"`: the engine does not have it. What a string of its group names is made with it (the pad's wave: `key`, below), again when it is set |
 | `after` | a TG's setting of a `bare` core: the host's row that it and those next to it come after, in a file |
@@ -252,7 +256,7 @@ before the vectors. What the three write is committed.
 
 | Field | What |
 |---|---|
-| `groups` | the cards, in order. `group`: the group's name and number (`"eg1"`; `"osc"`, of a group with a count: one for each, `{n}` in it being which; `""`: the rows in none; `"route"`: all the routes). `title`, if not the group's label. `part`: where the Phone layout has it. `rows`: how many rows of cards it is high |
+| `groups` | the cards, in order. `group`: the group's name and number (`"eg1"`; `"osc"`, of a group with a count: one for each, `{n}` in it being which; `""`: the rows in none; `"route"`: all the routes). `title`, if not the group's label. `part`: where the Phone layout has it. `rows`: how many rows of cards it is high. `header`: a switch in its title (`"osc{n}.on"`) |
 | `items`, of a group | what is in it, if not all its rows as they come: paths (`"filter.cutoff"`), `{ "row": [...] }` side by side, `{ "path": ..., "when": { "path": ..., "is": ... } }` (or `not`) shown only then; `{ "path": ..., "toggle": true, "label": ... }` a switch as a button; `{ "envelope": "osc1" }` that group's, drawn; `{ "scaling": "env" }` the same of a level by the key; `{ "setting": "chip" }` one of the TG's own (`tg`); `{ "drawing": "filter" }` one of `code.js`'s; `{ "path": ..., "bits": ["Tri", "Saw", "Pulse"], "alone": ["Noise"] }` a choice whose place among its choices is a sum of bits, a button for each |
 | `parts` | the Phone layout's buttons, `[["sound", "Sound"], ...]` |
 

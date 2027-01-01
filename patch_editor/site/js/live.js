@@ -18,7 +18,7 @@ import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
 import { el } from './ui/el.js';
 import { arrange } from './ui/panel.js';
-import { fieldOf, targetsOf } from './ui/rows.js';
+import { fieldOf, showCalled, targetsOf } from './ui/rows.js';
 import { refsOf, shapeOf } from './ui/shapes.js';
 import { endRun, slider } from './ui/slider.js';
 import { field } from './ui/field.js';
@@ -274,12 +274,28 @@ function createLive(synth) {
 		return box;
 	}
 
+	// (a row that does something only while another beside it has a value)
+	function only(it, element, on) {
+		if (!it.when) return element;
+		const other = it.name.slice(0, -it.path.length) + it.when.path;
+		const show = v => { element.hidden = v !== undefined && v !== it.when.is; };
+		on.push(state.watch(other, show));
+		show(state.get(other));
+		return element;
+	}
+
 	// A card of the page (panel.js's arrange), of a group. top: what goes first in it. (Which voice it is
 	// goes there, with the voice: not with the TG's settings)
-	function card({ label, items }, t, on, params, top = []) {
+	function card({ of, label, items }, t, on, params, top = []) {
 		const [bank, voice, name] = ['bank', 'voice', 'voice_name'].map(x => `tg${t}.${x}`);
-		return el('section', 'group', el('div', 'title', el('h2', '', label)), el('div', 'items', ...top,
-			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => shape(it, params, on) ?? control(it, on))));
+		const heading = el('h2', '', label), section = el('section', 'group', el('div', 'title', heading), el('div', 'items', ...top,
+			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => shape(it, params, on) ?? only(it, control(it, on), on))));
+		if (of.called) {
+			const s = scope(state), at = p => of.rows.find(r => r.path === p);
+			on.push(s.stop);
+			showCalled(section, heading, of, of.n, p => [at(p).name, at(p).default], s);
+		}
+		return section;
 	}
 
 	// ---- the tabs: what each has (the kinds of group), and watches
@@ -300,9 +316,17 @@ function createLive(synth) {
 		const groups = parameters(description, t, played(t)).filter(g => g.rows.length);
 		// (as panel.js's targetsOf has them: by their names within the voice)
 		const params = groups.filter(g => g.of === 'voice').flatMap(g => g.rows.map(row => ({ row, group: g, path: row.name.replace(`tg${t}.voice.`, '') })));
-		return el('div', 'tab', ...kinds.map(kind => el('div', `area area-${kind}`,
-			...arrange(groups.filter(g => g.of === kind)).map((c, i) => card(c, t, on, params, kind === 'voice' && i === 0
-				? [pickers(t, on), control(groups.flatMap(x => x.rows).find(r => r.name === `tg${t}.voice_name`), on)] : [])))));
+		const area = (kind, fits) => el('div', `area area-${kind}`, ...arrange(groups.filter(fits)).map((c, i) => card(c, t, on, params, kind === 'voice' && i === 0
+			? [pickers(t, on), control(groups.flatMap(x => x.rows).find(r => r.name === `tg${t}.voice_name`), on)] : [])));
+		return el('div', 'tab', ...kinds.flatMap(kind => {
+			// (parts that are many and alike: an array of their own)
+			const many = [...new Map(groups.filter(g => g.of === kind && g.by).map(g => [g.name, g.by]))].map(([name, by]) => {
+				const a = area('array', g => g.of === kind && g.name === name);
+				a.style.setProperty('--across', by);
+				return a;
+			});
+			return [area(kind, g => g.of === kind && !g.by), ...many];
+		}));
 	};
 	async function show(id) {
 		const tab = tabs.get(id);

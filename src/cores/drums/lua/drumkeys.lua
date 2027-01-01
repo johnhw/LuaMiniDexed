@@ -37,7 +37,8 @@ local function struck(ch, key, velocity)
   local tg = menu.tg()
   if not require("channels").matches(S.channel(tg), ch) then return end
   local drum = M.find(tg, key)
-  if drum then require("sched").after(0, function() menu.go(("/TG%d/Edit Voice/Drum %d"):format(tg, drum)) end) end
+  if drum then require("sched").after(0, function() local from = math.floor((drum - 1) / 4) * 4 + 1
+    menu.go(("/TG%d/Edit Voice/Drums %d-%d/Drum %d"):format(tg, from, from + 3, drum)) end) end
 end
 
 local function add(menus)

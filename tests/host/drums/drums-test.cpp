@@ -30,7 +30,7 @@ static std::vector<float> Values (const std::string &rVoice)
 	{
 		float *p = V.data () + ParamDrum1 + d * DrumParams;
 		p[DrumKey] = p[DrumLast] = 40 + d, p[DrumPitch] = 60, p[DrumTime] = 75, p[DrumBendTime] = p[DrumSweepTime] = 50, p[DrumCurve] = p[DrumBendCurve] = p[DrumSweepCurve] = 70;
-		p[DrumClaps] = 1, p[DrumCutoff] = 100, p[DrumRatio] = 1;
+		p[DrumOn] = 1, p[DrumHz] = 100, p[DrumClaps] = 1, p[DrumCutoff] = 100, p[DrumRatio] = 1;
 	}
 	for (size_t n = 0; n < rVoice.size ();)
 	{
@@ -145,6 +145,36 @@ static int Render (void)
 	return 0;
 }
 
+// A drum off is silent, at once if it sounds, and keeps its key; its layer sounds without it. A fixed one is at its
+// frequency, whatever else there is that moves a pitch
+static void OnAndFixed (void)
+{
+	const std::string Two = "drum1.tone=99 drum2.tone=99 drum2.layer=1 drum2.pitch=72 drum2.key=100 drum2.last=100 drum3.tone=99 drum3.key=30 drum3.last=60 ";
+	Check (Level (One (Two + "drum1.on=0 drum2.on=0", 40, 9600).L) < -120, "both off: silent, and the drum under it does not take the key");
+	const Stereo Layer = One (Two + "drum1.on=0", 40, 9600);
+	Check (fabs (Key (Hz (Layer.L, 1000, 9000)) - 72) < 0.05, "off: its layer sounds without it", Key (Hz (Layer.L, 1000, 9000)));
+	G *p = Make ("drum1.tone=99");
+	p->keydown (40, 127);
+	const double fBefore = Level (Play (p, 4800).L);
+	p->LoadVoiceParams (Values ("drum1.tone=99 drum1.on=0").data ());
+	Play (p, 960);
+	Check (fBefore > -40 && Level (Play (p, 4800).L) < -120 && Notes (p) == 0, "turned off as it sounds: gone in a moment", fBefore);
+	delete p;
+
+	for (const char *pMore : { "", "drum1.track=100", "tune=12", "play=1", "drum1.pitch=90" })
+	{
+		p = Make (std::string ("drum1.tone=99 drum1.key=40 drum1.last=60 drum1.fixed=1 drum1.hz=333.5 ") + pMore);
+		TPlaying Now;
+		Now.Set (p, TGParamPitchBendRange, 2), Now.Set (p, TGParamPitchBend, 8191);
+		p->keydown (55, 127);
+		const double f = Hz (Play (p, 9600).L, 1000, 9000);
+		Check (fabs (f - 333.5) < 0.5, std::string ("fixed: its own frequency, ") + pMore, f);
+		delete p;
+	}
+	const double f = Hz (One ("drum1.tone=99 drum1.fixed=1 drum1.hz=200 drum1.bend=12 drum1.bend_curve=0 drum1.bend_time=99", 40, 2400).L, 0, 2400);
+	Check (f > 390, "fixed: it is bent at the stroke all the same", f);
+}
+
 int main (int argc, char **argv)
 {
 	if (argc > 1 && !strcmp (argv[1], "names"))
@@ -162,6 +192,7 @@ int main (int argc, char **argv)
 		sprintf (Text, "its pitch, at %u Hz", nRate);
 		Check (fabs (f - 57) < 0.02, Text, f);
 	}
+	OnAndFixed ();
 	// Which drum
 	auto Which = [&] (const std::string &rKeys, int nKey)	// (each of another pitch)
 	{

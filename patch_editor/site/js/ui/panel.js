@@ -71,10 +71,12 @@ export function voiceTab(d) {
 			: it);
 	const groups = spread(d.groups);
 	const sources = groups.find(isRoute)?.rows.find(r => r.path === 'source').choices ?? [];
-	const cards = arrange(groups).map(({ of: g, key, label, items }) => ({ key, title: label, items: items.map(it => {
+	const cards = arrange(groups).map(({ of: g, key, label, items }) => ({ of: g, key, title: label, items: items.map(it => {
 		// (a rate that a sync takes the place of)
 		if (it.path === 'rate' && row(g, 'sync', r => r.choices?.includes('off'))) return { path: pathIn(it), when: { path: pathIn(row(g, 'sync')), is: 'off' } };
-		return mapRefs(it, pathIn);
+		// (one that does something only while another has a value)
+		const one = mapRefs(it, pathIn), when = it.when && { path: pathIn(row(g, it.when.path)), is: it.when.is };
+		return when ? { ...typeof one === 'string' ? { path: one } : one, when } : one;
 	}) }));
 	if (d.settings.length) cards.splice(1, 0, { key: 'settings', title: d.label, items: d.settings.map(r => ({ setting: r.path })) });
 
@@ -94,7 +96,7 @@ export function voiceTab(d) {
 				items: items?.map(it => (it.envelope ?? it.scaling ? cards.find(c => c.key === (it.envelope ?? it.scaling)).items.find(x => (it.envelope ? x.stages : x.scaling)) : it)) ?? card.items };
 		});
 		const set = new Set(put.flatMap(c => c.items.flatMap(it => it.setting ?? [])));
-		const placed = new Set(put.flatMap(c => c.items.flatMap(pathsOf)));
+		const placed = new Set(put.flatMap(c => [...c.items.flatMap(pathsOf), ...c.header ? [c.header] : []]));
 		const left = cards.map(c => ({ ...c, items: c.items.filter(it => (it.setting ? !set.has(it.setting) : pathsOf(it).some(p => !placed.has(p)))) })).filter(c => c.items.length);
 		list = [...put, ...left.map(c => ({ ...c, title: put.some(p => p.key === c.key) ? `${c.title}: other` : c.title, part: layout.parts?.[0][0] }))];
 	}
@@ -102,7 +104,7 @@ export function voiceTab(d) {
 	return {
 		routes: cards.flatMap(c => c.items.flatMap(it => it.routes ?? [])),
 		parts: layout?.parts ?? (list.length > Few ? list.map(c => [c.key || 'voice', c.title]) : [['voice', 'Voice']]),
-		groups: list.map(({ key, title, items, part, rows }, i) => ({ title, schema: 'voice', root: VoiceRoot, area: 'voice', rows,
+		groups: list.map(({ key, title, items, part, rows, of: g, header }, i) => ({ title, schema: 'voice', root: VoiceRoot, area: g?.by ? 'array' : 'voice', rows, header, across: g?.by, called: g?.called && { group: g, n: g.n },
 			part: part ?? (list.length > Few ? key || 'voice' : 'voice'),
 			note: sources.includes(key) ? { source: key, alone: items.some(it => (it.path ?? it) === `${key}.pitch_depth`) } : waits && `${waits.name}${waits.n || ''}` === key ? { prepared: true } : undefined,
 			items: [...i === 0 ? [{ widget: 'patch' }, 'name'] : [], ...items.map(made)] })),

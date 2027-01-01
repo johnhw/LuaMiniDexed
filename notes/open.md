@@ -49,7 +49,7 @@ From a review against [`ui-design.md`](ui-design.md) on 1 January 2027; all of i
 
 All fifteen mends, the small slips and the guide's own text are in (1 January 2027): [`ui-design.md`](ui-design.md), and for a synth's description [`api.md`](../src/cores/api.md) (`scale`, `least`, `most`, `texts`, `feel`).
 
-**To be heard:** Brighter, which did next to nothing on 69 of 135 voices, not 19 ([`engines.md`](engines.md#brighter-on-every-voice)). Measured, not heard.
+Brighter, which did next to nothing on 69 of 135 voices, not 19 ([`engines.md`](engines.md#brighter-on-every-voice)), was heard by the user after its mend: "pretty good now".
 
 ## For lua-1.8: USB drives
 
@@ -92,6 +92,17 @@ To find sounds by chance: of a TG, of the effects, and of a performance (all its
 - **What there is:** a DX7 voice's ranges for Randomize ([`voices.lua`](../src/cores/dexed/lua/voices.lua)); the other synths' Randomize, which mixes two of their voices value by value ([`synthcore.lua`](../src/lua/synthcore.lua)); the seeded *Vary* of `morph.lua`, for the DX7 alone;
   each synth's description, whose ranges and groups serve any of them; the effects' own.
 - **The risk:** many results dull or silent. Some hundreds rendered on this computer first, for silence and loudness; the scale itself is judged by ear.
+
+### Mallets and a reed piano
+
+Put in by the user on 1 January 2027, **as more types of `epiano`, not a synth of their own** (the user's word): what that core [`epiano`](../src/cores/epiano/README.md) left out of Frodhes ([`PROVENANCE.md`](../src/cores/epiano/engine/PROVENANCE.md#left-out)). Read only, nothing tried.
+
+- **A vibraphone and a marimba.** Most of their controls are the piano's under another name, as Frodhes has them: *Tone* is where the mallet strikes, *Bark* its kind, *Bell* the tube, *Hammer* its weight, *Decay* how long the bars ring, *Release* the damper or the hand's mute. The motor of the vibraphone is new: on, depth, speed, shape.
+  So a label by the type is wanted, and the motor shown for that type alone (`when` in [the description](../src/cores/api.md), which is for a group's rows now).
+  One engine there for both: a bar of up to eight modes, its lowest and the tube under it a coupled pair. `firmware/src/bars.c`, 2,200 lines, and its tables; integers, so made in floats and held against the original as the piano was. About the work that `epiano` was.
+- **A reed piano** (*Whurli*), a fifth type of `epiano`: it has tables of its own (`reed_tables.h`). How much of the strike it shares with the tines is not looked at.
+- **Licence:** GPL-3.0-only, as the rest of `epiano`: a kernel without that core has none of them, with nothing more to do.
+- **Not known:** what a note costs on a Pi.
 
 ## For the user to decide: tests between releases (28 December 2026)
 

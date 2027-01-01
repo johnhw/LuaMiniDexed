@@ -44,7 +44,7 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 	memset (m_Stroke, 0, sizeof m_Stroke);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice: a plain tone on every key)
 	float *const pDrum = Any + ParamDrum1;
-	pDrum[DrumLast] = 127, pDrum[DrumPitch] = 60, pDrum[DrumTone] = 99, pDrum[DrumTime] = 75, pDrum[DrumCurve] = 70, pDrum[DrumRatio] = 1;
+	pDrum[DrumOn] = 1, pDrum[DrumLast] = 127, pDrum[DrumPitch] = 60, pDrum[DrumTone] = 99, pDrum[DrumTime] = 75, pDrum[DrumCurve] = 70, pDrum[DrumRatio] = 1;
 	LoadVoiceParams (Any);
 }
 
@@ -113,7 +113,7 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	if (r.uchDrum == Drums) return;
 	r.uchFirst = (uint8_t) Of (r.uchDrum, DrumKey, 0, 127);
 	if (nPlay > 0) r.uchKey = r.uchFirst;
-	for (unsigned d = 0; d < Drums; d++) if ((d == r.uchDrum || LayerOf (d) == r.uchDrum) && IsThere (d)) Strike (i, d);
+	for (unsigned d = 0; d < Drums; d++) if ((d == r.uchDrum || LayerOf (d) == r.uchDrum) && IsThere (d) && Of (d, DrumOn, 0, 1) >= 1) Strike (i, d);
 	if (nPlay > 0) return;				// (one drum as an instrument: its notes sound together)
 	// The same one struck again takes its own place; and an open hi-hat is ended by a closed one
 	const unsigned nChoke = (unsigned) Of (r.uchDrum, DrumChoke, 0, 4);
@@ -195,7 +195,8 @@ void CToneGenerator::RenderHit (THit &r, float *pL, float *pR, unsigned nFrames,
 	const bool bKit = Param (ParamPlay, 0, Drums) < 1;
 	const float fMoved = bKit ? fKey - KeyPitch (rNote.uchKey) + (rStroke.uchKey - rStroke.uchFirst) * Of (d, DrumTrack, 0, 100) * 0.01f : fKey - 60;
 	const float fPitch = Limit (Of (d, DrumPitch, 0, 127) + Param (ParamTune, -48, 48) + fMoved, -20, 140);
-	const float fBase = 440 / m_fSampleRate * exp2f ((fPitch - 69) * (1 / 12.0f));
+	// (or a frequency that nothing else moves)
+	const float fBase = Of (d, DrumFixed, 0, 1) >= 1 ? Of (d, DrumHz, 10, 16000) / m_fSampleRate : 440 / m_fSampleRate * exp2f ((fPitch - 69) * (1 / 12.0f));
 	const float fBend = Of (d, DrumBend, -96, 96) * (1 / 12.0f);
 	const float fIndex = 2.08f * LevelOf (Of (d, DrumMod, 0, 99)), fRatio = Of (d, DrumRatio, 0.1f, 32);	// (cycles; as the DX7's most)
 
@@ -241,7 +242,7 @@ void CToneGenerator::RenderHit (THit &r, float *pL, float *pR, unsigned nFrames,
 	const float GainStep[2] = { (To[0] - r.fGain[0]) / nFrames, (To[1] - r.fGain[1]) / nFrames };
 	// (a key let go ends it only if the kit says so)
 	const bool bLetGo = rNote.State == NoteReleased && Param (ParamGate, 0, 1) >= 1;
-	const float fCutLeft = bLetGo ? expf (-fPart / 0.011f) : 1, fCutStep = rStroke.bChoked ? fPart / 0.003f : 0;
+	const float fCutLeft = bLetGo ? expf (-fPart / 0.011f) : 1, fCutStep = rStroke.bChoked || Of (d, DrumOn, 0, 1) < 1 ? fPart / 0.003f : 0;
 
 	for (unsigned nFrom = 0; nFrom < nFrames; nFrom += Part)
 	{

@@ -49,6 +49,7 @@ nav:empty { display: none; }
 
 .tab { display: block; }
 .tab .area { --cols: auto-fill; margin-bottom: var(--pad); align-items: start; }
+.tab .area-array { --cols: var(--across); }
 .pickers { display: flex; flex-direction: column; gap: var(--gap); }
 main { overflow-x: clip; }
 main[inert] { opacity: 0.5; }
@@ -93,5 +94,8 @@ main[inert] { opacity: 0.5; }
 @media (max-width: 600px) {
 	body { padding: 10px; }
 	:root { --group-width: 100%; }
-	.tab .area { --cols: 1; }
+	.tab .area, .tab .area-array { --cols: 1; }
+}
+@media (min-width: 601px) and (max-width: 1129px) {
+	.tab .area-array { --cols: 2; }
 }

@@ -277,7 +277,7 @@ A second bend of the same kind sits half way down the stages: since lua-1.8 a dr
 - **The sub** is one more wave at a half or a quarter of Osc 1's step, drift and all.
 - **The bass under resonance:** half of it is made good before the filter, which bends it, and the rest after it. All before it, and the bend would leave nothing of the resonance.
 
-**Not taken:** each note at a place of its own (a chord would lean); an envelope of the filter's own (EG 1 by a route: one way for all). Not heard by the user since.
+**Not taken:** each note at a place of its own (a chord would lean); an envelope of the filter's own (EG 1 by a route: one way for all). Heard by the user after this: "a lot better now".
 
 ## The electric piano: `src/cores/epiano`
 

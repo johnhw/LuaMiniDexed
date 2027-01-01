@@ -10,6 +10,8 @@ SYNTH_CORE="dexed drums" qemu/build.sh      # or tools/build.sh, tools/build-hw-
 ## What a drum is
 
 - **A tone,** a sine, a triangle or a square, which begins higher (*Bend*) and falls to its pitch. That is a kick, a tom, the skin of a snare.
+- **Its pitch is a note, or fixed in Hz** (*Fixed*, *Frequency*), and then no key, *Tune*, pitch bend or scale moves it. *Bend* does, at the stroke.
+- **Each can be off** (*On*), as an operator. Its keys stay its own, and its layers sound: so a layer is heard alone.
 - **A second sine moves it** (*Modulator*, *Ratio*), as a DX7's modulator moves its carrier, and dies away with the bend. So a drum can be struck metal, wood or a bell.
 - **Noise,** white, of *metal* (six square waves out of tune, as the cymbals of old drum machines) or of a *cymbal* (twelve, and some white noise); struck up to six times close together for claps.
 - **A filter** for all of it, which may begin higher or lower than its cutoff and move to it (*Sweep*).
@@ -57,11 +59,12 @@ Where two drums have a key, the one that begins there (*Key*) plays, else the on
 | Drum by Key | strike a key, and the menu goes to the drum that it plays |
 | Keys End It | off: a drum sounds to its end, as drums do. On: only while its key is down |
 | Tune, Decay, All Noise, Level | of all drums at once |
-| Drum 1 to Drum 16 | *Key*, *Last Key*, *Layer Of*, *Choke Group*, *K Vel. Sens.*, and the pages below. Press and turn goes from one drum to the next, in a page too |
+| Drums 1-4, 5-8, 9-12, 13-16 | the drums, by what they are now: *1 Kick*, *11 Layer of 3*, *15 Free*. A drum is called as General MIDI has most of its keys |
+| a drum | *On*, *Key*, *Last Key*, *Layer Of*, *Choke Group*, *K Vel. Sens.*, and the pages below. Press and turn goes from one drum to the next, through all sixteen, in a page too |
 
 | Page of a drum | What |
 |---|---|
-| Pitch | *Tone Level*, *Wave*, *Pitch*, *Key Track*, *Bend*, *Bend Time*, *Bend Curve*, *Ratio*, *Modulator* |
+| Pitch | *Tone Level*, *Wave*, *Fixed*, *Pitch* and *Key Track*, or with *Fixed* on *Frequency*, *Bend*, *Bend Time*, *Bend Curve*, *Ratio*, *Modulator* |
 | Noise | *Noise Level*, *Noise Kind*, *Claps* |
 | Filter | *Filter*, *Cutoff*, *Resonance*, *Sweep*, *Sweep Time*, *Sweep Curve* |
 | Volume | *Level*, *Time*, *Curve*, *Drive*, *Pan* |

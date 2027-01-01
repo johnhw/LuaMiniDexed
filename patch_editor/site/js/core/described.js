@@ -229,7 +229,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		tone, ToneKeys, check: () => null, readTG, voiceOf, fileVoice, played, voiceSync, readVoice,
 		panel: tab => {
 			const settings = tgTab(tab, tg, d.labels);
-			return { tab: { ...settings, groups: [...voice.groups, ...settings.groups], cards: { voice: voice.groups.length, tg: settings.groups.length } },
+			return { tab: { ...settings, groups: [...voice.groups, ...settings.groups], cards: { voice: voice.groups.filter(g => g.area === 'voice').length, tg: settings.groups.length } },
 				schema: { ...schema, sections: { ...schema.sections, voice: fields, tg }, targets } };
 		},
 		widgets: (state, page) => ({ ...cardNotes({ core, state, ...page }),

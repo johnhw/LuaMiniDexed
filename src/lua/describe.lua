@@ -39,6 +39,7 @@ local function voice_row(row)
            init = spec_of.own(row, "init"), unit = row.unit, choices = row.choices, list = row.list,
            size = row.size, doc = row.doc, made = row.made, target = row.target,
            scale = row.scale, least = row.least, most = row.most,
+           when = row.when and { path = row.when[1], is = row.when[2] } or nil, log = row.log,
            names = row.texts or row.choices == notemod.Sources and source_names or nil }
 end
 
@@ -54,7 +55,9 @@ function M.voice(add, spec)
     if row.group then
       local label = row.label or row.group
       if row.count then label = label:find("%d", 1, true) and label:gsub("%%d", "{n}") or label .. " {n}" end
-      local g = add { of = "voice", name = row.group, label = label, count = row.count,
+      local called = row.called and { from = row.called.from, to = row.called.to, layer = row.called.layer, sounds = row.called.sounds, names = {} } or nil
+      for key, name in pairs(called and row.called.names or {}) do called.names[tostring(key)] = name end      -- (JSON has no numbers as names)
+      local g = add { of = "voice", name = row.group, label = label, count = row.count, by = row.by, called = called,
         prefix = (spec.bare and row.count and "tg{tg}." or "tg{tg}.voice.") .. row.group .. (row.count and "{n}." or ".") }
       for _, r in ipairs(row) do g.rows[#g.rows + 1] = voice_row(r) end
     else

@@ -43,6 +43,17 @@ function Module.install(c)
     layout.EmptyVoices[""] = true                -- (a bank's numbers with no voice)
     for path, look in pairs(code.looks or {}) do layout.Looks["voice." .. path] = look end
     for _, p in ipairs(params) do
+      if p.row.log then
+        -- (a hundredth or so a step, to three figures)
+        local name, row = "voice." .. (p.group and p.group.group .. "." .. p.row[1] or p.path), p.row
+        layout.Looks[name] = layout.Looks[name] or { next = function(v, up)
+          local unit = 10 ^ (math.floor(math.log10(v) + 1e-9) - 2)
+          local lead = v / unit
+          local step = (lead < (up and 200 or 200.5) and 1 or lead < (up and 500 or 500.5) and 2 or 5) * unit
+          local to = (math.floor(v / step + 0.5) + (up and 1 or -1)) * step
+          return util.clamp(tonumber(("%.4g"):format(to)), spec_of.own(row, "min"), spec_of.own(row, "max"))
+        end }
+      end
       if p.row[2] == "string" then
         local name, row = "voice." .. p.path, p.row
         local look = layout.Looks[name] or {}
@@ -96,13 +107,33 @@ function Module.install(c)
               layout.Menus[name .. "s"] = into
               list[#list + 1] = { row.together, menu = name .. "s", inside = true }
             end
+            local lists = {}                    -- (so many to a list: those beside this one, for press and turn)
             for n = 1, row.count or 1 do
+              if row.by and n % row.by == 1 then
+                local last = n + row.by - 1
+                into = { prefix = items.prefix, siblings = lists, fill = row.called and function(m, _, tg)
+                  for _, it in ipairs(m) do
+                    it.name = it.param .. " " .. spec_of.called(row, it.param, function(path)
+                      return c.all.voice_number(tg, ("%s%d.%s"):format(row.group, it.param, path))
+                    end)
+                    it.was = group_label(row, it.param)
+                  end
+                end or nil }
+                lists[#lists + 1] = ("%ss.%d"):format(name, n)
+                layout.Menus[lists[#lists]] = into
+                list[#list + 1] = { ("%ss %d-%d"):format(row.label or row.group, n, last), menu = lists[#lists], inside = true }
+              end
               into[#into + 1] = { group_label(row, row.count and n), menu = name, param = n }
             end
           end
         elseif not spec_of.own(row, "hide") then
           local to = page_of(row)
-          to[#to + 1] = row.was and { false, row[1], was = row.was } or row[1]
+          local when = row.when
+          to[#to + 1] = (row.was or when) and { false, row[1], was = row.was, when = when and function(tg, n)
+            local path = (rows.count and ("%s%d."):format(rows.group, n) or rows.group and rows.group .. "." or "") .. when[1]
+            return c.all.voice_number(tg, path) == spec_of.to_engine(by_path[path].row, when[2], number)
+          end } or row[1]
+          if when then to.fill = "fx_fill" end
         end
       end
     end

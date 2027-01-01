@@ -7,7 +7,38 @@
 //   specOf(field, item)     a field, and the layout's item for it, as the slider's spec (slider.js)
 //   targetsOf(params)       what routes may move: Map path -> { label, row }, of [{ path, row, group }]
 
-import { distance, rowText } from './formats.js';
+import { Formats, distance, rowText } from './formats.js';
+
+// What number n of a group with called is, in a word or two, by its rows' values, get(path): "Kick", "Layer of 1",
+// "Free" (corespec.lua's M.called, for the menus)
+export function called(group, n, get) {
+	const c = group.called;
+	if (!c.sounds.some(p => get(p) >= 1)) return 'Free';
+	const layer = get(c.layer);
+	if (layer > 0 && layer !== n) return `Layer of ${layer}`;
+	// the name that most of its keys have, the first of those
+	const many = new Map(), from = get(c.from);
+	let best = null;
+	for (let key = from; key <= Math.max(from, get(c.to)); key++) {
+		const name = c.names[key];
+		if (!name) continue;
+		many.set(name, (many.get(name) ?? 0) + 1);
+		if (best === null || many.get(name) > many.get(best)) best = name;
+	}
+	return best ?? Formats.note(from);
+}
+// A card's title that says it: at(path) gives a row's place in the state, and its default. Pale while the part is off
+export function showCalled(card, heading, group, n, at, state) {
+	const title = heading.textContent, c = group.called, on = group.rows.some(r => r.path === 'on') ? ['on'] : [];
+	const get = p => { const [path, def] = at(p); return state.get(path) ?? def; };
+	const show = () => {
+		const name = called(group, n, get);
+		heading.textContent = `${title}: ${name}`;
+		card.classList.toggle('off', name === 'Free' || (on.length > 0 && get('on') === false));
+	};
+	for (const p of new Set([c.from, c.to, c.layer, ...c.sounds, ...on])) state.watch(at(p)[0], show);
+	show();
+}
 
 export function spread(groups, tg = '{tg}') {
 	return groups.flatMap(g => Array.from({ length: g.count ?? 1 }, (_, i) => {

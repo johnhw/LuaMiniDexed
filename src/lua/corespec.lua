@@ -23,6 +23,8 @@
 --                                synth.params), put in the rows; what was refused, a list
 --   corespec.configurable(spec)  the rows by the names they have there
 --   corespec.obeys(spec, name)   whether it obeys a control of the host's (Uses)
+--   corespec.called(group, n, get)   what number n of a group with called is, in a word or two, by its values now
+--                                (get(path of a row) -> number): "Kick", "Layer of 1", "Free"
 --   corespec.own(row, field)     a field of a row: the user's, else the description's
 --
 -- A voice here is { name, values = { [path] = v }, rest = what was not understood }: it
@@ -64,8 +66,9 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
   feel = "table", struck = "boolean" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, scale = 1, page = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1, keyed = 1, of_tg = 1, least = 1, most = 1, texts = 1 }
-local GroupFields = { group = 1, count = 1, label = 1, short = 1, menu = 1, titled = 1, together = 1 }
+  init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1, keyed = 1, of_tg = 1, least = 1, most = 1, texts = 1,
+  when = 1, log = 1 }
+local GroupFields = { group = 1, count = 1, label = 1, short = 1, menu = 1, titled = 1, together = 1, by = 1, called = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }
 local Moves = { note = 1, audio = 1, step = 1, no = 1 }
@@ -99,6 +102,25 @@ function M.fits(row, v)
   end
   for _, c in ipairs(row.choices) do if c == v then return true end end
   return nil
+end
+
+-- (the editor's: patch_editor/site/js/ui/pads.js)
+function M.called(group, n, get)
+  local c, sounds = group.called, false
+  for _, path in ipairs(c.sounds) do sounds = sounds or get(path) >= 1 end
+  if not sounds then return "Free" end
+  local layer = get(c.layer)
+  if layer > 0 and layer ~= n then return "Layer of " .. math.floor(layer) end
+  -- the name that most of its keys have, the first of those
+  local many, best = {}, nil
+  for key = get(c.from), math.max(get(c.from), get(c.to)) do
+    local name = c.names[key]
+    if name then
+      many[name] = (many[name] or 0) + 1
+      if not best or many[name] > many[best] then best = name end
+    end
+  end
+  return best or kinds.note_text(get(c.from))
 end
 
 function M.params(rows)
@@ -209,6 +231,10 @@ local function check_row(row, count, bad)
   if row.texts ~= nil and not (kind == "choice" and type(row.texts) == "table" and #row.texts == #row.choices) then
     bad(path, "texts: a list, one for each choice")
   end
+  if row.log ~= nil and not (row.log == true and kind == "real" and row.min > 0) then bad(path, "log: true, of a real number above 0") end
+  if row.when ~= nil and not (type(row.when) == "table" and type(row.when[1]) == "string" and row.when[2] ~= nil) then
+    bad(path, "when: { another row beside it, its value }")
+  end
   if row.page ~= nil and not count then bad(path, "page: in a group with a count") end
   for _, k in ipairs { "label", "unit", "doc", "page" } do
     if row[k] ~= nil and type(row[k]) ~= "string" then bad(path, k .. ": a text") end
@@ -217,6 +243,7 @@ local function check_row(row, count, bad)
 end
 
 -- The mistakes of a list of rows and groups; whose: "voice" or "live"
+-- (what a when or a called refers to has to be there)
 local function check_rows(rows, whose, bad)
   local named = {}
   for _, row in ipairs(rows) do
@@ -238,6 +265,8 @@ local function check_rows(rows, whose, bad)
       end
       if row.count ~= nil and (not whole(row.count) or row.count < 1 or row.count > 128) then
         bad(group, "count: 1 to 128, or none")
+      elseif row.by ~= nil and not (row.count and whole(row.by) and row.by > 1 and row.count % row.by == 0 and not row.together) then
+        bad(group, "by: so many to a menu, of a count that is a multiple of it")
       elseif #row == 0 then
         bad(group, "nothing in it")
       else
@@ -247,6 +276,18 @@ local function check_rows(rows, whose, bad)
           else
             check_row(r, row.count, function(where, what) bad(group .. "." .. where, what) end)
           end
+        end
+        local there = {}
+        for _, r in ipairs(row) do if type(r) == "table" and r[1] then there[r[1]] = r end end
+        for _, r in ipairs(row) do
+          if type(r) == "table" and type(r.when) == "table" and not (there[r.when[1]] and M.fits(there[r.when[1]], r.when[2])) then
+            bad(group .. "." .. tostring(r[1]), "when: no such row beside it, or no value of it")
+          end
+        end
+        local called = row.called
+        if called ~= nil and not (type(called) == "table" and row.count and there[called.from] and there[called.to] and there[called.layer]
+           and type(called.sounds) == "table" and type(called.names) == "table") then
+          bad(group, "called: { from, to (its keys), layer, sounds (rows of it), names (by the key) }")
         end
       end
     else

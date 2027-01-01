@@ -321,7 +321,20 @@ local function shortcut(event)
     local d = last
     while d > 0 and at(s.stack[d].parent, s.stack[d].item).same do d = d - 1 end       -- (from a page of it to its own list)
     local n = s.stack[d].parameter + by
-    local i = index_of(s.stack[d].parent, s.stack[d].menu, n)
+    local list = s.stack[d].parent
+    local i = index_of(list, s.stack[d].menu, n)
+    for _, other in ipairs(not i and list.siblings and list.siblings() or {}) do       -- (it is in the next list, of so many)
+      i = index_of(other, s.stack[d].menu, n)
+      if i then
+        local above = s.stack[d - 1]
+        for k, it in ipairs(above.parent or {}) do
+          if it.menu == other then above.item, s.stack[d - 2].selection = k, k end
+        end
+        s.stack[d].parent, above.menu = other, other
+        if other.fill then other.fill(other, above.parameter, M.tg()) end
+        break
+      end
+    end
     if i then
       s.stack[d - 1].selection = i
       s.stack[d].item = i
@@ -717,7 +730,7 @@ function H.menu(event)
     return handle(Back)
   elseif event == Select then           -- push the submenu
     local chosen = at(s.current, s.selection)
-    if chosen and chosen.menu and chosen.menu.fill then chosen.menu.fill(chosen.menu, chosen.param) end
+    if chosen and chosen.menu and chosen.menu.fill then chosen.menu.fill(chosen.menu, chosen.same and s.parameter or chosen.param, M.tg()) end
     if chosen and chosen.handler == H.menu and not at(chosen.menu or {}, 1) then
       return                    -- (a script's submenu with no items)
     end
@@ -793,7 +806,7 @@ function H.fill_again()
   local list = s.current
   if not (list and list.all) then return end
   local it = at(list, s.selection)
-  list.fill(list, s.parameter)
+  list.fill(list, s.parameter, M.tg())
   s.selection = math.min(s.selection, #list)
   for i, x in ipairs(list) do if x == it then s.selection = i end end
 end
