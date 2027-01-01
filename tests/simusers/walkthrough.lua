@@ -282,7 +282,27 @@ local function trial(seed)
     later(0, function() k.pressed = true end) later(ms or 120, function() k.pressed = false end)
     return ms or 120
   end
+  -- What the hands do by chance is an answer too, whatever they meant: a switch let go or three of a note are a yes where
+  -- something is asked, a switch held is an "off" where nothing is
+  local held, last_note, same = {}, nil, 0
+  local function seen()
+    local v = w and not w.ended and w:view(W.us / 1000)
+    if not v or v.note then held = {} return end
+    local function down(pin, pressed) return pressed or pin and W.shorts[pin] end
+    local function look(i, pin, pressed)
+      if not down(pin, pressed) then held[i] = nil return end
+      held[i] = held[i] or W.us
+      if v.asks then yes_said[v.title] = true
+      elseif W.us - held[i] >= 1e6 then off_said[v.title] = true end
+    end
+    for i, k in ipairs(knobs) do look(i, k.switch, k.pressed) end
+    if button then look("button", button.pin, button.pressed) end
+  end
   local function note(n, dev)
+    same = n == last_note and same + 1 or 1
+    last_note = n
+    local v = w and not w.ended and w:view(W.us / 1000)
+    if v and v.asks and same >= 3 then yes_said[v.title] = true end
     local d = ffi.new("uint8_t[3]", 0x90, n, 90)
     W.sent[dev] = 1
     hooks.run("midi.in", dev, d, 3, 0)
@@ -325,7 +345,8 @@ local function trial(seed)
       return false
     end
     if what == "off" and v.title then off_said[v.title] = true end
-    if what == "yes" and v.title then yes_said[v.title] = true end
+    -- (at the end, with a part that does not work, it is "Yes, but start normally": that keeps the rest)
+    if v.title and (what == "yes" or what == "off" and v.labels.off:find("^Yes")) then yes_said[v.title] = true end
     local how = pick(c)
     W.said = (W.said or 0) + 1
     if how == "key" then key(Char[what])
@@ -387,7 +408,7 @@ local function trial(seed)
     local k = pick(knobs)
     local r = R(kind == "hostile" and 19 or 16)
     W.silly = (W.silly or 0) + 1
-    if r == 1 then turn(k, R(1, 12), false, pick { 30, 120 }) if which(v.title) == k then lefts[k] = (lefts[k] or 0) + 1 end
+    if r == 1 then turn(k, R(1, 12), false, pick { 30, 120 }) if which(v.title) == k then lefts[k], lied[v.title] = (lefts[k] or 0) + 1, true end    -- (to the left, as if it were the right)
     elseif r == 2 then turn(k, R(1, 12), true, pick { 30, 120 })
     elseif r == 3 then press(k, pick { 60, 1500, 5000 })
     elseif r == 4 then local t = turn(k, 4, true, 100) later(t / 2, function() k.pressed = true end) later(t + 900, function() k.pressed = false end)
@@ -494,7 +515,10 @@ local function trial(seed)
           real_print(("%d checks, %d failed"):format(script.checks or 0, #bad))
           os.exit(#bad == 0 and (script.checks or 0) > 0 and 0 or 1)
         end }
-    else user() end
+    else
+      user()
+      seen()
+    end
     encoders()
     ui.tick()
     sched.run()

@@ -47,6 +47,8 @@ a little less confused. Up to six starts. Many "failures" of the first start are
 3. **Honesty:** whatever does not work is named, with what to do. "Works" about something that does not is the worst result there is.
 4. **The time** the longest of each kind took. A person waits.
 
+**What the hands did, not what they meant, is what was answered.** Nine "faults" in 800 users were an answer that the harness did not count: three Cs struck by chance are a yes, and a pin shorted is a switch held.
+
 Then sort the misses into *ours* and *theirs* (they said that they heard it; they moved the wire after it was tested). Count theirs, don't
 hide them: a mistake that many make is ours after all.
 
