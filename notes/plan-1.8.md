@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 13 are done. No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 14 are done. No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -78,7 +78,18 @@ Not in it: finding out by itself what is plugged in, and edits that go both ways
 
 ## The kernels
 
-- With all synths in, `KERNEL_MAX_SIZE` has to be raised (five were over it on 28 December 2026).
+- **Measured on 1 January 2027, with all eleven synths in (stage 14): one kernel is enough, there is no need of packs.**
+
+  | | The DX7 and one more | All eleven | The limit |
+  |---|---|---|---|
+  | size with static data, Pi 4 | 5.9 MB | 7.8 MB | 8.4 MB (`KERNEL_MAX_SIZE` 8) |
+  | the same, Pi 1, Pi 2, Pi 3 | | 6.7, 6.8, 7.8 MB | 8.4 MB |
+  | the start-up performance applied, Pi 4 (`boot`) | 1.08 s | 1.17 s | 1.5 s |
+  | Lua's memory, Pi 4 | | 6.5 MB | |
+  | the heap left, Pi 4 | | 900 MB | |
+
+  32 TGs, each synth on about three of them: changed over in 85 ms, their sounds ready half a second later, and with 16 keys down on every TG 1,230 us of the 2,666 there are. Not tried on a real Pi 1, 2, 3 or Zero 2.
+- It has room for one or two synths more, not for five (half a MB is left).
 - **The limit:** the start-up performance applied within 1.5 s on a Pi 4, by the `boot` command. (Some 4 s before it are the firmware's.) If that is not met: packs of synths, a kernel each.
 - The memory and the start on a Pi 1, 2, 3 and Zero 2 are looked at too: the small ones may keep the DX7 alone.
 - The DX7-only kernel keeps lua-1.7's limit of 1 s.
