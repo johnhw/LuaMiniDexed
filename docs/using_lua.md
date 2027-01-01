@@ -922,7 +922,8 @@ audio-rate form:
   steps. Also `pitch_bend` (the wheel, -1 to 1), `op1.amount` to `op6.amount` (a
   wave's amount moved from the voice's own, -99 to 99) and `op1.gain` to `op6.gain`
   (an operator's level, -99 to 99 steps of 0.75 dB; `synth.op_gain(tg, op, x)` sets
-  it directly). `tg = 2`, or a name such as
+  it directly) and `op1.pitch` to `op6.pitch` (an operator's pitch, -48 to 48 semitones added to its own;
+  `synth.op_pitch(tg, op, x)`). `tg = 2`, or a name such as
   `"tg2.cutoff"`, picks the TG: a curve moves one, so it must say which;
 - global: `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
@@ -1781,6 +1782,8 @@ reloading the sound), or in `lua/scripts/`, where it is always on.
 - `menu.setting_item(cfg, "repeats")` is one item, to put among others of your own.
 - **Items of your own in the same menu:** `menu.settings("Echo", cfg, { tap_item, "repeats", clear_item })` puts those
   first, in that order (a row's name is its item), and the settings not named after them.
+- **A modulation route on a setting** that is a number: your `cfg` has the value as it is moved, and `changed` runs each
+  time it is another, every 5 ms at most, so do little there. What was set is what the menu shows and a save keeps.
 - **A knob on a setting:** each is a target, `script.NAME.KEY` (the name given to `script_settings`), as a TG's
   setting is: `midi.cc[20] = "script.echo.repeats"` in `minidexed.lua`, MIDI learn, OSC and the action `set:script.echo.repeats=4` move it,
   over its range, as its menu item does, and the second function runs. A CC map read before the script loads works

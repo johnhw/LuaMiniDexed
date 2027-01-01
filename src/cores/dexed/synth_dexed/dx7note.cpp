@@ -471,13 +471,13 @@ void Dx7Note::refreshExt() {
 void Dx7Note::setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls) {
   freq_mod_ = pitch_mod;
   freq_base_ = pitch_base;
-  freq_switch_ = ctrls->opSwitch;
+  freq_switch_ = ctrls->freqs_for;
   for (int op = 0; op < 6; op++) {
     if (!(ctrls->opSwitch & (1 << op)))
       continue;
     int32_t basepitch = basepitch_[op];
     if (opMode[op]) {
-      params_[op].freq = Freqlut::lookup(basepitch + pitch_base);
+      params_[op].freq = Freqlut::lookup(basepitch + pitch_base + ctrls->op_pitch[op]);
     } else {
       // If portamento is enabled but there is no transition, use basepitch_
       if (porta_rateindex_ >= 0) {
@@ -495,7 +495,7 @@ void Dx7Note::setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers 
         }
         // else: no transition, use basepitch_ as is
       }
-      params_[op].freq = Freqlut::lookup(basepitch + pitch_mod);
+      params_[op].freq = Freqlut::lookup(basepitch + pitch_mod + ctrls->op_pitch[op]);
     }
   }
 }
@@ -527,7 +527,7 @@ inline void Dx7Note::preparePitch(BlockMod &m, const Controllers *ctrls) {
   pitch_mod += m.pitch_base;
   // MiniDexed: the frequencies again only for another pitch (or operators
   // switched on), or while it may glide
-  if (pitch_mod != freq_mod_ || m.pitch_base != freq_base_ || ctrls->opSwitch != freq_switch_
+  if (pitch_mod != freq_mod_ || m.pitch_base != freq_base_ || ctrls->freqs_for != freq_switch_
       || porta_rateindex_ >= 0)
     setFreqs(pitch_mod, m.pitch_base, ctrls);
 }

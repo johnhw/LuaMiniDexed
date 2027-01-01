@@ -16,6 +16,8 @@ if you are moving from the original MiniDexed.
 - **The set list from the menus:** Performance → Add to Setlist puts the performance that plays at the end of the list (the example `setlist.lua`; also the action `song_add`).
 - **A script that is always there:** Performance → Scripts has *Always* beside On and Off. The script is there whatever performance plays, and after a restart (`lua.always_load`).
 - **Tap tempo:** the action `tap`, for a button, a key, a pad's button or a CC (`midi.cc[20] = "action:tap"`). Tapped in time, it sets the tempo that the arpeggiator, the LFOs and the delay keep to. While a MIDI clock drives, it changes nothing.
+- **More to modulate:** an LFO's rate (`mod.lfo1.rate`), a route's depth (`mod.route2.depth`), an operator's pitch in a smooth glide (`op1.pitch`) and the numbers of a script's settings (`script.NAME.KEY`) can be moved by a route. There are 8 envelopes, where there were 4 ([how](configuring.md#modulation)).
+- **The tempo on a knob:** `midi.cc[21] = "tempo"` moves the tempo that plays, a performance's own too. `tempo.bpm` is the setting, for those that have none.
 - **A second USB drive** can be recorded to: `record.target = "USB2:"` (or `"USB3:"`). `"auto"` takes the first that is plugged in, whichever port or order it came in.
 - **A recording's drive by its name:** `record.target = "MYTAKES"`, or Record → Drive, records to the USB drive of that name, whichever port it is in.
 - **An exFAT drive's free space** is known, so a recording says how long there is room for, as on FAT32.

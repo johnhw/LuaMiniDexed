@@ -72,7 +72,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
   keyOrder = 0;
   phaseMode = PhaseRandom;
   phaseRand = 1;
-  controllers.opSwitch = 0x3f; // enable all operators
+  controllers.setOps(0x3f); // enable all operators
   lastKeyDown = -1;
   memset(data, 0, sizeof data); // MiniDexed: (no voice yet: loadInitVoice)
   lfo.reset(data + 137);
@@ -828,6 +828,8 @@ void Dexed::resetOpExt(void)
   memset(op_ext, 0, sizeof(op_ext));
   memset(op_amount_offset, 0, sizeof(op_amount_offset));
   memset(op_gain, 0, sizeof(op_gain));
+  for (int op = 0; op < 6; op++)
+    controllers.setOpPitch(op, 0);
   memset(op_table, -1, sizeof(op_table));
   memset(op_seq, 0, sizeof(op_seq));
   opExtChanged();
@@ -861,6 +863,12 @@ void Dexed::setOpGain(uint8_t op, int gain)
 {
   if (op < 6)
     op_gain[op] = gain < -99 ? -99 : (gain > 99 ? 99 : gain);
+}
+
+void Dexed::setOpPitch(uint8_t op, float semitones)
+{
+  if (op < 6)
+    controllers.setOpPitch(5 - op, (int32_t) lrintf(constrain(semitones, -48.0f, 48.0f) * ((1 << 24) / 12.0f)));
 }
 
 void Dexed::setOpAmountOffset(uint8_t op, int offset)
@@ -1180,7 +1188,7 @@ void Dexed::doRefreshVoice(void)
 
 void Dexed::setOPAll(uint8_t ops)
 {
-  controllers.opSwitch = ops;
+  controllers.setOps(ops);
 }
 
 bool Dexed::getMonoMode(void) {

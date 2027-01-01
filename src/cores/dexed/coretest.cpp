@@ -246,6 +246,7 @@ unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, u
 		// exactly, and the quick path's longer runs then round apart)
 		if (nChange == 2 && r % 3 == 0) BOTH (setOpGain (v % 6, (int) (v >> 8) % 40 - (nOver == 1 ? 20 : 39)));
 		if (nChange == 3 && r % 3 == 0) { BOTH (setPitchbend ((int16_t) ((int) (v % 16383) - 8192))); BOTH (setModWheel (v >> 24 & 127)); BOTH (ControllersRefresh ()); }
+		if (nChange == 3 && r % 5 == 1) BOTH (setOpPitch (v % 6, (int) (v >> 8) % 97 * 0.37f - 18.0f));
 		if (nChange == 3 && r % 7 == 0) BOTH (setOPAll (v & 0x3f));
 		// (the amounts too: a table's glides)
 		if (pTables != 0 && r % 4 == 1) BOTH (setOpAmountOffset (v % 6, (int) (v >> 8) % 199 - 99));

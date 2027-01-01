@@ -29,6 +29,9 @@
 --                             script removes it or is unloaded, whatever
 --                             performance loads meanwhile; then the
 --                             performance's is back
+--   modmatrix.lfo_rate(n), modmatrix.set_lfo_rate(n, hz)   the rate of the LFO n that plays (Hz)
+--   modmatrix.depth(n), modmatrix.set_depth(n, v), modmatrix.depth_span(n)   the performance's route n's depth, and
+--                             how far its target goes
 --   modmatrix.eg(n, eg)       the same for envelope n (1-modmatrix.EGs)
 --   modmatrix.source(name, fn)
 --                             a source of a script's own: fn(now) gives its
@@ -70,7 +73,11 @@
 --            everywhere else: a TG setting ("cutoff", "portamento.time"),
 --            a voice parameter ("op3.level", "voice.feedback"),
 --            "pitch_bend", "op2.amount", "master_volume", an effect
---            parameter ("reverb.level"); "tg3.cutoff" names the TG
+--            parameter ("reverb.level"); "tg3.cutoff" names the TG; the matrix's
+--            own: "mod.lfo2.rate" (Hz, 0.01 to 50; an LFO in beats leaves the beat while it is
+--            moved), "mod.route3.depth" (the performance's third route's, in that
+--            one's units: at 0 in the file, two sources may open it); a script's
+--            setting, "script.NAME.KEY" (a number; the script need not be there yet)
 --   depth    how far the source at 1 moves the target, in the target's
 --            own units, as a performance file has them (cutoff 0-99:
 --            depth 40 opens it by 40); negative: the other way; default 1
@@ -148,7 +155,8 @@ local M = {}
 
 M.Interval = 5                  -- ms between two updates
 M.LFOs = 8
-M.EGs = 4
+M.EGs = 8
+M.LFORates = { 0.01, 50 }       -- Hz: what moves an LFO's rate keeps to
 M.Routes = 64                   -- a performance's that part and set_part reach (a file may have more)
 M.Macros = 8
 M.MacroNameSize = 16
@@ -232,12 +240,17 @@ local function random()
   return draw()
 end
 
+-- Where an LFO is, in cycles: by its time (l.at: the rate that t0 goes with), or by the beat
+local function lfo_at(l, now)
+  if l.at then return (now - (l.t0 or 0)) / 1e6 * l.at end
+  return (tempo.beat() - (l.beat0 or 0)) / l.beats
+end
 local function lfo_value(l, now)
-  local x
-  if l.beats then
-    x = (tempo.beat() - (l.beat0 or 0)) / l.beats
-  else
-    x = (now - (l.t0 or 0)) / 1e6 * l.rate
+  local x = lfo_at(l, now)
+  local rate = l.moved or l.rate
+  if rate ~= l.at then          -- (another rate goes on from where it is. In beats and no longer moved: with the beat again)
+    if rate then l.t0 = now - x / rate * 1e6 end
+    l.at = rate
   end
   x = x + (l.phase or 0)
   local cycle = floor(x)
@@ -519,7 +532,8 @@ end
 local function lfo_note_on(ch)
   for _, l in pairs(lfos) do
     if l.key_sync and (not l.channel or l.channel == ch) then
-      if l.beats then l.beat0 = tempo.beat() else l.t0 = now_us() end
+      if l.beats then l.beat0 = tempo.beat() end
+      l.t0 = now_us()
     end
   end
 end
@@ -583,6 +597,7 @@ end
 -- value applied.
 
 function M.movable(t)
+  if t.later then return true end       -- (what it names is not there yet)
   if not t.curve and not (t.min and t.move) then return nil, "not a number a route can move" end
   if t.fixed or t.name == "polyphony" then
     return nil, "a route cannot move it (each change would end notes, or lose the wave's parameters)"
@@ -718,6 +733,10 @@ local function make_slots(now, take_over)
     if x then table.insert(l, owner == false and 1 or #l + 1, { x, owner }) end
     show(n)
   end
+  function slots.owner(n)               -- (of the one that plays; nil: none does)
+    local l = list[n]
+    if l and l[#l] then return l[#l][2] end
+  end
   function slots.release(owner)
     for n in pairs(list) do drop(n, owner) show(n) end
   end
@@ -732,6 +751,7 @@ end
 -- until the next note)
 local lfo_slots = make_slots(lfos, function(l, was)
   if was and was.key_sync and l.key_sync then l.t0, l.beat0 = was.t0, was.beat0 end
+  l.at = l.rate
   if was and was.shape == l.shape then l.cycle, l.value, l.points = was.cycle, was.value, was.points end
 end)
 local eg_slots = make_slots(egs, function(e, was)
@@ -781,6 +801,26 @@ local function set_lfo(n, l, owner)
   return set_slot(lfo_slots, n, x, owner)
 end
 function M.lfo(n, l) return set_lfo(n, l) end
+
+-- Its rate in Hz, and as a route has it now (nil: no such LFO). Set: nil and why, if it is in beats
+function M.lfo_rate(n)
+  local l = lfos[n]
+  if not l then return nil end
+  local rate = l.rate or tempo.bpm() / 60 / l.beats
+  return rate, l.moved or rate
+end
+function M.set_lfo_rate(n, hz)
+  local l = lfos[n]
+  if not l then return nil, ("no LFO %d is set"):format(n) end
+  if l.beats then return nil, ("LFO %d goes by the beat"):format(n) end
+  if not finite(hz) then return nil, "rate: Hz" end
+  l.rate, l.moved = util.clamp(hz, M.LFORates[1], M.LFORates[2]), nil
+  local own = perf and type(perf.lfos) == "table" and perf.lfos[n]
+  if own and lfo_slots.owner(n) == false then own.rate = l.rate end
+  return true
+end
+-- (its target's move: targets.lua)
+function M.move_lfo_rate(n, hz) if lfos[n] then lfos[n].moved = hz end end
 
 local function check_eg(e)
   if type(e) ~= "table" then return nil, "not a table" end
@@ -836,6 +876,38 @@ function M.route(spec)
   routes[#routes + 1] = r
   rebuild()
   return spec
+end
+
+-- The depth of the performance's route n, and as another route has it now (nil: no such route); what its
+-- target's range is (nil: not known). Set: true, or nil and why
+local function in_slot(n)
+  for i = 1, #routes do
+    if routes[i].slot == n then return routes[i] end
+  end
+end
+function M.depth(n)
+  local r = in_slot(n)
+  if r then return r.depth, r.moved or r.depth end
+end
+function M.depth_span(n)
+  local r = in_slot(n)
+  local key = r and r.keys[1]
+  local t = key and key[2]
+  return t and t.min and t.max and t.max - t.min
+end
+function M.set_depth(n, v)
+  local r = in_slot(n)
+  if not r then return nil, ("no route %d"):format(n) end
+  if not finite(v) then return nil, "depth: a number" end
+  r.depth, r.moved, r.spec.depth = v, nil, v
+  local own = perf and type(perf.routes) == "table" and perf.routes[n]
+  if own then own.depth = v end
+  return true
+end
+-- (its target's move: targets.lua)
+function M.move_depth(n, v)
+  local r = in_slot(n)
+  if r then r.moved = v end
 end
 
 function M.remove(spec)
@@ -1152,7 +1224,7 @@ function M.run(now)
 
   for _, x in pairs(targets) do x.sum = 0 end
   for _, r in ipairs(routes) do
-    local v = r.fn(now) * r.depth
+    local v = r.fn(now) * (r.moved or r.depth)
     if r.by then v = v * r.by(now) end
     if v ~= v or v == 1/0 or v == -1/0 then v = 0 end   -- (a source gone wrong: no NaN reaches a target)
     for _, k in ipairs(r.keys) do
@@ -1182,8 +1254,12 @@ function M.run(now)
         end
       end
     else
+      if x.t.renew then                 -- (a script's setting: its script may have come since, or a route's its target)
+        x.t.renew(x.t)
+        x.lo, x.hi = x.t.min, x.t.max
+      end
       local v = x.t.get(x.tg)
-      if type(v) == "number" then
+      if type(v) == "number" and x.lo then
         v = v + x.sum
         if x.t.whole then v = floor(v + 0.5) end
         if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end

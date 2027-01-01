@@ -5,9 +5,9 @@
 --   M.api(synth, host)  puts these in synth:
 --     voice_load, voice_update, voice_bytes, voice_ext   the voice as the DX7's bytes
 --     voice_get, voice_set      a parameter as the voice keeps it (an algorithm 0-31)
---     op_mask, op_ext, set_wave, wave, amount_offset, op_gain, key_curve   (below)
+--     op_mask, op_ext, set_wave, wave, amount_offset, op_gain, op_pitch, key_curve   (below)
 --     sysex_kind, sysex_voice_load, voice_dump, ext_dump, ...   for dx7sysex.lua
---   M.live(tg, path, v)   opN.amount and opN.gain
+--   M.live(tg, path, v)   opN.amount, opN.gain and opN.pitch
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -122,9 +122,10 @@ function D.feel(v, name)
   return moves
 end
 
--- opN.amount and opN.gain, as a value set (a curve moves them in the engine)
+-- opN.amount, opN.gain and opN.pitch, as a value set (a curve moves them in the engine)
 function D.live(tg, path, x)
   local op, what = path:match("^op(%d)%.(%a+)$")
+  if what == "pitch" then return native.md_tg_op_pitch(tg, tonumber(op), x) end
   local set = what == "gain" and native.md_tg_op_gain or native.md_tg_op_amount_offset
   set(tg, tonumber(op), math.floor(x))
 end
@@ -229,9 +230,10 @@ function D.api(M, host)
 
   -- The modulation of an operator's amount (a blend's: waves.lua), -99 to 99, added to every
   -- note's; and its gain, -99 to 99 steps of 0.75 dB (-74 to +74 dB) added to its level in
-  -- every note (after its envelope): a tremolo, a fade or a crossfade of one operator. Never
-  -- saved, and 0 again at a voice load or a System Reset. The curve targets "opN.amount" and
-  -- "opN.gain" (modmatrix) set them too, at audio rate.
+  -- every note (after its envelope): a tremolo, a fade or a crossfade of one operator; and its pitch, -48
+  -- to 48 semitones (not in whole ones only) added to its own, a fixed frequency's too. Never
+  -- saved, and 0 again at a voice load or a System Reset. The curve targets "opN.amount",
+  -- "opN.gain" and "opN.pitch" (modmatrix) set them too, at audio rate.
   local function moved(what)
     return function(tg, op, x)
       if not state(tg) then return no_tg(tg) end
@@ -240,14 +242,15 @@ function D.api(M, host)
       return true
     end
   end
-  M.amount_offset, M.op_gain = moved "amount", moved "gain"
+  M.amount_offset, M.op_gain, M.op_pitch = moved "amount", moved "gain", moved "pitch"
 
-  -- A System Reset: none of a script's gains and amount offsets is left (an operator, or a
+  -- A System Reset: none of a script's gains, pitches and amount offsets is left (an operator, or a
   -- whole TG, silent until its next voice)
   hooks.on_release("operators", nil, function()
     for tg = 1, native.md_tg_count() do
       for op = 1, 6 do
         native.md_tg_op_gain(tg, op, 0)
+        native.md_tg_op_pitch(tg, op, 0)
         native.md_tg_op_amount_offset(tg, op, 0)
       end
     end

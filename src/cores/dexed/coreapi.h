@@ -59,6 +59,8 @@
 	X (void, md_tg_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
 	/* Added to an operator's level (-99..99, 0.75 dB steps) in every note */ \
 	X (void, md_tg_op_gain, (unsigned nTG, unsigned nOp, int nGain)) \
+	/* Added to an operator's pitch (-48..48 semitones) in every note */ \
+	X (void, md_tg_op_pitch, (unsigned nTG, unsigned nOp, float fSemitones)) \
 	/* The harmonic tables (lua/waves.lua keeps the cache): md_wave_table */ \
 	/* builds slot nSlot (1..md_wave_table_slots ()) from nCount */ \
 	/* harmonics (pAmps, pPhases in radians; NULL: 0), peak 1; 0 if it */ \

@@ -191,3 +191,9 @@ void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain)
 	if (pTG && Op (nOp)) pTG->setOpGain (nOp - 1, nGain);		// (held to -99..99)
 }
 
+void md_tg_op_pitch (unsigned nTG, unsigned nOp, float fSemitones)
+{
+	CToneGenerator *pTG = TG (nTG);
+	if (pTG && Op (nOp)) pTG->setOpPitch (nOp - 1, fSemitones);	// (held to -48..48)
+}
+

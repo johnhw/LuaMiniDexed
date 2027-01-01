@@ -9,8 +9,8 @@
 --                   "prefix": "tg{tg}.voice.osc{n}.", "rows": [ ... ] }, ... ],
 --     "lists": { "fonts": [ "", "grand.sf2" ] } }
 -- A group is of the "voice", the "tg", the "effects", the "host" (the whole synth), the "mod"
--- (the performance's modulation matrix), or "moved": what only a route can move (tg1.op1.gain),
--- not asked for. A row:
+-- (the performance's modulation matrix), or "moved": what only a route can move (tg1.op1.gain, a script's
+-- number), not asked for. A row:
 --   { "path": "width", "label": "Width", "kind": "number" (whole), "real", "bool", "choice"
 --     or "string", "default", "min", "max", "step", "unit", "log", "choices", "list" (what a
 --     string may be: one of lists), "size", "init" (what a new voice has), "doc", "names" (the choices'
@@ -79,6 +79,7 @@ local perf = require "perffile"
 local performance = require "performance"
 local response = require "response"
 local sched = require "sched"
+local scriptdata = require "scriptdata"
 local scripts = require "scripts"
 local spec_of = require "corespec"
 local synth = require "synth"
@@ -132,6 +133,23 @@ local function matrix_groups(add)
   for i, k in ipairs(LevelTimes) do
     rows[i] = { path = k, kind = "number", default = modmatrix.level_time(k), min = 0, max = 5000, unit = "ms",
                 label = fx.label(k) }
+  end
+end
+
+-- What else only a route moves: the matrix's own, and the numbers of the scripts' settings. (A depth has no range
+-- here: it is its route's target's)
+local function other_moved(add)
+  local hz = modmatrix.LFORates
+  add { of = "moved", name = "lfo", label = "LFO {n}", count = modmatrix.LFOs, prefix = "mod.lfo{n}.",
+    rows = { { path = "rate", kind = "real", min = hz[1], max = hz[2], unit = "Hz", log = true, label = "Rate" } } }
+  add { of = "moved", name = "route", label = "Route {n}", count = modmatrix.Routes, prefix = "mod.route{n}.",
+    rows = { { path = "depth", kind = "real", label = "Depth" } } }
+  for _, s in ipairs(scriptdata.numbers()) do
+    local rows = {}
+    for i, row in ipairs(s.rows) do
+      rows[i] = { path = row[1], kind = row[2], min = row.min, max = row.max, label = row.label or fx.label(row[1]) }
+    end
+    add { of = "moved", name = "script", label = s.name, prefix = ("script.%s."):format(s.name), rows = rows }
   end
 end
 
@@ -234,6 +252,7 @@ function M.groups()
   matrix_groups(add)
   wheel_group(add)
   each(moved_groups)
+  other_moved(add)
   return list
 end
 
@@ -309,7 +328,7 @@ local function matrix_place(name)
   end
 end
 
-local Asked = { setting = true, voice = true, effect = true, macro = true }
+local Asked = { setting = true, voice = true, effect = true, macro = true, tempo = true }
 local function place(name)
   local at = places[name]
   if at then return at end

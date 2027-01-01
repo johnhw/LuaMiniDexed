@@ -407,7 +407,7 @@ function M.run(log)
   warns = modmatrix.set { egs = { { rates = { 1, 2, 3 }, levels = { 0, 0, 0, 0 } },
                 [2] = { rates = { 0, 0, 0, 0 }, levels = { 0, 0, 100, 0 } },
                 [3] = { rates = { 0, 0, 0, 0 }, levels = { 0, 0, 0, 0 }, trigger = "every" } },
-          routes = { { source = "eg5", target = "cutoff" } } }
+          routes = { { source = "eg9", target = "cutoff" } } }
   check(#warns == 4, "eg: bad ones refused: " .. table.concat(warns, "; "))
   check(modmatrix.source("eg2", function() return 0 end) == nil, "eg: a built-in name")
   modmatrix.clear()

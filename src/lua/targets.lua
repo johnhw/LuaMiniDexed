@@ -18,6 +18,10 @@
 --                                  to the voice's own, never saved: synthcore.lua's feel)
 --   "macro1" ... "macro8"          a macro (0-127: modmatrix.lua's; its name is not one)
 --   "tg3.cutoff", "all.cutoff"     TG 3's, every TG's (any of the above)
+--   "mod.lfo1.rate"                the matrix's LFO 1's rate (Hz; not of one that goes by the beat, but for a route)
+--   "mod.route3.depth"             the performance's route 3's depth, in that route's units
+--   "tempo"                        the tempo that plays, in beats a minute: the performance's own, where
+--                                  "tempo.bpm" is the setting for those that have none
 --   "reverb.size", "eq.low_gain"   an effect parameter (fx.lua); the master
 --                                  compressor's: "master.compressor.ratio"
 --                                  ("compressor.ratio" is a TG's)
@@ -31,7 +35,7 @@
 --                                  settings, as its menu item sets it. Found again at each
 --                                  use, so a CC map or a learnt CC read before the script
 --                                  loads moves it once the script is there (and does
---                                  nothing meanwhile). No modulation route moves one
+--                                  nothing meanwhile). A modulation route moves a number
 --
 -- Every name means the same, in the same units, wherever it is used: a
 -- CC, MIDI learn, an action, a curve (curves.lua: the targets with an
@@ -41,7 +45,7 @@
 --
 --   targets.find(path)    a target, or nil and why: { path, name, kind =
 --                         "setting", "control", "engine", "voice",
---                         "effect", "venue", "macro", "script" or "config", tg = n | "all" | nil
+--                         "effect", "venue", "macro", "lfo", "depth", "tempo", "script" or "config", tg = n | "all" | nil
 --                         (per-TG kinds), row = { name, kind, default,
 --                         min =, max =, choices =, ... } (kinds.lua: what its values
 --                         are; none: a playing control), numbers (true: get
@@ -49,7 +53,8 @@
 --                         not the value as a file has it), min, max (numbers: their range), whole and
 --                         choice (the row says: integers; a switch or one of a
 --                         list), step (it has only the values so far apart: the phaser's stages), curve (the audio-rate form),
---                         fixed (true: a modulation route may not move it),
+--                         fixed (true: a modulation route may not move it), later (true: what it names is not
+--                         there yet, a script or a route),
 --                         part (a parameter of one of several parts alike of the
 --                         voice: { n, label = "OP2", prefix = "op2." }) and key
 --                         (one name for that parameter of them all, "op.level",
@@ -330,6 +335,61 @@ function Kinds.macro(name)              -- a macro of the performance's (modmatr
      applied = function() return matrix.value("macro" .. n) * 127 end }
 end
 
+-- What a target's row says of its values
+local function by_row(t, row)
+  local kind = row and row[2]
+  t.whole = row and kind ~= "real"
+  t.choice = row and (kind == "bool" or kind == "choice" or row.names ~= nil) or nil
+end
+
+-- The matrix's own: an LFO's rate, and the depth of a route of the performance's
+function Kinds.lfo(name)
+  local n = tonumber(name:match("^mod%.lfo(%d+)%.rate$"))
+  local matrix = n and require "modmatrix"
+  if not n or n < 1 or n > matrix.LFOs then return nil end
+  local lo, hi = matrix.LFORates[1], matrix.LFORates[2]
+  return { kind = "lfo", lfo = n, row = { name, "real", 1, min = lo, max = hi, log = true, unit = "Hz" }, min = lo, max = hi,
+     get = function() return (matrix.lfo_rate(n)) end,
+     set = function(_, v) return matrix.set_lfo_rate(n, v) end,
+     move = function(_, v) matrix.move_lfo_rate(n, v) end,
+     applied = function() return (select(2, matrix.lfo_rate(n))) end }
+end
+
+local MostDepth = 1e6           -- (a route may go past its target's range, and a route to a depth too)
+function Kinds.depth(name)
+  local n = tonumber(name:match("^mod%.route(%d+)%.depth$"))
+  local matrix = n and require "modmatrix"
+  if not n or n < 1 or n > matrix.Routes then return nil end
+  -- (a knob's range: its target's, each way; the route may be another by then, or not there yet)
+  local function renew(t)
+    local span = matrix.depth_span(n)
+    if t.row and t.row.max == span then return end
+    t.row = span and { name, "real", 0, min = -span, max = span } or nil
+    by_row(t, t.row)
+  end
+  return { kind = "depth", route = n, min = -MostDepth, max = MostDepth, renew = renew,
+     get = function() return (matrix.depth(n)) end,
+     set = function(_, v) return matrix.set_depth(n, v) end,
+     move = function(_, v) matrix.move_depth(n, v) end,
+     applied = function() return (select(2, matrix.depth(n))) end,
+     from_cc = function(v)
+      local span = matrix.depth_span(n)
+      return span and (v - 64) / (v >= 64 and 63 or 64) * span
+     end }
+end
+
+-- The tempo that plays. (No route: what goes by the beat would chase it)
+function Kinds.tempo(name)
+  if name ~= "tempo" then return nil end
+  local tempo = require "tempo"
+  local row = config.row("tempo.bpm")
+  return { kind = "tempo", row = { name, "real", row[3], min = row.min, max = row.max, unit = "bpm" }, min = row.min, max = row.max,
+     fixed = true,
+     get = function() return tempo.bpm() end,
+     set = function(_, v) return tempo.set_bpm(v) end,
+     from_cc = function(v) return floor(row.min + (row.max - row.min) * v / 127 + 0.5) end }
+end
+
 function Kinds.config(name)             -- a setting (configschema.lua)
   local row = config.row(name)
   if not row then return nil end
@@ -365,30 +425,27 @@ function M.missing(path)
   return why
 end
 
--- What a target's row says of its values
-local function by_row(t, row)
-  local kind = row and row[2]
-  t.whole = row and kind ~= "real"
-  t.choice = row and (kind == "bool" or kind == "choice" or row.names ~= nil) or nil
-end
-
 function Kinds.script(name)
   local script, key = script_path(name)
   if not script then return nil end
   local function row_now() return script_setting(script, key) end
+  local function of_cfg(fn)             -- (nothing while the script is not there)
+    return function(_, v)
+      local cfg = scriptdata.find(script)
+      if cfg then return fn(cfg, key, v) end
+    end
+  end
   local function renew(t)               -- (the script may have come, gone, or been loaded again: M.at)
     local row = row_now()
+    t.later = not row and scriptdata.find(script) == nil or nil
     if row == t.row then return end
     local number = row and (row[2] == "number" or row[2] == "real")
     t.row, t.min, t.max = row, number and row.min or nil, number and row.max or nil
     by_row(t, row)
   end
-  return { kind = "script", script = script, renew = renew, fixed = true,
-     get = function()
-      local row, cfg = row_now()
-      if row then return cfg[key] end
-      return nil
-     end,
+  return { kind = "script", script = script, renew = renew,
+     get = of_cfg(scriptdata.value), move = of_cfg(scriptdata.move),
+     applied = of_cfg(function(cfg) return cfg[key] end),
      set = function(_, v)
       local cfg, why = scriptdata.find(script)
       if not cfg then return nil, why end
@@ -402,7 +459,7 @@ end
 
 -- In this order: a name that is both a setting and a control is the setting
 -- (find), the control for a CC (M.cc)
-local Order = { "setting", "control", "engine", "voice", "feel", "effect", "venue", "macro", "script", "config" }
+local Order = { "setting", "control", "engine", "voice", "feel", "effect", "venue", "macro", "lfo", "depth", "tempo", "script", "config" }
 
 function M.find(path)
   if type(path) ~= "string" then return nil, "not a name" end

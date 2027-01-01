@@ -5,6 +5,10 @@
 --   scriptdata.settings(name, rows, apply, changed), .range(cfg, key), .put(cfg, key, v)
 --                                performance.script_settings, setting_range, set_setting (below)
 --   scriptdata.rows(cfg), .row(cfg, key)   the rows, for a menu made of them
+--   scriptdata.value(cfg, key)   the setting, where cfg[key] is as a modulation route may have it now
+--   scriptdata.move(cfg, key, v) a route's: the script has v in cfg, and runs changed; what is set, saved and shown stays.
+--                                nil: as it is set again
+--   scriptdata.numbers()         { { name, rows }, ... }: what a route may move, of each script
 --   scriptdata.find(name)        the settings that the script registered under name (the last made), or
 --                                nil and why: what the target "script.NAME.KEY" moves (targets.lua)
 --   scriptdata.ccs()             { [CC] = "script.NAME.KEY" }: the rows' cc (below). scriptdata.on_ccs() is called when they
@@ -52,7 +56,8 @@ function M.get() return data end
 -- changed(cfg, name), if given, runs after one is set by a menu (menu.setting_item),
 -- performance.set_setting(cfg, name, value) or the setting's target ("script.NAME.KEY": a CC, MIDI
 -- learn, OSC, set:PATH). It runs as the script's own (one that fails is not run again).
--- It goes when the script is unloaded.
+-- It goes when the script is unloaded. A modulation route may move a number ("script.NAME.KEY"): cfg then has it as it
+-- is moved, and changed runs each time it is another (at most every 5 ms).
 --
 -- { copies = { 0, 0, 63 }, hold = { false } } is read too, as scripts up to lua-1.6 have it: a default,
 -- min and max (whole: whole numbers only), or a switch; and in a performance a switch may be 0 or 1, as
@@ -110,7 +115,16 @@ local function valid(row, v)
   return (kinds.check[kind](v, row))
 end
 
+-- What is set of one: under what a route has made of it, unless the script wrote over that
+function M.value(cfg, key)
+  local s = of[cfg]
+  local m = s and s.moved and s.moved[key]
+  if m and cfg[key] == m.to then return m.set end
+  return cfg[key]
+end
+
 local function read_settings(s)
+  s.moved = nil
   local saved = type(data[s.name]) == "table" and data[s.name] or {}
   s.unread = {}                         -- (of a later version of the script, say: a save has it again, while its default stands)
   for _, row in ipairs(s.rows) do
@@ -186,18 +200,49 @@ function M.range(cfg, key)
   return row.min, row.max, row[3]
 end
 
+local function tell(s, key)
+  if s.changed and not hooks.call(s, "settings of " .. s.name, s.changed, s.cfg, key) then
+    s.changed = nil                     -- (failed: not run again)
+  end
+end
+
 -- cfg's setting key put to v: true, or nil and why
 function M.put(cfg, key, v)
   local row, why = M.row(cfg, key)
   if not row then return nil, why end
   local value = valid(row, v)
   if value == nil then return nil, ("%s: %s is not %s"):format(key, tostring(v), kinds.expect(row) or "a table") end
-  cfg[key] = value
   local s = of[cfg]
-  if s.changed and not hooks.call(s, "settings of " .. s.name, s.changed, cfg, key) then
-    s.changed = nil                     -- (failed: not run again)
-  end
+  if s.moved then s.moved[key] = nil end
+  cfg[key] = value
+  tell(s, key)
   return true
+end
+
+function M.move(cfg, key, v)
+  local s, row = of[cfg], M.row(cfg, key)
+  if not row then return end
+  local set = M.value(cfg, key)
+  local to = v ~= nil and valid(row, v) or set
+  s.moved = s.moved or {}
+  s.moved[key] = v ~= nil and { set = set, to = to } or nil
+  if cfg[key] == to then return end
+  cfg[key] = to
+  tell(s, key)
+end
+
+function M.numbers()
+  local list, seen = {}, {}
+  for i = #settings, 1, -1 do           -- (of two of one name the last: find)
+    local s, rows = settings[i], {}
+    for _, row in ipairs(s.rows) do
+      if (row[2] == "number" or row[2] == "real") and row.min and row.max then rows[#rows + 1] = row end
+    end
+    if not seen[s.name] and #rows > 0 then list[#list + 1] = { name = s.name, rows = rows } end
+    seen[s.name] = true
+  end
+  table.sort(list, function(a, b) return a.name < b.name end)
+  return list
 end
 
 function M.find(name)
@@ -247,7 +292,7 @@ function M.gather(p)
     local own, out = extra[s.name], {}
     for k, v in pairs(type(own) == "table" and own or {}) do out[k] = v end
     for _, row in ipairs(s.rows) do
-      local v = s.cfg[row[1]]
+      local v = M.value(s.cfg, row[1])
       out[row[1]] = nil
       if util.same(v, row[3]) then v = s.unread[row[1]] end
       if v ~= nil then out[row[1]] = util.copy(v) end

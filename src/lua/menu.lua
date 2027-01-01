@@ -1226,7 +1226,7 @@ function M.setting_item(cfg, key)
       if kind == "bool" then return v and "On" or "Off" end
       return tostring(v)
     end,
-    get = function() return cfg[key] end,
+    get = function() return scriptdata.value(cfg, key) end,
     set = function(v) assert(scriptdata.put(cfg, key, v)) end,
   }
 end

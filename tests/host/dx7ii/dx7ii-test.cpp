@@ -11,6 +11,7 @@
 //   differing, the mean near none;
 // - the pitch EG's range: 2, 1 and 1/2 octaves, a quarter, an eighth and a
 //   sixteenth of the DX7's 8; by velocity, in proportion to it.
+// - an operator's pitch (Dexed::setOpPitch, opN.pitch);
 // - an operator's gain (Dexed::setOpGain, the opN.gain target): 0 as none,
 //   sample for sample; -16, 12 dB quieter; +8, 6 dB louder; +60, silent all
 //   the same once its release has ended.
@@ -254,6 +255,40 @@ int main (void)
 	s_Gain[0] = 0;
 	snprintf (what, sizeof what, "gain -16: %.2f dB; +8: %.2f dB (want -12, +6)", down, up);
 	Check (fabs (down + 12) < 0.3 && fabs (up - 6) < 0.3, what);
+
+	// An operator's pitch (Dexed::setOpPitch, the opN.pitch target): 0 as none, 12 an octave, of a fixed
+	// frequency too, and under a held note
+	{
+		Play (voice, 69, 100, false);
+		const double f0 = Frequency ();
+		s_Ctrls.setOpPitch (5, 1 << 24);
+		Play (voice, 69, 100, false);
+		const double fUp = Cents (Frequency (), f0);
+		s_Ctrls.setOpPitch (5, -(1 << 24) / 24);
+		Play (voice, 69, 100, false);
+		const double fDown = Cents (Frequency (), f0);
+		voice[5 * 21 + 17] = 1;				// (OP1 fixed: 10 ^ 2 Hz)
+		voice[5 * 21 + 18] = 2;
+		Play (voice, 69, 100, false);
+		const double fFixed = Frequency ();
+		voice[5 * 21 + 17] = 0;
+		voice[5 * 21 + 18] = 1;
+		snprintf (what, sizeof what, "pitch +12: %.2f cents; -0.5: %.2f; a fixed 100 Hz at -0.5: %.2f Hz", fUp, fDown, fFixed);
+		Check (fabs (fUp - 1200) < 0.5 && fabs (fDown + 50) < 0.5 && fabs (Cents (fFixed, 100) + 50) < 2, what);
+		s_Ctrls.setOpPitch (5, 0);
+		Dx7Note note;
+		note.init (voice, 69, 100, 69, -1, &s_Ctrls);
+		memset (s_Out, 0, sizeof s_Out);
+		for (unsigned b = 0; b < Blocks; b++)
+		{
+			if (b == 100) s_Ctrls.setOpPitch (5, 7 * (1 << 24) / 12);
+			note.compute (s_Out + b * _N_, 1 << 23, 0, &s_Ctrls);
+		}
+		s_Ctrls.setOpPitch (5, 0);
+		const double fHeld = Cents (Frequency (), f0);
+		snprintf (what, sizeof what, "pitch +7 under a held note: %.2f cents", fHeld);
+		Check (fabs (fHeld - 700) < 0.5, what);
+	}
 
 	// ... raised, the note still ends: at the envelope's floor it is not
 	{

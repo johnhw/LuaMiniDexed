@@ -173,7 +173,7 @@ function M.run(log)
   check("missing: the CC's", (said[2] or ""):match("lopper") ~= nil, true)
   check("missing: the NRPN's", (said[3] or ""):match("bras") ~= nil, true)
   check("not a setting of it", (targets.find("script.t_api.nothing").set(nil, 1)), nil)
-  check("no route moves it", (modmatrix.movable(t)), nil)
+  check("a route moves a number, not a choice", modmatrix.movable(t) and not modmatrix.movable(bars), true)
   check("not a TG's", (targets.find("tg2.script.t_api.gate")), nil)
 
   -- the menu: the script's items first, in their order, then the settings not named

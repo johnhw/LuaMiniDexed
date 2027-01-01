@@ -104,6 +104,7 @@ public:
 		Locked ([&] { Dexed::setOpAmountOffset (op, offset); });
 	}
 	void setOpGain (uint8_t op, int gain)	{ Locked ([&] { Dexed::setOpGain (op, gain); }); }
+	void setOpPitch (uint8_t op, float semitones) { Locked ([&] { Dexed::setOpPitch (op, semitones); }); }
 
 	// The compressor's settings, all five (dB, dBFS, the ratio, ms), under the
 	// lock: the render reads them sample by sample. Read under it too: of two set at once, by core 0
@@ -140,7 +141,7 @@ public:
 	void Retune (void)				{ Locked ([&] { doRefreshVoice (); }); }
 
 	// Curve targets of its own (CCurves::TargetCore on)
-	static const unsigned CurveTargets = 12;
+	static const unsigned CurveTargets = 18;
 	static const TCurveTarget CurveTarget[CurveTargets];
 	void ApplyCurveTarget (unsigned n, float fValue);
 	float GetCurveTarget (unsigned n);

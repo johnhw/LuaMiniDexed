@@ -125,6 +125,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `synth.voice_set(tg, field, v)`, `synth.voice_get(tg, field)` | A voice parameter, as the voice keeps it (the DX7's: its bytes, algorithm 0-31): `"algorithm"`, `"op3.level"`, `"lfo.speed"` |
 | `synth.set_wave(tg, op, name, params)`, `synth.wave(tg, op)` | An operator's wave |
 | `synth.op_gain(tg, op, x)`, `synth.amount_offset(tg, op, x)` | An operator's level, moved from the voice's (-99 to 99, steps of 0.75 dB); its wave's amount, moved from the voice's (-99 to 99): as the `opN.gain` and `opN.amount` targets |
+| `synth.op_pitch(tg, op, x)` | An operator's pitch, moved from the voice's (-48 to 48 semitones): as the `opN.pitch` targets |
 | `synth.key_curve(n, spec)` | Key curve n (1-16), for every TG: a function of the note, `{ note, offset }` points or 128 offsets; `nil`: flat |
 | `synth.note_on(tg, note, vel)`, `synth.note_off(tg, note)`, `synth.silence(tg)` | Plays one TG, whatever its channel |
 | `synth.layer_gain(tg, what, fn)` | How loud the TG has each `"note"` or `"velocity"`: `fn(0-127)` gives 0 to 1; `nil`: none ([Layers of your own](using_lua.md#layers-of-your-own)) |

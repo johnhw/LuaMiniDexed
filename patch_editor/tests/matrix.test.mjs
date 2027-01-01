@@ -18,12 +18,13 @@ const Description = { mod: { sources: ['mod_wheel'], shapes: ['sine'] }, groups:
 		{ path: '', kind: 'number', min: 0, max: 127 }, { path: '.name', kind: 'string' }] },
 	{ of: 'mod', name: 'route', count: 4, prefix: 'mod.route{n}', rows: [{ path: '', kind: 'route' }] },
 	{ of: 'moved', name: '', prefix: 'tg{tg}.', rows: [{ path: 'pitch_bend', kind: 'real', min: -1, max: 1 }] },
+	{ of: 'moved', name: 'route', count: 2, prefix: 'mod.route{n}.', rows: [{ path: 'depth', kind: 'real' }] },
 ] };
 
 test('what a route can move', () => {
 	const t = routeTargets(Description);
 	assert.deepEqual([...t.keys()], ['op1.level', 'op1.mode', 'op1.on', 'op2.level', 'op2.mode', 'op2.on',
-		'cutoff', 'delay.time', 'macro1', 'macro2', 'pitch_bend']);
+		'cutoff', 'delay.time', 'macro1', 'macro2', 'pitch_bend', 'mod.route1.depth', 'mod.route2.depth']);
 	assert.deepEqual(t.get('op1.mode'), { min: 0, max: 1, step: 1, unit: undefined, perTg: true });
 	assert.equal(t.get('delay.time').perTg, false);
 	const range = target => routeRange(t, { target });
@@ -31,6 +32,10 @@ test('what a route can move', () => {
 	assert.equal(range('delay.time').step, null);
 	assert.equal(range('nothing'), undefined);
 	assert.equal(routeRange(t, {}), undefined);
+	// (a depth: as far as its route's target goes, each way)
+	const others = { 1: { target: 'tg2.cutoff' }, 2: { target: 'mod.route2.depth' } };
+	const depth = n => routeRange(t, { target: `mod.route${n}.depth` }, i => others[i]);
+	assert.deepEqual([depth(1).min, depth(1).max, depth(1).perTg, depth(2), depth(3)], [-99, 99, false, undefined, undefined]);
 	assert.deepEqual(matrixNames(Description), ['mod.', 'macro1', 'macro1.name', 'macro2', 'macro2.name']);
 });
 

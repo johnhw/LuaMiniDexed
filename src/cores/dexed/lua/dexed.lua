@@ -70,11 +70,12 @@ return {
     { "pitch_eg_velocity", "bool", false, move = "step", label = "PEG Vel Sw" },
   },
 
-  -- An operator's wave's amount and its level, moved from the voice's; never saved
+  -- An operator's wave's amount, its level and its pitch, moved from the voice's; never saved
   live = {
     { group = "op", count = 6,
       { "amount", "number", 0, min = -99, max = 99, move = "audio" },
-      { "gain", "number", 0, min = -99, max = 99, move = "audio", doc = "steps of 0.75 dB" } },
+      { "gain", "number", 0, min = -99, max = 99, move = "audio", doc = "steps of 0.75 dB" },
+      { "pitch", "real", 0, min = -48, max = 48, unit = "st", move = "audio" } },
   },
 
   tg = {

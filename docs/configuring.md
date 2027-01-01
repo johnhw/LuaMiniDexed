@@ -2465,8 +2465,9 @@ The TG menu's Response steps through the named curves; a table shows as Custom.
 A performance's `mod` table holds its LFOs, envelopes, macros and routes. A route moves a
 target by what a source gives: an LFO, an envelope, a macro, a controller, the velocity, how
 loud a TG is. The patch editor's [live page](patch_editor.md#the-live-page) edits it as it plays. Each target's value is its
-setting plus what every route to it adds, worked out every 5 ms; most glide there at
-audio rate, so they do not step.
+setting plus what every route to it adds. The sources are looked at every 5 ms, one value for the
+whole TG; most targets glide from one to the next at audio rate, so they do not step. That is fine for an LFO or
+an envelope, and not for one sound to modulate another: for that there are the DX7's operators.
 
 ```lua
 mod = {
@@ -2494,7 +2495,7 @@ mod = {
 
 | Field | Meaning |
 |---|---|
-| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note`, `eg1`-`eg4` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); `macro1`-`macro8`, `tg1_level`, `tg2_level`, ... (0 to 1); a script's source by name |
+| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note`, `eg1`-`eg8` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); `macro1`-`macro8`, `tg1_level`, `tg2_level`, ... (0 to 1); a script's source by name |
 | `by` | a second source (any of the above), which scales the depth: at 0 the route does nothing, at 1 all of it |
 | `target` | what moves (below); `"tg2.cutoff"` names the TG |
 | `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
@@ -2527,7 +2528,7 @@ Their values are saved with the performance. As soon as a performance has a rout
 `level_release` ms (150), which are fields of `mod` beside `routes`, 0 to 5000. A route from one TG's
 level to another's volume, with a negative depth, makes room for the first as it plays.
 
-**Envelopes** (`egs`, the sources `eg1`-`eg4`) are four-stage envelopes started by the
+**Envelopes** (`egs`, the sources `eg1`-`eg8`) are four-stage envelopes started by the
 notes, like a DX7II's pan EG. An envelope rests at its level 4. A note starts it
 towards level 1, then level 2, then level 3, where it stays while keys are held; when
 the last key is let go it goes back to level 4. Each stage starts from where the last
@@ -2561,7 +2562,9 @@ and a route.
   numeric TG settings but `polyphony`; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`
   (a wave's amount moved from the voice's own, -99 to 99); `op1.gain` to `op6.gain`
   (an operator's level, -99 to 99 steps of 0.75 dB: a tremolo or a fade of one
-  operator, a carrier's loudness or a modulator's brightness). These move at audio rate, but for the notes'
+  operator, a carrier's loudness or a modulator's brightness); `op1.pitch` to `op6.pitch` (an operator's
+  pitch, -48 to 48 semitones added to its own, smoothly where `op1.coarse` and `op1.fine` go in steps: a
+  modulator bent away from its ratio and back). These move at audio rate, but for the notes'
   (`note_shift`, `note_low`, `velocity_high`, ...), which are for the next note.
 - **A voice parameter** (`"op3.level"`, `"voice.feedback"`; not `"op3.wave"`): on the DX7 it is
   moved every 5 ms in its own steps, so use it for slow movement. On the DX7 the notes held go on
@@ -2569,6 +2572,30 @@ and a route.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
   compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
+- **The matrix itself:** `mod.lfo1.rate` (Hz, 0.01 to 50), so that an LFO speeds up by the wheel. One that goes by
+  the beat leaves it while a route moves its rate, and is with it again after. `mod.route2.depth` is the depth of the second route in the list,
+  in that route's units: with a depth of 0 there, the wheel and the aftertouch can each open it.
+- **A script's setting** that is a number: `"script.arpeggio.gate"`. The script plays by it as it is moved; its
+  menu shows, and a save keeps, what was set.
+
+The same names work for a CC, MIDI learn and OSC, which set them. So does `tempo`, the tempo that plays (beats a
+minute): `midi.cc[21] = "tempo"`. It moves a performance's own tempo too, where `tempo.bpm` is only for
+those that have none. No route moves the tempo.
+
+An LFO that the wheel speeds up, and a vibrato that the wheel and the aftertouch both open:
+
+```lua
+mod = {
+  lfos = { { shape = "triangle", rate = 2 }, { shape = "sine", rate = 5.5 } },
+  routes = {
+    { source = "lfo1", target = "cutoff", depth = 30 },
+    { source = "lfo2", target = "pitch_bend", depth = 0 },          -- route 2: closed
+    { source = "mod_wheel", target = "mod.lfo1.rate", depth = 8 },  -- 2 to 10 Hz
+    { source = "mod_wheel", target = "mod.route2.depth", depth = 0.1 },
+    { source = "aftertouch", target = "mod.route2.depth", depth = 0.2 },
+  },
+},
+```
 
 `poly_aftertouch` is the pressure of the hardest-pressed key held: one value for the
 channel, or for every channel without `channel`. A change made while a route moves a

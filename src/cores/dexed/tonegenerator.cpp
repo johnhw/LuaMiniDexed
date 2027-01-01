@@ -119,17 +119,24 @@ void CToneGenerator::ApplyController (unsigned nParam, int nValue, const float *
 	ControllersRefresh ();		// after each change
 }
 
-// The operators' amounts (a wave's: added to the voice's) and levels (steps of 0.75 dB)
+// The operators' amounts (a wave's: added to the voice's), levels (steps of 0.75 dB) and pitches (semitones)
 const TCurveTarget CToneGenerator::CurveTarget[CurveTargets] =
 {
 	{"op1.amount", -99.0f, 99.0f}, {"op2.amount", -99.0f, 99.0f}, {"op3.amount", -99.0f, 99.0f},
 	{"op4.amount", -99.0f, 99.0f}, {"op5.amount", -99.0f, 99.0f}, {"op6.amount", -99.0f, 99.0f},
 	{"op1.gain", -99.0f, 99.0f}, {"op2.gain", -99.0f, 99.0f}, {"op3.gain", -99.0f, 99.0f},
 	{"op4.gain", -99.0f, 99.0f}, {"op5.gain", -99.0f, 99.0f}, {"op6.gain", -99.0f, 99.0f},
+	{"op1.pitch", -48.0f, 48.0f}, {"op2.pitch", -48.0f, 48.0f}, {"op3.pitch", -48.0f, 48.0f},
+	{"op4.pitch", -48.0f, 48.0f}, {"op5.pitch", -48.0f, 48.0f}, {"op6.pitch", -48.0f, 48.0f},
 };
 
 void CToneGenerator::ApplyCurveTarget (unsigned n, float fValue)
 {
+	if (n >= 12)
+	{
+		setOpPitch ((uint8_t) (n - 12), fValue);
+		return;
+	}
 	int nValue = (int) lrintf (fValue);
 	if (n < 6) setOpAmountOffset ((uint8_t) n, nValue);
 	else setOpGain ((uint8_t) (n - 6), nValue);
@@ -137,6 +144,7 @@ void CToneGenerator::ApplyCurveTarget (unsigned n, float fValue)
 
 float CToneGenerator::GetCurveTarget (unsigned n)
 {
+	if (n >= 12) return getOpPitch ((uint8_t) (n - 12));
 	return n < 6 ? getOpAmountOffset ((uint8_t) n) : getOpGain ((uint8_t) (n - 6));
 }
 

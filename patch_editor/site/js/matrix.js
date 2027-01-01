@@ -34,7 +34,8 @@ export function routeTargets(description) {
 			for (const r of g.rows) {
 				if (r.fixed || r.kind === 'string') continue;
 				const [min, max] = r.choices ? [0, r.choices.length - 1] : r.kind === 'bool' ? [0, 1] : [r.min, r.max];
-				if (min === undefined || max === undefined) continue;
+				const depth = g.of === 'moved' && g.name === 'route';		// (its range: routeRange)
+				if (!depth && (min === undefined || max === undefined)) continue;
 				const perTg = g.prefix.startsWith('tg{tg}.');
 				const name = g.prefix.replace('tg{tg}.', '').replace('{n}', n) + r.path;
 				if (!out.has(name)) out.set(name, { min, max, step: r.kind === 'real' ? null : 1, unit: r.unit, perTg });
@@ -44,7 +45,13 @@ export function routeTargets(description) {
 	return out;
 }
 
-export function routeRange(targets, route) {
+export function routeRange(targets, route, other = () => undefined) {
+	const own = /^mod\.route(\d+)\.depth$/.exec(route.target ?? '');
+	if (own) {
+		const moved = other(+own[1]);
+		const range = moved && !/^mod\.route/.test(moved.target ?? '') ? routeRange(targets, moved) : undefined;
+		return range && { min: range.min - range.max, max: range.max - range.min, step: range.step, unit: range.unit, perTg: false, tg: undefined };
+	}
 	const [, tg, name] = /^(?:(?:tg(\d+)|all)\.)?(.*)$/.exec(route.target ?? '');
 	const range = targets.get(name) ?? targets.get(route.target);
 	return range && { ...range, tg: tg ? +tg : undefined };
@@ -159,14 +166,15 @@ export function matrixTab(description, state, say = () => {}) {
 	const head = el('div', 'route head', ...['Source', 'Scaled by', 'Target', 'TGs', 'Depth', 'Channel', ''].map(s => el('span', '', s)));
 	const add = el('button', '', 'Add a route');
 	const none = el('p', 'about', 'No routes. A route moves a target by what its source gives: a controller, an LFO, an envelope, a macro, how loud a TG is.');
+	const other = n => state.get(`mod.route${n}`) || undefined;
 	function routeRow(n) {
 		const name = `mod.route${n}`;
 		const row = el('div', 'route');
 		row.dataset.path = name;
-		made(name, row, r => (r ? JSON.stringify(routeRange(targets, r) ?? 'none') : ''), (p, r) => {
+		made(name, row, r => (r ? JSON.stringify(routeRange(targets, r, other) ?? 'none') : ''), (p, r) => {
 			row.hidden = !r;
 			if (!r) return [];
-			const range = routeRange(targets, r);
+			const range = routeRange(targets, r, other);
 			const span = range ? range.max - range.min : 100;
 			const tg = range && (!range.perTg || range.tg) ? el('span', 'cellnote', range.tg ? `TG ${range.tg}` : 'all of it')
 				: typed(p('tg'), 'TGs', { show: tgText, read: tgOf, hint: 'Which TGs: 2, or 2, 3. Empty: every one' });

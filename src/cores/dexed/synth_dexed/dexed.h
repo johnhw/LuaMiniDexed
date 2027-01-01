@@ -264,6 +264,10 @@ class Dexed
     // OP1..OP6; -99..99, steps of 0.75 dB), at each block
     void setOpGain(uint8_t op, int gain);
     int8_t getOpGain(uint8_t op) { return op < 6 ? op_gain[op] : 0; }
+    // MiniDexed: added to every note's pitch of an operator (op 0..5 is
+    // OP1..OP6; -48..48 semitones, a fixed frequency too), at each block
+    void setOpPitch(uint8_t op, float semitones);
+    float getOpPitch(uint8_t op) { return op < 6 ? controllers.op_pitch[5 - op] * (12.0f / (1 << 24)) : 0; }
     void setSustain(bool sustain);
     bool getSustain(void);
     void setSostenuto(bool sostenuto);
