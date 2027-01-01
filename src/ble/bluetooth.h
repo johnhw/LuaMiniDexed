@@ -69,6 +69,7 @@ private:
 	bool Reset (void);
 	bool Ask (void);
 	bool Load (void);
+	bool SetRate (unsigned nBaud);
 	void SetAddress (void);
 	void Serve (void);
 
@@ -81,6 +82,7 @@ private:
 	bool m_bStop;				// to be stopped
 	bool m_bBroken;				// NimBLE gave up: not again before the next start of the Pi
 	bool m_bNoLine;				// the chip takes nothing any more
+	bool m_bFast;				// the line is at Baud, not FirstBaud
 	unsigned m_nSteps;
 	char m_Name[32];
 	u8 *m_pFirmware;			// (ours; null: none yet)

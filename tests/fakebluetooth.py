@@ -60,7 +60,7 @@ class Chip:
             0x1001: struct.pack("<BHBHH", version, 0x17E if self.loaded else 0, version, 305, 0x6119),
             0x1002: bytes(64), 0x1003: bytes.fromhex("bffecffedbff7b87"), 0x1005: struct.pack("<HBHH", 1021, 64, 8, 1),
             0x1009: bytes.fromhex("ac1f00c04543"), 0x2002: struct.pack("<HB", 251, 8), 0x2003: bytes(8), 0x2007: b"\7",
-            0x2018: bytes(range(8)), 0xFC14: b"Made up\0".ljust(248, b"\0")}
+            0x2018: bytes(range(8)), 0x0C14: b"Made up\0".ljust(248, b"\0")}
         if op in (0xFC4C, 0xFC4E):
             self.loaded += struct.pack("<HB", op, len(p)) + p
         if op == 0x200A:

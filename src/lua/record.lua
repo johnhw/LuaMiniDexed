@@ -547,6 +547,7 @@ end
 -- The volume to write to: "SD:" or a USB drive's, mounted
 function volume(settings)
   local want = settings.target
+  if not want then return nil, "not set up yet" end       -- (a screen asks before M.boot)
   local storage = require "storage"
   if want == "auto" then
     local drive = storage.first()

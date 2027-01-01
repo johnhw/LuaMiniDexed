@@ -26,10 +26,10 @@ static const unsigned ClockLookMs = 30000;
 enum
 {
 	OpReset			= 0x0C03,
+	OpReadName		= 0x0C14,
 	OpReadLocalVersion	= 0x1001,
 	OpReadAddress		= 0x1009,
 	OpSetAddress		= 0xFC01,	// (from here on Broadcom's)
-	OpReadName		= 0xFC14,
 	OpSetBaud		= 0xFC18,
 	OpDownload		= 0xFC2E,
 	OpWriteRAM		= 0xFC4C,
@@ -219,7 +219,7 @@ void CBluetooth::Goodbye (void)
 CBluetooth::CBluetooth (CMiniDexed *pSynthesizer)
 :	m_Device (pSynthesizer),
 	m_pUART (0),
-	m_bWanted (false), m_bStop (false), m_bBroken (false), m_bNoLine (false),
+	m_bWanted (false), m_bStop (false), m_bBroken (false), m_bNoLine (false), m_bFast (false),
 	m_nSteps (0), m_pFirmware (0), m_nFirmware (0), m_nLastPacket (0)
 {
 	memset (&m_Info, 0, sizeof m_Info);
@@ -263,6 +263,11 @@ void CBluetooth::Silence (void)
 	m_bStop = false;		// (it would end the wait for this answer too)
 	if (!m_bNoLine)
 	{
+		// (at the rate the next start begins with: one that it meets at another may hear nonsense, and then nothing)
+		if (m_bFast && SetRate (FirstBaud))
+		{
+			m_bFast = false;
+		}
 		Command (OpReset, 0, 0, 500);
 	}
 	delete [] m_pFirmware;
@@ -394,6 +399,19 @@ bool CBluetooth::Ask (void)
 	return true;
 }
 
+// Both ends of the line: the chip answers at the old rate, then changes
+bool CBluetooth::SetRate (unsigned nBaud)
+{
+	const u8 Rate[] = {0, 0, (u8) nBaud, (u8) (nBaud >> 8), (u8) (nBaud >> 16), 0};
+	if (!Command (OpSetBaud, Rate, sizeof Rate))
+	{
+		return false;
+	}
+	CScheduler::Get ()->MsSleep (10);
+	m_pUART->SetBaud (nBaud);
+	return true;
+}
+
 bool CBluetooth::Load (void)
 {
 	const unsigned nStart = CTimer::GetClockTicks ();
@@ -414,13 +432,11 @@ bool CBluetooth::Load (void)
 	{
 		return Fail ("the chip does not answer once it has its firmware");
 	}
-	const u8 Rate[] = {0, 0, (u8) Baud, (u8) (Baud >> 8), (u8) (Baud >> 16), 0};
-	if (!Command (OpSetBaud, Rate, sizeof Rate))
+	if (!SetRate (Baud))
 	{
 		return Fail ("the chip does not take the serial line's rate");
 	}
-	CScheduler::Get ()->MsSleep (10);
-	m_pUART->SetBaud (Baud);
+	m_bFast = true;
 	SetAddress ();
 	LOGNOTE ("Firmware loaded in %u ms", (CTimer::GetClockTicks () - nStart) / 1000);
 	return true;
