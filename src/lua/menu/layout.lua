@@ -490,6 +490,7 @@ M.Menus = {
     { "Load", "@performance", "load" }, { "Save", menu = "save", writes = true },
     { "Delete", "@performance", "delete", writes = true },
     { "Bank", "@perf_bank" }, { "PC Channel", "performance.select_channel", was = "PCCH", kept = true },
+    { "Echoes Go On", "performance.tails", kept = true },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
     { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
     { "USB Drive", menu = "stick" },

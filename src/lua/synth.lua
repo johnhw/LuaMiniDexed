@@ -578,15 +578,23 @@ function M.mute(on) native.md_mute_set(on and 1 or 0) end
 function M.muted() return native.md_mute_get() == 1 end
 
 -- The output's fade (a performance load's): set_fade moves it to target (0 to 1) over ms; faded() is true
--- while it is below 1 or on its way down. (md_fade_get is the gain that the last chunk ended at: with no
+-- while it is below 1 or on its way down. notes: the TGs fade, and what the effects make of them rings on; back
+-- to 1 they go both. fade_over(): the one that was asked for last has come to 0. (md_fade_get is the gain that the last chunk ended at: with no
 -- chunk since a fade out was asked for, it is still 1, and a load that went by it alone left the output
 -- silent)
-local fade_target = 1
-function M.set_fade(target, ms)
+local fade_target, of_notes = 1, false
+function M.set_fade(target, ms, notes)
   fade_target = target
-  native.md_fade_set(target, ms)
+  if target >= 1 then
+    native.md_fade_set(1, ms)
+    native.md_notes_fade_set(1, ms)
+    return
+  end
+  of_notes = notes and true or false
+  if of_notes then native.md_notes_fade_set(target, ms) else native.md_fade_set(target, ms) end
 end
-function M.faded() return fade_target < 1 or native.md_fade_get() < 1 end
+function M.faded() return fade_target < 1 or native.md_fade_get() < 1 or native.md_notes_fade_get() < 1 end
+function M.fade_over() return (of_notes and native.md_notes_fade_get or native.md_fade_get)() <= 0 end
 
 -- Chunks the sound device filled with silence since the start (each a gap
 -- heard: the audio took longer than its time)

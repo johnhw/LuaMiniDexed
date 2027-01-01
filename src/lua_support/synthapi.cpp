@@ -302,6 +302,16 @@ float md_fade_get (void)
 	return s_pSynth != 0 ? s_pEngine->GetFade () : 1.0f;
 }
 
+void md_notes_fade_set (float fTarget, float fMs)
+{
+	if (s_pSynth != 0 && fTarget >= 0.0f) s_pEngine->SetFade (fTarget, fMs, CSynthEngine::FadeNotes);
+}
+
+float md_notes_fade_get (void)
+{
+	return s_pSynth != 0 ? s_pEngine->GetFade (CSynthEngine::FadeNotes) : 1.0f;
+}
+
 void md_tg_param (unsigned nTG, unsigned nParam, int nValue)
 {
 	if (ToIndex (nTG, CConfig::AllToneGenerators) && nParam < TGParamCount)

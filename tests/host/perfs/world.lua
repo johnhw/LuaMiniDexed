@@ -119,6 +119,7 @@ return function(repo, out, files, cores, task)
     return n
   end
   N.md_fade_get = function() return 1 end
+  N.md_notes_fade_get = N.md_fade_get
 
   -- files and folders
   ffi.cdef [[

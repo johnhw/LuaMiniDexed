@@ -338,7 +338,7 @@ static void Core0 (unsigned nSeed, unsigned nSeconds)
 			if (r (2)) s_pEngine->GetTG (nTG)->Retune ();
 			break;
 		case 20:
-			s_pEngine->SetFade (r.Part (), r (30));
+			s_pEngine->SetFade (r.Part (), r (30), (CSynthEngine::TFadeOf) r (2));
 			s_pEngine->SetMasterVolume (r.Part ());
 			s_pEngine->SetMute (r (4) == 0);
 			s_pEngine->SetVoices (1 + r (32));

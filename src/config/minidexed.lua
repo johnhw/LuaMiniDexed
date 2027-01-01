@@ -241,6 +241,7 @@
 -- performance.select_channel = "off"  -- program changes on this channel select performances; on the other channels (all, if off) they select voices
 -- performance.select_to_load = false  -- the menu loads a performance only when it is selected
 -- performance.fade_ms = 20            -- 0 to 1000; ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on
+-- performance.tails = false           -- the echoes and the reverb of a performance ring on as the next one loads: only its notes fade out. Its effects then go over to the next one's
 
 ---------------------------------------------------------------------------
 -- Recording: the output kept in memory as it plays, saved as a WAV file when it stops (the sound waits while it is written: about 2 s a minute of stereo, half that as 16-bit); the actions record_toggle, record_save and record_abort, and the Record menu

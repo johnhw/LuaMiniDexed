@@ -43,7 +43,6 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	m_Effects (nSampleRate, nChunkFrames),
 	m_fMasterVolumeSetting (1.0f),
 	m_bMute (false),
-	m_fFade (1.0f),
 	m_Curves (ApplyCurveStub, this)
 {
 	if (m_nToneGenerators < 1 || m_nToneGenerators > CConfig::AllToneGenerators)
@@ -179,8 +178,7 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 	m_nFramesToProcess = nFrames;
 	m_KeysLock.Acquire ();		// (keys together: all before this chunk, or all after. A fade's two likewise)
 	m_nNextChunkFrame += nFrames;
-	m_fFadeTarget = m_fFadeTargetSet;
-	m_fFadeStep = m_fFadeStepSet;
+	for (TFade &rFade : m_Fade) rFade.fTarget = rFade.fTargetSet, rFade.fStep = rFade.fStepSet;
 	m_KeysLock.Release ();
 	m_Curves.Process (nFrames, m_nSampleRate);
 	CBeat::Advance (nFrames, m_nSampleRate);
@@ -320,6 +318,8 @@ void CSynthEngine::BeginMix (unsigned nFrames)
 	tg_mixer->zeroFill ();
 	m_Effects.BeginSends (nFrames);
 	m_nMixNext = 0;
+	m_fNotesFrom = m_Fade[FadeNotes].fNow;
+	m_fNotesTo = FadeTo (FadeNotes, nFrames);
 }
 
 bool CSynthEngine::MixReady (bool bWait)
@@ -336,6 +336,11 @@ bool CSynthEngine::MixReady (bool bWait)
 			continue;
 		}
 		float *pLeft = m_OutputLevel[nTG], *pRight = pLeft + (GetChannels (nTG) - 1) * m_nFramesToProcess;
+		if (m_fNotesFrom != 1.0f || m_fNotesTo != 1.0f)
+		{
+			ScaleRamp (pLeft, m_nFramesToProcess, m_fNotesFrom, m_fNotesTo);
+			if (pRight != pLeft) ScaleRamp (pRight, m_nFramesToProcess, m_fNotesFrom, m_fNotesTo);
+		}
 		tg_mixer->doAddMix (nTG, pLeft, pRight);
 		m_Effects.AddSends (nTG, pLeft, pRight);
 		m_nMixNext++;
@@ -418,7 +423,7 @@ void CSynthEngine::ToMono (unsigned nTG, unsigned nFrames)
 void CSynthEngine::MixEach (float *pOut, unsigned nChannels, unsigned nFrames)
 {
 	assert (nChannels <= m_nToneGenerators);
-	const float fMasterVolume = OutputGain (nFrames);
+	const float fMasterVolume = OutputGain (nFrames) * FadeTo (FadeNotes, nFrames);	// (no effects here)
 	for (unsigned c = 0; c < nChannels; c++)
 	{
 		float *p = m_OutputLevel[c];
@@ -770,7 +775,7 @@ void CSynthEngine::ClearEffects (void)
 	TRACE (TraceSynth, "fx_clear");
 
 	// (faded out, or a performance's load: nobody hears the inserts start again)
-	m_Effects.Clear (m_fFade == 0.0f);
+	m_Effects.Clear (GetFade () == 0.0f);
 }
 
 // A TG's samples, nFrames of each channel, m_nTGDelay[nTG] samples late: true if that changed
@@ -848,7 +853,7 @@ bool CSynthEngine::DelayTG (unsigned nTG, float *pSamples, unsigned nFrames)
 	return bDelayed;
 }
 
-void CSynthEngine::SetFade (float fTarget, float fMillis)
+void CSynthEngine::SetFade (float fTarget, float fMillis, TFadeOf Of)
 {
 	if (!(fTarget >= 0.0f))		// also NAN
 	{
@@ -866,28 +871,26 @@ void CSynthEngine::SetFade (float fTarget, float fMillis)
 	}
 	float fSamples = fMillis * m_nSampleRate / 1000.0f;
 
-	TRACE (TraceSynth, "fade v=%d ms=%d", (int) lrintf (fTarget * 1000.0f), (int) lrintf (fMillis));
+	TRACE (TraceSynth, "%s v=%d ms=%d", Of == FadeNotes ? "fade_notes" : "fade", (int) lrintf (fTarget * 1000.0f), (int) lrintf (fMillis));
 
-	GiveFade (fTarget, fSamples >= 1.0f ? 1.0f / fSamples : 1.0f);
+	GiveFade (Of, fTarget, fSamples >= 1.0f ? 1.0f / fSamples : 1.0f);
 }
 
 // (together: the new target with the last fade's step was a click, a chunk long)
-void CSynthEngine::GiveFade (float fTarget, float fStep)
+void CSynthEngine::GiveFade (TFadeOf Of, float fTarget, float fStep)
 {
 	m_KeysLock.Acquire ();
-	m_fFadeTargetSet = fTarget;
-	m_fFadeStepSet = fStep;
+	m_Fade[Of].fTargetSet = fTarget;
+	m_Fade[Of].fStepSet = fStep;
 	m_KeysLock.Release ();
 }
 
-// The master volume (0 muted), times the fade, which moves towards its
-// target by its step a sample (the caller ramps to the result over the
-// buffer)
-float CSynthEngine::OutputGain (unsigned nFrames)
+// A fade moves towards its target by its step a sample (the caller ramps to the result over the buffer)
+float CSynthEngine::FadeTo (TFadeOf Of, unsigned nFrames)
 {
-	float fTarget = m_fFadeTarget;
-	float fStep = m_fFadeStep * nFrames;
-	float fFade = m_fFade;
+	TFade &rFade = m_Fade[Of];
+	const float fTarget = rFade.fTarget, fStep = rFade.fStep * nFrames;
+	float fFade = rFade.fNow;
 	if (fFade < fTarget)
 	{
 		fFade = fFade + fStep < fTarget ? fFade + fStep : fTarget;
@@ -896,8 +899,14 @@ float CSynthEngine::OutputGain (unsigned nFrames)
 	{
 		fFade = fFade - fStep > fTarget ? fFade - fStep : fTarget;
 	}
-	m_fFade = fFade;
+	rFade.fNow = fFade;
+	return fFade;
+}
 
+// The master volume (0 muted), times the output's fade
+float CSynthEngine::OutputGain (unsigned nFrames)
+{
+	const float fFade = FadeTo (FadeOutput, nFrames);
 	return m_bMute ? 0.0f : fFade * nMasterVolume.load (std::memory_order_relaxed);
 }
 
@@ -938,7 +947,8 @@ void CSynthEngine::Silence (void)
 	}
 
 	m_bMute = false;
-	GiveFade (1.0f, 1.0f);
+	GiveFade (FadeOutput, 1.0f, 1.0f);
+	GiveFade (FadeNotes, 1.0f, 1.0f);
 
 	m_nTuneOffset = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)

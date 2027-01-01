@@ -125,6 +125,8 @@ M.KeptMs = 1500
 -- (a mirror of performance.fade_ms: M.configure); 0: no fade, and the
 -- notes go on
 M.fade_ms = config.default("performance.fade_ms")
+-- The effects' tails ring on meanwhile (a mirror of performance.tails)
+M.tails = config.default("performance.tails")
 
 
 ---------------------------------------------------------------------------
@@ -505,17 +507,19 @@ end
 -- Before a performance is applied. Its TGs change over several main-loop
 -- passes, and a voice changed under a sounding note can crack: so the output
 -- fades out first, then the notes stop and the effects' tails (of the
--- performance before) are cleared. Without a fade, the notes go on. Either
+-- performance before) are cleared; or, with performance.tails, the notes alone fade, and
+-- the tails ring on. Without a fade, the notes go on. Either
 -- way the controllers come to rest: a wheel left up does not carry its
 -- modulation into the new performance.
 local function quiet()
   local ms = booted and M.fade_ms or 0          -- (at the boot nothing sounds yet)
   if ms > 0 then
-    S.set_fade(0, ms)
+    local tails = M.tails
+    S.set_fade(0, ms, tails)
     -- if the audio is not running, the fade does not move: not for ever
     local now = sched.now
     local limit = now() + (2 * ms + 50) * 1000
-    while native.md_fade_get() > 0 and now() < limit do
+    while not S.fade_over() and now() < limit do
       yield("fade out")
     end
     -- (not midi.panic: C++ takes that for the player's, and aborts a
@@ -524,7 +528,7 @@ local function quiet()
       native.md_tg_reset_controllers(t)
       S.silence(t)
     end
-    native.md_fx_clear()
+    if not tails then native.md_fx_clear() end
   else
     for t = 1, native.md_tg_count() do native.md_tg_reset_controllers(t) end
   end
@@ -1551,9 +1555,9 @@ end
 
 -- The settings this module reads (again when they change: config.set)
 function M.configure(cfg)
-  M.fade_ms = cfg.performance.fade_ms
+  M.fade_ms, M.tails = cfg.performance.fade_ms, cfg.performance.tails
   st.select_channel = cfg.performance.select_channel
 end
-config.on_change({ "performance.select_channel", "performance.fade_ms" }, M.configure)
+config.on_change({ "performance.select_channel", "performance.fade_ms", "performance.tails" }, M.configure)
 
 return M

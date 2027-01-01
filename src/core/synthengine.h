@@ -229,8 +229,10 @@ public:
 	// The output's fade: a gain (0..1, after the master volume) that moves
 	// to fTarget over fMillis per whole step (0: in one buffer). A full
 	// reset sets it to 1. GetFade: the gain the last buffer ended at.
-	void SetFade (float fTarget, float fMillis);
-	float GetFade (void) const	{ return m_fFade; }
+	// There are two: of all there is to hear, and of the TGs alone, before the effects, whose tails ring on
+	enum TFadeOf { FadeOutput, FadeNotes, FadeCount };
+	void SetFade (float fTarget, float fMillis, TFadeOf Of = FadeOutput);
+	float GetFade (TFadeOf Of = FadeOutput) const	{ return m_Fade[Of].fNow; }
 
 	// A chunk of nFrames (at most the nChunkFrames given)
 	void BeginChunk (unsigned nFrames);		// the curves
@@ -262,7 +264,8 @@ private:
 	void TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs);
 	void TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs, float fGain);
 	float OutputGain (unsigned nFrames);	// for this buffer
-	void GiveFade (float fTarget, float fStep);	// both at once, from the next chunk
+	void GiveFade (TFadeOf Of, float fTarget, float fStep);	// both at once, from the next chunk
+	float FadeTo (TFadeOf Of, unsigned nFrames);	// this buffer's: where it ends
 	unsigned TGVoices (unsigned nTG) const;
 	unsigned Voices (unsigned nTG, unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
@@ -376,11 +379,15 @@ private:
 
 	volatile bool m_bMute;		// SHARED: core 0 sets it, core 1 reads; guard: atomic
 
-	// SHARED: core 0 sets both (SetFade), core 1 takes them as a chunk begins; guard: lock m_KeysLock
-	float m_fFadeTargetSet = 1.0f, m_fFadeStepSet = 1.0f;	// (the step: per sample)
-
-	float m_fFadeTarget = 1.0f, m_fFadeStep = 1.0f;	// (as core 1 took them)
-	volatile float m_fFade;		// SHARED: the gain core 1 is at, core 0 reads (GetFade); guard: atomic
+	struct TFade
+	{
+		// SHARED: core 0 sets both (SetFade), core 1 takes them as a chunk begins; guard: lock m_KeysLock
+		float fTargetSet = 1.0f, fStepSet = 1.0f;	// (the step: per sample)
+		float fTarget = 1.0f, fStep = 1.0f;		// (as core 1 took them)
+		volatile float fNow = 1.0f;	// SHARED: the gain core 1 is at, core 0 reads (GetFade); guard: atomic
+	};
+	TFade m_Fade[FadeCount];
+	float m_fNotesFrom = 1.0f, m_fNotesTo = 1.0f;	// (FadeNotes, in this buffer)
 	CCurves m_Curves;
 };
 

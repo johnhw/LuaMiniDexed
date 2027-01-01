@@ -1033,7 +1033,7 @@ to follow a complete task.
 
 | In the top menu | |
 |---|---|
-| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library`: Off, On (this performance has it: saved with it) or Always (there whatever performance plays, from now on: `lua.always_load`); [Take TGs](#where-they-live); USB Drive, for one with [sounds on it](performances.md#share-sounds-packs-and-usb-drives) |
+| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Echoes Go On, whether the echoes and the reverb ring on [into the next performance](#performances) (`performance.tails`); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library`: Off, On (this performance has it: saved with it) or Always (there whatever performance plays, from now on: `lua.always_load`); [Take TGs](#where-they-live); USB Drive, for one with [sounds on it](performances.md#share-sounds-packs-and-usb-drives) |
 | **Tone** | the menu for each TG. When groups such as **TG1-8** appear, open the group first. |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
@@ -2257,6 +2257,11 @@ with its range. The useful ones:
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back
 in, so there is no click.
+
+**Echoes and reverb can go on into the next performance:** `performance.tails = true`, or *Performance → Echoes Go On*. Then only the notes
+fade out, and what the delay and the reverb have of them rings on while the new one loads. They take over the new performance's effects: if
+that has no reverb, or one of another type, the old reverb ends there; an echo goes on at the new time, level and feedback. Notes that are held
+do not go on.
 
 ## Sound in a performance
 

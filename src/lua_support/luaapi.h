@@ -531,9 +531,12 @@ extern "C"
 	X (unsigned, md_boot_marks, (char *pBuffer, unsigned nSize)) \
 	/* The output's fade (CSynthEngine::SetFade): to fTarget (0..1) over */ \
 	/* fMs; read: the gain the last buffer ended at. A full reset sets */ \
-	/* it to 1. */ \
+	/* it to 1. The same of the TGs alone, before the effects (their */ \
+	/* tails ring on) */ \
 	X (void, md_fade_set, (float fTarget, float fMs)) \
 	X (float, md_fade_get, (void)) \
+	X (void, md_notes_fade_set, (float fTarget, float fMs)) \
+	X (float, md_notes_fade_get, (void)) \
 	/* The output muted (1) or not (0). A full reset unmutes. */ \
 	X (void, md_mute_set, (int bOn)) \
 	X (int, md_mute_get, (void)) \
