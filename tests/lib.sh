@@ -141,7 +141,11 @@ card() {
 check() {
 	local suite
 	suite=$(basename "$0" .sh)
-	if grep -Eq "$3" "$2"; then
+	# (a | of its own would be "or", and the check pass by any of its parts: a display's text has them, as [|])
+	if sed -E ':a; s/\\.|\[[^]]*\]|\([^()]*\)//g; ta' <<< "$3" | grep -qF '|'; then
+		echo "${suite#run-}: $1: FAILED (a bare | in what it looks for: [|], or in parentheses)"
+		STATUS=1
+	elif grep -Eq "$3" "$2"; then
 		echo "${suite#run-}: $1: as expected"
 	else
 		echo "${suite#run-}: $1: FAILED (no line matching: $3)"

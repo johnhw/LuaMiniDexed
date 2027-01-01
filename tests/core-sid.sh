@@ -40,7 +40,7 @@ check "sid: a TG's own setting, from a file" "$L" "OWN1	8580	6581	6581	8580	6581
 check "sid: one it does not know, said" "$L" "SAID	.*sid.chip"
 check "sid: set, and a wrong one refused" "$L" "OWN2	true	8580	nil	sid.chip: 8581 is not a value of it"
 check "sid: as a target" "$L" "OWN3	true	6581	true"
-check "sid: in the menus" "$L" "OWN4	true	TG2|Chip|6581"
+check "sid: in the menus" "$L" "OWN4	true	TG2[|]Chip[|]6581"
 check "sid: stepped" "$L" "OWN5	8580	8580"
 check "sid: and undone" "$L" "OWN6	6581"
 check "sid: it stays, whatever the voice" "$L" "OWN7	8580	6581"

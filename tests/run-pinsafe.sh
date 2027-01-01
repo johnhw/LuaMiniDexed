@@ -101,7 +101,7 @@ card debug.demo=true
 boot plain 90 "$TESTS/cmd/pinsafe-plain.cmd"
 L=$OUT/pinsafe-plain.log
 check "no pins: said so" "$L" "Wiring: not looked at"
-check "no pins: a report all the same" "$R" "^WRONG|^ALSO"
+check "no pins: a report all the same" "$R" "^WRONG[|]^ALSO"
 no "no pins: nothing on a knob" "$R" "[kK]nob"
 no "no pins: no error" "$L" "lua: fault:|panic|assert"
 

@@ -72,7 +72,7 @@ quit 0
 E2
 "$TESTS/run-qemu.sh" -t 160 "$D/own.cmd" > "$D/own.out" 2>&1 || { STATUS=1; tail -5 "$D/own.out"; }
 L=$OUT/own.log
-check "pad: the card's banks" "$L" "BANKS	Pads|Samples|more of it	low string	cycle"
+check "pad: the card's banks" "$L" "BANKS	Pads[|]Samples[|]more of it	low string	cycle"
 check "pad: a file that is no sound, said" "$L" "SAID	text.wav: it is no WAV file"
 check "pad: one that is not there" "$L" "SAID	not there.wav: it is not on the card"
 check "pad: a file's pitch; a shape's; in place of one gone, the kernel's" "$L" "BOOT	true	110	Mine	true	true	Gone"
@@ -80,9 +80,9 @@ check "pad: the same wave made once" "$L" "SHARED	true	true"
 check "pad: a changed one is made while the old one plays" "$L" "CHANGE	true	true	true	true"
 check "pad: then it is there, a note going on" "$L" "CHANGED	true	true	-3"
 check "pad: a knob that goes on" "$L" "PASSED	true"
-check "pad: the file in the menu" "$L" "MENU	true	TG1|File|low string"
-check "pad: its root" "$L" "ROOT	TG1|Root|Found"
-check "pad: the shape" "$L" "SHAPE	TG1|Shape|Saw"
+check "pad: the file in the menu" "$L" "MENU	true	TG1[|]File[|]low string"
+check "pad: its root" "$L" "ROOT	TG1[|]Root[|]Found"
+check "pad: the shape" "$L" "SHAPE	TG1[|]Shape[|]Saw"
 for LINE in "Source.EG 1" "By.Off" "Target.Filter Cutoff" "Depth.54 semitones"; do
 	check "pad: a route in the menus: ${LINE%%.*}" "$L" "ROUTE	TG1 Route 1.$LINE"
 done

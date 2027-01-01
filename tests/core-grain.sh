@@ -52,16 +52,16 @@ quit 0
 E2
 "$TESTS/run-qemu.sh" -t 160 "$D/own.cmd" > "$D/own.out" 2>&1 || { STATUS=1; tail -5 "$D/own.out"; }
 L=$OUT/own.log
-check "grain: the card's banks" "$L" "BANKS	Clouds|Samples|more of it	a long note	stereo"
+check "grain: the card's banks" "$L" "BANKS	Clouds[|]Samples[|]more of it	a long note	stereo"
 check "grain: a file that is no sound, said" "$L" "SAID	text.wav: it is no WAV file"
 check "grain: one that is not there" "$L" "SAID	not there.wav"
 check "grain: a file; in place of one gone, the kernel's" "$L" "BOOT	176400	Mine	true	Gone"
 check "grain: a computed sound, made once" "$L" "SHARED	true	true	192000"
 check "grain: while a file is read the old one plays" "$L" "CHANGE	true	true	true"
 check "grain: then it is there, a note going on" "$L" "CHANGED	true	88200	true	true"
-check "grain: the file in the menu" "$L" "MENU	true	TG1|File|stereo"
-check "grain: its root" "$L" "ROOT	TG1|Root|Its Own"
-check "grain: the scan" "$L" "SCAN	TG1|Scan|0 %"
+check "grain: the file in the menu" "$L" "MENU	true	TG1[|]File[|]stereo"
+check "grain: its root" "$L" "ROOT	TG1[|]Root[|]Its Own"
+check "grain: the scan" "$L" "SCAN	TG1[|]Scan[|]0%"
 check "grain: saved by name, the one gone too" "$L" "SAVED	more_of_it/stereo.wav	33	not there.wav"
 check "grain: a script's own" "$L" "SINGLE	true	true	2"
 check "grain: and what it may not say" "$L" "WRONG	nil	size: a number"

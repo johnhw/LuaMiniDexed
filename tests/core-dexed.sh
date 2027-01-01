@@ -31,11 +31,11 @@ lua M.undo() print("DXUNDO", S.wave(1, 1))
 lua for _, p in ipairs(require("fault").problems) do print("SAID", p.text) end
 EOF2
 L=$OUT/dxmine.log
-check "dexed: the user's label" "$L" "DXLABEL	/TG1/Edit Voice/OP2/Volume	OP2|Volume|99"
+check "dexed: the user's label" "$L" "DXLABEL	/TG1/Edit Voice/OP2/Volume	TG1 OP2[|]Volume[|]99"
 check "dexed: their limit is the knobs', not the voice's; a parameter hidden" "$L" "DXMAX	90	90	99	nil"
 check "dexed: a new voice, their way" "$L" "DXINIT	true	4	77	W5.*	48	INIT VOICE"
-check "dexed: their step" "$L" "DXSTEP	/TG1/Edit Voice/Feedback	TG1|Feedback|3"
-check "dexed: a script's wave, in the list as it is defined" "$L" "DXWAVE	/TG1/Edit Voice/OP1/Wave	OP1|Wave|Mine"
+check "dexed: their step" "$L" "DXSTEP	/TG1/Edit Voice/Feedback	TG1[|]Feedback[|]3"
+check "dexed: a script's wave, in the list as it is defined" "$L" "DXWAVE	/TG1/Edit Voice/OP1/Wave	TG1 OP1[|]Wave[|]Mine"
 check "dexed: and in the file, by its name" "$L" "DXFILE	mine_wave"
 check "dexed: undone" "$L" "DXUNDO	W5"
 check "dexed: a value that is none, said" "$L" "SAID	lfo.wave.init: round is not a value of it"
