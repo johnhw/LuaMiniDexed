@@ -170,6 +170,7 @@ void CExecutableMemory::Free (void *p, size_t n)
 { if (p) memset (s_pBlockUsed + ((unsigned char *) p - s_pPool) / BlockSize, 0, (n + BlockSize - 1) / BlockSize); }
 extern "C" void *lj_mcode_ext_alloc (size_t n) { return CExecutableMemory::Alloc (n); }
 extern "C" void lj_mcode_ext_free (void *p, size_t n) { CExecutableMemory::Free (p, n); }
+extern "C" { void lj_dispatch_ext_lock (void) {} void lj_dispatch_ext_unlock (void) {} }	// (no interrupt here)
 
 // ------------------------------------------------------- the options, the console
 static const char *Opt (const char *p, const char *d) { std::string s = std::string ("OPT_") + p; const char *e = getenv (s.c_str ()); return e ? e : d; }

@@ -178,6 +178,8 @@ Two more changes, both set by the host ([`luaengine.cpp`](../src/lua_support/lua
   still go too deep.
 - `lj_stop_c`: the pattern matcher checks it at each step and raises the watchdog's
   error. A match that backtracks for ever runs in C, where the watchdog's hook never runs.
+- `lj_dispatch_ext_lock` and `_unlock`, which the kernel gives too ([`execmem.cpp`](../src/lua_support/execmem.cpp)), keep interrupts off while LuaJIT changes its dispatch
+  table (`lj_dispatch_update`: a trace begins or ends). The watchdog's interrupt sets its hook there: one that came in the middle was lost until the next trace.
 
 And `LJ_MAX_STRTAB` is 2^22, not 2^26: with two million texts held by scripts the table would have doubled to
 32 MB, over the heap's largest block, and from then on no text could be made at all, by anyone.

@@ -198,3 +198,8 @@ extern "C" void lj_mcode_ext_free (void *p, size_t sz)
 {
 	CExecutableMemory::Free (p, sz);
 }
+
+// Around LuaJIT's change of its dispatch table: the watchdog's interrupt sets a hook, which changes it too
+// (luaengine.cpp, SetHookSafely)
+extern "C" void lj_dispatch_ext_lock (void)	{ EnterCritical (IRQ_LEVEL); }
+extern "C" void lj_dispatch_ext_unlock (void)	{ LeaveCritical (); }
