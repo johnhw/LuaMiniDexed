@@ -7,7 +7,8 @@
 # failure's last 20 lines under it) and a summary.
 #
 # Usage: tests/host/run.sh [-j N] [NAME...]   (e.g. schema waves; default: all). N at a time: half the processors
-#        tests/host/run.sh --list      their names
+#        tests/host/run.sh @cores ...  @cores: each that a synth core has of its own (tests/host/NAME of src/cores/NAME)
+#        tests/host/run.sh --list [NAME...]     their names; or what those stand for
 #   needs a host LuaJIT (tests/host/luajit.sh finds it), g++ and python3
 #
 # Exit status 0 if none failed.
@@ -26,6 +27,17 @@ if [ "$1" = -j ]; then
 	[[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "run.sh: -j takes a number of jobs, 1 or more, not \"${2:-}\"" >&2; exit 2; }
 	JOBS=$2 && shift 2
 fi
+# @cores among the names: a new core's test is then in the row that has it
+NAMES=()
+for a in "$@"; do
+	[ "$a" = @cores ] || { NAMES+=("$a"); continue; }
+	for c in "$HOST"/../../src/cores/*/core.mk; do
+		c=$(basename "$(dirname "$c")")
+		[ ! -e "$HOST/$c/$c-test.sh" ] || NAMES+=("$c")
+	done
+done
+set -- "${NAMES[@]}"
+[ "$1" != --list ] || [ $# = 1 ] || { shift; printf '%s\n' "$@"; exit; }
 if [ "$1" = --list ]; then
 	for t in "${TESTS[@]}"; do name "$t"; done
 	exit

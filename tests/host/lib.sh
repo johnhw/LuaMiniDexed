@@ -13,6 +13,9 @@
 #                 before SRC among g++'s -I; and
 #   TGNotes       what g++ is given for a synth core on audio/tgnotes.h beside its own files: the folders
 #                 with the headers, and the host's C++ it needs
+#   Cores         every synth core there is (src/cores/*/core.mk), the DX7's too
+#   core_sources NAME...   the files that these compile, a line each, as their core.mk say: all but the natives for
+#                 their own Lua (coreapi.cpp, coretest.cpp), which need the kernel. Not for the DX7's: Dexed has them
 #   need_circle   the same for Circle, whose committed files a test reads
 #                 (its working tree is not touched), with
 #   "$PATCHES" copy circle DIR PATH...    those files and folders of it as we build them, in DIR; or
@@ -35,7 +38,22 @@ mapfile -t Dexed < <(ls "$DEXED"/*.cpp; sh "$SRC/audio/sources.sh" fx)
 mapfile -t Engine < <(ls "$SRC"/core/{synthengine,effects}.cpp "$SRC"/audio/effect_*.cpp; sh "$SRC/audio/sources.sh" engine)
 HostFlags=(-O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$SRC/audio/dsp/compat" -I"$DEXED" -I"$SRC/audio")
 
+Cores=$(ls "$SRC"/cores/*/core.mk | sed 's|/core\.mk$||; s|.*/||' | tr '\n' ' ')
+
 skip() { echo "skipped: $1"; exit 77; }
+
+core_sources() {
+	local c o e f
+	for c in "$@"; do
+		for o in $(cd "$SRC" && printf 'include cores/%s/core.mk\nall_objects: ; @echo $(OBJS)\n' "$c" | make -s --no-print-directory -f - all_objects); do
+			case $o in */coreapi.o|*/coretest.o) continue ;; esac
+			f=
+			for e in cpp cc c S; do [ -e "$SRC/${o%.o}.$e" ] && { f=$SRC/${o%.o}.$e; break; }; done
+			[ -n "$f" ] || { echo "FAILED: src/cores/$c/core.mk: $o is made of no file" >&2; return 1; }
+			echo "$f"
+		done
+	done
+}
 
 need_upstream() {
 	[ -e "$SRC/cores/$1/upstream/.git" ] || skip "the submodule src/cores/$1/upstream is not checked out"

@@ -1,5 +1,6 @@
 # The core `sid`
 
+<!-- In the lists: the C64's sound chip (reSID), a whole one for each note -->
 The C64's sound chip, by reSID 0.16 (Dag Lem) with three patches of ours
 ([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)).
 

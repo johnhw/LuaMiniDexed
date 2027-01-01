@@ -1,5 +1,6 @@
 # The synth core `square`
 
+<!-- In the lists: a pulse wave with one envelope: the least that is a whole synth -->
 A pulse wave with one envelope a note: the least that is a whole synth core. It is here to show that a core can be put in the
 DX7's place. A new one begins from much the same, [`tools/new-core/`](../../../tools/new-core/) ([`quickstart.md`](../quickstart.md) has the steps). It is a draft.
 

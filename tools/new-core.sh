@@ -38,6 +38,7 @@ done
 cat > README.md <<EOF
 # The synth core \`$NAME\`
 
+<!-- In the lists: what it is, in a few words -->
 What it sounds like, what it is made of, and what it cannot do. It is a draft.
 
 | File | What |

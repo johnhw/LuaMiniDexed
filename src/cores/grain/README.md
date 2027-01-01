@@ -1,5 +1,6 @@
 # The core `grain`
 
+<!-- In the lists: clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains -->
 A granular synth. A key held is a cloud of grains: short pieces of a sound, ten or a hundred a second, each from a place, at a pitch and to a side that the voice's ranges leave to chance. So a second of anything can be held, slowed
 down, frozen or torn apart. In stereo. **A draft:** its voices may still change.
 

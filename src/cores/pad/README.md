@@ -1,5 +1,6 @@
 # The core `pad`
 
+<!-- In the lists: long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them -->
 Long, soft waves made from the harmonics of a sound, after Paul Nasca's PADsynth, in stereo.
 
 ```

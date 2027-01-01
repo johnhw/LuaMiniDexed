@@ -31,6 +31,10 @@ function M.run(log)
   local check = checks.ok
   -- whether the core says that it obeys a control (core.lua's uses)
   local function uses(control) return require("corespec").obeys(core.spec, control) end
+  -- one whose notes die away by themselves (struck) is looked at as they begin, and may have ended wherever a key or
+  -- a pedal would hold another's
+  local struck = core.spec.struck
+  local function begun(ms) return struck and 10 or ms end
   local function sounding() return (S.voice_count(1)) end
   -- the voice's parameters, as the voice editor's menus name them: "tg1.voice.osc2.width"
   local paths = {}
@@ -76,7 +80,7 @@ function M.run(log)
 
   -- notes
   S.note_on(1, 60, 100)
-  wait_ms(300)
+  wait_ms(begun(300))
   check(sounding() == 1 and down() == 1, "a note", sounding())
   check(N.md_tg_peak(1) > 0.001, "heard", N.md_tg_peak(1))
   local i = voice(60)
@@ -87,7 +91,7 @@ function M.run(log)
   N.md_tg_control(1, C.sustain, 1)
   S.note_on(1, 64, 100) wait_ms(20) S.note_off(1, 64) wait_ms(60)
   i = voice(64)
-  check(not uses "sustain" or i and i.sustained and down() == 0, "held by the pedal", sounding())
+  check(not uses "sustain" or struck and not i or i and i.sustained and down() == 0, "held by the pedal", sounding())
   N.md_tg_control(1, C.sustain, 0)
   check(let_go(64), "and let go", sounding())
   quiet()
@@ -97,7 +101,7 @@ function M.run(log)
     N.md_tg_control(1, C[pedal], 1)
     S.note_off(1, 64) wait_ms(60)
     i = voice(64)
-    if uses(pedal) and not (i and i.sustained and down() == 0) then others = pedal end
+    if uses(pedal) and not (struck and not i or i and i.sustained and down() == 0) then others = pedal end
     N.md_tg_control(1, C[pedal], 0)
     if not let_go(64) then others = pedal .. ", let go" end
     quiet()
@@ -106,16 +110,16 @@ function M.run(log)
   quiet()
   local most = N.md_tg_voices(1)        -- (a core may have three, or one)
   for _, n in ipairs { 36, 38, 39, 41, 45, 47, 48, 56 } do S.note_on(1, n, 90) end      -- (in a drum kit none of these ends another)
-  wait_ms(30)
+  wait_ms(begun(30))
   check(sounding() == math.min(8, most), "eight notes, or as many as it has", sounding())
   quiet()
   check(sounding() == 0 and N.md_tg_peak(1) < 0.01, "a panic", sounding())
   S.set(1, "mono", true)
-  S.note_on(1, 60, 100) S.note_on(1, 67, 100) wait_ms(30)
+  S.note_on(1, 60, 100) S.note_on(1, 67, 100) wait_ms(begun(30))
   check(down() >= 1 and sounding() >= 1 and (not uses "mono" or sounding() == 1), "mono", sounding())
   S.note_off(1, 67) S.note_off(1, 60)
   -- of several keys held, which sounds: after each of four, and as the one that sounds is let go, twice
-  if uses "mono" then
+  if uses "mono" and not struck then    -- (those go on for as long as it takes to ask)
     local function plays()
       wait_ms(20)
       for v = 1, most do
@@ -145,11 +149,11 @@ function M.run(log)
   if uses "note_gain" then
     S.set(1, "note_high", 59)
     S.set(1, "note_fade.width", 12)
-    S.note_on(1, 48, 100) wait_ms(200)
+    S.note_on(1, 48, 100) wait_ms(begun(200))
     local full = peak()
     quiet()
     S.layer_gain(1, "note", function() return 0.25 end)
-    S.note_on(1, 48, 100) wait_ms(200)
+    S.note_on(1, 48, 100) wait_ms(begun(200))
     local soft = peak()
     i = voice(48)
     check(i and math.abs(i.gain - 0.25) < 1e-3 and soft > 0 and soft < 0.5 * full, "a soft layer's gain",
@@ -176,7 +180,7 @@ function M.run(log)
   end
   S.set(1, "volume", 100)
   quiet()
-  S.note_on(1, 60, 100) wait_ms(100)
+  S.note_on(1, 60, 100) wait_ms(begun(100))
   check(sounding() == 1 and N.md_fx_not_finite() == faults, "every TG parameter moved", N.md_fx_not_finite())
   quiet()
 

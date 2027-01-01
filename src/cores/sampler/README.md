@@ -1,5 +1,6 @@
 # The core `sampler`
 
+<!-- In the lists: soundfonts and WAV files from the card, in stereo (TinySoundFont) -->
 Soundfonts (`.sf2`) and WAV files, by TinySoundFont (Bernhard Schelling) with six patches of ours
 ([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). In stereo.
 

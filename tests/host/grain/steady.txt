@@ -1,0 +1,4 @@
+# A cloud that holds (tests/host/oversample). No harmonics: grains by chance
+bands
+grain.size 100
+grain.rate 30

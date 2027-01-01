@@ -5,3 +5,9 @@
 # show. At worst it is a chunk old (effects.h says so)
 race:CSynthEngine::GetCurveTarget
 race:CEffects::GetApplied
+
+# A TG that turns to the DX7 while others play it: the engine's three constants of the sample rate are written again,
+# one word each, with what they have (the rate is the kernel's, the same for every TG)
+race:Env::init_sr
+race:PitchEnv::init
+race:Lfo::init

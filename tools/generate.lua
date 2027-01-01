@@ -137,8 +137,36 @@ Files[3] = part("docs/using_lua.md", "hook points", function()
   return table.concat(out, "\n") .. "\n"
 end)
 
+-- The synths there are: what each README says of its own in one line, and the most notes of a TG in its C++. The DX7
+-- first, the square last, as it is an example
+local function synths(link, notes)
+  return function()
+    local out = { notes and "| Synth | What | Notes of a TG, at most |" or "| Synth | What |", notes and "|---|---|---|" or "|---|---|" }
+    local names = {}
+    for path in lib.output("ls src/cores/*/core.mk"):gmatch("%S+") do names[#names + 1] = path:match("cores/(.-)/") end
+    local function place(name) return name == "dexed" and "0" or name == "square" and "2" or "1" .. name end
+    table.sort(names, function(a, b) return place(a) < place(b) end)
+    for _, name in ipairs(names) do
+      local readme, header = ("src/cores/%s/README.md"):format(name), ("src/cores/%s/tonegenerator.h"):format(name)
+      local what = read(readme):match("\n<!%-%- In the lists: ([^\n|]-) %-%->\n")
+      assert(what, readme .. ": no line <!-- In the lists: what it is, in a few words -->, for the docs' lists of synths")
+      local most = ""
+      if notes then
+        local code = read(header)
+        most = code:match("CTGNotes%s*<%s*CToneGenerator,[^,]*,[^,]*,%s*([%w_]+)") or code:match("MaxVoices%s*=%s*(%w+)%s*;")
+        most = most and (tonumber(most) or code:match("#define%s+" .. most .. "%s+(%d+)"))
+        most = (" %d |"):format(assert(tonumber(most), header .. ": the most notes of a TG are not found"))
+      end
+      out[#out + 1] = ("| [`%s`](%s%s/README.md) | %s |%s"):format(name, link, name, what, most)
+    end
+    return table.concat(out, "\n") .. "\n"
+  end
+end
+Files[#Files + 1] = part("src/cores/README.md", "synths", synths("", true))
+Files[#Files + 1] = part("docs/configuring.md", "synths", synths("../src/cores/"))
+
 -- Every setting, for the documentation
-Files[4] = { "docs/settings.md", make = function()
+Files[#Files + 1] = { "docs/settings.md", make = function()
   local schema, datafile = require "configschema", require "datafile"
   local function code(v) return "`" .. datafile.value_text(v) .. "`" end
   local function default(s)

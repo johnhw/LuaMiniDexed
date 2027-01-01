@@ -15,7 +15,7 @@ local Wood = { tone = 99, wave = "sine", pitch = 84, ratio = 2.4, mod = 78, stri
 local Gong = { tone = 92, pitch = 53, ratio = 1.41, mod = 92, strike_rate = 24, tone_rate = 20, noise = 0 }
 
 return {
-  name = "drums", label = "Drums", draft = true, name_size = 20,
+  name = "drums", label = "Drums", draft = true, name_size = 20, struck = true,
   controllers = { pitch = "Pitch" },
   voice = {
     { "play", "choice", "kit", choices = { "kit", "drum1", "drum2", "drum3", "drum4", "drum5", "drum6", "drum7", "drum8" }, label = "Play",

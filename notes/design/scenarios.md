@@ -978,7 +978,7 @@ against the state after the last start; *read* is by the source alone.
 | P17 | S1, by a menu path | | S2 (read) | the console does not say how a save or a load ended (10) |
 | P18 | S2 | S1 | | names by the knob; the volume |
 | P19 | | S1, S2 | | the walkthrough was not played here ([`tests/simusers`](../../tests/simusers/README.md) does); no log after a good start (4) |
-| P20 | | S1, S2 (read) | | not played. `chunkbench.lua` measures the DX7 in a kernel of two synths: [`open.md`](../open.md#known-problems) |
+| P20 | | S1, S2 (read) | | not played. `chunkbench.lua` measured the DX7 in a kernel of two synths; since then it is told which (`synth =`) |
 | P21 | S1, by a workaround | S2 | | settings that cannot be learnt (8); `lua/scripts/` is not there (9) |
 | P22 | | S2 | S1 | PC Channel (6); Split twice (8); the set list |
 | P23 | S2, by a workaround | S1 | | an old log (4); silence on a Pi 5's `hdmi` (4) |

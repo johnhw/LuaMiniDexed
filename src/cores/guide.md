@@ -290,6 +290,19 @@ send it wild values (NaN, infinity, 1e30, -1) for every parameter while notes pl
 
 `tests/core-NAME.sh`, if it is there, is run by `run-core.sh` for what only a kernel shows: files on the card, your natives ([`tests/core-pad.sh`](../../tests/core-pad.sh)).
 
+**What finds a new core by itself:** the build, `run-core.sh`, the lint, the patch editor's tests, the release's check of all synths in one kernel; the host tests `oversample` and `races`, which compile what
+its `core.mk` says; and the medium tranche, which runs its host test, `tests/host/NAME`. The lists of synths in the docs are made by `tools/generate.lua`, of the line `<!-- In the lists: ... -->` in its README.
+
+**What you write,** once each:
+
+| Where | What |
+|---|---|
+| its `README.md` | the line for the lists; then what a player wants to know |
+| `tests/host/NAME/`, and its row in [`tests/README.md`](../../tests/README.md) | its host test. Beside it `steady.txt`, if a note by the plain values does not hold or is not one plain wave: then `oversample` takes those ([`drums`](../../tests/host/drums/steady.txt)) |
+| [`common.md`](common.md#the-exceptions-there-are) | a row for each thing that it does not do as the others |
+| [`notes/engines.md`](../../notes/engines.md) | why it is as it is, and what it costs |
+| [`docs/changes.md`](../../docs/changes.md) | a line, for who has the release before |
+
 ## On the Pi
 
 QEMU has no real time, no sound and no NEON worth measuring. On a Pi, by [`notes/build.md`](../../notes/build.md):

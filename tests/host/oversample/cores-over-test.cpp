@@ -4,7 +4,12 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <complex>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
 #include <vector>
 #include "synthengine.h"
 #include <fatfs/ff.h>
@@ -27,12 +32,41 @@ static double dB (double f)	{ return 20 * log10 (f + 1e-12); }
 typedef std::vector<float> Sound;
 static const unsigned Rate = 48000, Chunk = 256;
 
+// A voice whose notes hold, with the sound of one plain wave, is made by the parameters' names (Make). What is
+// otherwise in a core is in tests/host/NAME/steady.txt: lines of a parameter and its value (as C++ has it); "bands"
+// if its sound has no harmonics to measure; # begins a comment
+struct TSteady
+{
+	std::map<std::string, float> Values;
+	bool bBands = false;
+};
+static std::string s_Tests;
+static const TSteady &Steady (const char *pName)
+{
+	static std::map<std::string, TSteady> Known;
+	const auto i = Known.find (pName);
+	if (i != Known.end ()) return i->second;
+	TSteady &r = Known[pName];
+	std::ifstream File (s_Tests + "/" + pName + "/steady.txt");
+	for (std::string Line; std::getline (File, Line); )
+	{
+		std::istringstream Words (Line.substr (0, Line.find ('#')));
+		std::string Name;
+		float f;
+		if (!(Words >> Name)) continue;
+		if (Name == "bands") r.bBands = true;
+		else if (Words >> f) r.Values[Name] = f;
+		else printf ("FAILED: %s/steady.txt: %s: no value\n", pName, Name.c_str ()), exit (1);
+	}
+	return r;
+}
+
 static CTG *Make (unsigned nCore, unsigned nTimes, bool bBright)
 {
 	const TCoreInfo *pInfo = CSynthEngine::GetCoreInfo (nCore);
 	CTG *p = (*pInfo->pCreate) (Rate, nTimes, 0, 0);
 	p->SetInfo (pInfo);
-	const bool bSampler = !strcmp (pInfo->pName, "sampler");
+	const TSteady &rSteady = Steady (pInfo->pName);
 	for (unsigned n = 0; n < pInfo->nVoiceParams; n++)
 	{
 		const char *q = pInfo->GetParamName (n);
@@ -43,23 +77,21 @@ static CTG *Make (unsigned nCore, unsigned nTimes, bool bBright)
 		else if (Has ("env.level4")) f = 0;
 		else if (Has ("env.rate") || Has ("env.level") || Has ("env.output_level")) f = 99;
 		else if (Has ("attack") || Has ("decay")) f = 0;
-		else if (Has ("release")) f = bSampler ? 0 : !strcmp (pInfo->pName, "sid") ? 9 : 50;
-		else if (Has ("sustain")) f = !strcmp (pInfo->pName, "sid") ? 15 : 99;
-		else if (!strcmp (q, "osc1.wave")) f = !strcmp (pInfo->pName, "sid") ? 2 : 3;	// (each one's saw)
-		else if (!strcmp (q, "sample.finish")) f = 100;
+		else if (Has ("release")) f = 50;
+		else if (Has ("sustain")) f = 99;
+		else if (!strcmp (q, "osc1.wave")) f = 3;		// (a saw)
 		else if (!strcmp (q, "osc1.track")) f = 1;
 		else if (!strcmp (q, "osc1.width")) f = 30;
-		else if (!strcmp (q, "width")) f = !strcmp (pInfo->pName, "square") ? 30 : 0;
-		else if (!strcmp (q, "ring") || !strcmp (q, "noise")) f = -48;		// (the analog's: none)
-		else if (!strcmp (q, "filter.cutoff")) f = bSampler ? 0 : !strcmp (pInfo->pName, "sid") ? 2047 : bBright ? 136 : 80;
+		else if (!strcmp (q, "filter.cutoff")) f = bBright ? 136 : 80;
 		else if (!strcmp (q, "filter.type")) f = 1;
-		else if (!strcmp (q, "grain.size")) f = 100;
-		else if (!strcmp (q, "grain.rate")) f = 30;
-		else if (!strcmp (q, "play") || !strcmp (q, "gate") || !strcmp (q, "drum1.ratio")) f = 1;	// (the drums: one, whose notes hold)
-		else if (!strcmp (q, "drum1.wave")) f = 2;
-		else if (!strcmp (q, "drum1.pitch")) f = 60;
-		else if (!strcmp (q, "drum1.tone")) f = 99;
-		p->SetVoiceParam (n, f);
+		const auto i = rSteady.Values.find (q);
+		p->SetVoiceParam (n, i == rSteady.Values.end () ? f : i->second);
+	}
+	for (const auto &r : rSteady.Values)
+	{
+		unsigned n = 0;
+		while (n < pInfo->nVoiceParams && r.first != pInfo->GetParamName (n)) n++;
+		if (n == pInfo->nVoiceParams) printf ("FAILED: %s/steady.txt: no parameter %s\n", pInfo->pName, r.first.c_str ()), exit (1);
 	}
 	return p;
 }
@@ -108,12 +140,13 @@ static void Parts (const Sound &S, unsigned nFrom, double &f, double &fHarmonics
 	fHarmonics = sqrt (fHarmonics), fRest = sqrt (fRest);
 }
 
-int main (void)
+int main (int argc, char **argv)
 {
+	s_Tests = argv[1];
 	for (unsigned c = 0; CSynthEngine::GetCoreInfo (c) != 0; c++)
 	{
 		const char *pName = CSynthEngine::GetCoreInfo (c)->pName;
-		const bool bPad = !strcmp (pName, "pad") || !strcmp (pName, "grain");	// (no harmonics: bands, grains)
+		const bool bPad = Steady (pName).bBands;
 		double fRest1 = 0, fPitch1 = 0;
 		Sound First;
 		std::string Rests;

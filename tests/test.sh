@@ -96,6 +96,7 @@ command_of() {
 		c=${row#*|*|*|*|}
 		[ "${c%% *}" = "$script" ] && [ "$c" != "$command" ] && named+=" ${c#* } "
 	done
+	case $named in *" @"*) named=" $("$script" --list $named | tr '\n' ' ') " ;; esac	# (@cores: what it stands for)
 	local names
 	names=$("$script" --list) && [ -n "$names" ] || die "$script --list failed: no row of it with @rest can be run"
 	for n in $names; do [[ $named == *" $n "* ]] || rest+=" $n"; done

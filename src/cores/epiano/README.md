@@ -1,5 +1,6 @@
 # The core `epiano`
 
+<!-- In the lists: an electric piano, by a physical model of its tines and pickups (after Frodhes). A kernel with it is under the GPL version 3 only -->
 An electric piano, by a physical model: for each note a hammer sets a tine and its tone bar ringing, and the tine moves before a magnetic pickup, whose curve makes the bark. No samples.
 It is based on [Frodhes](https://github.com/leonardoMirabal/frodhes) by Leonardo Mirabal, whose strikes it takes as they are ([`engine/PROVENANCE.md`](engine/PROVENANCE.md)). It is a draft.
 

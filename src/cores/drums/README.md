@@ -1,5 +1,6 @@
 # The core `drums`
 
+<!-- In the lists: a drum kit on one TG: eight computed drums, each on its own keys; or one of them over the whole keyboard -->
 A drum kit on one TG: eight computed drums, each on its own keys, with no samples. Or one of them over the whole keyboard, as a bass or a tuned tom. In stereo. **A draft:** its kits may still change.
 
 ```

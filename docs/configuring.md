@@ -324,9 +324,25 @@ Cut rather than boost: the output is already near full scale, and a boost may cl
 
 ### Other synths
 
-A TG is a DX7, but it can be another synth: the SID chip's (`sid`), a player of SoundFonts and WAV files (`sampler`), soft pads made
-from WAV files of your own (`pad`), the sounds of old home computers and consoles ([`retro`](../src/cores/retro/README.md)), an analogue synth on a DX7's frame ([`analog`](../src/cores/analog/README.md)), an electric piano ([`epiano`](../src/cores/epiano/README.md)), a piano by a model of its strings ([`piano`](../src/cores/piano/README.md)), clouds of grains cut from a sound ([`grain`](../src/cores/grain/README.md)), a drum kit ([`drums`](../src/cores/drums/README.md)) or a plain pulse wave (`square`). They are not in the releases yet: a kernel that has them
-is one to build, with those you name ([src/cores/README.md](../src/cores/README.md)).
+A TG is a DX7, but it can be another synth:
+
+<!-- synths: made by tools/generate.lua, of the line "In the lists" in each one's README -->
+| Synth | What |
+|---|---|
+| [`dexed`](../src/cores/dexed/README.md) | the DX7's engine (Synth_Dexed), with all that was added to it |
+| [`analog`](../src/cores/analog/README.md) | two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do |
+| [`drums`](../src/cores/drums/README.md) | a drum kit on one TG: eight computed drums, each on its own keys; or one of them over the whole keyboard |
+| [`epiano`](../src/cores/epiano/README.md) | an electric piano, by a physical model of its tines and pickups (after Frodhes). A kernel with it is under the GPL version 3 only |
+| [`grain`](../src/cores/grain/README.md) | clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains |
+| [`pad`](../src/cores/pad/README.md) | long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them |
+| [`piano`](../src/cores/piano/README.md) | a piano, by a model of its strings, as an experiment |
+| [`retro`](../src/cores/retro/README.md) | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps |
+| [`sampler`](../src/cores/sampler/README.md) | soundfonts and WAV files from the card, in stereo (TinySoundFont) |
+| [`sid`](../src/cores/sid/README.md) | the C64's sound chip (reSID), a whole one for each note |
+| [`square`](../src/cores/square/README.md) | a pulse wave with one envelope: the least that is a whole synth |
+<!-- end -->
+
+The releases have the DX7 alone so far: a kernel that has others is one to build, with those you name ([src/cores/README.md](../src/cores/README.md)).
 
 With such a kernel **each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
 
@@ -359,7 +375,7 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
 
 #### What moves each note
 
-The [modulation matrix](#modulation) moves a sound of a TG: every note of it alike. In a voice of the pad, the SID, the sampler, `analog`, `epiano`, `piano`, `grain` and `retro` **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. The words
+The [modulation matrix](#modulation) moves a sound of a TG: every note of it alike. In a voice of most of the [other synths](#other-synths) (not `drums` and `square`) **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. The words
 are the matrix's:
 
 ```lua

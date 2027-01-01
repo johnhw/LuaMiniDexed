@@ -283,7 +283,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
   most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
 - **`debug.profile` repeats an old peak** (read, 29 December 2026): it prints the longest chunk since the start each second, not the last second's, as its text says (`md_audio_chunk_max(0)` never begins anew: [`main.lua`](../src/lua/main.lua)).
-  And [`chunkbench.lua`](../tests/hw/chunkbench.lua) loads voices into whatever synth each TG plays: in a kernel of two, the DX7, unless the TGs are turned to the other first.
 - **Two live pages at once on one MIDI port** take the link's one watch from each other at each renewal (4 s), and each is told its values
   from the first again: a synth with many values (the SID's 146) never shows the rest. A reloaded page is not that (the old one asks no more);
   two tabs open are. A watch for each page (the `watcher` it sends) would end it.

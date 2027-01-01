@@ -1,5 +1,6 @@
 # The core `retro`
 
+<!-- In the lists: what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps -->
 What the sound chips of the old home computers, consoles and arcade machines had in common, and none of them in particular: square,
 triangle and saw, a shift register's noise, and their coarse steps. No filter in the voice, and no samples. All of it is our own code. It is a draft. For the C64's chip, with its filter, there is [`sid`](../sid/README.md).
 

@@ -135,4 +135,4 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | `retro` | microtuning, glides | with an oscillator's Key Track off it plays middle C whatever the key, in equal temperament. The bend, detune and a note's own pitch still work | the voice asks for it, for a noise in a drum ([`README.md`](retro/README.md)) |
 | `retro` | controllers | with Frames above 0 they take effect only so many times a second | a game did it so ([`README.md`](retro/README.md)) |
 
-The most notes of a TG (`MaxVoices`) are 64 for the DX7, `epiano` and the square, 32 for the pad, the sampler, `retro`, `analog` and `piano`, and 16 for the SID, `grain` and `drums`, by what a note costs ([`engines.md`](../../notes/engines.md)).
+The most notes of a TG (`MaxVoices`) are in [the list of the synths](README.md), by what a note costs ([`engines.md`](../../notes/engines.md)).

@@ -1,0 +1,3 @@
+# A note that holds (tests/host/oversample): no ring, no noise
+ring -48
+noise -48

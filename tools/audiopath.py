@@ -17,6 +17,9 @@
 # Usage: tools/audiopath.py [-v] [KERNEL.elf]     (default: the newest src/kernel*.elf; a 64-bit Pi's or QEMU's)
 #   -v  also what is reached, and how
 #
+# It says which kernel it read: when that was built, with which synths, and if the source is newer, as what it finds
+# may then be mended, and what it does not find be new.
+#
 # Exit status 0 if all is well, 77 if there is no kernel to read.
 
 import glob
@@ -24,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -70,6 +74,20 @@ Indirect = [
 	r"^void FinishFourTGs<",
 	r"^sampler::CToneGenerator::StartVoice\(",	# TinySoundFont's channels, which are not used
 ]
+
+
+# "src/kernel8-rpi4.elf, built 05:12 on 1 January, with dexed grain", and if it is old, that
+def which(elf, names):
+	built = os.path.getmtime(elf)
+	synths = sorted({m.group(1) for n in names for m in [re.match(r"(\w+)::CToneGenerator::", n)] if m})
+	said = "%s, built %s, with %s" % (os.path.relpath(elf, REPO), time.strftime("%H:%M on %-d %B", time.localtime(built)), " ".join(synths) or "no synth")
+	files = subprocess.run(["git", "-C", REPO, "ls-files", "src"], capture_output=True, text=True).stdout.split("\n")
+	files = [f for f in files if re.search(r"\.(h|hpp|c|cc|cpp|S|py|mk)$", f) or f.endswith("Makefile")]
+	newer = [f for f in files if os.path.exists(os.path.join(REPO, f)) and os.path.getmtime(os.path.join(REPO, f)) > built]
+	if newer:
+		said += "\naudiopath: THAT KERNEL IS OLD: %d source files are newer (%s%s). Build it again before you believe this" % (
+			len(newer), newer[0], ", ..." if len(newer) > 1 else "")
+	return said
 
 
 def main():
@@ -122,6 +140,7 @@ def main():
 	for a, to in calls.items():		# (jumps inside a function are none)
 		calls[a] = [t for t in to if t in names and t != a]
 
+	print("audiopath: " + which(elf, names.values()))
 	start = [a for a, n in names.items() if any(re.search("^" + r, n) for r in Roots)]
 	if not any("ProcessSound" in names[a] for a in start):
 		print("audiopath: %s: no CMiniDexed::ProcessSound" % elf)

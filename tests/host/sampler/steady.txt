@@ -1,0 +1,4 @@
+# A note that holds (tests/host/oversample): the whole sample, its filter open
+sample.finish 100
+env.release 0
+filter.cutoff 0

@@ -1,5 +1,6 @@
 # The core `piano`
 
+<!-- In the lists: a piano, by a model of its strings, as an experiment -->
 A piano by a model of its strings, with no samples. An experiment: for a piano to play seriously, a good soundfont in the [`sampler`](../sampler/README.md) is closer to the real thing. This one
 weighs 20 KB, and can be a piano that nobody has built. **A draft:** its voices may still change.
 

@@ -156,7 +156,7 @@ local function tg(t, plays)
 end
 local function mine(t) return { synth = name, channel = 2, core = { [name] = t } } end
 local factory = spec.banks and spec.banks[1].voices
-local first = util.copy(out.voices[1].file)
+local first = util.copy(out.voices[1].out)    -- (as a file has it: what the description states and is the default anyway is left out there)
 tg(mine { voice_data = first })
 tg { core = { [name] = { voice_data = first } } }      -- (a kernel with this core alone writes no synth)
 tg { synth = name, volume = 80, pan = 200, glow = 5, pitch_bend = { range = 5, shine = 1 }, response = { velocity = "soft" },

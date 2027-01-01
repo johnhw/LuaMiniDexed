@@ -1,0 +1,8 @@
+# A drum whose notes hold (tests/host/oversample): one over the keyboard, until the key is let go
+play 1
+gate 1
+noise -48
+drum1.ratio 1
+drum1.wave 2
+drum1.pitch 60
+drum1.tone 99

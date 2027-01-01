@@ -74,7 +74,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`remote.md`](remote.md) | the synth asked over MIDI for its parameters and values: why it is so, what it takes |
 | [`synth.md`](synth.md) | what the engine has beyond a DX7, and what is not wanted |
 | [`memory.md`](memory.md) | the memory in two parts, for large blocks and for the rest; what happens when one is full |
-| [`engines.md`](engines.md) | the synth cores `sid` (reSID), `sampler` (TinySoundFont), `pad` (PADsynth), `retro` (old chips), `analog` (analogue, on a DX7's frame), `epiano` (an electric piano), `piano` (waveguides) `grain` (granular) and `drums` (a kit): why those, what they cost, how a font loads and a wave is made, what a damaged file does |
+| [`engines.md`](engines.md) | the synth cores but the DX7's ([which there are](../src/cores/README.md)): why those, what they cost, how a font loads and a wave is made, what a damaged file does |
 | [`waves.md`](waves.md) | the operator waves and TX81Z features (the code cites its section numbers: do not renumber) |
 | [`oversampling.md`](oversampling.md) | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | [`hdmi.md`](hdmi.md) | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |

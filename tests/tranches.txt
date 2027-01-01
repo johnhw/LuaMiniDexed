@@ -8,7 +8,7 @@
 # A row: tranche, lane, minutes, name, command. Lanes: "host" is this computer; "pi" the Pi 4, at the same time as the
 # host's; "qemu" after the host's, alone, as QEMU under load trips the watchdogs. In a lane one after another; the rest of
 # the lane needs a row whose name ends in "!". "@rest": every test the script has (--list) but those that
-# another row of the same script names, so a new test goes there by itself. A row is ended after three times its minutes (5 at the
+# another row of the same script names, so a new test goes there by itself. "@cores": each synth core's own host test. A row is ended after three times its minutes (5 at the
 # least), each second counted by the share of the computer that the run had (test.sh, weigh). What uses src/'s objects takes build.lock: two at
 # once in one clone undid each other for ever.
 
@@ -18,7 +18,7 @@ light  host  1.5  host        tests/host/run.sh @rest
 light  host  0.5  editor      EDITOR_ENGINE=warn patch_editor/tests/run.sh
 
 # After a run of commits, or a merge
-medium host  5    host-long   tests/host/run.sh analog ble-long controls drums effects encoder epiano extalg fatfs grain inflate overdrive oversample pad phase piano retro reverb sampler sid sound synths tcpip tgqueue tgsafe uigraph voiceedit waves wpa xhci
+medium host  5    host-long   tests/host/run.sh @cores ble-long controls effects encoder extalg fatfs inflate overdrive oversample phase reverb sound synths tcpip tgqueue tgsafe uigraph voiceedit waves wpa xhci
 medium host  2    cores-host  set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh --host || s=1; done; exit $s
 medium host  2    takes-long  tests/host/takes/takes-test.sh long
 medium host  1.5  races-long  tests/host/races/races-test.sh 40

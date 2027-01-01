@@ -4,19 +4,23 @@ A synth core is how a tone generator (TG) sounds: the DX7's engine is one. Every
 matrix, the mixer and effects, menus, screens, files, network, recording) is the host, and is
 the same for every core. **A core is a folder here:** a class in C++ that makes the sound, and one Lua file that says what it is.
 
-| Core | What |
-|---|---|
-| `dexed` | the DX7's engine (Synth_Dexed), with all that was added to it ([`dexed/README.md`](dexed/README.md)). Not one to start from: it has a past to keep |
-| `square` | a pulse wave with one envelope: the least that is a whole core ([`square/README.md`](square/README.md)). **Start from this one** |
-| `sid` | the C64's sound chip (reSID), a whole one for each note ([`sid/README.md`](sid/README.md)) |
-| `sampler` | soundfonts and WAV files from the card, in stereo (TinySoundFont) ([`sampler/README.md`](sampler/README.md)) |
-| `retro` | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps ([`retro/README.md`](retro/README.md)) |
-| `analog` | two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do ([`analog/README.md`](analog/README.md)) |
-| `epiano` | an electric piano, by a physical model of its tines and pickups (after Frodhes) ([`epiano/README.md`](epiano/README.md)). Its `engine/` is GPL version 3 only |
-| `piano` | a piano, by a model of its strings, as an experiment (after Faust's and the Synthesis ToolKit's) ([`piano/README.md`](piano/README.md)) |
-| `grain` | clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains ([`grain/README.md`](grain/README.md)) |
-| `drums` | a drum kit on one TG: eight computed drums, each on its own keys; or one of them over the whole keyboard ([`drums/README.md`](drums/README.md)) |
-| `pad` | long, soft waves made from a sampled sound's harmonics, as PADsynth makes them ([`pad/README.md`](pad/README.md)) |
+<!-- synths: made by tools/generate.lua, of the line "In the lists" in each one's README and the most notes in its C++ -->
+| Synth | What | Notes of a TG, at most |
+|---|---|---|
+| [`dexed`](dexed/README.md) | the DX7's engine (Synth_Dexed), with all that was added to it | 64 |
+| [`analog`](analog/README.md) | two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do | 32 |
+| [`drums`](drums/README.md) | a drum kit on one TG: eight computed drums, each on its own keys; or one of them over the whole keyboard | 16 |
+| [`epiano`](epiano/README.md) | an electric piano, by a physical model of its tines and pickups (after Frodhes). A kernel with it is under the GPL version 3 only | 64 |
+| [`grain`](grain/README.md) | clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains | 16 |
+| [`pad`](pad/README.md) | long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them | 32 |
+| [`piano`](piano/README.md) | a piano, by a model of its strings, as an experiment | 32 |
+| [`retro`](retro/README.md) | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps | 32 |
+| [`sampler`](sampler/README.md) | soundfonts and WAV files from the card, in stereo (TinySoundFont) | 32 |
+| [`sid`](sid/README.md) | the C64's sound chip (reSID), a whole one for each note | 16 |
+| [`square`](square/README.md) | a pulse wave with one envelope: the least that is a whole synth | 64 |
+<!-- end -->
+
+**Start from `square`.** Not from `dexed`: it has a past to keep.
 
 In each: `lua/NAME.lua`, what it is; `tonegenerator.h` and `tonegenerator.cpp`, its sound; `core.mk`, what to compile; perhaps `coreapi.h` and `coreapi.cpp`, functions for its own Lua.
 
