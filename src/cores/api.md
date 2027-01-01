@@ -57,6 +57,7 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 | `{ group = "osc", count = 3, label = "Osc", row, ... }` | `osc1.width` to `osc3.width` | Osc 1 to Osc 3; press and turn goes from one to the next |
 | `{ group = "filter", label = "Filter", row, ... }` | `filter.cutoff` | Filter |
 | `{ group = "pitch_eg", titled = true, ... }` | the same | the same, and its pages have its label for a title, beside the TG: for groups whose rows have the same names |
+| `{ group = "route", count = 8, together = "Routes", ... }` | the same | one item, *Routes*, with a menu of the eight: for many that are seldom wanted |
 
 `short`, one to three letters, is for line 1 where there is no room for the label beside the TG: `short = "D"` makes `TG3 D8` of `TG3 Drum 8`.
 A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu another name in

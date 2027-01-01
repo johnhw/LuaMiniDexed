@@ -75,7 +75,7 @@ A preset of a font, and what is added to it:
 | Velocity | how much softer a soft note is: 99 as the format has it, 0 not at all |
 | Note Filter | cutoff in semitones and resonance in dB, added to the font's own |
 | Envelope | the font's own times, longer or shorter: 10 steps are twice as long |
-| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself: the level, the fine tuning, cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
+| EG 1 and 2, LFO 1 and 2, Routes (1 to 8) | what moves each note by itself: the level, the fine tuning, cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 After the notes come the TG's own overdrive, volume, filter and compressor, as in every synth core ([configuring.md](../../../docs/configuring.md#other-synths)).
 

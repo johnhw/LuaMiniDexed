@@ -64,7 +64,7 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, scale = 1, page = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
-local GroupFields = { group = 1, count = 1, label = 1, short = 1, menu = 1, titled = 1 }
+local GroupFields = { group = 1, count = 1, label = 1, short = 1, menu = 1, titled = 1, together = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }
 local Moves = { note = 1, audio = 1, step = 1, no = 1 }
@@ -220,7 +220,7 @@ local function check_rows(rows, whose, bad)
       if row.short ~= nil and not (type(row.short) == "string" and row.short:find("^%w%w?%w?$")) then
         bad(group, "short: one to three letters, for its title where there is no room")
       end
-      for _, k in ipairs { "label", "menu" } do
+      for _, k in ipairs { "label", "menu", "together" } do
         if row[k] ~= nil and type(row[k]) ~= "string" then bad(group, k .. ": a text") end
       end
       if row.count ~= nil and (not whole(row.count) or row.count < 1 or row.count > 128) then

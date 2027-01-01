@@ -19,7 +19,7 @@ SYNTH_CORE="dexed piano" qemu/build.sh      # or tools/build.sh, tools/build-hw-
 | Stiffness | how sharp the high partials are: 0 a harp, 28 a piano, 100 iron bars |
 | Decay, Release | how long a held note rings, and one that the damper is on |
 | Coarse, Fine, Level | Coarse is another key's strings |
-| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
+| EG 1 and 2, LFO 1 and 2, Routes (1 to 8) | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 All but the pitch and the level are read as a note is struck; one that sounds goes on as it is. The scale, the bend, glides and the pedals do what they do on the other synths. Half a pedal and strings that sound
 along with others are not modelled.

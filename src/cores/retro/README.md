@@ -22,7 +22,7 @@ A TG plays up to 32 notes, each with two oscillators and an envelope. After them
 | Frames | how many times a second the envelopes, LFOs, routes and the wheel take effect. A game did that once for each picture, 50 or 60 times. 0 is smooth. Keys, the bend and glides are always at once |
 | Coarse, Fine, Level, Velocity | of both |
 | Envelope | attack, decay, sustain, release, 1 ms to 30 s |
-| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
+| EG 1 and 2, LFO 1 and 2, Routes (1 to 8) | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 The mod wheel gives vibrato; any controller can move the width instead (Modulation, Width).
 

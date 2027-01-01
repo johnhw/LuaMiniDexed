@@ -43,7 +43,7 @@ one, and each file in it a voice: that file, with all else at its default.
 | Pitch EG | the DX7's: four rates and levels, 50 for none, over 8, 2, 1 or half an octave |
 | LFO 1 | the DX7's, one for all the TG's notes: its six waves, Speed, Delay, Key Sync, the depths for pitch and level, and Pitch Mod Sens., which the mod wheel's vibrato goes by too: at 0 there is none |
 | Note Filter | off, low (12 or 24 dB an octave), band or high; the cutoff as a key's number (60 is middle C's frequency); resonance; how far it follows the key and the velocity |
-| EG 1 and 2, LFO 2, Route 1 to 8 | what moves each note by itself: the level, coarse and fine tuning, cutoff and resonance; the EGs with four rates and levels too. LFO 1 may be a route's source as well ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
+| EG 1 and 2, LFO 2, Routes (1 to 8) | what moves each note by itself: the level, coarse and fine tuning, cutoff and resonance; the EGs with four rates and levels too. LFO 1 may be a route's source as well ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 **Changing the wave takes about half a second** on a Pi 4, most of it to see that the knob rests. Until then the old one plays, and held notes go
 over to the new one without a gap. So nothing in the Wave menu can be moved by a curve or the matrix. The level, the

@@ -433,7 +433,8 @@ M.Menus = {
   library = { fill = "library_fill" },  -- (in a TG's menu if its synth core has one: synthcore.lua)
 
   tg = { prefix = "tg{tg}.",
-    { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Synth", "synth", several = true }, { "Volume", "volume" },
+    { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Synth", "synth", several = true },
+    { "Edit Voice", menu = "edit_voice" }, { "Volume", "volume" },
     { "Mute/Solo", "@mute_solo", multi = true }, { "Pan", "pan", multi = true }, { "Reverb Send", "reverb_send", was = "Reverb-Send", multi = true },
     { "Delay Send", "delay_send", was = "Delay-Send", multi = true }, { "Detune", "detune", uses = "detune" },
     { "Overdrive", "overdrive", uses = "overdrive" }, { "Scale", "@tuning", uses = "tuning" },
@@ -441,7 +442,7 @@ M.Menus = {
     { "Portamento", menu = "portamento", uses = "portamento" },
     { "Poly/Mono", "mono", uses = "mono" }, { "Polyphony", "polyphony" },
     { "Modulation", menu = "modulation", uses = "controllers" }, { "Channel", "channel" }, { "Device", "@device" },
-    { "Edit Voice", menu = "edit_voice" }, { "Note Limits", menu = "note_limits" },
+    { "Note Limits", menu = "note_limits" },
     { "Unison", menu = "unison", multi = true }, { "Output Delay", "delay_ms", was = "Delay" },
     { "Response", menu = "response" },
   },

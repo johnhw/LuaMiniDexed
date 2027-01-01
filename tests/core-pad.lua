@@ -56,7 +56,7 @@ end
 function M.routes()
   S.load_bank_voice(1, 1, 2)            -- (Slow Sweep: the first is from an envelope to the filter)
   for _, name in ipairs { "Source", "By", "Target", "Depth" } do
-    menu.go("/TG1/Edit Voice/Route 1/" .. name)
+    menu.go("/TG1/Edit Voice/Routes/Route 1/" .. name)
     print("ROUTE", shown())
   end
   S.voice_put(1, "route2.target", "fine")

@@ -25,7 +25,7 @@ A TG plays up to 32 notes. After them come the TG's own overdrive, volume, filte
 | Coarse, Fine, Level | of all |
 | Note Filter | off, low (12 or 24 dB an octave), band or high; the cutoff as a key's number (60 is middle C's frequency); **Resonance**, which sings by itself from about 92, in tune if Key Track is 100%; **Drive**, how hard the filter is played: denser, and with less resonance; how far it follows the key and the velocity |
 | Envelope, Pitch EG, LFO 1 | a DX7 operator's, as the pad has them ([`pad`](../pad/README.md#a-voice)) |
-| EG 1 and 2, LFO 2, Route 1 to 8 | what moves each note by itself. **The filter's envelope is a route:** EG 1 to `filter.cutoff`, as in most of the factory voices ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
+| EG 1 and 2, LFO 2, Routes (1 to 8) | what moves each note by itself. **The filter's envelope is a route:** EG 1 to `filter.cutoff`, as in most of the factory voices ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 The mod wheel gives vibrato; any controller can give that, a tremolo (*Level*, by A Mod Sens.) or open the filter.
 

@@ -126,17 +126,16 @@ that one longer for all that comes after.
 2. **What cannot be, not in the menus:** done, 1 January 2027, by the items' `when`: *Which Nth*, *Found*, *USB Drive*, *Save as File*; Delete passes over the first performance. Two things are not as recommended. A bank with no performance is still come to, as *Save, New* there is the one way
    to fill a new folder from the box; it says `Empty: Save, New`. And *Learn CC*, *DX7 Exchange*, a synth's *File* and *Last Take* stay: each says what it waits for, and who looks for them there would find nothing.
 3. **A save before the restart that unlocks the card:** done, 1 January 2027: on a USB drive, else a question. The memory that a restart leaves is one page, and the black box fills it.
-4. **Edit Voice near the top of a TG's menu, and the routes in one of their own** ([for lua-1.8](plan-1.8.md#what-is-left-in-order), stage 26): it is the 24th of 29 items, and 7 in 10 of all items are behind it. Right after Voice, Bank, Library and Synth, as tried with `-c`:
+4. **Edit Voice near the top of a TG's menu, and the routes in one of their own:** done, 1 January 2027. It was the 24th of 29 items, and 7 in 10 of all items are behind it. Now right after Voice, Bank, Library and Synth; and *Routes* has the eight, for reading more than for speed:
 
-   | Actions to an item | as it is | Edit Voice moved | and the routes in a menu of their own |
-   |---|---|---|---|
-   | the DX7, 8 TGs | 13.9, 29 at the most | 12.8, 24 | |
-   | retro | 13.4 | 11.7 | 11.4 |
-   | epiano | 13.6 | | 11.6 |
-   | analog | 15.8 | 13.7 | 13.0 |
-   | drums | 18.2 | 15.5 | |
+   | Actions to an item, one TG | before | now |
+   |---|---|---|
+   | the DX7 | 12.7 | 11.4 |
+   | retro | 13.4 | 11.4 |
+   | analog | 15.8 | 13.0 |
+   | drums (sixteen, since stage 25) | 22.3 | 19.0 |
 
-   The price: Volume, Pan, the sends, Cutoff and what follows are one detent farther, Channel one nearer. The eight routes as one row, *Routes*, save little by themselves (0.2 to 0.7), and make the list 7 rows shorter to read.
+   The price: Volume, Pan, the sends, Cutoff and what follows are one detent farther, Channel one nearer.
 5. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
 6. **Edit Voice in groups** saves little by itself. It is worth it for reading.
 

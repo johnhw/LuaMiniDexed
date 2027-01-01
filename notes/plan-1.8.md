@@ -26,7 +26,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 23 | Done: **tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |
 | 24 | Done: **two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (but an empty bank is, to be saved in); and changes are saved on a USB drive, or asked about, before the restart that unlocks the card | small each |
 | 25 | Done, to be heard: **drums that hit:** up to 16 sounds, layered, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
-| 26 | **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
+| 26 | Done: **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
 | 27 | **Grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth. After the drums | medium |
 | 28 | **What the user heard** on 1 January 2027, [below](#what-the-user-heard): the piano out of builds, the showcase, the grains no draft. The piano with stage 18, the rest after 25 and 29 | small to medium |
 | 29 | **The analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |

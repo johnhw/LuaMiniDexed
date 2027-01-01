@@ -25,7 +25,7 @@ A TG plays up to 64 notes. After them come the TG's own overdrive, volume, filte
 | Decay, Release | how long a held note rings, and how long once the felt is on it |
 | Noise | the hammer's thunk (the stage piano has none) and the felt as it lands |
 | Coarse, Fine, Level | Coarse plays the tine of another key, it does not tune this one up |
-| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)). A tremolo is LFO 1 to `level` |
+| EG 1 and 2, LFO 1 and 2, Routes (1 to 8) | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)). A tremolo is LFO 1 to `level` |
 
 Tone to Release are 0 on the instrument as it is, and go to -100 and 100. **They are read as a note is struck,** by a route too: turn a knob, and the next note has it, while those that sound go on as they are. The pitch and the level move at once.
 

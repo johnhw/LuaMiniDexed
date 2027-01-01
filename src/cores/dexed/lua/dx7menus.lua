@@ -128,7 +128,7 @@ return function(M)
   gather("LFO", "^lfo%.", "pitch_mod_sens")
 
   -- DX7 Exchange: voices and banks to a real one and from it (dx7swap.lua)
-  M.insert(Menus.tg, "edit_voice", { "DX7 Exchange", menu = "dx7_exchange" })
+  M.insert(Menus.tg, "@device", { "DX7 Exchange", menu = "dx7_exchange" })
   Menus.dx7_exchange = { fill = function(m)
     for i = #m, 1, -1 do m[i] = nil end
     local config, menu, swap = require "config", require "menu", require "dx7swap"

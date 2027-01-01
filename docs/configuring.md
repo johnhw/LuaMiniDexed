@@ -390,7 +390,7 @@ route3 = { source = "aftertouch", target = "level", depth = 6 },                
 |---|---|
 | **EG 1, EG 2** | attack, decay, sustain and release, 0 to 99 |
 | **LFO 1, LFO 2** | (the pad: LFO 2) `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` in, and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together`. With `sync` a cycle keeps to the [tempo](#midi) in place of the rate: `1/8`, `1/8d` dotted, `1/4t` a triplet's, up to `8/1`, eight bars of 4/4; `start = "together"` is then on the beat |
-| **Route 1 to 8** | a source, a second one that scales it (`by`), a target, and how far, in the target's own units |
+| **Routes:** Route 1 to 8 | a source, a second one that scales it (`by`), a target, and how far, in the target's own units |
 | Sources | `eg1`, `eg2`, `lfo1`, `lfo2`, `velocity`, `key` (0 at middle C: a depth of 60 semitones follows the keys), `random` (another for each note), `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's, or that key's own) |
 
 **The pad's are a DX7's.** Its `eg1` and `eg2` have `rate1` to `rate4` and `level1` to `level4` in place of the four above, its `lfo1` is the DX7's LFO, and it has the DX7's envelopes for the level (`env`) and the pitch (`pitch_eg`), with
@@ -1093,8 +1093,9 @@ to follow a complete task.
 | In a TG's menu | |
 |---|---|
 | **Voice**, **Bank** | each is loaded as you turn to it |
-| **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Library** | your collections of voices ([The library](#the-library)) |
+| **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
+| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest. Name; Store, into a bank; Keep, into your favourites; Init Voice, a plain sine to start from; Randomize |
 | **Volume**, **Pan**, **Reverb Send**, **Delay Send**, **Detune** | the mix |
 | **Mute/Solo** | On; Muted: this TG is not heard; Solo: only the TGs that are at Solo are. For playing and listening: no save keeps it, and the next performance has every TG On. Line 1 says so meanwhile: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. (`X:TG2` and `MUTED`: the whole output is muted.) So does the HDMI dashboard. Its notes go on unheard, so it takes as much of the processor as before |
 | **Overdrive** | the TG's own drive |
@@ -1104,7 +1105,6 @@ to follow a complete task.
 | **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
 | **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
 | **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI](#midi)) |
-| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest. Name; Store, into a bank; Keep, into your favourites; Init Voice, a plain sine to start from; Randomize |
 | **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Every Nth, and then Which Nth), Priority (only in mono: which of several keys held sounds), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
 | **Output Delay** | the whole TG sounds this many ms late |

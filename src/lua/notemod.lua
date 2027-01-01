@@ -103,7 +103,7 @@ function M.rows(moved, envelopes)
     most = math.max(most, p.row.max - p.row.min)
   end
   local rows = envelopes == "dx7" and dx7() or plain()
-  rows[#rows + 1] = { group = "route", count = M.Routes, label = "Route", short = "R",
+  rows[#rows + 1] = { group = "route", count = M.Routes, label = "Route", short = "R", together = "Routes",
     { "source", "choice", "off", label = "Source", choices = M.Sources,
       doc = "0 to 1; the LFOs, random and the key (middle C 0, C9 1) -1 to 1" },
     { "by", "choice", "off", label = "By", choices = M.Sources, doc = "a second source, which scales the depth" },

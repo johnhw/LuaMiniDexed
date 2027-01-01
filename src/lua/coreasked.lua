@@ -89,8 +89,14 @@ function Module.install(c)
           add(group, row)
           if #group > 0 then
             layout.Menus[name] = group
+            local into = list
+            if row.together then                -- (all of them behind one item)
+              into = { prefix = items.prefix }
+              layout.Menus[name .. "s"] = into
+              list[#list + 1] = { row.together, menu = name .. "s", inside = true }
+            end
             for n = 1, row.count or 1 do
-              list[#list + 1] = { group_label(row, row.count and n), menu = name, param = n }
+              into[#into + 1] = { group_label(row, row.count and n), menu = name, param = n }
             end
           end
         elseif not spec_of.own(row, "hide") then

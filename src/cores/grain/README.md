@@ -30,7 +30,7 @@ A file that is not there, or cannot be read: Problems says so, a plain tone play
 | Scatter, Octaves, Reverse | how far off the key's pitch they may be; how many are an octave up or down; how many go backwards |
 | Shape | how a grain comes and goes: -100 struck and dying away, 0 a hump, 100 swelling and cut |
 | Level, Stereo Width, Coarse, Fine, Key Track | Key Track 0: every key plays the sound as it is |
-| Envelope, Pitch EG, LFO 1, EG 1 and 2, LFO 2, Route 1 to 8 | a DX7's, as [the pad](../pad/README.md#a-voice) has them. All in the Grains menu can be moved for each note by itself: LFO 2 to *Position* goes slowly to and fro through a sound, EG 1 to *Scatter* lets a note fall apart |
+| Envelope, Pitch EG, LFO 1, EG 1 and 2, LFO 2, Routes (1 to 8) | a DX7's, as [the pad](../pad/README.md#a-voice) has them. All in the Grains menu can be moved for each note by itself: LFO 2 to *Position* goes slowly to and fro through a sound, EG 1 to *Scatter* lets a note fall apart |
 
 **To begin:** a recording of a voice, Size 200, Rate 30, Spray 2, Scan 0, and turn Position. Then a Scan of 20.
 
