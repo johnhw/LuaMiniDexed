@@ -29,9 +29,8 @@ namespace square
 static const float NoteLevel = 0.12f;		// one note at full velocity (0 dBFS is 1)
 static const float Silent = 1e-4f;		// an envelope below it has ended
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, nOversampling)
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling)
 {
 	memset (m_Pulse, 0, sizeof m_Pulse);
 	static const float Any[ParamCount] = { 5, 60, 70, 30, 50 };	// (until Lua gives it a voice)

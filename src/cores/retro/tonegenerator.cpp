@@ -31,9 +31,8 @@ static const float Quietest = -48;		// an oscillator at this level, dB, is off
 static const float WheelWidth = 40;		// what the controllers add to the widths at the most, %
 static const double MostNoiseHz = 128000;	// the steps of a noise a second, at the most (metal's up to B5)
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, nOversampling)
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling)
 {
 	static bool bTable = false;			// (core 0 makes every TG)
 	if (!bTable) CChipOsc::MakeTable ();
@@ -41,7 +40,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	for (unsigned i = 0; i < MaxVoices; i++)
 	{
 		TRetro &rRetro = m_Retro[i];
-		for (unsigned n = 0; n < 2; n++) rRetro.Osc[n].Seed ((nTG * MaxVoices + i) * 211 + n * 7919 + 1);	// (no two notes' noise the same)
+		for (unsigned n = 0; n < 2; n++) rRetro.Osc[n].Seed ((rSetup.nTG * MaxVoices + i) * 211 + n * 7919 + 1);	// (no two notes' noise the same)
 		rRetro.fVelocity = rRetro.fFrame = rRetro.fMean = rRetro.fGainNow[0] = rRetro.fGainNow[1] = 0;
 		rRetro.Moved = TMoved ();
 	}

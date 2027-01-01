@@ -30,10 +30,9 @@ static const float WheelCutoff = 48;		// what the controllers add to the cutoff 
 static const float FilterLevel = 0.4f;		// what an oscillator at 0 dB is in the filter: 1 is as far as it goes
 static const float MeanHz = 5;			// what is slower is taken off before the filter: no thump of a wave that leans
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, nOversampling < 2 ? 2 : nOversampling),
-	m_nRandom (0x2545F491u * (nTG + 1) | 1),
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling < 2 ? 2 : rSetup.nOversampling),
+	m_nRandom (0x2545F491u * (rSetup.nTG + 1) | 1),
 	m_nNoise ((U4) { 0x9E3779B9u, 0x7F4A7C15u, 0xF39CC060u, 0x5CEDC834u } ^ m_nRandom)
 {
 	memset (m_Analog, 0, sizeof m_Analog);

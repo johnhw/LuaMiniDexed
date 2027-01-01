@@ -46,9 +46,8 @@ struct CToneGenerator::TVoice
 	float fVelocity;		// what its region makes of its note's velocity: a factor
 };
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, nOversampling),
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling),
 	m_pVoice (new TVoice[SampleVoices])
 {
 	memset (m_pVoice, 0, SampleVoices * sizeof *m_pVoice);

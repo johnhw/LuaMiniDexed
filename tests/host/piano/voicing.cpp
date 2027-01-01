@@ -51,7 +51,7 @@ int main (void)
 	std::vector<std::thread> Threads;
 	for (int t = 0; t < 4; t++) Threads.emplace_back ([&, t]
 	{
-		CToneGenerator &rTG = *new CToneGenerator (32, Rate);
+		CToneGenerator &rTG = *new CToneGenerator ({ 32, Rate });
 		TPlaying ().Apply (&rTG);
 		rTG.SetGain (1);
 		for (int i = t; i < 88; i += 4)

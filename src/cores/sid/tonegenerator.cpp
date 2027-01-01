@@ -39,9 +39,8 @@ static unsigned Times (unsigned nWanted, unsigned nSampleRate)
 	return n;
 }
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, Times (nOversampling, nSampleRate))
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, Times (rSetup.nOversampling, rSetup.nSampleRate))
 {
 	m_nCycles = (unsigned) (ClockHz / m_fSampleRate + 0.5f);
 	if (m_nCycles < 1) m_nCycles = 1;

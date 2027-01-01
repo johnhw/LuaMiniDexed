@@ -49,12 +49,11 @@ template <unsigned N> static float At (const TPoint (&rPoints)[N], float fKey)
 }
 static float Decibels (float f)		{ return exp2f (f * (1 / 6.0206f)); }
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, 1),		// (all of it is linear: twice the rate would give the same)
-	m_nFading (0), m_fRate (TablesRate / (float) nSampleRate)
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, 1),		// (all of it is linear: twice the rate would give the same)
+	m_nFading (0), m_fRate (TablesRate / (float) rSetup.nSampleRate)
 {
-	for (m_nRing = 256; m_nRing < nSampleRate / Lowest + 4;) m_nRing *= 2;
+	for (m_nRing = 256; m_nRing < rSetup.nSampleRate / Lowest + 4;) m_nRing *= 2;
 	m_pRings = new float[(MaxVoices + Fading) * m_nRing][Strings];
 	memset (m_Piano, 0, sizeof m_Piano);
 	memset (m_Fading, 0, sizeof m_Fading);

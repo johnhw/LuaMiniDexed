@@ -45,7 +45,7 @@ static float s_Buffer[256];
 class CSerial : public CToneGenerator
 {
 public:
-	CSerial (void) : CToneGenerator (1, 48000) {}
+	CSerial (void) : CToneGenerator ({ 1, 48000 }) {}
 	uint32_t Get (void) const { return op_ext_serial; }
 };
 
@@ -60,7 +60,7 @@ static unsigned Down (CToneGenerator *p)
 template <class TEnd>
 static unsigned Flood (unsigned nFlood, TEnd fnEnd)
 {
-	CToneGenerator *p = new CToneGenerator (16, 48000);
+	CToneGenerator *p = new CToneGenerator ({ 16, 48000 });
 	p->Render (s_Buffer, 256);
 	p->keydownAt (72, 100, 0);
 	p->keydownAt (74, 100, 0);
@@ -83,7 +83,7 @@ static unsigned Flood (unsigned nFlood, TEnd fnEnd)
 class CPlay : public CToneGenerator
 {
 public:
-	CPlay (bool bMono = false) : CToneGenerator (16, 48000) { setMonoMode (bMono); Run (); }
+	CPlay (bool bMono = false) : CToneGenerator ({ 16, 48000 }) { setMonoMode (bMono); Run (); }
 	void Run (void)			{ Render (s_Buffer, 256); }
 	CPlay &On (int n)		{ keydown (n, 100); Run (); return *this; }
 	CPlay &Off (int n)		{ keyup (n); Run (); return *this; }
@@ -239,7 +239,7 @@ static void Ends (void)
 	for (unsigned nOver : { 1u, 4u })
 		for (int i = 0; i < 4; i++)
 		{
-			CToneGenerator P (16, 48000, nOver);
+			CToneGenerator P ({ 16, 48000, nOver });
 			float fMost = 0, fWorst = 0, fRest = 0;
 			for (unsigned nChunks = 40; nChunks < 60; nChunks++)	// (each at another place of the wave)
 			{
@@ -270,7 +270,7 @@ static void Volume (void)
 {
 	for (unsigned nOver : { 1u, 8u })
 	{
-		CToneGenerator P (16, 48000, nOver);
+		CToneGenerator P ({ 16, 48000, nOver });
 		P.SetGain (0.1f);
 		P.keydown (84, 127);			// (a high one, which had the volume soon)
 		Peak (&P, 100);
@@ -295,7 +295,7 @@ static void Compressors (void)
 {
 	auto Make = []
 	{
-		CToneGenerator *p = new CToneGenerator (16, 48000);
+		CToneGenerator *p = new CToneGenerator ({ 16, 48000 });
 		p->setCompressor (true);
 		return p;
 	};
@@ -424,7 +424,7 @@ int main (void)
 	// the sustain pedal let go after the flood: the notes it held end
 	unsigned nLive;
 	{
-		CToneGenerator *p = new CToneGenerator (16, 48000);
+		CToneGenerator *p = new CToneGenerator ({ 16, 48000 });
 		p->Render (s_Buffer, 256);
 		p->Control (CToneGenerator::ControlSustain, 127);
 		p->Render (s_Buffer, 256);

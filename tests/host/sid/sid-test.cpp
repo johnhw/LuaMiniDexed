@@ -156,7 +156,7 @@ static void Listen (void)
 		for (float &r : V) if (scanf ("%f", &r) != 1) return;
 		for (unsigned nChip = 0; nChip < 2; nChip++)
 		{
-			CToneGenerator *p = new CToneGenerator (16, Rate);
+			CToneGenerator *p = new CToneGenerator ({ 16, Rate });
 			V[ParamChip] = nChip;
 			p->LoadVoiceParams (V);
 			SetTone (*p);
@@ -360,7 +360,7 @@ int main (int nArgs, char **ppArgs)
 	Quick ();
 	Four ();
 
-	CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
+	CToneGenerator *p = new CToneGenerator ({ G::MaxVoices, Rate });
 	Check (Play (p, 20) == 0, "silent at rest");
 	p->keydown (69, 127);
 	float f = Play (p, 500);
@@ -422,7 +422,7 @@ int main (int nArgs, char **ppArgs)
 
 	auto MakeTG = []
 	{
-		CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
+		CToneGenerator *p = new CToneGenerator ({ G::MaxVoices, Rate });
 		p->SetVoiceParam (OscWave, 1);		// (a triangle, past the filter)
 		p->SetVoiceParam (OscSustain, 15);
 		p->SetVoiceParam (OscRelease, 2);

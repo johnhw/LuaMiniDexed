@@ -38,10 +38,9 @@ typedef float V4 __attribute__ ((vector_size (16)));
 typedef int32_t I4 __attribute__ ((vector_size (16)));
 typedef uint32_t U4 __attribute__ ((vector_size (16)));
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, 1),		// (a grain may fold as it is played high, but twice the rate would halve how many there can be)
-	m_pClip (CClip::Get (0)), m_nRandom (0x2545F491u * (nTG + 1) | 1)
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, 1),		// (a grain may fold as it is played high, but twice the rate would halve how many there can be)
+	m_pClip (CClip::Get (0)), m_nRandom (0x2545F491u * (rSetup.nTG + 1) | 1)
 {
 	memset (m_Grain, 0, sizeof m_Grain);
 	memset (m_Cloud, 0, sizeof m_Cloud);

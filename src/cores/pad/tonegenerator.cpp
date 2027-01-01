@@ -31,12 +31,11 @@ static const float NoteLevel = 0.283f;		// a table's full scale: a note's mean i
 static const float WheelCutoff = 48;		// what the controllers add to the cutoff at the most, semitones
 static const float FadeSeconds = 0.06f;		// from one wave, or table, to the next
 static const float QuickSeconds = 0.004f;	// from a table that the pitch has left behind
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, nOversampling < 2 ? 2 : nOversampling),
-	m_nRandom (0x2545F491u * (nTG + 1) | 1)
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling < 2 ? 2 : rSetup.nOversampling),
+	m_nRandom (0x2545F491u * (rSetup.nTG + 1) | 1)
 {
-	CWave::SetRate (2.0f * nSampleRate);		// (the tables are made for that, whatever the oversampling)
+	CWave::SetRate (2.0f * rSetup.nSampleRate);		// (the tables are made for that, whatever the oversampling)
 	m_pWave = CWave::Get (0);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
 	Any[ParamWidth] = 100, Any[ParamFilterCutoff] = 135;

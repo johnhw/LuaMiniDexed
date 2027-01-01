@@ -45,9 +45,7 @@ public:
 	static const unsigned Channels = 2;
 	static const unsigned SampleVoices = 64;	// a TG's, for all its notes
 
-	// (only one engine type)
-	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
-			unsigned nTG = 0, unsigned nType = 0);
+	CToneGenerator (const TTGSetup &rSetup);
 	~CToneGenerator (void);
 
 	unsigned Dump (char *pBuffer, unsigned nSize);

@@ -216,7 +216,7 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 
 | Member | What the host counts on |
 |---|---|
-| the constructor | (most notes, sample rate, oversampling, TG from 0, engine type). It must sound without any other call. It may come while the others play: a TG is given this synth |
+| the constructor | `const TTGSetup &` ([`tg.h`](../audio/tg.h)): the most notes, the sample rate, the oversampling, the TG from 0, the engine type; take what you need. It must sound without any other call. It may come while the others play: a TG is given this synth |
 | `MaxVoices` | the most notes a TG plays, 1 to 64: said here only. The host asks for no more, whatever the polyphony is set to |
 | `Channels` | 1 if it is not there; 2: the TG is stereo, and `Render`'s buffer has `frames` of the left, then `frames` of the right. The TG's pan is then the balance of the two; an output that is one TG's alone (8 channels, the Pi 1) has their mean |
 | `VoiceParamName` | `= ParamName`, of `params.h`: the names of the voice's parameters and of the TG's own settings, in the description's order. `OnVoiceParam` gives that place. Nothing of the description is written in C++ |

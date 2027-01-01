@@ -109,7 +109,7 @@ static int Loops (int nFiles, char **ppPath)
 		F.resize (p != 0 ? fread (F.data (), 1, F.size (), p) : 0);
 		if (p != 0) fclose (p);
 		const unsigned n = Load (F);
-		CToneGenerator TG (32, 48000);
+		CToneGenerator TG ({ 32, 48000 });
 		TG.SetVoiceParam (ParamFontFile, n);
 		TG.keydown (69, 127);
 		TStereo X;
@@ -290,7 +290,7 @@ static int Waves (const std::string &rDir)
 	CArena &rArena = CArena::Large ();
 	rArena.Setup (aligned_alloc (4096, nArena), nArena);
 	const size_t nFree = rArena.GetFree ();
-	CToneGenerator TG (32, 48000);
+	CToneGenerator TG ({ 32, 48000 });
 	TPlaying ().Apply (&TG);
 	TG.SetGain (1);
 	// (a key's sound: a voice of the font, moved by what Set gives)
@@ -538,7 +538,7 @@ int main (int argc, char **argv)
 		fclose (f);
 	}
 	if (argc > 1 && strcmp (argv[1], "play")) Quick (), Four ();
-	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
+	CToneGenerator &rTG = *new CToneGenerator ({ 32, 48000 });
 	float V[CToneGenerator::VoiceParams] = { 0 };
 	V[ParamWidth] = V[ParamSampleFinish] = 100, V[ParamVelocity] = 99;
 
@@ -935,7 +935,7 @@ int main (int argc, char **argv)
 	{
 		auto After = [&] (unsigned nBank, uint8_t uchFirst, uint8_t uchThen)	// (uchFirst 0: the key alone)
 		{
-			CToneGenerator *p = new CToneGenerator (32, 48000);
+			CToneGenerator *p = new CToneGenerator ({ 32, 48000 });
 			TPlaying ().Set (p, TGParamMono, 1);
 			p->SetVoiceParam (ParamFontBank, nBank);
 			TStereo Skipped, X;
@@ -960,7 +960,7 @@ int main (int argc, char **argv)
 
 	auto MakeTG = []
 	{
-		CToneGenerator *p = new CToneGenerator (32, 48000);
+		CToneGenerator *p = new CToneGenerator ({ 32, 48000 });
 		p->SetVoiceParam (ParamFontProgram, 48);
 		p->SetVoiceParam (ParamEnvRelease, -99);
 		p->SetVoiceParam (ParamFilterCutoff, -40);

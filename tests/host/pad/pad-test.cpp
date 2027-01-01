@@ -227,7 +227,7 @@ int main (int argc, char **argv)
 			if (fork () == 0)
 			{
 				malloc_left = nLeft;
-				CToneGenerator *p = new CToneGenerator (32, 48000);
+				CToneGenerator *p = new CToneGenerator ({ 32, 48000 });
 				p->keydown (60, 127);
 				TStereo X;
 				Play (*p, X, 4800);
@@ -242,7 +242,7 @@ int main (int argc, char **argv)
 		return 0;
 	}
 
-	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
+	CToneGenerator &rTG = *new CToneGenerator ({ 32, 48000 });
 	float V[CToneGenerator::VoiceParams] = { 0 };
 
 	if (argc > 1 && !strcmp (argv[1], "play"))
@@ -650,7 +650,7 @@ int main (int argc, char **argv)
 
 	// A last level above 0: a note let go sounds on, as on the DX7; and all that must end it does, without a click
 	{
-		CToneGenerator &rNew = *new CToneGenerator (32, 48000);
+		CToneGenerator &rNew = *new CToneGenerator ({ 32, 48000 });
 		float U[CToneGenerator::VoiceParams];
 		memcpy (U, V, sizeof U);
 		U[ParamWaveFile] = nSaw, U[ParamLevel4] = 90;
@@ -706,7 +706,7 @@ int main (int argc, char **argv)
 		const size_t nBytes = sizeof (CToneGenerator);
 		void *p = aligned_alloc (64, (nBytes + 63) & ~(size_t) 63);
 		memset (p, 0xFF, nBytes);			// (every float in it is no number)
-		CToneGenerator &rNew = *new (p) CToneGenerator (32, 48000, 1, 1);
+		CToneGenerator &rNew = *new (p) CToneGenerator ({ 32, 48000, 1, 1 });
 		float U[CToneGenerator::VoiceParams];
 		memcpy (U, V, sizeof U);
 		U[ParamWaveFile] = nSaw, U[ParamFilterType] = 2, U[ParamFilterCutoff] = 80, U[ParamRate + 1] = 80, U[ParamRate + 5] = U[ParamRate + 6] = 0;
@@ -753,7 +753,7 @@ int main (int argc, char **argv)
 		for (unsigned i = 0; i < TGParamCount; i++) P[i] = TGParamInfo[i].nDefault;
 		auto Loud = [&] (float fVolume, float fDrive, bool bComp)
 		{
-			CToneGenerator &rNew = *new CToneGenerator (32, 48000);
+			CToneGenerator &rNew = *new CToneGenerator ({ 32, 48000 });
 			P[TGParamOverdrive] = fDrive, P[TGParamCompressor] = bComp, P[TGParamCompressorThreshold] = -50;
 			for (unsigned i = 0; i < TGParamCount; i++) rNew.ApplyParam (i, P);
 			rNew.LoadVoiceParams (V);
@@ -773,7 +773,7 @@ int main (int argc, char **argv)
 		double fMost = 0;
 		for (unsigned nSeed = 0; nSeed < 40; nSeed++)
 		{
-			CToneGenerator &rNew = *new CToneGenerator (32, 48000);
+			CToneGenerator &rNew = *new CToneGenerator ({ 32, 48000 });
 			rNew.LoadVoiceParams (V);
 			for (unsigned c = 0; c < 400; c++)
 			{
@@ -824,7 +824,7 @@ int main (int argc, char **argv)
 
 	auto MakeTG = [&]
 	{
-		CToneGenerator *p = new CToneGenerator (32, 48000);
+		CToneGenerator *p = new CToneGenerator ({ 32, 48000 });
 		for (unsigned i = 0; i < CToneGenerator::VoiceParams; i++) p->SetVoiceParam (i, V[i]);
 		p->SetVoiceParam (ParamWaveFile, nSaw);
 		p->SetVoiceParam (ParamFilterType, 1);

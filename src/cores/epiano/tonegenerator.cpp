@@ -27,10 +27,9 @@ namespace epiano
 
 static const float NoteLevel = 2.0f;		// the original's full scale (0 dBFS is 1): as loud as the other synths
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, nOversampling),
-	m_nFading (0), m_nSeed (nTG * 7919 + 1)
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling),
+	m_nFading (0), m_nSeed (rSetup.nTG * 7919 + 1)
 {
 	epiano_rate (&m_Rate, m_fSampleRate);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice: the stage piano as it is)

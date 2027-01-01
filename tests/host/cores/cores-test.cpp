@@ -57,7 +57,7 @@ int main (int nArgs, char **)
 		for (unsigned n = 0; n < G::VoiceParams; n++) puts (G::VoiceParamName[n]);
 		return 0;
 	}
-	CToneGenerator *p = new CToneGenerator (16, Rate);
+	CToneGenerator *p = new CToneGenerator ({ 16, Rate });
 	p->SetVoiceParam (ParamRelease, 20);
 	Check (Play (p, 20) == 0, "silent at rest");
 	p->keydown (69, 127);
@@ -162,7 +162,7 @@ int main (int nArgs, char **)
 
 	auto MakeTG = []
 	{
-		CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
+		CToneGenerator *p = new CToneGenerator ({ G::MaxVoices, Rate });
 		const float Voice[ParamCount] = { 5, 60, 99, 5, 50 };
 		p->LoadVoiceParams (Voice);
 		return p;

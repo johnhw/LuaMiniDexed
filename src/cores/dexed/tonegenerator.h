@@ -48,13 +48,12 @@ public:
 	static int GetTGDefault (unsigned nParam, int nDefault);	// the compressor is on (lua/dexed.lua: tone)
 
 	// nTG: from 0; nType: the engine (0 msfa, 1 mki, 2 opl: engine.type)
-	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
-			unsigned nTG = 0, unsigned nType = 0)
-	: Dexed ((uint8_t) nMaxNotes, (int) nSampleRate, (int) nOversampling),
-	  m_nTG (nTG)
+	CToneGenerator (const TTGSetup &rSetup)
+	: Dexed ((uint8_t) rSetup.nMaxNotes, (int) rSetup.nSampleRate, (int) rSetup.nOversampling),
+	  m_nTG (rSetup.nTG)
 	{
-		setEngineType ((uint8_t) nType);
-		seedPhase (0x9E3779B9u * (nTG + 1));	// each TG its own random phases
+		setEngineType ((uint8_t) rSetup.nType);
+		seedPhase (0x9E3779B9u * (rSetup.nTG + 1));	// each TG its own random phases
 		activate ();
 	}
 

@@ -35,10 +35,9 @@ enum TFilter { FilterOff, FilterLow, FilterBand, FilterHigh };
 // A cymbal's six squares, as an old drum machine has them (Hz: 205.3, 304.4, 369.6, 522.7, 540, 800)
 static const float Metal[6] = { 1, 1.4827f, 1.8003f, 2.5460f, 2.6303f, 3.8967f };
 
-CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
-				unsigned nTG, unsigned nType)
-:	CTGNotes (nMaxNotes, nSampleRate, nOversampling < 2 ? 2 : nOversampling),
-	m_nRandom (0x2545F491u * (nTG + 1) | 1)
+CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
+:	CTGNotes (rSetup.nMaxNotes, rSetup.nSampleRate, rSetup.nOversampling < 2 ? 2 : rSetup.nOversampling),
+	m_nRandom (0x2545F491u * (rSetup.nTG + 1) | 1)
 {
 	memset (m_Hit, 0, sizeof m_Hit);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice: a plain tone on every key)

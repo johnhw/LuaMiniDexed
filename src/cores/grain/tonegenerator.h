@@ -54,9 +54,7 @@ public:
 	static const unsigned Channels = 2;
 	static const unsigned MostGrains = 128;		// a TG's; 8 for each note that it may play
 
-	// (only one engine type)
-	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
-			unsigned nTG = 0, unsigned nType = 0);
+	CToneGenerator (const TTGSetup &rSetup);
 
 	unsigned Dump (char *pBuffer, unsigned nSize);
 

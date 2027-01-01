@@ -39,9 +39,8 @@ public:
 	static constexpr const char *const *VoiceParamName = ParamName;
 	static const unsigned Channels = 2;
 
-	// (made at twice the rate at least; and only one engine type)
-	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
-			unsigned nTG = 0, unsigned nType = 0);
+	// (made at twice the rate at least)
+	CToneGenerator (const TTGSetup &rSetup);
 
 	unsigned Dump (char *pBuffer, unsigned nSize);
 

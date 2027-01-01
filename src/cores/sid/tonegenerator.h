@@ -36,9 +36,8 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, true>
 public:
 	static constexpr const char *const *VoiceParamName = ParamName;
 
-	// (made at twice the rate at least, and at no more than the chip's clock has cycles for; only one engine type)
-	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
-			unsigned nTG = 0, unsigned nType = 0);
+	// (made at twice the rate at least, and at no more than the chip's clock has cycles for)
+	CToneGenerator (const TTGSetup &rSetup);
 
 	unsigned Dump (char *pBuffer, unsigned nSize);
 

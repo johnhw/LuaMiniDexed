@@ -34,6 +34,16 @@ class CTG;
 // SYNTH_CORE (pad), at the end of its tonegenerator.cpp.
 struct TCurveTarget { const char *pName; float fMin, fMax; };
 
+// What a core's TG is made with: a core takes what it needs of it
+struct TTGSetup
+{
+	unsigned nMaxNotes;
+	unsigned nSampleRate;			// the audio's
+	unsigned nOversampling = 1;		// engine.oversampling
+	unsigned nTG = 0;			// from 0
+	unsigned nType = 0;			// engine.type: the DX7's engine
+};
+
 struct TCoreInfo
 {
 	const char *pName;
@@ -143,7 +153,7 @@ template <class TCore> CTG *CreateTG (unsigned nSampleRate, unsigned nOversampli
 {
 	static_assert (CTG::BlockFrames % TCore::BlockFrames == 0, "a core's block");
 	static_assert (TCore::Channels == 1 || TCore::Channels == 2, "a core's sides");
-	return new TCore (TCore::MaxVoices, nSampleRate, nOversampling, nTG, nType);
+	return new TCore ({ TCore::MaxVoices, nSampleRate, nOversampling, nTG, nType });
 }
 
 template <class TCore> void FinishFourTGs (CTG *const pTG[4], float *const pBuffer[4], unsigned nFrames)
