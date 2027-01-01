@@ -122,7 +122,11 @@ python3 tools/fetch-ansi-font.py NAME.TDF -o my-font.lua
 
 For a file with several variants, add `--variant 1` for the second one.
 Create a `fonts/` folder on your SD card and copy `my-font.lua` into it.
-Set `font = "SD:/fonts/my-font.lua"` in the widget. The importer writes
+It is then beside the built-in fonts, by its file's name: choose it in the
+main menu under **Stage Fonts** while the Stage dashboard is on (which looks
+in the folder as it starts), or set
+`font = "my-font"` in a widget of your own (`font = "SD:/other/place.lua"`
+takes a file from elsewhere). The importer writes
 a Lua data file and keeps the font's CP437 glyphs and VGA colours. Set
 `fg` yourself to tint the glyphs, or leave it unset to keep their colours.
 The widget's background shows through where the font specifies black.

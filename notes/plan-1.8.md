@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 19, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 20, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -20,7 +20,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 17 | Nine known faults ([`open.md`](open.md#for-lua-18-nine-known-faults)): **done** | small each, but for the first |
 | 18 | Done, but for a release's run of the script: **the release's two kernels:** one with all the synths, one with the DX7 alone ([below](#the-licence-of-a-kernel)), by [`package-release.sh`](../tools/package-release.sh), and the card's showcase to suit | small |
 | 19 | Done: **a kernel without the electric piano is under "version 3 or later"** again ([below](#the-licence-of-a-kernel)) | small to medium |
-| 20 | **The HDMI screen's fonts from the card,** beside the built-in ones | small |
+| 20 | Done: **the HDMI screen's large fonts from the card,** beside the built-in ones, by name (`SD:/fonts`), and chosen in the menus for the stage display. The small text keeps its one font | small |
 | 21 | **The patch editor:** files dropped on the page are imported, whatever it can import (SysEx, performances, voices; a WAV, a font); a bank of 32 made there, and what is lost in it said; more sounds to try in the page that is online; a performance that is sent keeps its name, and the page says its bank and number | medium |
 | 22 | **A search through all menus** (Ctrl+F). To settle: what it shows for a setting that is only in the file | medium |
 | 23 | **Tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |

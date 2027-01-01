@@ -802,6 +802,21 @@ function M.run(log)
     check(art.cut and art.w == 9, "a text that is cut says so")
     check(not screenfont.render(imported, "AA", { width = 5 }).cut, "one that fits does not")
     check(not panels.big_text("A", { font = "unknown" }), "unknown font refused")
+    -- (the card's own, by name, after the bundled ones, each of which there is)
+    for _, n in ipairs(screenfont.Bundled) do check(screenfont.load(n), "bundled: " .. n) end
+    same(table.concat(screenfont.list(), " "), table.concat(screenfont.Bundled, " "), "no fonts folder")
+    local lfs = require "lfs"
+    lfs.mkdirs "SD:/fonts"
+    for file, text in pairs { ["My Own.lua"] = "return { height = 1, space = 1, gap = 0, glyphs = { A = { 'AB' } } }",
+                              ["block.lua"] = "return {}", ["notes.txt"] = "", ["bad.LUA"] = "return { height = 0 }" } do
+      local own = assert(io.open("SD:/fonts/" .. file, "wb"))
+      own:write(text)
+      own:close()
+    end
+    same(table.concat(screenfont.list(), " ", #screenfont.Bundled + 1), "bad My Own", "those of the card after them")
+    check(assert(screenfont.render(assert(screenfont.load("My Own")), "A")).w == 2, "one by its name")
+    check(not screenfont.load("bad"), "a damaged one refused")
+    check(assert(screenfont.load("block")).height > 1, "a bundled name stays the bundled one")
     check(not panels.big_text("A", { font = "compact", smaller = { "tall" } }), "smaller: a higher font refused")
     local name = ""
     ok, err = panels.show { name = "long", pad = 0, widgets = {
@@ -909,6 +924,14 @@ function M.run(log)
     local stage = example:read("*a")
     example:close()
     check(scripts.load("hdmistage-test", stage), "stage example loads")
+    local menu = require "menu"
+    menu.go("/Stage Fonts/Name")
+    for _ = 1, #screenfont.list() do menu.event("up") end        -- (it stops at the last)
+    check(table.concat({ menu.shown_text() }, "|"):find("My Own", 1, true), "a font of the card's chosen")
+    panels.update(0)
+    check(screen.pane("beat.widgets") ~= nil, "... and the stage is there")
+    os.remove "SD:/fonts/bad.LUA" os.remove "SD:/fonts/My Own.lua" os.remove "SD:/fonts/block.lua" os.remove "SD:/fonts/notes.txt"
+    lfs.rmdir "SD:/fonts"
     check(screen.pane("beat.widgets") ~= nil, "stage BPM panel present")
     check(scripts.unload("hdmistage-test"), "stage example unloads")
     check(screen.pane("stage_test.widgets") ~= nil, "previous layout restored")

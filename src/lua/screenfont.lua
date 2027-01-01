@@ -1,7 +1,8 @@
 -- screenfont.lua: reusable CP437 cell fonts for the HDMI screen.
 --
---   screenfont.load(name_or_path)   a loaded font, a bundled name, or a font from an
---                                  SD:/ path (tools/fetch-ansi-font.py). nil, why on failure.
+--   screenfont.load(name_or_path)   a loaded font; a bundled name; that of a file in SD:/fonts ("mine": mine.lua);
+--                                  or an SD:/ path (tools/fetch-ansi-font.py). nil, why on failure.
+--   screenfont.list()              the names there are: the bundled ones, then those of SD:/fonts
 --   font.height                    the number of screen rows its text occupies
 --   screenfont.render(font, text [, options])  a picture for screen.blit, or nil, why.
 --       width: pad to this many columns and stop before a glyph that would not fit.
@@ -22,6 +23,7 @@
 -- the CP437 approximation and its colours.
 
 local datafile = require "datafile"
+local lfs = require "lfs"
 local screen = require "screen"
 
 local M = {}
@@ -29,6 +31,9 @@ local Font = {}
 local builtins = {}
 local MaxWidth, MaxHeight, MaxGap = 192, 32, 32
 local MaxBytes = 256 * 1024
+
+M.Dir = "SD:/fonts"
+M.Bundled = { "compact", "block", "wide", "tall", "outline", "shadow", "round", "slab", "italic", "meter", "inline", "signal" }
 
 local function whole(n, lo, hi)
   return type(n) == "number" and n % 1 == 0 and n >= lo and n <= hi
@@ -66,20 +71,37 @@ local function compile(spec, builtin)
                         glyphs = glyphs, fine = fine }, Font)
 end
 
+local function is_bundled(name)
+  for _, b in ipairs(M.Bundled) do if b == name then return true end end
+end
+
+function M.list()
+  local names, own = {}, {}
+  for _, b in ipairs(M.Bundled) do names[#names + 1] = b end
+  if lfs.attributes(M.Dir, "mode") == "directory" then
+    for file in lfs.dir(M.Dir) do
+      local name = file:match("^([^.].*)%.[lL][uU][aA]$")
+      if name and not is_bundled(name) then own[#own + 1] = name end
+    end
+  end
+  table.sort(own, function(a, b) return a:lower() < b:lower() end)
+  for _, name in ipairs(own) do names[#names + 1] = name end
+  return names
+end
+
 function M.load(name)
   if getmetatable(name) == Font then return name end
   if type(name) ~= "string" then return nil, "give a font name or path" end
   if builtins[name] then return builtins[name] end
-  if not name:find("[/\\:]") then
+  if is_bundled(name) then
     -- Load bundled glyph data on first use to keep the standard dashboard's boot small.
-    local spec = require("ansifonts").make(name)
-    if not spec then return nil, "unknown font " .. name end
-    local font, why = compile(spec, true)
+    local font, why = compile(require("ansifonts").make(name), true)
     builtins[name] = font
     return font, why
   end
-  local file, why = io.open(name, "rb")
-  if not file then return nil, why end
+  local own = not name:find("[/\\:]")
+  local file, why = io.open(own and ("%s/%s.lua"):format(M.Dir, name) or name, "rb")
+  if not file then return nil, own and ("no font %s, nor %s/%s.lua"):format(name, M.Dir, name) or why end
   local text, err = file:read(MaxBytes + 1)
   file:close()
   if not text then return nil, err or (name .. ": empty font") end

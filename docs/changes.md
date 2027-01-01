@@ -36,6 +36,7 @@ if you are moving from the original MiniDexed.
 - **For scripts:** `click.play` beeps in the output and in no recording; a task in beats can be called `early` and told the delay, so that its note is exact; a note's hook can say which TGs do not get it, and how much later it sounds (`msg.skip`, `msg.delay`);
   a script's settings can be the box's and not a performance's (`box = true`).
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
+- **Large fonts of your own on the HDMI screen:** put them in `SD:/fonts`, and they are beside the built-in ones, by name. *Stage Fonts*, in the main menu while the Stage dashboard is on, chooses those of the performance's name and the tempo ([how](hdmi_stage.md#import-a-thedraw-font)).
 - **A mute is on the HDMI screen:** `MUTED` in the dashboard's volume and large on the stage display, and M or S at each TG in the dashboard's table.
 - **Line 1 says whose value it is** in every synth's menus: `Depth    TG12 R1`, `Rate 1   TG3 Env`. The mark of a mute stands before it (`M:TG3`; `X:TG3` if it is the whole output), and no longer in its place. How far a sound is that is being got ready comes only when nobody turns a knob.
 - **Fixed:** on a Pi 3 or Zero 2, a message from a USB MIDI keyboard (or a USB serial or network adapter) could be lost when it came at just the wrong moment.
