@@ -61,6 +61,11 @@ while :; do
 	shift
 done
 export ONE_BOOT
+# (before the card is touched: a name that is none was found after all of it, an option after the names taken for one)
+for name in "$@"; do
+	[[ " $(echo smoke queue $(inkernel_names)) " == *" $name "* ]] ||
+		{ echo "run-hw.sh: no test \"$name\" (the options come before the names; --list: the names)" >&2; exit 2; }
+done
 stop_sim() { :; }
 if [ -n "$SIM" ]; then
 	DEPLOY="$DEPLOY --port 20021" NOT_ARM=1
@@ -70,7 +75,10 @@ if [ -n "$SIM" ]; then
 	# (and any of this clone's left from a run cut short: it would hold the ports, and answer for the new one)
 	stop_sim() {
 		# (its group may be gone: set -e would end the run here, in silence)
-		if [ -s "$OUT/sim.pid" ]; then kill -- -"$(cat "$OUT/sim.pid")" 2>/dev/null || true; fi
+		# (and its number may be another's by now: it is ours if its command names the file)
+		if [ -s "$OUT/sim.pid" ] && grep -qaF "$OUT/sim.pid" "/proc/$(cat "$OUT/sim.pid")/cmdline" 2>/dev/null; then
+			kill -- -"$(cat "$OUT/sim.pid")" 2>/dev/null || true
+		fi
 		rm -f "$OUT/sim.pid"
 		pkill -f -- "^[^ ]*/hostkernel $SimDir/" 2>/dev/null || true
 	}

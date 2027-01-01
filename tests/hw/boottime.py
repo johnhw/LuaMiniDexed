@@ -102,9 +102,11 @@ def main():
 			f.write(Startup)
 		with open(listen, "w") as f:
 			f.write(Listen.replace("%PORT%", a.port).replace("%SECS%", str(a.n * 70 + 60)))
-		if subprocess.run([Deploy, "get", "lua/startup.lua", os.path.join(tmp, "own")],
-				  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+		got = subprocess.run([Deploy, "get", "lua/startup.lua", os.path.join(tmp, "own")], stdout=subprocess.DEVNULL).returncode
+		if got == 0:
 			sys.exit("boottime: the card has a SD:/lua/startup.lua: move it first")
+		if got != 3:	# (3: the card has none. Any other, and it may have: it would be written over, then deleted)
+			sys.exit("boottime: could not see whether the card has a SD:/lua/startup.lua: stopped, the card as it was")
 		subprocess.run([Deploy, "put", startup, "lua/startup.lua"], check=True, stdout=subprocess.DEVNULL)
 		path = subprocess.run(["wslpath", "-w", listen], capture_output=True, text=True).stdout.strip()
 		p = subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path],

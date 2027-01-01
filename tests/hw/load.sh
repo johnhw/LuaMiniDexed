@@ -64,6 +64,16 @@ retry() {
 	echo "load.sh: failed: $*" >&2
 	return 1
 }
+# deleted, or not there to begin with (deploy.py get: 3)
+gone() {
+	$DEPLOY rm "$1"
+	local status=0
+	$DEPLOY get "$1" "$OUT/gone.tmp" || status=$?
+	rm -f "$OUT/gone.tmp"
+	[ $status = 3 ]
+}
+# (the last run's result, left there, would be this one's)
+retry gone loadtest.txt || exit 1
 restore() {
 	if [ -n "$traffic" ]; then	# the soak's transfers: the loop, then its current one
 		kill $traffic 2>/dev/null; pkill -P $traffic 2>/dev/null; wait $traffic 2>/dev/null
@@ -73,7 +83,7 @@ restore() {
 	if [ -n "$had_startup" ]; then
 		retry $DEPLOY put "$OUT/card-startup.lua" lua/startup.lua || ok=
 	else
-		$DEPLOY rm lua/startup.lua >/dev/null 2>&1
+		retry gone lua/startup.lua || ok=
 	fi
 	$DEPLOY rm loadtest.txt >/dev/null 2>&1
 	[ -n "$SOAK" ] && $DEPLOY rm soaktest.bin >/dev/null 2>&1
@@ -81,7 +91,7 @@ restore() {
 	if [ -n "$ok" ]; then
 		echo "load.sh: the card's minidexed.lua and startup.lua are back; the Pi reboots with them"
 	else
-		echo "load.sh: RESTORE FAILED: put back $OUT/card-minidexed.lua and card-startup.lua by hand" >&2
+		echo "load.sh: RESTORE FAILED: by hand, put back $OUT/card-minidexed.lua, and $([ -n "$had_startup" ] && echo "card-startup.lua" || echo "delete SD:/lua/startup.lua (the card had none: this test runs at every boot while it is there)")" >&2
 	fi
 }
 trap restore EXIT
@@ -92,7 +102,6 @@ trap restore EXIT
   [ -n "$ENGINE" ] && printf 'engine.type = "%s"\n' "$ENGINE"
   for x in "${EXTRA[@]}"; do printf '%s\n' "$x"; done
 } > "$OUT/load-minidexed.lua"
-$DEPLOY rm loadtest.txt >/dev/null 2>&1
 $DEPLOY put "$OUT/load-minidexed.lua" minidexed.lua >/dev/null || exit 1
 { [ -n "$SOAK" ] && printf 'LOAD_SOAK_MINUTES = %d\n' "$SOAK"
   [ -n "$HOLD" ] && printf 'LOAD_SOAK_HOLD = true\n'

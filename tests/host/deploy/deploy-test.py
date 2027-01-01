@@ -50,6 +50,7 @@ class Server:
 		self.card = {}		# path from the card's root -> bytes
 		self.busy = 0		# this many connections more are refused (421)
 		self.broken = set()	# paths whose transfer breaks off
+		self.stuck = {}		# path -> this many times more it is not deleted
 		self.cut = {}		# path -> this many copies of it more are not whole
 		self.ram = None		# the card is in RAM: what the card itself has; "locked": and is read-only
 		self.on_reboot = lambda: None
@@ -105,6 +106,9 @@ class Server:
 				say("226 Complete")
 			elif cmd == "MKD":
 				say("450 Directory creation failed.")
+			elif cmd == "DELE" and self.stuck.get(path):
+				self.stuck[path] -= 1
+				say("450 Not deleted")
 			elif cmd == "DELE":
 				say("250 Deleted" if self.card.pop(path, None) is not None else "450 Not deleted")
 			elif cmd == "RETR" and path not in self.card:
@@ -207,6 +211,7 @@ for card in (dict(Own), {k: v for k, v in Own.items() if k != "lua/startup.lua"}
 	status, _ = script("wavedemo.sh", "remove", out=out)
 	check(f"wavedemo.sh: the card as it was ({had})", status == 0 and S.card == card)
 	S.busy = 2
+	S.stuck = {} if "lua/startup.lua" in card else {"lua/startup.lua": 1}	# (left there, the test ran at every boot)
 	status, text = script("load.sh", "8", "16", out=out)
 	check(f"load.sh: run ({had})", status == 0 and "PASSED" in text)
 	check(f"load.sh: the card as it was ({had})", S.card == card)
@@ -229,10 +234,26 @@ for card in (dict(Own), {k: v for k, v in Own.items() if k != "performance.lua"}
 	status, text = script("run-hw.sh", "eq", out=os.path.join(Work, "hw"))
 	left = {k: v for k, v in S.card.items() if not k.startswith(("lua/tests/", "examples/", "lua/library/", "test/library/"))}
 	check(f"run-hw.sh: the card's own back ({had})", status == 1 and "FAILED: eq" in text and left == card)
+# ... a name that is no test's: nothing is touched
+S.card = dict(Own)
+status, text = script("run-hw.sh", "eq", "nosuch", out=os.path.join(Work, "hw"))
+check("run-hw.sh: no such test: stops", status == 2 and 'no test "nosuch"' in text and S.card == Own)
 # ... and asked which kernel runs, with no answer: it stops before it touches the card
 S.card = dict(Own)
 status, text = script("run-hw.sh", "eq", out=os.path.join(Work, "hw"), any_build=False)
 check("run-hw.sh: no answer to which kernel runs: stops", status == 1 and "did not say which kernel" in text and S.card == Own)
+
+# Its reader gone (| head): its work is done, and its status its own
+tool, img = os.path.join(REPO, "tools", "deploy.py"), local("none.img", "") or os.path.join(Work, "none.img")
+p = subprocess.Popen([sys.executable, tool, "build"] + [img] * 3, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+p.stdout.close()
+said = p.stderr.read()
+check("build into a closed pipe: status 1, as into an open one, and no noise", p.wait() == 1 and said == b"")
+p = subprocess.Popen([sys.executable, tool, "--ip", "127.0.0.1", "--port", str(S.port), "get", "minidexed.lua", os.path.join(Work, "piped")],
+		     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+p.stdout.close()
+said = p.stderr.read()
+check("get into a closed pipe: 0, and the file is here", p.wait() == 0 and said == b"" and local("piped") == Own["minidexed.lua"].decode())
 
 # The next boot's mode (boot.mode, for that boot only)
 run("reboot")
