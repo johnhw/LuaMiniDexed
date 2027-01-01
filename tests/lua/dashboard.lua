@@ -171,16 +171,19 @@ function M.run(log)
   -- same report
   local ffi = require "ffi"
   local report = ffi.new("uint8_t[8]")
-  local function keyed(key)
-    report[2] = key
-    hooks.run("keys", report, 7, "t_ukbd")
+  local function square(label)
     panels.update(1)
     local pane = panels.get("audio").text_pane
     for r = 0, pane.h - 1 do
       local text, colours = pane:read(0, r, pane.w)
-      local at = text:find("KBD", 1, true)
+      local at = text:find(label, 1, true)
       if at then return colours[at + 3] end
     end
+  end
+  local function keyed(key)
+    report[2] = key
+    hooks.run("keys", report, 7, "t_ukbd")
+    return square "KBD"
   end
   panels.update(30)
   keyed(0)
@@ -191,6 +194,11 @@ function M.run(log)
   panels.update(30)
   check(keyed(4) == unlit, "held, the report repeated: unlit")
   check(keyed(0) ~= unlit, "let go: lit")
+  panels.update(30)
+  local midi = require "midi"
+  check(square "BLE" == unlit, "Bluetooth, nothing played: unlit")
+  midi.counts.device.ble = (midi.counts.device.ble or 0) + 1    -- (as one that came in)
+  check(square "BLE" ~= unlit and square "USB" == unlit, "a message by Bluetooth: its own is lit")
   config.set(Slot, "")
 
   config.set(Slot, before)
