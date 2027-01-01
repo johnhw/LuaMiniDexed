@@ -60,15 +60,27 @@ Use <strong>Export…</strong> in the header when you want a file you can keep. 
 <p><strong>Layout</strong> in the header picks how a TG's tab is laid out. <strong>Standard</strong> puts the voice's groups over the operators (three by two), with the TG's groups (also three by two) beside them, or under them in a narrow window. <strong>Wide</strong>, for a wide screen, has two rows: the voice's groups with the TG's six beside them, all as tall as each other, then the six operators in one row. <strong>Phone</strong>, for a small touch screen, has one column and larger controls, and shows a TG a part at a time: the bar at the foot picks its voice, an operator (OP1 to OP6) or the TG's own settings. The tabs are 1 to 8, FX (the Performance tab) and ? (this help). <strong>Menu</strong>, at the top, has the rest: the sound and MIDI, the performance, the layout and theme, mute and solo, and the TG's Import, Export, Unison, Copy and Paste.</p>
 <p>Until you pick one, the editor picks it from the window each time it opens: Phone for a phone or a window as narrow, Wide where all of it fits (about 2400 pixels across), otherwise Standard. The browser keeps one you pick.</p>
 <h3 id="other-synths">Other synths</h3>
-<p><strong>Synth</strong>, at the top of a TG's tab, chooses what the TG plays: the DX7, <strong>Pulse wave (square)</strong>, a plain pulse wave with one envelope, <strong>Pad</strong>, long soft waves made of a sound's harmonics, <strong>SID</strong>, the C64's sound chip, a whole one for each note, <strong>Retro</strong>, the sounds of old home computers and consoles, <strong>Sampler</strong>, a player of soundfonts and WAV files, <strong>Analogue</strong>, an old analogue synth, <strong>Electric Piano</strong>, <strong>Granular</strong>, clouds of grains, or <strong>Drums</strong>, a kit on one TG. Each TG has its own, so one performance can have several.</p>
+<p><strong>Synth</strong>, at the top of a TG's tab, chooses what the TG plays. Each TG has its own, so one performance can have several:</p>
+<table><thead><tr><th>Synth</th><th>What it is</th></tr></thead><tbody>
+<tr><td><strong>DX7</strong></td><td>six operators, as the rest of this page has them</td></tr>
+<tr><td><strong>Analogue</strong></td><td>two oscillators and a filter for each note, as old analogue synths have them</td></tr>
+<tr><td><strong>Drums</strong></td><td>a drum kit on one TG</td></tr>
+<tr><td><strong>Electric Piano</strong></td><td>a model of tines, hammers and pickups</td></tr>
+<tr><td><strong>Granular</strong></td><td>clouds of grains: short pieces of a sound</td></tr>
+<tr><td><strong>Pad</strong></td><td>long soft waves made of a sound's harmonics</td></tr>
+<tr><td><strong>Retro</strong></td><td>the sounds of old home computers and consoles</td></tr>
+<tr><td><strong>Sampler</strong></td><td>soundfonts, SFZ and WAV files</td></tr>
+<tr><td><strong>SID</strong></td><td>the C64's sound chip, a whole one for each note</td></tr>
+<tr><td><strong>Pulse Wave</strong></td><td>a plain pulse wave with one envelope</td></tr>
+</tbody></table>
 <ul><li>
 The voice you leave stays with the TG: choose the DX7 again, and it is back with its edits. Undo takes the choice back too.
 </li><li>
 The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those that it does nothing by. In an <strong>envelope</strong>, drag A, D and R along for how long the attack, decay and release take, and S, or D, up and down for the sustain. The drawing shows no times: a longer stage is a higher value.
 </li><li>
-<strong>The Pad's envelopes</strong> are the DX7's, drawn and dragged as an operator's are: a point sideways for its rate, up and down for its level. <strong>Level by key</strong> shows how loud each key is, by the output level, the break point, and each side's curve and depth.
+<strong>The envelopes of the Pad, Analogue and Granular</strong> are the DX7's, drawn and dragged as an operator's are: a point sideways for its rate, up and down for its level. <strong>Level by key</strong> shows how loud each key is, by the output level, the break point, and each side's curve and depth.
 </li><li>
-<strong>The Pad, the SID, Retro and the Sampler</strong> have two envelopes, <strong>EG 1</strong> and <strong>EG 2</strong>, and two <strong>LFOs</strong>, for each note by itself. They do nothing until a <strong>route</strong> takes one to what it is to move: <strong>Add a route</strong>, then choose the source, what it moves (→) and how far, in that thing's own units. A second source (×) scales it: vibrato as far as the mod wheel is up, say. Each envelope and LFO says in its title what it moves. × at the right takes a route out (What moves each note).
+<strong>All but the Drums and the Pulse Wave</strong> have two envelopes, <strong>EG 1</strong> and <strong>EG 2</strong>, and two <strong>LFOs</strong>, for each note by itself. They do nothing until a <strong>route</strong> takes one to what it is to move: <strong>Add a route</strong>, then choose the source, what it moves (→) and how far, in that thing's own units. A second source (×) scales it: vibrato as far as the mod wheel is up, say. Each envelope and LFO says in its title what it moves. × at the right takes a route out (What moves each note).
 </li><li>
 <strong>A change in the Pad's Wave</strong> makes the wave anew, which is heard about half a second after the slider rests; until then the old one plays. If it takes longer the title says how far it is.
 </li><li>
@@ -177,7 +189,7 @@ On the right, choose where the voices come from: the TGs, the kept voices, a ban
 </li><li>
 <strong>Export…</strong> saves the 32 as one <code>.syx</code> file. A place with no voice is INIT VOICE. What the file leaves out of a voice is listed first, by its place (<a href="#files">Files</a>).
 </li><li>
-<strong>Up</strong> and <strong>Down</strong> move a voice: it changes places with its neighbour. With a mouse, drag a place onto any other to swap the two, or a voice from the right onto a place. <strong>Clear</strong> (Delete) empties a place.
+<strong>Up</strong> and <strong>Down</strong> move a voice: it changes places with its neighbour. With a mouse, drag a place onto any other to swap the two, or a voice from the right onto a place. <strong>Clear</strong> (Delete) empties a place, and <strong>Empty all</strong> every one.
 </li><li>
 The box under the places has the name of the voice in the place chosen, 10 characters at most. A new name is the bank's alone.
 </li><li>
@@ -235,7 +247,7 @@ the TG's filter, overdrive, detune (so <a href="#unison">Unison</a> too), note s
 <table><thead><tr><th>What you want</th><th>Which tool to use</th></tr></thead><tbody>
 <tr><td>Design on the computer, then send the whole setup</td><td><strong>Pi over MIDI… → Send this one</strong></td></tr>
 <tr><td>Edit the sound now playing on the Pi</td><td><a href="#the-live-page">Live</a></td></tr>
-<tr><td>Transfer a performance without a MIDI connection</td><td>Export a JSON file and copy it to the Pi's card</td></tr>
+<tr><td>Transfer a performance without a MIDI connection</td><td>Export a JSON file and <a href="#as-a-file">copy it to the Pi's card</a></td></tr>
 </tbody></table>
 <p>For <strong>Pi over MIDI…</strong>, connect to the Pi in both directions. Use a USB connection with the Pi in gadget mode on a supported Pi, or a MIDI interface wired for input and output. Choose the port that sends to the Pi. The browser must allow MIDI with SysEx, which carries the performance data. Check both cable directions if the editor gets no reply.</p>
 <ul><li>
@@ -248,7 +260,7 @@ Before a performance with <a href="#other-synths">another synth</a> goes, the ed
 <strong>Send a script…</strong> sends a Lua script (<code>.lua</code>), and it loads at once. <strong>Keep it</strong> says where it stays on the card: nowhere (it lasts until the Pi restarts), in <code>lua/scripts</code> (loaded at every start), or in <code>lua/library</code> (loaded only by the performances that name it in <strong>Scripts</strong>, below). The file's name is the script's: letters, digits, <code>_</code> and <code>-</code>.
 </li></ul>
 <p>The Pi takes all of this as it takes scripts over SysEx: <code>lua.script_sysex = false</code> refuses it, and from network MIDI only <code>lua.script_sysex_network = true</code> accepts it. From a command line, <code>tools/lua-sysex.py</code> does the same: <code>perf FILE.json --port NAME [--store]</code>, <code>get --port NAME [-o FILE.json]</code> and <code>load FILE.lua --port NAME [--store | --library]</code>.</p>
-<p><strong>Scripts</strong> (the Performance tab) names the scripts the performance needs, apart by spaces: <code>arpeggio autochord</code>. The Pi loads them with the performance and unloads them when the next performance doesn't name them, so a sound that is "this voice with this arpeggio" is one performance. A release's card has the example scripts in <code>lua/library</code>. The editor itself doesn't run scripts: here the field is only kept with the performance.</p>
+<p><strong>Scripts</strong> (on the Performance tab) names the scripts the performance needs, separated by spaces: <code>arpeggio autochord</code>. The Pi loads them with the performance and unloads them when the next performance doesn't name them, so a sound that is "this voice with this arpeggio" is one performance. A release's card has the example scripts in <code>lua/library</code>. The editor itself doesn't run scripts: here the field is only kept with the performance.</p>
 <h3 id="the-live-page">The live page</h3>
 <p>Open <strong>Live</strong> in the editor's header to control the sound already playing on the Pi. Choose <a href="#the-ways-to-connect">how the Pi is connected</a> and press <strong>Connect</strong>. Turn a control in the browser to hear it on the Pi. Turn the Pi's own control and you will see the value update in the browser. To keep these edits, save the performance on the Pi.</p>
 <ul><li>
@@ -270,21 +282,22 @@ Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser kee
 <table><thead><tr><th>Connected by</th><th>What it needs</th><th>Browsers</th></tr></thead><tbody>
 <tr><td><strong>MIDI port</strong></td><td>a MIDI cable both ways, or USB: whatever MIDI port of this computer reaches the Pi</td><td>Chrome, Edge, Firefox</td></tr>
 <tr><td><strong>Network</strong></td><td><code>network.web_midi = true</code> in the Pi's <code>minidexed.lua</code>, and its name or address, typed: <code>minidexed.local</code>, or <code>192.168.1.50</code>. The ones that worked are offered again</td><td>all, for the page as a file on the computer</td></tr>
-<tr><td><strong>Bluetooth</strong></td><td>a kernel with Bluetooth. The browser lists what is near</td><td>Chrome, Edge</td></tr>
+<tr><td><strong>Bluetooth</strong></td><td>a kernel built with Bluetooth, which no release has. The browser lists what is near</td><td>Chrome, Edge</td></tr>
 <tr><td><strong>USB serial</strong></td><td>a USB serial cable to the Pi's MIDI pins, at <code>midi.baud_rate = 31250</code>, as it comes</td><td>Chrome, Edge, on a computer</td></tr>
 </tbody></table>
 <ul><li>
-<strong>The page cannot search the network:</strong> no browser lets a page do that. The Pi shows its address in Status.
+<strong>The page cannot search the network:</strong> no browser lets a page do that. The Pi shows its address on its display as it starts, and in the HDMI dashboard's Network panel.
 </li><li>
-<strong>Network is off as it comes,</strong> as it has no password: whoever is on your network can play, and set every parameter. So could a web site that you visit there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless <code>lua.script_sysex_network</code> allows them.
+<strong>Network is off until you turn it on,</strong> as it has no password: whoever is on your network can play, and set every parameter. So could a web site that you visit there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless <code>lua.script_sysex_network</code> allows them.
 </li><li>
-A page from the web instead of a file must be named in <code>network.web_midi_origins</code>. The <a href="https://johnhw.github.io/patch_editor/index.html" target="_blank" rel="noopener">patch editor's own</a> is there as it comes. A browser may refuse such a page all the same: then use the file.
+A page from the web instead of a file must be named in <code>network.web_midi_origins</code>. The <a href="https://johnhw.github.io/patch_editor/index.html" target="_blank" rel="noopener">patch editor's own</a> is there already. A browser may refuse such a page all the same: then use the file.
 </li><li>
 One page at a time by the network: a new one takes the connection.
 </li><li>
 Bluetooth and USB serial have been tried with stand-ins only, not with a real browser and Pi.
 </li></ul>
-<p><strong>To the Pi, as a file:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
-<p><strong>From the Pi:</strong> on the Pi, Performance → Save → Export JSON writes the current performance to <code>export/BANK_NUMBER_NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>
+<h3 id="as-a-file">As a file</h3>
+<p><strong>To the Pi:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
+<p><strong>From the Pi:</strong> there, <strong>Performance → Save → Export JSON</strong> writes the current performance to <code>export/BANK_NUMBER_NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>
 <p>The console (serial or telnet) can do the same: <code>perf export PATH</code> and <code>perf import PATH</code>, and with a TG number after the path, one TG.</p>
 <p>The file format is described in <code>docs/editor_format.md</code>.</p>

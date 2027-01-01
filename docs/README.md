@@ -4,13 +4,18 @@
 |---|---|
 | Start playing, including with a TV and gamepad | [`quickstart.md`](quickstart.md) |
 | Find out what the instrument can do | [`features.md`](features.md) |
+| Play a sampler, an analogue synth, drums or another synth in place of the DX7 | [The synths](features.md#the-synths) and [Other synths](configuring.md#other-synths) |
 | Fix silence, a stuck note, a missing device or a failed save | [`troubleshooting.md`](troubleshooting.md) |
 | Save sounds, layer or split a keyboard, or prepare a gig or DAW project | [`performances.md`](performances.md) |
+| Play sounds from a USB drive, or pass yours on | [Packs and USB drives](performances.md#share-sounds-packs-and-usb-drives) |
+| Record what you play | [Keep what you just played](quickstart.md#5-keep-what-you-just-played) and [Recording](configuring.md#recording) |
+| Give a keyboard's knobs and faders a job | [MIDI learn](quickstart.md#6-use-your-knobs-midi-learn) and [controller files](configuring.md#controller-files) |
 | Connect a new board, display, encoder, button or pedal | [`wiring.md`](wiring.md) |
 | Follow the wiring walkthrough on a small LCD or OLED | [`lcd_guide.md`](lcd_guide.md) |
 | Build a large-text stage display for HDMI | [`hdmi_stage.md`](hdmi_stage.md) |
 | Set up a numeric or alphanumeric LED display | [`segments.md`](segments.md) |
-| Edit or audition sounds in a browser | [`patch_editor.md`](patch_editor.md) and [`editor_format.md`](editor_format.md) |
+| Edit or audition sounds in a browser | [`patch_editor.md`](patch_editor.md), and [`editor_format.md`](editor_format.md) for its files |
+| Edit the Pi's sound from a browser while it plays | [The live page](patch_editor.md#the-live-page) |
 | Launch phrases and move faders from a tablet, in time with a sequencer | [`tablet_stage.md`](tablet_stage.md) |
 | Set up drones, alternate tunings, loops or several players | [`playing_together.md`](playing_together.md) |
 | Look up a setting, menu item, or file | [`configuring.md`](configuring.md) and [`settings.md`](settings.md) |

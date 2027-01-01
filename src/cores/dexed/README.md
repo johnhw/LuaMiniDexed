@@ -1,7 +1,20 @@
-# The core `dexed`
+# The DX7 (the core `dexed`)
 
 <!-- In the lists: the DX7's engine (Synth_Dexed), with all that was added to it -->
-The DX7's engine: Synth_Dexed, our own copy with what is ours in it ([`synth_dexed/`](synth_dexed/README.md)),
+The DX7, and what a TG plays unless you choose another synth.
+
+| To | Read |
+|---|---|
+| choose, load and keep voices | [Voices](../../../docs/configuring.md#voices), [The library](../../../docs/configuring.md#the-library) |
+| edit one from the front panel, or in a browser | [The menus](../../../docs/configuring.md#the-menus), [the patch editor](../../../docs/patch_editor.md) |
+| go further than a DX7: other waves, TX81Z frequencies, algorithms of your own | [Operator waves](../../../docs/configuring.md#operator-waves), [Beyond the DX7](../../../docs/configuring.md#beyond-the-dx7) |
+| exchange voices with a real one | [With a real DX7](../../../docs/configuring.md#with-a-real-dx7) |
+
+The rest of this page is for developers.
+
+## The engine
+
+It is Synth_Dexed, our own copy with what is ours in it ([`synth_dexed/`](synth_dexed/README.md)),
 and what was added to it ([`notes/synth.md`](../../../notes/synth.md), [`notes/waves.md`](../../../notes/waves.md)).
 
 | File | What |
@@ -24,7 +37,7 @@ can be done to a voice.
 
 | Module | What it does |
 |---|---|
-| [`dexed`](lua/dexed.lua) | the description: the voice's 214 parameters, the TG's 14, what a curve moves |
+| [`dexed`](lua/dexed.lua) | the description: the voice's 214 parameters, the TG's own, what a curve moves |
 | [`dx7`](lua/dx7.lua) | what is not data: a voice in a performance file, the list of the waves, and which module has each other part |
 | [`dx7store`](lua/dx7store.lua) | what a voice is: its bytes, a parameter's place in them, and the engine told of a change |
 | [`dx7voice`](lua/dx7voice.lua) | the voice banks, and what scripts have in `synth`: a voice as bytes, waves, key curves, SysEx as bytes |

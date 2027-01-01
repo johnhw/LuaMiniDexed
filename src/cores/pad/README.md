@@ -1,25 +1,9 @@
-# The core `pad`
+# Pad (the core `pad`)
 
 <!-- In the lists: long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them -->
 Long, soft waves made from the harmonics of a sound, after Paul Nasca's PADsynth, in stereo.
 
-```
-SYNTH_CORE=pad qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
-```
-
-## How a wave is made
-
-1. **Harmonics.** From a WAV file on the card, as a rule: its pitch is found, and how loud each multiple of it is. Or from a
-   shape (saw, organ, a choir's ah), which is a formula.
-2. **Each is spread** over a band of frequencies, so that one harmonic sounds as many players do.
-3. **An inverse FFT,** with phases by chance, makes of it a wave 262,144 samples long. It loops without a seam, and
-   never sounds like a loop. The same voice is the same wave each time.
-
-This is done ten times, for ten octaves: each table has only the harmonics that fit it (a mipmap). Notes are played at
-twice the audio rate (or more: `engine.oversampling`) and brought down with a filter, so that nothing folds.
-
-A note reads its table at two places far apart, one for each side, which is the stereo. What plays then goes through a filter; the
-amplitude has a DX7's envelope, and the voice's routes move the pitch, the level and the filter of each note by itself.
+**To play it:** a TG's menu → **Synth** → **Pad**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
 
 ## Sounds from the card
 
@@ -51,8 +35,23 @@ tuning, the filter, LFO 1's speed and depths, LFO 2's rate and the routes' depth
 
 **A fourth level above 0 sounds on** after the key is up, as on the DX7: until its place is needed for another note, or a panic, All Sound Off, another voice, performance or synth ends it.
 
-The mod wheel gives vibrato; any controller can give that, a tremolo (*Level*, by A Mod Sens.) or open the filter. A TG plays up to 32 notes. TGs with the
+The mod wheel gives vibrato; any controller can give that, a tremolo (*Level*, by A Mod Sens.) or open the filter.
+CC 74 is the cutoff, 71 the resonance, 73 the attack and 72 the release. A TG plays up to 32 notes. TGs with the
 same wave share it. A wave takes 5 MB, and is given back 10 seconds after nobody plays it.
+
+## How a wave is made
+
+1. **Harmonics.** From a WAV file on the card, as a rule: its pitch is found, and how loud each multiple of it is. Or from a
+   shape (saw, organ, a choir's ah), which is a formula.
+2. **Each is spread** over a band of frequencies, so that one harmonic sounds as many players do.
+3. **An inverse FFT,** with phases by chance, makes of it a wave 262,144 samples long. It loops without a seam, and
+   never sounds like a loop. The same voice is the same wave each time.
+
+This is done ten times, for ten octaves: each table has only the harmonics that fit it (a mipmap). Notes are played at
+twice the audio rate (or more: `engine.oversampling`) and brought down with a filter, so that nothing folds.
+
+A note reads its table at two places far apart, one for each side, which is the stereo. What plays then goes through a filter; the
+amplitude has a DX7's envelope, and the voice's routes move the pitch, the level and the filter of each note by itself.
 
 ## After the notes
 
@@ -60,6 +59,12 @@ All the notes of a TG go through its overdrive, volume, filter and compressor, a
 The Note Filter above is another: it is each note's.
 
 ## Its files
+
+To build a kernel with it:
+
+```
+SYNTH_CORE="dexed pad" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
+```
 
 | File | What |
 |---|---|

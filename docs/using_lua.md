@@ -2,10 +2,11 @@
 
 Use Lua to add musical behaviour to the instrument: filter notes, make an
 arpeggio, assign a new control or put useful information on a display.
-You can start by copying a working script to the SD card.
+You can start with a working script that is on the card already.
 
 - **Try a script that ships with the release.** Pick an arpeggiator,
-  looper or set list and follow the [example script instructions](../examples/scripts/README.md).
+  looper or set list from the [list of example scripts](../examples/scripts/README.md)
+  and turn it on in the menus. You need no programming, and no computer.
 - **Write a small script.** Follow [A first script](#a-first-script).
   Once it runs, find the events you can listen for in [Hook points](#hook-points)
   and look up functions in the [Lua API](lua_api.md).
@@ -20,7 +21,8 @@ You can start by copying a working script to the SD card.
 | find an event to act on | [Hook points](#hook-points) |
 | change or make notes | [Note filters](#note-filters), [delays and echoes](#delays-and-echoes), [in time with the music](#in-time-with-the-music), [layers](#layers-of-your-own) |
 | change the sound | [Settings and voices](#changing-the-sound), [waves](#operator-waves), [algorithms](#algorithms-of-your-own), [response curves](#response-curves), [effects](#effects), [curves](#curves), [modulation](#modulation) |
-| work with performances | [Performances](#performances), [checkpoints](#performances-as-tables-and-checkpoints), [a script's settings in them](#saving-a-scripts-settings-in-the-performance), [scripts a performance needs](#scripts-a-performance-needs) |
+| work with performances | [Performances](#performances), [checkpoints](#performances-as-tables-and-checkpoints), [a script's settings in them](#saving-a-scripts-settings-in-the-performance), [unloading cleanly](#unloading-cleanly) |
+| load a script for one sound, or for all | [Scripts a performance needs](#scripts-a-performance-needs) |
 | record, and play MIDI files | [Recording](#recording), [phrases and MIDI files on the beat](#phrases-and-midi-files-on-the-beat), [playing a MIDI file](#playing-a-midi-file) |
 | add to the menus, the controls, the screen | [Extending the UI](#extending-the-ui) |
 | use hardware of your own | [GPIO, I2C and SPI](#hardware-of-your-own-gpio-i2c-and-spi) |
@@ -33,11 +35,12 @@ You can start by copying a working script to the SD card.
 | Where | When it runs | Use it for |
 |---|---|---|
 | **Scripts:** `SD:/lua/scripts/NAME.lua` | At boot, or sent over MIDI or FTP at any time | Most things: note filters, menu items, new actions |
+| **Scripts to choose from:** `SD:/lua/library/NAME.lua` | When a performance needs it, or always: you choose in **Performance → Scripts** ([how](#scripts-a-performance-needs)) | The same, where not every sound is to have it. The examples are here |
 | **Console:** `lua CODE` on the [serial port or telnet](#the-serial-console); on an HDMI screen F12, and the code alone | Straight away | Trying things out |
 | **`SD:/lua/startup.lua`** | Once, before anything else starts | Changing how MiniDexed boots: the boot steps (`main.boot`), what each main-loop pass runs (`main.tasks`), what System Reset puts back (`midi.ResetSteps`) |
 
 Scripts are the normal way. Each one is a separate unit that can be loaded, replaced and
-unloaded without a reboot.
+unloaded without a reboot. Its name has letters, digits, `_` and `-` only, 32 at the most.
 
 ## A first script
 
@@ -57,8 +60,13 @@ end)
 
 Eject the card, return it to the Pi and power on. Play a soft note and
 then a firm note on a velocity-sensitive keyboard to check the difference.
-To remove the filter, delete or move the file and restart. With a
-two-way MIDI connection you can also load the same file without restarting:
+**Performance → Scripts** lists the script as *At start*. If it does not work,
+open **Problems** in the main menu: a mistake in a script is there, with its line.
+To remove the filter, delete or move the file and restart.
+
+**Without taking the card out:** over the network, use [live coding](#live-coding-over-the-network).
+Over MIDI, with a connection that goes both ways, run this in the release's folder on the computer
+(it needs Python 3, and `pip install mido python-rtmidi` once):
 
 ```
 python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
@@ -67,69 +75,15 @@ python3 tools/lua-sysex.py load quiet.lua --port "MiniDexed" --store
 Replace `MiniDexed` with your MIDI port name if it differs. Without
 `--store`, the script runs until it is unloaded or the Pi restarts.
 With `--store`, it is saved in `lua/scripts/` and starts again on boot.
-Use `--library` to save a script for a particular performance instead.
-[Scripts a performance needs](#scripts-a-performance-needs)
+With `--library` it is saved in `lua/library/` instead, for the
+[performances that need it](#scripts-a-performance-needs).
 
 To stop the script and keep the card copy, run
 `python3 tools/lua-sysex.py unload quiet --port "MiniDexed"`.
 To remove the saved copy as well, add `--delete`. This can remove
-`quiet.lua` from both `lua/scripts/` and `lua/library/`.
-
-You can use the same port to transfer a performance in the patch
-editor's JSON format.
-
-```sh
-python3 tools/lua-sysex.py perf FILE.json --port "MiniDexed"
-python3 tools/lua-sysex.py get --port "MiniDexed" -o current.json
-```
-
-Add `--store` to the first command to save a new performance on the card.
-To make a SysEx file for another MIDI tool, use
-`python3 tools/lua-sysex.py load quiet.lua -o quiet.syx`.
-The editor's **Pi over MIDI…** dialog also sends scripts and transfers
-performances.
-
-### Asking the synth over MIDI
-
-A program on a computer (an editor, a DAW's script, a controller's) can ask MiniDexed what
-parameters it has, read them, set them, and be told of each change, whatever makes it: the
-menus, a CC, MIDI learn or a script. The names and values are those of performance files and
-[`targets`](#changing-the-sound), so `tg1.cutoff`, `tg1.op3.level` and `reverb.size` mean here what they
-mean in a script. MIDI must go both ways. From the command line:
-
-```
-python3 tools/lua-sysex.py list --port "MiniDexed"                   # available parameters
-python3 tools/lua-sysex.py value tg1.volume reverb.size --port "MiniDexed"
-python3 tools/lua-sysex.py set tg1.volume 90 tg1.voice.lfo.wave sine --port "MiniDexed"
-python3 tools/lua-sysex.py watch tg1. --port "MiniDexed"             # each change, until Ctrl-C
-python3 tools/lua-sysex.py bank 1 --port "MiniDexed"                 # a bank's voices
-```
-
-A set does what the menus do: the value is kept to its range, and `undo` on the Pi takes it
-back. The answer is the value it then has. It works the same with every synth core. To write a program of your
-own, the messages are at the top of [`src/lua/remote.lua`](../src/lua/remote.lua) (what is asked, in JSON) and
-[`src/lua/upload.lua`](../src/lua/upload.lua) (the SysEx: `GET`, `READ` and `ASK`); [`tools/lua-sysex.py`](../tools/lua-sysex.py) is an example. The
-settings that let scripts in over MIDI hold for this too (`lua.script_sysex`,
-`lua.script_sysex_network`).
-
-### Live coding over the network
-
-With the network on (`network.ftp = true`, and `network.telnet = true` to see the
-outcome), a script copied to `SD:/lua/scripts/` over FTP runs at once, replacing the one
-of its name, and deleting the file unloads it. `tools/live.py --watch quiet.lua` sends the
-file each time you save it, and shows how the reload went. A version that doesn't compile,
-or fails during loading is refused or rolled back. If a handler in the
-replacement fails in its first five seconds, the previous script is
-reloaded from the start when available. Reloads can wait for the next bar line. [Live coding](live_coding.md)
-covers all of this.
-
-A script that fails later goes on without the part that failed (a handler or a task: it is
-stopped). The display says so once, and `script status NAME` on the console says it for as
-long as the script is loaded, with the error. The last version that
-loaded is kept beside each script, as `NAME.lua.bak`, and loads at boot if `NAME.lua` is
-broken. `lua.live_reload = false` turns the reloading off. Other files written over FTP
-run the hook point `file.changed (path, op)`, so a script can react to an upload of its
-own data.
+`quiet.lua` from both `lua/scripts/` and `lua/library/`. To make a SysEx file for
+another MIDI tool, use `python3 tools/lua-sysex.py load quiet.lua -o quiet.syx`.
+The patch editor's **Pi over MIDI…** dialog sends scripts too.
 
 ### How it works
 
@@ -147,6 +101,17 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 **The modules are asked for by name.** A script gets each one it uses with a line such as
 `local synth = require "synth"` at its top. The shorter examples below leave those lines out: add one for each name before a dot
 (`hooks`, `midi`, `synth`, `sched`, `fx`...), or the script stops with *attempt to index global 'hooks' (a nil value)*.
+
+### Live coding over the network
+
+With `network.ftp = true`, a script copied to `SD:/lua/scripts/` over FTP runs at once, in the
+place of the one of its name, and deleting the file unloads it. `tools/live.py --watch quiet.lua` sends the
+file each time you save it and, with `network.telnet = true`, shows how the reload went. A version
+with a mistake in it is refused, or the one before comes back. [Live coding](live_coding.md) has the
+steps, and what happens when something fails.
+
+Other files written over FTP run the hook point `file.changed (path, op)`, so a script can react to an
+upload of its own data.
 
 ## Hook points
 
@@ -213,7 +178,7 @@ Some details:
   it: channel 1's note on is `0x90`. To make notes, `midi.note_on(ch, note, vel)`,
   `midi.note_off(ch, note)` and `midi.control(ch, cc, value)` take the channel 1-16.
 - **A note on with velocity 0** arrives as a note off.
-- **`msg`** is `{ device, data, n, cable }`. Its `data` holds the message's bytes:
+- **`msg`** is `{ device, data, n, cable }`: the input's name, the bytes and how many, and the USB cable. Its `data` holds the message's bytes:
   `data[0]` is the status, `data[1]` and `data[2]` the data bytes. Change them to change
   the message. A change that leaves no MIDI message (a data byte over 127, a status
   without its data bytes, or an undefined status such as `0xF5`) is undone: the message
@@ -331,14 +296,9 @@ midi.tg_device(3, "")                -- TG3: any input (the default)
 
 `events.devices()` lists the input names. Notes played by scripts (`midi.play`) and
 the panic messages (CC 120, 121 and 123, System Reset) reach every TG whatever its
-inputs (but with the setting `midi.notes_off_by_device`, CC 123 only those that hear the input it came from). A panic CC on any channel also reaches the TGs whose channel is off, which only
+inputs. (With the setting `midi.notes_off_by_device`, CC 123 reaches only those that hear the input it came from.)
+A panic CC on any channel also reaches the TGs whose channel is off, which only
 scripts play. The performance keeps this as `device`, and the TG menu has a Device item.
-
-MIDI waits in a queue of 512 messages until the main loop takes it. If it comes in faster
-than that, newer messages are dropped (`md_ev_dropped()` counts them), but the last 64
-places are kept for note offs, pedal releases and panics. If even some of those are lost
-(a flood), every note is let go once the queue is empty, with a line in the log, and
-`midi.panic` runs with no channel: a cut, but no stuck notes.
 
 ### Delays and echoes
 
@@ -490,7 +450,8 @@ Everything that can be moved has one name, as `targets.find` resolves it, for a 
 (`midi.cc`), MIDI learn and the `set:` action: a TG setting (`"cutoff"`), a control
 (`"sustain"`), a voice field (`"voice.algorithm"`, `"op3.level"`), each of these for
 one TG or all (`"tg3.cutoff"`, `"all.cutoff"`), an effect parameter (`"reverb.size"`),
-or a setting (`"performance.select_channel"`). `t.get(tg)` and `t.set(tg, v)` read and
+or a setting (`"performance.select_channel"`). Some work on any synth:
+`"brighter"` and `"longer"`, `"macro1"` to `"macro8"`, and `"tempo"`, the tempo that plays. `t.get(tg)` and `t.set(tg, v)` read and
 change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with. A voice field
 has the numbers of a voice table ([`patch.lua`](../src/cores/dexed/lua/patch.lua)): `"voice.algorithm"` is 1-32 and
 `"op1.detune"` -7 to 7. A switch is 0 or 1 and a choice its place in the list from 0;
@@ -942,7 +903,8 @@ audio-rate form:
   (an operator's level, -99 to 99 steps of 0.75 dB; `synth.op_gain(tg, op, x)` sets
   it directly) and `op1.pitch` to `op6.pitch` (an operator's pitch, -48 to 48 semitones added to its own;
   `synth.op_pitch(tg, op, x)`). `tg = 2`, or a name such as
-  `"tg2.cutoff"`, picks the TG: a curve moves one, so it must say which;
+  `"tg2.cutoff"`, picks the TG: a curve moves one, so it must say which. On a TG that plays
+  a synth other than the DX7, its voice's parameters too;
 - global: `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
   compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
@@ -953,11 +915,10 @@ audio-rate form:
 `mod`, so a sound carries its own. The format, the sources and the targets are in
 [Modulation](configuring.md#modulation) in configuring.md.
 
-From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
-script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO, over the performance's LFO
-of that number, which is back when the script removes its own (`modmatrix.lfo(n, nil)`) or
-is unloaded. `modmatrix.set(m)` sets
-the performance's matrix. Each curve target in use takes a curve slot (256 in all,
+From a script, `modmatrix.route { ... }` adds a route of the script's own, which goes when the
+script is unloaded. `modmatrix.lfo(n, { ... })` sets one of the 8 LFOs, and `modmatrix.eg(n, { ... })` one of the 8
+envelopes, in the place of the performance's of that number. That is back when the script removes its own
+(`modmatrix.lfo(n, nil)`) or is unloaded. `modmatrix.set(m)` sets the performance's whole matrix. Each curve target in use takes a curve slot (256 in all,
 shared with `curves`). The console's `mod` command lists the routes and what they move,
 and can add, set and clear them.
 
@@ -1219,7 +1180,7 @@ With `record.save = "background"` in `minidexed.lua` (in a script: `config.set("
 the next sample; `record.stop` ends it, and `record.save` and `record.abort` are refused, as it is in its file already.
 `max_seconds` is then 0 (as long as there is room). In loop mode `record.save` works as above, while the loop goes on. The settings are in [Configuring: Recording](configuring.md#recording).
 
-### Phrases and MIDI files on the beat
+## Phrases and MIDI files on the beat
 
 `sequence` plays notes and other events at beats: from a MIDI file, or made by your script. You say what happens at which
 beat, and it takes care of the timing: the notes are given to the sound engine a little early, each with its exact time, so
@@ -1366,6 +1327,9 @@ end)
 
 `menus` holds every menu: `main`, `tg`, `effects`, `performance`, `midi`,
 `edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
+A TG that plays another synth than the DX7 has a TG menu of its own, and the hook runs once more for that
+synth's menus: so make the items in the handler, as here, and they are in each.
+An item's name has 14 letters at most.
 `menu.add(list, item)` puts an item at the end of a list; `menu.add(menus.main, item, "Performance")`
 puts it after the item of that name (at the end, if there is none).
 Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
@@ -1419,6 +1383,14 @@ table.insert(layout.Menus.main, { "Mine", menu = {      -- a menu of your own
 } })
 table.insert(layout.Menus.midi, 3, { "Thru2 In", "@thru", "2.from" })   -- a second thru route
 table.insert(layout.Menus.midi, 4, { "Thru2 Out", "@thru", "2.to" })
+```
+
+`layout.Menus.tg` and `edit_voice` are those of the kernel's first synth, the DX7. Each other synth has its own, as
+`layout.of(core).Menus`. To take Volume out of every TG's menu:
+
+```lua
+local layout, cores = require "menu.layout", require "cores"
+for _, core in ipairs(cores.list) do layout.remove(layout.of(core).Menus.tg, "volume") end
 ```
 
 [`examples/startup/classroom.lua`](../examples/startup/classroom.lua) is a whole one, for a box that many use.
@@ -1565,28 +1537,29 @@ hooks.on("keys", function(report, n, device)
 end)
 ```
 
-Return true to use the report up. `pckeyboard.Enabled = false` stops the built-in
-handling (notes on two letter rows, the menus on the arrows) altogether, and
-`pckeyboard.Bindings[mods][code] = "action"` changes single keys (codes by name:
-`require("keycodes").F5`, `keycodes.letter "Q"`). `mods` names the modifiers held:
-`""` (none), `"shift"`, `"alt"` (with Shift or not), `"ctrl"` or `"ctrl_shift"`; so
-`Bindings.alt` has Alt+↑ ↓ (`press_up`, `press_down`), `Bindings.shift` the same and
-Shift+Tab (the TG before), `Bindings.ctrl` Ctrl+Z `undo`, Ctrl+Y `redo` and Ctrl+C `panic`. A key bound to
-an action in `pckeyboard.Anywhere` (`panic` alone at first) does that whatever has the keys: a page, a console, a name being typed. A key with
-Shift or Alt and no binding there is looked up in `Bindings[""]`; a key with Ctrl plays
-no note. `pckeyboard.BeforeMenus`, keyed the same, comes before the menus' keys:
-Shift+Page Up, Page Down and End page the screen's log, Ctrl+Page Up and Page Down its
-tables (`table_page_up`, `table_page_down`). It waits while the menus' list to choose
-from, number field or a name being typed has the keys (`menukeys.modal()`), and an
-action there with nothing to do (no log or table shown: it returns false) leaves the key
-to the menus and `Bindings`. Enter and the keypad's Enter select; F12 runs `console`, the screen's Lua console (it does nothing
-while none is shown), and F11 `console_view`, one over the whole screen. `pckeyboard.Keys[code] = semitones` remaps the notes (from the C
-of the octave `pckeyboard.octave`, which the keypad's * and / move: `octave_up`,
-`octave_down`; `pckeyboard.Octave`, 2, is C2 at the start). A report holds
-the whole state: a key is pressed when its code first appears. With the menus on the
-screen, a held arrow (or Backspace, Delete, Page Up/Down) repeats after
-`pckeyboard.RepeatDelay` ms (400; 0: never), every `pckeyboard.RepeatEvery` ms (50), for
-at most `pckeyboard.RepeatMax` ms (30000: in case a release is lost).
+Return true to use the report up. A report holds the whole state: a key is pressed when its code first appears.
+Without that, [`pckeyboard.lua`](../src/lua/pckeyboard.lua) plays notes on two rows of letters and works the menus with the arrows. Its tables can be changed:
+
+- **`pckeyboard.Enabled = false`** stops all of it.
+- **`pckeyboard.Bindings[mods][code] = "action"`** gives a key an action. The codes have names:
+  `require("keycodes").F5`, `keycodes.letter "Q"`. `mods` names the modifiers held: `""` (none), `"shift"`, `"alt"`
+  (with Shift or not), `"ctrl"` or `"ctrl_shift"`. So `Bindings.alt` has Alt+↑ ↓ (`press_up`, `press_down`),
+  `Bindings.shift` the same and Shift+Tab (the TG before), and `Bindings.ctrl` Ctrl+Z `undo`, Ctrl+Y `redo` and
+  Ctrl+C `panic`. A key with Shift or Alt and no binding there is looked up in `Bindings[""]`. A key with Ctrl plays no note.
+- **`pckeyboard.BeforeMenus`**, keyed the same, comes before the menus' keys: Shift+Page Up, Page Down and End page
+  the screen's log, Ctrl+Page Up and Page Down its tables (`table_page_up`, `table_page_down`). It waits while the
+  menus' list to choose from, number field or a name being typed has the keys (`menukeys.modal()`). An action there
+  with nothing to do (no log or table shown: it returns false) leaves the key to the menus and `Bindings`.
+- **`pckeyboard.Anywhere`** lists the actions (`panic` alone at first) whose key works whatever has the keys: a
+  page, a console, a name being typed.
+- **`pckeyboard.Keys[code] = semitones`** moves the notes, from the C of the octave `pckeyboard.octave`, which the
+  keypad's * and / change (`octave_up`, `octave_down`). `pckeyboard.Octave`, 2, is C2 at the start.
+- **Repeats:** with the menus on the screen, a held arrow (or Backspace, Delete, Page Up/Down) repeats after
+  `pckeyboard.RepeatDelay` ms (400; 0: never), every `pckeyboard.RepeatEvery` ms (50), for at most
+  `pckeyboard.RepeatMax` ms (30000: in case a release is lost).
+
+Enter and the keypad's Enter select. F12 runs `console`, the screen's Lua console (it does nothing while none is
+shown), and F11 `console_view`, one over the whole screen.
 
 ### A game controller your own way
 
@@ -1610,14 +1583,19 @@ gamepad.set_bindings { a = "note:60", b = "chord:62+65+69", ["lb+a"] = "note:72"
 ```
 
 `gamepad.state(n)` is pad n's state as last read (every `gamepad.Interval` ms, 10):
-`buttons` (`{ a = true, ... }`: those held), `axes` (`left_x`, `left_y`, `right_x`,
-`right_y` from -1 to 1, right and up positive, 0 within `gamepad.DeadZone` of the
-middle; `lt`, `rt` from 0 to 1), `raw` (each axis from 0 to 1, in the pad's order),
-`known` (a known pad: Xbox 360, One and Series, PS3, PS4, Switch Pro; a generic HID pad has
-its buttons as `b1`, `b2`, ..., a D-pad as `up`, `down`, `left`, `right`, and its axes as `axis1`, ...: `gamepad.Maps["vvvv:pppp"]
-= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them, as it does a PS5 DualSense's, and the pad then plays as the known ones do),
-`vendor` and `product`. `gamepad.value(n, name)` reads one control, `gamepad.pads()`
-lists the pads there. `gamepad.rumble(n, mode)` (0 off, 1 low, 2 high) and
+
+- `buttons`: those held, `{ a = true, ... }`;
+- `axes`: `left_x`, `left_y`, `right_x` and `right_y` from -1 to 1 (right and up positive, 0 within
+  `gamepad.DeadZone` of the middle), `lt` and `rt` from 0 to 1;
+- `raw`: each axis from 0 to 1, in the pad's order;
+- `known`: whether MiniDexed knows the pad (Xbox 360, One and Series, PS3, PS4, Switch Pro);
+- `vendor` and `product`.
+
+A pad that is not known has its buttons as `b1`, `b2`, ..., a D-pad as `up`, `down`, `left`, `right`, and its axes
+as `axis1`, .... Name them, for a PS5 DualSense say, and it plays as the known ones do:
+`gamepad.Maps["vvvv:pppp"] = { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }`, with its vendor and product numbers.
+
+`gamepad.value(n, name)` reads one control, and `gamepad.pads()` lists the pads there. `gamepad.rumble(n, mode)` (0 off, 1 low, 2 high) and
 `gamepad.led(n, mode)` (0 off, 1 to 10: an Xbox 360 pad's quarter lit, 1 to 4) are
 true if the pad has them. Each control is also a mod matrix source: `pad1_left_x`,
 `pad1_rt`, `pad1_a` (0 or 1), `pad2_axis3`.
@@ -1625,13 +1603,17 @@ true if the pad has them. Each control is also a mod matrix source: `pad1_left_x
 ### The HDMI screen
 
 The screen, its panes, panels, themes and Lua console are set up in
-[configuring.md](configuring.md#hdmi-screen). For scripts, the headers of the modules
-list every call: [`lua/screen.lua`](../src/lua/screen.lua) (panes, text in colours, boxes, pictures,
-`screen.layout(panes)` for a layout of the script's own, `screen.layout()` for the
-setting's again; when a script goes, the layout before its own is back), [`lua/panels.lua`](../src/lua/panels.lua) (framed panels of widgets, the way
-[`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua), the default dashboard, fills the screen), [`lua/themes.lua`](../src/lua/themes.lua) (the colours by
-role) and [`lua/keycodes.lua`](../src/lua/keycodes.lua) (a PC keyboard's key codes by name). Whatever a script lays
-out or colours goes when it is unloaded.
+[configuring.md](configuring.md#hdmi-screen), where there are examples of panels and of a widget that a script draws
+(`panels.widget`). For scripts, the headers of the modules list every call:
+
+- [`lua/panels.lua`](../src/lua/panels.lua): framed panels of widgets, the way
+  [`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua), the default dashboard, fills the screen. Begin here;
+- [`lua/screen.lua`](../src/lua/screen.lua): panes, text in colours, boxes, pictures. `screen.layout(panes)` is a layout
+  of the script's own, `screen.layout()` the setting's again;
+- [`lua/themes.lua`](../src/lua/themes.lua): the colours by role;
+- [`lua/keycodes.lua`](../src/lua/keycodes.lua): a PC keyboard's key codes by name.
+
+Whatever a script lays out or colours goes when it is unloaded, and the layout before its own is back.
 
 For large text, status badges and flashing colours, see [Make a stage display](hdmi_stage.md).
 
@@ -1753,6 +1735,7 @@ to change a setting, `synth.set(1, "cutoff", 70)`.
 
 ```lua
 local console = require "console"
+local transpose = 0             -- (what your script keeps)
 
 console.add("transpose", function(args)
   print("transpose is " .. transpose)
@@ -1842,10 +1825,16 @@ fn(value), gather = fn() })`, with the name in `perffile.Tables` so the file kee
 
 ## Scripts a performance needs
 
-To have a script load with a sound, put it in `lua/library/`, select
-it under **Performance → Scripts** and save the performance. Try
+To have a script load with a sound, put it in `lua/library/`, set
+it to **On** under **Performance → Scripts** and save the performance. Try
 loading another performance and returning to check that the script comes
-back with the sound. In a Lua performance file, this example loads two
+back with the sound.
+
+**Always**, in the same place, keeps a script there whatever performance plays, and after a restart
+(the setting `lua.always_load`). One that says *At start* was loaded from `lua/scripts/`: it is always there, and
+the menu cannot turn it off. Move its file to `lua/library/` to be able to choose.
+
+In a Lua performance file, this example loads two
 scripts by their filenames without the `.lua` suffix:
 
 ```lua
@@ -1936,6 +1925,10 @@ A broken script can't take the instrument down:
   notes would wait for seconds: `require("jobs").remove_file(path, done)` does it while
   MiniDexed plays, then calls `done(ok, why)`. There is no standard input (`io.read()` gives nil), and `os.exit()`
   is an error: a script ends by returning.
+- **Too much MIDI at once:** MIDI waits in a queue of 512 messages until the main loop takes it. If it comes in
+  faster than that, newer messages are dropped (`md_ev_dropped()` counts them), but the last 64 places are kept for
+  note offs, pedal releases and panics. If even some of those are lost (a flood), every note is let go once the
+  queue is empty, with a line in the log, and `midi.panic` runs with no channel: a cut, but no stuck notes.
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one
   that failed part way left the output silent), puts the master volume back to its
@@ -1962,7 +1955,8 @@ A broken script can't take the instrument down:
 The serial and telnet consoles provide logs, performance commands and
 one-line Lua commands. Use either from a terminal, including with a
 screen reader. Type `help` to see the commands. The HDMI dashboard has
-a separate Lua console for entering Lua code directly.
+a separate Lua console for entering Lua code directly: there a command
+of the table below begins with a colon, `:perf list`.
 
 - **USB computer keyboard and HDMI:** press **F11** for a full screen Lua
   console, or **F12** to focus the console pane if your layout includes it.
@@ -1979,18 +1973,20 @@ a separate Lua console for entering Lua code directly.
 |---|---|
 | `help` | Lists the commands |
 | `lua CODE` | Runs Lua and prints the result: `lua require("synth").get(1, "volume")` |
-| `script` | Lists the scripts. Also `script load NAME`, `unload`, `delete`, `reload`. |
+| `script` | Lists the scripts. `script load NAME` loads one of `lua/scripts/`, else of `lua/library/`; `script unload NAME` stops it; `script delete NAME` deletes its file too; `script reload` loads them all again, as at the start |
 | `hooks` | Lists the handlers on each hook point |
 | `set PATH VALUE` | Changes a setting while running; `set` alone lists those changed. `set script.chance.piece 668`: a script's own, saved with the performance. A text needs no quotes |
 | `menu goto /TG1/Note Limits/Low` | Goes to a menu item by name, as the buttons would; `menu up`, `menu select` send one event. The answer is what the display shows: where, the item, its value. `menu` alone says it again |
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
-| `tempo [BPM\|start\|stop\|continue]` | The tempo and the beat; sets the bpm, starts, stops or goes on |
+| `tempo [BPM\|3/4\|start\|stop\|continue]` | The tempo, the beat and whose MIDI clock is followed; sets the bpm or the time signature, starts, stops or goes on |
 | `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 0.3 1`, `mod lfo 1 sine 2`, `mod clear` |
 | `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`, `reboot lockdown`, `reboot headless-lockdown`: in that [mode](configuring.md#read-only-iron-and-lockdown), for that boot only; with a number after it (`reboot lockdown 5`), only for so many minutes |
 | `wait MS` | Waits before the next command, while everything else goes on |
-| `echo TEXT`, `log save` | Writes text to the log, or saves the recent log to the card |
+| `echo TEXT` | Writes text to the log |
 | `perf`, `perf list` | Which performance plays, by number and name; those of the bank |
 | `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one, without a question. Each says how it ended, and a save which file it wrote |
+| `perf start`, `perf scripts [NAME...\|-]` | Has the Pi start with what plays now; [the scripts](#scripts-a-performance-needs) that the performance needs (`-`: none) |
+| `synths [TG NAME]` | The synths in this kernel and the TGs that play each; `synths 2 pad`: TG 2 plays the pad |
 | `perf export PATH [TG]`, `perf import PATH [TG]`, `perf take N TG>TG` | The patch editor's JSON written and read; TGs of [another performance](configuring.md#where-they-live) taken |
 | `library [read\|find TEXT\|play TG N\|keep TG]` | [The library](configuring.md#the-library) of voices: searches it, plays a voice by the number that `find` gives, keeps a TG's |
 | `ins` | The banks', voices' and performances' names, [for a DAW](configuring.md#where-they-live) |
@@ -2003,7 +1999,7 @@ a separate Lua console for entering Lua code directly.
 | `usbaudio` | The [USB audio interface](configuring.md#a-usb-audio-interface): what it does, or why it is not used, and its descriptors for a report |
 | `faults` | The errors caught, and how often each |
 | `blackbox [last]` | What went wrong lately (late sound, slow passes, loads, errors), with times; `last`: before the last boot ended, with the end of its log ([After a crash](configuring.md#after-a-crash)) |
-| `log save [PATH]` | Writes the recent log (the last 16 KB, kept across a reset) to a file, `SD:/minidexed.log` by default: read it over FTP when there is no serial console. A script can call `require("logging").save()` |
+| `log save [PATH]` | Writes the recent log (the last 16 KB, kept across a reset) to a file, `SD:/minidexed.log` by default: read it over FTP when there is no serial console. `log warning` and the like set how much is logged. A script can call `require("logging").save()` |
 
 These are the most useful; `help` has the rest.
 
@@ -2034,6 +2030,39 @@ echo effects tour done
 The file must be `test\boot.cmd` on the card. Windows may hide a `.txt` that Notepad
 added to the name, so turn on file name extensions in Explorer to check. If the file is
 found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it running.
+
+## Asking the synth over MIDI
+
+A program on a computer (an editor, a DAW's script, a controller's) can ask MiniDexed what
+parameters it has, read them, set them, and be told of each change, whatever makes it: the
+menus, a CC, MIDI learn or a script. The names and values are those of performance files and
+[`targets`](#changing-the-sound), so `tg1.cutoff`, `tg1.op3.level` and `reverb.size` mean here what they
+mean in a script. MIDI must go both ways. From the command line:
+
+```
+python3 tools/lua-sysex.py list --port "MiniDexed"                   # available parameters
+python3 tools/lua-sysex.py value tg1.volume reverb.size --port "MiniDexed"
+python3 tools/lua-sysex.py set tg1.volume 90 tg1.voice.lfo.wave sine --port "MiniDexed"
+python3 tools/lua-sysex.py watch tg1. --port "MiniDexed"             # each change, until Ctrl-C
+python3 tools/lua-sysex.py bank 1 --port "MiniDexed"                 # a bank's voices
+```
+
+A set does what the menus do: the value is kept to its range, and `undo` on the Pi takes it
+back. The answer is the value it then has. It works the same with every synth core. To write a program of your
+own, the messages are at the top of [`src/lua/remote.lua`](../src/lua/remote.lua) (what is asked, in JSON) and
+[`src/lua/upload.lua`](../src/lua/upload.lua) (the SysEx: `GET`, `READ` and `ASK`); [`tools/lua-sysex.py`](../tools/lua-sysex.py) is an example. The
+settings that let scripts in over MIDI hold for this too (`lua.script_sysex`,
+`lua.script_sysex_network`).
+
+**Whole performances** go the same way, in the patch editor's JSON format:
+
+```sh
+python3 tools/lua-sysex.py get --port "MiniDexed" -o current.json    # what plays now
+python3 tools/lua-sysex.py perf FILE.json --port "MiniDexed"         # play this one
+```
+
+With `--store`, `perf` also saves it on the card as a new performance. The editor's **Pi over MIDI…**
+dialog does the same.
 
 ## Going further
 

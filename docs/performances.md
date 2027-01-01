@@ -5,13 +5,13 @@ is a part that plays a voice, with its own volume and MIDI input.
 A **performance** is the whole setup, including the parts and effects.
 You can play it from one keyboard, or give each part its own MIDI track.
 
-[Keep a favourite](#keep-a-favourite-or-an-edit) · [Show what it can do](#show-what-it-can-do) · [Layer or split](#layer-or-split-one-keyboard) · [DAW setup](#set-up-parts-for-a-daw) · [MIDI recall](#recall-with-midi) · [Prepare for the stage or classroom](#prepare-for-the-stage-or-classroom) · [Use the text console](#use-the-console-without-a-display)
+[Keep a favourite](#keep-a-favourite-or-an-edit) · [Show what it can do](#show-what-it-can-do) · [Layer or split](#layer-or-split-one-keyboard) · [DAW setup](#set-up-parts-for-a-daw) · [MIDI recall](#recall-with-midi) · [Prepare for the stage or classroom](#prepare-for-the-stage-or-classroom) · [Packs and USB drives](#share-sounds-packs-and-usb-drives) · [Use the text console](#use-the-console-without-a-display)
 
 ## Keep a favourite or an edit
 
 Open **Performance → Load** and play a few notes as you browse. By
-default, highlighting a name loads that performance. If you have enabled
-load on selection, press the knob or **Enter** first. Find the original release sound, **First Light**, in
+default, highlighting a name loads that performance. If you have set
+`performance.select_to_load`, press the knob or **Enter** first. Find the original release sound, **First Light**, in
 bank 127 if you want it again.
 
 | What you want | Which option to use |
@@ -25,9 +25,15 @@ For a first check, load another performance and return to the one you
 saved. If you chose **Use at start**, check it after a power cycle when
 you have finished saving.
 
+To build a new performance from parts of others, use **Performance → Take TGs**. [How it works](configuring.md#where-they-live)
+
 ## Show what it can do
 
-Bank 126, **Showcase**, has performances that each show one thing and play by themselves until you strike a key; the display says what to try. [What each shows](../examples/performances/README.md)
+Bank 126, **Showcase**, has performances that each show one thing: a split, macros, an arpeggio, a band of several synths. Each plays by itself until you
+strike a key, and the display says what to try. [What each shows](../examples/performances/README.md)
+
+**Macros** change any performance as you play. **Performance → Macros** has five in every one that has none of its own: Brighter, Longer, Reverb, Echo and Darker. At 0 the sound is as it was.
+[What they move, and how to put them on knobs](configuring.md#macros)
 
 ## Layer or split one keyboard
 
@@ -36,7 +42,7 @@ Bank 126, **Showcase**, has performances that each show one thing and play by th
    **Volume** until the balance is right.
 2. For a split, choose the part for the upper range. Open its
    **Note Limits → Split**, press **Select**, and play the first key that
-   should belong to the upper part. Any other TGs on that channel that straddle the split end
+   should belong to the upper part. Any other TG on that channel whose range crosses the split then ends
    just below it. Use **Low** and **High** per TG if you want different ranges
    for individual parts.
 3. Play both sides of the split and check the two keys next to the boundary.
@@ -56,7 +62,7 @@ performance. Use **Master Volume** to adjust the room level afterward. [Note lim
    and percussion on 10. In the corresponding TG menus, set **Channel** to
    match, choose the **Voice**, and use **Device** if you want the TG to
    listen to one input only. Turn unused TGs' channels **Off** if they
-   should stay silent. In a build with the sampler core you can use a
+   should stay silent. For drums, set **Synth** to *Drums*, or to the sampler with a
    SoundFont kit. [Other synths](configuring.md#other-synths)
 3. Solo each track in the DAW and check that only its intended part follows.
    If every part plays, check for channels set to **Omni**. If you need
@@ -68,7 +74,7 @@ performance. Use **Master Volume** to adjust the room level afterward. [Note lim
    If you use the example arpeggiator, enable the script in
    **Performance → Scripts**, set its **Mode** and check which parts it
    affects before you record: as it comes it takes the keys of every channel, so set its **Channel** to the part's.
-   [MIDI clock](configuring.md#midi) · [Arpeggiator example](../examples/scripts/README.md)
+   [MIDI clock](configuring.md#tempo-and-midi-clock) · [Arpeggiator example](../examples/scripts/README.md)
 5. Save the performance and write down its bank and program. Test recall
    before using the DAW project for a session.
 
@@ -87,15 +93,18 @@ Check whether your controller or DAW labels the first program **0** or **1**.
 After sending the messages, verify the performance name on the box or
 with `perf` on the console. A program change recalls a numbered slot from
 1 to 128 in the selected bank.
-One for the performance that already plays loads it again, but not over changes
-that you have not saved: then the display says `Edits kept`. (Many DAWs send
-the program again at each Play.) To have it as it was saved, press it in **Performance → Load**: that asks `Reload it?`.
-**A load is undone too,** with the changes that it took: one by a program change, a button or a pedal as one from the menus.
-**A bank or a number that is not on the card** loads nothing, and the display says so (`No bank 78`). If your keyboard always
-sends a bank, choose one that is there, or name a bank's folder after it.
+
+- **The performance that already plays** is loaded again, but not over changes
+  that you have not saved: then the display says `Edits kept`. (Many DAWs send
+  the program again at each Play.) To have it as it was saved, press it in **Performance → Load**: that asks `Reload it?`.
+- **Undo takes back a load,** and brings back the changes that it took, whether it came from a program change, a button, a pedal or the menus.
+- **A bank or a number that is not on the card** loads nothing, and the display says so (`No bank 78`). If your keyboard always
+  sends a bank number, choose one that is there, or give a bank's folder that number.
+- **To let the echoes and the reverb ring on** into the next performance, turn on **Performance → Echoes Go On**. [What rings on](configuring.md#when-a-performance-loads)
+
 To prevent incoming program changes from changing sounds, set
 `midi.program_change = false` in `minidexed.lua`. Leave it enabled if you need
-recall from a sequencer or foot controller. [Bank and program settings](configuring.md#midi)
+recall from a sequencer or foot controller. [Bank and program settings](configuring.md#programs-and-banks)
 
 ## Prepare for the stage or classroom
 
@@ -106,23 +115,27 @@ recall from a sequencer or foot controller. [Bank and program settings](configur
   to browse by turning and load with a press. Use **Lock** to prevent
   panel changes while playing. Hold the menu knob for two seconds to unlock
   without triggering panic on the volume knob.
-- **Put sounds in order.** Set **Performance → Scripts → setlist** to *Always*.
-  Load each song's performance in playing order, and press
-  **Performance → Add to Setlist** (it says which place: `12: Ballad`; a performance that
-  was never saved must be saved first). To take a song out, or move one, edit the list: `setlist.lua` at the
+- **Put sounds in order with a set list.**
+  1. Set **Performance → Scripts → setlist** to *Always*. (With *On* it goes with
+     the next performance.)
+  2. Load each song's performance in playing order, and press
+     **Performance → Add to Setlist** for each. It says which place it gets: `12: Ballad`. A performance that
+     was never saved must be saved first.
+  3. Step through the songs with the **Set List** menu, or assign `song_next` and `song_prev` to a pedal.
+
+  The place in the list is kept: after a restart the first step loads the song that was on, and
+  a program change to a song in the list moves the place to it. (Not in the boot mode `iron`, which
+  writes nothing to the card: there it starts from the first.)
+
+  To take a song out, or move one, edit the list: `setlist.lua` at the
   root of the card, for example `return { { bank = 127, perf = 1, name = "Opener" } }`.
   What you wrote there stays, comments too; `setlist.lua.bak` is the list before the last
-  song was added. Use the **Set List** menu to step through the
-  songs or assign `song_next` and `song_prev` to a pedal. The place in
-  the list is kept: after a restart the first step loads the song that was on, and
-  a program change to a song in the list moves the place to it. (Not in the boot mode `iron`, which
-  writes nothing to the card: there it starts from the first.) With the script *On* and not *Always*, it goes with
-  the next performance.
+  song was added.
   [Set-list example and actions](../examples/scripts/setlist.lua) · [Wire or assign a pedal](wiring.md#knobs-buttons-and-pedals)
 - **Start the same each time.** Copy [`classroom.lua`](../examples/startup/classroom.lua) to the card as
   `lua/startup.lua`: it takes Overwrite, Use at start and SD Card out of the menus, and leaves New, so pupils
-  can keep their work and the box starts with the sound you set. Venue EQ, learnt CCs, PC Channel and Clock stay as a pupil leaves them, in `venue-eq.lua`, `midi-learn.lua` and `as-left.lua`: delete
-  those to have them as they were.
+  can keep their work and the box starts with the sound you set. Venue EQ, learnt CCs, PC Channel, Clock and [some others](configuring.md#what-is-kept) stay as a pupil leaves them, in `venue-eq.lua`, `midi-learn.lua` and `as-left.lua`. Delete
+  those files to have them as they were.
 - **Decide where work should be saved.** For a shared classroom, keep a backup
   of the common card. In normal mode pupils can save their work with **New**
   or export it. If you run in a read-only mode, test the save or export route
@@ -138,11 +151,12 @@ folders in it and a README that says what it is and who made it:
 
 | Folder in the pack | What it holds |
 |---|---|
-| `performance/001_Name/` | a bank of performances: `000001_Name.lua` and so on |
-| `sysex/` | DX7 voice banks, `.syx`, by any name and in any folders |
+| `performance/001_Name/` | a bank of performances: `000001_Name.lua` and so on, or `.json` |
+| `sysex/` | DX7 voice banks, `.syx` or `.zip`, by any name and in any folders |
 | `controllers/` | [controller files](configuring.md#controller-files): what is on a keyboard |
 | `lua/library/` | scripts that its performances need |
-| `soundfonts/`, `tuning/` | SoundFonts for the sampler; Scala scales |
+| `soundfonts/` | SoundFonts (`.sf2`) for the sampler, and [SFZ files](../src/cores/sampler/README.md#sfz-files) with their WAV files |
+| `tuning/` | Scala scales (`.scl`) and keyboard mappings (`.kbm`) |
 | `samples/` | WAV files for the sampler, the pad and the granular synth; a folder in it is a drum kit or an instrument ([how](../src/cores/sampler/README.md#wav-files)) |
 
 Leave out what you do not need. Pass it on however you like.
@@ -164,10 +178,15 @@ Leave out what you do not need. Pass it on however you like.
 Take the drive out and they are gone again. What plays, plays on.
 
 **To keep it,** choose Performance → USB Drive → Install, and leave the drive in until
-it says Installed. Nothing on the card is written over: a file that is there
-already stays as it is. Its WAV files, soundfonts and scales are then in the
-menus' lists too, after the next start. Large files take their
-time. Scripts are copied only if you have allowed them.
+it says *Installed*, and how many files are new. Large files take their time.
+
+- Nothing on the card is written over: a file that is there
+  already is *kept* as it is.
+- Files of no kind that is used here are *left out*, and named in the log.
+- Its voice banks go to the Library, in a folder with the drive's name.
+- Its WAV files, soundfonts and scales are in the
+  menus' lists after the next start.
+- Scripts are copied only if you have allowed them.
 
 To install a pack without a USB drive, copy its folders to the card on a
 computer, or [over the network](configuring.md#network).
@@ -182,6 +201,7 @@ first. Telnet has no password and is intended for a trusted local network.
 |---|---|
 | Check the name of the performance now playing | `perf` prints its name, number and bank, and which one the Pi starts with. |
 | Start with this sound from now on | `perf start` |
+| See what the menus show, and use them | `menu` says what a display would show. `menu up` and the like move, and `menu goto /TG1/Voice` goes to an item. |
 | Pick a bank and list its sounds | `perf bank 127` selects bank 127 for browsing, if present. Then type `perf list`. |
 | Load a sound from that bank | `perf load 1` loads number 1. Wait for the result before playing. |
 | Set the master volume | `set sound.master_volume 40` sets the level on a scale of 0–127. Start low. |

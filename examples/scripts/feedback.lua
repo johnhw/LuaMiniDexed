@@ -5,8 +5,9 @@
 -- fader shows it. What the knob itself sends is not sent back.
 --
 -- The knobs are those learnt (MIDI learn), and those of midi.cc: each CC on the channel of the
--- first TG that has it. Set Device to the controller's name here: the console's "midi" command lists them, and it
--- must be connected both ways. Most controllers have a setting that lets CCs move the LEDs
+-- first TG that has it. Set Device to the controller's name here: the console's "stats" command
+-- lists those that have sent something. It must be connected both ways. Most controllers have a
+-- setting that lets CCs move the LEDs
 -- (often "MIDI feedback", or "external LED control").
 --
 -- (Written with no such controller at hand to try it on: only what it sends has been checked.)

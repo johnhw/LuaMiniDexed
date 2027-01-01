@@ -1,12 +1,10 @@
-# The core `analog`
+# Analogue (the core `analog`)
 
 <!-- In the lists: two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do -->
 Two oscillators and a filter for each note, as analogue synths have them, on a DX7's frame: its envelopes of four rates and levels, its scaling by key and velocity, its LFO,
 and one oscillator that can move the other as its operators do. All of it is our own code.
 
-```
-SYNTH_CORE="dexed analog" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
-```
+**To play it:** a TG's menu → **Synth** → **Analogue**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
 
 A TG plays up to 32 notes. After them come the TG's own overdrive, volume, filter and compressor, as in every synth core ([configuring.md](../../../docs/configuring.md#other-synths)).
 
@@ -30,6 +28,7 @@ A TG plays up to 32 notes. After them come the TG's own overdrive, volume, filte
 | EG 1 and 2, LFO 2, Routes (1 to 8) | what moves each note by itself. **The filter's envelope is a route:** EG 1 to `filter.cutoff`, as in most of the factory voices ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 The mod wheel gives vibrato; any controller can give that, a tremolo (*Level*, by A Mod Sens.) or open the filter.
+CC 74 is the cutoff, 71 the resonance, 73 the attack and 72 the release.
 
 ## How a sound is made
 
@@ -48,6 +47,12 @@ What is beside a wave's harmonics is 80 dB and more below them in the bass, 60 i
 On a Pi 4 a note in mono takes 3.3 to 5.4 us a block, as a pad's or a SID's; with a Stereo Width 6.4 to 10, Seven Saws 14. 512 notes at once fit in mono; of the wide voices about half as many at a time are a safe number. Why it is made so: [`notes/engines.md`](../../../notes/engines.md#the-analogue-synth-srccoresanalog).
 
 ## Its files
+
+To build a kernel with it:
+
+```
+SYNTH_CORE="dexed analog" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
+```
 
 | File | What |
 |---|---|

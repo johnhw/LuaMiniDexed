@@ -74,8 +74,6 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `sched.cancel(task)` | Cancels one (or `task:cancel()`) |
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
 | `task:early(ms)` | That task, or one of `tempo.at` or `after`, called so long before its time: `fn(beat, delay, ...)`, the delay for `midi.note_on` |
-| `click.play(hz [, db [, ms [, delay_ms]]])` | A beep in the output, of no TG, which no recording has: -18 dB and 40 ms if not said |
-| `scales.Keys`, `scales.Names`, `scales.of[name]`, `scales.nearest(note, steps, key)` | Keys and scales by name, and the nearest note of one |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
 | `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo (`set_bpm` gives the tempo set, held to the range) |
 | `tempo.tap()` | A tap in time: from the second on the tempo is that of the last ones. Gives the tempo and how many taps it is from, or `nil` and why (a MIDI clock drives) |
@@ -84,6 +82,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `tempo.ms(beats)` | How long that is now, in ms |
 | `tempo.start()`, `stop()`, `continue()`, `running()`, `source()` | The transport; `"internal"` or `"midi"` |
 | `tempo.moving()`, `tempo.follows()` | Whether the beat moves; the device whose MIDI clock is followed, whether its clocks still arrive, and the ms since the last |
+| `click.play(hz [, db [, ms [, delay_ms]]])` | A beep in the output, of no TG, which no recording has: -18 dB and 40 ms if not said |
 
 ## Phrases on the beat: `sequence`
 
@@ -118,6 +117,8 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `midi.send(device, data, n)` | Sends a message out (`"umidi1"`, `"ttyS1"`, ...) |
 | `midi.panic()` | Every TG silent, the effects' tails gone, and the `midi.panic` hooks run: what makes notes stops |
 | `midi.tg_device(tg, "umidi1,ttyS1")` | The inputs a TG listens to (`""`: any) |
+| `scales.Keys`, `scales.Names`, `scales.of[name]`, `scales.nearest(note, steps, key)` | Keys and scales by name, and the nearest note of one |
+| `rng.new(seed)` | Random numbers of the script's own, the same from the same seed: `r()`, `r(n)`, `r(m, n)`. `math.random` is new at each start (`lua.random_seed`) |
 | `midi.add_sysex(entry)` | A SysEx handler of your own |
 | `require("events").devices()` | The input devices' names |
 
@@ -143,13 +144,13 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |
 | `require("mutesolo")`: `mute(tg, on)`, `solo(tg, on)`, `solo_off()`, `clear()`, `silent(tg)` | A TG muted or soloed till a performance is loaded (`on` left out: the other way round); whether it is not heard |
+| `synth.grain(tg, { at, size, pitch, level, pan, delay })` | One grain of the sound of a TG that plays the granular synth, exact to the sample ([grains from a script](../src/cores/grain/README.md)) |
 | `expression.note_gain(tg, note, gain)`, `expression.note_pitch(tg, note, semitones)` | One playing note's level and pitch |
 | `expression.poly_pressure(db)` | Poly aftertouch swells each note (`nil`: off) |
 | `response.set(tg, source, curve)`, `response.get(tg, source)` | Velocity and controller curves: `"soft"`, a point table, `{ power = 2 }` |
 | `response.define(name, points, interp)` | A named curve of your own |
 | `tuning.load(scl [, kbm])`, `tuning.set(tg, hz)`, `tuning.clear(tg)` | A Scala file's scale, `tuning.load("SD:/tuning/harry7.scl")`; play it on a TG (`"all"`), until the script goes; back to the performance's |
 | `tuning.retune(tg)` | The notes that sound take it too |
-| `rng.new(seed)` | Random numbers of the script's own, the same from the same seed: `r()`, `r(n)`, `r(m, n)`. `math.random` is new at each start (`lua.random_seed`) |
 | `tuning.set_offset(cents)` | Master tune |
 
 ## Voices: `patch`, `waves` and `algorithms`
@@ -179,7 +180,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `curves.stop(slot)` | Stops it; the setting comes back |
 | `modmatrix.route { source, target, depth, tg, by }` | A modulation route of your own (`by`: a second source that scales the depth) |
 | `modmatrix.macro(n)`, `modmatrix.set_macro(n, v)` | A macro's value (0-127) and its name; sets the value |
-| `modmatrix.lfo(n, { shape, rate })` | Sets an LFO |
+| `modmatrix.lfo(n, { shape, rate })`, `modmatrix.eg(n, { rates, levels })` | Sets LFO n, or envelope n (1-8 each), for as long as the script is there; `nil` removes it |
 | `modmatrix.source(name, fn)` | A source of your own: `fn(now_us)` returns its value |
 | `modmatrix.set(m)`, `modmatrix.get()` | The performance's whole matrix |
 | `targets.find(name)` | Anything by name: `t.get(tg)`, `t.set(tg, v)` |
@@ -188,12 +189,14 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 
 | Function | Does |
 |---|---|
-| `performance.select(n)`, `performance.select(n, nil, nil, bank)`, `performance.bank_select(bank)` | Loads a performance (`nil`: the first) of the bank listed, or of another; lists a bank, and loads nothing (in the background) |
-| `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves, saves as new, deletes. These and the loads take a last argument `done(ok, why)`, called when it has ended |
+| `performance.select(n [, done])` | Loads performance n of the bank listed, in the background; `performance.select(n, done, nil, bank)`: of another bank |
+| `performance.bank_select(bank [, done])` | Lists another bank, and loads nothing |
+| `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves (`default` true: as what the Pi starts with), saves as new, deletes. `save_as` and `save_new` take a last argument `done(ok, why)`, called when it has ended, as the loads do; for `delete` it is the third (`performance.delete(n, nil, done)`) |
 | `performance.current()`, `performance.wanted()`, `performance.name(n)` | Which one; the one asked for last; a name (`performance.name()`: the current one's) |
 | `performance.capture()`, `performance.apply_table(t [, where])` | The current performance as a table; apply one (`where`, from `performance.where()`: go back to its file too) |
 | `performance.peek(n, done)`, `performance.take(peek, { { tg = 2, to = 1 } } [, done])` | Looks into a performance without loading it: `done(peek)`; takes some of its TGs into TGs here |
 | `performance.script_settings(name, rows, apply, changed)` | A script's settings, saved with the performance; `menu.settings(title, cfg [, items])` is a menu made of them (and of `items` first), `menu.setting_item(cfg, key)` one item; each is the target `script.NAME.KEY` |
+| `performance.set_setting(cfg, key, v)`, `performance.setting_range(cfg, key)` | Sets one of them as its menu item does; its range and default |
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
 | `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |
@@ -215,6 +218,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `menu.welcome("Hello\nthere")` | A welcome on the display (and the HDMI menu) until the first control or PC key, which it uses up if it is the menus'; `""` ends it |
 | `menu.event(name)`, `menu.go(path)`, `menu.current()`, `menu.path()` | Drive the menus from code |
 | `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
+| `panels.show(tree)`, `panels.widget { rows, draw, update }` | A layout of panels on the HDMI screen; a widget of your own in one ([HDMI screen](configuring.md#hdmi-screen), [Make a stage display](hdmi_stage.md)) |
 | `console.add(name, fn, usage, description)` | A console command |
 
 ## Recording: `record`, `smfplay`
@@ -255,6 +259,8 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `blackbox.events()`, `blackbox.text()` | What is in it now |
 | `blackbox.chunk_times(since)` | How much of their time the audio's chunks took: `p50`, `p99`, `p999` (percent), `late`, `count`; since: an earlier result |
 | `card.locked()`, `card.mode()` | Whether the SD card is read-only ([`boot.mode`](configuring.md#read-only-iron-and-lockdown)), and this boot's mode. A script that saves by itself should look first; `io.open` to write returns nil and why, and tells the user |
+| `sdram.sync(done)`, `sdram.status()` | With [the card in RAM](using_lua.md#the-card-in-ram): what has changed written to the card; how much that is |
+| `require("jobs").remove_file(path, done)` | Deletes a file of any size while MiniDexed plays (`os.remove` refuses one over 256 MB) |
 | `card.reboot(mode, minutes)` | Restarts into that mode, for that boot only (nil: as the settings have it); with minutes, that boot ends by itself after so long |
 | `config.has(name)` | Whether this boot's mode leaves a part of MiniDexed on: `"network"`, `"display"`, ... (the names in [`bootmodes.lua`](../src/lua/bootmodes.lua)) |
 | `osc.map[address] = { target =, norm = }`, `{ cc = }`, `{ note = }`, `{ action = }` or `function(args, msg)` | What an OSC address does. A script's go when it is unloaded, and what they replaced is back. `msg` has `address`, `args`, `types`, and the sender's `ip` and `port` |

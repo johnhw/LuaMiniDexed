@@ -1,12 +1,10 @@
-# The core `sampler`
+# Sampler (the core `sampler`)
 
 <!-- In the lists: soundfonts, SFZ and WAV files from the card, in stereo (TinySoundFont) -->
 Soundfonts (`.sf2`), SFZ files and WAV files, by TinySoundFont (Bernhard Schelling) with seven patches of ours
 ([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). In stereo.
 
-```
-SYNTH_CORE=sampler qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
-```
+**To play it:** a TG's menu → **Synth** → **Sampler**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
 
 ## Soundfonts
 
@@ -68,24 +66,30 @@ A preset of a font, and what is added to it:
 
 | Menu | What |
 |---|---|
-| Soundfont | the file, its bank and the preset; Reverse (WAV files alone); Last Take |
-| Sample | where a note starts in the sample and where it ends; whether it goes round (Loop); whether it sounds to its end though the key goes up |
+| Soundfont | the file, its bank and the preset; *Reverse* (WAV files alone); *Last Take* |
+| Sample | *Start* and *End*: where a note starts in the sample and where it ends. *Loop*: whether it goes round. *To Its End*: whether it sounds to its end though the key goes up |
 | Level, Stereo Width | a font's presets differ in loudness; 0% is mono, 200% wider than it was |
 | Coarse, Fine | Coarse plays another key, so its samples may be others too |
 | Velocity | how much softer a soft note is: 99 as the format has it, 0 not at all |
 | Note Filter | cutoff in semitones and resonance in dB, added to the font's own |
-| Envelope | the font's own times, longer or shorter: 10 steps are twice as long |
+| Envelope | attack, decay and release: the font's own times, longer or shorter. 10 steps are twice as long |
 | EG 1 and 2, LFO 1 and 2, Routes (1 to 8) | what moves each note by itself: the level, the fine tuning, cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 After the notes come the TG's own overdrive, volume, filter and compressor, as in every synth core ([configuring.md](../../../docs/configuring.md#other-synths)).
 
-The mod wheel gives vibrato; any controller can open the filter instead. Level, Width, Fine, the filter and an
+The mod wheel gives vibrato; any controller can open the filter instead. CC 74 is the cutoff, 71 the resonance, 73 the attack and 72 the release. Level, Width, Fine, the filter and an
 LFO's rate can be moved at audio rate by curves and the modulation matrix.
 
 A note takes one voice of 64 for each layer of the preset that it is in: a stereo piano two. A TG plays up to
 32 notes. When the 64 are used up, the quietest that is let go makes room.
 
 ## Its files
+
+To build a kernel with it:
+
+```
+SYNTH_CORE="dexed sampler" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
+```
 
 | File | What |
 |---|---|

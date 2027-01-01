@@ -16,7 +16,7 @@
 -- lists what differs from the settings (each effect's section, in the same units: fx.lua) or from
 -- their built-in defaults; what it leaves out is as the settings have it. scripts = { ... } holds
 -- what scripts save with a performance (the performance.save hook). Banks
--- are directories on the SD card:
+-- are directories on the SD card (from 129 on: on the USB drives):
 --
 --   SD:/performance.lua                       bank 1, performance 1 ("Default")
 --   SD:/performance/001_Bank Name/            bank 1
@@ -82,7 +82,7 @@ local HostRows = {
   { "device", "string", "", doc = "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any" },
   { "volume", "number", 100, min = 0, max = 127 },
   { "pan", "number", 64, min = 0, max = 127, doc = "0 left, 64 centre, 127 right" },
-  { "detune", "number", 0, min = -99, max = 99, doc = "cents" },
+  { "detune", "number", 0, min = -99, max = 99, doc = "cents; of a DX7, 2 a step" },
   { "overdrive", "number", 0, min = 0, max = 60, doc = "dB of gain into a warm saturation, on the TG's notes together, before its volume and filter; the level is made up again; 0: off" },
   { "tuning", "string", "", doc = "a Scala scale in SD:/tuning, \"harry7.scl\", and a keyboard mapping after a comma, \"harry7.scl, keys.kbm\"; \"equal\": equal temperament; empty: the setting tuning.scale" },
   { "note_low", "number", 0, min = 0, max = 127, doc = "the lowest note played (0: C-2)" },

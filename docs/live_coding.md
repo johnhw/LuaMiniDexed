@@ -34,11 +34,11 @@ On the computer, open a terminal in the extracted release folder that
 contains `tools/`, or in the source checkout. Run the commands below from
 that folder. Replace the sample IP address with your Pi's address.
 
-**If you have given FTP a name and password of your own** (`network.ftp_user`,
+FTP's name and password are both `admin` as the card comes. **If you have given it others** (`network.ftp_user`,
 `network.ftp_password`), [`live.py`](../tools/live.py) takes them from the environment. On a Mac or Linux:
 
 ```
-export MINIDEXED_FTP_USER=admin MINIDEXED_FTP_PASSWORD=yours
+export MINIDEXED_FTP_USER=yours MINIDEXED_FTP_PASSWORD=yours
 ```
 
 In a Windows command prompt it is `set MINIDEXED_FTP_PASSWORD=yours`. `MINIDEXED_IP` is there too, in
@@ -70,8 +70,8 @@ Then:
 python3 tools/live.py --ip 192.168.1.50 --watch pattern.lua
 ```
 
-Set a part to listen on MIDI channel 1 if you hear nothing. Change a note
-or the velocity and save in your editor. You should hear the new pattern
+You should hear the pattern now. If not, set a TG to MIDI channel 1 (its menu's **Channel**).
+Change a note or the velocity and save in your editor. You should hear the new pattern
 and see a reload message if telnet is available. Press Ctrl-C to stop
 watching. The last script you sent stays on the Pi and keeps playing.
 Run without `--watch` to send the file once.
@@ -117,20 +117,22 @@ depends on when the script fails.
   on.
 - **It fails while loading, or in the first five seconds:** the prior
   version, if available, is loaded again and starts from the beginning.
-- **It fails later than that:** the part that failed stops, and stays stopped; the rest goes on. Send the script again to have it back. A drone, or whatever must not stop, is safest in a script of its own: a mistake in another then leaves it alone. So play each branch of new code
+- **It fails later than that:** nothing is replaced. The part that failed stops, and stays stopped; the rest goes on.
+  The display says `Failed:` and why. Send the script again to have that part back. So play each branch of new code
   once, soon after you send it.
 
-The error appears in [`live.py`](../tools/live.py)'s output (with telnet on), in the log, and
-on the display (`ERROR: kept`), and the fault LED lights. The last version
+A drone, or whatever must not stop, is safest in a script of its own: a mistake in another then leaves it alone.
+
+The error appears in [`live.py`](../tools/live.py)'s output (with telnet on) and in the log, and the fault LED
+lights. The display says `ERROR: kept` when the old version goes on. The last version
 that worked is kept on the card as `NAME.lua.bak`, and is loaded at boot if
 `NAME.lua` is broken. (It is kept once it has run for five seconds with no error.)
 
-After the first five seconds, nothing is replaced: what failed is stopped, the rest of the script
-goes on, and the display says `Failed:` and why.
-
 Use panic or **All Sound Off** (CC 120) if notes stick. To recover from
 a script problem, check `script status NAME` or the log before reloading.
-[Stop the sound and collect logs](troubleshooting.md) MIDI System Reset goes further: it also stops the scripts' tasks and
+[Troubleshooting](troubleshooting.md) has more on stopping the sound and collecting logs.
+
+MIDI System Reset goes further: it also stops the scripts' tasks and
 loads the scripts on the card (and the performance's) again from their start. A script sent with
 [`live.py`](../tools/live.py) is on the card, so it starts again too. To stop one, delete it
 from `lua/scripts/` over FTP, or type `script unload pattern` on the
@@ -149,11 +151,12 @@ console.
   menus, Record → Mode, *Start to stop*, and Saving, *Background*; then Rec/Stop as you begin and as you end
   ([An hour, recorded](playing_together.md#an-hour-recorded)).
 - **Try one line first** on the console, over telnet (`telnet
-  MiniDexed.local`): `lua require("synth").set(1, "cutoff", 40)`.
+  MiniDexed.local`): `lua require("synth").set(1, "cutoff", 40)`. The telnet console takes one
+  client at a time, so stop `live.py --watch` first, or use the serial console or the HDMI screen's (F12).
 - **Several scripts at once** are fine: one for the drums, one for the
   bass. Each file is a script of its own, replaced on its own.
 - **Turn knobs from code:** anything with a name moves, at audio rate,
-  with `curves.play` or a modulation route (see [Using Lua](using_lua.md)).
+  with `curves.play` ([Curves](using_lua.md#curves)) or a modulation route ([Modulation](using_lua.md#modulation)).
 - **Other live-coding systems** (SuperCollider, Sonic Pi, TidalCycles, a
   browser) can play MiniDexed and move its parameters over OSC, with
   `network.osc = true`: see [OSC](configuring.md#osc).

@@ -81,7 +81,7 @@ After 15 seconds with nothing:
 
 For what the Pi cannot see by itself. The question is above, and the answers below: `>Yes  No  Skip`
 
-**Turn the knob** to move the mark, and **press it** to answer. While you turn, the first line says what each one does.
+`Turn, and press` **Turn the knob** to move the mark, and **press it** to answer. While you turn, the first line says what each one does.
 
 - `Yes` It works.
 - `No` It does not: it tries the next way, and asks again.
@@ -124,7 +124,7 @@ If every part works, the display asks `Keep all this?`.
 |---|---|
 | `Keep` | `Keep, all done` saves the settings and returns to normal startup. |
 | `Redo` | `All once more` starts the checks again. |
-| `No` | `Keep nothing` leaves your settings as they were. |
+| `No` | `Keep nothing` leaves your settings as they were. The checks run again at the next startup. |
 
 If a part still needs attention, `Not working:` lists it and the display
 asks `Keep the rest?`.
@@ -140,7 +140,7 @@ The last message tells you what to do next.
 - `All done: play!` Try a sound with the controls you just checked.
 - `Fix the others` Turn the Pi off and check the parts it named.
 - `Asks next time` The walkthrough will run again at startup.
-- `Could not save` Check that the SD card is writable.
+- `Could not save` Check that the SD card is writable. `WIRING-REPORT.txt` has the lines to copy into `minidexed.lua`.
 - `Restarting...` Wait for the DAC settings to take effect.
 - `Stopped:` `no one there` The walkthrough timed out. To begin again
   reboot with the walkthrough setting still enabled.

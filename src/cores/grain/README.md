@@ -1,12 +1,10 @@
-# The core `grain`
+# Granular (the core `grain`)
 
 <!-- In the lists: clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains -->
 A granular synth. A key held is a cloud of grains: short pieces of a sound, ten or a hundred a second, each from a place, at a pitch and to a side that the voice's ranges leave to chance. So a second of anything can be held, slowed
 down, frozen or torn apart. In stereo. What plays another TG's sound (TG, Feedback, Freeze) is on trial, and may still change.
 
-```
-SYNTH_CORE="dexed grain" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
-```
+**To play it:** a TG's menu → **Synth** → **Granular**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
 
 ## Sounds
 
@@ -39,7 +37,7 @@ A file that is not there, or cannot be read: Problems says so, a plain tone play
 
 **A row of pulses:** with Jitter 0 and a Rate above 30 Hz or so the grains themselves are a tone. Rate 261.6 and Rate Track 100 put it in tune; with Key Track 0 and a Size of a few ms the sound then only colours it, as a mouth does (*Vowel Pulse*).
 
-The mod wheel gives vibrato; EG Bias moves the position. A pitch bend or a vibrato moves the grains that sound already; all else is read as each grain begins. Volume, filter, overdrive and compressor are the TG's, as in every synth.
+The mod wheel gives vibrato; a controller's EG Bias (TG menu → Modulation) moves the position, as CC 74 does. CC 71 is the spray, 73 the attack and 72 the release. A pitch bend or a vibrato moves the grains that sound already; all else is read as each grain begins. Volume, filter, overdrive and compressor are the TG's, as in every synth.
 
 **How many:** 16 notes, and 128 grains a TG (fewer if *Polyphony* is less). More than that are left out. The loudness stays about the same however many there are at once.
 
@@ -76,6 +74,12 @@ end
 go through the TG's volume and effects, and a panic ends them.
 
 ## Its files
+
+To build a kernel with it:
+
+```
+SYNTH_CORE="dexed grain" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
+```
 
 | File | What |
 |---|---|

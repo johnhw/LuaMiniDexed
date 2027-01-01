@@ -9,7 +9,7 @@ a split or a set list, see [Play and organise performances](performances.md).
 |---|---|
 | How the instrument starts and what is connected | `minidexed.lua` on the SD card. It holds board, sound, MIDI, display, network and boot settings, including the default effects. |
 | What you play | The startup sound in `performance.lua`, and other performances in numbered banks under `performance/`. These hold the individual parts (TGs), their voices, mix and performance effects. |
-| What you leave set between sessions | The instrument writes settings such as volume and MIDI clock source to `as-left.lua`. It also keeps MIDI Learn assignments and venue EQ in their own files. [What is kept](#the-menus) |
+| What you leave set between sessions | The instrument writes settings such as volume and MIDI clock source to `as-left.lua`. It also keeps MIDI Learn assignments and venue EQ in their own files. [What is kept](#what-is-kept) |
 
 The card's Lua files are plain text. You can edit a setting by copying the
 line for it below or in the [settings reference](settings.md).
@@ -18,14 +18,17 @@ line for it below or in the [settings reference](settings.md).
 
 | To | See |
 |---|---|
-| edit the settings | [The settings file](#the-settings-file), [board presets](#board-presets), [what applies at once](#changing-settings-while-running); [every setting](settings.md) has a page of its own |
-| set up the sound | [Sound](#sound), [latency](#audio-latency), [how many TGs and notes](#synth-engine), [TG presets](#tg-presets), [oversampling](#oversampling), [effects](#effects), [the venue EQ](#the-venue-eq) |
-| see and control it | [Displays](#displays), [HDMI screen](#hdmi-screen), [the menus](#the-menus), [buttons and knobs](#controls), [game controllers](#game-controllers) |
-| connect it | [MIDI](#midi), [network](#network), [OSC](#osc) |
-| record | [Recording](#recording) |
-| keep it running | [Safety](#safety), [after a crash](#after-a-crash), [read-only, iron and lockdown](#read-only-iron-and-lockdown), [the card in RAM](#the-card-in-ram) |
-| write performances | [Performances](#performances), [the format](#the-format), [voices as tables](#voices-as-tables), [operator waves](#operator-waves), [beyond the DX7](#beyond-the-dx7), [soft layers](#soft-layers), [response curves](#response-curves), [modulation](#modulation), [microtuning](#microtuning) |
-| add voices | [Voices](#voices), [the library](#the-library) |
+| edit the settings | [The settings file](#the-settings-file), [board presets](#board-presets), [changing settings while running](#changing-settings-while-running). [Every setting](settings.md) has a page of its own |
+| set up the sound | [Sound](#sound), [the volume](#the-volume), [a USB audio interface](#a-usb-audio-interface), [latency](#audio-latency), [how many TGs and notes](#synth-engine), [TG presets](#tg-presets), [heat](#heat-and-the-cpu-clock), [oversampling](#oversampling) |
+| use other synths than the DX7 | [Other synths](#other-synths), [what moves each note](#what-moves-each-note), [the voice's parameters](#the-voices-parameters) |
+| shape the whole mix | [Effects](#effects), [the venue EQ](#the-venue-eq), [microtuning](#microtuning) |
+| see what it does | [Displays](#displays), [HDMI screen](#hdmi-screen), [the Pi's own LEDs](#the-pis-own-leds) |
+| control it | [The menus](#the-menus), [buttons and knobs](#controls), [game controllers](#game-controllers), [MIDI learn](#midi-learn), [controller files](#controller-files) |
+| connect it | [MIDI](#midi): [programs and banks](#programs-and-banks), [CCs](#what-each-cc-does), [tempo and clock](#tempo-and-midi-clock), [devices](#midi-devices), [Bluetooth](#midi-over-bluetooth). [A real DX7](#with-a-real-dx7), [network](#network), [OSC](#osc) |
+| record | [Recording](#recording), [the files](#the-files), [a USB drive](#record-to-a-usb-drive), [recording in the background](#recording-in-the-background) |
+| keep it running | [Problems](#problems), [safe boots](#safe-boots), [after a crash](#after-a-crash), [read-only, iron and lockdown](#read-only-iron-and-lockdown), [the card in RAM](#the-card-in-ram) |
+| write performances | [Performances](#performances), [the format](#the-format), [voices as tables](#voices-as-tables), [operator waves](#operator-waves), [beyond the DX7](#beyond-the-dx7), [soft layers](#soft-layers), [response curves](#response-curves), [modulation and macros](#modulation) |
+| add voices | [Voices](#voices), [the library](#the-library), [waves in a bank](#operator-waves-in-a-bank) |
 | write a program that talks to it | [SysEx](#sysex), [Identity Request](#identity-request), [operator waves over SysEx](#operator-waves-over-sysex) |
 | come from an older version | [Converting old `.ini` files](#converting-old-ini-files) |
 
@@ -65,6 +68,12 @@ sound.master_volume = 40
   For example, `if platform.MultiCore then engine.tone_generators = 16 end`
   sets the part count only on multicore Pis.
 
+**A new release card** differs from the built-in defaults in a few settings: it has
+`board = "luaminidexed"`, the network on, a recorder that always keeps the last 15 minutes
+(`record.mode = "loop"`, `record.seconds = 900`), a mark on the display when MIDI comes in
+(`display.midi_activity`) and Knob Pickup on (`midi.learn_pickup`).
+"Default" in this guide means the built-in one.
+
 ### Board presets
 
 `board = "NAME"` applies `SD:/boards/NAME.lua` (from [`hwconfig/`](../hwconfig/) in the source): a
@@ -81,10 +90,10 @@ ssd1306.rotate = false          -- not turned, though the board's file says so
 To take a pin or an address of the board's away, write `false`: `hd44780.i2c_address = false`. (`nil`
 is as if you had not written it.)
 
-**The files of releases up to lua-1.6** list every setting, most of them as they came. If you name a
-board in such a file, a value that is the default, or what the release's card had for its
-own hardware, gives way to the board's, since it cannot be told from one you chose; the log names each. If you
-meant one, keep only the settings you want in the file: then what is there counts.
+**A settings file from lua-1.6 or before** lists every setting, most at their defaults. If you name a
+board in such a file, a value that is a default, or that the old release's card had for its
+own hardware, gives way to the board's, because it cannot be told from one you chose. The log names each. To
+have your own values count, keep only the settings that you want in the file.
 
 The boards there are, by the name to write:
 
@@ -131,11 +140,11 @@ engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
 | `"8x32x8x48"` | 8 | 48 kHz, TGs at 8x (384) | 256 (2.7 ms) | 32 |
 | `"8x16x16x48"` | 8 | 48 kHz, TGs at 16x (768) | 256 (2.7 ms) | 16 |
 
-The last five are [oversampled](#oversampling), and named TGs x notes x oversampling x kHz.
+The last five are [oversampled](#oversampling). Their names are TGs x notes x oversampling x kHz.
 The release's card has `"16x32x2x48"` for a Pi 4, from its board (`boards/luaminidexed.lua`).
 
-Preset names are case-insensitive. `"default"` selects the Pi 4 and Pi 5
-defaults without the release board preset. Higher rates use more CPU. For a
+Preset names are case-insensitive. `"default"` is what a Pi 4 or 5 does when no
+preset is set. Higher rates use more CPU. For a
 setup that crackles under load, start with a conservative preset such as
 `"TG16 48kHz safe"` on a Pi 4. A larger audio chunk gives the CPU more time,
 at the cost of more latency. The HDMI and eight-channel DAC outputs use
@@ -154,7 +163,8 @@ Set `sound.device` to the output where your speakers or amp are connected.
 
 To use HDMI alongside the DAC or headphone jack on a supported model,
 set `sound.also_hdmi = true`. If left unset, it follows `screen.enabled`
-where HDMI mirroring is supported. Set `sound.channels_swapped = true`
+where HDMI mirroring is supported. The sound on HDMI then comes about 8 ms after
+the other, as it is resampled to follow the screen's audio clock. Set `sound.channels_swapped = true`
 if your audio channels are reversed.
 [Sound settings and ranges](settings.md#sound)
 
@@ -174,18 +184,14 @@ no notes are sounding, or at once when you save a performance. A mute or volume 
 `sound.master_volume` on the card overrides the previous saved level at
 the next boot. Turning the volume up again records a new saved level.
 
-When the same mix is sent to HDMI and the DAC or headphone jack, the
-HDMI stream is resampled to follow the screen's audio clock and arrives
-about 8 ms later.
-
 #### A USB audio interface
 
 **Experimental: it has been tried on no real interface yet,** only on made-up ones with the descriptors of real ones. If
-you try it, please tell what happened, also when it works.
+you try it, please [say what happened](https://github.com/johnhw/LuaMiniDexed/issues), also when it works.
 
 On a Pi 4 or 5, `sound.also_usb = true` sends the sound to a USB audio interface as well, a few ms behind the device's.
-`sound.device = "null"` beside it leaves the USB one alone. The device and the notes never wait for the interface: it may
-be plugged in and pulled out as you like, but plug it in before you play, as its set-up holds the notes for a moment.
+With `sound.device = "null"` as well, the USB interface is the only output. The notes never wait for the interface, and you may
+plug it in and pull it out as you like. But plug it in before you play, as its set-up holds the notes for a moment.
 
 - **It must be class-compliant:** one that needs no driver on a Mac, nor on an iPad. It plays 16, 24 or 32 bits, in stereo, on
   the interface's first two outputs. Its inputs are not used. If it has a MIDI port, that works with or without the setting.
@@ -197,7 +203,7 @@ be plugged in and pulled out as you like, but plug it in before you play, as its
 An interface that cannot be used is named in the menu's Problems, with the reason. On the console, `stats` shows whether it ran dry or
 transfers failed, and `usbaudio` prints all there is to know about it, with its descriptors: **please send these lines with a report.**
 If it clicks, try `sound.usb_transfer = 2` (or 3): more sound waits in the USB controller, 1 ms later each. If `stats` shows
-nothing wrong and it clicks every some seconds, it is one that takes its rhythm from its inputs, which is not built.
+nothing wrong and it still clicks every few seconds, it is an interface that takes its timing from its inputs, which is not supported yet.
 
 #### Audio latency
 
@@ -219,23 +225,25 @@ at 48 kHz.
 
 ### Synth engine
 
-`engine.tone_generators` and `engine.polyphony` are how many TGs there are and how many notes each may play, unless a
-[TG preset](#tg-presets) (`engine.preset`) says so; more than 16 TGs are for layers, as MIDI has 16 channels. `engine.type` is how the
-DX7's arithmetic is done: `"msfa"`, the modern way and the default, `"mki"`, as the first DX7 (the Mark I), or `"opl"`, as an OPL sound chip. The rest is in
-[Every setting](settings.md#engine), with the defaults for each Pi.
+- **`engine.tone_generators`** is how many TGs there are, and **`engine.polyphony`** how many notes each may play. A
+  [TG preset](#tg-presets) (`engine.preset`) sets both, and your own value replaces the preset's. MIDI has 16 channels, so more than 16 TGs are for layers.
+- **`engine.type`** is how the DX7's arithmetic is done: `"msfa"`, the modern way and the default; `"mki"`, as the first DX7 (the Mark I); or `"opl"`, as an OPL sound chip.
 
-Defaults depend on the Pi model. The Pi 4 was used for performance measurements
-(the table is
-`ModelDefaults` in [`configschema.lua`](../src/lua/configschema.lua)). With no `engine.polyphony`, many TGs
-share a budget of notes: a Pi 4 or 5 gives each of up to 48 TGs 32 notes, and more
-TGs 1536 / TGs (56 TGs: 27, 64 TGs: 24); a Pi 2 or 3 gives up to 8 TGs 16 notes, and
-more TGs 128 / TGs. They are not limits: what the CPU can
-do depends on the notes actually sounding, so a Pi 3 can have 16 TGs of 8 notes, or a
-Pi 4 two TGs of 64. The CPU cost is the notes that play, not the TGs or the polyphony
-set, so too many shows only when that many play (`stats` on the console shows
-the longest audio chunk; [`tests/hw/load.sh`](../tests/hw/load.sh) measures a Pi).
+The rest is in [Every setting](settings.md#engine). With neither a preset nor settings of your own, it depends on the Pi:
 
-**Heat and the CPU clock.** Many TGs playing many notes keep three of the Pi's
+| Pi | TGs | Notes for each TG |
+|---|---|---|
+| 4, 5 | 32 | 32 for up to 48 TGs; with more, 1536 shared out (56 TGs: 27, 64 TGs: 24) |
+| 2, 3 | 8 | 16 for up to 8 TGs; with more, 128 shared out |
+| 1 | 1 | 8 |
+
+These are not limits. What costs CPU time is the notes that sound, not the number of TGs or the polyphony that is set.
+So a Pi 3 can have 16 TGs of 8 notes, and a Pi 4 two TGs of 64, and a number that is too high shows only when that many notes play. (`stats` on the console shows
+the longest audio chunk; [`tests/hw/load.sh`](../tests/hw/load.sh) measures a Pi.)
+
+#### Heat and the CPU clock
+
+Many TGs playing many notes keep three of the Pi's
 cores busy. Above `socmaxtemp` in `cmdline.txt` the Pi drops to its lowest clock,
 600 MHz, until it is 3 °C cooler, and while it is there the sound breaks up: at
 600 MHz even 16 TGs of 32 notes take longer to compute than they last. The release
@@ -246,48 +254,30 @@ card's `cmdline.txt` has `fast=true socmaxtemp=78`. Keep both if you edit it:
   a minute of hard playing. 78 is the most it can be (the Pi's own limit is 85).
 
 A Pi 4 with no heatsink, playing every note of 32 TGs of 24 notes for 10 minutes,
-stayed below 70 °C with these settings. `engine.cpu_guard` keeps it from slowing in
-the first place: from 6 °C below `socmaxtemp` it plays fewer notes per TG (three
-quarters there, a quarter at `socmaxtemp`), so the Pi cools, and gives them back
-once it is 3 °C cooler. It also takes a quarter of the notes away whenever an audio
-chunk takes over 90% of its time at full speed, and gives them back step by step
-after 30 s of easy chunks. If the Pi slows all the same (its supply too low slows it
-too), it halves the notes per TG until the CPU has been back at full
-speed for 5 s. Each change is logged, with its reason: dropped notes rather than broken-up
-sound. The thresholds are the module's (`cpuguard.Warm`, `cpuguard.Busy` and the
-others in [`lua/cpuguard.lua`](../src/lua/cpuguard.lua)), set in `modules`. If the
-supply's voltage has been too low, the guard says so once, among the Problems: a weak
-supply or a thin cable is behind many a slow Pi and many a USB or SD card fault. A heatsink is still worth fitting for a
+stayed below 70 °C with these settings. A heatsink is still worth fitting for a
 warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
-`tests/hw/load.sh -s MINUTES TGS NOTES` checks a Pi: it plays every note for that
-long and logs the temperature and clock each minute.
 
-### The voice's parameters
+**The CPU guard** (`engine.cpu_guard`, on by default) plays fewer notes per TG before the sound can break up:
 
-`synth.params` has the voice's parameters your way: what the menus call them, how far knobs, menus and CCs
-reach, how they step, and what `synth.voice_init(tg)` starts a new voice with. It is read at boot.
+| When | What it does | Until |
+|---|---|---|
+| The Pi is within 6 °C of `socmaxtemp` | three quarters of the notes, down to a quarter at `socmaxtemp` | the Pi is 3 °C cooler |
+| An audio chunk takes over 90% of its time at full speed | a quarter of the notes fewer, each time | 30 s of easy chunks; then they come back step by step |
+| The Pi has slowed down all the same (a weak supply does that too) | half the notes | the CPU has been back at full speed for 5 s |
 
-```lua
-synth.params = {
-  ["op.level"] = { label = "Volume", init = 90 },   -- each operator's
-  ["op.key_curve"] = { hide = true },               -- not in the menus
-  ["op.coarse"] = { max = 8 },                      -- a voice with more keeps it
-  algorithm = { init = 5 },
-  ["lfo.speed"] = { step = 5 },
-}
-```
+Each change is in the log, with its reason. If the supply's voltage has been too low, the guard says so once, in Problems: a weak
+supply or a thin cable is behind many a slow Pi, and many a USB or SD card fault. To change the thresholds, set the constants of
+[`cpuguard.lua`](../src/lua/cpuguard.lua) (`Warm`, `Busy` and others) in `modules`.
 
-The names are those of the menus' targets, an operator's as `op.NAME`. Nothing here changes a voice that is loaded,
-or what a file means. A value that is wrong is left out and shown in Problems. With [other synths](#other-synths) too, a name is that parameter of
-every synth that has it; for one synth alone put it in a table by the synth's name: `pad = { ["filter.cutoff"] = { max = 100 } }`.
+To check a Pi, run `tests/hw/load.sh -s MINUTES TGS NOTES` from the source: it plays every note for that
+long and logs the temperature and the clock each minute.
 
 ### Oversampling
 
 FM makes harmonics without end, and so does a bright wave of any synth, or a sample played high. Those above half the sample rate fold back down as tones
-that are not in the chord: a dirt under high, bright notes. `engine.oversampling = N` makes
-each TG's sound (its notes, overdrive and filter), whichever synth it plays, at N times `sound.sample_rate`, filters it
-and brings it back down, one TG at a time, before the compressors, the mix and the effects,
-which stay at the sample rate.
+that are not in the chord: a dirt under high, bright notes. This is aliasing. `engine.oversampling = N` takes it away: each TG's notes, overdrive and filter
+are made at N times `sound.sample_rate`, whichever synth it plays, then filtered and brought back down. N is 1 (the default), 2, 4, 8, 16 or 32.
+The compressors, the mix and the effects stay at the sample rate.
 
 ```lua
 engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
@@ -297,8 +287,8 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   and the feedback's harmonics are those of 1x. 2x takes away most of the aliasing, 4x
   nearly all of it; more is for the extreme (much modulation, high ratios, high notes, a
   hard overdrive).
-- **The other synths:** the pad and the SID are always made at 2x at least, and the SID goes no higher than 4x (at 48 kHz; at
-  96 no higher than 2x). The sampler and the square go as high as you say.
+- **The other synths:** the pad, the SID, the analogue synth and the drums are always made at 2x at least. The SID goes no higher than 4x (at 48 kHz; at
+  96 no higher than 2x). The others go as high as you say.
 - **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. On
   a Pi 4 four of the presets (all but `"16x32x2x48"`, half of `"32x32x2x48"`) take 51 to
   67% of the time at worst (every effect on, every key struck at once, plain DX7
@@ -310,17 +300,6 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
 - **Against a higher `sound.sample_rate`:** that takes everything up with it, the effects
   and the DAC too. Oversampling leaves the output at 48 kHz, and prepares each note once for
   every 64 frames however high N is.
-
-### The venue EQ
-
-The main menu's **Venue EQ** is an equalizer for the room you play in: a low shelf, three peaks and a high shelf, as the
-effect `eq` has them. It belongs to the unit, not to a performance: none changes it, and none saves it. It comes after everything else, the
-recorder too, so a recording is without it. The Pi keeps it (`SD:/venue-eq.lua`) and starts with it. *On* switches it
-off and on to compare. With every gain at 0 dB it is out of the way and costs nothing.
-
-Cut rather than boost: the output is already near full scale, and a boost may clip. A knob can move it, through MIDI learn or
-`midi.cc[20] = "venue_eq.low_gain"`; a performance's modulation cannot. Scripts have `venue.get`, `venue.set` and `venue.flat`
-(`require "venue"`).
 
 ### Other synths
 
@@ -342,18 +321,21 @@ A TG is a DX7, but it can be another synth:
 <!-- end -->
 
 The release's card has them all. The kernels in `MiniDexed-VERSION-dx7-kernels.zip` have the DX7 alone, and one that you build has those you name ([src/cores/README.md](../src/cores/README.md)).
-A kernel with the electric piano is under the GPL version 3 only, one without it under version 3 or later.
+A kernel without the electric piano is under the GPL version 3 or later.
+
+**Some are drafts:** the drums, the electric piano, `retro` and `square`. A later release may change how their voices sound.
 
 **Each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
 
-- **In the menus** a TG has **Synth**, after Bank. The items after it are that synth's: its settings, its library, and its voices under Edit Voice.
+- **In the menus** a TG has **Synth**, after Bank and Library. Those two and Edit Voice are then that synth's own.
   Turn back, and the voice you left is there with its edits, until you load another performance.
 - **In a performance file** it is the TG's `synth`: `{ channel = 2, synth = "pad", core = { pad = { voice = 3 } } }`. A TG without it is a DX7.
   What is the synth's own is in `core`, under its name. A kernel without that synth plays a DX7 there, says so in Problems, and a save keeps
   what the file had.
-- **Every synth's TG has the DX7's filter and compressor** (`cutoff`, `resonance`, `filter`, `compressor`), for all its notes together, after them and after its overdrive and volume. They are the same on each, in the menus and for a CC, a route or a script,
-  and a TG that you change from one synth to another keeps them; only the compressor's switch, if you have not turned it, goes to what the new synth has: on for the DX7, off for the others. (The `square` alone has none.) In a file they are in the synth's own table: `core = { pad = { voice = 3, cutoff = 60, filter = { mode = "ladder" } } }`. They are off unless the file says otherwise,
-  the compressor too (`compressor = { enabled = true }`), which on a DX7 is on. The overdrive is not in that table: it is beside `volume`, on every synth.
+- **Every synth but `square` has the DX7's TG filter and compressor** (`cutoff`, `resonance`, `filter`, `compressor`). They come after the TG's overdrive and volume, and work on all its notes together.
+  They are the same on each synth, in the menus and for a CC, a route or a script, and a TG that you change from one synth to another keeps them.
+  Both are off unless the file says otherwise (`compressor = { enabled = true }`); on a DX7 the compressor is on. If you have not turned that switch yourself, it goes to what the new synth has.
+- **In a file** they are in the synth's own table: `core = { pad = { voice = 3, cutoff = 60, filter = { mode = "ladder" } } }`. The overdrive is not: it is beside `volume`, on every synth.
 - **The pad, the SID, the sampler and the analogue synth have a second filter, in the voice:** each note's own, which follows its key, envelopes and routes. In the voice editor it is the Note Filter, or the SID's Chip Filter. Its names begin with `voice.`:
 
   | | Of the TG, all notes together | Of the voice, each note by itself |
@@ -362,21 +344,36 @@ A kernel with the electric piano is under the GPL version 3 only, one without it
   | for a CC, a route, a script, OSC | `cutoff`, `resonance`, `filter.mode` | `voice.filter.cutoff`, `voice.filter.resonance` |
   | in a file | `core = { pad = { cutoff = 60 } }` | `core = { pad = { voice_data = { filter = { cutoff = 60 } } } }` |
   | cutoff | 0 to 99, as the DX7's | the synth's own range |
-  | CC 71 and 74, as they come | the DX7's | the pad's, the SID's and the sampler's |
+  | CC 71 and 74, as they come | on the DX7 | on these four |
 
 - **Everything else is the same for each:** MIDI, channels, layers, the overdrive, pan, sends, effects, modulation, recording. Bank select and program changes reach the banks of the TG's own
-  synth. The CCs 71 to 74 are each synth's own (filter and envelope), unless you map them in `midi.cc`.
-- **Your own voices** of these synths: **Edit Voice → Keep** puts the TG's voice, edits and all, into the first free place of a bank called Favourites, and **Edit Voice → Store**
-  into the place you choose there. Each synth has one, bank 128 (bank select CC 0 at 0, CC 32 at 127), one step down from bank 1. It is a file on the card, `SD:/voices/pad.lua`, which another Pi can have too, and which you
-  may edit. A performance has its voices in itself, and needs none of this. (The DX7's are its [`.syx` banks](#voices).)
+  synth.
+- **CCs 71 to 74 do what suits the synth,** unless you map them in `midi.cc`:
+
+  | | CC 71 | CC 72 | CC 73 | CC 74 |
+  |---|---|---|---|---|
+  | `dexed` | resonance | | | cutoff |
+  | `analog`, `pad` | the note filter's resonance | release | attack | the note filter's cutoff |
+  | `sampler` | the note filter's resonance | release | attack | the note filter's cutoff |
+  | `sid` | the chip filter's resonance | | | the chip filter's cutoff |
+  | `grain` | Spray | release | attack | Position |
+  | `epiano` | Bark | Release | | Tone |
+  | `drums` | the TG's resonance | the decay of all | | the noise of all |
+  | `retro` | the TG's resonance | | | the width of Osc 1 |
+
+- **Files of your own:** the sampler plays [soundfonts](../src/cores/sampler/README.md#soundfonts) and [SFZ files](../src/cores/sampler/README.md#sfz-files) from `soundfonts/` on the card, and [WAV files](../src/cores/sampler/README.md#wav-files) from `samples/`. The pad and the
+  granular synth make their sounds of the WAV files in `samples/`. Put them there and restart.
+- **Your own voices** of these synths go into a bank called Favourites, one for each synth: **Edit Voice → Keep** puts the TG's voice, edits and all, into its first free place, and **Edit Voice → Store**
+  into the place you choose there. It is bank 128 (bank select CC 0 at 0, CC 32 at 127), one step down from bank 1. It is a file on the card, `SD:/voices/pad.lua` for the pad, which you
+  may edit, or copy to another Pi. A performance has its voices in itself, and needs none of this. (The DX7's are its [`.syx` banks](#voices).)
 - **The console** has `synths`, which lists them and the TGs that play each, and `synths 2 pad`; a script has `synth.play_synth(2, "pad")`.
 - **The patch editor** edits and plays all of them ([Other synths](patch_editor.md#other-synths)). Its [live page](patch_editor.md#the-live-page) has them
   as the Pi plays them.
 
 #### What moves each note
 
-The [modulation matrix](#modulation) moves a sound of a TG: every note of it alike. In a voice of most of the [other synths](#other-synths) (not `drums` and `square`) **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. The words
-are the matrix's:
+The [modulation matrix](#modulation) moves the whole sound of a TG, every note alike. In a voice of most of the [other synths](#other-synths) (not `drums` and `square`) **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. They
+are written much as the matrix's are. This is for `epiano`, `retro`, `sampler` and `sid`:
 
 ```lua
 eg1 = { attack = 30, decay = 70, sustain = 20 },
@@ -389,12 +386,12 @@ route3 = { source = "aftertouch", target = "level", depth = 6 },                
 | | |
 |---|---|
 | **EG 1, EG 2** | attack, decay, sustain and release, 0 to 99 |
-| **LFO 1, LFO 2** | (the pad: LFO 2) `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` in, and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together`. With `sync` a cycle keeps to the [tempo](#midi) in place of the rate: `1/8`, `1/8d` dotted, `1/4t` a triplet's, up to `8/1`, eight bars of 4/4; `start = "together"` is then on the beat |
+| **LFO 1, LFO 2** | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`; *Wave* in the menus), `rate` in Hz, `fade` in (*Delay*), and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together`. With `sync` (*Beat*) a cycle keeps to the [tempo](#tempo-and-midi-clock) in place of the rate: `1/8`, `1/8d` dotted, `1/4t` a triplet's, up to `8/1`, eight bars of 4/4; `start = "together"` is then on the beat |
 | **Routes:** Route 1 to 8 | a source, a second one that scales it (`by`), a target, and how far, in the target's own units |
 | Sources | `eg1`, `eg2`, `lfo1`, `lfo2`, `velocity`, `key` (0 at middle C: a depth of 60 semitones follows the keys), `random` (another for each note), `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's, or that key's own) |
 
-**The pad's are a DX7's.** Its `eg1` and `eg2` have `rate1` to `rate4` and `level1` to `level4` in place of the four above, its `lfo1` is the DX7's LFO, and it has the DX7's envelopes for the level (`env`) and the pitch (`pitch_eg`), with
-the DX7's numbers, so that what you know of one is so of the other:
+**The pad, the analogue synth and the granular synth have a DX7's envelopes.** Their `eg1` and `eg2` have `rate1` to `rate4` and `level1` to `level4` in place of the four above, and their `lfo1` is the DX7's LFO. Their envelopes for the level (`env`) and the pitch (`pitch_eg`) are the DX7's too, with
+its numbers, so that what you know of one is so of the other. LFO 2 and the routes are as above:
 
 ```lua
 env = { rate1 = 85, rate2 = 42, rate3 = 24, rate4 = 48, level1 = 97, level2 = 45, level3 = 99, level4 = 0,    -- struck, down, and up again
@@ -405,12 +402,33 @@ lfo1 = { wave = "sine", speed = 34, delay = 45, pitch_depth = 8, pitch_mod_sens 
 
 With `level4` above 0 a note sounds on when the key is up, as on the DX7; a panic ends it.
 
-A voice with no route is as if there were none of this. The LFOs' rates and the depths can themselves be moved by the matrix, a macro or a CC (`voice.route1.depth`).
+EG 1, EG 2, LFO 2 and the other synths' LFO 1 do nothing until a route uses them. The LFOs' rates and the depths can themselves be moved by the matrix, a macro or a CC (`voice.route1.depth`).
+
+### The voice's parameters
+
+`synth.params` changes how a voice's parameters are offered: what the menus call them, how far knobs, menus and CCs
+reach, how they step, and what a new voice (Edit Voice → Init Voice) starts with. It is read at boot.
+
+```lua
+synth.params = {
+  ["op.level"] = { label = "Volume", init = 90 },   -- each operator's
+  ["op.key_curve"] = { hide = true },               -- not in the menus
+  ["op.coarse"] = { max = 8 },                      -- a voice with more keeps it
+  algorithm = { init = 5 },
+  ["lfo.speed"] = { step = 5 },
+}
+```
+
+The names are those of the menus' targets, an operator's as `op.NAME`. Nothing here changes a voice that is loaded,
+or what a file means. A value that is wrong is left out and shown in Problems. A name is that parameter of
+every [synth](#other-synths) that has it; for one synth alone put it in a table by the synth's name: `pad = { ["filter.cutoff"] = { max = 100 } }`.
 
 ### Effects
 
-The effects are an overdrive, a phaser or flanger, the reverb, a feedback delay, a chorus, an EQ, the stereo field and
-a compressor for the whole mix. These settings are the defaults of every performance. A
+The effects are an [overdrive](#drive), a [phaser or flanger](#phaser-and-flanger), a chorus, a [feedback delay](#delay), a [reverb](#reverb), an [EQ](#eq), the [stereo field](#stereo-field) and
+a [compressor](#compressor) for the whole mix. The Effects menu has a menu for each, with every parameter.
+
+These settings are the defaults of every performance. A
 performance can override any of them (see [The format](#the-format)). Values are in real units: ms, Hz, dB, or 0-1.
 
 ```lua
@@ -432,14 +450,29 @@ chorus.rate = 0.6               -- Hz
 chorus.depth = 2                -- ms
 ```
 
-**The delay in time:** each side takes a note in place of its ms: `"1/32"`, `"1/16"`, `"1/8"`, `"1/4"`, `"1/2"`,
+Each effect also has `enabled` (`true` by default). `false` takes it out of the signal
+path without losing its other settings.
+
+The delay is fed from each TG's delay send (`delay_send` in a performance, 50 by default;
+TG menu: Delay Send). The reverb is fed from each TG's reverb send. A send's gain is
+the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is full.
+The levels go above 1: the
+reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
+
+#### Delay
+
+**In time with the music,** each side takes a note in place of its ms: `"1/32"`, `"1/16"`, `"1/8"`, `"1/4"`, `"1/2"`,
 `"1/1"`, with `t` for a triplet's (`"1/8t"`) or `d` for a dotted one (`"1/8d"`, `"1/2d"`). In the menus it is Sync Left and
-Sync Right. The tempo is the performance's, or `tempo.bpm`, or an incoming [MIDI clock](#midi)'s. The clock's
+Sync Right. The tempo is the performance's, or `tempo.bpm`, or an incoming [MIDI clock](#tempo-and-midi-clock)'s. The clock's
 small wobbles do not move the echoes, and a new tempo is followed within a few seconds, with a slight bend of the echoes' pitch.
 A note longer than 2 s, at a slow tempo, is halved until it fits.
 
-For long, ambient tails, Dattorro's reverb has three settings of its own, each off by
-default:
+`delay.ping_pong = 1` bounces the echoes between left and right, and `delay.reverb_send` sends them on into the reverb.
+
+#### Reverb
+
+`reverb.type` is `"plate"` (the default) or `"dattorro"`, after Jon Dattorro's design. For long, ambient tails, Dattorro's has settings of its own. These are as they
+come until you change them, and then add nothing:
 
 ```lua
 reverb.type = "dattorro"
@@ -455,38 +488,9 @@ Freeze is best switched as you play: a performance's modulation route
 CC 85 is down (see [Modulation](#modulation)). A frozen tail fades very slowly (a few dB in
 ten minutes) and is never louder than when it froze.
 
-Each effect also has `enabled` (`true` by default). `false` takes it out of the signal
-path without losing its other settings.
+#### Drive
 
-The delay is fed from each TG's delay send (`delay_send` in a performance, 50 by default;
-TG menu: Delay Send). The reverb is fed from each TG's reverb send. A send's gain is
-the square of its share of 99, as the master volume's is: 50 is -12 dB, 99 is full.
-`delay.reverb_send` sends the echoes on into the reverb. The levels go above 1: the
-reverb's and the delay's to 4 (+12 dB), the chorus's to 2.
-
-The Effects menu has a menu for each effect, with every parameter.
-
-The order of the effects, and which bus feeds each one, is the *route*. The default
-route is: the drive, the phaser and the chorus on the TG mix, the delay from the delay sends, the reverb from the
-reverb sends, then the EQ, the stereo field and the compressor on the whole mix. `sound.effects_route` sets another, as a list
-of `{ effect, from bus, to bus }`; the buses are `main`, `reverb` and `delay` (see
-[using_lua.md](using_lua.md#effects)). For example, to EQ only what goes into the reverb (the dry mix is left as it is):
-
-```lua
-sound.effects_route = {
-  { "chorus", "main", "main" }, { "delay", "delay", "main" },
-  { "eq", "reverb", "reverb" }, { "reverb", "reverb", "main" },
-}
-```
-
-If you set a route of your own in an earlier release, it has no drive and no phaser: add
-`{ "drive", "main", "main" }` and `{ "phaser", "main", "main" }` to it, first, to have them.
-
-With `sound.quad_dac_8chan` (8 outputs, one per TG), there are no effects: each TG goes
-out as it is. It is a Pi 5's only, with `sound.device = "i2s"` and
-`engine.tone_generators = 8` (else it is not used, with a warning).
-
-The drive is the overdrive each TG has (`overdrive` in a performance's TG), on the whole
+This is the overdrive each TG has (`overdrive` in a performance's TG), on the whole
 mix: gain into a warm, tube-like saturation, with the level made up again, so it changes
 the tone more than the loudness. It comes first, so the reverb, the EQ and the compressor
 come after it. At 0 dB (the default) it is out of the signal path.
@@ -501,6 +505,8 @@ the TGs' sends, before the drive, so their tails stay clean. To drive them too, 
 reverb's or the delay's output through it: a route with `{ "reverb", "reverb", "main" }`
 before `{ "drive", "main", "main" }`. A change of gain glides (2 dB a block at most), and
 turning it on or off fades over 5 ms, so a CC can play it.
+
+#### Phaser and flanger
 
 The phaser sweeps notches up and down the spectrum, after the drive. It is two effects in
 one, by `phaser.type`:
@@ -531,6 +537,8 @@ wet signal alone: no notches, a vibrato from the sweep's pitch. A change of `typ
 fades the sound to dry and back, so it does not click; the other settings glide. The Phaser
 menu shows the settings of the type chosen (as it is when you open the menu).
 
+#### EQ
+
 The EQ shapes the whole mix, after the other effects. It has five bands: a low
 shelf, three peaks and a high shelf. Each band has a frequency in Hz and a gain in
 dB. The peaks also have a Q: higher is narrower. A band at 0 dB is off, and with
@@ -546,6 +554,8 @@ eq.high_gain = -2               -- dB: a little darker above 8 kHz
 ```
 
 Gains go from -24 to 24 dB.
+
+#### Stereo field
 
 The stereo field of the whole mix, after the EQ, has a width and a position.
 At width 1 and position 0 (the defaults) it is out of the signal path.
@@ -564,9 +574,11 @@ the extremes, as with a stereo panner. Both can be moved by curves and the
 modulation matrix (an LFO on `stereo.position` pans the whole mix); a change
 ramps over one buffer, so it does not click.
 
+#### Compressor
+
 The compressor on the whole mix comes last, before `sound.master_volume`. It is
 off until `compressor.enabled = true`. It has the settings each TG's own
-compressor has (`compressor` in a performance's TG, below), with the same
+compressor has (`compressor` in [a performance's TG](#the-format)), with the same
 defaults but for a gentler threshold and ratio (-12 dBFS, 2:1):
 
 ```lua
@@ -585,12 +597,60 @@ level, so the stereo image does not move. The level is the mix's before
 compressor (the master's and every TG's) has a high pass at 20 Hz before it,
 so a DC offset does not count as level. It is always on.
 
+#### The order of the effects
+
+The order of the effects, and what feeds each one, is the *route*. The default
+route is: the drive, the phaser and the chorus on the TG mix, the delay from the delay sends, the reverb from the
+reverb sends, then the EQ, the stereo field and the compressor on the whole mix. `sound.effects_route` sets another, as a list
+of `{ effect, from bus, to bus }`; the buses are `main`, `reverb` and `delay` (see
+[using_lua.md](using_lua.md#effects)). For example, to EQ only what goes into the reverb (the dry mix is left as it is):
+
+```lua
+sound.effects_route = {
+  { "chorus", "main", "main" }, { "delay", "delay", "main" },
+  { "eq", "reverb", "reverb" }, { "reverb", "reverb", "main" },
+}
+```
+
+If you set a route of your own in an earlier release, it has no drive and no phaser: add
+`{ "drive", "main", "main" }` and `{ "phaser", "main", "main" }` to it, first, to have them.
+
+With `sound.quad_dac_8chan` (8 outputs, one per TG), there are no effects: each TG goes
+out as it is. It is a Pi 5's only, with `sound.device = "i2s"` and
+`engine.tone_generators = 8` (else it is not used, with a warning).
+
+### The venue EQ
+
+The main menu's **Venue EQ** is an equalizer for the room you play in: a low shelf, three peaks and a high shelf, as the
+effect `eq` has them. It belongs to the box, not to a performance: no performance changes it or saves it. It comes after everything else, the
+recorder too, so a recording is made without it. The Pi keeps it (`SD:/venue-eq.lua`) and starts with it. *On* switches it
+off and on to compare. With every gain at 0 dB it is out of the way and costs nothing.
+
+Cut rather than boost: the output is already near full scale, and a boost may clip. A knob can move it, through MIDI learn or
+`midi.cc[20] = "venue_eq.low_gain"`; a performance's modulation cannot. Scripts have `venue.get`, `venue.set` and `venue.flat`
+(`require "venue"`).
+
+### Microtuning
+
+```lua
+tuning.scale = "SD:/tuning/werckmeister3.scl"   -- a Scala file
+tuning.keymap = "SD:/tuning/mykeys.kbm"         -- optional
+tuning.offset = 0                                -- cents, every TG (a MIDI System Reset goes back to these)
+```
+
+These are for every TG, and change only the new notes of a DX7: those that sound keep their pitch.
+
+**A TG can have a scale of its own,** saved with the performance: **Scale** in its menu offers the `.scl` files in the card's folder `tuning/`. In
+the performance's file it is `tuning = "harry7.scl"`, or `"harry7.scl, keys.kbm"` with a keyboard mapping. `"equal"` is equal temperament, and empty is as the settings have it.
+The notes that sound go to the new pitch as you turn Scale.
+
+With no mapping the scale's 1/1 is on middle C (key 60), and key 69 is 440 Hz.
+A file that is not there, or has a mistake in it, does not play: the display says *Bad scale*, Problems says why, and the settings' scale plays.
+[Several tunings at once, step by step](playing_together.md#a-tuning-for-each-part)
+
 ### Displays
 
-For auxiliary LED displays, see [segment displays](segments.md). A four-digit HT16K33 at
-0x70 needs just `display.segments = { {} }`. It can work alongside any main display.
-
-`display.type` picks the display (there is none by default); the section of
+`display.type` picks the main display (there is none by default, but for what your [board](#board-presets) has). The section of
 that type holds its own settings:
 
 ```lua
@@ -633,15 +693,14 @@ The size in characters follows from the display: 16x2 for an HD44780, 20x2
 display has: 40x4 on an HD44780, the size above on an SSD1306. With one row, only the
 second of the menus' two lines shows: the value.
 
-`display.welcome` is shown at power on (and after a full reset), each line centred, until a performance is loaded over MIDI or by a button, or until
-the first knob turn, button press or PC key, and the menus show as they are by then. A turn or a press
-that is the menus', or a PC key, only clears it (you could not see what it did); the volume, mute, a panic or any other
-[action](#controls) is done too. The HDMI screen's menu panel shows it
-too. With no display and no menu panel on the HDMI screen nobody sees it, and the first
-input acts as ever. A one-line welcome gets the Pi's IP address on its second line once
-the network is up (with `network.enabled`); a welcome of two lines (with a `\n`) is all
-yours, with no address. A problem found at boot (the "N problems" message) replaces it.
-Changed while running, it applies at the next boot.
+**The welcome text,** `display.welcome`, is shown at power on and after a full reset, each line centred, also in the HDMI screen's menu panel. It stays
+until the first knob turn, button press or PC key, or until a performance is loaded over MIDI or by a button.
+
+- A first turn or press that is for the menus, or a PC key, only clears it, as you could not see what it did. The volume, mute, a panic or any other
+  [action](#controls) is done as well.
+- A text of one line gets the Pi's IP address under it once the network is up. One of two lines (with a `\n`) has no address.
+- A problem found at boot (the "N problems" message) replaces it.
+- If it is changed while running, it applies at the next boot.
 
 ```lua
 display.welcome = "LuaMiniDexed"        -- the default (the IP address under it)
@@ -650,6 +709,9 @@ display.welcome = ""                    -- none: the menus straight away
 ```
 
 `display.midi_activity = true` flashes a mark in the corner when MIDI comes in.
+
+**LED digits** can show the tempo and other values beside any main display. A four-digit HT16K33 at
+0x70 needs just `display.segments = { {} }`. [Segment displays](segments.md)
 
 A value changed from outside is shown for a moment, then the screen goes back to what
 it was: a voice parameter an editor changes over SysEx (`display.show_midi_edits`), and
@@ -660,10 +722,15 @@ expression, pitch bend).
 
 ### HDMI screen
 
-The HDMI screen is text, always 192 columns by 60 rows at 1920x1080 (with any other
-framebuffer there is no screen). By default it shows the dashboard (below); without it
-(`screen.dashboard = ""`), the log, coloured by severity. It is drawn at a fixed rate in the background and never
-holds up the sound or MIDI.
+The HDMI screen shows a **dashboard**: the meters, the menus, a table of the TGs, a keyboard and the log. It is drawn in the background and never
+holds up the sound or MIDI. It is text, 192 columns by 60 rows, and needs a picture of 1920x1080: with any other there is no screen.
+
+| To | See |
+|---|---|
+| read what it shows | [the default dashboard](#the-default-dashboard), [the log's pages](#paging-the-log), [the Lua console](#the-lua-console-on-the-screen) |
+| change how it looks | the menu **Screen**, [blanking](#blanking), [margins](#margins-and-a-screen-that-stays-off), [colour themes](#colour-themes), [the splash picture](#the-splash-picture) |
+| use large letters for the stage | [the stage dashboard](hdmi_stage.md), and fonts of your own in `SD:/fonts` |
+| build a screen of your own | [which dashboard is loaded](#which-dashboard-is-loaded), [panels](#panels), [panes](#panes), [pictures](#pictures) |
 
 ```lua
 screen.enabled = true      -- false: no framebuffer at all (from the next boot)
@@ -683,27 +750,53 @@ screen.blank_after_ms = 0  -- black after this long with no input (0: never)
 ```
 
 **In the menus,** Screen has the dashboard, the theme, the blanking and the margins, from the front panel's display too. What
-you set there is there at the next start. Dashboard offers the card's scripts whose names begin with `hdmi`, and the one in use;
-None is the plain log. If the box has no display of its own, a dashboard that shows no menus is there until power off only, so that you
-cannot lose the menus for good: ↓ (or Ctrl+Z) takes you back to the one before. Margins that the dashboard has no room for are not taken.
+you set there is kept for the next start.
 
-For a small monitor or a stage setup, try the [stage dashboard](hdmi_stage.md).
-It shows the performance and tempo in large text with clock and transport indicators.
-The guide covers making your own layout with bundled or imported fonts.
+- **Dashboard** offers the card's scripts whose names begin with `hdmi`, and the one in use. *Standard* is `hdmilayout`, *Stage* is the [stage dashboard](hdmi_stage.md), and
+  *None* is the plain log.
+- If the box has no display of its own, a dashboard that shows no menus stays only until power off, so that you
+  cannot lose the menus for good. ↓ (or Ctrl+Z) takes you back to the one before.
+- Margins that the dashboard has no room for are not taken.
 
-With `screen.splash = "SD:/pictures/logo.lua"` (the logo, on the release's card) or a picture
-of your own, the screen shows it by itself at power on, centred across the screen, fading in
-from pure white. There is none by default, as the synth waits for it. Many monitors take a few seconds to show a picture after the
-Pi starts sending one, and can miss the splash: `splash_white_ms` holds the screen white
-for that long first (5000 is plenty for most), and delays the sound by as much. The fade eases in: after a fraction t of `splash_fade_ms`,
-the picture has t to the power `splash_ease` of its own colour. The picture is then held
-for `splash_ms`. The boot waits for the splash, and the sound starts only after it,
-so the synth is ready about 1.5 s later than without one. A full reset does not show it
-again.
+#### The default dashboard
+
+[`hdmilayout.lua`](../examples/scripts/hdmilayout.lua) fills the whole screen with panels: the audio, the OSC and MIDI messages, the synth, the menu, stats, network and
+configuration, the Lua console, a keyboard and the log.
+
+- **Synth** shows the performance's name, the tempo, the TGs in use (those with a MIDI channel) of all
+  (`TGs 13/64`), and a table of the TGs: each one's MIDI channel, voice, volume, pan and
+  the notes it sounds. A TG that sounds no notes is greyed, and one that is muted or soloed has M or S. More TGs than fit are shown a page at a time, with the rows shown at the
+  right of the headings (`21-30/64`); Ctrl+Page Up and Ctrl+Page Down page them.
+- **Stats** has a heart that flashes on each beat: in time with the music
+  while the transport runs, and at the tempo set while it is stopped, so it also shows
+  that the screen is alive. Below it are the voices sounding, the TGs'
+  [oversampling](#oversampling) (`Over`: `4x`), the temperature, the CPU clock and the C heap left.
+- **CPU,** in Stats, is the longest audio chunk of the last second, as a share of a chunk's time. It is blank while
+  `engine.cpu_guard` is off.
+- **Missed audio buffers,** in Stats, counts the chunks that came too late, so that silence was played in their place. It turns
+  red if it is ever above 0. (In QEMU it climbs quickly: the emulator does not keep up
+  with the audio in real time.)
+
+The Stats and Network panels' squares are orange for what is there and green while it is in
+use. For the devices: an encoder as it turns or is pressed (it is there once it has been
+used), a USB MIDI device's messages, the PC keyboard's keys, a game controller's buttons and
+sticks, a USB drive while a recording is written to it. (The display and the DAC cannot say:
+orange if they answer on I2C.) For the services: Telnet, FTP and RTP-MIDI are orange when on
+and green while someone is connected, OSC green as messages come.
+
+The last rows of the Audio panel are the [recorder](#recording)'s: a square, red while it
+records; the mode (`Once`, or `Loop ∞`); how much it holds of the most it can (`3:25/10:00`,
+or `last 10:00` once a loop is going round and the oldest is being let go); and a bar that
+says and shows what it is doing: `ready`, `recording`, `memory full`, `not saved`,
+`preparing 30%` (room made for the file), `SAVING 45%` (the bar is then the save's) or
+`saved`. The Configuration panel has the file: the
+next one, or the one being saved.
+
+#### Which dashboard is loaded
 
 With a screen, the boot loads a **dashboard**: the script `screen.dashboard` names, from
 `SD:/lua/library/` (else `SD:/lua/scripts/`), which lays the screen out. The default,
-`hdmilayout`, is the panels described below (the release card has it in
+`hdmilayout`, is [described above](#the-default-dashboard) (the release card has it in
 `SD:/lua/library/`). `screen.dashboard = ""` leaves the plain log screen (the layout of
 `screen.panes`). Changed while running, the old dashboard is unloaded and the new one
 loaded; a full reset loads it again. A name that is not on the card, or a script that
@@ -713,21 +806,9 @@ script in `SD:/lua/scripts/` has already laid the screen out itself (an older ca
 layout is kept: the log says so). A dashboard in `SD:/lua/scripts/` is loaded at boot
 anyway (as every script there), and `""` does not unload it.
 
-A picture is made from ANSI art by [`tools/ansi2lua.py`](../tools/ansi2lua.py) (see [`examples/pictures/`](../examples/pictures/)). A
-script can show one later with `screen.splash(picture, ms, row)`: it is held for `ms`
-without a fade, and everything carries on behind it.
+#### Blanking
 
-A TV may cut off the edges of the picture (overscan), so the default layout and panels
-keep a margin clear: 4 columns (40 pixels) at each side and 2 rows (36 pixels) at the
-top and bottom, about 2-3% of the picture. A monitor that shows it all can take 0. Panes
-given in `screen.panes` are placed where they say, margins or not
-(`screen.area()` gives the part within them).
-
-With no monitor plugged in the Pi gives no framebuffer and the screen stays off;
-`hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps`,
-`screen.budget_us`, the margins and `screen.panes` apply at once when changed.
-
-**Blanking.** A TV on stage, or an OLED panel, can burn in a picture that stays for
+A TV on stage, or an OLED panel, can burn in a picture that stays for
 hours. `screen.blank_after_ms` turns the screen black after that long with no input:
 `screen.blank_after_ms = 10 * 60000` is ten minutes (the settings file is Lua, so the
 sum works). It is 0, never, by default, so that a screen gone black is never mistaken
@@ -740,7 +821,9 @@ again (the release of the key or button that blanked it). While it is black noth
 drawn and nothing is sent to the screen, but the log goes on, and everything is there
 again at once when it comes back.
 
-**Paging the log.** Shift+Page Up and Shift+Page Down on a PC keyboard page the system
+#### Paging the log
+
+Shift+Page Up and Shift+Page Down on a PC keyboard page the system
 log back and forward, a screen at a time (Page Up and Down alone still change program),
 and Shift+End goes back to the newest lines; so does a page left alone for 30 s
 (`screenui.HoldMs`). The rows paged back show above the log, at the right of its
@@ -754,6 +837,95 @@ or a name, the keys are the menus' (Shift+End goes to the end there). The action
 `log_page_up`, `log_page_down` and `log_follow` do the same from a button, an encoder or
 a MIDI button. While the Lua console has the keys (F12), Page Up and Down page its output
 instead.
+
+#### The Lua console on the screen
+
+The default dashboard has a Lua console: a log with
+an input line under it. **F12** on a PC keyboard gives it the keys, which then play no
+notes and work no menus. F12 again, or Esc on an empty line, gives them back. (In a layout of your own it is the widget `P.console()`, the last of its [panel](#panels).) A line runs on
+Enter: an expression's value is shown, an error in red, and `print` (and
+Lua's log lines) shows there while the console is on the screen. A loaded module is
+known by its name (`synth.tg_count()`); a line such as `function f()` waits for the
+rest (`>>`); a line starting with `:` is a console command (`:help`). The keys: left
+and right, Home and End, Ctrl+left and right by word, Backspace and Delete, Ctrl+A, E,
+K, U and W as in a shell, up and down for earlier lines, Page Up and Down for the
+output.
+
+**Tab** completes the name before the cursor: a module, its functions and fields
+(`synth.note_o`), and in a string the names the function takes: a TG's settings in
+`synth.set(1, "`, addresses in `send_osc("/tg1/`, settings in `config.set("`, and the
+choices of one that has them. Where there are several, Tab again lists them; after a
+function's bracket it shows its parameters (`synth.set(tg, path, v)`). Upper and lower
+case are the same to it.
+
+**F11** goes to a Lua console over the whole screen, inside one frame, and F11 again back
+to the dashboard (the frame's title says so). It is a console of its own, with its own
+lines, history and output, which it keeps while the dashboard is shown. No log lines are
+shown in it: only what you type, its results, and what your lines print. It has the keys
+as long as it is shown, so the keyboard plays no notes; MIDI, knobs and buttons work as
+always. It needs no console in the layout.
+
+Both consoles know two functions for playing the synth by hand
+([Using Lua](using_lua.md#midi-and-osc-to-the-synth-in-a-line)):
+
+```lua
+send_midi{note_on=64, length=500}
+send_osc("/tg1/cutoff", 70)
+```
+
+#### Margins, and a screen that stays off
+
+A TV may cut off the edges of the picture (overscan), so the default layout and panels
+keep a margin clear: 4 columns (40 pixels) at each side and 2 rows (36 pixels) at the
+top and bottom, about 2-3% of the picture. A monitor that shows it all can take 0. Panes
+given in `screen.panes` are placed where they say, margins or not
+(`screen.area()` gives the part within them).
+
+With no monitor plugged in the Pi gives no framebuffer and the screen stays off;
+`hdmi_force_hotplug=1` in `config.txt` gives one anyway. `screen.fps`,
+`screen.budget_us`, the margins and `screen.panes` apply at once when changed.
+
+#### Colour themes
+
+To change the look, choose a theme under **Screen → Theme**, or set `screen.theme`. The rest of this part is for those who make themes.
+
+The colours are kept apart from the layout, in [`lua/themes.lua`](../src/lua/themes.lua):
+`plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
+amber and teal, the default: `themes.Default`). The setting `screen.theme` names the one
+the dashboard and every other layout of panels use (`""`: the default; a name that is no
+theme's is a problem, which lists those there are, and gives the default). From a
+script, `P.set_theme("neon")` puts another over it, and `P.set_theme(nil)` takes the
+script's away. Either way a layout already shown is drawn again in the new colours:
+every panel's (background, text, labels, frames, the error colour), the menu's, the
+keyboard's and the meters'. A script's theme goes with it, and the one set before is
+back. A panel is coloured by its **role**: a layout gives each panel one (`{ name =
+"midi", role = "messages", ... }`) and a theme colours roles (`roles = { messages = {
+accent = 80 } }`; `accent`: the frame and title), so a theme suits any layout. The roles
+the themes colour: `audio`, `messages`, `console`, `title`, `menu`, `status`, `synth`,
+`network`, `settings` and `log`. A theme's `panels = { name = ... }` is only for one
+layout's own panels; a panel's own colours in the layout win over the theme's. Colours a
+layout's widgets ask for by name come from the theme's `names` (`P.named("title",
+default)`). `P.theme()` gives the name of the one in use. A theme can define colours of
+its own by RGB. To make a theme, edit one there or add one
+(`require("themes").mine = { ... }` in a script, then `screen.theme = "mine"`, or
+`P.set_theme("mine")` in the script). To make a dashboard of your own, copy it to
+`SD:/lua/library/mine.lua`, set `screen.dashboard = "mine"`, and change its `Layout` to
+rearrange it: the keyboard and the title have sizes, the other panels share the screen
+by weight, so it fits any screen size and margins.
+
+#### The splash picture
+
+With `screen.splash = "SD:/pictures/logo.lua"` (the logo, on the release's card) or a picture
+of your own, the screen shows it by itself at power on, centred across the screen, fading in
+from pure white. There is none by default, as the synth waits for it. Many monitors take a few seconds to show a picture after the
+Pi starts sending one, and can miss the splash: `splash_white_ms` holds the screen white
+for that long first (5000 is plenty for most), and delays the sound by as much. The fade eases in: after a fraction t of `splash_fade_ms`,
+the picture has t to the power `splash_ease` of its own colour. The picture is then held
+for `splash_ms`. The boot waits for the splash, and the sound starts only after it,
+so the synth is ready about 1.5 s later than without one. A full reset does not show it
+again.
+
+#### Panes
 
 `screen.panes` splits the screen into panes, up to 16. A script's layout
 (`screen.layout(panes)`, or panels) lies over it, and over the dashboard: when the script
@@ -819,7 +991,9 @@ as the settings have it, before the scripts start again: the layout of `screen.p
 the usual colours (`screen.reset()` does the same). If Lua cannot start at all, the
 log fills the screen within the default margins, so its errors show.
 
-**Pictures.** ANSI art (`.ans` files, as drawn for DOS) is converted on a PC by
+#### Pictures
+
+ANSI art (`.ans` files, as drawn for DOS) is converted on a PC by
 [`tools/ansi2lua.py`](../tools/ansi2lua.py), into a Lua file of cells for the card (`SD:/pictures/` holds three:
 a banner, the boot's logo and the layout's title); a script draws it with
 `screen.blit(pane, x, y, screen.picture(path))`, cut at the pane's edges. The converter reads the colours, cursor moves and the SAUCE record
@@ -829,7 +1003,13 @@ a banner, the boot's logo and the layout's title); a script draws it with
 tools/ansi2lua.py art.ans          # writes art.lua: copy it to SD:/pictures/
 ```
 
-**Panels.** [`lua/panels.lua`](../src/lua/panels.lua) lays the screen out as framed panels of widgets, from a
+To show one over the whole screen later, a
+script calls `screen.splash(picture, ms, row)`: it is held for `ms`
+without a fade, and everything carries on behind it. ([`examples/pictures/`](../examples/pictures/) has the three, and how they were made.)
+
+#### Panels
+
+[`lua/panels.lua`](../src/lua/panels.lua) lays the screen out as framed panels of widgets, from a
 tree that fills the screen whatever its size: `{ cols = { ... } }` and
 `{ rows = { ... } }` split it, each part of a fixed `size` (cells) or a `weight` of what
 is left. Each panel has its own whole frame: neighbours sit side by side, sharing no
@@ -959,74 +1139,6 @@ end
 P.show { name = "tempo", title = "Tempo", widgets = { beats() } }
 ```
 
-`P.console()` (the last widget of its panel) is a Lua console on the screen: a log with
-an input line under it. F12 on a PC keyboard gives it the keys (they then play no
-notes and work no menus); F12 again, or Esc on an empty line, gives them back (a
-relayout, a theme or a margin changed, keeps them with the console). A line runs on
-Enter: an expression's value is shown, an error in red, and `print` (and
-Lua's log lines) shows there while the console is on the screen. A loaded module is
-known by its name (`synth.tg_count()`); a line such as `function f()` waits for the
-rest (`>>`); a line starting with `:` is a console command (`:help`). The keys: left
-and right, Home and End, Ctrl+left and right by word, Backspace and Delete, Ctrl+A, E,
-K, U and W as in a shell, up and down for earlier lines, Page Up and Down for the
-output.
-
-**Tab** completes the name before the cursor: a module, its functions and fields
-(`synth.note_o`), and in a string the names the function takes: a TG's settings in
-`synth.set(1, "`, addresses in `send_osc("/tg1/`, settings in `config.set("`, and the
-choices of one that has them. Where there are several, Tab again lists them; after a
-function's bracket it shows its parameters (`synth.set(tg, path, v)`). Upper and lower
-case are the same to it.
-
-**F11** goes to a Lua console over the whole screen, inside one frame, and F11 again back
-to the dashboard (the frame's title says so). It is a console of its own, with its own
-lines, history and output, which it keeps while the dashboard is shown. No log lines are
-shown in it: only what you type, its results, and what your lines print. It has the keys
-as long as it is shown, so the keyboard plays no notes; MIDI, knobs and buttons work as
-always. It needs no console in the layout.
-
-Both consoles know two functions for playing the synth by hand
-([Using Lua](using_lua.md#midi-and-osc-to-the-synth-in-a-line)):
-
-```lua
-send_midi{note_on=64, length=500}
-send_osc("/tg1/cutoff", 70)
-```
-
-[`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua), the default dashboard, fills the whole screen this
-way: the audio, the OSC and MIDI messages, the synth, the menu, stats, network and
-configuration panels, the Lua console, a keyboard and the log. Its Synth panel shows
-the performance's name, the tempo, the TGs in use (those with a MIDI channel) of all
-(`TGs 13/64`), and a table of the TGs: each one's MIDI channel, voice, volume, pan and
-the notes it sounds. More TGs than fit are shown a page at a time, the rows up at the
-right of its headings (`21-30/64`); Ctrl+Page Up and Ctrl+Page Down page them. A TG
-sounding no notes is greyed. Its Stats panel's heart flashes on each beat: in time with the music
-while the transport runs, and at the tempo set while it is stopped, so it also shows
-that the screen is alive. The Stats panel shows the voices sounding, the TGs'
-[oversampling](#oversampling) (`Over`: `4x`), the temperature
-and the clock (`cpuguard.temperature()`, `cpuguard.clock()`), the C heap left
-(`util.heap_kb()`), and missed audio buffers, chunks the sound device had to fill with
-silence because the audio was late (`synth.underruns()`). That count turns
-red if it is ever above 0. (In QEMU it climbs quickly: the emulator does not keep up
-with the audio in real time.) Its CPU figure is the longest audio chunk in the guard's
-last second, as a share of a chunk's time (`cpuguard.longest_us`); it is blank while
-the guard is off (`engine.cpu_guard`).
-
-The Stats and Network panels' squares are orange for what is there and green while it is in
-use. For the devices: an encoder as it turns or is pressed (it is there once it has been
-used), a USB MIDI device's messages, the PC keyboard's keys, a game controller's buttons and
-sticks, a USB drive while a recording is written to it. (The display and the DAC cannot say:
-orange if they answer on I2C.) For the services: Telnet, FTP and RTP-MIDI are orange when on
-and green while someone is connected, OSC green as messages come.
-
-The last rows of the Audio panel are the [recorder](#recording)'s: a square, red while it
-records; the mode (`Once`, or `Loop ∞`); how much it holds of the most it can (`3:25/10:00`,
-or `last 10:00` once a loop is going round and the oldest is being let go); and a bar that
-says and shows what it is doing: `ready`, `recording`, `memory full`, `not saved`,
-`preparing 30%` (room made for the file), `SAVING 45%` (the bar is then the save's) or
-`saved`. The Configuration panel has the file: the
-next one, or the one being saved.
-
 **Switching a panel off.** `P.set_enabled("midi", false)` switches a panel off by its
 name, and `P.set_enabled("midi", true)` switches it back on. A panel that is off keeps
 its frame, with "(off)" after its title, and is blank inside. It has no panes and no
@@ -1042,30 +1154,6 @@ too: [`hdmilayout.lua`](../examples/scripts/hdmilayout.lua)'s MIDI and OSC hooks
 The panels belong to the script that shows them: when it is unloaded, they go with it,
 and the layout before them comes back (`screen.panes`', if there was none). The script need not clean up.
 
-**Colour themes.** The colours are kept apart from the layout, in [`lua/themes.lua`](../src/lua/themes.lua):
-`plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
-amber and teal, the default: `themes.Default`). The setting `screen.theme` names the one
-the dashboard and every other layout of panels use (`""`: the default; a name that is no
-theme's is a problem, which lists those there are, and gives the default). From a
-script, `P.set_theme("neon")` puts another over it, and `P.set_theme(nil)` takes the
-script's away. Either way a layout already shown is drawn again in the new colours:
-every panel's (background, text, labels, frames, the error colour), the menu's, the
-keyboard's and the meters'. A script's theme goes with it, and the one set before is
-back. A panel is coloured by its **role**: a layout gives each panel one (`{ name =
-"midi", role = "messages", ... }`) and a theme colours roles (`roles = { messages = {
-accent = 80 } }`; `accent`: the frame and title), so a theme suits any layout. The roles
-the themes colour: `audio`, `messages`, `console`, `title`, `menu`, `status`, `synth`,
-`network`, `settings` and `log`. A theme's `panels = { name = ... }` is only for one
-layout's own panels; a panel's own colours in the layout win over the theme's. Colours a
-layout's widgets ask for by name come from the theme's `names` (`P.named("title",
-default)`). `P.theme()` gives the name of the one in use. A theme can define colours of
-its own by RGB. To change the look, edit a theme there or add one
-(`require("themes").mine = { ... }` in a script, then `screen.theme = "mine"`, or
-`P.set_theme("mine")` in the script). To make a dashboard of your own, copy it to
-`SD:/lua/library/mine.lua`, set `screen.dashboard = "mine"`, and change its `Layout` to
-rearrange it: the keyboard and the title have sizes, the other panels share the screen
-by weight, so it fits any screen size and margins.
-
 ### The menus
 
 The front panel and HDMI screen offer the same menu items, with different
@@ -1075,17 +1163,17 @@ to follow a complete task.
 
 | In the top menu | |
 |---|---|
-| **Performance** | Load; Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Echoes Go On, whether the echoes and the reverb ring on [into the next performance](#performances) (`performance.tails`); Randomize, a random voice on every TG; [Macros](#modulation); Scripts, those of the card's `lua/library`: Off, On (this performance has it: saved with it) or Always (there whatever performance plays, from now on: `lua.always_load`); [Take TGs](#where-they-live); USB Drive, while one with [sounds on it](performances.md#share-sounds-packs-and-usb-drives) is plugged in |
+| **Performance** | Load; [Macros](#macros); Save (Overwrite, New, Use at start, Export JSON); Delete; Bank; PC Channel, the channel whose program changes pick performances (PCCH in MiniDexed); Echoes Go On, whether the echoes and the reverb ring on [into the next performance](#when-a-performance-loads) (`performance.tails`); Scripts, those of the card's `lua/library`: Off, On (this performance has it: saved with it) or Always (there whatever performance plays, from now on: `lua.always_load`), and *At start* for one in `lua/scripts`, which every start loads; Randomize, a random voice on every TG; [Take TGs](#where-they-live); USB Drive, while one with [sounds on it](performances.md#share-sounds-packs-and-usb-drives) is plugged in; Add to Setlist, while the script `setlist` [is on](performances.md#prepare-for-the-stage-or-classroom) |
 | **Tone** | the menu for each TG. When groups such as **TG1-8** appear, open the group first. |
 | **Effects** | A menu for each effect: every parameter ([Effects](#effects)) |
 | **Master Volume** | the whole output. The next start has it as you left it, but no louder than a limit ([The volume](#the-volume)) |
 | **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
-| **MIDI** | Thru In and Thru Out; Learn: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File ([controller files](#controller-files)) and Knob Pickup ([MIDI learn](#midi)); Tempo, Time Sig and Clock |
+| **MIDI** | Thru In and Thru Out; Learn: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File ([controller files](#controller-files)) and Knob Pickup ([MIDI learn](#midi-learn)); [Tempo, Time Sig and Clock](#tempo-and-midi-clock) |
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Screen** | only with an [HDMI screen](#hdmi-screen): Dashboard, Theme, Blank After (black after so many minutes with no input), Side Margin and Top Margin. Each is kept |
 | **Undo** | the last change made in the menus, or the last performance loaded, put back: line 1 says which it is |
 | **Panic** | every note off, a loop or an arpeggio stopped, the effects silent |
-| **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
+| **Problems** | what MiniDexed left out or could not do ([Problems](#problems)) |
 | **Lock** | the knobs, buttons and menus do nothing, but a button for `panic`, until one of them is held for two seconds: for a box [among strangers](playing_together.md#several-people-at-one-box) |
 | **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
 | **Record** | only if `record.mode` was not `"off"` at the start: Save, Rec/Stop (once it has stopped, it saves what is not saved yet, then starts again), Mode (from a start to a stop, or always the last `record.seconds`; it asks before it lets go what is not saved), Drive (Auto, the SD card, or a USB drive by its name: `record.target`), Next file, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
@@ -1095,18 +1183,19 @@ to follow a complete task.
 | **Voice**, **Bank** | each is loaded as you turn to it |
 | **Library** | your collections of voices ([The library](#the-library)) |
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
-| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest. Name; Store, into a bank; Keep, into your favourites; Init Voice, a plain sine to start from; Randomize |
+| **Edit Voice** | every parameter of the voice. On the DX7: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest; on the others, what the synth has, with each note's Routes in a menu of their own. Then Name; Store, into a bank; Keep, into your favourites; Init Voice, a plain sound to start from (the DX7's is one sine); Randomize |
 | **Volume**, **Pan**, **Reverb Send**, **Delay Send**, **Detune** | the mix |
-| **Mute/Solo** | Heard; one step down, Solo: only the TGs that are at Solo are heard; one step up, Muted: this TG is not. A TG that another's solo silences says `Another is solo`. *All TGs → Every TG Heard* ends them all. For playing and listening: no save keeps it, and the next performance has every TG heard. Line 1 says so meanwhile: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. (`X:TG2` and `MUTED`: the whole output is muted.) So does the HDMI dashboard. Its notes go on unheard, so it takes as much of the processor as before |
+| **Mute/Solo** | *Heard*, *Solo* or *Muted*, for playing and listening. [More below](#mute-and-solo) |
 | **Overdrive** | the TG's own drive |
+| **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The TG's filter](#the-tgs-filter)) |
 | **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
-| **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
-| **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
-| **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
-| **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
-| **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI](#midi)) |
-| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Every Nth, and then Which Nth), Priority (only in mono: which of several keys held sounds), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
+| **Pitch Bend**, **Portamento** | Bend Range and Bend Step; the glide's Mode, Glissando and Time |
+| **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and (on a DX7) where each note's wave begins |
 | **Drone** | the notes you play go on until you play them again, or turn this Off ([how](playing_together.md#a-drone)) |
+| **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
+| **Channel**, **Device** | the MIDI channel, and the input the TG plays from, by its name ([MIDI devices](#midi-devices)) |
+| **DX7 Exchange** | only on a DX7: voices and banks to a [real DX7](#with-a-real-dx7) and from one (Send Voice, Get Voice, Send Bank, Get Bank, Port, Channel) |
+| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Every Nth, and then Which Nth), Priority (only in mono: which of several keys held sounds), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
 | **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
 | **Output Delay** | the whole TG sounds this many ms late |
 | **Compressor** | the TG's own: On, Pre-gain, Threshold, Ratio, Attack, Release |
@@ -1115,14 +1204,33 @@ to follow a complete task.
 **An effect's amounts are in per cent** (50% is 0.5 in a file), and what has a unit shows it: ms, Hz, dB, cents, semitones. An item that would do
 nothing now is not in its menu: Which Nth while every note plays, the TX81Z's items of a DX7 frequency, Dattorro's while the reverb is the plate.
 
+**To find an item** on the HDMI screen, press Ctrl+F in a list and type part of its name, or of its menu's. It finds the settings that only the file has as well ([keys](quickstart.md#3-find-your-way-round)).
+
 **What cannot be undone asks first:** Overwrite, Use at start, Delete, and Store where there is a voice already. It says No: turn to Yes and click, or
 click No, or go back.
 
-**What is kept.** All that you change in the TGs' menus and Effects, the macros, the tempo and the first thru route belong to the
-performance: Performance → Save keeps them, and loading another without saving loses them. Venue EQ and the CCs learnt keep
-themselves, and so do PC Channel, Clock, Record's Mode and Saving, what is under Screen, and [the volume](#the-volume): in `as-left.lua` on the card. They count over the
+#### What is kept
+
+| What you change | Where it is kept |
+|---|---|
+| The TGs' menus (but for Mute/Solo and DX7 Exchange), Effects, the macros, the tempo and time signature, the first thru route | in the performance: Performance → Save keeps them, and loading another without saving loses them |
+| Venue EQ | in `venue-eq.lua`, by itself |
+| The CCs learnt | in `midi-learn.lua`, by itself |
+| [The volume](#the-volume), PC Channel, Echoes Go On, scripts set to Always, Clock, Knob Pickup, Record's Mode, Drive and Saving, what is under Screen, and DX7 Exchange's Port and Channel | in `as-left.lua`, by itself |
+
+What is in `as-left.lua` counts over the
 [settings file](#the-settings-file) until you change that setting there: the later one counts. Delete `as-left.lua` to go by the settings file
-alone. On a [read-only](#read-only-iron-and-lockdown) card they last until the power goes, and say so.
+alone. On a [read-only](#read-only-iron-and-lockdown) card all of these last until the power goes, and say so.
+
+#### Mute and solo
+
+**Mute/Solo** in a TG's menu stands at *Heard*. One step down is *Solo*: only the TGs at Solo are heard. One step up is *Muted*: this TG is not heard. A TG that another's solo silences
+says `Another is solo`. *All TGs → Every TG Heard* ends them all.
+
+No save keeps it, and the next performance has every TG heard. Meanwhile line 1 says so: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. (`X:TG2` and `MUTED` are for
+the whole output.) So does the HDMI dashboard. A muted TG's notes go on unheard, so it takes as much of the processor as before. For buttons, keys and CCs there are the actions `tg_mute:N`, `tg_solo:N` and `solo_off` ([Controls](#controls)).
+
+#### Names, undo and the start-up sound
 
 **To enter a name with a knob** (Edit Voice → Name, Performance → Save → New): turn for the letter, press and turn to move along
 the name, and click to save a new performance. Long press goes back. A PC keyboard types it.
@@ -1139,12 +1247,15 @@ It keeps the name it had, in the file (`name = "Piano + Pad"`), and is called so
 
 (A knob or button that does nothing: [Wiring](wiring.md) finds out why.)
 
-Buttons and encoders run **actions**. Each control has triggers: `click`,
-`double_click`, `long_press`, `hold`, `press`, `release` and, for encoders, `turn`
-and `press_turn`. Each trigger names an action. `press` and `release` fire at once
-(a foot switch as a sustain pedal: `press = "set:sustain=127", release = "set:sustain=0"`). A
-`hold` fires after `hold_time` ms, whatever the press did before; how quick a double click and how long a
-long press are, `controls.double_click` and `controls.long_press` say (400 ms).
+Buttons and encoders run **actions**. Each control has triggers, and each trigger names an action:
+
+| Trigger | When |
+|---|---|
+| `click`, `double_click` | pressed and let go, once or twice. How quick a double click is: `controls.double_click` (400 ms) |
+| `long_press` | held for `controls.long_press` (400 ms) |
+| `hold` | held for the control's own `hold_time` in ms, whatever the press did before |
+| `press`, `release` | at once, as it goes down and comes up: a foot switch as a sustain pedal is `press = "set:sustain=127", release = "set:sustain=0"` |
+| `turn`, `press_turn` | an encoder turned, or turned while it is pressed |
 
 ```lua
 controls.encoders = {
@@ -1159,17 +1270,22 @@ controls.buttons = {
   { pin = 27, click = "tune_up", long_press = "tune_reset" },
 }
 
--- Buttons sent as MIDI CCs from a controller: in the CC map (MIDI, below)
+-- Buttons sent as MIDI CCs from a controller: in the CC map
 controls.midi_channel = 16      -- the channel they come on (default: any)
 midi.cc[46] = "action:down"     -- a click
 midi.cc[20] = { click = "mute", long_press = "panic" }
 ```
 
-Each button goes from its pin to ground, and so does an encoder's switch. **The menu knob, held down for two
-minutes, restarts the Pi** (as it comes: `hold = "reboot", hold_time = 120000`). **A long press of the volume knob is a panic:** a note
-that hangs, an arpeggio or a loop stops (`long_press = "panic"`; on a [board](#board-presets) with a Back button and no volume knob, a long press of Back). An encoder that takes two clicks of the knob to move
-one step needs `resolution = "half"`; one that takes four, `"quarter"`. Encoders and buttons are lists: `controls.encoders = { ... }`
-replaces the whole list, the menu knob too, so give all you have.
+Each button goes from its pin to ground, and so does an encoder's switch.
+
+- **Encoders and buttons are lists.** `controls.encoders = { ... }`
+  replaces the whole list, the menu knob too, so give all you have.
+- **An encoder that takes two clicks of the knob to move
+  one step** needs `resolution = "half"`; one that takes four, `"quarter"`.
+- **The menu knob, held down for two
+  minutes, restarts the Pi** (as it comes: `hold = "reboot", hold_time = 120000`).
+- **A long press of the volume knob is a panic:** a note
+  that hangs, an arpeggio or a loop stops (`long_press = "panic"`; on a [board](#board-presets) with a Back button and no volume knob, a long press of Back).
 
 A MIDI button is pressed at 64 and more, and let go below. Its controller must send both: one that sends 127 at each press and
 never a 0 (some foot controllers do, if they are not set otherwise) is held down for ever after the first.
@@ -1202,7 +1318,7 @@ The actions:
 | HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `console_view` (a Lua console over the whole screen, or the dashboard again), `wiring` (what was found of the wiring, or gone again, while [pinsafe](wiring.md) runs), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
-| Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
+| Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it). Also a [macro](#macros) (`set:macro1+4`) and the other names that a CC can have |
 | Controls | `set:sustain=127`, `set:tg2.mod_wheel=64`, `set:expression=100`: a performance control, as its MIDI CC sets it (0-127) |
 | Performances | `perf:N`: select performance N of the bank; `perf_bank:N`: select bank N and its first performance (`{ "perf_bank:5", "perf:3" }`: the third of bank 5); `perf_reload`: load the current performance again as it was saved last (your edits since then go). It brings back the sound when a controller or DAW has left volumes at 0 or channels off, which a panic does not touch |
 
@@ -1214,7 +1330,7 @@ pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The [pinout in the 
 
 ### Game controllers
 
-A USB game controller works the menus and plays as soon as it is plugged in, by its lead (there is no Bluetooth): X is a chord. Up to four (`upad1` to `upad4`).
+A USB game controller works the menus and plays as soon as it is plugged in by its lead (not by Bluetooth). Hold X to hear a chord. There may be up to four (`upad1` to `upad4`).
 
 | Pad | Its buttons |
 |---|---|
@@ -1310,7 +1426,11 @@ midi.program_out = "ttyS1"       -- send menu voice changes out here
 performance.select_channel = 16  -- program changes on ch 16 pick performances ("omni", "off")
 ```
 
-**Program changes and banks.** To select a voice, send Bank Select
+`umidi1`, `ttyS1` and the other names are under [MIDI devices](#midi-devices).
+
+#### Programs and banks
+
+To select a voice, send Bank Select
 (CC 0 and CC 32) and Program Change on the TG's channel. Bank 1 uses
 0 and 0, bank 2 uses 0 and 1. Program numbers 0–31 choose a voice in
 the selected bank. By default, 32–127 continue into the next three
@@ -1325,7 +1445,9 @@ chooses its first performance and CC 7 sets Master Volume. The one that
 plays is not loaded again over changes that are not saved. The setting
 defaults to `"off"`. [Walk through MIDI recall](performances.md#recall-with-midi)
 
-**What CCs do.** As it comes:
+#### What each CC does
+
+As it comes:
 
 | CC | Does | CC | Does |
 |---|---|---|---|
@@ -1342,8 +1464,8 @@ defaults to `"off"`. [Walk through MIDI recall](performances.md#recall-with-midi
 
 `midi.cc` is that map, `[CC] = what`, for CCs 0-119 (120-127
 are always the channel mode messages). The shipped file lists it;
-change one entry with `midi.cc[21] = "resonance"`, or give the whole table. What a
-CC can do:
+change one entry with `midi.cc[21] = "resonance"`, or give the whole table. CCs 71 to 74 suit
+[each synth](#other-synths) until you map them. What a CC can do:
 
 | Value | What the CC does |
 |---|---|
@@ -1351,10 +1473,20 @@ CC can do:
 | `"tg3.volume"` | TG 3's setting, from any channel a TG listens to |
 | `"all.expression"` | every TG's setting, from any channel a TG listens to |
 | `"reverb.size"`, `"delay.level"` | an effect's parameter, from any channel a TG listens to |
+| `"macro1"`, `"tempo"`, `"venue_eq.low_gain"` | a [macro](#macros), the tempo that plays, the [venue EQ](#the-venue-eq), from any channel a TG listens to. Every other [target](#what-can-be-moved) can be named here too |
 | `"script.arpeggio.gate"` | a script's setting (as its menu has it), from any channel a TG listens to, once the script is loaded (one that no script has once the start-up is over is a problem: the menu's Problems) |
 | `"-voice.env.rate4"` | any of the above the other way round, 0 for the most: a knob for how long, of a rate, which is how fast |
 | `"action:program_up"` | an action (see Controls), when the CC goes to 64 or more, on `controls.midi_channel` |
 | `{ click = "select", long_press = "back" }` | a MIDI button with several triggers, on `controls.midi_channel` |
+
+```lua
+-- one volume fader per TG on CCs 16-19 and 80-83
+for tg, cc in ipairs { 16, 17, 18, 19, 80, 81, 82, 83 } do midi.cc[cc] = "tg" .. tg .. ".volume" end
+midi.cc[11] = "all.expression"   -- one expression pedal for every TG
+```
+
+With `controls.midi_notes = true` the actions and buttons of `midi.cc` are notes of those
+numbers instead of CCs.
 
 **RPN and NRPN.** The registered parameters that DAWs and keyboards send work as they are, on the TGs of
 their channel: the pitch bend's range (0:0), fine tuning (0:1, the TG's detune, a semitone either way) and coarse tuning (0:2, its note shift). For
@@ -1368,115 +1500,10 @@ The key is the number's two halves (CC 99 : CC 98), or the whole of it (`[148]`)
 parameter's whole range, finely if the controller sends the low bits too (CC 38 after CC 6). CC 96 and 97 step it up
 and down. CC 6, 38, 96 and 97 stay free for `midi.cc` and MIDI learn: a CC that has something to do there does that.
 
-```lua
--- one volume fader per TG on CCs 16-19 and 80-83
-for tg, cc in ipairs { 16, 17, 18, 19, 80, 81, 82, 83 } do midi.cc[cc] = "tg" .. tg .. ".volume" end
-midi.cc[11] = "all.expression"   -- one expression pedal for every TG
-```
+#### MIDI learn
 
-With `controls.midi_notes = true` the actions and buttons are notes of those
-numbers instead of CCs.
-
-**Tempo:** the beat that scripts (arpeggios, sequencers, LFOs) keep time by.
-
-```lua
-tempo.bpm = 120            -- the internal tempo; a performance may set its own (tempo = 96)
-tempo.time_signature = "3/4"  -- how long a bar is (as it comes: "4/4"); a performance may set its own (time_signature = "6/8")
-tempo.source = "auto"      -- "auto": the MIDI clock while one comes in, else the bpm;
-                           -- "internal": the bpm only; "midi": the MIDI clock only
-tempo.swing = 50           -- 50 straight, 67 a triplet feel
-tempo.clock_out = "ttyS1"  -- send the internal clock out (24 a beat, start/stop)
-```
-
-**The time signature** is the length of the looper's bars, of the bar that a cue, a sequence or a script sent over FTP waits for,
-and of a sequence's loop. A beat stays a quarter note, for the bpm too: a bar of 6/8 has 3 beats, one of 7/8 has 3.5. Bars are counted
-from the Start. MIDI clock does not say which it is, so set it here, not on the sequencer alone. A MIDI file that says its own is as many of
-its own bars long.
-
-The MIDI menu has *Tempo*, *Time Sig* and *Clock* (the source). The first two are saved with the performance. The console's
-`tempo` command shows them and the beat, whose MIDI clock is followed and whether it still arrives, and sets the bpm (`tempo 96`) or the
-time signature (`tempo 3/4`), or starts and stops the transport. The log says when a clock comes, is lost, or another device's takes over.
-**A clock that is lost** with no Stop, as when a cable comes out, is said on the display. With `"auto"` the beat goes on at the tempo that
-the clock had, until it is back, or you set another tempo or load a performance that has one of its own; with `"midi"` it waits.
-`running` there is the last Start or Stop: a cable pulled out sends no Stop.
-
-A clock alone gives the tempo and not the place in the song. When MiniDexed is started, or plugged in, while the sequencer
-runs, press Start on it again, or Stop and Continue on one that sends its Song Position.
-
-With `"auto"`, a clock coming in from the `clock_out` device is ignored: it is our own
-clock echoed back (a DAW's MIDI thru, a merge box), which would otherwise take the beat
-and stop the clock going out. Of several devices that send a clock (a DAW may send its own to
-every port), the first is followed until it has been silent for half a second. Start and Stop
-from a device that sends no clock, such as a keyboard's Play button, act on the internal
-tempo; they are not sent out of `clock_out`.
-
-A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
-connected is left out (`nil`), never 0. A number out of its range is kept to the
-range, with a warning in the log.
-
-The device names are:
-
-- `umidi1`: the first USB MIDI device (`umidi2` the next, up to four, two on a Pi 1 to 3 and
-  Zero; one more is not used, and the log says so);
-- `ttyS1`: the serial (DIN) port. A System Reset (`FF`) here counts only if a second one comes
-  within a second: noise on the line can look like one;
-- `rtp`: RTP-MIDI (AppleMIDI) over the network;
-- `udp`: MIDI over UDP;
-- `ble`: MIDI over Bluetooth ([an experiment](#midi-over-bluetooth), in no release);
-- `ukbd1`: a USB PC keyboard.
-
-These go in the files. The menus (a TG's Device, Thru In and Thru Out) show names that people know: a USB keyboard's own, such as
-*Keystation 49*, or *MIDI DIN* for `ttyS1`, *Network MIDI*, *UDP MIDI*, *Browser* (the live page by the network), *Bluetooth*, *PC keyboard*. Two alike have their
-number after them: *Keystation 2* is `umidi2`. A USB device that does not say what it is stays *umidi1*. `umidi1` is whichever was
-found first, so with several keyboards look at Device again after you plug them in anew.
-
-**Plug in before you play.** While a USB device is being set up, the notes wait: 0.2 s for a
-keyboard, 0.3 s for a drive (up to 2 s for a slow one), 0.5 s for a PS4 pad, most of a second for a hub
-with two devices in it. What is played meanwhile sounds after it. A device that does not answer
-costs 3 s and more, and the log names it.
-
-When a device goes, what it left held is let go: its notes and pedals, and the pitch
-bend, mod wheel, breath, foot, expression and aftertouch it moved go back to rest. For
-USB that is when it is unplugged; for the network, when the network goes down (and for
-RTP-MIDI when its session ends, a minute and a half after a sender that just disappears; for
-OSC its notes and pedals, also when OSC is turned off).
-A DIN lead pulled out says nothing, but most keyboards send active sensing: once one
-has, half a second of silence from it counts as unplugged (1.5 s for the network). A
-byte garbled on the serial line lets go too, as it may have been a note off. A
-keyboard that sends no active sensing is left alone: if its lead comes out with keys
-down, plug it in again and press them, or send a panic.
-
-The MIDI menu can also set the thru route, and so can each performance. When a route changes, the device it sent to
-gets pedal up and All Notes Off on every channel, as the note offs of keys still down would go elsewhere.
-
-The other settings of MIDI (program changes, All Notes Off, voice dumps, what thru leaves out) are in
-[Every setting](settings.md#midi), and so is [`usb.gadget`](settings.md#usb), which makes the Pi a USB MIDI device for a computer.
-
-#### MIDI over Bluetooth
-
-**Experimental, and in no release: it has been tried on no real Bluetooth chip or phone yet,** only on made-up ones. It is there for who
-[builds a kernel](../notes/build.md) with it, for a Pi 3 or 4. If you try it, please tell what happened, also when it works.
-
-With `bluetooth.midi = true` a tablet, a phone or a computer finds the Pi by its `network.hostname` and plays it without a cable (MIDI over
-Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clock as any other.
-
-1. **The kernel,** built with `BLE=1` ([how](../src/ble/README.md)).
-2. **`enable_uart=1` in `config.txt`,** under `[all]`. It holds a clock still by which the Pi talks to its Bluetooth chip.
-   Serial MIDI stays on its pins.
-3. **The chip's firmware** in `firmware/` on the card, under the chip's name: `BCM4345C0.hcd` for a Pi 3 A+, 3 B+ and 4, `BCM4345C5.hcd` for a Pi 400, `BCM43430A1.hcd` for a Pi 3 B. They are in Raspberry Pi's
-   [bluez-firmware](https://github.com/RPi-Distro/bluez-firmware/tree/master/debian/firmware/broadcom), under Cypress's licence, which is beside them: you may use them with that chip. (A Zero 2 W: `SYN43430A1.hcd` or `SYN43430B0.hcd` from
-   `synaptics/` there, renamed to `BCM43430A1.hcd` or `BCM43430B0.hcd`.) MiniDexed does not bring them.
-4. `bluetooth.midi = true`, and a start. After some seconds the log says `to be found as ...`. Connect in the app or the system's MIDI settings, not in the general list of Bluetooth devices: on a Mac in Audio MIDI Setup, on an iPad in the music app.
-
-- **Anyone within some ten metres can connect and play:** there is no pairing. One at a time. The [live page](patch_editor.md#the-live-page) can set every parameter this way. Scripts and performances sent as SysEx are refused, unless `lua.script_sysex_network` allows them.
-- **Notes come up to 15 ms late,** each by another amount: the tablet or computer decides how often it sends. That is fine for pads, sequences and knobs, and felt in fast playing. A cable is better.
-- It is off in a safe boot and the lockdowns. After a fault it stays off until the next start, with the reason in the menu's Problems; the sound goes on.
-- On the console, `bluetooth` shows all there is to know about it: **please send these lines with a report.** `bluetooth on` and `off` switch it at once, `bluetooth ask` only asks the chip what it is.
-
-Tried on a Pi 4 with an iPhone or iPad: it connects without pairing, and Wi-Fi beside it is as fast as before. Not tried yet: a Mac, Android, Windows, and other Pis.
-
-**MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
-voice or operator parameter, an effect's parameter. MIDI → Learn has:
+MIDI learn gives a knob, fader or encoder any job that the menus have: a TG setting, a
+voice or operator parameter, an effect's parameter. [Step by step](quickstart.md#6-use-your-knobs-midi-learn). MIDI → Learn has:
 
 | Item | What it does |
 |---|---|
@@ -1561,6 +1588,111 @@ control"). It has been checked by what is sent, not yet with such a controller.
 does not know what is plugged into it: name its file in `midi.din_controller = "oxygen61"`. The file is run as a settings file is: it cannot
 read or write the card, so it is safe to take one from somebody else.
 
+#### Tempo and MIDI clock
+
+The tempo is the beat that scripts (arpeggios, sequencers), LFOs and echoes keep time by.
+
+```lua
+tempo.bpm = 120            -- the internal tempo; a performance may set its own (tempo = 96)
+tempo.time_signature = "3/4"  -- how long a bar is (as it comes: "4/4"); a performance may set its own (time_signature = "6/8")
+tempo.source = "auto"      -- "auto": the MIDI clock while one comes in, else the bpm;
+                           -- "internal": the bpm only; "midi": the MIDI clock only
+tempo.swing = 50           -- 50 straight, 67 a triplet feel
+tempo.clock_out = "ttyS1"  -- send the internal clock out (24 a beat, start/stop)
+```
+
+**The time signature** says how long a bar is: for the looper, for a sequence's loop, and for a cue, a sequence or a script sent over FTP that waits for the next bar.
+A beat stays a quarter note, for the bpm too: a bar of 6/8 has 3 beats, one of 7/8 has 3.5. Bars are counted
+from the Start. MIDI clock does not say which signature it has, so set it here, not on the sequencer alone. A MIDI file that states its own signature is counted in its own bars.
+
+**To tap the tempo,** give a button, a key or a CC the action `tap` (`midi.cc[20] = "action:tap"`). To put it on a knob: `midi.cc[21] = "tempo"`.
+
+The MIDI menu has *Tempo*, *Time Sig* and *Clock* (the source). The first two are saved with the performance. On the console,
+`tempo` shows them and the beat, whose MIDI clock is followed and whether it still arrives; `tempo 96` sets the bpm and `tempo 3/4` the
+time signature. It also starts and stops the transport. The log says when a clock comes, is lost, or another device's takes over.
+
+**A clock that is lost** with no Stop, as when a cable comes out, is said on the display. With `"auto"` the beat goes on at the tempo that
+the clock had, until it is back, or you set another tempo or load a performance that has one of its own. With `"midi"` it waits.
+The console's `running` is the last Start or Stop, and a cable pulled out sends no Stop.
+
+A clock alone gives the tempo and not the place in the song. When MiniDexed is started, or plugged in, while the sequencer
+runs, press Start on it again, or Stop and Continue on one that sends its Song Position.
+
+With `"auto"`, a clock coming in from the `clock_out` device is ignored: it is our own
+clock echoed back (a DAW's MIDI thru, a merge box), which would otherwise take the beat
+and stop the clock going out. Of several devices that send a clock (a DAW may send its own to
+every port), the first is followed until it has been silent for half a second. Start and Stop
+from a device that sends no clock, such as a keyboard's Play button, act on the internal
+tempo; they are not sent out of `clock_out`.
+
+#### MIDI devices
+
+A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
+connected is left out (`nil`), never 0. A number out of its range is kept to the
+range, with a warning in the log.
+
+The device names are:
+
+- `umidi1`: the first USB MIDI device (`umidi2` the next, up to four, two on a Pi 1 to 3 and
+  Zero; one more is not used, and the log says so);
+- `ttyS1`: the serial (DIN) port. A System Reset (`FF`) here counts only if a second one comes
+  within a second: noise on the line can look like one;
+- `rtp`: RTP-MIDI (AppleMIDI) over the network;
+- `udp`: MIDI over UDP;
+- `web`: the patch editor's [live page](patch_editor.md#the-ways-to-connect) by the network;
+- `ble`: MIDI over Bluetooth ([an experiment](#midi-over-bluetooth), in no release);
+- `osc`: notes and controllers that come by [OSC](#osc);
+- `ukbd1`: a USB PC keyboard; `upad1`: a [game controller](#game-controllers).
+
+Use these names in the files. The menus (a TG's Device, Thru In and Thru Out) show names that people know: a USB keyboard's own, such as
+*Keystation 49*, or *MIDI DIN* for `ttyS1`, *Network MIDI*, *UDP MIDI*, *Browser* (the live page by the network), *Bluetooth*, *PC keyboard*. Two alike have their
+number after them: *Keystation 2* is `umidi2`. A USB device that does not say what it is stays *umidi1*. `umidi1` is whichever was
+found first, so with several keyboards look at Device again after you plug them in anew.
+
+**Plug in before you play.** While a USB device is being set up, the notes wait: 0.2 s for a
+keyboard, 0.3 s for a drive (up to 2 s for a slow one), 0.5 s for a PS4 pad, most of a second for a hub
+with two devices in it. What is played meanwhile sounds after it. A device that does not answer
+costs 3 s and more, and the log names it.
+
+When a device goes, what it left held is let go: its notes and pedals, and the pitch
+bend, mod wheel, breath, foot, expression and aftertouch it moved go back to rest. For
+USB that is when it is unplugged; for the network, when the network goes down (and for
+RTP-MIDI when its session ends, a minute and a half after a sender that just disappears; for
+OSC its notes and pedals, also when OSC is turned off).
+A DIN lead pulled out says nothing, but most keyboards send active sensing: once one
+has, half a second of silence from it counts as unplugged (1.5 s for the network). A
+byte garbled on the serial line lets go too, as it may have been a note off. A
+keyboard that sends no active sensing is left alone: if its lead comes out with keys
+down, plug it in again and press them, or send a panic.
+
+The MIDI menu can also set the thru route, and so can each performance. When a route changes, the device it sent to
+gets pedal up and All Notes Off on every channel, as the note offs of keys still down would go elsewhere.
+
+The other settings of MIDI (program changes, All Notes Off, voice dumps, what thru leaves out) are in
+[Every setting](settings.md#midi), and so is [`usb.gadget`](settings.md#usb), which makes the Pi a USB MIDI device for a computer.
+
+#### MIDI over Bluetooth
+
+**Experimental, and in no release.** It is there for those who
+[build a kernel](../notes/build.md) with it, for a Pi 3 or 4. It has been tried on a Pi 4 with an iPhone or iPad: it connects without pairing, and Wi-Fi beside it is as fast as before. Not tried yet: a Mac, Android, Windows, and other Pis.
+If you try it, please [say what happened](https://github.com/johnhw/LuaMiniDexed/issues), also when it works.
+
+With `bluetooth.midi = true` a tablet, a phone or a computer finds the Pi by its `network.hostname` and plays it without a cable (MIDI over
+Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clock as any other.
+
+1. **The kernel,** built with `BLE=1` ([how](../src/ble/README.md)).
+2. **`enable_uart=1` in `config.txt`,** under `[all]`. It holds a clock still by which the Pi talks to its Bluetooth chip.
+   Serial MIDI stays on its pins.
+3. **The chip's firmware** in `firmware/` on the card, under the chip's name: `BCM4345C0.hcd` for a Pi 3 A+, 3 B+ and 4, `BCM4345C5.hcd` for a Pi 400, `BCM43430A1.hcd` for a Pi 3 B. They are in Raspberry Pi's
+   [bluez-firmware](https://github.com/RPi-Distro/bluez-firmware/tree/master/debian/firmware/broadcom), under Cypress's licence, which is beside them: you may use them with that chip. (A Zero 2 W: `SYN43430A1.hcd` or `SYN43430B0.hcd` from
+   `synaptics/` there, renamed to `BCM43430A1.hcd` or `BCM43430B0.hcd`.) MiniDexed does not bring them.
+4. `bluetooth.midi = true`, and a start. After some seconds the log says `to be found as ...`. Connect in the app or the system's MIDI settings, not in the general list of Bluetooth devices: on a Mac in Audio MIDI Setup, on an iPad in the music app.
+
+- **Anyone within some ten metres can connect and play:** there is no pairing. One at a time. The [live page](patch_editor.md#the-live-page) can set every parameter this way. Scripts and performances sent as SysEx are refused, unless `lua.script_sysex_network` allows them.
+- **Notes come up to 15 ms late,** each by another amount: the tablet or computer decides how often it sends. That is fine for pads, sequences and knobs, and felt in fast playing. A cable is better.
+- It is off in a safe boot and the lockdowns. After a fault it stays off until the next start, with the reason in the menu's Problems; the sound goes on.
+- On the console, `bluetooth` shows all there is to know about it: **please send these lines with a report.** `bluetooth on` and `off` switch it at once, `bluetooth ask` only asks the chip what it is.
+
 ### SysEx
 
 What MiniDexed understands, from any input, besides [its own messages](#operator-waves-over-sysex) and those of
@@ -1580,7 +1712,7 @@ What MiniDexed understands, from any input, besides [its own messages](#operator
 
 #### With a real DX7
 
-A TG's menu **DX7 Exchange** sends its voice, or the 32 of its bank, to a DX7, and gets them from one. **This has been checked by the messages alone, not yet with a real
+**DX7 Exchange,** in the menu of a TG that plays a DX7 voice, sends the voice, or the 32 of its bank, to a real DX7, and gets them from one. **This has been checked by the messages alone, not yet with a real
 DX7:** try it first with a sound that you have a copy of.
 
 Connect MIDI out to the DX7's in, and its out to an input here. Set *Port* (`midi.voice_dump_device`) and *Channel* (`midi.dx7_channel`), the DX7's MIDI
@@ -1634,17 +1766,20 @@ network.default_gateway = "192.168.1.1"
 
 (`network.default_gateway` is needed only with `network.local_only = false`, below.)
 
-MIDI over UDP is sent to `network.udp_midi_address` (not set: broadcast to the
-network; `"0.0.0.0"`: nothing sent).
-
-`network.enabled` is the master switch (the release's card has it on): off, the network device is not
+`network.enabled` is the master switch. While it is off, the network device is not
 started and nothing listens, whatever the other settings say. With it on, each service has
 its own switch, so you can run only what you need:
 
 | Setting | As it comes | What it opens |
 |---|---|---|
-| `network.ftp`, `network.telnet`, `network.osc`, `network.udp_midi`, `network.web_midi`, `network.syslog` | off | files, the console, Open Sound Control, MIDI over UDP, MIDI for the patch editor's [live page](patch_editor.md#the-ways-to-connect), the log sent to a computer |
-| `network.rtp_midi`, `network.mdns` | on | MIDI from a Mac, iOS or rtpMIDI; the name `HOSTNAME.local` |
+| `network.ftp` | off | the card's files, over FTP |
+| `network.telnet` | off | the console |
+| `network.osc` | off | [Open Sound Control](#osc) |
+| `network.rtp_midi` | on | MIDI from a Mac, iOS or rtpMIDI |
+| `network.udp_midi` | off | MIDI over UDP. It goes out to `network.udp_midi_address` (not set: to the whole network; `"0.0.0.0"`: nowhere) |
+| `network.web_midi` | off | MIDI for the patch editor's [live page](patch_editor.md#the-ways-to-connect) |
+| `network.mdns` | on | the name `HOSTNAME.local` |
+| `network.syslog` | off | the log, sent to a computer |
 
 Their ports, addresses and passwords are in [Every setting](settings.md#network).
 
@@ -1656,19 +1791,19 @@ traffic through the router. LuaMiniDexed works without internet access.
 Devices on the same network can reach the services you enable. Use a
 trusted network and set an FTP password if you enable file transfer.
 
-With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of
+**Telnet.** With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of
 [`docs/using_lua.md`](using_lua.md) over the network: the log, and every command, `lua` included. There is
 no password, so turn it on only on a network you trust. One client at a time; Ctrl-D
 closes. `network.telnet_port` changes the port (23).
 
-FTP's user and password are `admin` and `admin` until you set `network.ftp_user` and
+**FTP.** The user and password are `admin` and `admin` until you set `network.ftp_user` and
 `network.ftp_password`; the log warns while the password is the default. FTP sends them
 unencrypted, so it too is for a network you trust.
 
 An upload replaces a file only once all of it has arrived; a cancelled or broken
 transfer leaves the old file as it was. (So a program that uploads must keep its control
 connection open until the reply to the transfer, as FTP programs do: one that closes both
-at once looks as one that was killed.) If the power goes in the instant the new
+at once looks like one that was killed.) If the power goes in the instant the new
 file takes the old one's place, the next boot puts the old one back (in the card's
 top folder, where `config.txt`, the kernel and `wpa_supplicant.conf` are; Lua puts
 back its own files). Even so, don't switch off while a kernel or `config.txt` is
@@ -1742,19 +1877,6 @@ Network MIDI (RTP-MIDI, UDP) plays and sets anything a MIDI cable can, but scrip
 over SysEx ([`tools/lua-sysex.py`](../tools/lua-sysex.py)) and its reboot command are refused from it: a script is
 code, and may be stored on the card. `lua.script_sysex_network = true` accepts them.
 
-### Microtuning
-
-```lua
-tuning.scale = "SD:/tuning/werckmeister3.scl"   -- a Scala file
-tuning.keymap = "SD:/tuning/mykeys.kbm"         -- optional
-tuning.offset = 0                                -- cents, every TG (a MIDI System Reset goes back to these)
-```
-
-These are for every TG. **A TG can have a scale of its own,** saved with the performance: Scale in its menu, from the `.scl` files in the card's folder `tuning`, or
-`tuning = "harry7.scl"` in the performance's file (`"harry7.scl, keys.kbm"` with a mapping, `"equal"` for equal temperament; empty, as the settings). With no mapping the scale's 1/1 is on middle C (key 60), and key 69 is 440 Hz.
-A file that is not there, or has a mistake, is said on the display (*Bad scale*) and in Problems, and the settings' scale plays. The notes that sound go to the new pitch as you turn Scale. After a change of `tuning.scale`, `tuning.offset` or a script's tuning the
-DX7's notes that sound keep theirs, and new ones have it ([more](playing_together.md)).
-
 ### Recording
 
 The recorder can save a WAV of the whole mix, plus MIDI and a copy of
@@ -1767,10 +1889,12 @@ the performance. Choose how much to keep before you begin.
 | A long take or a save while you play | On a supported Pi, choose **Record → Saving → Background** before starting the take. [Background recording](#recording-in-the-background) |
 
 If the **Record** menu is missing, check `record.mode` on the card and
-restart in a mode that supports recording.
+restart in a [boot mode](#read-only-iron-and-lockdown) that supports recording.
+
+The settings, with the built-in default of each but the mode:
 
 ```lua
-record.mode = "once"          -- off (the default), once or loop
+record.mode = "once"          -- once, loop, or off (the default)
 record.save = "stop"          -- stop: the sound is muted while a file is written; background: play on
 record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
@@ -1784,7 +1908,7 @@ record.midi = "both"          -- the MIDI file: in (what came in), out (what eac
 record.patch = true           -- the performance at the start, beside each WAV
 record.save_on_stop = true    -- once: a stop saves at once
 record.abort_on_panic = true  -- a MIDI panic stops a save
-record.reserve_mb = -1        -- MB of the memory for large blocks left for others: the other synths' sounds (-1: a third)
+record.reserve_mb = -1        -- MB of memory left for the other synths' sounds (-1: a third)
 ```
 
 - **once** records from a start until a stop, then saves (or until the memory is full).
@@ -1793,12 +1917,20 @@ record.reserve_mb = -1        -- MB of the memory for large blocks left for othe
   saves are consecutive pieces of the performance, with no overlap. If a save is stopped or
   fails, the loop waits, stopped, with what it holds: save it again, or start (which records
   over it).
-- **While a save runs** (with `record.save = "stop"`) nothing is heard and notes are not played: the MIDI LED
-  (`midi_led.pin`), if there is one, stays lit until it is done.
 - **Changing a setting:** all of these can be changed while MiniDexed runs. A new `source`,
   `midi` or `patch` applies from the next start. A new `mode`, `seconds` or `reserve_mb` empties
   the recorder, but if a save is running it waits until what is held is saved. A new `save` holds from the
   next recording: what is recorded now is still saved the old way.
+- **How long there is room for:** a recording started with less than an hour's room says so ("Room: 6 min"), if the
+  card or drive knows what it has free. If it ends for want of room, **Rec/Stop** says
+  where ("Full at 6:29") until the next start, and Problems has it. Scripts: `room` and `cut` in `record.status()`.
+- **dry** (`record.source`) records the TGs' mix before the effects (chorus, delay,
+  reverb, EQ, compressor), at the master volume: to add effects later. The stereo
+  output only (with 8 outputs there is no mix, and mono has no effects); a change
+  applies from the next start.
+
+#### The files
+
 - **The files** are `0001.wav`, `0002.wav`, ... in a folder chosen by
   `record.naming`:
   - `auto`: `recordings/`, then the Pi's name, then the session's:
@@ -1818,9 +1950,6 @@ record.reserve_mb = -1        -- MB of the memory for large blocks left for othe
   highest in *any* session's folder of this Pi, so recordings of several sessions can be copied into one
   folder. (They are counted in the background just after the start, or as a drive is plugged in. With thousands of sessions a recording
   started at once may take a number that another session has.)
-- **How long there is room for:** a recording started with less than an hour's room says so ("Room: 6 min"), if the
-  card or drive knows what it has free. If it ends for want of room, **Rec/Stop** says
-  where ("Full at 6:29") until the next start, and Problems has it. Scripts: `room` and `cut` in `record.status()`.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at
   that time when it is dropped in, so the pieces of a session line up by themselves, and
@@ -1851,10 +1980,8 @@ record.reserve_mb = -1        -- MB of the memory for large blocks left for othe
   once, with no wait and no mute. Recording still uses its memory as usual (it sets the
   stretch of time a save keeps), but nothing large is written. The files are numbered as
   usual (`0007.mid`, `0007.lua`).
-- **dry** (`record.source`) records the TGs' mix before the effects (chorus, delay,
-  reverb, EQ, compressor), at the master volume: to add effects later. The stereo
-  output only (with 8 outputs there is no mix, and mono has no effects); a change
-  applies from the next start.
+
+#### Start, stop and play back
 
 Start, stop and save with the actions `record_toggle`, `record_start`, `record_stop`,
 `record_save` and `record_abort` (on a button, a MIDI note or CC, a game pad: see
@@ -1868,18 +1995,27 @@ plays it through its own performance and records it again, to hear a take with a
 changed sound, or record it without the noise of playing it live
 ([Using Lua: Playing a MIDI file](using_lua.md#playing-a-midi-file)).
 
-**When saving in stop mode, the instrument mutes until the file is written.** The display
-shows the save's progress. On a card with 32 KB clusters a minute of stereo takes about
-2 seconds as float, 1 as 16-bit. A panic message (All Sound Off, All Notes Off, System
+#### While it saves
+
+With `record.save = "stop"` **nothing is heard and no notes are played until the file is written.** The display
+shows the save's progress, and the MIDI LED (`midi_led.pin`), if there is one, stays lit. On a card with 32 KB clusters a minute of stereo takes about
+2 seconds as float, 1 as 16-bit. To play on instead, [record in the background](#recording-in-the-background).
+
+A panic message (All Sound Off, All Notes Off, System
 Reset) or `record_abort` stops a save; its file is removed, and the recording is kept
 to save again. A reset forgets the recording.
 
 If the power goes while a file is written, what was written until then is kept: the next
-start puts the file right, and Problems says how long it is. Its MIDI file and patches are not there.
+start repairs the file, and Problems says how long it is. Its MIDI file and patches are not there.
+
+#### Memory and the card
 
 **Memory:** stereo takes 23 MB a minute (float). A Pi 4 with 1 GB holds about 35
 minutes, one with 2 GB about 40 more, as much as the free memory allows; `record.seconds`
 is cut down to fit, and the log says so.
+
+These are for a kernel with the DX7 alone. With [other synths](#other-synths) in it, as in the release, a third of the memory for large blocks is kept for their
+samples and waves, so a recording holds about a third less. `record.reserve_mb` sets how many MB to keep instead: 0 gives the recorder all of it, and then a large soundfont may not fit.
 
 **The card:** the release's image has 32 KB clusters. A card you formatted yourself with
 small clusters (Windows' default for small cards is 4 KB or less; a 256 MB partition has
@@ -1891,17 +2027,20 @@ on a computer.
 
 A WAV file holds at most 4 GB (about 3 hours of stereo float).
 
-**A USB drive** (a stick or a card reader, FAT32 or exFAT) is mounted as it is plugged in,
-as `USB:`, and the HDMI screen's Disk light comes on; the log says if it cannot be read
-(unformatted, or NTFS). With `record.target = "auto"` (the default) recordings go to it
-while it is plugged in, else to the card. A second and a third drive are `USB2:` and `USB3:`:
-`record.target = "USB2:"` records to the second. Which is which goes by the port and the order they came in, so better
-is **a drive's name,** as your computer shows it: `record.target = "MYTAKES"` records to that drive whichever port it is in (11
-characters at most, letters without accents, capitals or not; of two with one name, the first). While it is not there, nothing is recorded to another in its place: the
-display says `No drive`. **Record → Drive** chooses among those plugged in, by their names, and is remembered. Don't pull it out while a file is being saved to
-it (the save fails, and the recording is kept to save again). A drive that stops answering is
-given up after 5 seconds or so, and used again once it is taken out and put back. Scripts can read and write
-it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.
+#### Record to a USB drive
+
+A stick or a card reader, FAT32 or exFAT, can be used as soon as it is plugged in, and the Disk light of the HDMI screen comes on. The log says if it cannot be read
+(unformatted, or NTFS).
+
+- **With `record.target = "auto"`** (the default) recordings go to the first drive that is plugged in, else to the card.
+- **To choose a drive by its name,** use **Record → Drive**, which has those plugged in and is remembered, or set `record.target = "MYTAKES"`. The name is the one your computer shows: 11
+  characters at most, letters without accents, capitals or not. The port does not matter, and of two drives with one name the first is used. While that drive is not there, nothing is recorded to another in its place: the
+  display says `No drive`.
+- **By port:** the drives are `USB:`, `USB2:` and `USB3:`, and `record.target = "USB2:"` records to the second. Which is which goes by the port and the order they came in, so a name is better.
+- **Don't pull a drive out while a file is being saved to
+  it.** The save fails, and the recording is kept to save again. A drive that stops answering is
+  given up after 5 seconds or so, and used again once it is taken out and put back.
+- **Scripts** can read and write a drive too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.
 
 #### Recording in the background
 
@@ -1930,6 +2069,10 @@ You can keep playing while the file is written.
 
 ### Safety
 
+What MiniDexed tells you when something is wrong, and what it does by itself to go on playing.
+
+#### Problems
+
 **Problems** are what MiniDexed left out or could not do: a setting, a performance
 value, a CC map or control naming something that is not there, a MIDI learn entry,
 a Scala file, a modulation route, a script that failed, or a sound device, USB or network that did not start (or a network
@@ -1943,11 +2086,13 @@ not connected after 30 s). Each is logged. They are kept to be seen without a se
   `save_log` action does). With no problems it writes the log all the same: that on the card is otherwise the one of the last
   start that had some.
 
-A performance that names a voice bank which is not on the card is none, if the voice itself is in its file, as it is in nearly
-all: it sounds as it was saved, and the log has a line on it.
+It is no problem if a performance names a voice bank that is not on the card, as long as the voice itself is in its file, as it is in nearly
+all. It sounds as it was saved, and the log has a line on it.
 
 Sound that came late (a click or a gap) and input that was lost are problems too, the first time;
 after that they are lines in the log, at most one a minute.
+
+#### Safe boots
 
 After a crash or hang, the watchdog normally restarts the Pi. Give it
 time to restart on its own so it can recover diagnostics. A problem that
@@ -1959,33 +2104,36 @@ repeats during startup can trigger a more restricted boot:
 | 3, or the reset button held while powering on | That, with the network and the HDMI screen off, and USB started 30 s later |
 | 4 or more | Every setting's default (network and screen off too), and no USB |
 
-Switching off within the minute counts as half: doing so a few times in a
-row, or a supply that flickers, does not make a safe boot (it takes 4 such boots for
-the first level). Switching off and on alone goes no further than the first level (once the
-Pi has restarted by itself or from a menu at least once, by which it knows a power cut from a
-reset). **An edit is always tried:** if `minidexed.lua`, `startup.lua` or a script was changed on a computer
-since the last boot, the count starts again. A crash or a hang counts whether it comes early or late, until a boot has
-run 10 minutes; switching off after the minute never does, and the next boot is a normal one. (A reset by a button on the Pi's RUN pin looks like a
-hang that left no trace: in the first 10 minutes it counts as half.) If Lua cannot run at all (nothing plays then), the Pi restarts by itself
-10 seconds later, and that boot counts. **A safe boot without the network restarts by itself**
+**What counts.** Each crash or hang counts, until a boot has run 10 minutes: then the count starts again. These count as half, so that it takes 4 of them for the first level:
+
+- switching off within the first minute, or a supply that flickers. Once the Pi can tell a power cut from a
+  reset (it has to have restarted by itself or from a menu once), switching off and on alone goes no further than the first level;
+- a reset by a button on the Pi's RUN pin in the first 10 minutes, as it looks like a hang that left no trace;
+- a restart on purpose (FTP, the `reboot` action) in the first 10 seconds, as a script
+  that restarts the Pi as it loads would do it for ever. Later ones are not counted.
+
+Switching off after the first minute never counts, and the next boot is a normal one. **An edit is always tried:** if `minidexed.lua`, `startup.lua` or a script was changed on a computer
+since the last boot, the count starts again. If Lua cannot run at all (nothing plays then), the Pi restarts by itself
+10 seconds later, and that boot counts.
+
+**In a safe boot** the display says so, and why the last boot ended (also in the log and
+Problems). Fix the cause (the setting, the
+device, the script), then power the Pi off and on. A safe boot without the network restarts by itself
 if nobody plays it or touches a control for its first 10 minutes, and the next boot is a normal one; not
 if the reset button asked for it. Once you have played it, it stays until you switch it off.
 
-The display says it is a safe boot and why the last boot ended (also in the log and the
-Problems menu). Once a boot has run 10 minutes the count starts again, and
-its settings are kept as `minidexed.last-good.lua` (after the minute, if there is none yet). Fix the cause (the setting, the
-device, the script), then power the Pi off and on. A restart on purpose (FTP, the
-`reboot` action) is not counted, but one in the first 10 seconds counts as half: a script
-that restarts the Pi as it loads would do it for ever. A restart waits while a recording or a performance is being
-saved (5 minutes at most); ask again for one at once. The count is kept in
+**The last good settings:** once a boot has run 10 minutes, its settings are kept as `minidexed.last-good.lua` (after one minute, if there is none yet). The count is in
 `data/boot.dat` on the card.
+
+A restart waits while a recording or a performance is being
+saved (5 minutes at most). Ask again for one at once.
 
 What sets how the system recovers is in [Every setting](settings.md): the [`lua`](settings.md#lua) watchdogs, what a script may
 use and what may be sent, the [`reset_button`](settings.md#reset_button), the LEDs, [`controls.guard`](settings.md#controls) and
 [`debug`](settings.md#debug). Of some there is more to say:
 
 - **The reset button** (`reset_button.pin`), held for 3 s, resets in safe mode (no user scripts). Held while powering on, the
-  boot is a safe one (level 2 above). The pin is taken as a boot that ran a minute had it, and not if it was low then: a wire
+  boot is a safe one (the second of [these](#safe-boots)). The pin is taken as a boot that ran a minute had it, and not if it was low then: a wire
   shorted to ground is no button held. `reset_button.unlock_hold` opens a [read-only card](#read-only-iron-and-lockdown).
 - **The LEDs:** `fault_led.pin` lights after a Lua error and blinks in safe mode; `midi_led.pin` flashes on MIDI input. The
   [Pi's own LEDs](#the-pis-own-leds) do the same with nothing wired.
@@ -2192,12 +2340,18 @@ These apply at once:
 - `engine.cpu_guard`, `debug.log` and `debug.midi_dump`.
 
 The others (the sound device, the TG count, the SPI bus, the rest of the network, USB)
-are read only at boot, and `set` does not write the file: `set` takes them (and says "not
-applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
-`set PATH` says what a setting is and where that comes from (the default, the board, the settings file, a script), and
-`set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
-the changed settings. `set script.chance.piece 668` sets a script's setting (`script.`, the script's name and the
-setting's): that is part of the performance, and saved with it.
+are read only at boot. `set` takes them, and says "not
+applied", but it does not write the file: to change one, edit `SD:/minidexed.lua` and restart.
+
+| On the console | Does |
+|---|---|
+| `set` | lists what was changed |
+| `set PATH` | says what a setting is, and where that comes from: the default, the board, the settings file or a script |
+| `set PATH VALUE` | changes it |
+| `set PATH default` | goes back to the file's value |
+| `set script.chance.piece 668` | sets a script's setting (`script.`, the script's name and the setting's). That is part of the performance, and saved with it |
+
+A checkpoint (the action `checkpoint_save`) keeps the changed settings.
 
 ## Performances
 
@@ -2206,6 +2360,16 @@ and mix, and any effects that differ from the defaults in your settings.
 Use **Performance → Load** and **Save** to work from the panel, or edit
 a Lua or JSON performance file on the card.
 [Save, organise and recall performances](performances.md)
+
+### When a performance loads
+
+The sound fades out for 20 ms (`performance.fade_ms`) and back
+in, so there is no click.
+
+**Echoes and reverb can go on into the next performance:** `performance.tails = true`, or *Performance → Echoes Go On*. Then only the notes
+fade out, and what the delay and the reverb have of them rings on while the new one loads. They take over the new performance's effects: if
+that has no reverb, or one of another type, the old reverb ends there; an echo goes on at the new time, level and feedback. Notes that are held
+do not go on.
 
 ### Where they live
 
@@ -2216,7 +2380,8 @@ SD:/performance/002_Live/000001_Lead.lua    bank 2, performance 1
 ```
 
 The numbers at the start of folder and file names are the bank and
-performance numbers. Keep each number unique within its list.
+performance numbers, each from 1 to 128. Keep each number unique within its list.
+Banks on a [USB drive](performances.md#share-sounds-packs-and-usb-drives) come after the card's, from number 129 on.
 Program changes on `performance.select_channel` can recall a performance.
 [MIDI recall example](performances.md#recall-with-midi)
 
@@ -2268,22 +2433,24 @@ with its range. The useful ones:
 
 | Field | Meaning |
 |---|---|
+| `synth`, `core` | Which synth the TG plays, and what is that synth's own ([Other synths](#other-synths)). Left out: a DX7 |
 | `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32). A bank that isn't on the card: bank 1 is used, and it is said in the Problems menu |
 | `channel` | 1-16, `"omni"` or `"off"`. Changed while keys or pedals hold notes (also by Omni Off, CC 124): those notes end |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. `detune` is -99 to 99: a step is 2 cents on the DX7 (99 is all but two semitones), 1 on the other synths. |
-| `overdrive` | 0-60 dB of gain into a warm, tube-like saturation, before the TG's volume and filter. 0 (the default) is off, the sound untouched. About 10 warms the loud notes, 20 is well overdriven, 40 is fuzz; past that loud notes hardly change, and soft ones, tails and releases come up to meet them (with some grit in the last of a tail). The level is made up again, so it changes the tone more than the loudness; soft voices still come up, and loud chords come down. It is one for the whole TG: the notes of a chord growl against each other, as through a guitar amplifier. Volume and expression (CC 7 and 11) don't change the drive; velocity does. [Other synths](#other-synths) have it too (after their own filters). TG menu: Overdrive. |
-| `filter = { mode = "ladder", drive = 30, poles = 4 }` | The TG's filter, after `cutoff` and `resonance` (0-99). `mode`: `"classic"` (the default, the filter as it always was: a 4-pole lowpass; at cutoff 99 there is no filter at all, whatever the resonance: the others still colour the sound there); `"svf"`, a 2-pole state-variable filter whose resonance is held back as its level rises; `"ladder"`, four 1-pole lowpasses with a saturator in the resonance loop. Cutoff and resonance work alike in each, so a TG sounds much the same when its mode changes; in `svf` and `ladder` the top few steps of resonance (about 97-99) self-oscillate, at a level held by the filter. `drive` (0-99): `svf`, how much the level tames the resonance; `ladder`, how hard the input saturates (louder and grittier); 0 is linear but for that self-oscillation. `output` (`svf`): `"lowpass"` (the default), `"bandpass"`, `"highpass"` or `"notch"`. `poles` (`ladder`): 4 (the default, -24 dB an octave), 3, 2 or 1 (-6). The filter is one for the whole TG, not one a note; `svf` and `ladder` cost a little more than `classic`, which costs nothing at cutoff 99. TG menu: Filter. |
+| `overdrive` | 0-60 dB of gain into a warm, tube-like saturation ([The TG's overdrive](#the-tgs-overdrive)). 0 (the default) is off. TG menu: Overdrive. |
+| `tuning` | The TG's own scale ([Microtuning](#microtuning)). TG menu: Scale. |
+| `filter = { mode = "ladder", drive = 30, poles = 4 }` | The TG's filter, after `cutoff` and `resonance` (0-99) ([The TG's filter](#the-tgs-filter)). TG menu: Filter. |
 | `delay_send` | 0-99: how much of the TG goes to the delay (default 50) |
 | `compressor = { enabled = true, threshold = -20, ratio = 5, attack = 5, release = 200, pre_gain = 0 }` | The TG's compressor (these are the defaults): on or off; the threshold in dBFS (-60 to 0); the ratio (1-20, 1 is none); the attack (1-1000 ms) and release (10-5000 ms); a gain before it in dB (-24 to 24). The master compressor (see [Effects](#effects)) has the same settings. TG menu: Compressor. |
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
 | `velocity_low`, `velocity_high` | 1-127: the TG plays only notes struck within this range (the velocity as played, before the response curve). Velocity layers: two TGs on one channel, one `velocity_high = 99` and the other `velocity_low = 100`. TG menu: Note Limits → Vel Low, Vel High. |
 | `note_fade = { width = 12 }`, `velocity_fade = { width = 30 }` | The key range and the velocity range fade at their edges, so that layers cross over ([Soft layers](#soft-layers)) |
-| `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. A change while the TG plays crossfades over about 10 ms. |
+| `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Output Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. A change while the TG plays crossfades over about 10 ms. |
 | `polyphony` | 1-64: the most notes the TG plays at once (a pad 32, a bass 4); 0 (the default): `engine.polyphony` |
 | `phase` | Where each note's oscillators start. `"random"` (the default): at a random phase, so that every note sounds alike however many came before; a voice with oscillator key sync on starts at zero, as its own setting says. `"sync"`: at zero, as with key sync, whatever the voice has. Give `"sync"` to the TGs of a unison (several TGs playing one voice, detuned) to have them start each note in phase: a fat attack, then the detune's beating. TG menu: Phase. |
-| `pitch_bend`, `portamento`, `mod_wheel`... | Playing controls |
+| `mod_wheel = { range = 99, pitch = true, amplitude = false, eg_bias = false }` | How far the wheel goes (0-99), and which of the three it moves. `foot_control`, `breath_control` and `aftertouch` have the same fields, and move nothing until you say so. TG menu: Modulation. |
 | `pitch_bend = { range = 12, step = 1 }` | The bend's range in semitones (0-12). `step` 0 bends smoothly; 1-12 bends in steps of that many semitones, up to the range (range 12, step 1: a chromatic run to the octave). The wheel's travel is shared out evenly between the steps, so a wheel that sends only 7 bits reaches the top one too. |
 | `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. In mono it glides back too, when the upper key is let go. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
 | `mono = true` | One note at a time. Of several keys held the DX7 plays the highest, the other synths the last one struck: `mono_priority` has it otherwise. |
@@ -2294,18 +2461,42 @@ with its range. The useful ones:
 | `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see [Operator waves](#operator-waves)). |
 | `ops_on` | The operators that play: 63 (the default) all, else a bit each as the DX7 has them (32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6). Applied after the voice. A voice table's `on = false` fields set it, and a save writes it there: an operator turned off in the menu stays off. |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route (`{ from = "off" }`: none, where the settings have one) |
-| `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
+| `tempo = 96`, `time_signature = "3/4"` | This performance's tempo and time signature (see [Tempo](#tempo-and-midi-clock)) |
+| `name` | What it is called, where its file's name does not say so: the start-up performance |
 | `load_scripts = "arpeggio autochord"` | The scripts this performance needs, by name, apart by spaces. Each is loaded with the performance, from `SD:/lua/library/` (else `SD:/lua/scripts/`), and unloaded when the next performance doesn't name it; a script that was loaded already (at boot, say) is left alone. A script that is missing or fails is reported, and the performance plays without it. The console's `perf scripts NAME...` sets it for the current performance (`perf scripts -` clears it), and a save keeps it. See [Using Lua](using_lua.md#scripts-a-performance-needs). |
 | `gamepad = { a = "note:48" }` | This performance's game controller bindings, over the settings' (see [Game controllers](#game-controllers)) |
 | `mod = { lfos = { ... }, egs = { ... }, macros = { ... }, routes = { ... } }` | This performance's modulation: LFOs, envelopes, macros and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
 
-When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back
-in, so there is no click.
+#### The TG's overdrive
 
-**Echoes and reverb can go on into the next performance:** `performance.tails = true`, or *Performance → Echoes Go On*. Then only the notes
-fade out, and what the delay and the reverb have of them rings on while the new one loads. They take over the new performance's effects: if
-that has no reverb, or one of another type, the old reverb ends there; an echo goes on at the new time, level and feedback. Notes that are held
-do not go on.
+`overdrive` is gain, before the TG's volume and filter, into a saturation. The level is made up again, so it changes the tone more than the loudness:
+soft voices still come up, and loud chords come down.
+
+| dB | Sounds |
+|---|---|
+| 0 | as it was, untouched |
+| about 10 | warm on the loud notes |
+| 20 | well overdriven |
+| 40 | fuzz. Past that loud notes hardly change, and soft ones, tails and releases come up to meet them (with some grit in the last of a tail) |
+
+It is one for the whole TG: the notes of a chord growl against each other, as through a guitar amplifier. Volume and expression (CC 7 and 11)
+don't change the drive; velocity does. [Other synths](#other-synths) have it too, after their own filters.
+
+#### The TG's filter
+
+The filter is one for the whole TG, not one for each note. `cutoff` and `resonance` work alike in each `mode`, so a TG sounds much
+the same when its mode changes:
+
+| `mode` | |
+|---|---|
+| `"classic"` (the default) | the filter as it always was: a 4-pole lowpass. At cutoff 99 there is no filter at all, whatever the resonance, and it costs nothing; the other modes still colour the sound there |
+| `"svf"` | a 2-pole state-variable filter whose resonance is held back as its level rises |
+| `"ladder"` | four 1-pole lowpasses with a saturator in the resonance loop |
+
+- **`drive`** (0-99): in `svf`, how much the level tames the resonance; in `ladder`, how hard the input saturates, louder and grittier. At 0 both are linear, but for the self-oscillation below.
+- **`output`** (`svf`): `"lowpass"` (the default), `"bandpass"`, `"highpass"` or `"notch"`.
+- **`poles`** (`ladder`): 4 (the default, -24 dB an octave), 3, 2 or 1 (-6).
+- In `svf` and `ladder` the top few steps of resonance (about 97-99) self-oscillate, at a level held by the filter. These two cost a little more than `classic`.
 
 ## Sound in a performance
 
@@ -2361,7 +2552,7 @@ Each operator:
 | `amp_mod_sens` | 0-3 |
 | `velocity_sens` | 0-7 |
 | `on` | `false` silences the operator (in a performance: kept as `ops_on`) |
-| `wave` and its parameters, `amount_velocity`, `tx81z`, `eg_shift` | see Operator waves, below |
+| `wave` and its parameters, `amount_velocity`, `tx81z`, `eg_shift` | see [Operator waves](#operator-waves) |
 | `key_curve` | see [Beyond the DX7](#beyond-the-dx7) |
 
 Being Lua, a file may also name a voice once and use it on several TGs (`local bell =
@@ -2399,6 +2590,34 @@ The other fields of an operator:
 The msfa engine (the default) plays every wave. The mki and opl engines play W1-W8, and
 the others as a sine.
 
+On a carrier, `noise` gives a pitched noise band (breath, wind, a bowed or blown edge)
+or, wide, a plain hiss. At a smaller amount the sine stays under it, as breath under a
+flute. On a modulator it roughens what it modulates. With a TX81Z fixed frequency the
+band stays where it is whatever the key, for cymbals, hats and surf.
+
+Each table wave (`all`, `odds`, `evens`, `res`) at each setting of its parameters takes
+one of the engine's 64 table slots, a `cz` wave two and a `pd`, `ws` or `wt` wave eight, the
+sine being one for all of them (a morph's `amount` takes none: moving
+it is free); operators with the same wave and settings share them. When every slot is
+playing, a new one plays the sine, or a morph those of its steps there are, and the log says so.
+
+A blend's, a morph's or the noise's amount can move while you play: the modulation
+targets `op1.amount` to `op6.amount` ([Modulation](#modulation)) move it up or down from the voice's own.
+A morph's mix glides there across each block, so a sweep doesn't step.
+
+A CZ-style sweep: a saw that opens as each note starts and closes as it is held, from
+the TG's envelope 1 (an envelope moves the whole TG):
+
+```lua
+-- in a voice table
+ops = { { level = 99, wave = "pdsaw", amount = 0, count = 16 }, ... }
+-- in the performance
+mod = {
+  egs = { { rates = { 80, 40, 30, 60 }, levels = { 99, 30, 30, 0 } } },
+  routes = { { source = "eg1", target = "op1.amount", depth = 99, tg = 1 } },
+}
+```
+
 ### Beyond the DX7
 
 Some features of the DX7's successors, kept with the waves (not in the DX7 voice, so
@@ -2425,34 +2644,6 @@ synth.key_curve(1, { { 60, 0 }, { 120, -40 } })
 A curve no script has set is flat (no scaling). The Edit Voice menu has Random Pitch,
 PEG Range and PEG Vel Sw on the voice's page and Key Curve on each operator's; the patch
 editor has them too (its curves are always flat: it doesn't run scripts).
-
-On a carrier, `noise` gives a pitched noise band (breath, wind, a bowed or blown edge)
-or, wide, a plain hiss. At a smaller amount the sine stays under it, as breath under a
-flute. On a modulator it roughens what it modulates. With a TX81Z fixed frequency the
-band stays where it is whatever the key, for cymbals, hats and surf.
-
-Each table wave (`all`, `odds`, `evens`, `res`) at each setting of its parameters takes
-one of the engine's 64 table slots, a `cz` wave two and a `pd`, `ws` or `wt` wave eight, the
-sine being one for all of them (a morph's `amount` takes none: moving
-it is free); operators with the same wave and settings share them. When every slot is
-playing, a new one plays the sine, or a morph those of its steps there are, and the log says so.
-
-A blend's, a morph's or the noise's amount can move while you play: the modulation
-targets `op1.amount` to `op6.amount` (below) move it up or down from the voice's own.
-A morph's mix glides there across each block, so a sweep doesn't step.
-
-A CZ-style sweep: a saw that opens as each note starts and closes as it is held, from
-the TG's envelope 1 (an envelope moves the whole TG):
-
-```lua
--- in a voice table
-ops = { { level = 99, wave = "pdsaw", amount = 0, count = 16 }, ... }
--- in the performance
-mod = {
-  egs = { { rates = { 80, 40, 30, 60 }, levels = { 99, 30, 30, 0 } } },
-  routes = { { source = "eg1", target = "op1.amount", depth = 99, tg = 1 } },
-}
-```
 
 ### Soft layers
 
@@ -2516,7 +2707,8 @@ target by what a source gives: an LFO, an envelope, a macro, a controller, the v
 loud a TG is. The patch editor's [live page](patch_editor.md#the-live-page) edits it as it plays. Each target's value is its
 setting plus what every route to it adds. The sources are looked at every 5 ms, one value for the
 whole TG; most targets glide from one to the next at audio rate, so they do not step. That is fine for an LFO or
-an envelope, and not for one sound to modulate another: for that there are the DX7's operators.
+an envelope, but too slow for one sound to modulate another: for that there are the DX7's operators.
+([Most of the other synths](#what-moves-each-note) can move each note by itself as well.)
 
 ```lua
 mod = {
@@ -2546,14 +2738,16 @@ mod = {
 |---|---|
 | `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note`, `eg1`-`eg8` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); `macro1`-`macro8`, `tg1_level`, `tg2_level`, ... (0 to 1); a script's source by name |
 | `by` | a second source (any of the above), which scales the depth: at 0 the route does nothing, at 1 all of it |
-| `target` | what moves (below); `"tg2.cutoff"` names the TG |
+| `target` | [what moves](#what-can-be-moved); `"tg2.cutoff"` names the TG |
 | `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
 | `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
 | `channel` | only the controllers or notes on this channel (1-16), for `source` and `by` |
 | LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1; `key_sync = true`: every note on starts it again (a `channel`, 1-16: that channel's notes only) |
 | Envelope | `rates` and `levels`: four each, 0-99, as a voice's EGs have them; `trigger`: `"single"` (the default) or `"multi"`; `channel`: only that channel's notes |
 
-**Macros** (`macros`, the sources `macro1`-`macro8`) are eight controls of the performance's own, 0-127.
+#### Macros
+
+Macros (`macros`, the sources `macro1`-`macro8`) are eight controls of the performance's own, 0-127.
 One macro can move any number of things, each by its own depth. They are in Performance → Macros,
 by the names the performance gives them (16 characters), and saved with it as they are. `macro1` is a target
 too: put a knob on it with `midi.cc[20] = "macro1"` or MIDI learn, and the same knob is the right one
@@ -2571,6 +2765,8 @@ whichever synths it plays. At 0 the sound is as it was, and turning one up only 
 | 5 Darker | a lower cutoff on every TG |
 
 Their values are saved with the performance. As soon as a performance has a route of its own from a macro, the macros are its own, and these are gone from it.
+
+#### Levels and envelopes
 
 **A TG's level** (`tg1_level` and so on) is how loud the TG is before its volume: about 0.5 for a loud note,
 1 for a loud chord or more. It follows the sound up within `level_attack` ms (5) and down within
@@ -2601,8 +2797,10 @@ mod = {
 The DX7II's other pan sources are already sources here: route `lfo1`, `velocity` or
 `note` (the key) to `pan` instead, with the depth as the pan range.
 
-Targets have the same names everywhere: in a performance file, the CC map, MIDI learn
-and a route.
+#### What can be moved
+
+What can be moved is a *target*. Targets have the same names everywhere: in a route, the CC map (`midi.cc`), MIDI learn, a controller file, an action (`set:`) and
+OSC. A route moves the target around its setting; the others set it.
 
 - **Per TG**, in the units a performance file has: `cutoff`, `resonance`, `filter.drive`,
   `overdrive` (0-60 dB),
@@ -2621,17 +2819,18 @@ and a route.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
   compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
+- **What every synth has under one name,** whichever of its parameters that is: `brighter` and `longer` (0-99, added to the voice's own and never saved), as the macros have them.
 - **The matrix itself:** `mod.lfo1.rate` (Hz, 0.01 to 50), so that an LFO speeds up by the wheel. One that goes by
   the beat leaves it while a route moves its rate, and is with it again after. `mod.route2.depth` is the depth of the second route in the list,
   in that route's units: with a depth of 0 there, the wheel and the aftertouch can each open it.
 - **A script's setting** that is a number: `"script.arpeggio.gate"`. The script plays by it as it is moved; its
   menu shows, and a save keeps, what was set.
 
-The same names work for a CC, MIDI learn and OSC, which set them. So does `tempo`, the tempo that plays (beats a
-minute): `midi.cc[21] = "tempo"`. It moves a performance's own tempo too, where `tempo.bpm` is only for
-those that have none. No route moves the tempo.
+**Not for a route:** the venue EQ (`venue_eq.low_gain`) and `tempo`, the tempo that plays in beats a
+minute. A knob can have them: `midi.cc[21] = "tempo"`. It moves a performance's own tempo too, where `tempo.bpm` is only for
+those that have none.
 
-An LFO that the wheel speeds up, and a vibrato that the wheel and the aftertouch both open:
+**An example:** an LFO that the wheel speeds up, and a vibrato that the wheel and the aftertouch both open:
 
 ```lua
 mod = {
@@ -2669,9 +2868,9 @@ skipped from then on.
 
 Ways to get voices in:
 
-- **The library** (below), for collections as they come: any names, folders and zips.
-- **Edit Voice → Store** saves the current voice into a bank slot (of a file with more in it than one bank, the first bank is the one listed; the rest stays as it is), and **Edit Voice → Keep** into
-  the first free one of your favourites.
+- **The [library](#the-library),** for collections as they come: any names, folders and zips.
+- **Edit Voice → Store** saves the current voice into a bank slot, and **Edit Voice → Keep** into
+  the first free one of your favourites. (Of a file that holds more than one bank, the first is the one listed. The rest stays as it is.)
 - **A bank dump** sent over MIDI is saved as a new bank (after the highest; never bank 1,
   the built-in one): `000006_received.syx`. The same one sent again is not saved again. It is compared only
   with the banks that were received so: one of your own sent back to the Pi becomes a second copy, and yours,

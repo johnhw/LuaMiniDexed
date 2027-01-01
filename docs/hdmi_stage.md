@@ -15,11 +15,13 @@ there at the next start too. With none, it lasts until power off, as this dashbo
 
 Or, in the [serial or telnet console](using_lua.md#the-serial-console), run the
 command below. With a keyboard connected to the Pi, press **F11** and type
-the command with a leading colon (`:set screen.dashboard "hdmistage"`).
+the command with a leading colon (`:set screen.dashboard hdmistage`).
 
 ```text
-set screen.dashboard "hdmistage"
+set screen.dashboard hdmistage
 ```
+
+A dashboard set so lasts until power off.
 
 To switch back, set `screen.dashboard` to `hdmilayout` or the name you were
 using before. To start with the stage dashboard every time, set this in
@@ -32,8 +34,8 @@ screen.dashboard = "hdmistage"
 ## Make it yours
 
 Copy [`hdmistage.lua`](../examples/scripts/hdmistage.lua) to a new name
-in `lua/library/` on the card. Use that name in the console command or dashboard
-setting. Edit its widgets to show a cue label, countdown, parameter value or
+in `lua/library/` on the card, one that begins with `hdmi` (`hdmimine.lua`): it is then under **Screen → Dashboard** too, as *Mine*.
+Or use that name in the console command or the setting. Edit its widgets to show a cue label, countdown, parameter value or
 anything else your script can read. A single line of large text can take a
 number, a string or a function that returns either. Give each widget enough
 rows for its font and enough columns for the longest label you expect.
@@ -62,15 +64,14 @@ rows for its font and enough columns for the longest label you expect.
 
 ![LuaMiniDexed in round, slab, italic, meter, inline and signal on the QEMU HDMI screen](images/hdmi_fonts_more.png)
 
-All 12 faces draw printable ASCII. Letter widths vary, and digits share a
-width within each face so a counter stays in place as it changes. The height
-includes room for descenders. The six existing names keep their previous
-heights. If a fixed-width layout is tight, check it with the longest label
-you use, as the individual widths have changed.
+All 12 fonts draw printable ASCII. Letter widths vary, and digits share a
+width within each font so a counter stays in place as it changes. The height
+includes room for descenders. If space is tight, check the layout with the longest label
+you use.
 
 When text is too long, it ends in two dots. Use `smaller = { "compact" }` to
-try a face that fits before shortening the text. The stage dashboard uses
-this for the performance name. Leave `fg` unset to keep the colours of
+try a font that fits before shortening the text. The stage dashboard uses
+this for the performance name. Its two fonts, for the name and the tempo, are in the main menu under **Stage Fonts**. Leave `fg` unset to keep the colours of
 `shadow` and `signal`.
 
 The following widgets can go inside a panel's `widgets` list. For example,

@@ -2,10 +2,10 @@
 -- other notes of the chosen chord above it, on the same channel.
 --
 -- Menu (at the end of the main menu):
---   Chord        Off, Major, Minor, 7th, Maj7, Min7, Sus4, Power or Octave
+--   Auto Chord   Off, Major, Minor, 7th, Maj7, Min7, Sus4, Power or Octave
 --   Chord Hold   On: the chords go on sounding after the keys are let go,
 --                until a key goes down with none held (the next chord);
---                with Chord Off, keys are not held
+--                with Auto Chord Off, keys are not held
 --
 -- Both are saved with the performance (a performance saved with them off
 -- turns them off). A note ends with the last key that plays it (with

@@ -77,11 +77,11 @@ local Cues = {
 ```
 
 A file plays at the sequencer's tempo, whatever tempo was saved in it, on the channels it has. A loop is as long as the
-file, in whole bars. MIDI > Time Sig says how long a bar is (4/4 as it comes). A cue whose file is missing has no address, and the log says why. The notes are on the beat to
+file, in whole bars. **MIDI → Time Sig** says how long a bar is (4/4 as it comes). A cue whose file is missing has no address, and the log says why. The notes are on the beat to
 about 3 ms, whatever else the scripts do.
 
 A new cue here has the address `/cue/go/` and its name. Give the cues a channel that no other player uses. Load it again
-with `script reload` on the console, or [as you edit](live_coding.md); its old addresses go with the old version.
+with `script load cues` on the console, or [as you edit](live_coding.md); its old addresses go with the old version.
 
 ## Rehearse the clock
 

@@ -33,11 +33,13 @@ tg = {
 
 ## A drone
 
-**In the menus:** TG menu → **Drone**, On. Each key you play then goes on when you let it go, until you play it again. Turning Drone Off ends them all. In mono there is one note, the last. Pedals do as ever. A performance keeps the switch, not the notes: loaded, it waits for a key.
+There are two ways: a switch in the menus, for a drone that you play, and a script, for one that begins by itself.
 
-A panic (All Sound Off, CC 120) ends a drone. An All Notes Off does not, so a visitor's keyboard cannot stop it. The [granular synth](../src/cores/grain/README.md#what-another-tg-plays) can make a cloud of what you play over it.
+**In the menus:** TG menu → **Drone**, On. Each key you play then goes on when you let it go, until you play it again. Turning Drone Off ends them all. In mono there is one note at a time. Pedals work as always. A performance keeps the switch, not the notes: once loaded, it waits for a key.
 
-**By itself, as the performance is loaded:** a script.
+A panic (All Sound Off, CC 120) ends such a drone. An All Notes Off does not, so a visitor's keyboard cannot stop it. The [granular synth](../src/cores/grain/README.md#what-another-tg-plays) can make a cloud of what you play over it.
+
+**By itself, as the performance is loaded:** a script. It plays notes like any others, so an All Notes Off ends these.
 
 Reserve a TG for the drone and set its channel to **Off**, so the
 keyboard plays your other parts. Give it a voice that holds as long as its key does, such as
@@ -64,11 +66,13 @@ if not performance.loading() then start() end   -- and as you turn it On
 return { unload = stop }                        -- Off, or another performance: silent
 ```
 
-An All Notes Off ends it, and so does an All Sound Off (CC 120), whoever sends it: a guest's keyboard with a panic button silences every
-part, the drone's too. To have it back, turn the script Off and On, or load the performance again (a press on it in Load says only that it plays, if
-nothing was changed): a button does that with
-`controls.buttons = { { pin = 16, click = "perf_reload" } }` (what you changed and did not save goes, but undo brings it back). A guest's System
-Reset also empties loops that were not saved: save the performance first. With `midi.notes_off_by_device` ([below](#several-people-at-one-box)), and TG 8's channel off, a keyboard's does not.
+**If a guest's keyboard ends it:** an All Notes Off and an All Sound Off (CC 120) both do, whoever sends them.
+
+- To have it back, turn the script Off and On, or give a button the action `perf_reload`, which loads the performance again:
+  `controls.buttons = { { pin = 16, click = "perf_reload" } }`. What you changed and did not save goes, but undo brings it back. (A press on the performance in Load does not help: if
+  nothing was changed, it says only that it plays.)
+- To keep a keyboard's All Notes Off from ending it, set `midi.notes_off_by_device` ([below](#several-people-at-one-box)) and leave TG 8's channel off. An All Sound Off still ends it.
+- A System Reset also empties loops that were not saved, so save the performance first.
 
 ## An hour, recorded
 
@@ -143,4 +147,4 @@ tempo.source = "internal"               -- nobody's clock takes the tempo
 4. **The volume knob** says what it does: its click mutes, and turned up it is heard again.
 5. **Begin and end in silence:** load the performance before the guests come. At the end turn the volume down, then mute.
 
-`tempo.source` is [explained here](configuring.md#midi), the rest under [MIDI](configuring.md#midi) and [Controls](configuring.md#controls).
+More on [the tempo's source](configuring.md#tempo-and-midi-clock), [the MIDI settings](settings.md#midi) and [the panel's actions](configuring.md#controls).

@@ -1,8 +1,8 @@
 -- transpose.lua: an example user script. Transposes the notes played on
 -- every channel, with a "Transpose" item at the end of the main menu.
 --
--- Copy it to SD:/lua/scripts/ (it then loads at every boot), or send it
--- over MIDI: tools/lua-sysex.py load transpose.lua --port "MiniDexed"
+-- On the release's card it is in Performance > Scripts: On for this performance, Always for
+-- every one. Or send it over MIDI: tools/lua-sysex.py load transpose.lua --port "MiniDexed"
 --
 -- Each note off goes to the note its note on played, even if the
 -- transposition changed in between, so no note hangs.

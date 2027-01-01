@@ -52,7 +52,8 @@ Use the labels printed on your module to identify the terminals.
 - **Sustain or expression pedal on a MIDI keyboard or controller.** Plug the pedal into its
   matching controller input and let the controller send MIDI. Check the MIDI channel and
   the control change it sends. The default map uses CC 64 for sustain and CC 11 for
-  expression. An analogue expression pedal needs a controller or interface that reads it.
+  expression. The Pi has no analogue input, so an analogue expression pedal needs a controller
+  that reads it, or an I²C converter and a script such as [`sensor.lua`](../examples/scripts/sensor.lua).
   [MIDI mapping](configuring.md#midi)
 - **Foot controller sending MIDI buttons.** For a button action, configure the controller
   to send a press and a release. LuaMiniDexed treats a value of 64 or higher as down and a
@@ -66,8 +67,14 @@ add the button to that list.
 controls.buttons = { { pin = 27, click = "panic" } }
 ```
 
+Other useful actions for a button or pedal are `tap` (tap tempo), `perf_up` and `perf_down` (the next
+performance, or the one before), `record_toggle` and `tg_mute:2` (TG 2 silent, or heard again).
+[All the actions](configuring.md#controls)
+
 ## Displays, LEDs and MIDI sockets
 
+- **An I²S DAC** uses GPIO 18 (pin 12) for BCK, GPIO 19 (pin 35) for LCK and GPIO 21 (pin 40) for
+  DIN. Connect its power and ground as the board's maker says. These pins are fixed.
 - **I²C displays** use SDA on GPIO 2 (pin 3) and SCL on GPIO 3 (pin 5). Give each device on
   the bus a distinct address. Set the display type and address to match your hardware.
   [LCD and OLED settings](configuring.md#displays) · [HT16K33 segment displays](segments.md)
@@ -78,7 +85,7 @@ controls.buttons = { { pin = 27, click = "panic" } }
   free, GPIO 23 (pin 16) and GPIO 24 (pin 18) are examples for `fault_led.pin` and
   `midi_led.pin`. Use a series resistor with each LED. [LED settings](settings.md#midi_led)
 - **DIN MIDI sockets** need a MIDI interface circuit between the socket and the Pi's UART.
-  The diagram identifies the Pi side, TXD for MIDI OUT and RXD for MIDI IN. See the circuit
+  On the Pi's side, MIDI OUT is TXD, GPIO 14 (pin 8), and MIDI IN is RXD, GPIO 15 (pin 10). See the circuit
   examples before wiring a socket. [MiniDexed hardware wiki](https://github.com/probonopd/MiniDexed/wiki/Hardware)
 
 ## Choose a wiring check
@@ -126,7 +133,7 @@ What it can see by itself is ticked off at once. For the rest there are three an
 | **No, try again** | `N` | any D, three times | press twice |
 | **No, switch it off for now,** and go on | `D` | any E, three times | hold |
 
-A knob that works answers too: turn it to choose, press it. If nothing comes from a part for 15 seconds, holding a knob
+A knob that works answers too: turn it to choose, press it. On a game controller, A is yes and B is no. If nothing comes from a part for 15 seconds, holding a knob
 that works for two seconds passes over it: you may not have it. A MIDI keyboard, a button and a knob can answer once they have been seen to work.
 
 **It adapts to your wiring where it can.** A knob that counts backwards is turned round. A knob, or a single wire of it, on

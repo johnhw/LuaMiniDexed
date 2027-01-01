@@ -118,15 +118,27 @@ Phone for a phone or a window as narrow, Wide where all of it fits (about
 
 ### Other synths
 
-**Synth**, at the top of a TG's tab, chooses what the TG plays: the DX7, **Pulse wave (square)**, a plain pulse wave with one
-envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64's sound chip, a whole one for each note, **Retro**, the sounds of old home computers and consoles, **Sampler**, a player of soundfonts and WAV files, **Analogue**, an old analogue synth, **Electric Piano**, **Granular**, clouds of grains, or **Drums**, a kit on one TG. Each TG has its own, so one performance can have several.
+**Synth**, at the top of a TG's tab, chooses what the TG plays. Each TG has its own, so one performance can have several:
+
+| Synth | What it is |
+|---|---|
+| **DX7** | six operators, as the rest of this page has them |
+| [**Analogue**](../src/cores/analog/README.md) | two oscillators and a filter for each note, as old analogue synths have them |
+| [**Drums**](../src/cores/drums/README.md) | a drum kit on one TG |
+| [**Electric Piano**](../src/cores/epiano/README.md) | a model of tines, hammers and pickups |
+| [**Granular**](../src/cores/grain/README.md) | clouds of grains: short pieces of a sound |
+| [**Pad**](../src/cores/pad/README.md) | long soft waves made of a sound's harmonics |
+| [**Retro**](../src/cores/retro/README.md) | the sounds of old home computers and consoles |
+| [**Sampler**](../src/cores/sampler/README.md) | soundfonts, SFZ and WAV files |
+| [**SID**](../src/cores/sid/README.md) | the C64's sound chip, a whole one for each note |
+| [**Pulse Wave**](../src/cores/square/README.md) | a plain pulse wave with one envelope |
 
 - The voice you leave stays with the TG: choose the DX7 again, and it is back with its edits. Undo takes the choice back too.
 - The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those
   that it does nothing by. In an **envelope**, drag A, D and R along for how long the attack, decay and release take, and S, or D, up and down for the
   sustain. The drawing shows no times: a longer stage is a higher value.
-- **The Pad's envelopes** are the DX7's, drawn and dragged as an operator's are: a point sideways for its rate, up and down for its level. **Level by key** shows how loud each key is, by the output level, the break point, and each side's curve and depth.
-- **The Pad, the SID, Retro and the Sampler** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
+- **The envelopes of the Pad, Analogue and Granular** are the DX7's, drawn and dragged as an operator's are: a point sideways for its rate, up and down for its level. **Level by key** shows how loud each key is, by the output level, the break point, and each side's curve and depth.
+- **All but the Drums and the Pulse Wave** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
   **Add a route**, then choose the source, what it moves (→) and how far, in that thing's own units. A second source (×) scales it: vibrato as far as the mod wheel is up,
   say. Each envelope and LFO says in its title what it moves. × at the right takes a route out ([What moves each note](configuring.md#what-moves-each-note)).
 - **A change in the Pad's Wave** makes the wave anew, which is heard about half a second after the slider rests; until then the old one plays. If it takes longer the title says how far it is.
@@ -320,7 +332,7 @@ shown.
    is listed first, by its place ([Files](#files)).
 
 - **Up** and **Down** move a voice: it changes places with its neighbour. With a mouse, drag a place onto any other to
-  swap the two, or a voice from the right onto a place. **Clear** (Delete) empties a place.
+  swap the two, or a voice from the right onto a place. **Clear** (Delete) empties a place, and **Empty all** every one.
 - The box under the places has the name of the voice in the place chosen, 10 characters at most. A new name is the bank's alone.
 - **Open…** puts a bank from a file in place of the 32. **Undo** takes back each change of the bank, that one too.
 - The voices are copies: if you edit a TG later, put its voice in again.
@@ -450,7 +462,7 @@ matrix, what scripts saved). On the Pi, TGs that a file leaves out are off.
 |---|---|
 | Design on the computer, then send the whole setup | **Pi over MIDI… → Send this one** |
 | Edit the sound now playing on the Pi | [Live](#the-live-page) |
-| Transfer a performance without a MIDI connection | Export a JSON file and copy it to the Pi's card |
+| Transfer a performance without a MIDI connection | Export a JSON file and [copy it to the Pi's card](#as-a-file) |
 
 For **Pi over MIDI…**, connect to the Pi in both directions. Use a USB
 connection with the Pi in [gadget mode](settings.md#usb) on a supported Pi,
@@ -481,8 +493,8 @@ true` accepts it. From a command line, [`tools/lua-sysex.py`](../tools/lua-sysex
 `perf FILE.json --port NAME [--store]`, `get --port NAME [-o FILE.json]` and
 `load FILE.lua --port NAME [--store | --library]`.
 
-**Scripts** (the Performance tab) names the scripts the performance needs,
-apart by spaces: `arpeggio autochord`. The Pi loads them with the performance
+**Scripts** (on the Performance tab) names the scripts the performance needs,
+separated by spaces: `arpeggio autochord`. The Pi loads them with the performance
 and unloads them when the next performance doesn't name them, so a sound
 that is "this voice with this arpeggio" is one performance. A release's card
 has the example scripts in `lua/library`. The editor itself doesn't run
@@ -519,24 +531,26 @@ edits, save the performance on the Pi.
 |---|---|---|
 | **MIDI port** | a MIDI cable both ways, or USB: whatever MIDI port of this computer reaches the Pi | Chrome, Edge, Firefox |
 | **Network** | `network.web_midi = true` in the Pi's `minidexed.lua`, and its name or address, typed: `minidexed.local`, or `192.168.1.50`. The ones that worked are offered again | all, for the page as a file on the computer |
-| **Bluetooth** | a kernel with [Bluetooth](configuring.md#midi-over-bluetooth). The browser lists what is near | Chrome, Edge |
+| **Bluetooth** | a kernel built with [Bluetooth](configuring.md#midi-over-bluetooth), which no release has. The browser lists what is near | Chrome, Edge |
 | **USB serial** | a USB serial cable to the Pi's [MIDI pins](wiring.md), at `midi.baud_rate = 31250`, as it comes | Chrome, Edge, on a computer |
 
-- **The page cannot search the network:** no browser lets a page do that. The Pi shows its address in Status.
-- **Network is off as it comes,** as it has no password: whoever is on your network can play, and set every parameter. So could a web site that you visit
+- **The page cannot search the network:** no browser lets a page do that. The Pi shows its address on its display as it starts, and in the HDMI dashboard's Network panel.
+- **Network is off until you turn it on,** as it has no password: whoever is on your network can play, and set every parameter. So could a web site that you visit
   there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless `lua.script_sysex_network` allows them.
-- A page from the web instead of a file must be named in `network.web_midi_origins`. The [patch editor's own](https://johnhw.github.io/patch_editor/index.html) is there as it comes. A browser may refuse such a page all the same: then use the file.
+- A page from the web instead of a file must be named in `network.web_midi_origins`. The [patch editor's own](https://johnhw.github.io/patch_editor/index.html) is there already. A browser may refuse such a page all the same: then use the file.
 - One page at a time by the network: a new one takes the connection.
 - Bluetooth and USB serial have been tried with stand-ins only, not with a real browser and Pi.
 
-**To the Pi, as a file:** export the performance, and copy the `.json` file into a
+### As a file
+
+**To the Pi:** export the performance, and copy the `.json` file into a
 performance bank on the card, for example
 `performance/001_Bank/000010_My Pad.json` (the number sets its place in the
 bank). It is listed and loads like any other performance. You can copy it
 with the card in a computer, or over FTP while the Pi runs (with
 `network.ftp = true`).
 
-**From the Pi:** on the Pi, Performance → Save → Export JSON writes the
+**From the Pi:** there, **Performance → Save → Export JSON** writes the
 current performance to `export/BANK_NUMBER_NAME.json` on the card. Import that file
 here. A Pi performance that names its voices by bank and number, rather
 than holding them, has nothing for the editor to play: export it from the

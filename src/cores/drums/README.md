@@ -1,11 +1,11 @@
-# The core `drums`
+# Drums (the core `drums`)
 
 <!-- In the lists: a drum kit on one TG: up to sixteen computed drums, each on its own keys or struck with another; or one of them over the whole keyboard -->
 A drum kit on one TG: up to sixteen computed drums, each on its own keys or struck with another as its layer, with no samples. Or one of them over the whole keyboard, as a bass or a tuned tom. In stereo. **A draft:** its kits may still change.
 
-```
-SYNTH_CORE="dexed drums" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
-```
+**To play it:** a TG's menu → **Synth** → **Drums**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
+
+Of the 12 kits, *Plain Kit* is the one to begin with. The last three play one drum over the whole keyboard: *Boom Bass*, *Tuned Toms* and *Tuned Metal*.
 
 ## What a drum is
 
@@ -27,7 +27,7 @@ SYNTH_CORE="dexed drums" qemu/build.sh      # or tools/build.sh, tools/build-hw-
 | 70 | as a string or a skin dies away |
 | 99 | falls at once, with a long tail: the click of a kick's bend |
 
-Levels are a DX7's output levels, 0.75 dB a step.
+Tone Level, Noise Level and Modulator are a DX7's output levels, 0 to 99, 0.75 dB a step. A drum's *Level* is in dB.
 
 ## Layers
 
@@ -74,6 +74,12 @@ The matrix and curves move every number of them but the keys, the layers, the ch
 The effects, the TG's filter and the compressor are the TG's, so all drums have the same. For a drum with its own echo, play the same kit on a second TG with a range of keys.
 
 ## Its files
+
+To build a kernel with it:
+
+```
+SYNTH_CORE="dexed drums" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
+```
 
 | File | What |
 |---|---|

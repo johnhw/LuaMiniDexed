@@ -2,10 +2,12 @@
 
 ![A LuaMiniDexed build with a small display, two knobs and audio and MIDI sockets](docs/images/Mercury_LuaMiniDexed.png)
 
-**Turn a Raspberry Pi into a DX7-style FM synthesizer.** Play classic DX7 voices,
-layer sounds from several synth parts and shape them with effects and modulation.
-LuaMiniDexed boots directly from the SD card. Its Lua scripts let you customise
-the menus, controls and MIDI behaviour.
+**Turn a Raspberry Pi into a DX7-style FM synthesizer, with nine other synths beside it.**
+Play classic DX7 voices, layer sounds from several synth parts and shape them with effects
+and modulation. Any part can be a sampler, an analogue synth, an electric piano, a drum kit
+or [another synth](docs/features.md#the-synths) in place of the DX7. Record what you play, and share your
+sounds on a USB drive. LuaMiniDexed boots directly from the SD card. Its Lua scripts let you
+customise the menus, controls and MIDI behaviour.
 
 **LuaMiniDexed** is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed) ([what differs](#coming-from-minidexed)).
 
@@ -32,6 +34,8 @@ the menus, controls and MIDI behaviour.
 |---|---|
 | Set up and play | [Quick start](docs/quickstart.md) |
 | See what the instrument can do | [Feature map](docs/features.md) |
+| Hear what it can do | The [showcase](examples/performances/README.md), eight performances that play by themselves: bank 126 on the release card |
+| Edit sounds in a browser, or the Pi's own sound as it plays | [Patch editor](docs/patch_editor.md) |
 | Fix a problem or find the logs | [Troubleshooting](docs/troubleshooting.md) |
 | Save sounds, layer or split a keyboard, or set up a gig or DAW project | [Play and organise performances](docs/performances.md) |
 | Find the right guide or reference | [User guide index](docs/README.md) |

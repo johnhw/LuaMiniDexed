@@ -1,12 +1,10 @@
-# The core `retro`
+# Retro (the core `retro`)
 
 <!-- In the lists: what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps -->
 What the sound chips of the old home computers, consoles and arcade machines had in common, and none of them in particular: square,
-triangle and saw, a shift register's noise, and their coarse steps. No filter in the voice, and no samples. All of it is our own code. It is a draft. For the C64's chip, with its filter, there is [`sid`](../sid/README.md).
+triangle and saw, a shift register's noise, and their coarse steps. No filter in the voice, and no samples. All of it is our own code. For the C64's chip, with its filter, there is [`sid`](../sid/README.md). **A draft:** its voices may still change.
 
-```
-SYNTH_CORE="dexed retro" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
-```
+**To play it:** a TG's menu → **Synth** → **Retro**, then turn **Voice** through its factory voices. What is below is under **Edit Voice**. The release's card has it.
 
 A TG plays up to 32 notes, each with two oscillators and an envelope. After them come the TG's own overdrive, volume, filter and compressor, as in every synth core ([configuring.md](../../../docs/configuring.md#other-synths)): no chip had those, and they are off until you turn them on.
 
@@ -24,7 +22,7 @@ A TG plays up to 32 notes, each with two oscillators and an envelope. After them
 | Envelope | attack, decay, sustain, release, 1 ms to 30 s |
 | EG 1 and 2, LFO 1 and 2, Routes (1 to 8) | what moves each note by itself ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
-The mod wheel gives vibrato; any controller can move the width instead (Modulation, Width).
+The mod wheel gives vibrato; any controller can move the width instead (Modulation, Width), and CC 74 does.
 
 ## How a sound is made
 
@@ -38,7 +36,7 @@ The mod wheel gives vibrato; any controller can move the width instead (Modulati
 | a buzzing bass | Osc 2 a triangle of width 1 with 4 bits, *gate*, and some cents of `fine` between the two |
 | an echo's or a chorus's thickness | two pulses, 5 to 10 cents apart |
 
-Arpeggios and tunes are not the synth's: a script plays them: [`chiptune.lua`](../../../examples/scripts/chiptune.lua), or your own ([`docs/using_lua.md`](../../../docs/using_lua.md)).
+Arpeggios and tunes are not the synth's. A script plays them: [`chiptune.lua`](../../../examples/scripts/chiptune.lua), or your own ([`docs/using_lua.md`](../../../docs/using_lua.md)).
 
 ## How it sounds, and what it costs
 
@@ -47,6 +45,12 @@ There is next to nothing beside a wave's harmonics: about 90 dB below them at 48
 Why it is made so, and times: [`notes/engines.md`](../../../notes/engines.md#retro-srccoresretro).
 
 ## Its files
+
+To build a kernel with it:
+
+```
+SYNTH_CORE="dexed retro" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
+```
 
 | File | What |
 |---|---|

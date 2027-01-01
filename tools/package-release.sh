@@ -172,8 +172,8 @@ readme dx7-kernels-readme.txt "MiniDexed $VERSION: kernels with the DX7 alone" >
 
 # 8. The zips
 step "zips in $OUT"
-(cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt docs lua-modules examples tools)
-(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs lua-modules examples tools patch_editor)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt docs src lua-modules examples tools)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs src lua-modules examples tools patch_editor)
 (cd "$STAGE" && zip -qr "$OUT/$NAME-editor.zip" patch_editor)
 (cd "$STAGE" && zip -qr "$OUT/$NAME-dx7-kernels.zip" dx7-kernels)
 cp "$STAGE"/patch_editor/minidexed-*.html "$OUT/"	# (downloads of their own: the way that users are told)

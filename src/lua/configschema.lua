@@ -374,7 +374,7 @@ M.schema = {
       if v <= most then return v end
       return most, ("%s is more than %d: %d"):format(tostring(v), most, most)
     end },
-  { "engine.oversampling",              "number", nil,          "the TGs' sound, whichever synth they play, made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32 (the pad and the SID: 2 at least; the SID 4 at most at 48 kHz); less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32,
+  { "engine.oversampling",              "number", nil,          "the TGs' sound, whichever synth they play, made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32 (the pad, the SID, the analogue synth and the drums: 2 at least; the SID 4 at most at 48 kHz); less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32,
     init = function() return 1 end,
     fix = function(v)
       local power = 1
@@ -550,7 +550,7 @@ M.schema = {
   { "network.web_midi_port",            "number", 8080,         "its TCP port", min = 1, max = 65535 },
   { "network.web_midi_origins",         "string", "https://johnhw.github.io", "whose pages may connect, beside a file on the computer and its own server: where they are from, apart by spaces (the patch editor's own page; *: anyone's)" },
 
-  { "bluetooth.midi",                   "bool",   false,        "experimental, tried on no hardware yet, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md)", needs = "network", safe = 1 },
+  { "bluetooth.midi",                   "bool",   false,        "experimental, tried on a Pi 4 alone, and only in a kernel built with BLE=1, for a Pi 3 or 4: MIDI over Bluetooth Low Energy; a tablet, phone or computer finds the Pi by network.hostname and plays it (device ble). Anyone near can: there is no pairing. It needs a firmware file and enable_uart=1 (docs/configuring.md)", needs = "network", safe = 1 },
 
   { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), in place of a host for USB keyboards. Not on a Pi 5" },
   { "usb.gadget_pin",                   "pin",    nil,          "with usb.gadget, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode; nil: none" },

@@ -35,7 +35,7 @@ Change an abbreviation in Lua if it is hard to read, for example in
 require("segments").Names["cutoff"] = "Cut"
 ```
 
-The [walkthrough](wiring.md) offers a test for each candidate address.
+The [walkthrough](wiring.md#let-it-try-each-part-with-you) offers a test for each candidate address.
 **Only answer Yes if you know the device is an HT16K33.** The address cannot tell
 the Pi what is there. Look for every segment, then digits in order from 1.
 On a newly found board, try again to step through four digits, four alphanumeric,
@@ -52,6 +52,7 @@ This example uses two Quad Alphanumeric backpacks at 0x70 and 0x71 as
 one eight-character display. A separate two-digit board at 0x72 shows
 TG 1's volume in hex. A board at 0x73 shows the performance number.
 You can use any one entry by itself if you have fewer displays.
+There can be up to eight entries.
 
 ```lua
 display.segments = {
@@ -72,7 +73,7 @@ display.segments = {
 | `brightness` | 0 (faintest) to 15, default 5 |
 | `idle_ms`, `dim` | If set, dim after this long without a change to the text. The dim level defaults to 0. |
 | `name_ms` | How long a four shows the label, 0–60000 ms |
-| `target` | A fixed [control target](configuring.md) such as `"master_volume"` or `"tg3.cutoff"`. Include the TG for a TG parameter. |
+| `target` | A fixed value to show, by the name that [MIDI CCs](configuring.md#midi) and [modulation](configuring.md#modulation) use for it, such as `"master_volume"` or `"tg3.cutoff"`. Include the TG for a TG parameter. |
 | `mode` | See below |
 | `format` | `"decimal"`, `"hex"` or `"normalised"` |
 | `zeros`, `align` | Numbers align right. Leading zeros default on for two digits only. `align = "left"` pads on the right with spaces instead. |

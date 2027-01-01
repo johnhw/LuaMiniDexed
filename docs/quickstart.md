@@ -15,7 +15,7 @@ Connect your instrument, hear a sound and choose one you want to keep. You can d
 |---|---|
 | Raspberry Pi and power supply | Start with a Pi 4 if you are choosing a board. It is the most tested model. Use a power supply rated for your model. |
 | microSD card | Use a card of 8 GB or more for the release image. Back it up first if it has files you want to keep. |
-| A way to hear it | The release is set up for an I²S DAC, a small audio board such as a PCM5102A. Connect its output to powered speakers, an amp or mixer, or use a headphone output if your unit has one. A TV with speakers works too on a Pi 2, 3 or 4: with the screen on, as on the release card, it has the sound beside the DAC with nothing to set. A Pi 5, a Pi 1 and a Zero send no sound over HDMI. For a Pi's own headphone jack, see [Other sound outputs](#other-sound-outputs) before you boot. |
+| A way to hear it | The release is set up for an I²S DAC, a small audio board such as a PCM5102A. Connect its output to powered speakers, an amp or mixer, or use a headphone output if your unit has one. A TV with speakers works too on a Pi 2, 3 or 4: with the screen on, as on the release card, it has the sound beside the DAC with nothing to set. A Pi 5 sends no sound over HDMI, and a Pi 1 or Zero needs a setting for it. For that, or for a Pi's own headphone jack, see [Other sound outputs](#other-sound-outputs) before you boot. |
 | A way to play | Use a USB MIDI keyboard, a USB computer keyboard or a [supported wired gamepad](#play-with-a-game-pad). |
 | A way to see the menus (optional) | Use the unit's small display and menu knob, or connect a monitor or TV over HDMI. For a new hardware build, see the [pinout and board presets](wiring.md#pinout). |
 
@@ -56,9 +56,9 @@ Using an unusual card size or updating an existing setup? See [The files zip](#t
    | A computer keyboard | Press **Z**. The Z row plays notes, with the Q row an octave higher. |
    | A gamepad | Hold **X** on an Xbox or Switch Pro pad, or **Square** on a PlayStation pad. You should hear a chord. |
 
-**If the sound is quiet**, turn up the volume knob slowly. With one knob,
-press and hold it to go back, or double-click to reach the top menu.
-Find **Master Volume**, press the knob to open it, then turn it up.
+**If the sound is quiet**, turn up the volume knob slowly: a new card starts
+low, to be kind to your ears. If your box has only one knob, double-click it to
+reach the top menu. Find **Master Volume**, press the knob to open it, then turn it up.
 On an HDMI screen you can also use the computer keyboard's numpad **+**
 and **−**. With MIDI activity and no sound, check the
 [signal path in Troubleshooting](troubleshooting.md#the-pi-starts-but-i-hear-no-sound).
@@ -83,22 +83,23 @@ assigned differently.
 
 At the top menu, **Performance** is where you load and save whole sounds.
 **Tone** opens the individual parts. **Master Volume** changes the overall
-level, and **Record** saves what you've played. The menu wraps round, so you
-can turn either way to get there. [Full menu reference](configuring.md#the-menus)
+level, and **Record** saves what you've played. **Record** is near the end: turn
+left from **Performance** to get there sooner. [Full menu reference](configuring.md#the-menus)
 
 A USB computer keyboard works the menus too, and plays notes:
 
 | Key | Does |
 |---|---|
-| ↑ and ↓ | as the knob turned: move, or change a value |
+| ↑ and ↓ | Move through the items, or change a value, as turning the knob does. |
 | → or Enter | Open the highlighted item. |
 | ← or Esc | Go back. |
-| Home | the top menu |
-| Page Up, Page Down | change program |
-| Tab, Shift+Tab | the next TG, the one before |
-| Keypad + and - | the master volume |
-| Z row, Q row | notes, as the patch editor's keys: from C2 (MIDI 48), and an octave above. The rows over them have the black keys |
-| Keypad * and / | the notes an octave up, down |
+| Home | Go to the top menu. |
+| Page Up, Page Down | Change program. |
+| Tab, Shift+Tab | Go to the next TG, or the one before. |
+| Keypad + and - | Change the master volume. |
+| Ctrl+C | Panic: stop every note. |
+| Z row, Q row | Play notes, as the patch editor's keys do: from C2 (MIDI 48), and an octave above. The rows over them have the black keys. |
+| Keypad * and / | Play an octave higher or lower. |
 
 ### Play with a game pad
 
@@ -106,14 +107,14 @@ Plug in an Xbox, PlayStation or Switch Pro pad by its lead ([which pads](configu
 
 | Do | To |
 |---|---|
-| Hold X (PlayStation: Square) | hear a chord |
-| LB, RB (L1, R1), then X | hear it with the sound before, the next |
-| Left stick, while it sounds | bend the pitch; up: the mod wheel |
-| LT (L2) | let it ring on (the sustain pedal) |
+| Hold X (PlayStation: Square) | Hear a chord. |
+| LB or RB (L1, R1), then X | Load the performance before or after, and hear the chord with it. |
+| Left stick, while it sounds | Left and right bend the pitch. Up is the mod wheel. |
+| LT (L2) | Let the chord ring on, as a sustain pedal does. |
 | D-pad | Move through the menus and change values. |
 | A (Cross) | Open or choose the highlighted item. |
 | B (Circle) | Go back. |
-| Start | stop every note |
+| Start | Stop every note. |
 
 These are the default bindings. To change what a button plays or to use
 a different pad, see [Game controller settings](configuring.md#game-controllers).
@@ -148,6 +149,9 @@ all of them.**
 
 ## 4. More sounds
 
+**For a quick tour,** load bank 126, **Showcase**. Its performances play by themselves until
+you strike a key, and the display says what to try. [What each shows](../examples/performances/README.md)
+
 1. Open **Performance → Load**. Turn the knob to try the sounds in the
    current bank (a group of sounds). Press and turn to browse another bank.
    On an HDMI keyboard use the **Performance → Bank** menu to pick a bank.
@@ -171,6 +175,10 @@ When you want to change just one part, use its **Voice** menu under **Tone**.
 | Next step | Where to go |
 |---|---|
 | Find presets that came with the release | The **Performance List** PDF lists the supplied sounds. Bank 127 contains **First Light**, the starting sound on a new card. |
+| Change a whole sound quickly | Open **Performance → Macros** and turn up **Brighter**, **Longer**, **Reverb**, **Echo** or **Darker**. At 0 the sound is as it was. Some performances have macros of their own in their place. [Macros](configuring.md#modulation) |
+| Play another kind of synth | In a TG's menu, turn **Synth** from **DX7** to **Sampler**, **Analogue**, **Electric Piano**, **Drums** or [one of the others](features.md#the-synths). Then choose its **Bank** and **Voice**. |
+| Play your own samples | Copy WAV files to `samples/` and SoundFonts to `soundfonts/` on the card, and restart. Choose the **Sampler** as the TG's **Synth**. [Sampler](../src/cores/sampler/README.md) |
+| Use sounds from a USB drive | Plug in a drive that has a sound pack on it. Its performance banks come after the card's own, from number 129. [Packs and USB drives](performances.md#share-sounds-packs-and-usb-drives) |
 | Use your own DX7 banks | Copy standard 32-voice `.syx` files into `sysex/voice/` as `000001_mybank.syx`, `000002_other.syx`, and so on. In the TG menu, choose **Bank** and **Voice**. |
 | Browse a whole collection | Copy your `.syx` files, folders and ZIPs into `sysex/library/`. Use **Library** on a TG to audition voices and **Select** to keep a favourite. [Voice library](configuring.md#the-library) |
 | Prepare a split, a set for a gig or a DAW arrangement | Follow the [performance workflows](performances.md). |
@@ -253,7 +261,7 @@ then save, eject the card and restart the Pi.
 | What you use | What to add |
 |---|---|
 | A Pi with a built-in headphone jack | `sound.device = "pwm"`. If it is silent, try the other socket: the DAC board has one of its own |
-| A TV or monitor for audio on a supported Pi | Nothing, with the screen on (`sound.also_hdmi`). With it off: `sound.device = "hdmi"`. A Pi 5, a Pi 1 and a Zero have no sound over HDMI here: they need another output. |
+| A TV or monitor for audio on a supported Pi | Nothing, with the screen on (`sound.also_hdmi`). With the screen off, or on a Pi 1 or Zero: `sound.device = "hdmi"`, and the sound goes to the TV alone. A Pi 5 has no sound over HDMI here: it needs another output. |
 | A small I²C OLED | `display.type = "ssd1306"` |
 | An SPI colour display | `display.type = "st7789"` and the matching SPI pins. [Display setup](configuring.md#displays) |
 | A character LCD at a different address | For example, `hd44780.i2c_address = 0x3F`. Use the address of your own board. |
@@ -324,7 +332,7 @@ new release's `MiniDexed-VERSION-files.zip`:
 | `kernel*.img`, `config.txt`, `cmdline.txt`, boot files | The program and the Pi's boot files |
 | `minidexed.lua` | The settings |
 | `performance.lua` | The start-up performance |
-| `performance/` | More performances, in banks (Soundplantage's), and their PDF list. Bank 127 has First Light, the one that a new card starts with, and bank 126 the [showcase](../examples/performances/README.md) |
+| `performance/` | More performances, in banks (Soundplantage's). Their PDF list is at the top of the card. Bank 127 has First Light, the one that a new card starts with, and bank 126 the [showcase](../examples/performances/README.md) |
 | `boards/` | Presets for known boards (`luaminidexed.lua`: the card's own hardware) |
 | `lua/library/` | The example scripts, which performances and settings can load (the HDMI dashboard among them) |
 | `lua/scripts/`, `tuning/` | Yours: scripts loaded at every start; Scala files, for a [scale](playing_together.md) |
@@ -334,6 +342,15 @@ new release's `MiniDexed-VERSION-files.zip`:
 | `firmware/`, `wpa_supplicant.conf` | Wi-Fi: the firmware, and your network (to fill in) |
 | `sysex/voice/` | Yours: voice banks (`.syx`); none ship (`getsysex.sh` fetches some) |
 | `sysex/library/` | Yours: collections of voices, with any names, in folders or zips |
+
+Folders that you can add, for sounds and files of your own:
+
+| Path | What goes there |
+|---|---|
+| `samples/` | WAV files, for the sampler, the pad and the granular synth |
+| `soundfonts/` | SoundFonts (`.sf2`) and SFZ files with their WAV files, for the sampler |
+| `controllers/` | [Controller files](configuring.md#controller-files): what is on a keyboard |
+| `fonts/` | [Large fonts](hdmi_stage.md#import-a-thedraw-font) for the HDMI screen |
 
 And what MiniDexed writes there as you use it:
 
@@ -345,6 +362,8 @@ And what MiniDexed writes there as you use it:
 | `minidexed.log`, `minidexed-crash.log` | The log after a start with problems; what was known of a [crash](configuring.md#after-a-crash) |
 | `minidexed.last-good.lua`, `board.last-good.lua` | The last settings that worked, used if a mistake in `minidexed.lua` stops it from being read; the board's, used if its file in `boards/` has gone |
 | `WIRING-REPORT.txt`, `minidexed.before.lua` | What [the look at the wiring](wiring.md) found; the settings from before it changed them |
+| `voices/` | Your own voices of the synths other than the DX7 |
+| `setlist.lua`, `scripts/` | The set list; the settings of scripts that belong to the box and not to a performance |
 | `data/` | What the start itself remembers |
 
 ### Upgrading from an older MiniDexed

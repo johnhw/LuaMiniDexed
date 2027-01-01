@@ -6,67 +6,92 @@ if you are moving from the original MiniDexed.
 
 ## lua-1.8 (since lua-1.7): being made
 
-**Before you update from lua-1.6 or older:** old copies of the kernel's Lua modules on the card have to go, if it has any ([which](quickstart.md#upgrading-from-lua-16-or-before)).
-From lua-1.7 on they are known for what they are.
+### Before you update from lua-1.7
 
-**Scripts that you copied to `lua/scripts/`,** as lua-1.7's docs had it for `setlist.lua`, go on as they are: the old one runs, and the new one's items are not there (*Add to Setlist*). Performance → Scripts says *At start* for these now. Delete the copy there, and set the script to *Always*.
+Follow the [update steps](quickstart.md#updating-to-a-newer-release). A TG that names no synth is a DX7, as before. What may need a hand:
 
-- **All the synths are in the release.** Each TG can be a DX7 as before, or a sampler, pad, SID, retro or analogue synth, electric piano, grains or a drum kit: TG menu → Synth ([how](configuring.md#other-synths)). Nothing of yours changes, and a TG that says nothing is a DX7. All but the DX7, the pad, the SID, the sampler, the grains and the analogue synth are drafts: their sounds may still change.
-  The kernels with the DX7 alone are there too, in a zip of their own.
-- **Voices and banks to a real DX7, and from one:** a TG's menu DX7 Exchange. What a DX7 has not is asked about before it is sent. Not yet tried with a real one ([how](configuring.md#with-a-real-dx7)).
-- **Sounds from a USB drive:** a drive with the card's folders on it (`performance`, `sysex`, `controllers`) has its sounds there as it is plugged in: its banks from number 129 on, its voices in the Library. *Performance → USB Drive → Install* copies them to the card, over nothing that is there. Its scripts run only once you say so. The same folders in a zip are a **pack**, to pass on ([how](performances.md#share-sounds-packs-and-usb-drives)).
-- **A pack brings its samples:** Install copies the WAV and SFZ files and performances saved as JSON too, of any size, and says what it left out in the log. What a performance on a drive names is played from the drive, with nothing installed.
-- **A recording leaves memory for the synths:** a third of the memory for large blocks, which the sampler, the pad and the granular synth need, unless `record.reserve_mb` says otherwise. A long loop on a Pi with 512 MB holds a third less than it did.
-- **The console answers:** `menu`, `menu up` and `menu goto` say what the display shows, `synths` and `script load` what they did, `script load` finds the library's scripts too, and a text in `set` needs no quotes.
-- **Drums: sixteen in fours,** called by what they are (*Drums 1-4*, *3 Closed hat*), and four by four in the patch editor. Each has an *On*, and may have a fixed frequency in Hz that no key moves.
-- **The live page by the network,** by Bluetooth and by a USB serial cable, where it needed a MIDI port: choose *Connected by* ([how](patch_editor.md#the-ways-to-connect)). The network needs `network.web_midi = true`, and is off as it comes.
-- **Record → Drive** has the drives that are plugged in, and the one that is set. *Last Take* says *Taken* and names the voice after the file. *Send Bank* asks before waves are lost.
+- **From lua-1.6 or older:** old copies of the kernel's Lua modules on the card have to go, if it has any ([which](quickstart.md#upgrading-from-lua-16-or-before)).
+  From lua-1.7 on they are known for what they are.
+- **Scripts that you copied to `lua/scripts/`,** as lua-1.7's docs had it for `setlist.lua`, go on as they are: the old one runs, and the new one's items (*Add to Setlist*) are not there. Performance → Scripts says *At start* for these now. Delete the copy there, and set the script to *Always*.
+- **Some menu items have moved.** In a TG's menu, Edit Voice is near the top, after Voice, Bank, Library and Synth, and Mute/Solo comes after Volume, so the items below are some steps from where they were. Macros come right after Load. A button's `goto:` still works, with an old name too.
+- **A long loop recording may be shorter.** A third of the memory for large blocks is now left for the sampler, the pad and the granular synth, so on a Pi with 512 MB a long loop holds a third less than it did. `record.reserve_mb` says otherwise ([how](configuring.md#recording)).
+
+### New synths
+
+- **Each TG can be another synth than the DX7:** TG menu → Synth ([how](configuring.md#other-synths)). They are all on the release's card. The electric piano, the drums, Retro and the pulse wave are drafts: their sounds may still change.
+  The kernels with the DX7 alone are in a zip of their own.
+- **Sampler:** soundfonts, SFZ files and WAV files from the card ([how](../src/cores/sampler/README.md)).
+  - A folder of WAV files is a drum kit, or an instrument if their names end in notes (`Cello C2.wav`). *Last Take* plays what was just recorded. Any part of a sample can be played, looped, to its end or backwards.
+  - SFZ files play with round robin, layers by chance and velocity, and groups that end one another. What a file asks for and does not get is named in Problems ([what is played](../src/cores/sampler/README.md#sfz-files)).
+- **Analogue:** two oscillators (sine, triangle, saw, pulse; up to seven of each at once), a sub-oscillator, sync, ring and noise, and a filter for each note that can be driven until it is dense, and sings. It has the DX7's envelopes, scaling and LFO, and one oscillator can move the other as its operators do. In stereo, with 24 voices ([how](../src/cores/analog/README.md)).
+- **Pad:** long, soft waves made from the harmonics of a WAV file, or of a computed sound ([how](../src/cores/pad/README.md)).
+- **Granular:** any WAV file on the card held, slowed down, frozen or torn apart, in up to 128 grains at once; or a choir, strings, bells, water and wind that are computed. 15 voices ([how](../src/cores/grain/README.md)).
+  It can also play grains of what another TG plays, live, with feedback and a freeze: a cloud of its last ten seconds. This part is on trial, and may still change ([how](../src/cores/grain/README.md#what-another-tg-plays)).
+- **Electric Piano:** a physical model of tines, hammers and pickups, so it barks when you dig in and sings when you do not. Four instruments, 16 voices, and knobs for the hammer, the pickup and the felt ([how](../src/cores/epiano/README.md)). It is based on Frodhes by Leonardo Mirabal. A kernel with it is under version 3 of the GPL alone.
+- **Drums:** a kit on one TG, up to sixteen computed drums on the General MIDI keys, in 12 kits. Each has a tone that falls, a second sine that moves it, noise or cymbals, a filter, and a decay and a curve each for pitch, filter and volume. Drums can be layers of one another, or have a fixed frequency that no key moves. *Drum by Key* goes to the drum you strike. One drum can also play over the whole keyboard, as a bass ([how](../src/cores/drums/README.md)).
+- **SID:** the C64's sound chip, a whole one for each note ([how](../src/cores/sid/README.md)). **Retro:** what the chips of old computers and consoles had in common ([how](../src/cores/retro/README.md)).
+
+### Playing and performances
+
+- **A showcase:** bank 126 has performances that each show one thing (a split, macros, waves, an arpeggio, a band, a frozen choir, an electric piano, an old console). Each plays by itself until you strike a key, and the display says what to try ([what each shows](../examples/performances/README.md)).
 - **Five macros in every performance** that has none of its own: Brighter, Longer, Reverb, Echo and Darker, in Performance → Macros. They mean the same in each, whichever synths it plays, and at 0 the sound is as it was. `brighter` and `longer` are targets too, for a knob or a route ([how](configuring.md#modulation)).
-- **Controller files:** a small file in `SD:/controllers` says what is on a keyboard ("CC 20 is knob 1"), and is used by itself when that keyboard is plugged in. Knobs 1 to 8 move the macros and faders 1 to 8 the TGs' volumes, or what `midi.controls` says. LED rings and motor faders are kept right, with `feedback = true`. MIDI → Learn → Save as File makes one of what you have learnt ([how](configuring.md#controller-files)).
-- **Init Voice for the DX7:** Edit Voice → Init Voice gives a TG the DX7's INIT VOICE, one plain sine, to build a sound from. Undo has the voice before back. The other synths had it already.
-- **A TG muted or soloed** while you play: Mute/Solo in its menu, after Volume, and the actions `tg_mute:N`, `tg_solo:N` and `solo_off` for buttons, keys, pads and CCs. The display says so as long as it lasts. No save keeps it, and a performance loaded has every TG heard. In a TG's menu, Pan and what follows it are a step further on.
-- **The menus say more plainly what things are:** a filter's cutoff in Hz (`147 Hz`, `Open`), a drum's key as a note, a pan as `L25`, a transposition with its sign, and a word where a value means none (`Off`, `Smooth`, `None`). A sound that could not be loaded and a USB drive taken out are said on the display, and a reason is no longer cut in the middle of a word.
-  Names are the same in all synths: a voice's *Fade In* is *Delay*, its LFO 2 has *Wave* and *Beat*, and the routes name Aftertouch and Foot Control as the other menus do. The effects' names have capitals. Macros come right after Load. Nothing in a file changes, and a button's `goto:` with an old name still works.
-- **Which key a mono TG plays,** of several held: the last struck, the highest or the lowest (`mono_priority`; Note Limits → Priority, once the TG is in mono). As it was, unless you choose: the DX7 the highest, the other synths the last.
-- **The set list from the menus:** Performance → Add to Setlist puts the performance that plays at the end of the list (the example `setlist.lua`; also the action `song_add`).
-- **A script that is always there:** Performance → Scripts has *Always* beside On and Off. The script is there whatever performance plays, and after a restart (`lua.always_load`).
-- **The arpeggiator can play the chord too:** *Arpeggio → Chord Channel*: the keys held sound as they are on that channel, a bass or a soft pad under the run.
-- **Echoes and reverb ring on** into the next performance, if you like: *Performance → Echoes Go On* (`performance.tails`). Only the notes fade out then ([how](configuring.md#performances)).
-- **Tap tempo:** the action `tap`, for a button, a key, a pad's button or a CC (`midi.cc[20] = "action:tap"`). Tapped in time, it sets the tempo that the arpeggiator, the LFOs and the delay keep to. While a MIDI clock drives, it changes nothing.
-- **An analogue synth:** two oscillators (sine, triangle, saw, pulse; up to seven of each at once), sync, ring, noise, and a filter for each note that can be driven until it is dense, and sings. It is built on the DX7: four-stage envelopes, its scaling and LFO, and one oscillator moves the other as its operators do. With a sub-oscillator, and in stereo with a filter for each side. 24 voices ([how](../src/cores/analog/README.md)). It is a draft: its voices may still change.
-- **An electric piano:** a physical model of tines, hammers and pickups, so it barks when you dig in and sings when you do not. Four instruments, 16 voices, and knobs for the hammer, the pickup and the felt ([how](../src/cores/epiano/README.md)). It is based on Frodhes by Leonardo Mirabal. A draft too. A kernel with it is under version 3 of the GPL alone.
-- **A granular synth:** any WAV file on the card held, slowed down, frozen or torn apart, in up to 128 grains at once; or a choir, strings, bells, water and wind that are computed. 15 voices, and `synth.grain` for scripts, exact to the sample ([how](../src/cores/grain/README.md)). It is a draft: its voices may still change.
-- **Grains of what another TG plays,** live: a cloud of the last ten seconds of a DX7, a pad or any other, with feedback and a freeze. In the granular synth, *Sound → TG* ([how](../src/cores/grain/README.md#what-another-tg-plays)).
+- **Mute or solo a TG** while you play: Mute/Solo in its menu, and the actions `tg_mute:N`, `tg_solo:N` and `solo_off` for buttons, keys, pads and CCs. The display says so as long as it lasts. No save keeps it, and a performance loaded has every TG heard ([how](configuring.md#the-menus)).
 - **Drone,** in every TG's menu: the notes you play go on until you play them again ([how](playing_together.md#a-drone)).
-- **A drum kit on one TG:** up to sixteen computed drums on the General MIDI keys, each a tone that falls, a second sine that moves it as a DX7's modulator does, and noise or cymbals, through a filter that moves; with a decay and a curve each for pitch, filter and volume. Drums can be layers of one another, struck as one. *Drum by Key* goes to the drum you strike. Or one drum over the whole keyboard, as a bass. 12 kits ([how](../src/cores/drums/README.md)). It is a draft: its kits may still change.
-- **Edit Voice is near the top of a TG's menu,** after Voice, Bank, Library and Synth, and a voice's eight routes are behind one item, *Routes*. A `goto:` of an old place still goes there.
-- **A showcase:** bank 126 has performances that each show one thing (a split, macros, waves, an arpeggio, and with the other synths in the kernel a band, a frozen choir, an electric piano, an old console). Each plays by itself until you strike a key, and the display says what to try ([what each shows](../examples/performances/README.md)).
-- **The sampler plays WAV files:** one, or a folder of them as a drum kit, or as an instrument if their names end in notes (`Cello C2.wav`). Put them in `samples/`. *Last Take* plays what was just recorded. Any part of a sample, looped, to its end or backwards ([how](../src/cores/sampler/README.md#wav-files)).
-- **The sampler plays SFZ files,** with round robin, layers by chance and velocity, and groups that end one another. Put one in `soundfonts/` with its WAV files beside it. What a file asks for and does not get is named in Problems ([what is played](../src/cores/sampler/README.md#sfz-files)).
-- **More to modulate:** an LFO's rate (`mod.lfo1.rate`), a route's depth (`mod.route2.depth`), an operator's pitch in a smooth glide (`op1.pitch`) and the numbers of a script's settings (`script.NAME.KEY`) can be moved by a route. There are 8 envelopes, where there were 4 ([how](configuring.md#modulation)).
-- **The tempo on a knob:** `midi.cc[21] = "tempo"` moves the tempo that plays, a performance's own too. `tempo.bpm` is the setting, for those that have none.
-- **A second USB drive** can be recorded to: `record.target = "USB2:"` (or `"USB3:"`). `"auto"` takes the first that is plugged in, whichever port or order it came in.
-- **A recording's drive by its name:** `record.target = "MYTAKES"`, or Record → Drive, records to the USB drive of that name, whichever port it is in.
+- **Echoes and reverb ring on** into the next performance, if you like: *Performance → Echoes Go On* (`performance.tails`). Only the notes fade out then ([how](configuring.md#performances)).
+- **Init Voice for the DX7:** Edit Voice → Init Voice gives a TG the DX7's INIT VOICE, one plain sine, to build a sound from. Undo has the voice before back.
+- **Which key a mono TG plays,** of several held: the last struck, the highest or the lowest (`mono_priority`; Note Limits → Priority, once the TG is in mono). Unless you choose, it is as it was: the DX7 plays the highest ([how](configuring.md#the-format)).
+- **The set list from the menus:** Performance → Add to Setlist puts the performance that plays at the end of the list (also the action `song_add`; [how](performances.md#prepare-for-the-stage-or-classroom)).
+- **Seven new scripts** in Performance → Scripts ([the list](../examples/scripts/README.md)): a *metronome* with a count-in; *Euclidean* rhythms on four lines; a *scale* that lets no wrong note through; a *round robin* that gives
+  the keys to some TGs in turn and makes each note a little different; a phrase *phasing* against itself; a *MIDI map* (an input's channel, notes, loudness and controllers changed, or left out); and a *sound cue* that beeps the number of the performance that has loaded.
+- **A script that is always there:** Performance → Scripts has *Always* beside On and Off. The script is there whatever performance plays, and after a restart (`lua.always_load`; [how](../examples/scripts/README.md#loading-a-script)).
+- **The arpeggiator can play the chord too:** *Arpeggio → Chord Channel*. The keys held sound as they are on that channel, for a bass or a soft pad under the run.
+
+### Sharing, drives and recording
+
+- **Sounds from a USB drive:** a drive with the card's folders on it (`performance`, `sysex`, `controllers`) has its sounds there as it is plugged in: its banks from number 129 on, its voices in the Library, and the samples that its performances name.
+  *Performance → USB Drive → Install* copies them to the card, over nothing that is there. Its scripts run only once you say so. The same folders in a zip are a **pack**, to pass on ([how](performances.md#share-sounds-packs-and-usb-drives)).
+- **Voices and banks to a real DX7, and from one:** a TG's menu DX7 Exchange. It asks before it leaves out what a DX7 does not have. Not yet tried with a real one ([how](configuring.md#with-a-real-dx7)).
+- **Choose the USB drive to record to:** Record → Drive has the drives that are plugged in. `record.target = "MYTAKES"` is the drive of that name, whichever port it is in; `"USB2:"` or `"USB3:"` a second or third one; `"auto"` the first that is plugged in ([how](configuring.md#recording)).
 - **An exFAT drive's free space** is known, so a recording says how long there is room for, as on FAT32.
-- **Seven scripts** in Performance → Scripts ([the list](../examples/scripts/README.md)): a *metronome* with a count-in, *Euclidean* rhythms on four lines, a *scale* that lets no wrong note through, a *round robin* that gives
-  the keys to some TGs in turn and makes each note a little different, a phrase *phasing* against itself, a *MIDI map* (an input's channel, notes, loudness and controllers changed, or left out), and a *sound cue* that beeps the number of the performance that has loaded.
-- **For scripts:** `click.play` beeps in the output and in no recording; a task in beats can be called `early` and told the delay, so that its note is exact; a note's hook can say which TGs do not get it, and how much later it sounds (`msg.skip`, `msg.delay`);
-  a script's settings can be the box's and not a performance's (`box = true`).
-- **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
-- **Widgets of your own on the HDMI screen:** a script draws in a panel with `panels.widget` ([how](configuring.md#hdmi-screen)).
-- **Large fonts of your own on the HDMI screen:** put them in `SD:/fonts`, and they are beside the built-in ones, by name. *Stage Fonts*, in the main menu while the Stage dashboard is on, chooses those of the performance's name and the tempo ([how](hdmi_stage.md#import-a-thedraw-font)).
-- **What can do nothing now is not in the menus:** *USB Drive* with no drive, *Save as File* with nothing learnt, *Found* with nothing found; and Delete passes over the start-up sound. An empty bank says so: save in it.
 - **Unlocking a read-only card loses no changes:** they are saved on a USB drive before the restart, or you are asked ([how](configuring.md#getting-back)).
-- **Ctrl+F searches all the menus** on the HDMI screen, and the settings that only the file has ([keys](quickstart.md)).
-- **Patch editor: drop files on the page** to import them: voices, banks, zips, performances, a TG; and a WAV or SoundFont for a synth that plays them ([how](patch_editor.md#files)).
-- **Patch editor: more to hear.** The card's showcase is in the list of performances.
+
+### Controllers, tempo and modulation
+
+- **Controller files:** a small file in `SD:/controllers` says what is on a keyboard ("CC 20 is knob 1"), and is used by itself when that keyboard is plugged in. Knobs 1 to 8 move the macros and faders 1 to 8 the TGs' volumes, or what `midi.controls` says. LED rings and motor faders are kept right, with `feedback = true`. MIDI → Learn → Save as File makes one of what you have learnt ([how](configuring.md#controller-files)).
+- **Tap tempo:** the action `tap`, for a button, a key, a pad's button or a CC (`midi.cc[20] = "action:tap"`). Tapped in time, it sets the tempo that the arpeggiator, the LFOs and the delay keep to. While a MIDI clock drives, it changes nothing ([how](configuring.md#controls)).
+- **The tempo on a knob:** `midi.cc[21] = "tempo"` moves the tempo that plays, a performance's own too. `tempo.bpm` is the setting, for those that have none.
+- **More to modulate:** a route can move an LFO's rate (`mod.lfo1.rate`), a route's depth (`mod.route2.depth`), an operator's pitch in a smooth glide (`op1.pitch`) and the numbers of a script's settings (`script.NAME.KEY`). There are 8 envelopes, where there were 4 ([how](configuring.md#modulation)).
+
+### Menus and screens
+
+- **The menus say more plainly what things are:** a filter's cutoff in Hz (`147 Hz`, `Open`), a pan as `L25`, a transposition with its sign, and a word where a value means none (`Off`, `Smooth`, `None`). A sound that could not be loaded and a USB drive taken out are said on the display. Nothing in a file changes.
+- **Line 1 says whose value it is** in every synth's menus: `Depth    TG12 R1`, `Rate 1   TG3 Env`. The mark of a mute stands before it: `M:TG3`, or `X:TG3` if the whole output is muted.
+- **What can do nothing now is not in the menus:** *USB Drive* with no drive, *Save as File* with nothing learnt, *Found* with nothing found. Delete passes over the start-up sound, and an empty bank says so: save in it.
+- **Ctrl+F searches all the menus** on the HDMI screen, and the settings that only the file has ([keys](quickstart.md#the-menus-on-an-hdmi-screen)).
 - **A mute is on the HDMI screen:** `MUTED` in the dashboard's volume and large on the stage display, and M or S at each TG in the dashboard's table.
-- **Line 1 says whose value it is** in every synth's menus: `Depth    TG12 R1`, `Rate 1   TG3 Env`. The mark of a mute stands before it (`M:TG3`; `X:TG3` if it is the whole output), and no longer in its place. How far a sound is that is being got ready comes only when nobody turns a knob.
-- **Fixed:** on a Pi 3 or Zero 2, a message from a USB MIDI keyboard (or a USB serial or network adapter) could be lost when it came at just the wrong moment.
-- **Fixed:** storing or keeping a voice no longer holds up the notes while the card writes. The DX7's filter type and output, and its compressor, no longer click as they are switched.
-- **Fixed:** the plate reverb was up to twice as long at sample rates below 44.1 kHz. Two live pages open on one MIDI port took each other's values. A script that hung just as LuaJIT compiled something could be stopped late.
-- **Fixed:** with the *scale* script, two keyboards on one channel that play different TGs could leave a note on. A sampler voice whose Start was after the start of its file's loop went back to before Start. An SFZ file's `pitch_keycenter=sample` did not put aside a key that its group gave.
-- **Fixed:** a save could be refused ("not enough memory") just after a script had taken all the memory. A script that changed a table it had given to `config.set` changed the setting, unchecked.
+- **Large fonts of your own on the HDMI screen:** put them in `SD:/fonts`. *Stage Fonts*, in the main menu while the Stage dashboard is on, chooses those of the performance's name and the tempo ([how](hdmi_stage.md#import-a-thedraw-font)).
+
+### Patch editor and live page
+
+- **All the synths are in the patch editor,** to edit and to hear ([how](patch_editor.md#other-synths)). The card's showcase is in its list of performances.
+- **The live page connects by the network,** by Bluetooth or by a USB serial cable, where it needed a MIDI port: choose *Connected by* ([how](patch_editor.md#the-ways-to-connect)). The network needs `network.web_midi = true`, and is off until you set it. Bluetooth needs a kernel that you build.
+- **Drop files on the page** to import them: voices, banks, zips, performances, a TG; and a WAV or SoundFont for a synth that plays them ([how](patch_editor.md#files)).
+
+### Scripts and the console
+
+- **The console answers:** `menu`, `menu up` and `menu goto` say what the display shows, and `synths` and `script load` what they did. `script load` finds the library's scripts too, and a text in `set` needs no quotes ([the commands](using_lua.md#the-serial-console)).
+- **New for scripts:** `click.play` beeps in the output and in no recording. A task in beats can be called `early` and told the delay, so that its note is exact ([both](lua_api.md)). A note's hook can say which TGs do not get it, and how much later it sounds (`msg.skip`, `msg.delay`; [how](using_lua.md#hook-points)).
+  A script's settings can be the box's and not a performance's (`box = true`; [how](using_lua.md#saving-a-scripts-settings-in-the-performance)). `synth.grain` plays single grains, exact to the sample ([how](../src/cores/grain/README.md#from-a-script)).
+- **Widgets of your own on the HDMI screen:** a script draws in a panel with `panels.widget` ([how](configuring.md#hdmi-screen)).
+- **`os.remove` refuses a file over 256 MB,** as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
+
+### Mended
+
+- On a Pi 3 or Zero 2, a message from a USB MIDI keyboard (or a USB serial or network adapter) could be lost when it came at just the wrong moment.
+- Storing or keeping a voice no longer holds up the notes while the card writes. The DX7's filter type and output, and its compressor, no longer click as they are switched.
+- The plate reverb was up to twice as long at sample rates below 44.1 kHz.
+- Two live pages open on one MIDI port took each other's values.
+- A save could be refused ("not enough memory") just after a script had taken all the memory. A script that hung just as LuaJIT compiled something could be stopped late. A script that changed a table it had given to `config.set` changed the setting, unchecked.
 
 ## lua-1.7 (since lua-1.6)
 

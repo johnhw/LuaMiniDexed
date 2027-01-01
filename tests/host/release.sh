@@ -24,7 +24,7 @@ for f in tools/*.py; do
 	case $f in tools/cp437.py|tools/pngfile.py) continue ;; esac	# (modules)
 	timeout 20 env -u PYTHONPATH python3 -B "$f" --help > "$T/help" 2>&1 || no "$f does not start: $(tail -1 "$T/help")"
 done
-for f in docs/quickstart.md docs/images/gpio-pinmap.svg docs/images/hdmi_fonts_more.png \
+for f in docs/README.md docs/quickstart.md src/cores/analog/README.md examples/performances/README.md docs/images/gpio-pinmap.svg docs/images/hdmi_fonts_more.png \
 	examples/scripts/README.md examples/pictures/README.md \
 	lua-modules/main.lua tools/schema.json; do
 	[ -s "$f" ] || no "$f is not there"
@@ -47,6 +47,5 @@ chmod +x "$T/bin/wget"
 (cd "$T/get" && PATH=$T/bin sh "$REPO/tools/getsysex.sh") > "$T/said" 2>&1 || no "getsysex.sh with wget: $(tail -1 "$T/said")"
 [ "$(sort -u "$T/get/asked" | sed 's|.*/||')" = rom4a.syx ] && [ -s "$T/get/sysex/voice/000003_rom4a.syx" ] || no "getsysex.sh with wget: asked for $(sort -u "$T/get/asked" | wc -l) banks"
 grep -q "/vrc/vrc112b.syx" "$T/get/sysex/voice/000027_vrc112b.syx" || no "getsysex.sh with curl: the last bank"
-[ -e docs/README.md ] && no "docs/README.md is there"
 echo "release: $(echo "$named" | wc -l) tools named, $bad wrong"
 [ $bad = 0 ]
