@@ -56,6 +56,10 @@ through 1-6 operators. ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md
 
 ## Modulation
 
+- **`op1.pitch` to `op6.pitch`** (`Dexed::setOpPitch`, semitones): a note has a pointer to the six only while one is not 0, and is told
+  of each change, so that its frequencies are worked out again. The first way, a count that each note compared and a sum for each operator, cost
+  1.6% with nothing moved, in voices with vibrato, as their frequencies are new in every block. This way: 1,208-1,212 ns a note, main 1,194-1,199 (`synthbench`, each
+  freshly started, both 350aa0e4): about what the linker's order makes.
 - **`op1.gain` to `op6.gain`** are audio-rate targets, a gain offset in 0.75 dB steps: the
   second LFO the DX7 lacks, or an operator's own tremolo or envelope.
 - `key_sync` restarts a matrix LFO at a note-on. All a TG's notes share a curve, as a DX7
