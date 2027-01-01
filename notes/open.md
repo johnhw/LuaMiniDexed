@@ -39,6 +39,20 @@ Then the small mends:
 8. **`debug.profile` repeats an old peak:** a window of its own, as the CPU guard has.
 9. **The watchdog's stop may be lost once:** interrupts off in `lj_dispatch_update`, a diff to LuaJIT.
 
+## For lua-1.8: tidying
+
+Put in by the user on 1 January 2027; not begun. No feature goes, and nothing that one sees or hears changes.
+
+- **Large pieces taken apart:** `synthcore.lua`'s one function of 800 lines; `scripts.lua`'s SysEx half, `config.lua`'s pins and `console.lua`'s commands in files of their own; undo out of the menus;
+  the kept values put back by two walks (`perffile.lua`, `perfjson.lua`); a core's constructor with five arguments of which it uses two; `panels.lua` in two, with a widget that a script may add.
+- **And:** [`menu.lua`](../src/lua/menu.lua) split into modules (MENUS-21); the
+  stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).
+- **Copies of modules without a mark** (lua-1.6 and before), known by the card's `BUILD` and `MANIFEST`: to go in lua-1.8 (the user, 1 January 2027; it was to be 1.9). What goes:
+  the marked part of [`luaengine.cpp`](../src/lua_support/luaengine.cpp) (`CheckBuild`, `IsOldCopy`), [`support/sha1`](../src/support/sha1.h), `BUILD` and `MANIFEST` in [`embed.py`](../src/lua/embed.py)
+  (the stamp stays in the kernel: `deploy.py` looks for it), `manifest` in [`deploy.py`](../tools/deploy.py), and the cases `stale` in [`run-sdlua.sh`](../tests/run-sdlua.sh).
+  **Before it goes:** a card from lua-1.6 or older still has such copies. Without the reading each is taken for one that its owner edited, and is used in place of the kernel's. So the upgrade has to be thought of first:
+  a word in the steps, or the old copies taken out by the last release that knows them.
+
 ## For lua-1.8: USB drives
 
 Tried on 31 December 2026 on two Pi 4s, with a FAT32 stick and an exFAT one. Recording to both works, at a stop and in the background, and 50 MB came back whole each time ([`recording.md`](recording.md#usb-drives)).
@@ -75,8 +89,7 @@ figures and reasons there:
 
 ## From the persona review (29 December 2026)
 
-The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more, of 30 December 2026, are done too. Five need an answer from the user first: [`design/priorities.md`](design/priorities.md#worth-doing). For the user to judge, on a real Pi: whether 64 is the right
-limit for the volume at the start (`sound.start_limit`), and whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
+The ten things to do first are [done](design/priorities.md#done), and the volume is remembered. Fourteen more, of 30 December 2026, are done too. Of the last five, four are in [the plan for 1.8](plan-1.8.md#what-is-left-in-order), the converter's is left for now ([`design/priorities.md`](design/priorities.md#worth-doing)). 64 is well as the limit for the volume at the start (the user, 1 January 2027). For the user to judge, on a real Pi: whether a long press of the volume knob (0.4 s) is met as a panic by one who only mutes slowly. To be played, as the simulator
 could not: `readonly` and `iron` on a real Pi as P3 and P16 would, a real game pad and a TV (P11; [which pads](#game-pads-to-try-on-a-pi)), a real sequencer's Stop (P3, P8), the converter on a real old card (P15).
 
 ## From Grey's persona review (30 December 2026)
@@ -331,20 +344,9 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 - **The granular synth** (`grain`) is a draft until the user has heard it ([`engines.md`](engines.md#the-granular-synth-srccoresgrain)).
 - **The drums** (`drums`) are a draft until the user has heard them ([`engines.md`](engines.md#the-drums-srccoresdrums)).
 - **The electric piano** (`epiano`) is built, and a draft until the user has heard it. Left out, as the host has neither: the key's release velocity (a quick lift damps faster, and knocks) and a half pedal; the pedal's own thud, as a core is not told of the pedal; the stereo spread of the keys. Each would be for more than one core.
-- **`tools/audiopath.py` on a kernel with more synths than the DX7** (lint runs it on that one alone): the pad calls through a pointer (`RenderNotes`), which wants a line in its `Indirect`, and its `RenderBlock` has 50,800 bytes of stack, where 40,960 are allowed and a core has 128 KB. To settle with the everything kernel, stage 14 of [the plan](plan-1.8.md).
 - **After the synth cores' move into their folders** (27 December 2026): the whole QEMU suite, a build for every Pi, and the other cores on a real one. Done so far: the same machine code in QEMU's kernels (the DX7 alone, all five), the tests of what changed, and the DX7's kernel on the Pi 4.
-- **How kernels with several cores are packaged:** not one with every core (the user, 27 December 2026); which, later. `KERNEL_MAX_SIZE` is 8 MB since 1 January 2027: with 6 no Pi kernel with the sampler could be built any more, as the DX7 alone had 0.5 MB left.
-- **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
-  All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
-
-**What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
-
-- lists in a voice (steps, drawbars), the planned kind `data`;
-- a parameter's name is written three times: in the description, in `VoiceParamName` and as the C++'s own constant.
-
-**What the DX7 has and the others not** (what is common, and each core's exceptions: [`common.md`](../src/cores/common.md); 28 December 2026), not done, with a judgement:
-
-- **Which key plays in mono** (last, highest, lowest) as a setting: the DX7 has the highest, the others the last. Easy for the others, a change in `Dexed` for the DX7. Nobody has asked.
+- **How kernels are packaged:** one with every synth and one with the DX7 alone (the user, 1 January 2027; [the plan](plan-1.8.md#the-licence-of-a-kernel), stages 18 and 19). `KERNEL_MAX_SIZE` is 8 MB since that day.
+- **Before a release has them all:** built for every Pi (done, [the plan](plan-1.8.md#the-kernels)), and measured on one that is no 4. The pad, the SID and the sampler are no drafts since 26 December 2026, so what their files mean is fixed; the rest are, the square as the one to copy.
 - **Blending two voices** for every synth ([`morph.lua`](../examples/scripts/morph.lua) knows the DX7's bytes only): `S.voice_random` in [`synthcore.lua`](../src/lua/synthcore.lua) does it already between two voices of a described synth, at random. With a place given in place of chance it is a small function for scripts; the script needs a branch for it.
 - **The overdrive oversampled for the others too,** as the DX7's is: it runs at twice the rate inside in any case. Only if somebody hears it.
 
@@ -373,12 +375,6 @@ knob that works with any core), a parameter shown only if another has some value
 - One byte of a DX7 voice written makes every live note's update run whole; and `op_table`, whose place is in the middle of `Dexed`.
 - A very long MIDI file as it is read: single passes of 28 ms on a PC.
 
-## To take out in time
-
-- **Copies of modules without a mark** (lua-1.6 and before), known by the card's `BUILD` and `MANIFEST`: these are read for two more releases, so the reading may go with lua-1.9. What goes:
-  the marked part of [`luaengine.cpp`](../src/lua_support/luaengine.cpp) (`CheckBuild`, `IsOldCopy`), [`support/sha1`](../src/support/sha1.h), `BUILD` and `MANIFEST` in [`embed.py`](../src/lua/embed.py)
-  (the stamp stays in the kernel: `deploy.py` looks for it), `manifest` in [`deploy.py`](../tools/deploy.py), and the cases `stale` in [`run-sdlua.sh`](../tests/run-sdlua.sh).
-
 ## Undecided
 
 - **An FTP upload whose client closes both connections without waiting for the reply** counts as
@@ -399,20 +395,18 @@ knob that works with any core), a parameter shown only if another has some value
     need about a dozen more hook points.
   - The cheap middle way: write the TG parameter changes the MIDI file leaves out, which are
     in the ring already, as text beside it.
-- **HDMI sound on whenever the screen is on:** a policy for the user.
 - **EG shift at release, and the fixed mode at the 0.5 multiples** (TX81Z): no source found,
   so ours are choices.
 
 ## Ideas
 
-- **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth** ([`editor-cores.md`](editor-cores.md)), all built: files dropped on the page (a WAV for the pad, a font), and the names of a card's banks and fonts asked of the Pi.
+- **The editor for every synth** ([`editor-cores.md`](editor-cores.md)), all built: the names of a card's banks and fonts asked of the Pi.
 - **The editor:** playing key curves and scripts' algorithms.
-- **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
+- **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them (not now: the user, 1 January 2027); the
   performance's name; a voice stored in a bank from there.
 - **The screen:** designs from REXPaint (`tools/rex2lua.py`: a `.xp` is gzip, an int32
   version, the layer count, then each layer's width, height, and cells by column: uint32
-  glyph, RGB, RGB); a font from the card; a log line's file
+  glyph, RGB, RGB); a log line's file
   and line.
 - **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
   its ACED.
@@ -421,7 +415,3 @@ knob that works with any core), a parameter shown only if another has some value
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W
   plugged in at power on (its issue 1042), a Komplete Kontrol A49 (discussion 1032), Arturia keyboards' chords on a Pi 1 to 3
   (Circle's issue 676: notes lost).
-- **Tidying, for when next in there:** `synthcore.lua`'s one function of 800 lines; `scripts.lua`'s SysEx half, `config.lua`'s pins and `console.lua`'s commands in files of their own; undo out of the menus;
-  the kept values put back by two walks (`perffile.lua`, `perfjson.lua`); a core's constructor with five arguments of which it uses two; `panels.lua` in two, with a widget that a script may add.
-- **Tidying that saves nothing by itself:** [`menu.lua`](../src/lua/menu.lua) split into modules (MENUS-21); the
-  stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).

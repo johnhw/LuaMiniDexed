@@ -85,7 +85,7 @@ And of what [Harry's second walk](scenarios.md#p24-harry-again-30-december-2026)
 
 ## Worth doing
 
-Not decided: each with the question to be answered first.
+Decided by the user on 1 January 2027: the first four are in [the plan for 1.8](../plan-1.8.md#what-is-left-in-order), stages 21 and 22, the fifth is left for now. Each with the question that was open.
 
 | What | Who | The question |
 |---|---|---|

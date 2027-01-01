@@ -48,8 +48,7 @@ on the Pi appears by itself, in "Other" at worst.
 - **Layouts and themes are CSS** ([`site/css/`](../patch_editor/site/css/)): Wide, Standard, and Phone ([`phone.css`](../patch_editor/site/css/phone.css): one
   part of a TG at a time, picked in a foot bar, with the header as a Menu page; swiping strips
   were tried and dropped). Until one is picked, the window's size picks it as the page opens
-  (`LayoutFor`, [`editor.js`](../patch_editor/site/js/editor.js)), not as it is resized: a tablet's keyboard would. The
-  `Grand Tourer` theme is on the branch `theme-grand-tourer`, not in `main`.
+  (`LayoutFor`, [`editor.js`](../patch_editor/site/js/editor.js)), not as it is resized: a tablet's keyboard would.
 
 ## State and undo
 

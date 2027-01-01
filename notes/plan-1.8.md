@@ -18,6 +18,14 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | E | **The WAV files as voice banks in one module** for the pad and the granular synth, which have the same code each. Before stage 16, which is in the same place | small |
 | 16 | SFZ files, [below](#sfz-files) | medium |
 | 17 | Nine known faults ([`open.md`](open.md#for-lua-18-nine-known-faults)) | small each, but for the first |
+| 18 | **The release's two kernels:** one with all the synths, one with the DX7 alone ([below](#the-licence-of-a-kernel)), by [`package-release.sh`](../tools/package-release.sh), and the card's showcase to suit | small |
+| 19 | **A kernel without the electric piano is under "version 3 or later"** again ([below](#the-licence-of-a-kernel)) | small to medium |
+| 20 | **The HDMI screen's fonts from the card,** beside the built-in ones | small |
+| 21 | **The patch editor:** files dropped on the page are imported, whatever it can import (SysEx, performances, voices; a WAV, a font); a bank of 32 made there, and what is lost in it said; more sounds to try in the page that is online; a performance that is sent keeps its name, and the page says its bank and number | medium |
+| 22 | **A search through all menus** (Ctrl+F). To settle: what it shows for a setting that is only in the file | medium |
+| 23 | **Tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |
+
+Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
 ## In order
 
@@ -78,6 +86,14 @@ Not where it would harm: a soundfont brings its own envelopes, and a synth of so
 5. **A pack** is an ordinary zip with the card's own folders and a README: the same by GitHub, mail, a stick or a forum.
 6. **A hot stick:** plugged in, its sounds, voices and controller files are there at once, played from the stick, with nothing copied. *Install* copies them, over nothing that is there. A script on it runs only after a yes.
 7. **A repository on GitHub,** begun with ten packs of ours: made, for the user to hear and publish.
+
+## The licence of a kernel
+
+Decided by the user on 1 January 2027. The kernel with all the synths has the electric piano, whose engine is under the GPL version 3 only, and so is that kernel: that is well. But who wants "version 3 or later" must be able to have it, with nothing of `epiano` in it:
+
+- **The kernel:** `SYNTH_CORE` without `epiano` leaves it out now. To be proved by a test (no file and no symbol of it), and to be said where one builds.
+- **The patch editor too:** its engine (`engine.wasm`) has every synth in it, so the one we ship is under version 3 only. Its build is to take the same list.
+- **The DX7-only kernel of the release** has nothing of it. Each kernel's licence is said in the release's notes and on the card.
 
 ## Real DX7s
 
