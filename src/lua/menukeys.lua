@@ -32,7 +32,7 @@
 -- (pckeyboard.Bindings[""] has these keys too, for the LCD's menus: a
 -- change to one there does not reach the screen's, and back.)
 -- Anywhere:
---   Ctrl+F        search (M.SearchKey): the list's items, or the names the
+--   Ctrl+F        search (M.SearchKey): all the menus from a list (the list's own items first: menu/find.lua), or the names the
 --                 value edited can have (a voice of the bank, a bank, a
 --                 performance, a choice), in a list to choose from (below)
 -- A list to choose from (Ctrl+F, or Enter on a choice) takes every

@@ -5,7 +5,8 @@
 --   1. A long choice (Channel): Enter opens its list; typing narrows it,
 --      Enter sets the value, Esc closes it.
 --   2. Ctrl+F in a list: the items that hold the text, Enter highlights one;
---      no match: "(none)", Enter does nothing.
+--      no match: "(none)", Enter does nothing. The other menus' items, and the
+--      settings that only the file has (menu/find.lua).
 --   3. Ctrl+F on a voice: the bank's voices, one chosen, undone as one step;
 --      on a bank: the banks.
 --   4. A voice name typed: overwritten at the cursor, Backspace, Delete,
@@ -96,7 +97,7 @@ function M.run(log)
     check("ctrl+f: a search", pk and pk.search, true)
     check("the items", pk and pk.names[pk.current], "Cutoff")
     typed("reso")
-    check("narrowed to one", pk and #pk.matches, 1)
+    check("this list's first", pk and pk.names[pk.matches[1]]:match("^%w+"), "Resonance")
     check("drawn: find", drawn("Find"), true)
     key(Enter)
     check("enter: highlighted", menu.current().name, "Resonance")
@@ -111,6 +112,32 @@ function M.run(log)
     check("backspace: all again", #view.picker.matches, #view.picker.names)
     key(Down); key(Esc)
     check("esc: the highlight kept", menu.current().name, "Resonance")
+    -- (every other menu, by words in any order: highlighted there, and nothing opened or set off)
+    local all = 0
+    for _, want in ipairs { { "reverb level", "Level" }, { "perf overwr", "Overwrite" }, { "blank", "Blank After" },
+                            { "cutoff", "Cutoff" } } do
+      key(F, K.Ctrl) typed(want[1])
+      all = #view.picker.names
+      check(want[1] .. ": found", all > 0, true)
+      key(Enter)
+      local it, open = menu.current()
+      check(want[1], it.name, want[2])
+      check(want[1] .. ": not opened", open, false)
+    end
+    -- (an operator's menus are one table: the item of the one that is open)
+    menu.go("/TG1/Edit Voice/OP3")
+    key(F, K.Ctrl) typed("coarse") key(Enter)
+    check("the operator that is open", menu.path(), "/TG1/Edit Voice/OP3")
+    -- (a setting that no menu has: its value and where it is; a password, not)
+    menu.event("home")
+    for _, want in ipairs { { "engine.oversampling", false }, { "ftp_password", "(not shown)" } } do
+      key(F, K.Ctrl) typed(want[1]) key(Enter)
+      local path, value, where = menu.message_text()
+      check("of the file: " .. want[1], path and path:find(want[1], 1, true) ~= nil and where, "(minidexed.lua)")
+      check("its value", value, want[2] or tostring(require("config").get(want[1])))
+      menu.dismiss()
+    end
+    menu.go("/TG1/Resonance") menu.event("back")
 
     -- 3. a voice, a bank
     S.set(1, "voice", 1)

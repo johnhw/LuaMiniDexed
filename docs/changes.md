@@ -37,6 +37,7 @@ if you are moving from the original MiniDexed.
   a script's settings can be the box's and not a performance's (`box = true`).
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
 - **Large fonts of your own on the HDMI screen:** put them in `SD:/fonts`, and they are beside the built-in ones, by name. *Stage Fonts*, in the main menu while the Stage dashboard is on, chooses those of the performance's name and the tempo ([how](hdmi_stage.md#import-a-thedraw-font)).
+- **Ctrl+F searches all the menus** on the HDMI screen, and the settings that only the file has ([keys](quickstart.md)).
 - **Patch editor: drop files on the page** to import them: voices, banks, zips, performances, a TG; and a WAV or SoundFont for a synth that plays them ([how](patch_editor.md#files)).
 - **Patch editor: more to hear.** The card's showcase is in the list of performances.
 - **A mute is on the HDMI screen:** `MUTED` in the dashboard's volume and large on the stage display, and M or S at each TG in the dashboard's table.

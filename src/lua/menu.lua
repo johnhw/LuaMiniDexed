@@ -20,7 +20,7 @@
 -- loaded) are done in M.tick().
 --
 --   menu.event(name)         a menu event (M.Events), as a button sends it
---   menu.go(path)            goes to an item by name: true, or nil and why; false and why, in its list, if it is not
+--   menu.go(path [, stay])   goes to an item by name (stay: highlighted in its list, not opened): true, or nil and why; false and why, in its list, if it is not
 --                            shown as it would do nothing now (and it is said on the display)
 --   menu.current()           the item shown and true, or the one highlighted
 --                            and false
@@ -242,6 +242,7 @@ local menus = {}
 M.menus = menus
 local menus_of
 local function tg_menu(tg) return menus_of(cores.of(tg)).tg end
+M.tg_menu = tg_menu
 
 -- The TG whose menu the item is in (at any depth below it): the frame of
 -- the stack in the TG menu; its depth too
@@ -2232,7 +2233,8 @@ end
 -- group: "/TG9" is "/Tone/TG9-16/TG9"). A name may hold a "/"
 -- ("Poly/Mono"): the longest item name that the path goes on with is
 -- taken. Returns true, or nil and a message (no more events are sent).
-function M.go(path)
+-- stay: the last is only highlighted in its list, not opened (nothing is set off)
+function M.go(path, stay)
   local rest = path
   M.dismiss()                   -- (it would use up the first event)
   if rest:sub(1, 1) == "/" then
@@ -2277,6 +2279,7 @@ function M.go(path)
     if not target then return nil, ("no %s in %s"):format(rest:match("^[^/]*"), item_name()) end
     rest = rest:sub(length + 2)
     if not highlight(target) then return nil, menu[target].name .. ": not reached" end
+    if stay and rest == "" then return true end
     M.event(Select)
     if card_lacks(menu[target]) == "refused" then return nil, menu[target].name .. ": the SD card is read-only" end
   end
@@ -2560,8 +2563,14 @@ function items_to_choose()
     names[#names + 1] = l.items[i].name
     ids[#ids + 1] = i
   end
+  local all                             -- (the other menus' items, looked up once a search)
   return { title = l.path[#l.path] or "", names = names, current = place(ids, l.highlight),
-           choose = function(k) highlight(ids[k]) end }
+           choose = function(k) highlight(ids[k]) end,
+           find = function(text)
+             if text:find("^%s*$") then return nil end
+             all = all or require("menu.find").items(l)
+             return require("menu.find").find(all, text)
+           end }
 end
 
 function M.choices()

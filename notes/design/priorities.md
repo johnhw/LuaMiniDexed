@@ -85,11 +85,10 @@ And of what [Harry's second walk](scenarios.md#p24-harry-again-30-december-2026)
 
 ## Worth doing
 
-Decided by the user on 1 January 2027: the first is in [the plan for 1.8](../plan-1.8.md#what-is-left-in-order), stage 22, the second is left for now. Each with the question that was open. (Three about the patch editor are done: its bank of 32, more performances to hear, and the name and place of one that is sent.)
+Decided by the user on 1 January 2027: one is left, and is left for now, with the question that is open. The others are done: three about the patch editor (its bank of 32, more performances to hear, the name and place of one that is sent), and a search through all menus.
 
 | What | Who | The question |
 |---|---|---|
-| **Ctrl+F through all menus** | P12, P6; read | what does it show for a setting that is only in the file? |
 | **Moving from upstream:** [`ini2lua.py`](../../tools/ini2lua.py) says on the terminal what it left out, and that pan and sends differ | P15, P23; read | convert pan and sends too? By ear, with a real old card |
 
 ## Not to be done

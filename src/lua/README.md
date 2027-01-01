@@ -142,6 +142,7 @@ edit).
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | [`menu/screen`](menu/screen.lua) | The menus' Screen: the HDMI screen's dashboard, theme, blanking and margins |
 | [`menu/learn`](menu/learn.lua) | MIDI learn in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File, and what the display says of it |
+| [`menu/find`](menu/find.lua) | A search of all the menus, and of the settings of the file (Ctrl+F on the HDMI screen) |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
 | [`menu/stick`](menu/stick.lua) | The menus' USB Drive: Install, and whether its scripts may run |
 | [`menu/unison`](menu/unison.lua) | The menus' unison: a TG and the next ones play its voice, detuned and spread |

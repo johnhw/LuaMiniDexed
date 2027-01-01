@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 21, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 22, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -22,7 +22,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 19 | Done: **a kernel without the electric piano is under "version 3 or later"** again ([below](#the-licence-of-a-kernel)) | small to medium |
 | 20 | Done: **the HDMI screen's large fonts from the card,** beside the built-in ones, by name (`SD:/fonts`), and chosen in the menus for the stage display. The small text keeps its one font | small |
 | 21 | Done: **the patch editor:** files dropped anywhere on the page are imported, each as its Import takes it, for the TG shown or the one whose tab they are dropped on ([`drop.js`](../patch_editor/site/js/drop.js)); a WAV or a font is named in the voice, and the page says where on the card it goes (it is not heard in the page). The card's showcase and its start-up performance can be picked there. The bank of 32, the name kept and the number told were in 1.7 | medium |
-| 22 | **A search through all menus** (Ctrl+F). To settle: what it shows for a setting that is only in the file | medium |
+| 22 | Done: **a search through all menus** (Ctrl+F in a list on the HDMI screen: [`menu/find.lua`](../src/lua/menu/find.lua)), by words in any order of an item, its menu or what it sets; Enter highlights it there. A setting that is only in the file is found too: Enter says its value, and that it is in `minidexed.lua` | medium |
 | 23 | **Tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |
 | 24 | **Two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (Filter Pos and Found when empty, banks with no performance, Delete on the first performance); and a save is offered before the restart that unlocks the card | small each |
 | 25 | **Drums that hit:** up to 16 sounds, layered on a key, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |

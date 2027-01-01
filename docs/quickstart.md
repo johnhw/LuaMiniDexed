@@ -131,7 +131,7 @@ all of them.**
 | Home and End, Delete | on a value, its two ends, its default |
 | Esc, Backspace | go back |
 | Alt+↑ and Alt+↓ | the same item of the next TG or operator, or the one before |
-| Ctrl+F | search: the items of the list shown, or on a voice the bank's voices, on a bank the banks, on a performance the bank's performances |
+| Ctrl+F | search all the menus, by any words of an item's name or its menu's (`reverb level`), and the settings that only `minidexed.lua` has; Enter goes to what is chosen, and changes nothing. On a voice: the bank's voices; on a bank: the banks; on a performance: the bank's performances |
 | Ctrl+Z, Ctrl+Y | undo the last change made through the menus (and show its item), make it again |
 | Ctrl+C | panic: every note off, whatever the screen shows |
 | F12 | give the keys to the screen's Lua console, if the layout has one, and take them back |
