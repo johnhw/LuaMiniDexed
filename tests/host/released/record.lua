@@ -2,7 +2,7 @@
 -- this is for and writes it). Each: { kind, default, min =, max =, choices = }; gone = true:
 -- taken out, and its name not to be used again
 return {
-  version = "lua-1.7",
+  version = "lua-1.8",
   ["tg"] = {
     ["aftertouch.amplitude"] = { "bool", false, },
     ["aftertouch.eg_bias"] = { "bool", false, },
@@ -25,6 +25,7 @@ return {
     ["delay_send"] = { "number", 50, max = 99, min = 0, },
     ["detune"] = { "number", 0, max = 99, min = -99, },
     ["device"] = { "string", "", },
+    ["drone"] = { "bool", false, },
     ["filter.drive"] = { "number", 0, max = 99, min = 0, },
     ["filter.mode"] = { "choice", "classic", choices = { "classic", "svf", "ladder", }, },
     ["filter.output"] = { "choice", "lowpass", choices = { "lowpass", "bandpass", "highpass", "notch", }, },
@@ -38,6 +39,7 @@ return {
     ["mod_wheel.pitch"] = { "bool", true, },
     ["mod_wheel.range"] = { "number", 99, max = 99, min = 0, },
     ["mono"] = { "bool", false, },
+    ["mono_priority"] = { "choice", "synth", choices = { "synth", "last", "highest", "lowest", }, },
     ["note_fade.curve"] = { "choice", "equal_power", choices = { "equal_power", "linear", "s-curve", "exponential", }, },
     ["note_fade.width"] = { "number", 0, max = 64, min = 0, },
     ["note_filter.every"] = { "number", 1, max = 12, min = 1, },
@@ -1522,6 +1524,7 @@ return {
     ["font.bank"] = { "number", 0, max = 255, min = 0, },
     ["font.file"] = { "string", "", },
     ["font.program"] = { "number", 0, max = 127, min = 0, },
+    ["font.reverse"] = { "bool", false, },
     ["level"] = { "number", 0, max = 24, min = -48, },
     ["lfo1.fade"] = { "number", 0, max = 99, min = 0, },
     ["lfo1.rate"] = { "real", 5, max = 30, min = 0.05, },
@@ -1565,6 +1568,10 @@ return {
     ["route8.depth"] = { "real", 0, max = 200, min = -200, },
     ["route8.source"] = { "choice", "off", choices = { "off", "eg1", "eg2", "lfo1", "lfo2", "velocity", "key", "random", "mod_wheel", "foot_control", "breath_control", "aftertouch", }, },
     ["route8.target"] = { "choice", "off", choices = { "off", "level", "fine", "filter.cutoff", "filter.resonance", }, },
+    ["sample.finish"] = { "number", 100, max = 100, min = 1, },
+    ["sample.loop"] = { "choice", "file", choices = { "file", "on", "off", }, },
+    ["sample.one_shot"] = { "bool", false, },
+    ["sample.start"] = { "number", 0, max = 99, min = 0, },
     ["velocity"] = { "number", 99, max = 99, min = 0, },
     ["width"] = { "number", 100, max = 200, min = 0, },
   },

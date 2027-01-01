@@ -4,7 +4,7 @@ The latest release is first. Find setup and playing guides in the
 [feature map](features.md), or follow the [migration steps](quickstart.md#upgrading-from-an-older-minidexed)
 if you are moving from the original MiniDexed.
 
-## lua-1.8 (since lua-1.7): being made
+## lua-1.8 (since lua-1.7)
 
 ### Before you update from lua-1.7
 
@@ -44,6 +44,7 @@ Follow the [update steps](quickstart.md#updating-to-a-newer-release). A TG that 
 - **Seven new scripts** in Performance → Scripts ([the list](../examples/scripts/README.md)): a *metronome* with a count-in; *Euclidean* rhythms on four lines; a *scale* that lets no wrong note through; a *round robin* that gives
   the keys to some TGs in turn and makes each note a little different; a phrase *phasing* against itself; a *MIDI map* (an input's channel, notes, loudness and controllers changed, or left out); and a *sound cue* that beeps the number of the performance that has loaded.
 - **A script that is always there:** Performance → Scripts has *Always* beside On and Off. The script is there whatever performance plays, and after a restart (`lua.always_load`; [how](../examples/scripts/README.md#loading-a-script)).
+- **`transpose` is saved with the performance,** where it was at 0 each time.
 - **The arpeggiator can play the chord too:** *Arpeggio → Chord Channel*. The keys held sound as they are on that channel, for a bass or a soft pad under the run.
 
 ### Sharing, drives and recording
