@@ -30,6 +30,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 27 | **Grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth. After the drums | medium |
 | 28 | **What the user heard** on 1 January 2027, [below](#what-the-user-heard): the piano out of builds, the showcase, the grains no draft. The piano with stage 18, the rest after 25 and 29 | small to medium |
 | 29 | **The analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
+| 30 | **The user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. 1 to 5 first; 12 before any synth stops being a draft | medium, most parts small |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
@@ -168,7 +169,7 @@ Asked for by the user on 1 January 2027; not begun. [`grain`](../src/cores/grain
 
 On 1 January 2027, from recordings, and the grains and the analogue synth played live. Not begun.
 
-- **`retro` ("fantastic"), `epiano` ("great"), Brighter and Longer:** nothing to the sound.
+- **`retro` ("fantastic"), `epiano` ("great"), Longer:** nothing to the sound. **Brighter** is "subtle if present at all" on some voices: stage 30.
 - **`grain`: "sounds good live, I think it's ready".** So no draft, once its names, ranges and defaults are looked at once more: they are promises then. Before that, whether [live grains](#grains-of-another-tg) change any of them.
 - **`drums`:** [Drums that hit](#drums-that-hit). **`analog`:** [the next part](#the-analogue-synth-thicker-and-brighter).
 - **`piano`: "probably not good enough to keep as a regular kernel".** It stays in the repository, marked experimental, and is in no build that is not asked for by name. Several places take every folder of `src/cores/` for a synth to build (the `all-synths` row, the docs' lists, the editor's engine):
