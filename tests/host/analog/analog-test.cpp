@@ -19,9 +19,9 @@ static void Check (bool bOK, const char *pWhat, double fGot = 0)
 }
 
 // A TG whose voice is a plain one, no filter, but for what the text says: "osc1.wave=2 mod=60"
-static G *Make (const std::string &rVoice)
+static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 {
-	G *p = new G (G::MaxVoices, Rate);
+	G *p = new G (G::MaxVoices, Rate, nTimes);
 	float V[G::VoiceParams] = { 0 };
 	V[OscWave] = WaveSaw;
 	V[OscWidth] = V[OscParams + OscWidth] = 50;
@@ -221,6 +221,20 @@ int main (int nArgs, char **)
 	}
 	Check (Peak (Note ("osc1.wave=0", 60)) == 0, "no oscillator: silence", Peak (Note ("osc1.wave=0", 60)));
 	Check (Peak (Note ("osc1.wave=0 noise=0", 60)) > 0.08f, "the noise", Peak (Note ("osc1.wave=0 noise=0", 60)));
+	{
+		auto Power = [] (unsigned nTimes)
+		{
+			G *p = Make ("osc1.wave=0 noise=-18 filter.type=2 filter.cutoff=100", nTimes);
+			p->keydown (60, 127);
+			Play (p, 9600);
+			double f = 0;
+			for (float x : Play (p, 192000)) f += x * x;
+			delete p;
+			return 10 * log10 (f);
+		};
+		const double f = Power (8) - Power (1);
+		Check (fabs (f) < 0.2, "the noise (soft: the filter bends a loud one) at 8 times the rate, dB from as it is", f);
+	}
 	// The mean of a synchronized wave, and of two of one pitch multiplied, is taken off
 	for (const char *pVoice : { "sync=1 osc1.coarse=7 osc2.level=-48", "osc1.level=-48 osc2.wave=3 osc2.level=-48 ring=0" })
 	{

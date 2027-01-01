@@ -240,6 +240,8 @@ void CToneGenerator::Sound (TFour &r, unsigned nFrames)
 	V4 a = r.Is[Level1], b = r.Is[Level2], c = r.Is[Ring], d = r.Is[Noise], fMean = r.Is[Mean];
 	const V4 da = r.Step[Level1], db = r.Step[Level2], dc = r.Step[Ring], dd = r.Step[Noise];
 	const float fPart = 6.2831853f * MeanHz / m_fSampleRate;
+	// (as loud in what is heard at any rate: at a higher one it goes further up)
+	const float fNoise = sqrtf (m_fSampleRate * (1 / 96000.0f)) * (1.0f / 2147483648.0f);
 	bool bNoise = false;
 	for (unsigned l = 0; l < Lanes; l++) bNoise = bNoise || d[l] != 0 || dd[l] != 0;
 	for (unsigned k = 0; k < nFrames; k++)
@@ -250,7 +252,7 @@ void CToneGenerator::Sound (TFour &r, unsigned nFrames)
 		{
 			d += dd;
 			m_nNoise ^= m_nNoise << 13, m_nNoise ^= m_nNoise >> 17, m_nNoise ^= m_nNoise << 5;
-			x += __builtin_convertvector ((I4) m_nNoise, V4) * (1.0f / 2147483648.0f) * d;
+			x += __builtin_convertvector ((I4) m_nNoise, V4) * fNoise * d;
 		}
 		x -= fMean;
 		fMean += x * fPart;

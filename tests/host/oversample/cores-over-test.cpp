@@ -49,6 +49,7 @@ static CTG *Make (unsigned nCore, unsigned nTimes, bool bBright)
 		else if (!strcmp (q, "osc1.track")) f = 1;
 		else if (!strcmp (q, "osc1.width")) f = 30;
 		else if (!strcmp (q, "width")) f = !strcmp (pInfo->pName, "square") ? 30 : 0;
+		else if (!strcmp (q, "ring") || !strcmp (q, "noise")) f = -48;		// (the analog's: none)
 		else if (!strcmp (q, "filter.cutoff")) f = bSampler ? 0 : !strcmp (pInfo->pName, "sid") ? 2047 : bBright ? 136 : 80;
 		else if (!strcmp (q, "filter.type")) f = 1;
 		p->SetVoiceParam (n, f);
