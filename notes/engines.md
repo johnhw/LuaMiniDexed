@@ -283,3 +283,16 @@ An experiment of [the plan](plan-1.8.md)'s, built on 1 January 2027 from the com
 - **The noise makes the note.** A string takes from the knock only what is at its partials, so chance decides which are loud: with one noise for all, the fundamentals of nine keys from A0 to C5 differed by 24 dB. The best of 200 noises for each key are in `voicing.h`.
 - **A moved delay feeds its string:** with the pitch thrown 200 cents up and down hundreds of times a second and hardly any loss, a note grew without end. Above 8 (18 dB over full scale) the string now loses half in each block.
 - **What would make it a better piano,** in the order of what it would give: strings that sound along with the pedal down, a third string, a body of more than noise, half a pedal. If it is heard and not liked, take it out.
+
+## The granular synth: `src/cores/grain`
+
+Our own, made on 1 January 2027 by [the plan](plan-1.8.md) ([its README](../src/cores/grain/README.md) has what it does). C++ starts and mixes the grains, as Lua cannot be exact to the sample; the ranges that chance draws from are the voice's
+parameters, so Lua, the matrix and each note's own LFOs move them; and a script may ask for single grains, as `sequence` asks for notes with a delay.
+
+- **What it costs** on a Pi 4 (`chunkbench`, 16 notes a TG, a note a block of 64): 1.3 µs for a few grains, 4 to 5.4 for dense clouds (the limit, 8 grains a note), so about 0.6 µs a grain. 32 TGs of 16 notes, a mixture of the voices: 1,977 µs of the 2,666
+  there are, none late. Limits: 128 grains a TG, by the notes it may play, so that the CPU guard, which takes notes away, takes grains too.
+- **The loop** does eight samples at a time, step by step ([performance.md](performance.md)); before that it was a third dearer. Whether a place is past an end is asked once a block, not for each sample.
+- **The loudness** goes by how many there are at once, n: each is (1 + n²)^-1/4, so that few are as loud as they are, and many, which have nothing in common, add up to the same. Within 3 dB from 1 to 60.
+- **By chance means exponential waits.** The first version cut the long ones off where the rate had gone up, and 13 % too many came; now the wait that is left is scaled with the rate. The host test counts ten minutes of them.
+- **A row at a pitch** needs each grain to begin between two frames: it is begun at the next, and so much further into the sound. Without that 440 Hz would be a mixture of 109 and 110 frames.
+- **Left out:** grains from the live input (the kernel has none), or from what the TGs play (it would be an effect); a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.

@@ -306,7 +306,8 @@ void CToneGenerator::Read (TGrain &r, float fPitch, float *pL, float *pR, unsign
 	t.fGain[0] = r.fGain[0], t.fGain[1] = r.fGain[1];
 	const int64_t nFirst = r.nAt >> 32, nEnd = (r.nAt + nAll * t.nStep) >> 32;
 	const bool bInside = nFirst >= 0 && nEnd >= 0 && nFirst < t.nLast && nEnd < t.nLast;
-	(bInside ? ReadLoop<true> : ReadLoop<false>) (t, pL + nFrom, pR + nFrom, nAll);
+	if (bInside) ReadLoop<true> (t, pL + nFrom, pR + nFrom, nAll);
+	else ReadLoop<false> (t, pL + nFrom, pR + nFrom, nAll);
 	r.nAt += n * t.nStep;
 	r.nDone += n;
 	if (r.nDone < r.nFrames) return;
