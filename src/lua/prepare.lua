@@ -27,6 +27,7 @@
 local fault = require "fault"
 
 local M = {}
+local drops = {}                -- each synth's way to give up a sound that nobody wants
 
 M.Settle = 250          -- ms a name stays wanted before it is opened: a knob goes past many
 M.Keep = 60000          -- ms one that nobody wants is kept, for who comes back to it; less if
@@ -86,6 +87,12 @@ function M.new(what, kind, ready, say, failed)
     end
     return false
   end
+  drops[#drops + 1] = drop
+  local function drop_any()             -- (another synth's too: they share the memory)
+    if drop(0) then return true end
+    for _, other in ipairs(drops) do if other(0) then return true end end
+    return false
+  end
 
   function P.want(key, tg, name)
     local before = wanted[key]
@@ -128,7 +135,7 @@ function M.new(what, kind, ready, say, failed)
       local done, why, memory = ask(kind.step, it.n)
       if not done then
         ask(kind.close, it.n)
-        if memory and drop(0) then              -- (again, with what that gave back)
+        if memory and drop_any() then           -- (again, with what that gave back)
           it.state, loading = "waiting", nil
           return
         end
@@ -150,7 +157,7 @@ function M.new(what, kind, ready, say, failed)
     end
     local n, why, memory = ask(kind.open, it.name)
     if not n then
-      if memory and drop(0) then return end
+      if memory and drop_any() then return end
       return ended(it, "failed", why)
     end
     it.n, it.state, it.shown, loading = n, "loading", now(), it

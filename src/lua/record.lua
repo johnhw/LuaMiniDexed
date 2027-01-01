@@ -416,7 +416,7 @@ local poll                      -- (below)
 local function take_ended(t, frames, last, why)
   if why and last then cut = { why = why, seconds = frames / math.max(status_now().rate, 1) } end
   if frames > 0 then last_file = t.path or t.base .. (t.settings.midi ~= "off" and ".mid" or ".lua") end
-  if t.window and frames == 0 then
+  if t.window and (frames == 0 or why and last) then   -- (a drive pulled or full half way too: all of it)
     mark = math.min(mark, t.mark)       -- (what is still held of it can be saved again)
     return
   end
@@ -490,6 +490,11 @@ function M.start()
     return true
   end
   if settings.mode == "off" then return nil, "recording is off (record.mode)" end
+  start_wanted = false
+  if waiting and not background and rectake.busy() then        -- (the take of before a reset is being finished: then)
+    start_wanted = true
+    return true
+  end
   if background then
     if waiting and not rectake.busy() then apply_waiting() end
     if background then
@@ -854,6 +859,10 @@ function poll()
   end
   if waiting and saved and not rectake.busy() and (i.save ~= 1 or i.take ~= 0) then     -- (nothing unsaved is held: they need not wait)
     apply_waiting()
+    if start_wanted then
+      local ok, why = M.start()
+      if not ok then fault.warn("record", "the start asked for meanwhile: " .. tostring(why)) end
+    end
     i = status_now()
   end
   if i.save == 1 and saving_file then

@@ -169,7 +169,8 @@ void CBlackBox::AddAudio (TKind Kind, s32 a, s32 b)
 	}
 }
 
-// (an event being written as it is read fails its check, and is left out)
+// (an event being written as it is read fails its check, and is left out; so is one of no kind, which a damaged box may have: the
+// check is 8 bits)
 template <unsigned N> unsigned CBlackBox::Get (const TRing<N> &rRing, TEvent *pOut, unsigned nMax)
 {
 	const u32 nCount = rRing.nCount;
@@ -181,7 +182,7 @@ template <unsigned N> unsigned CBlackBox::Get (const TRing<N> &rRing, TEvent *pO
 	for (u32 i = nCount > N ? nCount - N : 0; i != nCount && nOut < nMax; i++)
 	{
 		const TEvent Event = rRing.Event[i % N];
-		if (Event.nCheck == Check (Event) && Event.nKind != KindNone)
+		if (Event.nCheck == Check (Event) && Event.nKind != KindNone && Event.nKind < KindUnknown)
 		{
 			pOut[nOut++] = Event;
 		}
