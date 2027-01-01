@@ -92,6 +92,8 @@ Follow the [update steps](quickstart.md#updating-to-a-newer-release). A TG that 
 - The plate reverb was up to twice as long at sample rates below 44.1 kHz.
 - Two live pages open on one MIDI port took each other's values.
 - A save could be refused ("not enough memory") just after a script had taken all the memory. A script that hung just as LuaJIT compiled something could be stopped late. A script that changed a table it had given to `config.set` changed the setting, unchecked.
+- **The patch editor:** a second finger on a slider or an envelope's handle ended saving and Undo until the page was closed, and nothing said so. A TG pasted or imported took the place of the voices that the TG had on other synths: they stay now. Compare after an undo played the voice that was undone. Letters typed in a choice's menu played notes.
+- **The live page:** Undo went on past a voice chosen on the Pi itself, and set the old voice's value in the new one. After a Connect that failed, the page seemed to work still. One bad byte on a serial cable ended the connection for good.
 - **Install** from a USB drive put a performance beside one of yours with the same number, and only one of the two was listed then: it gets the next free number now. A drum kit of yours with the name of one on the drive keeps its own files, so its keys stay. Performances can be changed while an install runs.
 - **Unlock** on a card that is read-only restarted with no question if the file of the performance that plays could not be read (its USB drive taken out): what you had changed was lost. It asks now.
 - Undo of a load took away a tuning that had come over MIDI since, played samples of the same name from the wrong drive, and put TG 1 on every channel if no TG had one.

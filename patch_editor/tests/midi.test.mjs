@@ -70,6 +70,10 @@ test('SMPTE time, and files that are not right', () => {
 
 // ---- the messages, as midi.lua plays them
 
+test('SMPTE time with no ticks in a frame is refused', () => {
+	assert.throws(() => readMidiFile(smf(0, 0xE700, [chunk('MTrk', [0, 0x90, 60, 100, 0, 0xFF, 0x2F, 0])])), /time division/);
+});
+
 test('the messages: notes, the performance controls, the channel modes; the rest left out', () => {
 	const log = [];
 	const fake = new Proxy({}, { get: (o, name) => (...args) => log.push([name, ...args]) });

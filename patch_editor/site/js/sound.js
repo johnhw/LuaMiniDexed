@@ -123,7 +123,7 @@ export function createSound({ schema, cores, engine: M, call, tgs }) {
 	const fxSent = new Map();
 	let tempo = 0;
 	// how notes go to each TG (midi.lua's, in JavaScript)
-	const routes = Array.from({ length: tgs }, () => ({ channel: 'off', every: 1, offset: 0, low: 1, high: 127, velocity: null,
+	const routes = Array.from({ length: tgs }, () => ({ here: true, channel: 'off', every: 1, offset: 0, low: 1, high: 127, velocity: null,
 		noteGains: null, velocityGains: null }));
 	let silent = new Set();
 
@@ -160,6 +160,7 @@ export function createSound({ schema, cores, engine: M, call, tgs }) {
 		// (1-16, 'omni' or 'off': which no note's channel is. A TG that plays a synth that is not here is
 		// heard on the Pi alone)
 		const core = cores.of(tg);
+		r.here = !!core;
 		r.channel = core ? value('channel') : 'off';
 		r.every = lim('note_filter.every');
 		r.offset = Math.min(lim('note_filter.offset'), r.every - 1);
@@ -204,8 +205,8 @@ export function createSound({ schema, cores, engine: M, call, tgs }) {
 	function targets(to, all = false) {
 		const out = [];
 		for (let t = 0; t < tgs; t++) {
-			if (silent.has(t) && !all) continue;
 			const r = routes[t];
+			if ((silent.has(t) || !r.here) && !all) continue;
 			if (to.tg !== undefined ? to.tg === t : r.channel === 'omni' || r.channel === to.channel) out.push(t);
 		}
 		return out;

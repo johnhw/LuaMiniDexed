@@ -240,6 +240,14 @@ test('the page: a DX7 bank put together, kept over a reload, and on a phone', { 
 		const undo = () => p.eval(`(() => { const e = ${by('bankplaces')}; e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); return ${wait}; })()`);
 		await undo();
 		assert.equal(await place(1), ` 2  ${tg}`);
+		// (and redo, by either of its keys)
+		const key = (key, shiftKey) => p.eval(`(() => { ${by('bankplaces')}.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', ctrlKey: true, shiftKey: ${shiftKey}, bubbles: true, cancelable: true })); return ${wait}; })()`);
+		for (const [k, shift] of [['Z', true], ['y', false]]) {
+			await key(k, shift);
+			assert.equal(await place(1), ' 2  INIT VOICE');
+			await undo();
+			assert.equal(await place(1), ` 2  ${tg}`);
+		}
 		assert.equal(await p.eval('JSON.stringify(editor.state.root)'), edit);
 		// saved: what is lost is said, by the place
 		await p.click(by('banksave'));
@@ -258,6 +266,112 @@ test('the page: a DX7 bank put together, kept over a reload, and on a phone', { 
 		const box = await small.eval(`(() => { const b = ${by('bankdialog')}.getBoundingClientRect(), e = ${by('banksave')}.getBoundingClientRect(); return [b.left >= 0, b.right <= innerWidth, b.top >= 0, e.bottom <= innerHeight, ${by('bankdialog')}.scrollWidth <= ${by('bankdialog')}.clientWidth]; })()`);
 		assert.deepEqual(box, [true, true, true, true, true]);
 		assert.deepEqual(small.errors, []);
+	} finally {
+		await b.close();
+		server.close();
+	}
+});
+
+test('the page: two fingers, a paste over other synths\' voices, Compare after an undo, a menu by its keys, a folder dropped', { skip, timeout: 60000 }, async () => {
+	const server = await serve([]), b = await startBrowser(path);
+	try {
+		// a second finger on a slider, and on an envelope's handle: one step, which ends
+		const small = await b.page(server.url, { width: 393, height: 852, mobile: true });
+		await small.ask('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+		const touch = (type, ...points) => small.ask('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
+		await small.click('document.querySelector("#parts [data-part=tg]")');
+		const steps = await small.eval('editor.state.history().length');
+		const [x, y] = await small.place('document.querySelector(\'[data-path="tg.0.volume"]\')');
+		await touch('touchStart', [x, y, 1]);
+		for (let i = 1; i < 6; i++) await touch('touchMove', [x - 6 * i, y, 1]);
+		await touch('touchStart', [x - 30, y, 1], [x + 40, y, 2]);
+		await touch('touchMove', [x - 40, y, 1], [x + 60, y, 2]);
+		await touch('touchEnd', [x - 40, y, 1]);
+		await touch('touchEnd');
+		await new Promise(r => setTimeout(r, 100));
+		assert.deepEqual(await small.eval('[editor.state.open(), editor.state.history().length]'), [false, steps + 1]);
+		assert.deepEqual(small.errors, []);
+
+		const p = await b.page(server.url);
+		await p.eval(Tools);
+		// a paste over a TG keeps the voices it had on other synths, and the one it played
+		const [one, two] = cores.filter(c => c !== 'piano');
+		const press = text => p.eval(`[...T.tab().querySelectorAll('.tgbar button')].find(b => b.textContent === '${text}').click(), T.wait()`);
+		await p.eval('Object.defineProperty(navigator, "clipboard", { value: { readText: async () => { throw new Error(); }, writeText: async () => {} } }), 0');
+		await press('Copy');
+		await p.eval(`T.pick(T.synth(), '${one}')`);
+		await p.eval('editor.state.set("tg.0.voice_data.name", "MYHOUR")');
+		await p.eval(`T.pick(T.synth(), '${two}')`);
+		await p.eval('editor.state.set("tg.0.voice_data.name", "MYOTHER")');
+		await press('Paste');
+		assert.equal(await p.eval('T.synth().value'), 'dexed');
+		for (const [name, voice] of [[one, 'MYHOUR'], [two, 'MYOTHER']]) {
+			await p.eval(`T.pick(T.synth(), '${name}')`);
+			assert.equal(await p.eval('editor.state.get("tg.0.voice_data.name")'), voice);
+		}
+
+		// Compare after another voice was picked and undone: the voice before it, as it came
+		await p.eval(`T.pick(T.tab().querySelectorAll('.patch select')[1], '1')`);
+		const came = await p.eval('editor.state.get("tg.0.voice_data.name")');
+		await p.eval('editor.state.set("tg.0.voice_data.name", "EDITED")');
+		await p.eval(`T.pick(T.tab().querySelectorAll('.patch select')[1], '2')`);
+		await p.eval('document.getElementById("undo").click(), T.wait()');
+		await press('Compare');
+		assert.equal(await p.eval(`(async () => { for (let i = 0; i < 200 && !editor.compared.has(0); i++) await new Promise(r => setTimeout(r, 50));
+			return editor.compared.get(0)?.voice_data.name; })()`), came);
+		await press('Compare');
+
+		// a choice's menu: its letters are no notes, and its Esc closes it alone
+		await p.eval(`T.pick(T.synth(), 'dexed')`);
+		assert.equal(await p.eval(`(() => {
+			const heard = [], hear = e => heard.push(e.key), menu = () => document.querySelector('ul.menu');
+			document.addEventListener('keydown', hear);
+			const key = (at, key) => at.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+			const choice = T.control('lfo.wave');
+			choice.focus();
+			key(choice, 'Enter');
+			heard.length = 0;
+			if (!menu()) return 'no menu';
+			for (const k of ['ArrowDown', 's', 'Escape']) key(menu(), k);
+			document.removeEventListener('keydown', hear);
+			return heard.join() + (menu() ? ' open' : '');
+		})()`), '');
+
+		// a folder among files dropped: the others are taken, and it is said
+		const taken = await p.eval(`(async () => {
+			const folder = new File(['x'], 'folder');
+			folder.arrayBuffer = () => Promise.reject(new DOMException('', 'NotFoundError'));
+			const { readFiles } = await import('./js/drop.js');
+			const { got, unread } = await readFiles([folder, new File(['ab'], 'b.syx')]);
+			return [got.map(f => f.name + f.bytes.length), unread];
+		})()`);
+		assert.deepEqual(taken, [['b.syx2'], ['folder']]);
+		assert.deepEqual(p.errors, []);
+	} finally {
+		await b.close();
+		server.close();
+	}
+});
+
+test('the live page: another voice chosen on the Pi ends what can be undone; with no Pi it takes no change', { skip, timeout: 60000 }, async () => {
+	const server = await serve([]), b = await startBrowser(path);
+	try {
+		const { sysex } = JSON.parse(readFileSync(new URL('schema.json', site), 'utf8'));
+		const before = readFileSync(new URL('pistandin.js', import.meta.url), 'utf8').replace('SYSEX', () => JSON.stringify(sysex));
+		const p = await b.page(server.url.replace('index', 'live'), { before, ready: `'live' in window` });
+		const until = text => p.eval(`(async () => { for (let i = 0; i < 300 && !(${text}); i++) await new Promise(r => setTimeout(r, 50)); return !!(${text}); })()`);
+		await p.eval(`document.getElementById('connect').click(), 0`);
+		assert.ok(await until(`window.live?.state.get('tg1.voice.feedback') === 3`));
+		await p.eval(`live.state.set('tg1.voice.feedback', 7), 0`);
+		assert.ok(await until(`PI.v['tg1.voice.feedback'] === 7`));
+		assert.equal(await p.eval('live.state.canUndo()'), true);
+		await p.eval(`PI.tell({ 'tg1.voice': 2, 'tg1.voice_name': 'V2', 'tg1.voice.feedback': 1 }), 0`);
+		assert.ok(await until(`live.state.get('tg1.voice_name') === 'V2'`));
+		assert.equal(await p.eval('live.state.canUndo()'), false);
+		await p.eval(`PI.silent = true, document.getElementById('connect').click(), 0`);
+		assert.deepEqual(await p.eval(`[document.getElementById('page').inert, document.getElementById('volume').inert]`), [true, true]);
+		await p.eval('PI.silent = false, 0');
+		assert.deepEqual(p.errors, []);
 	} finally {
 		await b.close();
 		server.close();

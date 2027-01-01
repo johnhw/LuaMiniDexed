@@ -291,6 +291,15 @@ const keepVoice = t => {
 	l?.kept.keep(state.get(`tg.${t}.voice_data`), state.get(`tg.${t}.voice_data.name`), l.banks.voices());
 };
 
+// tg, to take the place of TG t, with the voices that t had on other synths, and the one it plays: choosing that synth again
+// has them back (library.js's changeSynth)
+function withSounds(t, tg) {
+	const { [cores.of(tg)?.Name]: _, ...sounds } = { ...plain(state.get(`tg.${t}.sounds`)) };
+	const was = coreOf(t), voice = state.get(`tg.${t}.voice_data`);
+	if (was && was !== cores.of(tg) && voice) sounds[was.Name] = plain(voice);
+	return Object.keys(sounds).length ? { ...tg, sounds } : tg;
+}
+
 async function importTG(t, picked) {
 	picked ??= await pickFile('.json,.syx,.zip,application/json');
 	if (!picked) return;
@@ -314,7 +323,7 @@ async function importTG(t, picked) {
 	if (tg.voice_data) keepVoice(t);	// (replaced: kept)
 	else tg.voice_data = other ? DX7.initVoice() : structuredClone(state.get(voice));	// (none: this TG's kept)
 	state.begin(`import: TG ${t + 1}, ${tg.voice_data?.name ?? ''}`);
-	setTree(state, root, tg);
+	setTree(state, root, withSounds(t, tg));
 	state.end();
 }
 // the library of voices (ui/librarydialog.js)
@@ -389,12 +398,19 @@ async function matchLevels(button) {
 // A TG's voice as it was when it came (picked, imported, pasted, with a performance), or was marked
 const asItWas = state.root.tg.map(({ synth, voice_data }) => plain({ synth, voice_data }));
 let lastStep = state.history().at(-1);
+const before = new WeakMap();		// a step that brought voices -> what was as it was before it, for its undo
 state.watch('#history', () => {
 	const step = state.history().at(-1);
 	if (step === lastStep) return;
+	const undone = lastStep && state.future().at(-1) === lastStep ? lastStep : null;
 	lastStep = step;
+	if (undone) {
+		for (const [t, was] of before.get(undone) ?? []) asItWas[t] = was;
+		return;
+	}
 	if (!/^(voice|synth|import|paste|performance|unison): /.test(step?.label ?? '')) return;
 	const came = new Set(step.changes.flatMap(c => /^tg\.(\d+)\.voice_data(\.|$)/.exec(c.path)?.[1] ?? []));
+	before.set(step, [...came].map(t => [t, asItWas[t]]));
 	for (const t of came) markVoice(t);
 });
 function markVoice(t) { asItWas[t] = plain({ synth: state.get(`tg.${t}.synth`), voice_data: state.get(`tg.${t}.voice_data`) }); }
@@ -474,7 +490,7 @@ function pasteFrom(text) {
 function pasteTG(t, from) {
 	if (!from) { say('Nothing copied: Copy a TG first'); return; }
 	const root = `tg.${t}`;
-	const now = pasteInto(from.tg, plain(state.get(root)));
+	const now = withSounds(t, pasteInto(from.tg, plain(state.get(root))));
 	now.voice_data ??= DX7.initVoice();
 	if (from.tg.voice_data) keepVoice(t);
 	state.begin(`paste: TG ${t + 1}, ${now.voice_data?.name ?? ''}`);

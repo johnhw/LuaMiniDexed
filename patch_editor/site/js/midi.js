@@ -142,6 +142,7 @@ export function readMidiFile(bytes) {
 	let seconds;
 	if (division & 0x8000) {
 		const fps = 256 - (division >> 8), perFrame = division & 0xFF;
+		if (perFrame === 0) throw new Error('a bad time division');
 		const s = 1 / ((fps === 29 ? 29.97 : fps) * perFrame);
 		seconds = tick => tick * s;
 	} else {

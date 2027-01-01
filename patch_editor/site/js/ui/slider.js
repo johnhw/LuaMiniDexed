@@ -269,18 +269,19 @@ export function slider(spec, state, path) {
 	// ---- dragging ----
 	let drag = null, clickTimer = null;
 	el.addEventListener('pointerdown', e => {
-		if (e.button !== 0 || el.classList.contains('editing')) return;
+		// (a second finger on it is not a drag: the first one's step would stay open for good)
+		if (drag || e.button !== 0 || el.classList.contains('editing')) return;
 		e.preventDefault();
 		el.focus();
 		el.setPointerCapture(e.pointerId);
-		drag = { was: state.get(path), x0: e.clientX, x: e.clientX, moved: false, t: toT(number()), acc: 0, i: index(number()) };
+		drag = { by: e.pointerId, was: state.get(path), x0: e.clientX, x: e.clientX, moved: false, t: toT(number()), acc: 0, i: index(number()) };
 		if (expand) {
 			const c = e.target.closest('.cell');
 			if (c) drag.cell = +c.dataset.i;
 		}
 	});
 	el.addEventListener('pointermove', e => {
-		if (!drag) return;
+		if (e.pointerId !== drag?.by) return;
 		const dx = e.clientX - drag.x;
 		if (!drag.moved) {
 			if (Math.abs(e.clientX - drag.x0) < 4) return;
@@ -312,7 +313,7 @@ export function slider(spec, state, path) {
 		}
 	});
 	function release(e) {
-		if (!drag) return;
+		if (e.pointerId !== drag?.by) return;
 		const d = drag;
 		drag = null;
 		el.classList.remove('dragging');
@@ -457,6 +458,7 @@ export function slider(spec, state, path) {
 		if (open) return closeMenu();
 		const m = document.createElement('ul');
 		m.className = 'menu';
+		m.setAttribute('role', 'menu');		// (its keys are no notes: keys.js)
 		m.tabIndex = -1;
 		let hi = number();
 		const items = choices.map((c, i) => {
@@ -482,6 +484,7 @@ export function slider(spec, state, path) {
 		el.classList.add('menuopen');
 		m.focus();
 		m.addEventListener('keydown', e => {
+			if (!(e.ctrlKey || e.metaKey || e.altKey)) e.stopPropagation();	// (nor is its Esc the panic)
 			if (e.key === 'ArrowDown') hi = Math.min(max, hi + 1);
 			else if (e.key === 'ArrowUp') hi = Math.max(0, hi - 1);
 			else if (e.key === 'Enter' || e.key === ' ') { to(hi); closeMenu(); el.focus(); }

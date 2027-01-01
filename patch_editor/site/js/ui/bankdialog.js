@@ -163,10 +163,10 @@ export function bankDialog({ bank, voices, sources, library, save }) {
 	dialog.addEventListener('keydown', e => {
 		if (e.target.tagName === 'INPUT') {
 			if (e.key === 'Enter') { e.preventDefault(); if (e.target === find) putIn(list.at); else e.target.blur(); }
-		} else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {	// (the bank's steps, not the edit's behind it)
+		} else if ((e.ctrlKey || e.metaKey) && /^[yz]$/i.test(e.key)) {	// (the bank's steps, not the edit's behind it)
 			e.preventDefault();
 			e.stopPropagation();
-			bank.state.undo();
+			if (e.shiftKey || e.key.toLowerCase() === 'y') bank.state.redo(); else bank.state.undo();
 		} else if (e.key === 'Delete' && e.target === by('bankplaces')) bank.clear(places.at);
 	});
 }

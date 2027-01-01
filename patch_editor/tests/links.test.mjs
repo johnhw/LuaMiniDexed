@@ -111,4 +111,24 @@ test('a serial cable: 31250, both ways, pulled out, closed', async () => {
 	feed.error(new Error('pulled out'));
 	await soon();
 	assert.equal(gone, 1);
+
+	// a byte that came wrong (a framing error): the port gives another stream, and the connection goes on
+	let next;
+	cable.closed = false;
+	cable.readable = new ReadableStream({ start(c) { feed = c; } });
+	cable.writable = new WritableStream({});
+	const third = await Ways.serial.open('', { api });
+	third.onclose = () => gone++;
+	const heard = [];
+	third.addEventListener('midimessage', e => heard.push([...e.data]));
+	const bad = feed;
+	cable.readable = new ReadableStream({ start(c) { next = c; } });
+	bad.error(new Error('framing'));
+	await soon();
+	next.enqueue(Uint8Array.of(0x90, 61, 98));
+	await soon();
+	assert.deepEqual([gone, heard], [1, [[0x90, 61, 98]]]);
+	third.close();
+	await soon();
+	assert.ok(cable.closed && !cable.readable.locked && !cable.writable.locked);
 });

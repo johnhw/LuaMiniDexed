@@ -3,6 +3,7 @@
 //   dropZone({ where, take })
 //     where(target)     which TG a file dropped there is for
 //     take(files, t)    files: [{ name, bytes }]
+//   readFiles(files)    { got: as take has them, unread: [names] }
 //   kindOf(file)        'performance', 'tg', 'json' (neither), 'dx7' (a .syx), 'zip', 'sound' (a WAV, SoundFont or SFZ),
 //                       'lua' or 'other'
 
@@ -20,6 +21,15 @@ export function kindOf({ name, bytes }) {
 		} catch { return 'json'; }
 	}
 	return ext === 'syx' || bytes[0] === 0xF0 ? 'dx7' : 'other';
+}
+
+// The files that can be read, { name, bytes } each, and the names of those that cannot: a folder among them, say
+export async function readFiles(files) {
+	const got = [], unread = [];
+	await Promise.all([...files].map(async (f, i) => {
+		try { got[i] = { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }; } catch { unread.push(f.name); }
+	}));
+	return { got: got.filter(f => f), unread };
 }
 
 export function dropZone({ where, take }) {
@@ -43,6 +53,8 @@ export function dropZone({ where, take }) {
 		e.preventDefault();
 		over(false);
 		const t = where(e.target);
-		take(await Promise.all([...e.dataTransfer.files].map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))), t);
+		const { got, unread } = await readFiles(e.dataTransfer.files);
+		if (unread.length) alert(`${unread.join(', ')}: cannot be read (a folder? Drop the files in it)`);
+		if (got.length) take(got, t);
 	});
 }

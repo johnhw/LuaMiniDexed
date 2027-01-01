@@ -11,7 +11,7 @@ import { perfFiles } from '../site/js/perffile.js';
 import { setTree } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
 import { put } from '../site/js/util.js';
-import { M, text, schema } from './site.mjs';
+import { F as Every, M, text, schema } from './site.mjs';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
 // (a page with the DX7 alone: the others are synths that it does not have)
@@ -87,6 +87,14 @@ test('what is not understood is written again, unless it was changed', () => {
 	const pad = { ...bad, synth: 'pad', voice_data: undefined, core: { pad: { voice: 2 } } };
 	assert.equal(JSON.parse(F.text('tg', F.read(JSON.stringify(pad), 'tg').value)).glow, 1);
 	assert.equal(JSON.stringify(F.read(demoText, 'performance').value).includes('"kept"'), false, 'the demo: all understood');
+});
+
+test('a TG whose core is no table: the voice edited is written', () => {
+	for (const core of [true, [], 'x']) {
+		const r = Every.read(JSON.stringify({ format: 'minidexed', kind: 'tg', version: 1, synth: 'retro', core }), 'tg');
+		r.value.voice_data.name = 'MY WORK';
+		assert.equal(JSON.parse(Every.text('tg', r.value)).core.retro?.voice_data?.name, 'MY WORK');
+	}
 });
 
 test('what the editor does not edit goes through it as it is: names with a dot, empty tables', () => {

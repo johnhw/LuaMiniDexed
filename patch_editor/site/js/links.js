@@ -145,19 +145,31 @@ async function bluetooth(_, { api = globalThis.navigator?.bluetooth } = {}) {
 async function serial(_, { api = globalThis.navigator?.serial, baudRate = 31250 } = {}) {
 	const cable = await api.requestPort();
 	await cable.open({ baudRate });
-	const reader = cable.readable.getReader(), writer = cable.writable.getWriter();
+	let reader = cable.readable.getReader(), ended = false;
+	const writer = cable.writable.getWriter();
+	const tried = async f => { try { await f(); } catch { /* (pulled out) */ } };
 	const { port, arrived, gone } = createPort('USB serial', m => { writer.write(m).catch(() => gone()); }, async () => {
-		try { await reader.cancel(); reader.releaseLock(); await writer.close(); } catch { /* (pulled out) */ }
-		await cable.close().catch(() => {});
+		// (each whatever came of the one before: a port with a lock left on it stays open, and no Connect gets it again)
+		ended = true;
+		await tried(() => reader.cancel());
+		await tried(() => reader.releaseLock());
+		await tried(() => writer.close());
+		await tried(() => writer.releaseLock());
+		await tried(() => cable.close());
 	});
 	(async () => {
-		try {
-			for (;;) {
-				const { value, done } = await reader.read();
-				if (done) break;
-				arrived(value);
-			}
-		} catch { /* (pulled out) */ }
+		// (a byte that came wrong ends what is read, and the port gives another to read on from; one pulled out gives none)
+		for (let was = null; !ended && cable.readable && cable.readable !== was;) {
+			was = cable.readable;
+			try {
+				if (was.locked === false) reader = was.getReader();
+				for (;;) {
+					const { value, done } = await reader.read();
+					if (done) { ended = true; break; }
+					arrived(value);
+				}
+			} catch { await tried(() => reader.releaseLock()); }
+		}
 		gone();
 	})();
 	return port;

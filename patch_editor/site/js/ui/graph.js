@@ -64,17 +64,17 @@ export function dragged(h, { state, box, label, along, up, defaults, ended = () 
 	};
 	let drag = null;	// { of: what it moves, once that is known; v: its value, not rounded }
 	h.addEventListener('pointerdown', e => {
-		if (e.button !== 0) return;
+		if (drag || e.button !== 0) return;	// (nor for a second finger: the first one's step would stay open)
 		e.preventDefault();
 		h.focus();
 		endRun();
 		h.setPointerCapture(e.pointerId);
-		drag = { of: null, v: 0, tx: 0, ty: 0, x: e.clientX, y: e.clientY };
+		drag = { by: e.pointerId, of: null, v: 0, tx: 0, ty: 0, x: e.clientX, y: e.clientY };
 		state.begin(label);
 		box.classList.add('dragging');
 	});
 	h.addEventListener('pointermove', e => {
-		if (!drag) return;
+		if (e.pointerId !== drag?.by) return;
 		let dx = e.clientX - drag.x, dy = e.clientY - drag.y;
 		[drag.x, drag.y] = [e.clientX, e.clientY];
 		if (!drag.of) {
@@ -90,8 +90,8 @@ export function dragged(h, { state, box, label, along, up, defaults, ended = () 
 		drag.v = clamp(drag.v + (drag.of === up ? -dy : dx) * per * (e.shiftKey ? Fine : 1), min, max);
 		set(drag.of, drag.v);
 	});
-	const stop = () => {
-		if (!drag) return;
+	const stop = e => {
+		if (e.pointerId !== drag?.by) return;
 		drag = null;
 		state.end();
 		box.classList.remove('dragging', 'dragging-level', 'dragging-rate');

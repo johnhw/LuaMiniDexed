@@ -238,7 +238,7 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 		putBack(out, tg.kept, path => {
 			const mine = path.startsWith(own) && path.slice(own.length);
 			if (mine && isTone(core, mine)) return played(tg, mine, core.tone);
-			return DX7.OwnKeys.has(path.split('.')[0]) || path.startsWith('core.') ? at(out, path)
+			return DX7.OwnKeys.has(path.split('.')[0]) || path === 'core' || path.startsWith('core.') ? at(out, path)
 				: played(tg, path, S.tg) ?? core.settings.get(path)?.default;
 		});
 		// (its own settings: in its table too)

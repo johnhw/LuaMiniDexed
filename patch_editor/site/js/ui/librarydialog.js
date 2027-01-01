@@ -10,6 +10,7 @@
 //   d.library, d.ready()   what is looked through (voicelibrary.js's), and a promise: what the browser kept is in it
 //   d.add(files, t)        files [{ name, bytes }] into the library, then as open
 
+import { readFiles } from '../drop.js';
 import { setTree } from '../library.js';
 import { createStore, createVoiceLibrary } from '../voicelibrary.js';
 import { coalesce, plain, prefs } from '../util.js';
@@ -144,7 +145,11 @@ export function libraryDialog({ state, sound, voices, keep }) {
 		await store.remove(name).catch(() => {});
 		fill();
 	});
-	const many = async some => add(await Promise.all([...some].map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
+	const many = async some => {
+		const { got, unread } = await readFiles(some);
+		if (unread.length) alert(`${unread.join(', ')}: cannot be read (a folder? Choose the files in it)`);
+		if (got.length) await add(got);
+	};
 	by('libraryadd').addEventListener('click', () => {
 		const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: '.syx,.zip' });
 		input.addEventListener('change', () => many(input.files));

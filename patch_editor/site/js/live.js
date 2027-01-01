@@ -92,6 +92,7 @@ connect.addEventListener('click', async () => {
 	try {
 		live?.close();
 		live = null;
+		page.inert = by('volume').inert = true;		// (what it shows goes nowhere, until there is a Pi again)
 		dropPort();
 		const to = await output();
 		say('Asking what it has…');
@@ -134,10 +135,12 @@ function createLive(synth) {
 	let theirs = false;		// (the state is being set to what the Pi says)
 	function took({ values = {}, texts: shown = {}, ranges: now = {} }, wanted = () => true) {
 		theirs = true;
+		let another = false;	// (a voice or performance loaded there: the steps here are of the one before)
 		for (const name of new Set([...Object.keys(values), ...Object.keys(shown)])) {
 			if (!wanted(name)) continue;
 			const v = values[name] ?? state.get(name);
-			const text = shown[name];
+			const text = shown[name], was = state.get(name);
+			if (/^tg\d+\.(bank|voice|voice_name)$/.test(name) && was !== undefined && was !== v) another = true;
 			if (text === undefined || text === String(v)) texts.delete(name);
 			else texts.set(name, { v, text });
 			const range = now[name];
@@ -148,6 +151,7 @@ function createLive(synth) {
 			state.put(name, v);	// (heard even if it is the same: its text may be new)
 		}
 		theirs = false;
+		if (another) state.forget();
 	}
 
 	// ---- what is changed here, to the Pi
@@ -350,14 +354,14 @@ function createLive(synth) {
 	}
 	function lost(e) {
 		if (live !== self) return;
-		page.inert = true;
+		page.inert = by('volume').inert = true;
 		say(`Lost: ${e.message}. Connect asks again.`, true);
 	}
 	synth.onLost = lost;
 
 	nav.replaceChildren();
 	page.replaceChildren();
-	page.inert = false;
+	page.inert = by('volume').inert = false;
 	for (let t = 1; t <= description.tgs; t++) {
 		const name = el('div', 'voice');
 		state.watch(`tg${t}.voice_name`, v => { name.textContent = v; });

@@ -29,6 +29,7 @@
 | [`engine-api.mjs`](engine-api.mjs) | the engine's functions wrapped for the tests |
 | [`bench.mjs`](bench.mjs) | how many times faster than real time the engine is here |
 | [`browser.mjs`](browser.mjs) | a headless Chromium, found, started and driven with no packages |
+| [`pistandin.js`](pistandin.js) | a Pi for the live page, in place of Web MIDI, for `page.test.mjs` |
 | [`hands.mjs`](hands.mjs) | a person's hands and eyes on the page, by a command: what can be seen, as text; click, set, type, play. Joined to the simulated Pi by MIDI. For [`tests/run-editor.sh`](../../tests/run-editor.sh), the whole way from the editor to the Pi and back (`tests/run-all.sh --host editor`), and the [sock puppets](../../tests/personas/README.md) |
 | [`live-pi.mjs`](live-pi.mjs) | the live page's side against a real kernel: not one of `run.sh`'s, but of [`tests/run-remote.sh`](../../tests/run-remote.sh) |
 
