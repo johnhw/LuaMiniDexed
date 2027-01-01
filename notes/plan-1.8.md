@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** All fifteen stages are done; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 are done, 16 is not begun; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -24,6 +24,7 @@
 | 13 | **Drums,** if all goes well | medium to large |
 | 14 | **The everything kernel, measured,** with all the synths in ([below](#the-kernels)) | small, then as it turns out |
 | 15 | **The showcase:** some eight performances and a script. Last, as it shows the rest | medium |
+| 16 | **SFZ files** in the sampler, with round robin ([below](#sfz-files); the user, 1 January 2027) | medium |
 
 **Hardware,** whenever the parts are there: the Surenoo SOC1602G; analogue inputs (ADS1115, MCP3008); an I2C encoder and a ring of LEDs; pin expanders (MCP23017); touch pads (MPR121). A decent range, though not all of it is tried: the docs say which is not.
 
@@ -75,6 +76,15 @@ Voices and banks both ways, as a basic function (the user, 31 December 2026):
 Not in it: finding out by itself what is plugged in, and edits that go both ways as they are made. They are not necessary.
 
 **Untried with a real one,** as there is none to try it on: the docs say so. Tried with the test Pi's serial MIDI and a computer that answers as a DX7 would, both ways. Which models answer a request: the TX7's manual describes it; of the first DX7 Yamaha's papers do not say so, so "send it now" is as good a way as the request.
+
+## SFZ files
+
+Added by the user on 1 January 2027; not begun. Lua reads the text and fills TinySoundFont's table of regions, which descends from an SFZ player's; the samples go the way of 1.8's WAV files ([the sampler](../src/cores/sampler/README.md#wav-files)).
+
+- **In it:** ranges of keys and velocities, root key and tuning, loops, volume and pan, envelopes, a plain filter, groups that end each other, `<global>`, `<group>` and `<region>` with what they pass down, and **round robin**
+  (`seq_length`, `seq_position`), a small patch to TinySoundFont, as it has nothing of the kind.
+- **Not in it:** controllers that choose or shape samples, samples at the release of a key, the format's own effects, streaming from the card. What a file asks for and does not get is said once, in Problems.
+- **To settle first:** the samples are read whole, so how large a set may be; the limit of 128 files that a folder has; many free sets are FLAC or Ogg, and only WAV is read: a decoder, or a word in the docs on converting them.
 
 ## The kernels
 
