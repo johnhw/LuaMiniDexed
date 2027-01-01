@@ -6,8 +6,9 @@
 # ways are long with nothing to choose, too deep, or end in a refusal; and the dodgy places, worst first.
 # They are walked again with a read-only card, with an empty one, and with one TG, to find the refusals. What each means, and what it leaves out: notes/ui-graph.md.
 #
-# Usage: tools/uigraph/uigraph.sh [-t TGS] [-c FILE.lua] [-a]
+# Usage: tools/uigraph/uigraph.sh [-t TGS] [-s SYNTH,...] [-c FILE.lua] [-a] [-u]
 #   -t TGS    the Pi's tone generators (8; 1 to 32)
+#   -s SYNTHS the synths in the kernel, the first on every TG (dexed); all: all there are, the DX7 first
 #   -c FILE   a Lua file run before the menus are built, as SD:/lua/startup.lua is: to try a change
 #             of the menus (menu/layout.lua's tables) or of the controls (config.current.controls)
 #   -a        all of each list, not its first lines
@@ -17,7 +18,16 @@
 #
 . "$(dirname "$0")/../../tests/host/lib.sh"
 . "$REPO/tests/host/luajit.sh"
-need_cores dexed
+synths=dexed
+args=()
+while [ $# -gt 0 ]; do
+	if [ "$1" = -s ]; then synths=$2; shift; else args+=("$1"); fi
+	shift
+done
+set -- "${args[@]}"
+[ "$synths" != all ] || synths=$(echo dexed $(printf '%s\n' $Cores | grep -vx dexed) | tr ' ' ,)
+need_cores ${synths//,/ }
+set -- "$@" -s "$synths"
 make_api
 walk() { "$LUAJIT" "$HERE/uigraph.lua" "$REPO" "$@"; }
 PIDS=()

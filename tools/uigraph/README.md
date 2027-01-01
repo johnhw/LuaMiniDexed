@@ -9,6 +9,7 @@ refusal that was so from the start. Then the dodgy places, worst first.
 tools/uigraph/uigraph.sh                    # a Pi with 8 TGs: a minute
 tools/uigraph/uigraph.sh -u                 # as the menus usually are only: not again with a read-only card and the like
 tools/uigraph/uigraph.sh -t 1 -a            # with one, and all of each list
+tools/uigraph/uigraph.sh -s retro -t 1 -u    # another synth's menus; -s all: every synth in the kernel, the DX7 on the TGs
 tools/uigraph/uigraph.sh -c wrap.lua        # with a change of the menus, before it is made
 ```
 

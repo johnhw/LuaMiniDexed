@@ -15,8 +15,11 @@ local ffi = require "ffi"
 return function(repo, out, card, options)
   local world = { no_core = {}, said = {}, quiet = true }
   local src = repo .. "/src/"
-  package.path = src .. "lua/?.lua;" .. src .. "cores/dexed/lua/?.lua;" .. src .. "cores/pad/lua/?.lua;"
-    .. src .. "cores/sid/lua/?.lua;" .. src .. "cores/sampler/lua/?.lua;" .. src .. "cores/square/lua/?.lua"
+  local paths = { src .. "lua/?.lua", src .. "cores/dexed/lua/?.lua" }
+  for _, core in ipairs(options.cores) do
+    if core ~= "dexed" then paths[#paths + 1] = src .. "cores/" .. core .. "/lua/?.lua" end
+  end
+  package.path = table.concat(paths, ";")
   local pi = dofile(repo .. "/tests/host/world/natives.lua")(repo, out, options.cores)
   local N, text = pi.native, pi.text
   N.constants.files = nil               -- (what the jobs want of the card is done at once)

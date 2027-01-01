@@ -73,6 +73,11 @@ With 32 TGs, a Pi 4's: the same places, 12.5 actions away (22.2 before). With on
 **On 31 December 2026,** with Undo, Panic, Lock and Record in the menus, and Pitch EG, LFO and Learn as menus of their own: 13.5 actions to an item on average, 28 at the
 most (OP1, EG Rate 4); 98% of the states get back to the start by turning and clicking alone; no trap.
 
+**On 1 January 2027,** lua-1.8 so far: 5,371 states (647), no trap, 13.9 actions to an item on average (1.7: 13.5), 29 at the most, a wrong move 5.9 (5.8). Eleven items more: DX7 Exchange, Mute/Solo, Echoes Go On, USB Drive, Save as File.
+With every synth in the kernel only the two *Synth* items come to it. With 32 TGs 14.4, with one 12.7.
+**The other synths, walked for the first time** (`-s NAME -t 1`; one TG of the DX7's is 12.7): square 9.3, sid 13.1, sampler 13.3, retro 13.4, piano 13.5, epiano 13.6, pad 14.3, analog 15.8, drums 18.2. No trap in any.
+Edit Voice has 24 to 31 items in most of them, eight of which are the routes. Grain's menus are not walked: its message that a sound is loading never ends in the stand-in for a Pi. The report says of their *Venue EQ* that nothing takes it back: not so, it is the walk's own preparation.
+
 **The dodgy places, worst first, as they are now:**
 
 1. **What was learnt, forgotten unasked: done.** *Learnt CCs* and *Forget CCs* acted on the same click that opened them, with no undo, until 30 December 2026; they ask now, No first.
@@ -118,10 +123,21 @@ that one longer for all that comes after.
 | the pitch EG and the LFO as menus of their own in Edit Voice | 21.1 | 11.0 | 0% |
 
 1. **Forget CCs and Learnt CCs ask too:** done, 30 December 2026.
-2. **What cannot be, not in the menus** ([for lua-1.8](plan-1.8.md#what-is-left-in-order), stage 24)**:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
+2. **What cannot be, not in the menus** ([for lua-1.8](plan-1.8.md#what-is-left-in-order), stage 24)**:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses. And since lua-1.8: *USB Drive* with no drive, *Save as File* with nothing learnt, *Learn CC* with nothing edited, *DX7 Exchange* with no MIDI device, a synth's *File* and *Last Take* with no file there.
 3. **A save before the restart that unlocks the card** (the same stage)**:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
-4. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
-5. **Edit Voice in groups** saves little by itself. It is worth it for reading.
+4. **Edit Voice near the top of a TG's menu** (1 January 2027, not decided): it is the 24th of 29 items, and 7 in 10 of all items are behind it. Right after Voice, Bank, Library and Synth, as tried with `-c`:
+
+   | Actions to an item | as it is | Edit Voice moved | and the routes in a menu of their own |
+   |---|---|---|---|
+   | the DX7, 8 TGs | 13.9, 29 at the most | 12.8, 24 | |
+   | retro | 13.4 | 11.7 | 11.4 |
+   | epiano | 13.6 | | 11.6 |
+   | analog | 15.8 | 13.7 | 13.0 |
+   | drums | 18.2 | 15.5 | |
+
+   The price: Volume, Pan, the sends, Cutoff and what follows are one detent farther, Channel one nearer. The eight routes as one row, *Routes*, save little by themselves (0.2 to 0.7), and make the list 7 rows shorter to read.
+5. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
+6. **Edit Voice in groups** saves little by itself. It is worth it for reading.
 
 **For the introspection** (nothing was added to the menus for it):
 
@@ -143,7 +159,7 @@ that one longer for all that comes after.
   128 banks of 128; a voice is stored over another. A card that is full or fails, a font or a script that has no memory, a synth that does not fit a TG, `iron`'s card in RAM and its Sync: not walked. The log that Problems saves is refused on a
   read-only card, and the tool does not count it, as it leaves the log out of what changes.
 - **What a walk is really.** Its steps are the fewest. A name typed for New is many detents that are not in it, so its refusal is ruder than its number.
-- **Other synth cores.** Only the DX7's menus are walked.
+- **Several synths at once.** Each is walked alone, or the first on every TG (`-s`); not TGs that play different ones, nor grain.
 - **Whether it holds for people.** The authors themselves say that these measures want testing on users; nothing here was.
 
 ## Sources

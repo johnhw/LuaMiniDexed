@@ -1,4 +1,4 @@
--- uigraph.lua REPO OUT [-t TGS] [-c FILE] [-a] [-u]: the report of tools/uigraph/uigraph.sh, whose header says what these are.
+-- uigraph.lua REPO OUT [-t TGS] [-s SYNTH,...] [-c FILE] [-a] [-u]: the report of tools/uigraph/uigraph.sh, whose header says what these are.
 -- With -w CONDITION it only walks the menus as they are then (walk.Conditions), and prints what rude.lua gathers of it.
 -- walk.lua makes the graph, graph.lua measures it, and this says it in words; notes/ui-graph.md, what each measure means.
 
@@ -16,6 +16,10 @@ do
     elseif arg[i] == "-u" then options.usual = true
     elseif arg[i] == "-w" then i = i + 1 options.condition = arg[i]
     elseif arg[i] == "-t" then i = i + 1 options.tgs = assert(tonumber(arg[i]), "-t: a number of TGs")
+    elseif arg[i] == "-s" then
+      i = i + 1
+      options.cores = {}
+      for name in assert(arg[i], "-s: synths"):gmatch "[^,]+" do table.insert(options.cores, name) end
     elseif arg[i] == "-c" then i = i + 1 options.change = assert(arg[i], "-c: a file")
     else error("uigraph: " .. arg[i] .. "?", 0) end
     i = i + 1
