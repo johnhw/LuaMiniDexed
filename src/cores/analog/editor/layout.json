@@ -1,0 +1,43 @@
+{
+	"parts": [["sound", "Sound"], ["envelopes", "Envelopes"], ["movement", "LFOs, routes"]],
+	"groups": [
+		{ "group": "osc", "part": "sound", "items": [
+			"wave",
+			"width",
+			{ "row": ["coarse", "fine"] },
+			"level",
+			{ "row": ["stack", "spread"] },
+			"track" ] },
+		{ "group": "", "title": "Together", "part": "sound", "items": [
+			"mod",
+			{ "row": ["sync", "key_sync"] },
+			"ring",
+			"noise",
+			"drift",
+			{ "row": ["coarse", "fine"] },
+			"level" ] },
+		{ "group": "filter", "part": "sound", "items": [
+			"filter.type",
+			"filter.cutoff",
+			"filter.resonance",
+			"filter.drive",
+			"filter.track",
+			"filter.velocity" ] },
+		{ "group": "env", "title": "Amplitude envelope", "part": "envelopes", "items": [
+			{ "envelope": "env" },
+			"env.velocity_sens",
+			{ "row": [{ "path": "env.rate_scaling", "label": "Rate Sc." }, { "path": "env.amp_mod_sens", "label": "A Mod" }] } ] },
+		{ "group": "env", "title": "Level by key", "part": "envelopes", "items": [
+			{ "scaling": "env" },
+			"env.output_level",
+			"env.breakpoint",
+			{ "row": [{ "path": "env.left_curve", "label": "Left" }, { "path": "env.right_curve", "label": "Right" }] },
+			{ "row": [{ "path": "env.left_depth", "label": "Depth" }, { "path": "env.right_depth", "label": "Depth" }] } ] },
+		{ "group": "pitch_eg", "part": "envelopes" },
+		{ "group": "eg1", "part": "envelopes" },
+		{ "group": "eg2", "part": "envelopes" },
+		{ "group": "lfo1", "part": "movement" },
+		{ "group": "lfo2", "part": "movement" },
+		{ "group": "route", "part": "movement" }
+	]
+}

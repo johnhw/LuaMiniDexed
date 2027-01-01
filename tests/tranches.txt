@@ -18,7 +18,7 @@ light  host  1.5  host        tests/host/run.sh @rest
 light  host  0.5  editor      EDITOR_ENGINE=warn patch_editor/tests/run.sh
 
 # After a run of commits, or a merge
-medium host  5    host-long   tests/host/run.sh ble-long controls effects encoder extalg fatfs inflate overdrive oversample pad phase retro reverb sampler sid sound synths tcpip tgqueue tgsafe uigraph voiceedit waves wpa xhci
+medium host  5    host-long   tests/host/run.sh analog ble-long controls effects encoder extalg fatfs inflate overdrive oversample pad phase retro reverb sampler sid sound synths tcpip tgqueue tgsafe uigraph voiceedit waves wpa xhci
 medium host  2    cores-host  set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@" "$*"; do SYNTH_CORE=$c tests/run-core.sh --host || s=1; done; exit $s
 medium host  2    takes-long  tests/host/takes/takes-test.sh long
 medium host  1.5  races-long  tests/host/races/races-test.sh 40
