@@ -171,8 +171,8 @@ hooks.on("performance.applied", begin)
 actions.register("showcase_next", function() step(1) end)
 actions.register("showcase_prev", function() step(-1) end)
 hooks.on("menu.build", function(menus)
-  menu.add(menus.main, menu.settings("Showcase", cfg, { menu.command_item { name = "Next", run = function() step(1) end },
-    menu.command_item { name = "Previous", run = function() step(-1) end }, "by_itself", "again" }))
+  menu.add(menus.main, menu.settings("Showcase", cfg, { menu.command_item { name = "Next", format = function() return "Press: next" end, run = function() step(1) end },
+    menu.command_item { name = "Previous", format = function() return "Press: back" end, run = function() step(-1) end }, "by_itself", "again" }))
 end)
 
 return { unload = stop }

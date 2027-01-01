@@ -158,6 +158,7 @@ edit).
 | [`menu/programs`](menu/programs.lua) | The program changes that come in over MIDI for the TGs: a step to undo, and said on the display |
 | [`menu/welcome`](menu/welcome.lua) | What shows as the power comes on: the welcome, the network's address, the boot's problems |
 | [`display`](display.lua) **S** | Which display there is, and what it shows |
+| [`shortly`](shortly.lua) | A reason in the few words that a small display has room for |
 | [`pckeyboard`](pckeyboard.lua) | Notes from a USB PC keyboard |
 | [`keycodes`](keycodes.lua) | A PC keyboard's key codes, by name |
 | [`inslist`](inslist.lua) | An instrument list (.ins) of the banks and performances, for a DAW |

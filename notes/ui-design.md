@@ -6,7 +6,7 @@
 > **In short:** name an item for what it does, in 16 columns, by a word that is used already. A turn changes, a press goes back; what would be lost has a question that starts at No, or an undo. Line 1 says whose value it is.
 > Say `Saved`, or `Not saved` and why. Names are promises: `goto:` and hands know them.
 
-**Parts:** [whom it is for](#whom-it-is-for), [the controls](#the-controls), [names](#names), [values and units](#values-and-units), [line 1](#line-1), [messages](#messages), [questions and undo](#questions-and-undo),
+**Parts:** [whom it is for](#whom-it-is-for), [the controls](#the-controls), [names](#names), [values and units](#values-and-units), [several synths](#several-synths), [line 1](#line-1), [messages](#messages), [questions and undo](#questions-and-undo),
 [patterns](#the-patterns), [what is always reachable](#always-within-reach), [the other views](#the-other-views), [scripts](#scripts), [before you commit](#before-you-commit), [decided against](#decided-against)
 
 ## Whom it is for
@@ -38,7 +38,7 @@ The same movement does the same thing everywhere:
 - **Say what it does to the sound, not what the code calls it.** *Every Nth*, not *Filter*, for what plays each third note; *Output Delay*, not *Delay*, beside an echo of that name.
 - **One word for one thing, everywhere.** A TG's menu, All TGs, the effects, the other synths and the docs say *Reverb Send*. A switch is *On*, and is first in its menu. (The one exception is an operator's, last, as on a DX7.)
 - **Two things never share a word.** Look for the name in a search of all menus before you take it.
-- **Each word with a capital:** *Vel Low*. (*Use at start* is a sentence, and the exception.) No hyphen for a space, no full stop but in *Mod. Wheel*, abbreviations in capitals (*EQ*, *LFO*, *SVF*, *PEG Rate 1*).
+- **Each word of an item with a capital, of a value only the first:** *Vel Low*, `Tri saw`. (*Use at start* is a sentence, and the exception.) No hyphen for a space, no full stop but in *Mod. Wheel*, abbreviations in capitals (*EQ*, *LFO*, *SVF*, *PEG Rate 1*).
 - **The DX7's own words stay for the DX7's own things** (*Algorithm*, *Output Level*, *EG Rate*), as its players know them.
 - **Files are not names.** Show *Standard*, not `hdmilayout`; a USB keyboard's product name, not `umidi1`. The file keeps its own spelling.
 - **At most 12 characters beside a TG, 10 in a menu of numbered parts** (`Osc 1`, `Drum 8`), 14 elsewhere: line 1 has the rest.
@@ -50,8 +50,14 @@ The same movement does the same thing everywhere:
 - **An amount from 0 to 1 is shown in per cent,** and typed so. The file keeps its 0 to 1. A MIDI-like amount (a send, a volume) is 0 to 127 or 0 to 99, as MIDI or the DX7 has it.
 - **A place or a volume has its number and a picture:** `100 ########..`, `L16 ..#:....`. A bar alone cannot be set alike on two TGs.
 - **A choice is a word with a capital:** *Auto*, *Off*, *Plate*. *On* and *Off*, never *Yes*, *1* or *Enabled*.
+- **A value that means none or all is a word:** `Off` for a level of -48 dB, `Open` for a filter at its top, `None` for a group (`least`, `most` in a [synth's description](../src/cores/api.md)).
+- **A place is shown as a place, a distance with its sign:** a cutoff is `147 Hz`, a drum's key `C3`, a pan `L25`; a transposition `+7 semitones`, a level above its usual one `+6 dB`.
 - **A step is what one can just hear or wants to count,** some 50 to 130 for the whole range. Offer no step that does nothing: the DX7's algorithms end at 32 unless a script has more.
 - **A bank or a program** is its number on line 1 and its name on line 2, from 1.
+
+## Several synths
+
+What two synths have has one name, unit, range and order in both, and the host's rows ([`notemod.lua`](../src/lua/notemod.lua)) where they do. Who knows one filter knows the next. What they all share is listed in [`api.md`](../src/cores/api.md).
 
 ## Line 1
 
@@ -75,8 +81,8 @@ Cutoff       TG2      Volume     M:TG2      Overwrite?
 - **What can go on for a while says so,** and what not to do: `Saving`, then `Saved`. Do not say *Saved* before it is on the card. How far something is that goes on by itself is passive (`menu.progress`): it takes no turn, and waits until nobody is at the knob.
 - **What to do is `Press: X`,** with X in one or two words: `Press: keep`. There is no *Select* on any knob.
 - **1.5 seconds,** over the menus, which go on underneath. A state (muted, locked, learning) stays while it lasts.
-- **The display has the short form, the log the sentence.** `return nil, why` gives a sentence for a person ([`coding.md`](coding.md)); give the display words of its own if that is over 15 characters.
-- **What came from elsewhere is said as well:** a program change names what it loaded, a lost clock is told. The player did not do it, and needs it most.
+- **The display has the short form, the log the sentence.** `return nil, why` gives a sentence for a person ([`coding.md`](coding.md)); if that is over 15 characters, [`shortly.lua`](../src/lua/shortly.lua) has the words for the display: put a new reason there. The log says which ones are still cut.
+- **What came from elsewhere is said as well:** a program change names what it loaded, a lost clock is told, and a sound that could not be loaded (`Not loaded`, `Cello C2`) or a drive taken out. The player did not do it, and needs it most.
 - **Problems is for what the owner can mend,** in words that say how. What concerns nobody is a line of the log.
 
 ## Questions and undo

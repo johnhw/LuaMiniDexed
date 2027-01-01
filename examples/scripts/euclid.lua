@@ -31,7 +31,7 @@ for n = 1, Lines do
     { "hits", "number", first and 3 or 0, min = 0, max = 32 },
     { "steps", "number", first and 8 or 16, min = 1, max = 32 },
     { "rotate", "number", 0, min = 0, max = 31 },
-    { "note", "number", ({ 48, 55, 60, 67 })[n], min = 0, max = 127 },
+    { "note", "number", ({ 48, 55, 60, 67 })[n], min = 0, max = 127, format = require("util").note_name },
     { "channel", "number", 1, min = 1, max = 16 },
     { "velocity", "number", 100, min = 1, max = 127 },
   } do

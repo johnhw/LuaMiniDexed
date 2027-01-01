@@ -28,7 +28,7 @@ function Module.install(c)
       layout.insert(layout.Menus.tg, after, { row.label, row[1] })
       layout.insert(layout.Menus.all_tgs, nil, { row.label, row[1] })
       after = row[1]
-      if row.min and (row.step or row.unit) then
+      if row.min and (row.step or row.unit or row.scale or row.least or row.most) then
         layout.Looks[row[1]] = { step = row.step, format = function(v) return text_of(row, v) end }
       end
     end
@@ -57,7 +57,8 @@ function Module.install(c)
         local row = at and at.row or { min = -1, max = 1 }
         local span = row.max - row.min
         p.min, p.max, p.step = -span, span, span > 20 and 1 or span / 100
-        p.format = function(v) return text_of({ nil, "real", unit = row.unit }, v) end
+        if not at then p.step, p.format = 1, function() return "No target" end return p end
+        p.format = function(v) return text_of({ nil, "real", unit = kinds.distance(row), signed = true }, v) end
         return p
       end }
     end

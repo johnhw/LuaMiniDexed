@@ -59,7 +59,7 @@ local function sent(data, n)
   local port = where()
   local ok, why = midi.send(port, data, n)
   if ok then return true end
-  return nil, why == "no device" and ("no %s"):format(port) or why
+  return nil, why == "no device" and "No " .. require("inputnames").label(port) or why
 end
 
 function M.send_voice(tg)

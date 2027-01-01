@@ -24,8 +24,8 @@ local cfg = performance.script_settings("roundrobin", {
   { "tgs", "number", 2, min = 1, max = 16, label = "TGs" },
   { "order", "choice", "Turns", choices = { "Turns", "Random" } },
   { "time", "number", 0, min = 0, max = 50, format = function(v) return v .. " ms" end },
-  { "loudness", "number", 0, min = 0, max = 50, format = function(v) return v .. " %" end },
-  { "pitch", "number", 0, min = 0, max = 50, format = function(v) return v .. " cents" end },
+  { "loudness", "number", 0, min = 0, max = 50, format = function(v) return v .. "%" end },
+  { "pitch", "number", 0, min = 0, max = 50, format = function(v) return require("kinds").with_unit(tostring(v), "ct") end },
 })
 
 local down = {}                 -- [channel * 128 + note] = { tgs = { [tg] = true: struck it }, skip =, delay = }

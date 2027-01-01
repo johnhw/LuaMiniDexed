@@ -23,8 +23,8 @@ E2
 "$TESTS/run-qemu.sh" -t 160 "$D/own.cmd" > "$D/own.out" 2>&1 || { STATUS=1; tail -5 "$D/own.out"; }
 L=$OUT/own.log
 check "drums: a key's drum, in the menus and in the engine" "$L" "KEYS	0	1[0-9][0-9]"
-check "drums: a page of a drum" "$L" "PAGE	true	TG1 Drum 2[|]Cutoff[|]100"
-check "drums: press and turn: the same item of the next" "$L" "NEXT	/TG1/Edit Voice/Drum 3/Filter/Cutoff	TG1 Drum 3[|]Cutoff[|]110"
+check "drums: a page of a drum" "$L" "PAGE	true	TG1 Drum 2[|]Cutoff[|]2.6 kHz"
+check "drums: press and turn: the same item of the next" "$L" "NEXT	/TG1/Edit Voice/Drum 3/Filter/Cutoff	TG1 Drum 3[|]Cutoff[|]4.7 kHz"
 check "drums: and it is that one's" "$L" "SET	111	100"
 check "drums: Back goes to its own list" "$L" "BACK	/TG1/Edit Voice/Drum 3$"
 check "drums: a time, as time" "$L" "TIME	true	TG1 Drum 1[|]Time[|]351 ms"

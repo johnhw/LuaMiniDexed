@@ -89,6 +89,8 @@ local to_on_off = names { "Off", "On" }
 -- it, in words ("Full time", "Saw down"); M.Labels: where the words differ
 M.Labels = { sample_hold = "Sample/Hold", midi = "MIDI", svf = "SVF", pre_gain = "Pre-gain", enabled = "On" }
 local function label(name) return M.Labels[name] or fx.label(name) end
+-- (an item's: each word with a capital)
+local function title(name) return M.Labels[name] or kinds.title(name) end
 -- The format of a value that is the number of a name in list (first: the
 -- number of list[1], 0 or 1)
 local function choice(list, first)
@@ -250,7 +252,7 @@ local function make_range(L, t, name)
   elseif t.kind == "effect" or t.kind == "venue" then
     local param = fx.by_name[t.effect or "eq"].by[t.param]
     -- (a log step is a ratio, not a step of the grid)
-    p.step, p.default, p.name = not param.log and param.step or nil, param.default, label(t.param)
+    p.step, p.default, p.name = not param.log and param.step or nil, param.default, title(t.param)
     p.next = function(v, up) return fx.step(param, v, up) end
     p.format = param.name == "ratio" and function(v) return F.ratio(fx.text(param, v)) end or function(v) return fx.text(param, v) end
     p.shown_by = fx.percent(param) and 100 or nil
@@ -357,7 +359,7 @@ local function effects(section)
       local when = fx.When[effect.name] or {}
       for _, param in ipairs(effect.params) do
         local i = param.name == "enabled" and 1 or #menu + 1            -- (its switch first)
-        table.insert(menu, i, { label(param.name), param.name, was = fx.label(param.name), when = when[param.name] and { effect.name, when[param.name] } })
+        table.insert(menu, i, { title(param.name), param.name, was = fx.label(param.name), when = when[param.name] and { effect.name, when[param.name] } })
         if menu[i].when then menu.fill = "fx_fill" end
       end
       for _, other in ipairs(effects(effect.section)) do       -- (Dattorro's: only while it is the reverb's type)
@@ -489,12 +491,11 @@ M.Menus = {
   scripts = { fill = "scripts_fill" },  -- (the card's, for this performance)
 
   performance = { fill = "fx_fill",
-    { "Load", "@performance", "load" }, { "Save", menu = "save", writes = true },
+    { "Load", "@performance", "load" }, { "Macros", menu = "macros" }, { "Save", menu = "save", writes = true },
     { "Delete", "@performance", "delete", writes = true },
     { "Bank", "@perf_bank" }, { "PC Channel", "performance.select_channel", was = "PCCH", kept = true },
     { "Echoes Go On", "performance.tails", kept = true },
-    { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
-    { "Scripts", menu = "scripts" }, { "Take TGs", menu = "take", multi = true },
+    { "Scripts", menu = "scripts" }, { "Randomize", "@randomize", "every_tg" }, { "Take TGs", menu = "take", multi = true },
     { "USB Drive", menu = "stick", when = function() return #require("stick").drives() > 0 end },
   },
   stick = { fill = "stick_fill" },      -- (a drive with sounds on it: menu/stick.lua)
@@ -515,7 +516,7 @@ M.Menus = {
     { false, "reverb_send", was = "Reverb-Send" }, { false, "delay_send", was = "Delay-Send" }, { false, "detune", uses = "detune" },
     { false, "pitch_bend.range", uses = "pitch_bend" },
     { "Porta Time", "portamento.time", uses = "portamento" },
-    { false, "mono", uses = "mono" }, "polyphony", "channel",
+    { false, "mono", uses = "mono" }, "polyphony", "channel", { "Every TG Heard", "@all_heard" },
   },
   midi = {                      -- (a second thru route's: "2.from", "2.to")
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
@@ -532,7 +533,9 @@ M.Menus = {
   },
 }
 
-for i, param in ipairs(fx.by_name.eq.params) do M.Menus.venue_eq[i] = { fx.label(param.name), param.name } end
+for _, param in ipairs(fx.by_name.eq.params) do      -- (as Effects > EQ has them: its switch first)
+  table.insert(M.Menus.venue_eq, param.name == "enabled" and 1 or #M.Menus.venue_eq + 1, { title(param.name), param.name, was = fx.label(param.name) })
+end
 for n = 1, modmatrix.Macros do M.Menus.macros[n] = { "Macro " .. n, "macro" .. n } end
 
 -- Puts items in a list (M.Menus.tg, say) after the one that is after: what it

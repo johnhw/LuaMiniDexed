@@ -90,10 +90,17 @@ function M.run(log)
   check(menu.go("/TG1/Mute/Solo"), "in the TG's menu")
   menu.event("up")
   check(mutesolo.way(1) == "Muted", "turned: muted", mutesolo.way(1))
-  menu.event("up")
-  check(mutesolo.way(1) == "Solo" and not mutesolo.muted(1), "turned: soloed")
+  menu.event("down")
+  menu.event("down")
+  check(mutesolo.way(1) == "Solo" and not mutesolo.muted(1), "turned back, past Heard: soloed", mutesolo.way(1))
+  check(mutesolo.text(2, mutesolo.way(2)) == "Another is solo", "TG 2 says why it is silent", mutesolo.text(2, mutesolo.way(2)))
   menu.undo()
-  check(mutesolo.way(1) == "On", "undone", mutesolo.way(1))
+  check(mutesolo.way(1) == "Heard", "undone", mutesolo.way(1))
+  mutesolo.solo(1, true)
+  mutesolo.mute(2, true)
+  check(menu.go("/All TGs/Every TG Heard"), "in All TGs")
+  menu.event("select")
+  check(mutesolo.mark() == nil and mutesolo.way(1) == "Heard" and mutesolo.way(2) == "Heard", "Every TG Heard", mutesolo.way(2))
   menu.undo_clear()
 
   -- the actions
@@ -113,12 +120,12 @@ function M.run(log)
   check(performance.text() == saved, "not in a save")
   performance.reload()
   pump.settle()
-  check(mutesolo.way(1) == "On" and mutesolo.way(2) == "On", "a performance loaded: heard")
+  check(mutesolo.way(1) == "Heard" and mutesolo.way(2) == "Heard", "a performance loaded: heard")
   mutesolo.mute(1, true)
   for _, reset in ipairs(require("hooks").resets()) do
     if type(reset) == "table" and reset[1] == "mutesolo" then reset[2]() end
   end
-  check(mutesolo.way(1) == "On", "a System Reset: heard")
+  check(mutesolo.way(1) == "Heard", "a System Reset: heard")
 
   mutesolo.clear()
   for tg = 1, 2 do

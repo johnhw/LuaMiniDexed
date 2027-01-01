@@ -45,62 +45,12 @@ Put in by the user on 1 January 2027, and done that day. What is not to be looke
 
 ## For lua-1.8: the user interface
 
-From a review against [`ui-design.md`](ui-design.md) on 1 January 2027; all of it put in by the user that day, not begun. Played in the real Lua at 16 columns, on the HDMI screen in QEMU, or read; no real display. What was decided then is in it.
+From a review against [`ui-design.md`](ui-design.md) on 1 January 2027; all of it put in by the user that day. Played in the real Lua at 16 columns, on the HDMI screen in QEMU, or read; no real display. What was decided then is in it.
 
-1. to 5. Done (1 January 2027): Send Bank asks; progress takes no turn; line 1 has the TG and the part, in a short form if need be (`display.part`); a mark never takes a name's place, and `X:` is the muted output; mutes on both HDMI layouts.
+1. to 13. and 15. Done (1 January 2027), with the guide's own text and the small slips: in [`ui-design.md`](ui-design.md), and for a synth's description in [`api.md`](../src/cores/api.md) (`scale`, `least`, `most`, `texts`).
 
-6. **Mute/Solo is `Solo`, `Heard`, `Muted`,** standing on Heard (the user's yes): one detent either way. Now it says On for a TG that another's solo silences. In All TGs an item that ends them all.
-7. **DX7 Exchange says which TG,** and `Press: send`, `Press: get`; a port that is not there `No MIDI DIN`.
-8. **No reason is cut:** `Not saved / the USB drive i`. The display's own short words (`Drive not here`, `No free bank`, `12 new, 3 kept`, `No MYTAKES`), and a check that logs what a message cuts.
-9. **What could not be loaded is said on the display too** (`Not loaded / Cello C2`), and a USB drive taken out.
-10. **A cutoff in Hz** (the user's yes) in analog, the pad and the drums: `147 Hz`, `Open` at the top; a drum's Pitch and Key as notes. Key Track and the routes still count semitones, and so do the files.
-11. **None is a word:** `Off` for -48 dB, `Smooth` for Frames 0 and Bits 0, `None` for a choke group. A field of the description.
-12. **One thing, one word, in all synths:** LFO 2 gets Wave and Delay, its Sync is `Beat`, Rate stays (it is in Hz); the routes' sources have the menus' names (Aftertouch, Foot Control, Breath Control, Mod. Wheel); their target `Note Cutoff`; `Lowpass 24`, `Bandpass`; a grain's Shape `Fade`.
-   **Labels only, with `was`; no name in a file changes.** The pad's, the SID's and the sampler's too, once, now (the user's yes). Before any synth stops being a draft.
-13. **`Press:`, not `Select:`,** in Learn CC, and "press" in the docs.
 14. **Brighter is to be heard on every voice.** The user, of Thin Lead and Night Organ: "subtle if present at all". By the descriptions it cannot do much on 19: analog's 4 and the pad's 5 whose cutoff is open or off (Sub Bass, Two Operators, Metal Bell, Analogue Kick; Choir Ah, Choir Oo, Glass Bells, Night Organ, Scoop and Fall),
     the SID's Ring Bell and Chip Organ, retro's 7 and the square's 1 whose pulse goes to 1%. So a second way where the first has no room (a level of the brighter part, a lift of the top), and a floor for a pulse's width. Stage 29 opens more of analog's filters, which makes more such.
-15. **Performance: Macros right after Load, Randomize after Scripts.** One detent short of the macros is now a random voice for every TG.
-
-**The guide itself** gets: at most 12 characters beside a TG and 10 in a menu of numbered parts; the TG and the number are never cut, whatever the part is; a mark never takes a name's place; a value that means none is a word, a place is shown as a place and a distance with its sign;
-each word of an item has a capital, of a value only the first; progress is passive; what is lost on another instrument counts as lost; and a part *Several synths*: what two have has the same name, unit, range and order, listed in [`api.md`](../src/cores/api.md).
-
-**Small slips:**
-
-| Place | Now | Should be |
-|---|---|---|
-| Venue EQ | `Enabled`, last in the list | `On`, first, as in Effects > EQ |
-| Effects, all | `High damp`, `Time left`, `Reverb send`, `Low freq` | each word with a capital; old names as `was` |
-| analog, Envelope > Break Point | `39` | `C3`, as the pad and grain have it |
-| LFO 1 > Wave | `Sample hold` | `Sample/Hold`, as the DX7's |
-| Pitch EG > Range | `0.5 Oct` | `1/2 Oct`, as the DX7's |
-| sampler > Coarse | `12` | `12 semitones` |
-| Coarse, Fine, Level, Tilt | `7 semitones`, `6 dB` | `+7`, `+6`, as Detune and Overdrive |
-| drums > Play | `Drum8` | `Drum 8`, as its menu |
-| drums > Pan | `-25` | `L25`, as the TG's |
-| Synth | `Pulse wave` | `Pulse Wave` |
-| a route with no target > Depth | turns from -2 to 2, moves nothing | `No target` |
-| a load of the pad or grain | `/strings 45%` | `Strings 45%` |
-| a load of a WAV kit | `samples/808/` | `808` |
-| USB Drive (message) | `Its sounds: her` | `Sounds ready` |
-| USB Drive > Install (running) | `GIG / Keep it in` | `Installing / Keep it in` |
-| USB Drive > Scripts | `May run`, `Off` | `On`, `Off` |
-| DX7 Exchange | `Got it`, `Nothing` | `Received`, `Not received` |
-| Save as File (message) | `Saved Controller` | `Saved` and the file, no title |
-| Round Robin, Phasing, MIDI Map | `50 %`, `1 cents` | `50%`, `1 cent` |
-| MIDI Map > Transpose | `+48` | `+48 semitones`, or the same as the script transpose |
-| Euclid, Chance > Note, Low, High | `48`, `72` | `C2`, `C4` |
-| Sound Cue > Try, Showcase > Next, Previous | empty line 2 | `Press: play`, `Press: next`, `Press: back` |
-| Phasing, Chance > Play (on) | `Stop (+..)`, `Stop 12` | `Press: stop` |
-| Metronome | `Count in` | `Count In` |
-| HDMI, Audio panel | `Master volume 21%` beside the menu's `27` | `27` |
-| HDMI, Configuration | `Learn pickup`, `Start volume` | `Knob Pickup`, ... |
-| HDMI, stage layout | `STOPPED INTERNAL`, very large, with no clock there | nothing, unless a clock drives |
-| Editor, Output | `Delay` above `Delay (ms)` | `Delay Send`, `Output Delay` |
-| Editor, Keys | `Every`, `Offset`, `Key curve` | `Every Nth`, `Which Nth`, `Fade Curve` |
-| Editor, Playing, Controllers | `Mono plays`, `Touch` | `Priority`, `Aftertouch` |
-| Editor, other synths | `0 st`, `20 ct`, `50 %`, `low24` | the menus' text |
-| `configuring.md:1874` | the display says `No drive` | so as a button starts a recording; Record > Save gives a sentence that is cut (8) |
 
 ## For lua-1.8: USB drives
 

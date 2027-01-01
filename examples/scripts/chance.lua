@@ -30,8 +30,8 @@ local cfg = performance.script_settings("chance", {
   { "piece", "number", 0, min = 0, max = rng.MostSeed, format = function(v) return v == 0 and "New" or tostring(v) end },
   { "density", "number", 50, min = 1, max = 100 },
   { "step", "choice", "1/2", choices = { "1/4", "1/2", "1", "2", "4" } },
-  { "low", "number", 48, min = 0, max = 127 },
-  { "high", "number", 72, min = 0, max = 127 },
+  { "low", "number", 48, min = 0, max = 127, format = require("util").note_name },
+  { "high", "number", 72, min = 0, max = 127, format = require("util").note_name },
   { "channel", "number", 1, min = 1, max = 16 },
 })
 local Beats = { ["1/4"] = 0.25, ["1/2"] = 0.5, ["1"] = 1, ["2"] = 2, ["4"] = 4 }
@@ -88,8 +88,8 @@ hooks.on("midi.panic", function(ch) if ch == nil or ch == cfg.channel then stop(
 
 hooks.on("menu.build", function(menus)
   menu.add(menus.main, menu.settings("Chance", cfg, {
-    menu.command_item { name = "Play", run = toggle, live = true,
-      format = function() return task and "Stop " .. piece or "Press: play" end },
+    menu.command_item { name = "Play", run = toggle, live = true, title = function() return task and tostring(piece) or "Chance" end,
+      format = function() return task and "Press: stop" or "Press: play" end },
     menu.command_item { name = "Keep", run = keep, live = true,
       format = function()
         if not piece then return "None played" end

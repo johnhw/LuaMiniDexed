@@ -23,6 +23,12 @@ export const Formats = {
 		const ms = 10 ** (v * 4 / 99);
 		return ms < 9.95 ? `${ms.toFixed(1)} ms` : ms < 999.5 ? `${ms.toFixed(0)} ms` : `${(ms / 1000).toFixed(1)} s`;
 	},
+	// (kinds.lua's: of a key's number)
+	pitch: v => {
+		const hz = 440 * 2 ** ((v - 69) / 12);
+		return hz < 99.5 ? `${hz.toFixed(1)} Hz` : hz < 999.5 ? `${hz.toFixed(0)} Hz` : `${(hz / 1000).toFixed(1)} kHz`;
+	},
+	side: v => (v === 0 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.abs(v)}`),
 	note: v => MIDINotes[v % 12] + (Math.floor(v / 12) - 2),
 	polyphony: v => v === 0 ? 'default' : String(v),
 	tempo: v => v === 0 ? 'not set' : `${(+v).toFixed(1)} bpm`,	// (0: the Pi's own tempo is kept)
@@ -36,6 +42,30 @@ export const Formats = {
 		return ((coarse === 0 ? 0.5 : coarse) * (1 + v / 100) + 1e-9).toFixed(2);
 	},
 };
+
+// A number of a synth's description as the Pi's menus write it (kinds.lua's number_text): by its scale; the word it has for its
+// least or its most; a distance to both sides of none with its sign; its unit whole. undefined: the number alone is that
+const Cents = v => {
+	const key = Math.floor(v + 0.5), cents = Math.floor((v - key) * 100 + 0.5);
+	return Formats.note(key) + (cents ? ` ${cents > 0 ? '+' : ''}${cents}` : '');
+};
+const Scales = { time: Formats.time, pitch: Formats.pitch, pan: Formats.side, note: Cents, breakpoint: v => Cents(v + 21) };
+const Units = { ct: ['cent', 'cents'], st: ['semitone', 'semitones'] };
+export function rowText(row) {
+	if (row.min === undefined || !(row.scale || row.least || row.most || row.unit)) return undefined;
+	const both = ['st', 'ct', 'dB'].includes(row.unit) && row.min < 0 && row.max > 0;
+	return v => {
+		if (row.least && v <= row.min) return row.least;
+		if (row.most && v >= row.max) return row.most;
+		if (row.scale) return Scales[row.scale](v);
+		const text = (both && v > 0 ? '+' : '') + Math.round(v * 1000) / 1000;
+		if (!row.unit) return text;
+		if (row.unit === '%') return `${text}%`;
+		return `${text} ${Units[row.unit]?.[Math.abs(v) === 1 ? 0 : 1] ?? row.unit}`;
+	};
+}
+// What a distance in its values counts in
+export const distance = row => row.unit ?? (row.scale === 'pitch' || row.scale === 'note' ? 'st' : undefined);
 
 // The other values each format reads (get), for the layout's depends
 export const Depends = {

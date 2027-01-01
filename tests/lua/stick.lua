@@ -105,6 +105,7 @@ function M.run(log)
 
     -- taken out while one of its performances plays: that plays on
     plugged(false)
+    check("the display says so", table.concat({ require("display").message_text() }, " ", 1, 3), "USB Drive GIG Taken out")
     check("gone: its bank", performance.bank_valid(n), false)
     check("a bank of the card is listed", performance.bank() <= perf.Banks, true)
     check("what plays, plays on", synth.get(1, "volume"), 33)

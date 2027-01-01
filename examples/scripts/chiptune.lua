@@ -143,7 +143,7 @@ local cfg = performance.script_settings("chiptune", {
   { "time", "number", 200, min = 20, max = 2000, step = 10, format = ms },
   channel_row("slide_channel"),
   { "vibrato", "number", 0, min = 0, max = 200, step = 5, label = "Depth",
-    format = function(v) return v == 0 and "Off" or v .. " cents" end },
+    format = function(v) return v == 0 and "Off" or require("kinds").with_unit(tostring(v), "ct") end },
   { "vibrato_delay", "number", 300, min = 0, max = 3000, step = 20, label = "Delay", format = ms },
   { "vibrato_speed", "number", 6, min = 1, max = 12, label = "Speed", format = function(v) return v .. " Hz" end },
   channel_row("vibrato_channel"),

@@ -30,9 +30,9 @@ local stop
 local cfg = performance.script_settings("phasing", {
   { "mode", "choice", "Steps", choices = { "Steps", "Drift" } },
   { "turns", "number", 4, min = 1, max = 32 },
-  { "drift", "real", 1, min = 0.1, max = 10, step = 0.1, format = function(v) return ("%.1f %%"):format(v) end },
+  { "drift", "real", 1, min = 0.1, max = 10, step = 0.1, format = function(v) return ("%.1f%%"):format(v) end },
   { "step", "choice", "1/4", choices = { "1/8", "1/4", "1/3", "1/2", "1" } },
-  { "gate", "number", 60, min = 10, max = 95, format = function(v) return v .. " %" end },
+  { "gate", "number", 60, min = 10, max = 95, format = function(v) return v .. "%" end },
   { "channel1", "number", 1, min = 1, max = 16, label = "Channel 1" },
   { "channel2", "number", 2, min = 1, max = 16, label = "Channel 2" },
   { "phrase", "data" },         -- { { note, velocity } or {} (a rest), ... } (nil: Own)
@@ -120,8 +120,8 @@ actions.register("phasing", toggle)
 
 hooks.on("menu.build", function(menus)
   menu.add(menus.main, menu.settings("Phasing", cfg, {
-    menu.command_item { name = "Play", run = toggle, live = true,
-      format = function() return players and "Stop (+" .. apart() .. ")" or "Press: start" end },
+    menu.command_item { name = "Play", run = toggle, live = true, title = function() return players and "+" .. apart() or "Phasing" end,
+      format = function() return players and "Press: stop" or "Press: start" end },
     menu.command_item { name = "Enter", run = enter, live = true,
       format = function() return entering and #entering .. ": end" or #phrase() .. " steps" end },
   }))

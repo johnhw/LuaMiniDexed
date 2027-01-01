@@ -82,7 +82,9 @@ A path is small letters, with dots for groups. `name`, `v`, `core`, `bank`, `voi
 | `label`, `unit`, `step`, `doc` | how it is shown and stepped |
 | `keyed` | `true`: a string's `key` (below) hangs on it, so a change of it is a change of what the voice names. The C++ has it as well |
 | `of_tg` | `true`, of a number: a TG's (0: none). Taken from another performance with that TG, it is the TG's number here |
-| `scale` | `"time"`, of a number from 0 to 99: shown as the time that it stands for, 1 ms at 0 to 10 s at 99 (ten times as long every 24.75). The engine gets the number |
+| `scale` | what a number stands for, shown in its place; the engine and the files have the number. `"time"`, of 0 to 99: 1 ms at 0 to 10 s at 99 (ten times as long every 24.75). Of a key's number: `"pitch"` (`147 Hz`) or `"note"` (`C3`, `C3 +50`); `"breakpoint"`, a note as the DX7 counts them (39 is C3). `"pan"`: `L25`, `C`, `R25` |
+| `least`, `most` | a word for the lowest and the highest value, where it means none or all: `least = "Off"` of a level, `most = "Open"` of a cutoff |
+| `texts` | a choice's names as people read them, one for each, if a capital is not enough: `"Lowpass 24"` for `low24` |
 | `page` | in a group with a count: the menu in the group's menu that has it (`"Filter"`). Press and turn goes to the same item of the next one there too. Names in files do not have it |
 
 A user has their own way with the parameters in `minidexed.lua`, `synth.params`: `label`, `hide`,

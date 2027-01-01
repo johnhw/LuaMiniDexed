@@ -105,7 +105,13 @@ H.response = names_item(function() return response.Shapes end,
 -- A TG heard, muted or soloed, until a performance is loaded (mutesolo.lua)
 H.mute_solo = names_item(function() return mutesolo.Ways end,
   function(tg) return mutesolo.way(tg) end, function(tg, _, way) mutesolo.set_way(tg, way) end,
-  function(_, text) return text end)
+  function(_, text, tg) return mutesolo.text(tg, text) end)
+-- ... and every TG heard again (All TGs)
+H.all_heard = { act = function()
+  local any = mutesolo.mark() ~= nil
+  mutesolo.clear()
+  M.message("", "Every TG", any and "is heard again" or "is heard")
+end }
 
 -- The problems (fault.problems: a setting, a performance or a script not
 -- valid, an error), oldest first, to see without a serial console: turn

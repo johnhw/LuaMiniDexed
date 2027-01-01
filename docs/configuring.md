@@ -433,8 +433,8 @@ chorus.depth = 2                -- ms
 ```
 
 **The delay in time:** each side takes a note in place of its ms: `"1/32"`, `"1/16"`, `"1/8"`, `"1/4"`, `"1/2"`,
-`"1/1"`, with `t` for a triplet's (`"1/8t"`) or `d` for a dotted one (`"1/8d"`, `"1/2d"`). In the menus it is Sync left and Sync
-right. The tempo is the performance's, or `tempo.bpm`, or an incoming [MIDI clock](#midi)'s. The clock's
+`"1/1"`, with `t` for a triplet's (`"1/8t"`) or `d` for a dotted one (`"1/8d"`, `"1/2d"`). In the menus it is Sync Left and
+Sync Right. The tempo is the performance's, or `tempo.bpm`, or an incoming [MIDI clock](#midi)'s. The clock's
 small wobbles do not move the echoes, and a new tempo is followed within a few seconds, with a slight bend of the echoes' pitch.
 A note longer than 2 s, at a slow tempo, is halved until it fits.
 
@@ -1097,7 +1097,7 @@ to follow a complete task.
 | **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
 | **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm and feedback, the menus Pitch EG and LFO, and the rest. Name; Store, into a bank; Keep, into your favourites; Init Voice, a plain sine to start from; Randomize |
 | **Volume**, **Pan**, **Reverb Send**, **Delay Send**, **Detune** | the mix |
-| **Mute/Solo** | On; Muted: this TG is not heard; Solo: only the TGs that are at Solo are. For playing and listening: no save keeps it, and the next performance has every TG On. Line 1 says so meanwhile: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. (`X:TG2` and `MUTED`: the whole output is muted.) So does the HDMI dashboard. Its notes go on unheard, so it takes as much of the processor as before |
+| **Mute/Solo** | Heard; one step down, Solo: only the TGs that are at Solo are heard; one step up, Muted: this TG is not. A TG that another's solo silences says `Another is solo`. *All TGs → Every TG Heard* ends them all. For playing and listening: no save keeps it, and the next performance has every TG heard. Line 1 says so meanwhile: `M:TG2` (not heard), `S:TG2` (soloed), and `TG Mute` or `Solo` where it names no TG. (`X:TG2` and `MUTED`: the whole output is muted.) So does the HDMI dashboard. Its notes go on unheard, so it takes as much of the processor as before |
 | **Overdrive** | the TG's own drive |
 | **Scale** | the TG's own tuning ([Microtuning](#microtuning)) |
 | **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
@@ -1591,7 +1591,7 @@ channel. On the DX7, make system information available ("SYS INFO AVAIL", with t
 - **Send Bank** sends the bank as it is stored, all 32 voices, **over those in the DX7's memory**. Save them first, with Get Bank.
 - **Get Voice, Get Bank** ask the DX7. Some answer (the TX7's manual describes it); for the first DX7 no manual that we found says so. After a second and a half (a bank: three) the display says "Send it now": send
   it from the DX7's own panel within a minute. The next voice that comes, on any channel, goes to this TG, and Undo has the one before back. A bank is
-  saved as a new one, and its number is shown. Select again stops the waiting.
+  saved as a new one, and its number is shown. Another press stops the waiting.
 
 ### Network
 

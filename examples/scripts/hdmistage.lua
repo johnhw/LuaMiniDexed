@@ -53,16 +53,14 @@ function show() assert(P.show {
       large(performance.name, "name_font", "block", "bright_white"),
       P.gap(3),
       P.row(
-        assert(P.indicator("RUNNING", tempo.running, {
-          font = "compact",
-          off_text = "STOPPED", off_fg = "bright_white", off_bg = 237,
-          fg = "black", bg = "bright_green",
+        -- (of a clock that drives, and nothing with none: a stage does not want to read STOPPED, with nothing there to run)
+        assert(P.indicator("STOPPED", function() return tempo.source() == "midi" and not tempo.running() end, {
+          font = "compact", off_text = "", fg = "bright_white", bg = 237,
         })),
         P.label("", { width = 2 }),
         assert(P.indicator("MIDI CLOCK", midi_clock, {
           font = "compact",
-          off_text = "INTERNAL", off_fg = "bright_white", off_bg = 237,
-          fg = "black", bg = "bright_cyan",
+          off_text = "", fg = "black", bg = "bright_cyan",
           highlight = { when = midi_clock_lost, fg = "black", bg = "bright_yellow", period = 900 },
         })),
         P.label("", { width = 2 }),

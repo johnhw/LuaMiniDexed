@@ -3,6 +3,7 @@
 --
 --   items.install(M, H, E)   into menu.lua's M and H (the items by name); E: what it asks of the engine
 
+local kinds = require "kinds"
 local actions = require "actions"
 local asleft = require "asleft"
 local card = require "card"
@@ -36,6 +37,7 @@ end
 --   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
 --                     min = -24, max = 24, step = 1, default = v,
 --                     format = fn(v) }
+-- title = fn(): what line 1 has at its right, if not the name of the menu that it is in (command_item too).
 -- kept = true: what it sets stays on the card (a read-only one: the menus say that it does not).
 -- path = "script.NAME.KEY": the target it is (targets.lua), for MIDI learn.
 -- ask = fn(v) -> text or nil: asked before v is set, if what is lost by it cannot be had back
@@ -52,11 +54,11 @@ local function choice_item(spec)
     for i, c in ipairs(choices) do if c == v then return i end end
     return 1
   end
-  return { name = spec.name, min = 1, max = #choices,
+  return { name = spec.name, was = spec.was, min = 1, max = #choices,
            default = spec.default ~= nil and place(spec.default) or nil,
            get = function() return place(get()) end,
            set = function(i) set(choices[i]) end,
-           path = spec.path, ask = spec.ask and function(i) return spec.ask(choices[i]) end, kept = spec.kept,
+           path = spec.path, title = spec.title, ask = spec.ask and function(i) return spec.ask(choices[i]) end, kept = spec.kept,
            format = function(i) return format(choices[i]) end }
 end
 function M.value_item(spec)
@@ -71,10 +73,11 @@ function M.value_item(spec)
     local v = spec.get()
     return v, tostring(format(v))
   end
-  return { name = spec.name, kept = spec.kept, handler = {
+  return { name = spec.name, was = spec.was ~= spec.name and spec.was or nil, kept = spec.kept, handler = {
     get = function(r)
       r.p = p
       r.value, r.text = as_owner(owner, read)
+      if spec.title then r.title = as_owner(owner, spec.title) end
       return r
     end,
     set = function() return set end,
@@ -93,7 +96,7 @@ function M.command_item(spec)
   local owner = hooks.owner_now()
   return { name = spec.name, was = spec.was, handler = { own = true,
     get = function(r)
-      r.title, r.text = parent_name(), as_owner(owner, format)
+      r.title, r.text = spec.title and as_owner(owner, spec.title) or parent_name(), as_owner(owner, format)
       return r
     end,
     select = function(it)
@@ -194,7 +197,7 @@ function M.setting_item(cfg, key)
   assert(kind ~= "data" and kind ~= "string", key .. ": not for a menu item")
   if kind == "bool" then choices = { false, true } elseif kind == "channel" then choices = channels.All end
   return M.value_item {
-    name = row.label or (key:gsub("_", " "):gsub("^%l", string.upper)), path = scriptdata.path(cfg, key),
+    name = row.label or kinds.title(key), was = not row.label and (key:gsub("_", " "):gsub("^%l", string.upper)) or nil, path = scriptdata.path(cfg, key),
     choices = choices, min = row.min, max = row.max, step = row.step, default = row[3],
     format = function(v)
       if row.format then return row.format(v) end

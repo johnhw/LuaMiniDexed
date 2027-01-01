@@ -7,6 +7,8 @@
 //   specOf(field, item)     a field, and the layout's item for it, as the slider's spec (slider.js)
 //   targetsOf(params)       what routes may move: Map path -> { label, row }, of [{ path, row, group }]
 
+import { distance, rowText } from './formats.js';
+
 export function spread(groups, tg = '{tg}') {
 	return groups.flatMap(g => Array.from({ length: g.count ?? 1 }, (_, i) => {
 		const fill = s => s.replace('{tg}', tg).replace('{n}', i + 1);
@@ -20,7 +22,7 @@ export function fieldOf(row, path = row.name, def = row.default) {
 	const f = { path, label: row.label, type: row.kind, default: def, choices: row.choices, names: row.names, doc: row.doc, size: row.size };
 	if (row.min === undefined) return f;
 	const step = row.step ?? (row.kind === 'number' ? 1 : row.log ? 1.05 : (row.max - row.min) / Steps);
-	return { ...f, min: row.min, max: row.max, step, unit: row.unit, log: row.log };
+	return { ...f, min: row.min, max: row.max, step, unit: distance(row), format: rowText(row), log: row.log };
 }
 
 // a path as words, for a field with no label: "note_filter.every" -> "Note filter every"

@@ -19,7 +19,7 @@ return {
       { "one_shot", "bool", false, label = "To Its End", doc = "a note sounds to the end of its sample, or till it has died away, though its key goes up (a drum kit does so anyway)" } },
     { "level", "number", 0, min = -48, max = 24, label = "Level", unit = "dB", move = "note" },
     { "width", "number", 100, min = 0, max = 200, label = "Stereo Width", unit = "%", step = 5, move = "audio", doc = "0: mono" },
-    { "coarse", "number", 0, min = -48, max = 48, label = "Coarse", move = "no", doc = "semitones: the key it plays, so its samples may be others" },
+    { "coarse", "number", 0, min = -48, max = 48, label = "Coarse", unit = "st", move = "no", doc = "the key it plays, so its samples may be others" },
     { "fine", "number", 0, min = -100, max = 100, label = "Fine", unit = "ct", move = "note" },
     { "velocity", "number", 99, min = 0, max = 99, label = "Velocity", doc = "how much softer a soft note is (99: as soundfonts have it)" },
     { group = "filter", label = "Note Filter",

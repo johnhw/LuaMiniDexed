@@ -38,7 +38,8 @@ local function voice_row(row)
            min = spec_of.own(row, "min"), max = spec_of.own(row, "max"), step = spec_of.own(row, "step"),
            init = spec_of.own(row, "init"), unit = row.unit, choices = row.choices, list = row.list,
            size = row.size, doc = row.doc, made = row.made, target = row.target,
-           names = row.choices == notemod.Sources and source_names or nil }
+           scale = row.scale, least = row.least, most = row.most,
+           names = row.texts or row.choices == notemod.Sources and source_names or nil }
 end
 
 function M.settings(spec)

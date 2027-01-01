@@ -45,7 +45,7 @@ function L.install(H, E)
           r.at, r.text = "Move a control:", t.name
           r.title, r.label = "", "Move a control"
         else
-          r.at, r.text = "Select:", t.name
+          r.at, r.text = "Press:", t.name
           r.title, r.label = it.name, r.at
         end
         return r
@@ -120,7 +120,7 @@ function L.install(H, E)
         if not usb then return E.handle "back" end
         E.ask(it, "Save the file?", "Save a file for " .. usb .. "?", function()
           local file, why = require("controllers").make(usb)
-          M.message("Controller", file and "Saved" or "Not saved", file or tostring(why))
+          M.message("", file and "Saved" or "Not saved", file or tostring(why))
         end)
       end,
     },

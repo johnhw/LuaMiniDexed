@@ -367,7 +367,7 @@ for v = 1, 9 do
 end
 world.wait(3000)
 menu.dismiss()
-check("it has learnt, and waits no more", line(2), "Select:")
+check("it has learnt, and waits no more", line(2), "Press:")
 
 ---------------------------------------------------------------------------
 -- The library: a folder and a file of one name; and what was found stays

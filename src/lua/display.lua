@@ -98,6 +98,7 @@ local sched = require("sched").own           -- (its clock)
 local hooks = require "hooks"
 local i2c = require "i2c"
 local log = require("util").logger("display")
+local shortly = require "shortly"
 
 local M = {}
 
@@ -394,6 +395,7 @@ end
 -- Shows w, a write's arguments (under the welcome: only traced)
 function show(w)
   local menu, param, value, down, up, part = w[1], w[2], w[3], w[4], w[5], w.part
+  if w.short then value = w.short end
   if trace.enabled("lcd") then
     trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
           escape(value), down and "<" or " ", up and ">" or " ")
@@ -451,8 +453,17 @@ end
 -- The structured value behind an external edit, only while its message is up.
 function M.edit() return over and over.edit end
 
+local said_cut = {}             -- [reason] = true: in the log once
 function M.message(menu, param, value, ms, passive, edit, part)
-  set_over { menu, param, value, time = sched.now() + ms * 1000, passive = passive, edit = edit, part = part }
+  local short, cut                      -- (a reason, in the words that there is room for; message_text has all of it)
+  if not edit and type(value) == "string" and not value:find(ESC, 1, true) then
+    short, cut = shortly.say(value, M.columns() - 1)
+    if cut and param:find("^Not ") and not said_cut[value] then       -- (a name may be cut: that is no reason)
+      said_cut[value] = true
+      log("cut: %s", value)
+    end
+  end
+  set_over { menu, param, value, short = short, time = sched.now() + ms * 1000, passive = passive, edit = edit, part = part }
 end
 
 function M.dismiss()

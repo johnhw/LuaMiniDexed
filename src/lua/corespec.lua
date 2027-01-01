@@ -33,6 +33,7 @@
 --   corespec.set(voice, path, v)
 --   corespec.new_voice(spec)     a new one: each parameter's init, else its default
 
+local kinds = require "kinds"
 local util = require "util"
 local notemod = require "notemod"
 local tone = require "tone"
@@ -63,7 +64,7 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
   feel = "table", struck = "boolean" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, scale = 1, page = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1, keyed = 1, of_tg = 1 }
+  init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1, keyed = 1, of_tg = 1, least = 1, most = 1, texts = 1 }
 local GroupFields = { group = 1, count = 1, label = 1, short = 1, menu = 1, titled = 1, together = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }
@@ -199,7 +200,15 @@ local function check_row(row, count, bad)
   if row.affects ~= nil and not (row.affects == true and count) then
     bad(path, "affects: true, in a group with a count")
   end
-  if row.scale ~= nil and not (row.scale == "time" and number and not row.unit) then bad(path, 'scale: "time", of a number with no unit') end
+  if row.scale ~= nil and not (kinds.Scales[row.scale] and number and not row.unit) then
+    bad(path, 'scale: "time", "pitch", "note", "pan" or "breakpoint", of a number with no unit')
+  end
+  for _, k in ipairs { "least", "most" } do
+    if row[k] ~= nil and not (type(row[k]) == "string" and number) then bad(path, k .. ": a word, of a number") end
+  end
+  if row.texts ~= nil and not (kind == "choice" and type(row.texts) == "table" and #row.texts == #row.choices) then
+    bad(path, "texts: a list, one for each choice")
+  end
   if row.page ~= nil and not count then bad(path, "page: in a group with a count") end
   for _, k in ipairs { "label", "unit", "doc", "page" } do
     if row[k] ~= nil and type(row[k]) ~= "string" then bad(path, k .. ": a text") end

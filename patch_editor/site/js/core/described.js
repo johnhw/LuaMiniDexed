@@ -212,9 +212,9 @@ export function described(d, { schema, engine: M, number: place, first }) {
 	const targets = targetsOf(params);
 	const fields = new Map([['name', { path: 'name', label: 'Name', type: 'text', size: d.name_size, default: '' }],
 		...params.map(p => {
-			const f = fieldOf(p.row, p.path, p.default), look = looks[p.path] ? v => looks[p.path](v, { note: Formats.note }) : p.row.scale && Formats.time;
+			const f = fieldOf(p.row, p.path, p.default), look = looks[p.path] && (v => looks[p.path](v, { note: Formats.note }));
 			if (p.row.target) f.names = p.row.choices.map(c => targets.get(c)?.label ?? c);
-			if (!p.row.list) return [p.path, { ...f, format: look }];
+			if (!p.row.list) return [p.path, look ? { ...f, format: look } : f];
 			return [p.path, { ...f, type: 'list', choices: lists[p.row.list].names(), shown: look ?? String }];
 		})]);
 	const own = new Map(settings.map(s => [s.setting, fieldOf(s.row, s.setting, s.default)]));

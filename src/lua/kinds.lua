@@ -27,10 +27,12 @@
 --                              of it as any other. nil: it has no range (M.ranged(row) says so)
 --   kinds.to_unit(row, v [, of])     the other way: of a choice the middle of its part
 --   kinds.label(name)          a row's or a choice's name as a menu shows it ("high_damp": "High damp"; kinds.Labels)
+--   kinds.title(name)          the same for an item of a menu ("High Damp")
 --
 -- config.lua and perffile.lua add their own kinds to these.
 
 local channels = require "channels"
+local util = require "util"
 
 local M = {}
 
@@ -184,7 +186,7 @@ end
 M.Labels = {
   input_diffusion_1 = "In diffusion 1", input_diffusion_2 = "In diffusion 2",
   modulation_rate = "Mod rate", modulation = "Mod depth",
-  tank_modulation = "Tank mod",
+  tank_modulation = "Tank mod", sample_hold = "Sample/Hold",
 }
 for _, n in ipairs { "1/16", "1/8", "1/4", "1/2" } do   -- (the notes that a delay or an LFO keeps to)
   M.Labels[n .. "t"], M.Labels[n .. "d"] = n .. " triplet", n .. " dotted"
@@ -198,12 +200,46 @@ function M.time_text(v)         -- (a description's scale = "time": 0 to 99 is 1
   if ms < 9.95 then return ("%.1f ms"):format(ms) end
   return ms < 999.5 and ("%.0f ms"):format(ms) or ("%.1f s"):format(ms / 1000)
 end
+-- "147 Hz", "2.6 kHz": of a key's number (scale = "pitch"; 60 is 262 Hz)
+function M.pitch_text(v)
+  local hz = 440 * 2 ^ ((v - 69) / 12)
+  if hz < 99.5 then return ("%.1f Hz"):format(hz) end
+  return hz < 999.5 and ("%.0f Hz"):format(hz) or ("%.1f kHz"):format(hz / 1000)
+end
+-- a key's number as a note, and what is over in cents: "C3", "C3 +50"
+function M.note_text(v)
+  local key = math.floor(v + 0.5)
+  local cents = math.floor((v - key) * 100 + 0.5)
+  return util.note_name(key) .. (cents ~= 0 and (" %+d"):format(cents) or "")
+end
+function M.pan_text(v) return v == 0 and "C" or ("%s%d"):format(v < 0 and "L" or "R", math.abs(v)) end
+local Scales = { time = M.time_text, pan = M.pan_text, pitch = M.pitch_text, note = M.note_text,
+                 breakpoint = function(v) return M.note_text(v + 21) end }      -- (the DX7's: 0 is A-1)
+M.Scales = Scales
+local Signed = { st = true, ct = true, dB = true }
+-- A row's number as every menu writes it: by its scale; the word that it has for its least or its most; a distance (of
+-- semitones, cents or dB, to both sides of none) with its sign
+function M.number_text(row, v)
+  if row.least and v <= row.min then return row.least end
+  if row.most and v >= row.max then return row.most end
+  if row.scale then return Scales[row.scale](v) end
+  local text = util.number_text(math.floor(v * 1000 + 0.5) / 1000)
+  if v > 0 and Signed[row.unit] and (row.signed or row.min and row.min < 0 and row.max > 0) then text = "+" .. text end
+  return M.with_unit(text, row.unit)
+end
+-- What a distance in a row's values counts in: of a pitch semitones, however that is shown
+function M.distance(row)
+  return row.unit or (row.scale == "pitch" or row.scale == "note") and "st" or nil
+end
 function M.with_unit(text, unit)
   if not unit or unit == "" then return text end
   if unit == "%" then return text .. "%" end
   local names = Units[unit]
   return text .. " " .. (names and names[(text == "1" or text == "-1" or text == "+1") and 1 or 2] or unit)
 end
+
+-- ... and as an item of a menu: each word with a capital ("High Damp")
+function M.title(name) return (M.label(name):gsub("%f[%w]%l", string.upper)) end
 
 -- "eq" and "q" in capitals
 function M.label(name)

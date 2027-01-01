@@ -326,6 +326,10 @@ end
 
 core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole, synth = M,
   say = function(...) require("menu").progress(...) end,
+  failed = function(title)
+    -- (a name, not a reason: shortly.lua is to leave it alone)
+    require("menu").message("", "Not loaded", title:sub(1, require("display").columns() - 1), 4000, true)
+  end,
   params = config.current and config.current.synth.params })
 
 function M.synths()

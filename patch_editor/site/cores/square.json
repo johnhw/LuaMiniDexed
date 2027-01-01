@@ -1,7 +1,7 @@
 {
   "generated": "tools/export-editor-schema.lua: do not edit",
   "name": "square",
-  "label": "Pulse wave",
+  "label": "Pulse Wave",
   "name_size": 10,
   "groups": [
     {"label": "Voice", "name": "", "of": "voice", "prefix": "tg{tg}.voice.", "rows": [{"default": 5, "kind": "number", "label": "Attack", "max": 99, "min": 0, "path": "attack"}, {"default": 60, "kind": "number", "label": "Decay", "max": 99, "min": 0, "path": "decay"}, {"default": 70, "kind": "number", "label": "Sustain", "max": 99, "min": 0, "path": "sustain"}, {"default": 30, "kind": "number", "label": "Release", "max": 99, "min": 0, "path": "release"}, {"default": 50, "kind": "number", "label": "Width", "max": 99, "min": 1, "path": "width", "unit": "%"}]}

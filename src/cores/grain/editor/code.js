@@ -23,5 +23,4 @@ export const looks = {
 	'sound.file': v => (v === '' ? 'None' : v.replace(/^.*\//, '').replace(/\.[^.]*$/, '').replaceAll('_', ' ')),
 	'sound.tg': v => (v === 0 ? 'None' : `TG${v}`),
 	'sound.root': (v, how) => (v === 0 ? 'Its Own' : how.note(v)),
-	'env.breakpoint': (v, how) => how.note(v + 21),		// (0: A-1, as the DX7 has it)
 };

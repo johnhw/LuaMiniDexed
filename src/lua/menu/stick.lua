@@ -20,13 +20,13 @@ function M.install(H, E)
   local function items(d)
     local list = { menu.command_item { name = "Install", format = function() return "to the card" end, run = function()
       E.handle("update")
-      menu.message("Install", d.title, "Keep it in", 600000, true)      -- (till it is done)
+      menu.message("", "Installing", "Keep it in", 600000, true)      -- (till it is done)
       E.show_done("Install", "Installed", nil, function(done) return stick.install(d.root, done) and d.title, "it was taken out" end)
     end } }
     for _, x in ipairs(stick.dirs("lua/library")) do
       if x.root == d.root then
         list[2] = menu.value_item { name = "Scripts", min = 0, max = 1, default = 0,
-          format = function(v) return v == 1 and "May run" or "Off" end,
+          format = function(v) return v == 1 and "On" or "Off" end,
           get = function() return stick.allowed(d.root) and 1 or 0 end,
           set = function(v)
             stick.allow(d.root, v == 1)
@@ -50,10 +50,18 @@ function M.install(H, E)
     if #m == 0 then m[1] = menu.command_item { name = "None", run = function() end, format = function() return "with sounds" end } end
   end
 
+  local titles = {}                     -- [volume] = the name of one with sounds that is there
   hooks.on("storage.changed", function(volume, mounted)
-    if not mounted then return end
+    if not mounted then
+      if titles[volume] then menu.message("USB Drive", titles[volume], "Taken out", nil, true) end
+      titles[volume] = nil
+      return
+    end
     for _, d in ipairs(stick.drives()) do
-      if d.root == volume then menu.message("USB Drive", d.title, "Its sounds: here", nil, true) end
+      if d.root == volume then
+        titles[volume] = d.title
+        menu.message("USB Drive", d.title, "Sounds ready", nil, true)
+      end
     end
   end, { name = "menu.stick", owner = false })
 end

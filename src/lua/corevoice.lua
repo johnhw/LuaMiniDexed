@@ -40,7 +40,7 @@ function Module.install(c)
     local store
     if code.store then store = code.store(by_path)
     else
-      store = corestore.store(c, S.heard, function(tg) if state(tg) and voices[tg] then store.send(tg, heard(tg)) end end, host.say)
+      store = corestore.store(c, S.heard, function(tg) if state(tg) and voices[tg] then store.send(tg, heard(tg)) end end, host.say, host.failed)
     end
     -- Another performance: what the TG plays belongs to the one before, and is not heard once it has a voice
     -- of this one

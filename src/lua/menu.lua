@@ -929,12 +929,13 @@ local function names_item(names_of, get, set, label, not_tg)
       local p = ps[it]
       if not p then
         p = { step = 1 }
-        p.format = function(k) return label(k, k == 0 and p.value or p.names[k]) end
+        p.format = function(k) return label(k, k == 0 and p.value or p.names[k], p.tg) end
         ps[it] = p
       end
       p.min, p.max, p.names, p.value = i == 0 and 0 or 1, #names, names, value
+      p.tg = tg
       p.names_key = i == 0 and value or names           -- (kind_of: its names changed)
-      r.p, r.value, r.text = p, i, label(i, value)
+      r.p, r.value, r.text = p, i, label(i, value, tg)
       return r
     end,
     set = function(it, _, tg)

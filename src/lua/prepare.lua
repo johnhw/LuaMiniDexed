@@ -3,7 +3,7 @@
 -- with the sound it had; TGs that name the same share it (synthcore.lua; why it is so:
 -- notes/core-design.md, "What takes long is prepared first").
 --
---   local p = prepare.new(what, kind, ready, say)
+--   local p = prepare.new(what, kind, ready, say, failed)
 --     what     a name for messages ("Soundfont")
 --     kind     the core's functions (its module code, lists.NAME):
 --                open(name)  -> n, a number for it (from 1); or nil, why, and true if it is
@@ -13,6 +13,7 @@
 --                keep        ms one that nobody wants is kept, if not M.Keep
 --     ready    fn(tg): what that TG wants is ready, or there is no getting it
 --     say      fn(line 1, 2, 3, ms): how far a load is, for the display: "Wave", "Strings", "45%"
+--     failed   fn(title), if given: one could not be had
 --   p.want(key, tg, name)  -> n if it is ready, 0 if it cannot be had; nil: ready(tg) comes
 --                     later. key: who wants it, one name at a time. "" is no name: 0
 --   p.tick()          one step
@@ -46,7 +47,7 @@ function M.result(n, why)
   return nil, require("ffi").string(why()), n == -2
 end
 
-function M.new(what, kind, ready, say)
+function M.new(what, kind, ready, say, failed)
   local P = {}
   local items, wanted = {}, {}          -- [name] = { name, state, n, since, done, why }; [key] = { tg, name }
   local loading
@@ -69,7 +70,10 @@ function M.new(what, kind, ready, say)
   local function ended(it, state, why)
     it.state, it.since, it.why = state, now(), why
     if loading == it then loading = nil end
-    if why then fault.warn(what, ("%s: %s"):format(shown_name(it), why)) end
+    if why then
+      fault.warn(what, ("%s: %s"):format(shown_name(it), why))
+      if failed then failed(title_of(it)) end
+    end
     tell(it.name)
   end
   -- One that nobody wants given up: true if there was one that could be

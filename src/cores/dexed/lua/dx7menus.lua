@@ -133,21 +133,22 @@ return function(M)
     for i = #m, 1, -1 do m[i] = nil end
     local config, menu, swap = require "config", require "menu", require "dx7swap"
     local events = require "events"
+    local function whose() return "TG" .. menu.tg() end
     local function send(name, what, ask)
-      return menu.command_item { name = name, format = function() return "to the DX7" end, ask = ask, run = function()
+      return menu.command_item { name = name, title = whose, format = function() return "Press: send" end, ask = ask, run = function()
         local tg = menu.tg()
         local ok, why = swap["send_" .. what](tg)
         menu.message(name, ok and "Sent" or "Not sent", ok and (what == "voice" and synth.voice_name(tg) or "32 voices") or why)
       end }
     end
     local function get(name, what)
-      return menu.command_item { name = name, live = true,
-        format = function() return swap.waits(menu.tg()) == what and "Press: stop" or "from the DX7" end, run = function()
+      return menu.command_item { name = name, title = whose, live = true,
+        format = function() return swap.waits(menu.tg()) == what and "Press: stop" or "Press: get" end, run = function()
           if swap.waits(menu.tg()) == what then return swap.stop() end
           menu.message(name, "Asking", "", what == "bank" and swap.AskBankMs or swap.AskMs, true)
           swap.get(menu.tg(), what, function(how, more)
             if how == "wait" then menu.message(name, more and "Came damaged" or "No answer", more and "Send it again" or "Send it now", 6000, true)
-            else menu.message(name, how and "Got it" or "Nothing", more, nil, true) end
+            else menu.message(name, how and "Received" or "Not received", more, nil, true) end
           end)
         end }
     end
@@ -167,11 +168,14 @@ return function(M)
     for _, name in ipairs(ports) do there = there or name == at end
     if not there then table.insert(ports, 1, at) end
     local asleft = require "asleft"
-    m[5] = menu.value_item { name = "Port", choices = ports, kept = true,
+    m[5] = menu.value_item { name = "Port", title = whose, choices = ports, kept = true,
       get = function() return config.get "midi.voice_dump_device" end,
       set = function(v) asleft.set("midi.voice_dump_device", v) end,
-      format = function(v) return require("inputnames").label(v) end }
-    m[6] = menu.value_item { name = "Channel", min = 1, max = 16, kept = true,
+      format = function(v)
+        for _, name in ipairs(events.devices()) do if name == v then return require("inputnames").label(v) end end
+        return ("No " .. require("inputnames").label(v)):sub(1, 14)
+      end }
+    m[6] = menu.value_item { name = "Channel", title = whose, min = 1, max = 16, kept = true,
       get = function() return config.get "midi.dx7_channel" end,
       set = function(v) asleft.set("midi.dx7_channel", v) end }
   end }

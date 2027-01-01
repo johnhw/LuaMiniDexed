@@ -13,7 +13,7 @@
 -- engine takes it with the volume (CSynthEngine::TGGain): it fades over a block, and what the reverb and the delay hold rings
 -- out. A TG that is silent takes as much of the processor as before: its notes go on, and are there when it is back.
 --
--- The menus: Mute/Solo in a TG's. The actions: tg_mute:N, tg_solo:N, solo_off (actions.lua).
+-- The menus: Mute/Solo in a TG's, and in All TGs what ends them all. The actions: tg_mute:N, tg_solo:N, solo_off (actions.lua).
 
 local native = require "native"
 local display = require "display"
@@ -62,9 +62,10 @@ function M.mark(tg)
   if not tg and next(muted) then return "TG Mute", "M" end
 end
 
--- The menus' item: On, Muted or Solo, a place in this list
-M.Ways = { "On", "Muted", "Solo" }
-function M.way(tg) return soloed[tg] and "Solo" or muted[tg] and "Muted" or "On" end
+-- The menus' item: a place in this list, Heard in the middle. text: what is heard of it ("Heard" is not so with another TG soloed)
+M.Ways = { "Solo", "Heard", "Muted" }
+function M.way(tg) return soloed[tg] and "Solo" or muted[tg] and "Muted" or "Heard" end
+function M.text(tg, way) return way == "Heard" and M.silent(tg) and "Another is solo" or way end
 function M.set_way(tg, way)
   muted[tg], soloed[tg] = way == "Muted" or nil, way == "Solo" or nil
   tell()

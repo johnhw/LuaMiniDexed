@@ -27,17 +27,17 @@ M.Syncs = { "off", "1/32", "1/16t", "1/16", "1/8t", "1/16d", "1/8", "1/4t", "1/8
 M.Groups = { eg = true, lfo = true, route = true, pitch_eg = true }
 
 local Names = { off = "Off", eg1 = "EG 1", eg2 = "EG 2", lfo1 = "LFO 1", lfo2 = "LFO 2", velocity = "Velocity", key = "Key",
-  random = "Random", mod_wheel = "Mod Wheel", foot_control = "Foot", breath_control = "Breath", aftertouch = "Pressure" }
+  random = "Random", mod_wheel = "Mod. Wheel", foot_control = "Foot Control", breath_control = "Breath Control", aftertouch = "Aftertouch" }
 function M.source_label(name) return Names[name] or name end
 
 local function lfo_rows()
   return
-    { "shape", "choice", "sine", label = "Shape", choices = { "sine", "triangle", "saw", "square", "random", "smooth" } },
+    { "shape", "choice", "sine", label = "Wave", was = "Shape", choices = { "sine", "triangle", "saw", "square", "random", "smooth" } },
     { "rate", "real", 5, min = 0.05, max = 30, label = "Rate", unit = "Hz", step = 0.05, move = "audio" },
-    { "fade", "number", 0, min = 0, max = 99, label = "Fade In", doc = "1 ms to 30 s from the note's start; 0: none" },
+    { "fade", "number", 0, min = 0, max = 99, label = "Delay", was = "Fade In", doc = "1 ms to 30 s from the note's start; 0: none" },
     { "start", "choice", "free", label = "Start", choices = { "free", "key", "together" },
       doc = "free: each note at a place of its own; key: from its beginning; together: all as one, and on the beat if it has a sync" },
-    { "sync", "choice", "off", label = "Sync", choices = M.Syncs,
+    { "sync", "choice", "off", label = "Beat", was = "Sync", choices = M.Syncs,
       doc = "a cycle in time with the tempo, in place of the rate: 1/8, 1/8d dotted, 1/8t a triplet's; 1/1 is four beats" }
 end
 
@@ -69,7 +69,7 @@ end
 local function dx7()
   local env = stages({ 60, 56, 56, 56 }, { 99, 99, 99, 0 }, {
     { "output_level", "number", 99, min = 0, max = 99, label = "Output Level", doc = "0.75 dB a step; at 99 no key can be louder" },
-    { "breakpoint", "number", 39, min = 0, max = 99, label = "Break Point", doc = "39 is C3, middle C" },
+    { "breakpoint", "number", 39, min = 0, max = 99, label = "Break Point", scale = "breakpoint", doc = "39 is C3, middle C" },
     { "left_depth", "number", 0, min = 0, max = 99, label = "L Key Depth" },
     { "right_depth", "number", 0, min = 0, max = 99, label = "R Key Depth" },
     { "left_curve", "choice", "-lin", choices = Curves, label = "L Key Scale" },
@@ -81,7 +81,7 @@ local function dx7()
   return {
     group("env", "Envelope", env, nil, "Env"),
     group("pitch_eg", "Pitch EG", stages({ 99, 99, 99, 99 }, { 50, 50, 50, 50 }, {
-      { "range", "choice", 8, choices = { 8, 2, 1, 0.5 }, unit = "Oct", label = "Range", doc = "octaves, from level 0 to 99; 50 is none" } }), nil, "PEG"),
+      { "range", "choice", 8, choices = { 8, 2, 1, 0.5 }, texts = { "8 Oct", "2 Oct", "1 Oct", "1/2 Oct" }, label = "Range", doc = "octaves, from level 0 to 99; 50 is none" } }), nil, "PEG"),
     group("eg", "EG", stages({ 99, 70, 57, 59 }, { 99, 25, 0, 0 }), M.EGs),
     { group = "lfo1", label = "LFO 1", titled = true,
       { "wave", "choice", "triangle", choices = { "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }, label = "Wave" },

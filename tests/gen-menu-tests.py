@@ -255,10 +255,10 @@ c("# effects: the reverb's list, the delay's parameters")
 enter("/Effects")
 leaf("Reverb", 0, 1)
 enter("Delay")
-for name in ("Time left", "Time right", "Feedback", "Tone", "Ping pong", "Level",
-             "Reverb send"):
-    leaf(name, 0, 1 if name == "Time left" else 99)
-enter("Time left")
+for name in ("Time Left", "Time Right", "Feedback", "Tone", "Ping Pong", "Level",
+             "Reverb Send"):
+    leaf(name, 0, 1 if name == "Time Left" else 99)
+enter("Time Left")
 ev("up")
 leave(3)
 

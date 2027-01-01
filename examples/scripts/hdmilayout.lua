@@ -260,7 +260,7 @@ local Audio = { weight = 30, name = "audio", title = "Audio", role = "audio", wi
   P.gap(),
   -- (-1: the output muted: a box that is silent looks like a fault)
   P.bar("Master volume", function() return synth.muted() and -1 or synth.master_volume() end, { min = 0, max = 127,
-    format = function(v) return v < 0 and "MUTED" or ("%d%%"):format(v / 1.27 + 0.5) end,
+    format = function(v) return v < 0 and "MUTED" or ("%d"):format(v) end,
     fg_fn = function() return synth.muted() and "bright_red" or nil end }),
   P.gap(),
   P.indicators({ { "I2S", device("i2s") }, { "HDMI", hdmi_sound }, { "Phones", device("pwm") } },
@@ -466,7 +466,7 @@ local Configuration = { name = "configuration", title = "Configuration", align =
         conf("DHCP", yes_no("network.dhcp"))),
   P.row(conf("Thru routes", function() local t = config.get("midi.thru") return t and #t or 0 end),
         conf("OSC port", when("network.osc", "network.osc_port"))),
-  P.row(conf("Learn pickup", yes_no("midi.learn_pickup")),
+  P.row(conf("Knob Pickup", yes_no("midi.learn_pickup")),
         conf("UDP MIDI", when("network.udp_midi", "network.udp_midi_port"))),
   P.gap(),
   -- the next recording's file (the one being saved, while it is)

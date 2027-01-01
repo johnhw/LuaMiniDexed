@@ -1,7 +1,7 @@
 -- corestore.lua: what synthcore.lua has for a core with no code of its own for it: its voices, as corespec.lua has them, and
 -- its banks.
 --
---   corestore.store(c, settings, ready, say)   code.store's functions (c: what synthcore.lua knows of the core)
+--   corestore.store(c, settings, ready, say, failed)   code.store's functions (c: what synthcore.lua knows of the core)
 --   corestore.banks(c, banks)                  code.banks'
 
 local util = require "util"
@@ -15,8 +15,8 @@ local Module = {}
 -- understood. A core may have a store of its own (code.store): the same functions
 
 -- settings: the TGs' (synth.heard), with the core's own (own_rows);
--- ready(tg): what the TG's voice names is ready now, and it may be sent; say: how far it is (prepare.lua)
-function Module.store(c, settings, ready, say)
+-- ready(tg): what the TG's voice names is ready now, and it may be sent; say: how far it is, failed: what there is no getting (prepare.lua)
+function Module.store(c, settings, ready, say, failed)
   local M, name, spec, code, by_path, own_of = c.M, c.name, c.spec, c.code, c.by_path, c.own_of
   local number, number_of = c.number, c.number_of
   local ffi, native = require "ffi", require "native"
@@ -39,7 +39,7 @@ function Module.store(c, settings, ready, say)
     return key and key(v, function(name) return voice.values[group .. name] end, tg) or v
   end
   for name, kind in pairs(code.lists or {}) do
-    if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, ready, say) end
+    if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, ready, say, failed) end
   end
 
   local store = {}

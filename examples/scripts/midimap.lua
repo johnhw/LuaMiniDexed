@@ -31,8 +31,8 @@ for n = 1, Rules do
     { "from", "number", 0, min = 0, max = 16, label = "From Ch", format = function(v) return v == 0 and "All" or tostring(v) end },
     { "to", "number", 0, min = 0, max = Nothing, label = "To Ch",
       format = function(v) return v == 0 and "Same" or v == Nothing and "Nothing" or tostring(v) end },
-    { "transpose", "number", 0, min = -48, max = 48, format = function(v) return v > 0 and "+" .. v or tostring(v) end },
-    { "velocity", "number", 100, min = 10, max = 300, step = 5, format = function(v) return v .. " %" end },
+    { "transpose", "number", 0, min = -48, max = 48, format = function(v) return require("kinds").number_text({ min = -48, max = 48, unit = "st" }, v) end },
+    { "velocity", "number", 100, min = 10, max = 300, step = 5, format = function(v) return v .. "%" end },
     { "cc", "number", -1, min = -1, max = 119, label = "From CC", format = function(v) return v < 0 and "None" or tostring(v) end },
     { "to_cc", "number", -1, min = -1, max = 119, label = "To CC", format = function(v) return v < 0 and "Nothing" or tostring(v) end },
   } do

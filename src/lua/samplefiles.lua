@@ -10,7 +10,7 @@
 --     .read()                 lists them (the core's start)
 --     .banks()                the voice banks of them
 --     .shape(name)            the number of a shape, from 0
---     .looks(no_root)         how its file, its root and its envelopes' breakpoint show; no_root: what a root of 0 is
+--     .looks(no_root)         how its file and its root show; no_root: what a root of 0 is
 
 local M = {}
 
@@ -58,7 +58,6 @@ function M.of(core, group)
         return (not path or path == "") and "None" or title(path)
       end },
       [group .. ".root"] = { format = function(v) return v == 0 and no_root or require("util").note_name(v) end },
-      ["env.breakpoint"] = { format = function(v) return require("util").note_name(v + 21) end },       -- (0: A-1, as the DX7 has it)
     }
   end
 

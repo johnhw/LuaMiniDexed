@@ -40,5 +40,5 @@ end
 
 hooks.on("performance.applied", cue)
 hooks.on("menu.build", function(menus)
-  menu.add(menus.main, menu.settings("Sound Cue", cfg, { "cue", "level", menu.command_item { name = "Try", run = cue } }))
+  menu.add(menus.main, menu.settings("Sound Cue", cfg, { "cue", "level", menu.command_item { name = "Try", run = cue, format = function() return "Press: play" end } }))
 end)

@@ -267,16 +267,19 @@ function Core.new(name, number_of)
     v = from_number(row, v)
     if row.target and by_path[v] then     -- ("Filter Cutoff")
       local p = by_path[v]
+      local of, own = p.group and (p.group.label or p.group.group) or "", p.row.label or p.row[1]
+      local first = of:match("^(%S+) %S")
+      if first and not p.n and #first + 1 + #own <= MostText then return first .. " " .. own end         -- ("Note Cutoff": the TG has a filter too)
       local text = (p.group and (p.group.label or p.group.group) .. (p.n and " " .. p.n or "") .. " " or "") .. (p.row.label or p.row[1])
-      while #text > MostText and text:find(" ") do text = text:gsub("^%S+ ", "") end     -- ("Note Filter Cutoff": "Filter Cutoff")
+      while #text > MostText and text:find(" ") do text = text:gsub("^%S+ ", "") end
       return text
     end
     if row.choices == notemod.Sources then return notemod.source_label(v) end
     if row[2] == "bool" then return v and "On" or "Off" end
+    if row.texts then return row.texts[to_number(row, v) + 1] end
     if row[2] == "choice" and type(v) == "string" then return kinds.label(v) end   -- ("tri_saw": "Tri saw")
     if row[2] == "string" then return v == "" and "-" or tostring(v) end
-    if row.scale and type(v) == "number" then return kinds.time_text(v) end
-    if type(v) == "number" then v = util.number_text(math.floor(v * 1000 + 0.5) / 1000) end
+    if type(v) == "number" then return kinds.number_text(row, v) end
     return kinds.with_unit(tostring(v), row.unit)
   end
 
