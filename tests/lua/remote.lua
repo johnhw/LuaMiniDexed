@@ -1,4 +1,4 @@
--- Test of the synth asked over MIDI (remote.lua; scripts.lua's GET 1 and 2, and ASK), with
+-- Test of the synth asked over MIDI (remote.lua; upload.lua's GET 1 and 2, and ASK), with
 -- whichever synth core the kernel has: "test remote". Its hash is of what was checked, so it
 -- is the same for each core.
 --
@@ -21,7 +21,7 @@ local midi = require "midi"
 local modmatrix = require "modmatrix"
 local remote = require "remote"
 local sched = require "sched"
-local scripts = require "scripts"
+local upload = require "upload"
 local synth = require "synth"
 local targets = require "targets"
 local util = require "util"
@@ -30,7 +30,7 @@ local hash = require "tests.hash"
 local M = {}
 
 local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
-local St, C = scripts.Status, scripts.Commands
+local St, C = upload.Status, upload.Commands
 
 local settle = require("tests.pump").settle
 
@@ -62,7 +62,7 @@ function M.run(log)
       else for _, b in ipairs(part) do t[#t + 1] = b end end
     end
     t[#t + 1] = 0xF7
-    return scripts.sysex(device, ffi.new("uint8_t[?]", #t, t), #t, cable)
+    return upload.sysex(device, ffi.new("uint8_t[?]", #t, t), #t, cable)
   end
   -- one ASK: its answer's table, or the status it was refused with
   local number = 200                    -- (past 7 bits)
@@ -240,13 +240,13 @@ function M.run(log)
   a = ask { set = { "tg1.pan", 10, "tg1.nothing", 1, "tg1.pan", 20, "delay.level", 0.25 } }
   check(a.values["tg1.pan"] == 20 and near(a.values["delay.level"], 0.25) and a.errors["tg1.nothing"]
         and synth.get(1, "pan") == 20, "several, in order")
-  scripts.sysex_enabled = false
+  upload.sysex_enabled = false
   check(ask { get = { "tg1.pan" } } == St.disabled, "off")
-  scripts.sysex_enabled = true
-  local network = scripts.sysex_network
-  scripts.sysex_network = false
+  upload.sysex_enabled = true
+  local network = upload.sysex_network
+  upload.sysex_network = false
   check(ask({ get = { "tg1.pan" } }, "udp") == St.disabled, "from the network")
-  scripts.sysex_network = network
+  upload.sysex_network = network
 
   -- the name; a voice picked
   check(set("tg1.voice_name", "Remote") == "Remote" and synth.voice_name(1):match("^Remote *$"), "the voice's name")
@@ -434,7 +434,7 @@ function M.run(log)
   check(ask({ watch = { "tg1.nothing" } }).error and ask({ watch = 5 }).error, "no such name to watch")
   -- its own answers, come back
   sent = {}
-  scripts.sysex("test", ffi.new("uint8_t[12]", { 0xF0, 0x7D, 0x4D, 0x44, C.send, C.ask, 0, 0, 0x7B, 0x7D, 0xF7 }), 11, 0)
+  upload.sysex("test", ffi.new("uint8_t[12]", { 0xF0, 0x7D, 0x4D, 0x44, C.send, C.ask, 0, 0, 0x7B, 0x7D, 0xF7 }), 11, 0)
   check(#sent == 0, "an answer is not answered")
 
   -- everything, as fast as a USB link has it

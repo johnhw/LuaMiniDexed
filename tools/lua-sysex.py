@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 # Makes the MIDI SysEx messages that load a Lua script into MiniDexed at
-# run time, or unload one, or send a performance (see src/lua/scripts.lua
+# run time, or unload one, or send a performance (see src/lua/upload.lua
 # for the protocol); and asks it for what it has, over MIDI both ways
 # (src/lua/remote.lua).
 #
@@ -66,8 +66,8 @@ CHUNK = 256		# source bytes per DATA message
 PERFORMANCE, DESCRIPTION, BANK = 0, 1, 2	# what a GET asks for
 MOST_NAMES = 16		# of an ASK (remote.lua's M.MostPaths)
 
-# The answers' statuses, by number: scripts.lua's name (M.Status) and what
-# it means (tests/host/sysex.sh checks they are scripts.lua's)
+# The answers' statuses, by number: upload.lua's name (M.Status) and what
+# it means (tests/host/sysex.sh checks they are upload.lua's)
 STATUS = [("ok", "ok"), ("bad_message", "bad message"),
           ("no_transfer", "no transfer or out of sequence"), ("too_big", "too big"),
           ("bad_data", "wrong size or checksum"), ("lua_error", "Lua error (see the log)"),
@@ -461,7 +461,7 @@ def main():
         link(a.port).send(msgs[0])	# (no answer comes back)
     elif a.port:
         at = send(msgs, a.port, a.timeout)
-        if a.cmd == "perf" and a.store and at:		# (scripts.lua: where it is saved)
+        if a.cmd == "perf" and a.store and at:		# (upload.lua: where it is saved)
             print("saved as number %d of bank %d" % (at % 128 + 1, at // 128 + 1))
     elif a.hex:
         for m in msgs:

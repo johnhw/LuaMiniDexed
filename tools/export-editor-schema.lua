@@ -18,7 +18,7 @@
 --                 size, and at: each field's offset by its name
 --   cores         the other synths that the editor has (src/cores/), by name: each has a file of
 --                 its own, below
---   sysex         the Pi's upload protocol (scripts.lua): the header, the
+--   sysex         the Pi's upload protocol (upload.lua): the header, the
 --                 command numbers, what GET may ask for (texts), the answers' statuses by name, and the
 --                 largest script, performance and names it takes
 --
@@ -250,16 +250,17 @@ local ext = { size = voices.ExtSize, at = {} }
 for _, f in ipairs(voices.ExtFields) do ext.at[f[1]] = f[2] end
 for _, f in ipairs(voices.VoiceExtFields) do ext.at[f[1]] = f[2] end   -- (the voice's: OP1's bytes)
 
--- scripts.lua (loaded last: it puts its own require in place of the
+-- upload.lua (loaded last: it puts its own require in place of the
 -- global one, put back here)
 local sysex
 do
   local require_ = require
   local scripts = require "scripts"
+  local upload = require "upload"
   _G.require = require_
-  sysex = { header = scripts.Header, commands = scripts.Commands, texts = scripts.Texts,
-    status = scripts.Status, max_script = scripts.MaxSize, max_performance = scripts.MaxPerfSize,
-    max_name = scripts.MaxNameLength, max_script_name = scripts.NameMax }
+  sysex = { header = upload.Header, commands = upload.Commands, texts = upload.Texts,
+    status = upload.Status, max_script = upload.MaxSize, max_performance = upload.MaxPerfSize,
+    max_name = upload.MaxNameLength, max_script_name = scripts.NameMax }
 end
 
 -- ROM voice n as a voice table

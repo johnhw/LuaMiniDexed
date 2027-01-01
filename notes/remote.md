@@ -5,7 +5,7 @@
 > **In short:** SysEx with JSON in it: the description (with a hash, so that a copy can be kept), get, set and watch, one set of messages for every synth core. Names and plain values, never numbers for parameters. Every request may be sent twice, and all are answered.
 > What is told is the saved value, not the modulated one.
 
-- **The messages** are at the top of [`remote.lua`](../src/lua/remote.lua) (what is asked, in JSON) and [`scripts.lua`](../src/lua/scripts.lua) (the SysEx).
+- **The messages** are at the top of [`remote.lua`](../src/lua/remote.lua) (what is asked, in JSON) and [`upload.lua`](../src/lua/upload.lua) (the SysEx).
 - **Tests:** `run-remote`, and `remote`, the same for every core, in [`run-core.sh`](../tests/run-core.sh).
 
 ## Why it is so

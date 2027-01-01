@@ -1,6 +1,6 @@
 -- remote.lua: the synth asked over MIDI what it has, by a patch editor, a DAW's script or any
 -- other program: its parameters, their values, a value set, and each change told as it is
--- made. It is the same for every synth core. (The messages' form is scripts.lua's.)
+-- made. It is the same for every synth core. (The messages' form is upload.lua's.)
 --
 -- The description (GET, what 1) is JSON, one object:
 --   { "format": "minidexed", "kind": "description", "version": 1,
@@ -60,8 +60,8 @@
 --   remote.groups()           its groups alone, without what is fixed marked (that
 --                             takes most of the time): for the names (complete.lua)
 --   remote.bank(n [, i])      the voices of bank n (of the i-th synth), as a table; nil: no such bank
---   remote.ask(device, cable, number, text)   a request (scripts.lua): nil, or a status
---                             of scripts.Status by its name if it is not taken ("ok": it is, and
+--   remote.ask(device, cable, number, text)   a request (upload.lua): nil, or a status
+--                             of upload.Status by its name if it is not taken ("ok": it is, and
 --                             answered later: a watch of thousands of values)
 --   remote.look_again()       what is watched is looked up again (a TG plays another synth)
 --   remote.reset()            every watch ended
@@ -83,7 +83,7 @@ local performance = require "performance"
 local response = require "response"
 local sched = require "sched"
 local scriptdata = require "scriptdata"
-local scripts = require "scripts"
+local upload = require "upload"
 local spec_of = require "corespec"
 local synth = require "synth"
 local targets = require "targets"
@@ -411,8 +411,8 @@ local function say(link, number, t)
   t.page = link.page
   local text = json.ascii(json.encode(t))
   if #text > MostText then return nil, "too_big" end
-  scripts.put_header(buf)
-  buf[4], buf[5] = scripts.Commands.send, scripts.Commands.ask
+  upload.put_header(buf)
+  buf[4], buf[5] = upload.Commands.send, upload.Commands.ask
   buf[6], buf[7] = number % 128, math.floor(number / 128) % 128
   ffi.copy(buf + 8, text, #text)
   buf[8 + #text] = 0xF7

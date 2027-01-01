@@ -1,7 +1,7 @@
 // topi.js: the Pi over MIDI: a performance sent to it, where it plays at
 // once (and is saved on its card, if asked), or its own fetched; a script
 // sent to it. The messages are the Pi's upload protocol's
-// (src/lua/scripts.lua):
+// (src/lua/upload.lua):
 //
 //   F0 7D 4D 44 07 flags size(3) name F7     PERF (flags: 1 save it)
 //   F0 7D 4D 44 01 flags size(3) name F7     BEGIN, of a script (flags: 1
@@ -28,13 +28,13 @@
 // its answer, so a slow link (a 31250 baud MIDI cable) is not overrun.
 // Web MIDI must give SysEx (the browser asks). The numbers (the header,
 // the commands, the statuses, the sizes) are the schema's sysex section,
-// written from scripts.lua (tools/export-editor-schema.lua).
+// written from upload.lua (tools/export-editor-schema.lua).
 //
 //   fnv1a(bytes), pack(bytes), unpack(data)   the hash and the 7-in-8
 //                                     packing
 //   outputOf(names, last)             which MIDI output to offer: the last used, or one like a Pi's
 //   const p = piProtocol(schema.sysex)
-//   p.Status                          the statuses by name (scripts.lua's
+//   p.Status                          the statuses by name (upload.lua's
 //                                     M.Status: p.Status.busy)
 //   p.MaxName, p.MaxScriptName        the longest performance and script
 //                                     names it takes
@@ -75,7 +75,7 @@
 
 const Chunk = 256;			// bytes a DATA message carries (the Pi takes any)
 
-// What each answer's status means, by its name (scripts.lua's M.Status)
+// What each answer's status means, by its name (upload.lua's M.Status)
 const Messages = {
 	bad_message: 'the Pi did not understand the message (LuaMiniDexed 1.3 and older cannot do this over MIDI)',
 	no_transfer: 'a message was lost on the way (try again)',

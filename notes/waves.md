@@ -555,7 +555,7 @@ The DX7's formats can't be extended without breaking other gear, and borrowing a
 unused group of Yamaha's parameter-change (F0 43 1n gg …) risks a collision with real
 Yamaha units on the same chain. So the extension uses MiniDexed's own messages. They
 follow the script upload's header, **F0 7D 4D 44** (non-commercial ID 7D, then "MD").
-Its other commands are [`scripts.lua`](../src/lua/scripts.lua)'s (`Commands`); these take 10–13 (hex):
+Its other commands are [`upload.lua`](../src/lua/upload.lua)'s (`Commands`); these take 10–13 (hex):
 
 | Message | Bytes |
 |---|---|

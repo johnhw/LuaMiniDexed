@@ -55,6 +55,7 @@ local menu = require "menu"
 local perf = require "performance"
 local perffile = require "perffile"
 local scripts = require "scripts"
+local upload = require "upload"
 local settle, read = world.settle, world.read
 
 local function load(n) perf.select(n) settle() check("loaded " .. n, perf.current(), n) end
@@ -246,7 +247,7 @@ elseif part == "small" then
   local function message(...)
     local t = { 0xF0, 0x7D, 0x4D, 0x44, ... }
     t[#t + 1] = 0xF7
-    return scripts.sysex("umidi1", ffi.new("uint8_t[?]", #t, t), #t, 0)
+    return upload.sysex("umidi1", ffi.new("uint8_t[?]", #t, t), #t, 0)
   end
   local function num(v, k)
     local t = {}
@@ -269,11 +270,11 @@ elseif part == "small" then
   end
   check("sent, to be kept: not answered yet", store(), 0)
   settle()
-  check("sent, and kept: answered", answers[1] == scripts.Status.ok and #answers, 1)
+  check("sent, and kept: answered", answers[1] == upload.Status.ok and #answers, 1)
   world.fail = function(path) return path:find("SD:/performance/", 1, true) end
   store()
   settle()
-  check("sent, and not kept: said", answers[1], scripts.Status.store_failed)
+  check("sent, and not kept: said", answers[1], upload.Status.store_failed)
   world.fail = nil
   midi.send = send
 

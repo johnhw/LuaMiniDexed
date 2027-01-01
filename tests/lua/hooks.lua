@@ -1,5 +1,5 @@
 -- Test of the hook registry (lua/hooks.lua), user scripts and their SysEx
--- upload (lua/scripts.lua) and the MIDI hook points (lua/midi.lua). Run
+-- upload (lua/upload.lua) and the MIDI hook points (lua/midi.lua). Run
 -- with the console command "test hooks".
 --
 -- Each check logs a line only if it fails; the hash covers every check's
@@ -12,6 +12,7 @@ local native = require "native"
 local events = require "events"
 local hooks = require "hooks"
 local scripts = require "scripts"
+local upload = require "upload"
 
 local M = {}
 
@@ -67,9 +68,9 @@ local function fnv(s)
 end
 local function sysex(t, device)
   local buf = ffi.new("uint8_t[?]", #t, t)
-  return scripts.sysex(device or "test", buf, #t, 0)
+  return upload.sysex(device or "test", buf, #t, 0)
 end
-local function upload(name, source, chunk, flags, wrong_hash)
+local function send_script(name, source, chunk, flags, wrong_hash)
   local st = { sysex(cat(Header, { 1, flags or 0 }, num(#source, 3), bytes_of(name), { 0xF7 })) }
   local seq = 0
   for i = 1, #source, chunk do
@@ -265,7 +266,7 @@ function M.run(log)
   hooks.remove_owner("t")
 
   -- 4. SysEx upload: in chunks, replace, errors, unload
-  local St = scripts.Status
+  local St = upload.Status
   local sx = [[
 		local hooks = require "hooks"
 		local name = ...
@@ -275,30 +276,30 @@ function M.run(log)
   local function oks(source, chunk, last)
     return ("0,"):rep(1 + math.ceil(#source / chunk)) .. (last or 0)
   end
-  check("upload", upload("t_sx", sx, 16), oks(sx, 16))
+  check("upload", send_script("t_sx", sx, 16), oks(sx, 16))
   check("upload: hook", hooks.run("t.x"), "sysex t_sx ü")
   local sx2 = sx:gsub("sysex", "SYSEX")
-  check("upload: one chunk", upload("t_sx", sx2, 1000), oks(sx2, 1000))
+  check("upload: one chunk", send_script("t_sx", sx2, 1000), oks(sx2, 1000))
   check("upload: replaced", hooks.run("t.x"), "SYSEX t_sx ü")
-  check("upload: wrong hash", upload("t_sx2", sx, 50, 0, true), oks(sx, 50, St.bad_data))
-  check("upload: Lua error", upload("t_sx2", "error('x')", 50), "0,0," .. St.lua_error)
-  check("upload: bad name", upload("a b", "return", 50), St.bad_name .. ",2,2")
+  check("upload: wrong hash", send_script("t_sx2", sx, 50, 0, true), oks(sx, 50, St.bad_data))
+  check("upload: Lua error", send_script("t_sx2", "error('x')", 50), "0,0," .. St.lua_error)
+  check("upload: bad name", send_script("a b", "return", 50), St.bad_name .. ",2,2")
   check("data without begin", sysex(cat(Header, { 2, 0, 0, 0, 0x41, 0xF7 })), St.no_transfer)
   check("unload", sysex(cat(Header, { 4, 0 }, bytes_of("t_sx"), { 0xF7 })), St.ok)
   check("unload: hook gone", hooks.lists["t.x"], nil)
   check("unload again", sysex(cat(Header, { 4, 0 }, bytes_of("t_sx"), { 0xF7 })), St.not_loaded)
-  check("too big", sysex(cat(Header, { 1, 0 }, num(scripts.MaxSize + 1, 3), bytes_of("big"), { 0xF7 })),
+  check("too big", sysex(cat(Header, { 1, 0 }, num(upload.MaxSize + 1, 3), bytes_of("big"), { 0xF7 })),
         St.too_big)
-  scripts.sysex_enabled = false
+  upload.sysex_enabled = false
   check("disabled", sysex(cat(Header, { 4, 0 }, bytes_of("t_sx"), { 0xF7 })), St.disabled)
-  scripts.sysex_enabled = true
+  upload.sysex_enabled = true
   local unload_none = cat(Header, { 4, 0 }, bytes_of("t_none"), { 0xF7 })
   local function from_net(t) return sysex(t, "udp") end
   check("network: refused", from_net(unload_none), St.disabled)
   check("network: reboot refused", from_net(cat(Header, { 6, 0xF7 })), St.disabled)
-  scripts.sysex_network = true
+  upload.sysex_network = true
   check("network: allowed", from_net(unload_none), St.not_loaded)
-  scripts.sysex_network = false
+  upload.sysex_network = false
 
   -- ... through the MIDI input, which answers on the same device
   inject(unpack(cat(Header, { 4, 0 }, bytes_of("t_none"), { 0xF7 })))
@@ -306,7 +307,7 @@ function M.run(log)
   -- 5. Store, load from the SD card, delete; System Reset
   local saved = scripts.Dir
   scripts.Dir = "SD:/lua/testscripts"
-  check("upload and store", upload("t_st", sx, 64, 1), oks(sx, 64))
+  check("upload and store", send_script("t_st", sx, 64, 1), oks(sx, 64))
   check("stored", #scripts.files(), 1)
   scripts.unload("t_st")
   check("load_all", scripts.load_all(), 1)
@@ -316,7 +317,7 @@ function M.run(log)
 
   -- System Reset (FF): the scripts as at boot. One loaded since goes; the
   -- SD card's are loaded again (if the boot loads them)
-  check("upload and store (boot)", upload("t_boot", sx, 64, 1), oks(sx, 64))
+  check("upload and store (boot)", send_script("t_boot", sx, 64, 1), oks(sx, 64))
   check("load (since boot)", scripts.load("t_since", "require('hooks').on('t.y', function() return 1 end)"),
         true)
   inject(0xFF)

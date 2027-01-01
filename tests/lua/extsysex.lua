@@ -23,7 +23,7 @@ local hooks = require "hooks"
 local voices = require "voices"
 local synth = require "synth"
 local patch = require "patch"
-local scripts = require "scripts"
+local upload = require "upload"
 
 local M = {}
 
@@ -189,10 +189,10 @@ function M.run(log)
   inject(dx7_dump(Ch, voice))
   inject(ext_msg(0x10, Ch, 1, ext))
   check(not select(2, synth.voice_ext(1)), "format 1, but this format's length: refused")
-  local enabled = scripts.sysex_enabled
-  scripts.sysex_enabled = false
+  local enabled = upload.sysex_enabled
+  upload.sysex_enabled = false
   inject(ext_msg(0x10, Ch, V, ext))
-  scripts.sysex_enabled = enabled
+  upload.sysex_enabled = enabled
   check(ext_of(1) == ext_s, "lua.script_sysex off: still taken")
 
   -- 5. A DX7 bank dump, then its extension (13): the bank's sidecar

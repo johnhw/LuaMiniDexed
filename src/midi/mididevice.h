@@ -44,7 +44,7 @@ public:
 	//               (USB unplugged, an RTP-MIDI session ended, its lead
 	//               pulled: ProcessSensing)
 	//   Network     anyone on the network can send to it (as
-	//               lua/scripts.lua's NetworkDevices)
+	//               lua/upload.lua's NetworkDevices)
 	//   Bytes       its input is a stream of MIDI bytes, which a parser of its
 	//               own (running status and a SysEx in progress are one
 	//               transport's) makes messages of
@@ -94,7 +94,7 @@ public:
 				  unsigned nCable);
 
 	// The reset SysEx from a Network device is taken only if
-	// lua.script_sysex_network allows (scripts.lua)
+	// lua.script_sysex_network allows (upload.lua)
 	static volatile bool s_bNetworkReset;	// SHARED: Lua sets it, any input reads; guard: atomic
 
 	// Whether SysEx is taken at all (boot.mode; set before a device starts).

@@ -12,7 +12,7 @@ local native = require "native"
 local voices = require "voices"
 local channels = require "channels"
 local targets = require "targets"
-local scripts = require "scripts"
+local upload = require "upload"
 local log = require("util").logger("midi")
 local band, rshift = bit.band, bit.rshift
 local spread = targets.spread
@@ -71,7 +71,7 @@ return function(M, S)
   local ExtCommand = {}                   -- [cmd] = true
   for _, cmd in pairs(S.ExtSysEx) do ExtCommand[cmd] = true end
   local function is_ext_sysex(data, n)
-    return scripts.is_ours(data, n) and ExtCommand[data[4]] == true
+    return upload.is_ours(data, n) and ExtCommand[data[4]] == true
   end
 
   -- A TG's voice out: its DX7 dump, then its extension's (synth.ext_dump)

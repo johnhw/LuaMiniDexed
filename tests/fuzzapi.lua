@@ -20,7 +20,7 @@
 --              odd values, change the message, unload their script, start tasks,
 --              send MIDI; loaded, replaced, unloaded, and MIDI played through them.
 --              Their own errors are as meant: the rest must still be right
---   sysex      the script SysEx protocol (scripts.lua), through midi.input:
+--   sysex      the script SysEx protocol (upload.lua), through midi.input:
 --              uploads of scripts and performances with a step damaged,
 --              GET and READ (what comes back must be the performance's
 --              text), UNLOAD, and random bytes after the header
@@ -353,7 +353,7 @@ function Do.screen()
   return nil, "screen"
 end
 
--- The script SysEx protocol (scripts.lua), as tools/lua-sysex.py sends it
+-- The script SysEx protocol (upload.lua), as tools/lua-sysex.py sends it
 local Head = "\xF0\x7D\x4D\x44"
 local function num(v, k)
   local t = {}

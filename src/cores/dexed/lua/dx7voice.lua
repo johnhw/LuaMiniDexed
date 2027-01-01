@@ -20,7 +20,7 @@ local fault = require "fault"
 local util = require "util"
 local keep = require "kept"
 local channels = require "channels"
-local scripts = require "scripts"       -- (MiniDexed's SysEx header)
+local upload = require "upload"       -- (MiniDexed's SysEx header)
 local hooks = require "hooks"
 local jobs = require "jobs"
 -- Patch is required where used: the boot does not load it.
@@ -461,7 +461,7 @@ function D.api(M, host)
   end
 
   -- The operators' extension over SysEx (notes/waves.md §7): our
-  -- own messages, F0 7D 4D 44 cmd 0n ... F7 (scripts.Header: as the
+  -- own messages, F0 7D 4D 44 cmd 0n ... F7 (upload.Header: as the
   -- script upload's). n is the channel, as in a DX7 voice dump; vv the
   -- format (voices.ExtVersion); cs a DX7 checksum of the data before it.
   --   10 0n vv <6 x ExtSize bytes, OP1 first> cs   a voice's (87 bytes)
@@ -482,7 +482,7 @@ function D.api(M, host)
   function M.ext_dump(tg, out)
     local s = M.tgs[tg]
     if not s then return end
-    scripts.put_header(out)
+    upload.put_header(out)
     out[4], out[5], out[6] = M.ExtSysEx.dump, channels.sysex(s.channel), voices.ExtVersion
     local _, any = M.voice_ext(tg, out + 7)
     out[7 + ExtVoiceSize], out[8 + ExtVoiceSize] = checksum(out, 7, ExtVoiceSize), 0xF7
@@ -504,7 +504,7 @@ function D.api(M, host)
       end
     end
     if ext then
-      scripts.put_header(ext)
+      upload.put_header(ext)
       ext[4], ext[5], ext[6] = M.ExtSysEx.bank, n, voices.ExtVersion
       ext[7 + size], ext[8 + size] = checksum(ext, 7, size), 0xF7
     end

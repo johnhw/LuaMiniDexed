@@ -24,6 +24,7 @@ local events = require "events"
 local hooks = require "hooks"
 local lfs = require "lfs"
 local scripts = require "scripts"
+local upload = require "upload"
 local midi = require "midi"
 local performance = require "performance"
 local checkpoint = require "checkpoint"
@@ -31,7 +32,7 @@ local checkpoint = require "checkpoint"
 local M = {}
 
 local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
-local St = scripts.Status
+local St = upload.Status
 local Names = { "tneed_a", "tneed_b", "tneed_c", "tneed_d", "tneed_e", "tneed_bad" }
 
 local settle = require("tests.pump").settle
@@ -108,7 +109,7 @@ end
 
 local function sysex(t)
   local buf = ffi.new("uint8_t[?]", #t, t)
-  return scripts.sysex("test", buf, #t, 0)
+  return upload.sysex("test", buf, #t, 0)
 end
 
 -- Sends a script (flags: BEGIN's); the status of END, or the first not ok
@@ -154,10 +155,10 @@ local function identity(check)
   answers = {}
   midi.input("udp", string.char(unpack(request(0x7F))))         -- (no such device here to inject it on)
   check(#answers == 1 and answers[1] == reply(0x7F) and device == "udp", "identity: from the network")
-  local enabled = scripts.sysex_enabled
-  scripts.sysex_enabled = false
+  local enabled = upload.sysex_enabled
+  upload.sysex_enabled = false
   check(ask("umidi1", request(0x7F)) == reply(0x7F), "identity: with script SysEx off")
-  scripts.sysex_enabled = enabled
+  upload.sysex_enabled = enabled
 
   local quiet = true
   for _, bytes in ipairs {
@@ -246,7 +247,7 @@ function M.run(log)
   check(#out == 1 and head[5] == 0x7E and head[6] == 8 and #head == 15 and head[15] == 0xF7, "GET: its answer")
   check(number(head, 7, 3) == #text, "GET: the size")
   check(number(head, 10, 5) == fnv(text), "GET: the hash")
-  local parts, pieces, seq = {}, math.ceil(#text / scripts.SendChunk), 0
+  local parts, pieces, seq = {}, math.ceil(#text / upload.SendChunk), 0
   local in_turn = true
   while seq < pieces do
     out = {}
@@ -268,9 +269,9 @@ function M.run(log)
   performance.apply_table(cp.performance)
   check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.busy, "GET while a performance loads: busy")
   check(settle(), "loaded")
-  scripts.sysex_enabled = false
+  upload.sysex_enabled = false
   check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.disabled, "GET with the upload off: refused")
-  scripts.sysex_enabled = true
+  upload.sysex_enabled = true
 
   -- a script sent to the library: loaded, kept there only; deleted
   check(send_script("tneed_e", source("tneed_e"), 3) == St.ok, "to the library: sent")

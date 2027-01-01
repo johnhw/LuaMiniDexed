@@ -108,7 +108,7 @@ python3 tools/lua-sysex.py bank 1 --port "MiniDexed"                 # a bank's 
 A set does what the menus do: the value is kept to its range, and `undo` on the Pi takes it
 back. The answer is the value it then has. It works the same with every synth core. To write a program of your
 own, the messages are at the top of [`src/lua/remote.lua`](../src/lua/remote.lua) (what is asked, in JSON) and
-[`src/lua/scripts.lua`](../src/lua/scripts.lua) (the SysEx: `GET`, `READ` and `ASK`); [`tools/lua-sysex.py`](../tools/lua-sysex.py) is an example. The
+[`src/lua/upload.lua`](../src/lua/upload.lua) (the SysEx: `GET`, `READ` and `ASK`); [`tools/lua-sysex.py`](../tools/lua-sysex.py) is an example. The
 settings that let scripts in over MIDI hold for this too (`lua.script_sysex`,
 `lua.script_sysex_network`).
 

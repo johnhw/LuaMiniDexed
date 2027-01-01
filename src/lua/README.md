@@ -39,7 +39,8 @@ edit).
 | [`sdram`](sdram.lua) **S** | The card's files read into RAM, and synced to it (`boot.sdram`) |
 | [`kinds`](kinds.lua) | The kinds of value the settings and the performance files share, checked once |
 | [`datafile`](datafile.lua) | Runs a Lua data file (settings, performances) in a sandbox |
-| [`scripts`](scripts.lua) | User scripts: loaded from the card at boot and over SysEx while running |
+| [`scripts`](scripts.lua) | User scripts: loaded from the card at boot, and while running |
+| [`upload`](upload.lua) | What comes and goes over SysEx: scripts and performances sent, the performance and what the synth has read, values asked for |
 | [`live`](live.lua) | Live coding: a script sent over FTP runs at once |
 | [`hooks`](hooks.lua) **S** | Named hook points, each with an ordered list of handlers |
 | [`inputnames`](inputnames.lua) | The MIDI inputs by names people know, for the menus |
@@ -52,6 +53,7 @@ edit).
 | [`blackbox`](blackbox.lua) **S** | What went wrong lately, what came before a crash (to the card), and late sound said |
 | [`checkpoint`](checkpoint.lua) | The whole configuration as data, to keep and restore |
 | [`console`](console.lua) | A command console on the debug UART |
+| [`commands`](commands.lua) | Its commands |
 | [`logging`](logging.lua) | The log level |
 | [`trace`](trace.lua) | Trace lines for the equivalence tests |
 | [`demo`](demo.lua) | The demo mode: a scale until the first note arrives |

@@ -32,6 +32,7 @@ local checkpoint, learn = require "checkpoint", require "learn"
 local screen, datafile = require "screen", require "datafile"
 local lfs, perffile = require "lfs", require "perffile"
 local scripts = require "scripts"
+local upload = require "upload"
 local core, synth = require("cores").first, require "synth"
 
 local M = {}
@@ -149,9 +150,9 @@ for b = 1, core.MaxBank do
   if synth.bank_valid(b) and synth.bank_name(b):match("^notelag%d$") then fonts[#fonts + 1] = b end
 end
 
--- As a patch editor asks (scripts.lua's GET)
+-- As a patch editor asks (upload.lua's GET)
 local function get(what)
-  scripts.sysex("ttyS1", ffi.new("uint8_t[7]", { 0xF0, 0x7D, 0x4D, 0x44, scripts.Commands.get, what, 0xF7 }), 7, 0)
+  upload.sysex("ttyS1", ffi.new("uint8_t[7]", { 0xF0, 0x7D, 0x4D, 0x44, upload.Commands.get, what, 0xF7 }), 7, 0)
 end
 
 -- Where every list and value of the menus is, to be gone through in turn (but for what acts as it is opened: Save)

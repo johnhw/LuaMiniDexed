@@ -100,6 +100,7 @@ local targets = require "targets"
 local fault = require "fault"
 local held = require "held"
 local scripts = require "scripts"
+local upload = require "upload"
 local jobs = require "jobs"
 local tempo = require "tempo"
 local layers = require "layers"
@@ -411,10 +412,10 @@ end
 local core_sysex = cores.sysex(M, S)
 local tg_sysex = core_sysex.take
 
--- Script upload over SysEx (scripts.lua): F0 7D 4D 44 cmd ..., all but the
+-- Script upload over SysEx (upload.lua): F0 7D 4D 44 cmd ..., all but the
 -- commands the core has taken, which go to the TGs even with lua.script_sysex off
 local function is_script_sysex(data, n)
-  return scripts.is_ours(data, n) and not core_sysex.commands[data[4]]
+  return upload.is_ours(data, n) and not core_sysex.commands[data[4]]
 end
 
 ---------------------------------------------------------------------------
@@ -541,11 +542,11 @@ function M.version_bytes(build)
 end
 
 -- F0 7E dd 06 02, the maker (7D: non-commercial), the family ("MD", as
--- scripts.Header), the member (none), the version, F7
+-- upload.Header), the member (none), the version, F7
 local identity
 do
   local built, build = pcall(require, "buildinfo")      -- (made at build time)
-  local v, h = M.version_bytes(built and build or nil), scripts.Header
+  local v, h = M.version_bytes(built and build or nil), upload.Header
   identity = ffi.new("uint8_t[15]", { SysEx, 0x7E, 0, 0x06, 0x02, h[2], h[3], h[4], 0, 0,
                                       v[1], v[2], v[3], v[4], SysExEnd })
 end
@@ -966,7 +967,7 @@ local function message(device, data, n, cable)
     return panic(device, data, n)
   end
   if is_script_sysex(data, n) then
-    return scripts.sysex(device, data, n, cable)
+    return upload.sysex(device, data, n, cable)
   end
   if n >= 1 and n <= 3 then             -- (SysEx: as the hooks leave it)
     local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0

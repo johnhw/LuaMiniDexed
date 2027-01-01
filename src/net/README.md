@@ -6,7 +6,7 @@
 |---|---|
 | [`network`](network.h) | the steps: Wi-Fi or Ethernet up, the address, each service started |
 | [`ftpdaemon`](ftpdaemon.h), [`ftpworker`](ftpworker.h) | the FTP server, a worker for each client |
-| [`telnet`](telnet.h) | the Lua console over telnet; the commands are [`console.lua`](../lua/console.lua)'s |
+| [`telnet`](telnet.h) | the Lua console over telnet; the commands are [`commands.lua`](../lua/commands.lua)'s |
 | [`applemidi`](applemidi.h) | RTP-MIDI: sessions and packets |
 | [`rtpjournal`](rtpjournal.h) | its recovery journal: the note offs that a lost packet had |
 | [`udpmidi`](udpmidi.h) | MIDI in plain UDP packets |

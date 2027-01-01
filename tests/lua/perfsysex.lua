@@ -1,4 +1,4 @@
--- Test of performances sent over SysEx (scripts.lua: PERF, then DATA and
+-- Test of performances sent over SysEx (upload.lua: PERF, then DATA and
 -- END, as the patch editor's "Send to Pi" and tools/lua-sysex.py perf
 -- send them).
 -- Run with the console command "test perfsysex".
@@ -17,7 +17,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local json = require "json"
 local synth = require "synth"
-local scripts = require "scripts"
+local upload = require "upload"
 local performance = require "performance"
 local checkpoint = require "checkpoint"
 local hooks = require "hooks"
@@ -25,7 +25,7 @@ local hooks = require "hooks"
 local M = {}
 
 local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
-local St = scripts.Status
+local St = upload.Status
 
 local settle = require("tests.pump").settle
 
@@ -71,7 +71,7 @@ local function fnv(s)
 end
 local function sysex(t)
   local buf = ffi.new("uint8_t[?]", #t, t)
-  return scripts.sysex("test", buf, #t, 0)
+  return upload.sysex("test", buf, #t, 0)
 end
 -- Sends a performance file (store: flag 1); the status of END, or the
 -- first that was not ok
@@ -127,11 +127,11 @@ function M.run(log)
   check(send("x", '{"format": "minidexed", "kind": "tg", "version": 1}') == St.bad_file, "a TG file")
   check(send(("n"):rep(41), text) == St.bad_name, "a name too long")
   check(send("a\tb", text) == St.bad_name, "a name not printable")
-  check(sysex(cat(Header, { 7, 0 }, num(scripts.MaxPerfSize + 1, 3), bytes_of("big"), { 0xF7 })) == St.too_big,
+  check(sysex(cat(Header, { 7, 0 }, num(upload.MaxPerfSize + 1, 3), bytes_of("big"), { 0xF7 })) == St.too_big,
         "too big")
-  scripts.sysex_enabled = false
+  upload.sysex_enabled = false
   check(send("Sent Pad", text) == St.disabled, "upload off")
-  scripts.sysex_enabled = true
+  upload.sysex_enabled = true
   check(settle() and synth.tg_state(2).pan == want, "still playing")
 
   -- stored: a new performance of the bank, with the name sent

@@ -110,7 +110,7 @@ const descriptions = await Promise.all((rawSchema.cores ?? []).map(name => fetch
 	.catch(e => { console.warn(`the synth ${name}: ${e.message}`); return null; })));
 const cores = createCores(schema, engine, descriptions.filter(Boolean)), DX7 = cores.first;
 for (const { name, why } of cores.refused) console.warn(`the synth ${name} is not offered: ${why}`);
-const Pi = piProtocol(rawSchema.sysex);	// the Pi's upload protocol (scripts.lua)
+const Pi = piProtocol(rawSchema.sysex);	// the Pi's upload protocol (upload.lua)
 
 // the editor's files (perffile.js): read as the Pi reads them
 const files = perfFiles(schema, cores, { tgs: TGs });

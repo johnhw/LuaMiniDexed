@@ -1,5 +1,5 @@
 // The Pi over MIDI (topi.js): the messages, as tools/lua-sysex.py makes
-// them and scripts.lua reads them, and the sender, with Web MIDI faked:
+// them and upload.lua reads them, and the sender, with Web MIDI faked:
 // each message waits for the Pi's answer; an error answer, no answer and
 // a refused browser are said. Fetching: the Pi's performance, piece by
 // piece, checked.
@@ -145,7 +145,7 @@ test('sending: every message answered, progress, errors said', async () => {
 	none.open = none.open;
 });
 
-// A faked Pi that has a performance: GET and READ answered as scripts.lua
+// A faked Pi that has a performance: GET and READ answered as upload.lua
 // answers them (busy times first, a piece spoiled if asked)
 function fakePi(text, { busy = 0, spoil = -1, chunk = 256 } = {}) {
 	const bytes = new TextEncoder().encode(text);
