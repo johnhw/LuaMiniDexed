@@ -29,7 +29,7 @@ There is no framework and no build step for the pages: edit a file and reload.
 | [`sound.js`](site/js/sound.js), [`audio.js`](site/js/audio.js), [`worklet.js`](site/js/worklet.js), [`timeline.js`](site/js/timeline.js), [`enginecall.js`](site/js/enginecall.js), [`prepare.js`](site/js/prepare.js) | the edit sent to the engine, and the engine run by the browser; what a voice only names, got ready beside it |
 | [`midi.js`](site/js/midi.js), [`midiin.js`](site/js/midiin.js), [`player.js`](site/js/player.js), [`keys.js`](site/js/keys.js), [`layers.js`](site/js/layers.js) | notes: MIDI in, MIDI files, the PC keyboard, soft layers |
 | [`topi.js`](site/js/topi.js), [`remote.js`](site/js/remote.js), [`names.js`](site/js/names.js) | the Pi over MIDI: performances sent and fetched, values asked and set, their names there |
-| [`files.js`](site/js/files.js), [`perffile.js`](site/js/perffile.js), [`kept.js`](site/js/kept.js), [`library.js`](site/js/library.js), [`bank.js`](site/js/bank.js), [`voicelibrary.js`](site/js/voicelibrary.js), [`loudness.js`](site/js/loudness.js) | files in and out, and what of them is not understood, what a pick replaced, a DX7 bank being made, a library of voices, loudness matched |
+| [`files.js`](site/js/files.js), [`drop.js`](site/js/drop.js), [`perffile.js`](site/js/perffile.js), [`kept.js`](site/js/kept.js), [`library.js`](site/js/library.js), [`bank.js`](site/js/bank.js), [`voicelibrary.js`](site/js/voicelibrary.js), [`loudness.js`](site/js/loudness.js) | files in and out, and what of them is not understood, what a pick replaced, a DX7 bank being made, a library of voices, loudness matched |
 | [`css/`](site/css/) | the look: [`theme.css`](site/css/theme.css) and [`themes.css`](site/css/themes.css) (colours, sizes), [`layout.css`](site/css/layout.css) and [`phone.css`](site/css/phone.css) (what goes where), [`controls.css`](site/css/controls.css), [`envelope.css`](site/css/envelope.css), [`widgets.css`](site/css/widgets.css), [`live.css`](site/css/live.css) |
 | [`fonts/`](site/fonts/) | [`Inter.woff2`](site/fonts/Inter.woff2) and [`Comfortaa.woff2`](site/fonts/Comfortaa.woff2), with their licences ([`Inter-OFL.txt`](site/fonts/Inter-OFL.txt), [`OFL.txt`](site/fonts/OFL.txt)) |
 | [`layout.json`](site/layout.json) | which tab and group each value is in, written by hand |
@@ -39,7 +39,7 @@ There is no framework and no build step for the pages: edit a file and reload.
 
 | File | By | From |
 |---|---|---|
-| [`schema.json`](site/schema.json), [`demo/rom.json`](site/demo/rom.json) | [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) | the Pi's Lua |
+| [`schema.json`](site/schema.json), [`demo/rom.json`](site/demo/rom.json), [`demo/performances.json`](site/demo/performances.json) (the card's showcase) | [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) | the Pi's Lua |
 | [`cores/`](site/cores/) | [`tools/generate.lua`](../tools/generate.lua) | each synth's description, layout and `code.js`, and what its `files.txt` names (the sampler's font), [`src/cores/`](../src/cores/) |
 | [`help.html`](site/help.html) | [`tools/md2html.py`](../tools/md2html.py) | [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`engine.wasm`](site/engine.wasm), [`engine.mjs`](site/engine.mjs) | [`wasm/build.sh`](wasm/build.sh) | the sound code in `src/` |

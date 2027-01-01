@@ -8,6 +8,7 @@ export const lists = {
 		keep: 30000,
 		names: () => [''],		// (the card's files are the Pi's alone)
 		without: 'a plain tone plays here',
+		dropped: name => (/\.wav$/i.test(name) ? { value: name, to: `samples/${name}` } : null),
 		key: (file, get) => (file !== '' ? file : `/${get('shape')}`),
 		// place(name, v): where v is among the choices of a parameter of the group
 		open: (key, place) => ['md_clip_shape', Math.max(0, place('shape', key.slice(1)))],

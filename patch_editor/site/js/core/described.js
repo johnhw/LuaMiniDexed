@@ -13,6 +13,7 @@
 //   core.names            its parameters as the engine numbers them, its own settings of a TG among them;
 //                         core.values(voice, tg): a voice's, and the TG's, in that order
 //   core.settings         those settings, in a TG of the edit under the synth's name (tg.sid.chip): Map "sid.chip" -> field
+//   core.takes(file)      a file of the person's, by its name: the parameter that names such a one, { path, value, to }, or null
 //   core.wants(voice)     what of the voice is to be got ready first (prepare.js's wants), and core.missing(path, v): why what
 //                         a text names cannot be had here (undefined: it can)
 
@@ -177,6 +178,9 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		const { list } = listed.find(p => p.path === path) ?? {};
 		return list && !list.names().includes(v) ? `It is on the Pi's card, not here: ${list.without}. The voice keeps the name.` : undefined;
 	};
+	// A file of the person's, by its name: the parameter of a voice that names such a one: { path, value, to (where on the
+	// card it belongs) }, or null
+	const takes = file => listed.flatMap(p => { const got = p.list.dropped?.(file); return got ? [{ path: p.path, ...got }] : []; })[0] ?? null;
 	function wants(voice) {
 		return listed.flatMap(p => {
 			const v = valueOf(voice, p), { list } = p, of = p.path.slice(0, p.path.length - p.row.path.length);
@@ -219,7 +223,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 
 	const voice = voiceTab(d);
 	const core = {
-		Name: d.name, Label: d.label, number: place, Parts: [...voice.parts, ['tg', 'TG']], VoiceKeys, banks, voices: null, values, names: theirs, wants, missing, settings: own, targets, routes: voice.routes,
+		Name: d.name, Label: d.label, number: place, Parts: [...voice.parts, ['tg', 'TG']], VoiceKeys, banks, voices: null, values, names: theirs, wants, missing, takes, settings: own, targets, routes: voice.routes,
 		initVoice: () => structuredClone(banks[0].voices[0]),
 		valid: v => isObject(v) && typeof v.name === 'string' && !first.valid(v),
 		tone, ToneKeys, check: () => null, readTG, voiceOf, fileVoice, played, voiceSync, readVoice,

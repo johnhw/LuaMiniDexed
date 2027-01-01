@@ -405,6 +405,14 @@ a TG from it, or export its performance.
 | **Export TG…** | A TG's tab | Saves this TG as a TG file (`.json`) |
 | **Export voice…** | A TG's tab | Saves this TG's voice as a DX7 single voice (`.syx`) |
 
+Or **drop files anywhere on the page**: each is taken as its Import takes it. What belongs to a TG goes into the TG shown,
+or the one whose tab you drop it on. Several DX7 files at once, or a zip, go into [the library](#the-library). A sound (`.wav`,
+`.sf2`, `.sfz`) goes to a TG that plays the Sampler, and a `.wav` to the Pad or Granular too: the voice then names the
+file, and the page says where on the Pi's card to copy it. It is heard there, not here.
+
+**To hear more before you have any files**, pick one of the performances under *On the release's card*, in the header's list:
+the showcase, and what the Pi starts with.
+
 Choose **JSON** to keep the whole performance or TG, including its
 filter, mixer and extended voice settings. Choose **DX7 SysEx** for a
 voice or bank you want to use on a DX7 or in another DX7 tool. That format

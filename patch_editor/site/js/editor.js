@@ -44,6 +44,7 @@ import { changeSynth, createBanks, createList, pasteInto, setTree, unison } from
 import { createCores } from './core/core.js';
 import { perfFiles } from './perffile.js';
 import { pickFile, isJSON, bankName, fileIO } from './files.js';
+import { dropZone, kindOf } from './drop.js';
 import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
@@ -96,9 +97,9 @@ const fetched = (url, as) => fetch(url).then(r => {
 	if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
 	return r[as]();
 });
-const [engine, rawSchema, layout, rom, demoText] = await Promise.all([
+const [engine, rawSchema, layout, rom, demoText, showcase] = await Promise.all([
 	createEngine(), fetched('schema.json', 'json'), fetched('layout.json', 'json'),
-	fetched('demo/rom.json', 'json'), fetched('demo/performance.json', 'text')]);
+	fetched('demo/rom.json', 'json'), fetched('demo/performance.json', 'text'), fetched('demo/performances.json', 'json')]);
 mark('loaded');
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
 const schema = completeSchema(rawSchema, engine);
@@ -212,11 +213,23 @@ const dx7Voice = (t, what = '', tg = state.get(`tg.${t}`)) => {
 
 // ---- the performance: pick one, name it, import, export
 
+// The card's own (its showcase and its start-up performance), to try: each read when it is first picked
+const cardPerfs = showcase.map(p => ({ label: p.name, body: p, value: null }));
+function cardPerf(i) {
+	const c = cardPerfs[i];
+	return (c.value ??= files.read(files.text('performance', c.body), 'performance').value);
+}
 function pickPerf(value, label) {
-	perfs.keep(plain(state.root), state.root.name);
+	perfs.keep(plain(state.root), state.root.name, cardPerfs.flatMap(c => (c.value ? [c.value] : [])));
 	state.begin(`performance: ${label}`);
 	setTree(state, '', structuredClone(value));
 	state.end();
+}
+function importPerf(picked) {
+	const edit = fromJSON(picked, 'performance');
+	if (!edit) return;
+	const e = perfs.add(edit, edit.name);
+	pickPerf(e.value, e.label);
 }
 {
 	const select = document.getElementById('perf');
@@ -224,18 +237,24 @@ function pickPerf(value, label) {
 	name.maxLength = Pi.MaxName;
 	const forget = document.getElementById('perfforget');
 	const current = new Option('', 'current');
-	const fill = () => select.replaceChildren(current, ...perfs.entries.map((e, i) => new Option(e.label, i)));
+	const card = Object.assign(document.createElement('optgroup'), { label: 'On the release\'s card' });
+	card.append(...cardPerfs.map((c, i) => new Option(c.label, `card${i}`)));
+	const fill = () => select.replaceChildren(current, ...perfs.entries.map((e, i) => new Option(e.label, i)), card);
 	const sync = () => {
-		const i = perfs.find(state.root);
-		current.hidden = i >= 0;
+		const i = perfs.find(state.root), own = i < 0 ? cardPerfs.findIndex(c => c.value && equal(c.value, plain(state.root))) : -1;
+		current.hidden = i >= 0 || own >= 0;
 		current.textContent = perfs.label(state.root, state.root.name);
-		select.value = i >= 0 ? i : 'current';
+		select.value = i >= 0 ? i : own >= 0 ? `card${own}` : 'current';
 		forget.disabled = i < 0;
 		forget.title = i < 0 ? 'Forgets a kept performance, once picked' : `Forget the kept performance ${perfs.entries[i].label}`;
 		if (document.activeElement !== name) name.value = state.root.name ?? '';
 	};
 	select.addEventListener('change', () => {
 		if (select.value === 'current') return;
+		if (select.value.startsWith('card')) {
+			const i = +select.value.slice(4);
+			return pickPerf(cardPerf(i), cardPerfs[i].label);
+		}
 		const e = perfs.entries[+select.value];
 		pickPerf(e.value, e.label);
 	});
@@ -250,10 +269,7 @@ function pickPerf(value, label) {
 	});
 	document.getElementById('perfimport').addEventListener('click', async () => {
 		const picked = await pickFile('.json,application/json');
-		const edit = picked && fromJSON(picked, 'performance');
-		if (!edit) return;
-		const e = perfs.add(edit, edit.name);
-		pickPerf(e.value, e.label);
+		if (picked) importPerf(picked);
 	});
 	document.getElementById('perfexport').addEventListener('click', () =>
 		exported([...compared.keys()], saveFile('performance', playing(), state.root.name)));
@@ -275,8 +291,8 @@ const keepVoice = t => {
 	l?.kept.keep(state.get(`tg.${t}.voice_data`), state.get(`tg.${t}.voice_data.name`), l.banks.voices());
 };
 
-async function importTG(t) {
-	const picked = await pickFile('.json,.syx,.zip,application/json');
+async function importTG(t, picked) {
+	picked ??= await pickFile('.json,.syx,.zip,application/json');
 	if (!picked) return;
 	const other = coreOf(t) !== DX7;
 	const notHere = () => alert(`${picked.name}: TG ${t + 1} plays the synth ${state.get(`tg.${t}.synth`)}, which has no DX7 voices. Choose DX7 as its synth first, or import a whole TG (JSON) here.`);
@@ -304,6 +320,37 @@ async function importTG(t) {
 // the library of voices (ui/librarydialog.js)
 const library = libraryDialog({ state, sound, voices: DX7.voices,
 	keep: voice => kept.keep(voice, voice?.name, banks.voices()) });
+
+// ---- files dropped on the page (drop.js): for the TG under them, or the one shown last
+
+async function importDropped(files, t) {
+	const kinds = files.map(kindOf), all = k => files.filter((f, i) => kinds[i] === k);
+	const voices = [...all('dx7'), ...all('zip')], wrong = [];
+	for (const f of all('performance')) importPerf(f);
+	for (const f of all('tg')) await importTG(t, f);
+	if (voices.length === 1) await importTG(t, voices[0]);
+	else if (voices.length) {			// (many: into the library, for a TG that plays the DX7)
+		const to = [t, ...state.root.tg.keys()].find(k => coreOf(k) === DX7);
+		if (to === undefined) wrong.push('DX7 voices need a TG that plays the DX7');
+		else await library.add(voices, to);
+	}
+	for (const f of all('sound')) {
+		const c = coreOf(t), got = c?.takes?.(f.name);
+		if (!got) { wrong.push(`${f.name}: TG ${t + 1} plays ${c?.Label ?? 'a synth that is not here'}, which takes no such file (Sampler, Pad and Granular do)`); continue; }
+		keepVoice(t);
+		state.begin(`file: TG ${t + 1}, ${f.name}`);
+		state.set(`tg.${t}.voice_data.${got.path}`, got.value);
+		state.end();
+		say(`TG ${t + 1} names ${f.name}. Copy the file to the Pi's card, as ${got.to}: it is heard there, not here`);
+	}
+	for (const f of all('lua')) wrong.push(`${f.name}: a Lua file goes to the Pi itself: a script by Pi over MIDI…, a performance onto its card`);
+	for (const f of [...all('json'), ...all('other')]) wrong.push(`${f.name}: not a file that the editor knows`);
+	if (wrong.length) alert(wrong.join('\n\n'));
+}
+dropZone({ take: importDropped, where(target) {
+	const on = [...tabs].find(([id, tab]) => id.startsWith('tg') && tab.label.contains(target));
+	return on ? +on[0].slice(2) : played;
+} });
 
 // a DX7 bank put together (ui/bankdialog.js)
 bankDialog({ bank: making, voices: DX7.voices, library, save: () => saveDX7(making.entries(), making.state.root.name),

@@ -320,6 +320,7 @@ if not only then                        -- (each synth core that the editor has,
   end
 end
 printed("patch_editor/site/demo/rom.json", lua .. " tools/export-editor-schema.lua . rom")
+printed("patch_editor/site/demo/performances.json", lua .. " tools/export-editor-schema.lua . performances")
 printed("patch_editor/site/help.html", "python3 tools/md2html.py docs/patch_editor.md /dev/stdout")
 printed("src/lua/cp437.lua", "python3 tools/cp437.py /dev/stdout /dev/null")
 printed("src/core/cp437.h", "python3 tools/cp437.py /dev/null /dev/stdout")

@@ -7,6 +7,12 @@ export const lists = {
 		keep: 60000,
 		names: () => [''],		// (the card's files are the Pi's alone)
 		without: 'the built-in font plays here',	// (for a WAV file too)
+		dropped(name) {
+			if (/\.sf2$/i.test(name)) return { value: name, to: `soundfonts/${name}` };
+			if (/\.wav$/i.test(name)) return { value: `samples/${name}`, to: `samples/${name}` };
+			if (/\.sfz$/i.test(name)) return { value: `soundfonts/${name}`, to: `soundfonts/${name}, with its WAV files beside it` };
+			return null;
+		},
 		file: 'sampler.sf2',		// (files.txt: the font in the kernel, which is number 0 there)
 		open: name => ['md_font_open', name],
 		step: 'md_font_step',

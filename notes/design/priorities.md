@@ -85,13 +85,10 @@ And of what [Harry's second walk](scenarios.md#p24-harry-again-30-december-2026)
 
 ## Worth doing
 
-Decided by the user on 1 January 2027: the first four are in [the plan for 1.8](../plan-1.8.md#what-is-left-in-order), stages 21 and 22, the fifth is left for now. Each with the question that was open.
+Decided by the user on 1 January 2027: the first is in [the plan for 1.8](../plan-1.8.md#what-is-left-in-order), stage 22, the second is left for now. Each with the question that was open. (Three about the patch editor are done: its bank of 32, more performances to hear, and the name and place of one that is sent.)
 
 | What | Who | The question |
 |---|---|---|
-| **The editor makes a bank of 32,** and says that a TG's filter and an operator that is off are lost in it | P2, P14; read, and played on the page (29 December): it asks about a wave, and says nothing of those two | the list to fill: the library's? The words first |
-| **Something to hear before having one.** The editor online has one performance, E.PIANO 1 on all eight TGs, and one bank: "tries several performances" cannot be done | P11, P6; played on the page | the card's performances in it as JSON: how many, and how much larger may the one file (1.2 MB) be? |
-| **A performance sent from the editor keeps its name, and says where it was saved.** Sent, "Beat One" is "Default" when it is got back. Saved, the page says "as a new performance", not that it is number 123 of bank 1, which a program change needs. The box's display says nothing of either | P2, P8; played on the page | the name on the box is that of the file that Save writes over: a performance with a name and no file, what does Save do with it? The number can go into the answer to the last message |
 | **Ctrl+F through all menus** | P12, P6; read | what does it show for a setting that is only in the file? |
 | **Moving from upstream:** [`ini2lua.py`](../../tools/ini2lua.py) says on the terminal what it left out, and that pan and sends differ | P15, P23; read | convert pan and sends too? By ear, with a real old card |
 

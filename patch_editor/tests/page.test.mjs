@@ -112,6 +112,37 @@ test('the page: the synth of a TG, its voice and its controls', { skip, timeout:
 		}
 		assert.deepEqual([p.errors, p.dialogs], [[], []]);
 
+		// files dropped on the page: a performance, a voice, a WAV for a synth that takes one; what it does not know is said
+		const drop = (files, at = 'document.body') => p.eval(`(async () => {
+			const d = new DataTransfer();
+			for (const [name, data] of ${JSON.stringify(files)}) d.items.add(new File([typeof data === 'string' ? data : new Uint8Array(data)], name));
+			for (const type of ['dragover', 'drop']) (${at}).dispatchEvent(new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true }));
+			await new Promise(r => setTimeout(r, 200));
+		})()`);
+		const steps = await p.eval('editor.state.history().length'), rom = await p.eval(`(() => {
+			const C = editor.cores.first, D = C.voices; return [...D.toSysex(D.fromTable({ ...C.initVoice(), name: 'DROPPED' }).bytes, 1)]; })()`);
+		await drop([['one.syx', rom]]);
+		assert.equal((await p.eval('T.name()')).trim(), 'DROPPED');
+		await drop([['two.syx', rom]], 'document.querySelectorAll(".tablabel")[1]');
+		assert.equal(await p.eval('editor.state.get("tg.1.voice_data.name").trim()'), 'DROPPED');
+		await p.eval(`T.pick(T.synth(), 'sampler')`);
+		await drop([['My Clap.wav', 'RIFF']]);
+		assert.equal(await p.eval('editor.state.get("tg.0.voice_data.font.file")'), 'samples/My Clap.wav');
+		await drop([['three.syx', rom], ['a.txt', 'x'], ['b.lua', 'x']]);
+		assert.ok(p.dialogs.length === 2 && /TG 1 plays the synth sampler/.test(p.dialogs[0]) && /a\.txt: not a file/.test(p.dialogs[1]) && /b\.lua/.test(p.dialogs[1]));
+		p.dialogs.length = 0;
+		while (await p.eval('editor.state.history().length') > steps) await p.eval('document.getElementById("undo").click(), T.wait()');
+		// the card's own performances: each can be picked, is shown as picked, and is not kept as the person's
+		const own = await p.eval('[...document.querySelectorAll("#perf optgroup option")].map(o => o.value)');
+		assert.ok(own.length >= 9);
+		const mine = await p.eval('document.querySelectorAll("#perf > option").length');
+		for (const v of own) {
+			await p.eval(`T.pick(document.getElementById('perf'), '${v}')`);
+			assert.equal(await p.eval('document.getElementById("perf").value'), v);
+		}
+		assert.ok(await p.eval('document.querySelectorAll("#perf > option").length') <= mine + 1);
+		for (const v of own) await p.eval('document.getElementById("undo").click(), T.wait()');
+
 		// an export has what is heard: with Compare, the voice as it was, and it is said
 		assert.deepEqual(await p.eval(`(async () => {
 			const made = URL.createObjectURL, files = [], out = [], { state, compared } = editor;

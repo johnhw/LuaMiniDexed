@@ -36,6 +36,7 @@
 --        luajit tools/export-editor-schema.lua REPO voice N    (ROM voice N,
 --        1-32, as a voice table in JSON: the mock-ups' example)
 --        luajit tools/export-editor-schema.lua REPO rom > patch_editor/site/demo/rom.json
+--        luajit tools/export-editor-schema.lua REPO performances > patch_editor/site/demo/performances.json
 --        luajit tools/export-editor-schema.lua REPO cores    (those synths, a name a line)
 --        luajit tools/export-editor-schema.lua REPO core NAME > patch_editor/site/cores/NAME.json
 --        (one of them, by its description: { name, label, name_size, code, groups, settings, omit, tone, labels, max_bank, layout, banks }.
@@ -76,7 +77,8 @@ end
 -- The engine's functions the modules call as they load: the ranges they
 -- ask for are the editor's to ask the engine (above)
 package.preload.native = function()
-  return setmetatable({ constants = setmetatable({}, { __index = function() return 0 end }) },
+  return setmetatable({ constants = setmetatable({}, { __index = function() return 0 end }),
+      md_voice_byte_max = arg[2] == "performances" and function() return 127 end or nil },      -- (read there, files of ours)
     { __index = function() return function() return 0 end end })
 end
 -- The curves' interpolations by name, numbered as the engine numbers them
@@ -315,6 +317,29 @@ elseif arg[2] == "rom" then
   io.write('{"name": "ROM 1", "voices": [\n')
   for n = 1, #rom do io.write("  ", json(rom_voice(n)), n < #rom and ",\n" or "\n") end
   io.write("]}\n")
+  return
+end
+
+-- The card's showcase and its start-up performance, as the Pi's JSON has them, for the page's list: a performance a line.
+-- (The DX7's TGs are read and written as the Pi does it; another synth's are their tables as they stand)
+if arg[2] == "performances" then
+  local perfjson, list = require "perfjson", {}
+  for path in io.popen(("ls '%s'/examples/performances/126_Showcase/*.lua '%s/src/config/performance.lua'"):format(repo, repo)):lines() do
+    local f = assert(io.open(path))
+    local root, count = assert(perf.run(f:read("*a"), path)), 0
+    f:close()
+    local others = {}
+    for t, tg in pairs(root.tg) do
+      count = math.max(count, t)
+      if tg.synth then others[t], root.tg[t] = tg, {} end
+    end
+    local p, _, warnings = perf.parse(root, count)
+    assert(#warnings == 0, path .. ": " .. tostring(warnings[1]))
+    local out = perfjson.performance(p, nil, count, root.name)
+    for t, tg in pairs(others) do out.tg[t] = tg end
+    list[#list + 1] = json(out)
+  end
+  io.write("[\n", table.concat(list, ",\n"), "\n]\n")
   return
 end
 

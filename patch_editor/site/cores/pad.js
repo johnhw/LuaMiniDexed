@@ -12,6 +12,7 @@ export const lists = {
 		keep: 10000,
 		names: () => [''],		// (the card's files are the Pi's alone)
 		without: 'a plain wave plays here',
+		dropped: name => (/\.wav$/i.test(name) ? { value: name, to: `samples/${name}` } : null),
 		key(file, get) {
 			const parts = Fields.map(([name]) => ((file !== '' && name === 'shape') || (file === '' && (name === 'place' || name === 'root')) ? '-' : get(name)));
 			return `${file !== '' ? file : `/${get('shape')}`}\n${parts.join(' ')}`;

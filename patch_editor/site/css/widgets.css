@@ -105,3 +105,22 @@ select.pick.flash { animation: flash 0.9s ease-out; }
 .tablabel.foreign .voice { font-style: italic; opacity: 0.75; }
 .foreignnote { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); }
 .tabwrap.foreign :is(.area-voice, .area-ops) { opacity: 0.35; }	/* (inert too: editor.js) */
+
+/* a file held over the page (js/drop.js) */
+[data-drop] body::before, [data-drop] body::after {
+	content: '';
+	position: fixed;
+	inset: 6px;
+	z-index: 100;
+	pointer-events: none;
+	border: 2px dashed var(--focus);
+}
+[data-drop] body::after {
+	content: 'Drop to import: into the TG shown, or onto another TG\'s tab';
+	inset: auto auto 24px 50%;
+	transform: translateX(-50%);
+	padding: 12px 20px;
+	border-style: solid;
+	background: var(--page);
+	font-size: 16px;
+}
