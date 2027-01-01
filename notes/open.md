@@ -89,11 +89,9 @@ Found, minor, and not mended. The reports: `~/build/hunt-2027-01-01/`, on the us
 
 ## From the review of 1 January 2027
 
-Of what is new since lua-1.7. The faults are mended. These make the code shorter and change nothing that a player meets, so they wait for the user's word:
+Of what is new since lua-1.7. The faults are mended, and what was there twice is there once. Left:
 
-- **The pad reads a WAV's head by itself,** with other limits than the sampler's and the granular synth's, so that an odd file plays in two of the three (55 lines).
-- **Six synths' host tests have the same helpers** (75 lines). The editor's number texts are a copy of `kinds.lua`'s, and agree, but no test holds them together.
-- **For the example scripts:** `performance.playable (id)`, as `showcase.lua` reads a performance's file as text, and `tempo.beats ("1/4")`.
+- **The editor's number texts** are a copy of `kinds.lua`'s, and agree, but no test holds them together.
 
 To be heard or measured first:
 

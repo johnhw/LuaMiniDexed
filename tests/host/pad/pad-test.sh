@@ -23,7 +23,9 @@ g++ -O2 -std=c++14 -Wall -Wno-psabi -Wno-comment $SAN -I"$REPO/tests/host/sample
 	"$HERE/pad-test.cpp" cores/pad/tonegenerator.cpp cores/pad/wave.cpp support/arena.cpp || exit 1
 NAMES=$("$OUT/pad-test" names)
 # shellcheck disable=SC2086
-[ -z "$FIND" ] || { (cd "$OLDPWD" && "$OUT/pad-test" find $FIND); exit; }
+[ -z "$FIND" ] || { (cd "$OLDPWD" && "$LUAJIT" -e 'package.path = arg[1] .. "/lua/?.lua"
+for i = 2, #arg do local w = assert(require("wavhead").read(arg[i])) print(arg[i], w.at, w.frames, w.format, w.channels, w.rate) end' -- "$SRC" $FIND |
+	xargs "$OUT/pad-test" find); exit; }
 if [ -n "$RENDER" ]; then
 	"$LUAJIT" - "$NAMES" <<'LUA' | "$OUT/pad-test" play | {
 	package.path = "lua/?.lua;cores/pad/lua/?.lua;" .. package.path

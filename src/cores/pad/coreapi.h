@@ -28,7 +28,9 @@
 	/* A wave to be made of a WAV file (0 or "": of a shape), and pSpec's */ \
 	/* nSpec numbers, as samples.lua's Fields: its number (from 1); -1: it */ \
 	/* cannot be (md_wave_error), -2: there is no memory, or too many */ \
-	X (int, md_wave_open, (const char *pPath, const float *pSpec, unsigned nSpec)) \
+	/* (nAt on: of the file, what wavhead.lua read of it: as md_clip_open's) */ \
+	X (int, md_wave_open, (const char *pPath, const float *pSpec, unsigned nSpec, uint32_t nAt, uint32_t nFrames, unsigned nFormat, \
+				unsigned nChannels, float fRate)) \
 	/* Steps on for about nMicros: how much is done, 0 to 1 (1: ready to */ \
 	/* play); -1: it cannot be (md_wave_error), -2: there is no memory */	\
 	X (float, md_wave_step, (int nWave, unsigned nMicros))		\

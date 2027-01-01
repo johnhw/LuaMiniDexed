@@ -49,8 +49,13 @@ M.lists = {
         n = n + 1
         spec[n - 1] = n == 1 and files.shape(word) or (tonumber(word) or 0) * (Fields[n][2] or 1)
       end
-      local native = require "native"
-      return require("prepare").result(native.md_wave_open(file:sub(1, 1) ~= "/" and samplefiles.path(file) or nil, spec, n),
+      local native, path, w, why = require "native", nil, { at = 0, frames = 0, format = 0, channels = 0, rate = 0 }, nil
+      if file:sub(1, 1) ~= "/" then
+        path = samplefiles.path(file)
+        w, why = require("wavhead").read(path)
+        if not w then return nil, why end
+      end
+      return require("prepare").result(native.md_wave_open(path, spec, n, w.at, w.frames, w.format, w.channels, w.rate),
         native.md_wave_error)
     end,
     step = function(n)

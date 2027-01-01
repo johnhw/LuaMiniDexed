@@ -32,7 +32,10 @@ uint32_t ff_size = 0, ff_fail_at = ~0u;
 int ff_open_files = 0;
 int malloc_left = 1 << 30;
 
-typedef std::vector<uint8_t> File;
+struct File : std::vector<uint8_t>		// (and what its head says, which is Lua's to read)
+{
+	TWaveFile Head = { "x", 0, 0, 0, 0, 0 };
+};
 typedef std::vector<float> Sound;
 static int s_nFailed = 0;
 static void Check (bool bOK, const std::string &rWhat, double fGot = 0)
@@ -104,7 +107,7 @@ static void Play (CToneGenerator &rTG, TStereo &rTo, unsigned nFrames)
 static unsigned Make (const TWaveSpec &rSpec, const File *pFile = 0)
 {
 	if (pFile != 0) ff_file = pFile->data (), ff_size = pFile->size ();
-	const unsigned n = CWave::Open (pFile != 0 ? "x" : 0, rSpec);
+	const unsigned n = CWave::Open (pFile != 0 ? &pFile->Head : 0, rSpec);
 	if (n == 0) return 0;
 	for (float f = 0; f < 1;)
 	{
@@ -130,6 +133,7 @@ static File WAV (const Sound &rX, unsigned nRate, int nBits = 16, unsigned nChan
 	Put (F, nRate, 4), Put (F, nRate * nEach * nChannels, 4), Put (F, nEach * nChannels, 2), Put (F, abs (nBits), 2);
 	Put (F, "LIST"), Put (F, 3, 4), Put (F, "abc"), Put (F, 0, 1);		// (an odd chunk, padded)
 	Put (F, "data"), Put (F, nBytes, 4);
+	F.Head = { "x", (uint32_t) F.size (), (uint32_t) rX.size (), nBits < 0 ? 5u : nEach, nChannels, (float) nRate };
 	for (float f : rX) for (unsigned c = 0; c < nChannels; c++)
 	{
 		uint32_t n;
@@ -203,7 +207,7 @@ int main (int argc, char **argv)
 
 	if (argc > 2 && !strcmp (argv[1], "find"))
 	{
-		for (int i = 2; i < argc; i++)
+		for (int i = 2; i + 5 < argc; i += 6)		// (each with its head)
 		{
 			File F;
 			if (FILE *f = fopen (argv[i], "rb"))
@@ -212,6 +216,7 @@ int main (int argc, char **argv)
 				for (size_t n; (n = fread (B, 1, sizeof B, f)) > 0;) F.insert (F.end (), B, B + n);
 				fclose (f);
 			}
+			F.Head = { "x", (uint32_t) atoll (argv[i + 1]), (uint32_t) atoll (argv[i + 2]), (unsigned) atoi (argv[i + 3]), (unsigned) atoi (argv[i + 4]), (float) atof (argv[i + 5]) };
 			const unsigned n = Make (Saw, &F);
 			if (n == 0) printf ("%s: %s\n", argv[i], CWave::GetError ());
 			else printf ("%s: %.2f Hz, key %.2f\n", argv[i], CWave::Get (n)->GetPitch (), 69 + 12 * log2 (CWave::Get (n)->GetPitch () / 440));
@@ -433,10 +438,19 @@ int main (int argc, char **argv)
 		const unsigned m = Make (Spec, &Noise);
 		Check (m > 0 && fabs (12 * log2 (CWave::Get (m)->GetPitch () / 261.63)) < 1.6, "noise, with a root given", m ? CWave::Get (m)->GetPitch () : 0);
 		CWave::Close (m);
-		File Text2 = { 'h', 'e', 'l', 'l', 'o' };
-		Check (Refused (Saw, &Text2, "it is no WAV file that can be read (16, 24 or 32 bits)"), "what is no WAV file, too");
+		const float fNone = nanf ("");
+		for (const TWaveFile &r : { TWaveFile { "x", 0, 999, 0, 1, 48000 }, { "x", 0, 999, 6, 1, 48000 }, { "x", 0, 999, 2, 0, 48000 }, { "x", 0, 999, 2, 65, 48000 },
+					    { "x", 0, 999, 2, 1, 0 }, { "x", 0, 999, 2, 1, fNone } })
+		{
+			File Nonsense = Quiet;
+			Nonsense.Head = r;
+			Check (Refused (Saw, &Nonsense, "it is no WAV file that can be read"), "what no head can say, too");
+		}
+		Quiet.Head.nFrames = 15;
+		Check (Refused (Saw, &Quiet, "it is too short"), "and what is too short");
 		ff_file = 0;
-		Check (CWave::Open ("gone", Saw) == 0 && !strcmp (CWave::GetError (), "it is not on the card"), "and one that is not there");
+		const TWaveFile Gone = { "gone", 44, 4800, 2, 1, 48000 };
+		Check (CWave::Open (&Gone, Saw) == 0 && !strcmp (CWave::GetError (), "it is not on the card"), "and one that is not there");
 	}
 
 	// Damaged files: refused or made, and nothing written where it should not be (the sanitisers)
@@ -447,7 +461,13 @@ int main (int argc, char **argv)
 		for (unsigned i = 0; i < nMany; i++)
 		{
 			File F = Good;
-			for (unsigned k = 1 + Random (4); k-- > 0;) F[Random (56)] = Random (3) == 0 ? 0xFF : Random (256);
+			for (unsigned k = 1 + Random (4); k-- > 0;) switch (Random (4))
+			{
+			case 0:	F.Head.nAt = Random (3) == 0 ? ~0u - Random (99) : Random (F.size () + 999); break;
+			case 1:	F.Head.nFrames = Random (3) == 0 ? ~0u : Random (99999); break;
+			case 2:	F.Head.nFormat = 1 + Random (5); break;
+			default: F.Head.nChannels = 1 + Random (64); break;
+			}
 			if (Random (4) == 0) F.resize (Random (F.size ()));
 			ff_fail_at = Random (8) == 0 ? Random (F.size ()) : ~0u;
 			const unsigned n = Make (Saw, &F);

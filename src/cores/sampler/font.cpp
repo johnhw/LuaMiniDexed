@@ -272,12 +272,8 @@ float CFont::StepPart (unsigned nBytes)
 	for (unsigned nDone = 0; nDone < nBytes && m_nFramesRead < r.nFrames;)
 	{
 		const uint32_t nAt = r.nAt + m_nFramesRead * nFrame, nLeft = r.nFrames - m_nFramesRead;
-		uint32_t nFrames = (sizeof s_Buffer - nAt % 512) / nFrame;
-		if (nFrames == 0) nFrames = sizeof s_Buffer / nFrame;
-		if (nFrames > nLeft) nFrames = nLeft;
-		UINT nRead = 0;
-		if (   (f_tell (&m_File) != nAt && f_lseek (&m_File, nAt) != FR_OK)
-		    || f_read (&m_File, s_Buffer, nFrames * nFrame, &nRead) != FR_OK || nRead != nFrames * nFrame)
+		const uint32_t nFrames = WavRead (&m_File, nAt, nFrame, nLeft, s_Buffer, sizeof s_Buffer);
+		if (nFrames == 0)
 		{
 			s_pError = "it cannot be read";
 			return -1;

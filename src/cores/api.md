@@ -281,12 +281,12 @@ A core's Lua can call its own C++. The rows are in `coreapi.h`, in a macro with 
 
 ```cpp
 #define PAD_FUNCTIONS(X)						\
-	X (int, md_wave_open, (const char *pPath, const float *pSpec, unsigned nSpec))
+	X (int, md_wave_close, (int nWave))
 #define PAD_TEST_FUNCTIONS(X)						\
 	X (double, md_test_wave_memory, (void))
 ```
 
-Lua has them as `native.md_wave_open` and `native.test.md_test_wave_memory`. The names are for the whole kernel (`md_` and the thing), and the functions are outside the namespace, with
+Lua has them as `native.md_wave_close` and `native.test.md_test_wave_memory`. The names are for the whole kernel (`md_` and the thing), and the functions are outside the namespace, with
 `using namespace pad;` above them. They run on core 0, in the main loop, and check all that they are given: a nil or a bad number from a script must not stop the Pi
 ([`notes/coding.md`](../../notes/coding.md#the-natives-lua_support), The natives). One that is for a TG gets its class so, and 0 if the TG is not there or plays another synth:
 

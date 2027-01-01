@@ -20,6 +20,7 @@
 //
 #include "wave.h"
 #include "sums.h"
+#include "wavsamples.h"
 #include "arena.h"
 #include <fatfs/ff.h>
 #include <math.h>
@@ -52,7 +53,7 @@ bool CWave::s_bNoMemory = false;
 class CMaker
 {
 public:
-	bool Start (CWave *pWave, const char *pPath, const TWaveSpec &rSpec, bool bHeap);
+	bool Start (CWave *pWave, const TWaveFile *pFile, const TWaveSpec &rSpec, bool bHeap);
 	int Step (float &rDone);			// 1: done; 0: there is more; -1: it failed
 	void Stop (void);
 	CWave *GetWave (void) const	{ return m_pWave; }
@@ -61,7 +62,7 @@ private:
 	enum TStage { Reading, Windowing, FirstFFT, Powers, Correlating, SecondFFT, Measuring, Spreading, Smoothing, Phasing, TableFFT };
 	void Go (TStage Stage)		{ m_Stage = Stage; m_n = 0; }
 
-	bool OpenFile (const char *pPath);
+	bool OpenFile (const TWaveFile &rFile);
 	int ReadFile (void);
 	bool FindPitch (void);
 	void Measure (void);
@@ -107,12 +108,11 @@ private:
 
 	FIL m_File;
 	bool m_bFileOpen = false;
-	unsigned m_nFormat, m_nChannels, m_nFrameBytes;
-	float m_fFileRate;
+	TWaveFile m_Of;				// (nAt: the first frame to be read)
+	unsigned m_nFrameBytes;
 	unsigned m_nFrames;			// to read, then read
 	float *m_pFrames;			// (in the second half of m_pWork)
-	uint8_t m_Buffer[4096 + 64] __attribute__ ((aligned (8)));
-	unsigned m_nLeft;			// a frame's part, left from the last read
+	uint8_t m_Buffer[4096] __attribute__ ((aligned (8)));
 
 	V4 m_FFT[2][2][512];			// two buffers, real and imaginary: four transforms at once
 	unsigned m_nIn;
@@ -248,94 +248,54 @@ bool CMaker::FFTStep (unsigned nBits, unsigned nAt, int16_t *pEven, int16_t *pOd
 // --------------------------------------------------------------------------------------------
 // A file's harmonics
 
-static uint32_t U32 (const uint8_t *p)	{ return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
-static unsigned U16 (const uint8_t *p)	{ return p[0] | p[1] << 8; }
-
-// The file is at the first frame to be read then. It is not trusted
-bool CMaker::OpenFile (const char *pPath)
+// (lua/samples.lua read its head, by wavhead.lua; the numbers may be a script's)
+bool CMaker::OpenFile (const TWaveFile &rFile)
 {
+	m_Of = rFile;
+	CWave::s_pError = "it is no WAV file that can be read";
+	if (!(rFile.nFormat >= 1 && rFile.nFormat <= 5 && rFile.nChannels >= 1 && rFile.nChannels <= 64 && rFile.fRate >= 1000 && rFile.fRate <= 400000)) return false;
+	CWave::s_pError = "it is too short";
+	if (rFile.nFrames < 16) return false;
 	CWave::s_pError = "it is not on the card";
-	if (f_open (&m_File, pPath, FA_READ) != FR_OK) return false;
+	if (f_open (&m_File, rFile.pPath, FA_READ) != FR_OK) return false;
 	m_bFileOpen = true;
-	CWave::s_pError = "it is no WAV file that can be read (16, 24 or 32 bits)";
-	uint8_t Head[40];
-	UINT nRead = 0;
-	if (f_read (&m_File, Head, 12, &nRead) != FR_OK || nRead != 12 || memcmp (Head, "RIFF", 4) != 0 || memcmp (Head + 8, "WAVE", 4) != 0) return false;
-	const uint64_t nSize = f_size (&m_File);
-	uint64_t nAt = 12;
-	m_nFormat = 0;
-	for (unsigned i = 0; i < 64; i++)
+	m_nFrameBytes = rFile.nChannels * WavBytes (rFile.nFormat);
+	m_nFrames = rFile.nFrames;
+	if (m_nFrames > MostFrames)
 	{
-		if (f_lseek (&m_File, nAt) != FR_OK || f_read (&m_File, Head, 8, &nRead) != FR_OK || nRead != 8) return false;
-		const uint32_t nBytes = U32 (Head + 4);
-		if (memcmp (Head, "fmt ", 4) == 0)
-		{
-			memset (Head, 0, sizeof Head);
-			if (nBytes < 16 || f_read (&m_File, Head, nBytes < sizeof Head ? nBytes : sizeof Head, &nRead) != FR_OK || nRead < 16) return false;
-			const unsigned nTag = U16 (Head) == 0xFFFE ? U16 (Head + 24) : U16 (Head), nBits = U16 (Head + 14);
-			m_nChannels = U16 (Head + 2);
-			m_fFileRate = (float) U32 (Head + 4);
-			if (nTag == 1 && (nBits == 8 || nBits == 16 || nBits == 24 || nBits == 32)) m_nFormat = nBits;
-			else if (nTag == 3 && nBits == 32) m_nFormat = 1;
-			else return false;
-			m_nFrameBytes = m_nChannels * (nBits / 8);
-			if (m_nChannels < 1 || m_nChannels > 16 || !(m_fFileRate >= 4000 && m_fFileRate <= 400000)) return false;
-		}
-		else if (memcmp (Head, "data", 4) == 0)
-		{
-			if (m_nFormat == 0) return false;
-			const uint64_t nThere = nSize - nAt - 8;
-			const uint64_t nFrames = (nBytes < nThere ? nBytes : nThere) / m_nFrameBytes;
-			CWave::s_pError = "it is too short";
-			if (nFrames < 16) return false;
-			uint64_t nSkip = 0;
-			m_nFrames = (unsigned) nFrames;
-			if (nFrames > MostFrames)
-			{
-				nSkip = (uint64_t) ((nFrames - MostFrames) * (double) m_Spec.fPlace);
-				m_nFrames = MostFrames;
-			}
-			CWave::s_pError = "it cannot be read";
-			m_nLeft = 0;
-			return f_lseek (&m_File, nAt + 8 + nSkip * m_nFrameBytes) == FR_OK;
-		}
-		nAt += 8 + (uint64_t) nBytes + nBytes % 2;
+		m_Of.nAt += (uint32_t) ((m_nFrames - MostFrames) * (double) m_Spec.fPlace) * m_nFrameBytes;
+		m_nFrames = MostFrames;
 	}
-	return false;
+	return true;
 }
 
-// A few KB of it, as one channel: 1: all is there; -1: it cannot be read
+// A few KB of it, as one channel (and with all the bits it has): 1: all is there; -1: it cannot be read
 int CMaker::ReadFile (void)
 {
-	const uint64_t nWant = (uint64_t) (m_nFrames - m_n) * m_nFrameBytes - m_nLeft;
-	UINT nAsk = 4096 - (unsigned) (f_tell (&m_File) % 512), nRead = 0;	// (then whole sectors)
-	if (nAsk > nWant) nAsk = (UINT) nWant;
-	if (f_read (&m_File, m_Buffer + m_nLeft, nAsk, &nRead) != FR_OK || nRead != nAsk) return -1;
-	const unsigned nBytes = m_nLeft + nRead, nFrames = nBytes / m_nFrameBytes;
+	const unsigned nFormat = m_Of.nFormat, nChannels = m_Of.nChannels;
+	const unsigned nFrames = WavRead (&m_File, m_Of.nAt + m_n * m_nFrameBytes, m_nFrameBytes, m_nFrames - m_n, m_Buffer, sizeof m_Buffer);
+	if (nFrames == 0) return -1;
 	const uint8_t *p = m_Buffer;
-	const float fScale = 1.0f / m_nChannels;
+	const float fScale = 1.0f / nChannels;
 	for (unsigned i = 0; i < nFrames; i++)
 	{
 		float f = 0;
-		for (unsigned c = 0; c < m_nChannels; c++)
+		for (unsigned c = 0; c < nChannels; c++, p += WavBytes (nFormat))
 		{
-			if (m_nFormat == 16)		f += (int16_t) U16 (p) * (1.0f / 32768), p += 2;
-			else if (m_nFormat == 24)	f += (int32_t) (U16 (p) << 8 | (uint32_t) p[2] << 24) * (1.0f / 2147483648.0f), p += 3;
-			else if (m_nFormat == 8)	f += (*p++ - 128) * (1.0f / 128);
-			else if (m_nFormat == 32)	f += (int32_t) U32 (p) * (1.0f / 2147483648.0f), p += 4;
-			else
+			if (nFormat == 1)
 			{
-				const uint32_t n = U32 (p);
-				float x;
-				memcpy (&x, &n, sizeof x);
-				f += fabsf (x) < 1000.0f ? x : 0.0f;	// (no NaN)
-				p += 4;
+				f += (p[0] - 128) * (1.0f / 128);
+				continue;
 			}
+			uint32_t n = 0;					// (its last byte at the top)
+			memcpy ((uint8_t *) &n + 4 - WavBytes (nFormat), p, WavBytes (nFormat));
+			float x;
+			memcpy (&x, &n, sizeof x);
+			if (nFormat < 5) f += (int32_t) n * (1.0f / 2147483648.0f);
+			else f += fabsf (x) < 1000.0f ? x : 0.0f;		// (no NaN)
 		}
 		m_pFrames[m_n++] = f * fScale;
 	}
-	m_nLeft = nBytes - nFrames * m_nFrameBytes;
-	memmove (m_Buffer, p, m_nLeft);
 	return m_n >= m_nFrames ? 1 : 0;
 }
 
@@ -353,10 +313,10 @@ bool CMaker::FindPitch (void)
 		const float w = (1 - x) * (2 + cosf (2 * (float) Pi * x)) * (1.0f / 3) + sinf (2 * (float) Pi * x) * (0.5f / (float) Pi);
 		return m_pWork[At (n, AnalysisBits)].r / (fZero * (w > 0.05f ? w : 0.05f));
 	};
-	unsigned nFrom = (unsigned) (m_fFileRate / 4500), nTo = (unsigned) (m_fFileRate / 25);
+	unsigned nFrom = (unsigned) (m_Of.fRate / 4500), nTo = (unsigned) (m_Of.fRate / 25);
 	if (m_Spec.nRoot > 0)
 	{
-		const float fLag = m_fFileRate / (440 * exp2f ((m_Spec.nRoot - 69) / 12.0f));
+		const float fLag = m_Of.fRate / (440 * exp2f ((m_Spec.nRoot - 69) / 12.0f));
 		nFrom = (unsigned) (fLag * 0.92f), nTo = (unsigned) (fLag * 1.09f) + 1;
 	}
 	if (nFrom < 2) nFrom = 2;
@@ -394,20 +354,20 @@ bool CMaker::FindPitch (void)
 		const float c = R (nBest + 1), d = a - 2 * b + c;
 		fLag = nBest + (d < 0 ? 0.5f * (a - c) / d : 0);
 	}
-	else if (m_Spec.nRoot > 0) fLag = m_fFileRate / (440 * exp2f ((m_Spec.nRoot - 69) / 12.0f));
+	else if (m_Spec.nRoot > 0) fLag = m_Of.fRate / (440 * exp2f ((m_Spec.nRoot - 69) / 12.0f));
 	else
 	{
 		CWave::s_pError = "no pitch is found in it: set Root to the key it was played at";
 		return false;
 	}
-	m_fPitch = m_fFileRate / fLag;
+	m_fPitch = m_Of.fRate / fLag;
 	return true;
 }
 
 // The harmonics' levels, from the powers in m_pPower; and the pitch, closer: by where they are
 void CMaker::Measure (void)
 {
-	const float fBins = (1u << AnalysisBits) / m_fFileRate;
+	const float fBins = (1u << AnalysisBits) / m_Of.fRate;
 	const unsigned nTop = 1u << (AnalysisBits - 1);
 	const bool bCycle = m_nFrames <= CycleFrames;
 	const float fLobe = 2.5f * (1u << AnalysisBits) / MostFrames;	// a partial's, of a Hann window
@@ -590,13 +550,12 @@ void CMaker::Phase (unsigned nFrom, unsigned nTo)
 
 // --------------------------------------------------------------------------------------------
 
-bool CMaker::Start (CWave *pWave, const char *pPath, const TWaveSpec &rSpec, bool bHeap)
+bool CMaker::Start (CWave *pWave, const TWaveFile *pFile, const TWaveSpec &rSpec, bool bHeap)
 {
 	SetupTwiddles ();
 	m_pWave = pWave;
 	m_Spec = rSpec;
 	m_bHeap = bHeap;
-	const bool bFile = pPath != 0 && pPath[0] != 0;
 	const unsigned N = 1u << pWave->m_nBits;
 	const size_t nWork = N * sizeof *m_pWork, nPower = (N + 2 * Levels) * sizeof *m_pPower;
 	uint8_t *p = (uint8_t *) (bHeap ? malloc (nWork + nPower) : CArena::Large ().Allocate (nWork + nPower));
@@ -618,14 +577,14 @@ bool CMaker::Start (CWave *pWave, const char *pPath, const TWaveSpec &rSpec, boo
 	PlaceTables ();
 	m_nTable = 0;
 	pWave->m_fPitch = 0;
-	if (!bFile)
+	if (pFile == 0)
 	{
 		Shape ();
 		Smooth ();
 		Go (Spreading);
 		return true;
 	}
-	if (!OpenFile (pPath)) return false;
+	if (!OpenFile (*pFile)) return false;
 	Go (Reading);
 	return true;
 }
@@ -680,7 +639,7 @@ int CMaker::Step (float &rDone)
 		return 0;
 
 	case Powers: {				// (none below 20 Hz: an offset, a rumble; of one cycle, which has no pitch: the offset)
-		const unsigned nLow = m_nFrames <= CycleFrames ? A / m_nFrames / 2 : (unsigned) (20 * A / m_fFileRate);
+		const unsigned nLow = m_nFrames <= CycleFrames ? A / m_nFrames / 2 : (unsigned) (20 * A / m_Of.fRate);
 		for (unsigned nTo = m_n + Piece; m_n < nTo; m_n++)
 		{
 			const TComplex c = m_pWork[At (m_n, AnalysisBits)];
@@ -689,7 +648,7 @@ int CMaker::Step (float &rDone)
 		if (m_n < A / 2) return 0;
 		if (m_nFrames <= CycleFrames)
 		{
-			m_fPitch = m_fFileRate / m_nFrames;
+			m_fPitch = m_Of.fRate / m_nFrames;
 			Go (Measuring);
 		}
 		else Go (Correlating);
@@ -787,7 +746,7 @@ int CMaker::Step (float &rDone)
 
 // --------------------------------------------------------------------------------------------
 
-bool CWave::Make (unsigned nBits, const char *pPath, const TWaveSpec &rSpec, bool bHeap)
+bool CWave::Make (unsigned nBits, const TWaveFile *pFile, const TWaveSpec &rSpec, bool bHeap)
 {
 	const size_t nBytes = Tables * ((1u << nBits) + Guard) * sizeof *m_pTables;
 	m_nBits = nBits;
@@ -798,7 +757,7 @@ bool CWave::Make (unsigned nBits, const char *pPath, const TWaveSpec &rSpec, boo
 		s_bNoMemory = true;
 		return false;
 	}
-	return s_Maker.Start (this, pPath, rSpec, bHeap);
+	return s_Maker.Start (this, pFile, rSpec, bHeap);
 }
 
 const CWave *CWave::Get (unsigned n)
@@ -825,7 +784,7 @@ const CWave *CWave::Get (unsigned n)
 	return IsReady (n) ? &s_Wave[n] : &rBuiltin;
 }
 
-unsigned CWave::Open (const char *pPath, const TWaveSpec &rSpec)
+unsigned CWave::Open (const TWaveFile *pFile, const TWaveSpec &rSpec)
 {
 	s_pError = "";
 	s_bNoMemory = false;
@@ -856,7 +815,7 @@ unsigned CWave::Open (const char *pPath, const TWaveSpec &rSpec)
 	Spec.fOdd = Keep (Spec.fOdd, -1, 1);
 	Spec.fFormants = Keep (Spec.fFormants, 0, 1);
 	s_Wave[n].m_bOpen = true;
-	if (s_Wave[n].Make (Bits, pPath, Spec, false)) return n;
+	if (s_Wave[n].Make (Bits, pFile, Spec, false)) return n;
 	Close (n);
 	return 0;
 }

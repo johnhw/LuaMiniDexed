@@ -58,6 +58,15 @@ struct TWaveSpec
 	float fFormants;	// 0: harmonic n is as loud at any pitch; 1: what is at a frequency is
 };
 
+// A WAV file, as its head says it (src/lua/wavhead.lua): nFormat: the bytes of a sample, 1 to 4; 5: a float
+struct TWaveFile
+{
+	const char *pPath;
+	uint32_t nAt, nFrames;
+	unsigned nFormat, nChannels;
+	float fRate;
+};
+
 class CWave
 {
 public:
@@ -69,9 +78,9 @@ public:
 	// Twice the audio rate: before any other call
 	static void SetRate (float fHz)			{ s_fRate = fHz; }
 
-	// One to be made; pPath: 0 or "", of its shape. Its number, 1 to MaxWaves; 0 if it cannot be,
+	// One to be made; pFile: 0, of its shape. Its number, 1 to MaxWaves; 0 if it cannot be,
 	// and why (GetError; NoMemory: it is memory that is missing). One is made at a time
-	static unsigned Open (const char *pPath, const TWaveSpec &rSpec);
+	static unsigned Open (const TWaveFile *pFile, const TWaveSpec &rSpec);
 	// A step on, a fraction of a ms on a Pi 4: how much is done, 0 to 1 (1: ready); below 0: it
 	// failed, and why
 	static float Step (unsigned n);
@@ -100,7 +109,7 @@ private:
 	static const unsigned BuiltinBits = 14, Bits = 18;	// a table's length; the largest
 	friend class CMaker;
 
-	bool Make (unsigned nBits, const char *pPath, const TWaveSpec &rSpec, bool bHeap);
+	bool Make (unsigned nBits, const TWaveFile *pFile, const TWaveSpec &rSpec, bool bHeap);
 
 	static CWave s_Wave[MaxWaves + 1];
 	static const float s_MostHz[Tables];

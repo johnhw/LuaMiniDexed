@@ -28,7 +28,8 @@ using namespace pad;
 
 static const unsigned SpecFields = 9;		// (TWaveSpec's)
 
-int md_wave_open (const char *pPath, const float *pSpec, unsigned nSpec)
+int md_wave_open (const char *pPath, const float *pSpec, unsigned nSpec,
+		  uint32_t nAt, uint32_t nFrames, unsigned nFormat, unsigned nChannels, float fRate)
 {
 	if (pSpec == 0 || nSpec != SpecFields) return -1;
 	for (unsigned i = 0; i < nSpec; i++) if (!(pSpec[i] > -1e6f && pSpec[i] < 1e6f)) return -1;
@@ -42,7 +43,8 @@ int md_wave_open (const char *pPath, const float *pSpec, unsigned nSpec)
 	Spec.fTilt = pSpec[6];
 	Spec.fOdd = pSpec[7];
 	Spec.fFormants = pSpec[8];
-	const unsigned n = CWave::Open (pPath, Spec);
+	const TWaveFile File = { pPath, nAt, nFrames, nFormat, nChannels, fRate };
+	const unsigned n = CWave::Open (pPath != 0 && pPath[0] != 0 ? &File : 0, Spec);
 	return n > 0 ? (int) n : CWave::NoMemory () ? -2 : -1;
 }
 

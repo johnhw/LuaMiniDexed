@@ -202,12 +202,8 @@ float CClip::Read (unsigned nBytes)
 	for (unsigned nRead = 0; nRead < nBytes && m_nDone < m_nFrames;)
 	{
 		const uint32_t nAt = m_nAt + m_nDone * nFrame, nLeft = m_nFrames - m_nDone;
-		uint32_t n = (sizeof Buffer - nAt % 512) / nFrame;
-		if (n == 0) n = sizeof Buffer / nFrame;
-		if (n > nLeft) n = nLeft;
-		UINT nGot = 0;
-		if (   (f_tell (&s_File) != nAt && f_lseek (&s_File, nAt) != FR_OK)
-		    || f_read (&s_File, Buffer, n * nFrame, &nGot) != FR_OK || nGot != n * nFrame)
+		const uint32_t n = WavRead (&s_File, nAt, nFrame, nLeft, Buffer, sizeof Buffer);
+		if (n == 0)
 		{
 			s_pError = "it cannot be read";
 			return -1;

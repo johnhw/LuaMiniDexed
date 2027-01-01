@@ -23,6 +23,7 @@
 #ifndef _wavsamples_h
 #define _wavsamples_h
 
+#include <fatfs/ff.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -40,6 +41,16 @@ static inline int16_t WavSample (const uint8_t *p, unsigned nFormat)
 	float f;
 	memcpy (&f, p, sizeof f);
 	return (int16_t) (f > -1.0f ? (f < 1.0f ? f * 32767.0f : 32767.0f) : -32767.0f);	// (no number: -32767)
+}
+
+// Whole frames of nFrame bytes from nAt on to pBuffer (nSize bytes, more than a frame), nLeft at the most, then whole sectors: how many; 0: it cannot be read
+static inline uint32_t WavRead (FIL *pFile, uint32_t nAt, unsigned nFrame, uint32_t nLeft, uint8_t *pBuffer, unsigned nSize)
+{
+	uint32_t n = (nSize - nAt % 512) / nFrame;
+	if (n == 0) n = nSize / nFrame;
+	if (n > nLeft) n = nLeft;
+	UINT nRead = 0;
+	return (f_tell (pFile) == nAt || f_lseek (pFile, nAt) == FR_OK) && f_read (pFile, pBuffer, n * nFrame, &nRead) == FR_OK && nRead == n * nFrame ? n : 0;
 }
 
 #endif

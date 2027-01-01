@@ -10,7 +10,7 @@ local function u32(s, at) return u16(s, at) + u16(s, at + 2) * 65536 end
 
 function M.read(path)
   local f, why = io.open(path, "rb")
-  if not f then return nil, why end
+  if not f then return nil, why:find "No such" and "it is not on the card" or why end
   local function read()
     local size = f:seek "end"
     f:seek("set", 0)

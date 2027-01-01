@@ -50,7 +50,7 @@ assert(make("backwards", { "steps.wav" }, true) == 1)
 assert(make("kit", { "kit/0 broken.wav", "kit/1 kick.wav", "kit/2 snare.wav", "kit/3 hh closed.wav", "kit/4 hh open.wav", "kit/5 chat.wav" }) == 1)
 assert(#said == 1 and said[1]:find "broken.*missing", "the one that is none is said, and the rest plays")
 assert(make("tuned", { "tuned/low_C2.wav", "tuned/low_C4.wav" }) == 1)
-for name, why in pairs { text = "no WAV", empty = "no WAV", nothing = "nothing in it", law = "kind that is not read", gone = "No such" } do
+for name, why in pairs { text = "no WAV", empty = "no WAV", nothing = "nothing in it", law = "kind that is not read", gone = "not on the card" } do
   local done, got = make("bad", { name .. ".wav" })
   assert(done == nil and got:find(why), ("%s: %s"):format(name, tostring(got)))
 end
@@ -125,7 +125,7 @@ sample=2 snare.wav
 said = {}
 assert(make("rig", "rig.sfz") == 1)
 table.sort(said)
-assert(#said == 2 and said[1]:find "^rig.sfz: gone.wav: No such file or directory, and 1 more like it$" or error(table.concat(said, "\n")))
+assert(#said == 2 and said[1]:find "^rig.sfz: gone.wav: it is not on the card, and 1 more like it$" or error(table.concat(said, "\n")))
 local names = "rig.sfz: not played here: cutoff_onccN, fil_veltrack, loccN, sample=*noise, sw_last, trigger=release"
 assert(said[2] == names or error(said[2]))
 write("loopsteps.sfz", "<region> sample=steps.wav loop_mode=loop_continuous loop_start=4800 loop_end=14399")
