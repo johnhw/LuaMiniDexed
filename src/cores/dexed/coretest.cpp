@@ -75,7 +75,7 @@ void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, unsigned nWidth, in
 }
 
 // (Dexed's render is CToneGenerator's to call)
-class CBenchDexed : public Dexed
+class CBenchDexed final : public Dexed
 {
 public:
 	CBenchDexed (uint8_t nNotes, int nRate, unsigned nOver)	// (0: as the engine)

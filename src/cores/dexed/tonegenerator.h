@@ -291,7 +291,9 @@ public:
 		});
 		defer_compressor = false;
 		if (bFade) FadeCompressor (pBuffer, nFrames, fTo);
-		if (m_bHeld || (m_nCalm > 0 && --m_nCalm == 0)) EndFilters (pBuffer, nFrames);
+		bool bEnd = m_bHeld;
+		if (!bEnd && m_nCalm > 0) bEnd = --m_nCalm == 0;
+		if (bEnd) EndFilters (pBuffer, nFrames);
 
 		if (bShrink)
 		{

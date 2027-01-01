@@ -283,7 +283,8 @@ void CToneGenerator::RenderHit (THit &r, float *pL, float *pR, unsigned nFrames,
 			{
 				int n = 0;
 				for (unsigned m = 0; m < nMetals; m++) n += (int32_t) (r.nMetal[m] += nMetal[m]) >> 31;
-				y = y * (0.5f * fWhite) + (n + (int) nMetals / 2);		// (a cymbal: some of the white in it, which hides the pitches)
+				n += nMetals / 2;		// (to both sides of none)
+				y = y * (0.5f * fWhite) + n;		// (a cymbal: some of the white in it, which hides the pitches)
 			}
 			x += y * fSource;
 		}

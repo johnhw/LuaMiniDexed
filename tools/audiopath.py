@@ -69,7 +69,7 @@ Indirect = [
 	r"^CSynthEngine::(RenderShare|FinishTGs|BeginChunk|ApplyCurve|ApplyTGParam)\(",	# a CTG's; the info's pFinishFour
 	r"^CCurves::Process\(",				# CSynthEngine::ApplyCurve
 	r"^CEffects::(TakeChanges|ApplyParameter|ClearEffect|BeginSends|ProcessSteps)\(",	# the effects'
-	r"^Dexed::getSamples\(", r"^Dx7Note::renderPart\(",	# the engines'
+	r"^Dexed::getSamples(Over)?\(", r"^Dx7Note::renderPart\(",	# the engines'
 	r"^(Engine\w+|FmCore)::render\w*\(", r"^FmOpKernel::compute\w*_wave\(",	# the waves'
 	r"^void FinishFourTGs<",
 	r"^sampler::CToneGenerator::StartVoice\(",	# TinySoundFont's channels, which are not used
