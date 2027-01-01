@@ -53,7 +53,7 @@ Put in by the user on 1 January 2027; not begun. No feature goes, and nothing th
   **Before it goes:** a card from lua-1.6 or older still has such copies. Without the reading each is taken for one that its owner edited, and is used in place of the kernel's. So the upgrade has to be thought of first:
   a word in the steps, or the old copies taken out by the last release that knows them.
 
-- **The tools,** what their review of 1 January 2027 left (read, not reproduced): `tests/hw/record.sh` leaves the Pi's recorder, reverb and a held note as they are if it is cut short; the budget of `full` is 120 minutes, its rows add up to some 176, and three texts say 2 hours or 2 and a half (with stage A);
+- **The tools,** what their review of 1 January 2027 left (read, not reproduced): `tests/hw/record.sh` leaves the Pi's recorder, reverb and a held note as they are if it is cut short; the budget of `full` is 120 minutes, its rows add up to some 176, and three texts say 2 hours or 2 and a half;
   `tools/fetch_toolchain` checks no sum, and a damaged archive is never fetched again; `tests/hw/netstorm.py` has FTP's user and password fixed, where `deploy.py` reads them; `osc.py`'s `/ping` with no answer ends with 0; `new-core.sh` blames the name when there is no `g++`.
   And a lock in the repository that keeps two agents from using one Pi at once, as the one on the user's computer does.
 
