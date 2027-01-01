@@ -25,6 +25,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 22 | **A search through all menus** (Ctrl+F). To settle: what it shows for a setting that is only in the file | medium |
 | 23 | **Tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |
 | 24 | **Two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (Filter Pos and Found when empty, banks with no performance, Delete on the first performance); and a save is offered before the restart that unlocks the card | small each |
+| 25 | **Drums that hit:** up to 16 sounds, layered on a key, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
@@ -117,6 +118,28 @@ Added by the user on 1 January 2027; not begun. Lua reads the text and fills Tin
   (`seq_length`, `seq_position`), a small patch to TinySoundFont, as it has nothing of the kind.
 - **Not in it:** controllers that choose or shape samples, samples at the release of a key, the format's own effects, streaming from the card. What a file asks for and does not get is said once, in Problems.
 - **To settle first:** the samples are read whole, so how large a set may be; the limit of 128 files that a folder has; many free sets are FLAC or Ogg, and only WAV is read: a decoder, or a word in the docs on converting them.
+
+## Drums that hit
+
+Asked for by the user on 1 January 2027, after hearing the kits: they lack punch, and the hats and cymbals are thin and metallic. Not begun. [`drums`](../src/cores/drums/README.md) is a draft, so its names may change for it.
+
+**What it has now:** eight drums, and where two have a key only one plays; one rate (*Strike Rate*) for the pitch and the modulator together; a filter for the noise alone, which stands still; and every decay of one shape, a plain exponential.
+
+- **Up to 16 sounds, and layers:** every sound that has the key plays, so a kick is a sub and a click, a snare its noise and the skin below. What the eight are now, a kit may be made of twice over.
+  A hi-hat's open and closed still end each other (*Choke Group*), and a layer's sounds are struck and choked as one.
+- **Three decays for each sound,** of pitch, filter and volume; no attack, sustain or release. The modulator's: with the pitch's as now, or a fourth, to be settled by ear. Tone and noise keep a volume decay each, unless layers make that needless: then a sound is simpler, and there are more of them.
+- **The filter** moves with its decay (*Filter Depth*, down or up), and is for the whole sound, not the noise alone. Cheap: the one there is, its numbers new every 16 frames or fewer.
+- **A curve for each decay,** and a fine one: from one that holds and then drops, through a straight line, to one that falls at once and has a long tail. The transient is made there, so its steps are to be small where it matters, and the time and the shape independent of each other.
+  One way: `(exp(-c t) - exp(-c)) / (1 - exp(-c))`, t from 0 to 1, is a multiply and an add a step; c = 0 is the straight line.
+- **The first millisecond:** an envelope has a new slope every 16 frames (0.33 ms) now. If a click needs it finer, then finer for the first few only.
+- **The kits made anew** with these, and heard: the hats and cymbals fuller (more partials, or two layers), the kicks and snares with weight. Showcase 5, *Night Drive*, after them.
+
+**To settle first:**
+
+- **The cost.** A sound is 2.4 to 3.1 µs a block on a Pi 4, 6.5 to 7 with the modulator; layers are two or three a stroke. Measured with a beat and with every key at once, and what gives way when there is no room (the quietest layer first).
+- **The menus.** The drums are the farthest of any synth already: 23 items a drum, 18.2 actions to one on average ([`ui-graph.md`](ui-graph.md#what-it-found)). Sixteen with some 28 need a better way in: a sound chosen by playing its key, its items in Pitch, Filter, Volume and Noise. In the editor, the curves drawn.
+- **How many numbers:** some 450 a TG, from 190. What that does to a performance's file (only what is not the default is written), the matrix's list of targets, and the time to load.
+- **Whether the DX7's rates stay** for the decays, or milliseconds: times are plainer where a curve has its own number.
 
 ## The kernels
 

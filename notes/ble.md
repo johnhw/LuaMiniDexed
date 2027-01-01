@@ -1,7 +1,7 @@
 # Bluetooth Low Energy: MIDI, and a console
 
 > **Read it** before you change MIDI over Bluetooth ([`src/ble/`](../src/ble/README.md)), try it on a Pi, or put it in a release.
-> **State:** built, an experiment, off by default, and only in a kernel made with `BLE=1` for a Pi 3 or 4. It has met no real chip or phone.
+> **State:** built, an experiment, off by default, and only in a kernel made with `BLE=1` for a Pi 3 or 4. It works on a Pi 4 with an iPhone or iPad.
 > **In short:** a tablet, phone or computer connects to the Pi and plays it. NimBLE's host runs in one task, and the mini UART reaches the chip, so serial MIDI keeps its own. A fault ends Bluetooth, never the synth, and is not tried again by itself.
 > A console over it was weighed and left out. Tried on a Pi 4: [the trial on a real Pi](#the-trial-on-a-real-pi).
 
