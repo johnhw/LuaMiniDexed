@@ -538,7 +538,7 @@ edits, save the performance on the Pi.
   there, if it tried (Chrome asks you first). Scripts and performances are refused all the same, unless `lua.script_sysex_network` allows them.
 - A page from the web instead of a file must be named in `network.web_midi_origins`. The [patch editor's own](https://johnhw.github.io/patch_editor/index.html) is there already. A browser may refuse such a page all the same: then use the file.
 - One page at a time by the network: a new one takes the connection.
-- Bluetooth and USB serial have been tried with stand-ins only, not with a real browser and Pi.
+- USB serial was tried with a real browser and a Pi 4. Bluetooth has been tried with a stand-in only.
 
 ### As a file
 
