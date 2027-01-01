@@ -80,6 +80,9 @@
 # network.ftp_user and network.ftp_password; tools/live.py takes them from
 # the same variables). The connection is closed without BYE, on which a
 # kernel from before the review of 23 December 2026 reboots.
+#
+# Piped into head or tail, it goes on to its end when the reader has gone, and its exit status is its own (the
+# shell gives the pipe's last: set -o pipefail, or a file).
 
 import argparse
 import ftplib
@@ -93,6 +96,9 @@ import sys
 import tempfile
 import time
 import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hwconsole import Output		# noqa: E402
 
 # FTP's user and password (--user, --password set them)
 User = os.environ.get("MINIDEXED_FTP_USER", "admin")
@@ -639,6 +645,7 @@ def main():
 
 
 if __name__ == "__main__":
+	sys.stdout = Output(sys.stdout)		# (a trial, say, is not to stop half way for want of a reader)
 	try:
 		main()
 	except ftplib.all_errors as e:

@@ -30,7 +30,8 @@
 # come back instead of reading the boot log.
 #
 # Exit status: 0 if REGEX (log, send) or the exit line (run) was seen, 1 if
-# the time ran out first, 2 if the port cannot be opened.
+# the time ran out first, 2 if the port cannot be opened. Into a pipe whose
+# reader goes (| head) send and run go on to their end; a log without -t ends.
 
 import argparse
 import os
@@ -53,6 +54,32 @@ ExitLine = re.compile(r"luaapi: Exit \(")
 TelnetExitLine = re.compile(r"luaapi: Exit \(|lua: > quit\b")
 Uptime = re.compile(r"^(\d+):(\d\d):(\d\d)\.\d+ lua: booted\b")
 SettledUptime = 12	# s: a Pi up for less is not rebooted yet (cmd_run)
+
+
+class Output:
+	"""stdout that may lose its reader (... | head): what runs goes on to its end, its exit status its own, and what
+	it says after that is lost. Each text goes out at once, into a pipe too. tools/deploy.py uses it"""
+
+	def __init__(self, out):
+		self.out = out
+		self.gone = False
+
+	def write(self, text):
+		try:
+			self.out.write(text)
+			self.out.flush()
+		except BrokenPipeError:
+			self.gone = True	# (and what is started from here writes to nobody too)
+			nobody = os.open(os.devnull, os.O_WRONLY)
+			os.dup2(nobody, self.out.fileno())
+			os.close(nobody)
+		return len(text)
+
+	def flush(self):
+		pass			# (done)
+
+	def __getattr__(self, name):
+		return getattr(self.out, name)
 
 
 class SerialPort:
@@ -199,6 +226,9 @@ class Console:
 			for line in done:
 				if echo:
 					print(line, flush=True)
+					# (a log with no end, and nobody reads it: it would hold the console for good)
+					if timeout is None and getattr(sys.stdout, "gone", False):
+						return False
 				if check:
 					check(line)
 				if until is not None and until.search(line):
@@ -320,6 +350,7 @@ def main():
 	sub.add_parser("term")
 	a = p.parse_args()
 
+	sys.stdout = Output(sys.stdout)
 	con = Console(a.p, a.w)
 	ok = {"log": cmd_log, "send": cmd_send, "run": cmd_run, "term": cmd_term}[a.cmd](con, a)
 	sys.exit(0 if ok else 1)
