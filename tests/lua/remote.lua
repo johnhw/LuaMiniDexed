@@ -381,6 +381,28 @@ function M.run(log)
   synth.set(2, "volume", 70)
   now, n = told(200, "other", 3)
   check(now["tg2.volume"] == 70 and now.number == number, "has its own")
+  -- two pages on one link: each its own, and neither begins again as the other goes on
+  ask { watch = {} }
+  ask { watch = { "tg1.volume" }, page = 1 }
+  now = told(100)
+  local first_has = now["tg1.volume"] ~= nil
+  ask { watch = { "tg1.volume", "tg2.volume" }, page = 2 }
+  now = told(200)
+  check(first_has and now["tg2.volume"] == 70, "a second page's")
+  ask { watch = { "tg1.volume" }, page = 1 }
+  ask { watch = { "tg1.volume", "tg2.volume" }, page = 2 }
+  now, n = told(200)
+  check(n == 0, "both asked again: they go on", n)
+  ask { set = { "tg1.volume", 69 }, page = 1 }
+  now, n = told(200)
+  check(n == 1 and now["tg1.volume"] == 69, "what one page sets, the other is told", n)
+  for page = 3, 6 do ask { watch = { "tg3.volume" }, page = page } end
+  told(200)
+  synth.set(3, "volume", 51)
+  synth.set(1, "volume", 68)
+  now, n = told(300)
+  check(n == remote.MostPages and now["tg1.volume"] == nil, "of too many the first end", n)
+  for page = 3, 6 do ask { watch = {}, page = page } end
   ask { watch = {} }
   synth.set(1, "volume", 71)
   now, n = told(200)

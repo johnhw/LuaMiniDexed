@@ -32,7 +32,7 @@ function fakePi({ old = false } = {}) {
 	const reply = (command, status, seq = 0) => say([...Header, C.reply, command, status, ...num(seq, 2), 0xF7]);
 	const ascii = x => JSON.stringify(x).replace(/[\u0080-￿]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 	const answer = (n, x) => say([...Header, C.send, C.ask, ...num(n, 2), ...[...ascii(x)].map(c => c.charCodeAt(0)), 0xF7]);
-	pi.tell = values => { if (pi.watch) answer(pi.watch.number, { values }); };
+	pi.tell = (values, page) => { if (pi.watch) answer(pi.watch.number, { values, page }); };
 	let text = null;
 	const output = { name: 'MiniDexed', send(m) {
 		m = [...m];
@@ -133,6 +133,11 @@ test('a watch: told, asked for again, another in its place, ended, lost', async 
 	assert.deepEqual(heard, [{ 'tg1.volume': 1 }, { 'tg1.volume': 2 }]);
 	assert.ok(pi.asked.filter(x => x.watch).length >= 3, 'asked again');
 	assert.ok(pi.asked.every(x => !x.watch || (x.text === true && x.seconds * 1000 > 2 * 40)));
+	pi.tell({ 'tg1.volume': 9 }, 7);		// (another page's, that has the same number)
+	pi.tell({ 'tg1.volume': 3 }, pi.asked.at(-1).page);
+	await wait(5);
+	assert.deepEqual(heard.splice(2), [{ 'tg1.volume': 3 }], 'its own alone');
+	assert.ok(pi.asked.every(x => x.page === pi.asked[0].page), 'each request says whose it is');
 	const other = [];
 	await synth.watch(['tg2.'], a => other.push(a.values));
 	pi.tell({ 'tg2.volume': 3 });

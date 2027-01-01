@@ -228,7 +228,7 @@ export function piProtocol(sysex) {
 				return r;
 			};
 			link.request = async (number, what, ms) => parsed((await link.ask(askMessage(number, what), ms,
-				r => r.command === C.ask && numberOf(r) === number)).body);
+				r => r.command === C.ask && numberOf(r) === number && (!r.body || (parsed(r.body).page ?? what.page) === what.page))).body);
 			// (the Pi keeps one text to be read: one asked for waits for the one before)
 			let last = Promise.resolve();
 			link.text = (...a) => (last = last.catch(() => {}).then(() => text(link.ask, ...a)));

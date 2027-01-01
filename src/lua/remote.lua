@@ -51,6 +51,9 @@
 --                             seconds (10, up to 60) makes it go on; [] ends it, as a reset
 --                             does. One a link (a device and its cable); what the link itself
 --                             sets is not told back to it.
+--   "page": 5127              in any request, a number of its own: several ask on one link (two
+--                             pages open on a port), and each has its own watch, up to M.MostPages.
+--                             It is in each answer to it
 --   { "error": "why" }        for what is not a request
 --
 --   remote.description([step])   the description, as a table. step(): called often, to yield
@@ -93,6 +96,7 @@ M.MostWatched = 4000            -- values in a watch
 M.Rate = 12000                  -- bytes a second of what is watched, to a link
 M.Rates = { ttyS1 = 2400 }      -- and to a slow one (a 5-pin cable: 3125 in all)
 M.MessageBytes = 400            -- about the most of it in a message
+M.MostPages = 4                 -- watches on a link: one more, and the one asked for longest ago ends
 M.StepMs = 10                   -- how often the values watched are looked at,
 M.PerStep = 32                  -- and how many of them (a Pi 4: 3 us each)
 
@@ -404,6 +408,7 @@ local buf = ffi.new("uint8_t[?]", MostText + 9)
 
 -- Sends t as the answer to request number on a link: how many bytes; or nil and why
 local function say(link, number, t)
+  t.page = link.page
   local text = json.ascii(json.encode(t))
   if #text > MostText then return nil, "too_big" end
   scripts.put_header(buf)
@@ -477,10 +482,12 @@ local function step()
     return false                        -- (sched: no more)
   end
   if performance.busy() then return end -- (told as it is, once it is loaded)
+  local sharing = {}                    -- (a link's watches have its rate together)
   for key, w in pairs(watches) do
     if w.stale and not w.preparing then
       prepare(w, function(found, why) looked_up(w, found, why) end)
     end
+    sharing[w.link.port] = (sharing[w.link.port] or 0) + 1
   end
   local now = sched.now()
   for key, w in pairs(watches) do
@@ -490,7 +497,7 @@ local function step()
       local bytes = tell(w)
       -- (its device is gone, or a script's midi.out hook took it)
       if not bytes then watches[key] = nil
-      else w.next = now + bytes * 1e6 / (M.Rates[w.link.device] or M.Rate) end
+      else w.next = now + bytes * sharing[w.link.port] * 1e6 / (M.Rates[w.link.device] or M.Rate) end
     end
   end
 end
@@ -587,6 +594,17 @@ local function drop(key)
   if w and w.preparing then w.preparing:cancel() end
   watches[key] = nil
 end
+-- Room for one more on the link: of too many pages the one that asked longest ago (a page gone, as a rule) ends
+local function make_room(link)
+  local count, oldest = 0, nil
+  for key, w in pairs(watches) do
+    if w.link.port == link.port and key ~= link.key then
+      count = count + 1
+      if not oldest or w.asked_at < watches[oldest].asked_at then oldest = key end
+    end
+  end
+  if count >= M.MostPages then drop(oldest) end
+end
 -- (a TG plays another synth: what all that begins with "tg2." is, is another)
 function M.look_again() for _, w in pairs(watches) do w.stale = true end end
 cores.on_change(M.look_again)
@@ -598,13 +616,14 @@ function Requests.watch(link, number, request, text)
   local seconds = util.clamp(tonumber(request.seconds) or 10, 1, 60)
   local w = watches[link.key]
   if w and w.request == text then
-    w.number = number
+    w.number, w.asked_at = number, sched.now()
     if not w.preparing then return go_on(w) end
     w.asking[#w.asking + 1] = number    -- (answered once its values are known)
     return nil, "ok"
   end
   w = { link = link, request = text, asked = request.watch, text = request.text == true, next = 0,
-        number = number, seconds = seconds, asking = {} }     -- (asking: requests to be answered)
+        number = number, seconds = seconds, asked_at = sched.now(), asking = {} }     -- (asking: requests to be answered)
+  make_room(link)
   local before = watches[link.key]
   local later, a = false, nil
   prepare(w, function(found, why)
@@ -696,7 +715,8 @@ end
 function M.ask(device, cable, number, text)
   local request = json.decode(text)
   if type(request) ~= "table" then return "bad_message" end
-  local link = { device = device, cable = cable, key = device .. " " .. (cable or 0) }
+  local port, page = device .. " " .. (cable or 0), tonumber(request.page)
+  local link = { device = device, cable = cable, port = port, page = page, key = page and port .. " " .. page or port }
   local answer, status
   for name, fn in pairs(Requests) do
     if request[name] ~= nil then answer, status = fn(link, number, request, text) break end

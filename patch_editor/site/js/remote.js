@@ -37,6 +37,7 @@ const Seconds = 10, Renew = 4000;	// a watch lasts, if it is not asked for again
 export async function connectSynth(Pi, sender, output, { renew = Renew, timeout = 2000, kept = {}, progress } = {}) {
 	const link = await sender.connect(output);
 	let number = Math.floor(Math.random() * 0x4000);
+	const page = Math.floor(Math.random() * 1e9);	// (another page may be open on the same port, and hears our answers too)
 	let watched = null;		// { names, fn, numbers, timer, watcher }
 
 	// one request, asked again once if no answer comes (it may be lost;
@@ -46,7 +47,7 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 			number = (number + 1) & 0x3FFF;
 			sent(number);
 			try {
-				const answer = await link.request(number, what, timeout);
+				const answer = await link.request(number, { ...what, page }, timeout);
 				if (answer.error) throw new Error(answer.error);
 				return answer;
 			} catch (e) {
@@ -56,7 +57,7 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 	}
 
 	const synth = { onLost: () => {} };
-	link.onTold = (n, answer) => { if (watched?.numbers.has(n)) watched.fn(answer); };
+	link.onTold = (n, answer) => { if (watched?.numbers.has(n) && (answer.page ?? page) === page) watched.fn(answer); };
 
 	function ask(w) {
 		return request({ watch: w.names, text: true, seconds: Seconds, watcher: w.watcher }, n => w.numbers.add(n));

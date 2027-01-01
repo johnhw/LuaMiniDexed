@@ -16,6 +16,7 @@
   fast has CCs. If that is found too slow, numbers tied to the description's hash can be added.
 - **Each request has a number of its own,** which its answer repeats: SysEx has nothing to pair them by. The one who asks waits, and asks again: every request can be sent twice with no harm.
 - **What is not known is answered** (no such path, no such choice, not from this port), never passed over in silence.
+- **Two pages on one port do not disturb each other:** each says who it is (`page`), has its own watch, and hears only its own answers. They share the link's rate; more than four, and the one that asked longest ago ends.
 - **A watch cannot flood or be left behind:** only the last value of each parameter, at a limited rate; it ends unless it is renewed, and at a reset. A change is not sent back to the one who
   set it, and our own answers that come back are ignored: two synths joined in a ring must not talk for ever.
 - **The value is the one that is saved,** not where the matrix has moved it at this moment.
