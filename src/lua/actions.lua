@@ -417,9 +417,13 @@ builtin = {
   voice_keep = function(n)
     local menu = require "menu"
     local tg = n or menu.tg()
-    local bank, voice, there = synth.keep_voice(tg)
-    menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Not kept",
-                 bank and ("%03d:%03d %s"):format(bank, voice, synth.voice_name(tg)) or tostring(voice))
+    local name = synth.voice_name(tg)
+    local function done(bank, voice, there)
+      menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Not kept",
+                   bank and ("%03d:%03d %s"):format(bank, voice, name) or tostring(voice))
+    end
+    local ok, why = synth.keep_voice(tg, done)
+    if not ok then done(nil, why) end
   end,
   panic = function()
     require("midi").panic()

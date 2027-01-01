@@ -21,6 +21,8 @@
 --   jobs.loading()               one with load = true runs or waits
 --   jobs.busy()                  something is being done or waits to be
 --   jobs.tick()                  from main.tick(): a step of the job, or of the next one
+--   jobs.finish(kind)            if the job being done is of this kind, all its steps now: for who has the same work
+--                                to do at once (but the job itself)
 --   jobs.waiting, jobs.doing     the list, and the job being done (to read)
 --   jobs.step_us                 the longest time of each kind of step, in us ("perf stats")
 --
@@ -89,9 +91,9 @@ function M.loading()
   return false
 end
 
-function M.tick()
+function M.tick(at_once)
   if not M.busy() then return end
-  if native.md_card_busy() ~= 0 then
+  if not at_once and native.md_card_busy() ~= 0 then
     local now = tonumber(native.md_clock_us())
     busy_since = busy_since or now
     if now - busy_since < M.CardWaitUs then return end
@@ -122,6 +124,10 @@ function M.tick()
     if not step and not more then fault.warn(job.where or "performance", tostring(why)) end
     M.tell(job, step, why, step and more)
   end
+end
+
+function M.finish(kind)
+  while M.doing and M.doing.kind == kind and coroutine.running() ~= co do M.tick(true) end
 end
 
 function M.pause(name)

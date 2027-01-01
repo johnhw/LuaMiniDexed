@@ -541,29 +541,56 @@ function Core.new(name, number_of)
       if not state(tg) then return no_tg(tg) end
       return play(tg, banks.load(b, n))
     end
-    -- A TG's voice as it is now (edits and all) stored as voice n of bank b, which the TG then has
-    function S.store_voice(tg, b, n)
-      if not banks.store then return nil, "this synth's banks are not to be written: save the performance" end
+    -- What writes a bank: now, or with done by a job, beside the main loop (a card may pause for seconds in a write, and
+    -- the notes with it): then done(what write gave), and true now. The TG then has the voice of the bank and number
+    -- that write gives, unless another was chosen for it meanwhile
+    local function write_voice(tg, done, write)
       local s = state(tg)
       if not s then return no_tg(tg) end
-      local ok, err = banks.store(b, n, voice_of(tg), s.voice_kept, tg)
-      if not ok then return nil, err end
-      s.bank, s.voice = b, n
-      host.changed()
+      local voice, kept = store.copy(voice_of(tg)), s.voice_kept
+      local bank, number = s.bank, s.voice
+      local function written(b, n, there)
+        if not b then return nil, n end
+        if state(tg) == s and s.bank == bank and s.voice == number then
+          s.bank, s.voice = b, n
+          host.changed()
+        end
+        return b, n, there
+      end
+      local files, jobs = require "files", require "jobs"       -- (here: a tool that reads the synths has no card)
+      if not done then
+        jobs.finish("voice")            -- (one being written, maybe to the same file)
+        return written(write(voice, kept))
+      end
+      return jobs.add { kind = "voice", where = "TG" .. tg .. "'s voice", fn = function()
+        local b, n, there = written(files.beside(write, voice, kept))
+        if not b then return nil, n end
+        return true, nil, { b, n, there }
+      end, done = function(ok, why, got)
+        if ok then done(got[1], got[2], got[3]) else done(nil, why) end
+      end }
+    end
+
+    -- A TG's voice as it is now (edits and all) stored as voice n of bank b, which the TG then has: true, or nil and
+    -- why. With done by a job: done(ok, why)
+    function S.store_voice(tg, b, n, done)
+      if not banks.store then return nil, "this synth's banks are not to be written: save the performance" end
+      local ok, why = write_voice(tg, done and function(bank, err) done(bank and true, not bank and err or nil) end,
+        function(voice, kept)
+          local stored, err = banks.store(b, n, voice, kept, tg)
+          if not stored then return nil, err end
+          return b, n
+        end)
+      if not ok then return nil, why end
       return true
     end
 
     -- A TG's voice as it is now kept in the favourites, in their first free place, which the TG
-    -- then has: its bank and number (and true: it was there already); or nil and why
-    function S.keep_voice(tg)
+    -- then has: its bank and number (and true: it was there already); or nil and why. With done by a job:
+    -- done(those)
+    function S.keep_voice(tg, done)
       if not banks.keep then return nil, "this synth's banks are not to be written: save the performance" end
-      local s = state(tg)
-      if not s then return no_tg(tg) end
-      local b, n, there = banks.keep(voice_of(tg), s.voice_kept)
-      if not b then return nil, n end
-      s.bank, s.voice = b, n
-      host.changed()
-      return b, n, there
+      return write_voice(tg, done, banks.keep)
     end
 
     function S.voice_name(tg) return state(tg) and store.name(voice_of(tg)) or "" end

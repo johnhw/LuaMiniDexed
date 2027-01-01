@@ -22,6 +22,7 @@ local keep = require "kept"
 local channels = require "channels"
 local scripts = require "scripts"       -- (MiniDexed's SysEx header)
 local hooks = require "hooks"
+local jobs = require "jobs"
 -- Patch is required where used: the boot does not load it.
 local log = util.logger("synth")
 local band, bor, lshift, rshift = bit.band, bit.bor, bit.lshift, bit.rshift
@@ -560,6 +561,7 @@ function D.api(M, host)
   -- A bank bulk dump (4104 bytes, checked by M.sysex_kind) saved as a new
   -- bank (voices.add). Returns its number, or nil and an error.
   function M.sysex_bank_add(msg)
+    jobs.finish("voice")                -- (one being kept may be about to take the same number)
     local bank, err = voices.add(banks, ffi.string(msg + 6, voices.BankSize), "received")
     trace.write("synth", "bank_add bank=%d", bank or 0)
     received_bank = bank
@@ -571,6 +573,7 @@ function D.api(M, host)
   -- or nil and an error.
   function M.sysex_bank_ext(msg, stride)
     if not received_bank then return nil, "no bank received for it" end
+    jobs.finish("voice")
     local all, patch = {}, require "patch"
     for v = 1, voices.PerBank do
       local ops = patch.ops_from_ext(ext_read(msg + 7 + (v - 1) * 6 * stride, stride))

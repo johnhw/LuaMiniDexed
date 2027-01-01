@@ -32,9 +32,7 @@ Chosen by the user on 1 January 2027. More on each is under [Known problems](#kn
 
 Then the small mends:
 
-4. **Notes wait while a voice is stored or kept:** the files written by a job (`files.beside`), and the menu says "Stored" when it is so.
-5. **The DX7 TG's compressor, filter mode and output click as they are switched:** a short fade there; all else the same to the bit.
-6. to 9. Done (1 January 2027): the plate below 34 kHz runs at twice the rate; a watch for each live page; `debug.profile`'s own window; interrupts off in `lj_dispatch_update`.
+4. to 9. Done (1 January 2027): a voice is stored and kept by a job, and the menu says "Stored" when it is so; the DX7 TG's compressor, filter mode, output and poles fade in 256 frames; the plate below 34 kHz runs at twice the rate; a watch for each live page; `debug.profile`'s own window; interrupts off in `lj_dispatch_update`.
 
 ## For lua-1.8: tidying
 
@@ -387,7 +385,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   (only the last is offered), crossfaded loops, and folders with the samples on a drive in the lists (a name typed or scripted works).
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
 - **Notes wait while the main loop itself uses a file and the card pauses** ([`performance.md`](performance.md#latency-boot-and-memory)). The jobs' files go by a task ([`files.lua`](../src/lua/files.lua)). At once, still:
-  a voice stored or kept, and its sidecar; a script stored over SysEx; a recording of `record.save = "stop"` (the sound is muted then); a bank's voices, a checkpoint and a script read for the first time; what a script opens
+  a voice stored or kept by a script that does not ask for it by a job (`done`); a script stored over SysEx; a recording of `record.save = "stop"` (the sound is muted then); a bank's voices, a checkpoint and a script read for the first time; what a script opens
   itself. Such a one also waits if the task is in a write that the card holds up: FatFs lets one in at a time.
 - **Other main-loop steps** are under 10 ms, but for a long script compiled (13) and the dashboard laid out again as the help page closes (10; 20 to 48 in a long run, as LuaJIT compiles it anew).
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
@@ -415,7 +413,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Two names on one file:** a power cut inside a rename to another folder leaves both, and deleting one frees the other's clusters.
 - **On a Pi that loses its RAM in a reset** a hang after the first minute is not counted by the boot guard: its mark is in RAM only.
 - **A `.json` performance** whose name has letters that code page 850 has not is not listed (a `.lua` one is).
-- **The DX7 TG's own** compressor, filter mode, output and poles click as they are switched; a change of the effects' route cuts what goes out of it.
+- **A change of the effects' route** cuts what goes out of it.
 - **A change of Mono** ends a TG's notes, but the engine keeps the pitches of the keys held: with a shift changed in between, their key up may end another key's note (read, not tried).
 - **A thru route that changes** lets notes go on cable 0 of the USB device it sent to, not on its other cables.
 - **A script's algorithm whose script is not loaded** is kept by a bank, not by a performance.

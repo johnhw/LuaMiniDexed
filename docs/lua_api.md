@@ -137,7 +137,7 @@ Notes and other events at beats, from a MIDI file or a script's own, changed as 
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
 | `synth.sound(tg)`, `synth.set_sound(tg, x)` | What a TG plays, as a value (its synth, bank, voice and every edit), and played again, by it or another TG: for an undo, or a copy |
 | `synth.synths()`, `synth.synth(tg)`, `synth.play_synth(tg, name)` | The synths in this kernel (`{ { name = "pad", label = "Pad" }, ... }`); the one a TG plays, by name; another for it ([Other synths](configuring.md#other-synths)). The functions here for voices are then of the synth that the TG plays |
-| `synth.keep_voice(tg)`, `synth.store_voice(tg, bank, n)` | The TG's voice into the first free place of the favourites: its bank and number; and into the place you say (of a synth other than the DX7 only bank 128 can be written) |
+| `synth.keep_voice(tg [, done])`, `synth.store_voice(tg, bank, n [, done])` | The TG's voice into the first free place of the favourites: its bank and number; and into the place you say (of a synth other than the DX7 only bank 128 can be written). With a function as the last argument the card is written in the background, without holding up the notes, and the function is called with the answer |
 | `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` ([`library.lua`](../src/lua/library.lua) has the rest) |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |

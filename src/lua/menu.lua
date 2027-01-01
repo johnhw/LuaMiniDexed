@@ -1884,11 +1884,18 @@ H.store = { own = true,
     local bank, voice = s.store_bank, s.store_voice
     local place, there = pad3(bank) .. ":" .. pad3(voice), S.bank_voice_name(bank, voice, tg)
     local function store()
-      local ok, err = S.store_voice(tg, bank, voice)
-      if not ok then log.warn("store: %s", tostring(err)) end
+      local name = S.voice_name(tg)
+      local function done(ok)           -- (why not: the job has said it in Problems)
+        local what = not ok and card.locked() and "Read-only card" or place .. " " .. name
+        if ok then M.message("Stored in bank", "", what) else M.message("TG" .. tg, "Not stored", what) end
+      end
       handle(Back)
-      local what = not ok and card.locked() and "Read-only card" or place .. " " .. S.voice_name(tg)
-      if ok then M.message("Stored in bank", "", what) else M.message("TG" .. tg, "Not stored", what) end
+      M.message("TG" .. tg, "Storing", "Keep power on", 30000, true)    -- (till it is done)
+      local ok, err = S.store_voice(tg, bank, voice, done)
+      if not ok then
+        log.warn("store: %s", tostring(err))
+        done(nil)
+      end
     end
     if there == "" or D.of(cores.of(tg)).EmptyVoices[there] then return store() end
     ask(it, "Replace it?", ("Replace %s %s?"):format(place, there), store)

@@ -297,6 +297,33 @@ elseif part == "small" then
   S.store_voice(1, 5, 3)
   datafile.replace = replace
   check("cut between the two", world.bank:find("PLAIN", 1, true) ~= nil and (world.cut or ""):find("W5", 1, true), nil)
+
+  -- Stored and kept by a job: told when it is so; the voice is the one of when it was asked; the TG has the place,
+  -- unless it has gone to another voice since; and one at once meanwhile comes after it, and both are there
+  local said = {}
+  local function done(...) said[#said + 1] = { ... } end
+  patch.set(1, { name = "LATER" })
+  check("by a job: taken", S.store_voice(1, 5, 4, done), true)
+  patch.set(1, { name = "EDITED" })
+  check("not said yet", #said, 0)
+  settle()
+  check("said", said[1] and said[1][1], true)
+  check("as it was when asked", S.bank_voice_name(5, 4):match("%S+"), "LATER")
+  check("the TG has the place", S.get(1, "voice"), 4)
+  patch.set(1, { name = "FIRST" })
+  S.store_voice(1, 5, 6, done)
+  S.set(1, "bank", 1)
+  settle()
+  check("gone to another meanwhile", S.get(1, "bank"), 1)
+  patch.set(1, { name = "KEPT1" })
+  S.keep_voice(1, done)
+  jobs.tick()
+  patch.set(1, { name = "KEPT2" })
+  local bank, place = S.keep_voice(1)
+  settle()
+  check("two at a time: each its place", said[3] and said[3][1] == bank and place - said[3][2], 1)
+  check("the first", S.bank_voice_name(bank, place - 1):match("%S+"), "KEPT1")
+  check("the second", S.bank_voice_name(bank, place):match("%S+"), "KEPT2")
 else
   -- What is asked for is done in the order asked
   do

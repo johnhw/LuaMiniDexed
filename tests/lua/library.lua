@@ -134,7 +134,9 @@ function M.run(log)
   menu.go("/TG1/Library/Bank 10")
   menu.event("up") menu.event("up")
   local favourites = 0
+  local jobs = require "jobs"
   local function kept(what, tg)
+    while jobs.busy() do jobs.tick() end
     local a, b, c = menu.message_text()
     menu.dismiss()
     check(what .. ": said", ("%s|%s|%s"):format(a, b, (tostring(c):gsub("^%d+", "BANK"))),
@@ -147,6 +149,7 @@ function M.run(log)
   check("in the favourites", S.bank_name(favourites), "Favourites")
   local first = favourites
   menu.event("select")
+  while jobs.busy() do jobs.tick() end
   check("only once", (select(2, menu.message_text())), "Kept already")
   menu.dismiss()
   L.play(2, L.find("single b")[1])
@@ -157,6 +160,7 @@ function M.run(log)
   menu.go("/TG2/Edit Voice/Keep")
   check("its own item", lines(), "TG2|Press: keep|SINGLE B  ")
   menu.event("select")
+  while jobs.busy() do jobs.tick() end
   check("kept already", (select(2, menu.message_text())), "Kept already")
   menu.dismiss()
   S.set_wave(1, 1, "W5")
