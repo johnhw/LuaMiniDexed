@@ -11,7 +11,7 @@
 	X (int, md_clip_shape, (unsigned nShape))				\
 	/* One that a TG writes as it plays (the voice's sound.tg): of the last ten */ \
 	/* seconds or so; for one TG alone */					\
-	X (int, md_clip_ring, (void))						\
+	X (int, md_clip_ring, (float fSeconds))					\
 	/* Steps on, about nBytes: how much is done, 0 to 1 (1: ready to play); */ \
 	/* -1: it cannot be (md_clip_error) */					\
 	X (float, md_clip_step, (int nClip, unsigned nBytes))			\

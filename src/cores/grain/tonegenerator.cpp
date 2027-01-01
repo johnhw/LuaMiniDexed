@@ -68,27 +68,11 @@ void CToneGenerator::Want (unsigned nSource)
 	m_nSource = nSource;
 }
 
-bool CToneGenerator::IsClipUsed (const CClip *pClip)
+bool CToneGenerator::HasFile (const void *pClip, bool bPlayed) const
 {
-	bool bUsed = false;
-	ForEach ([&] (CToneGenerator &rTG)
-	{
-		rTG.Locked ([&]
-		{
-			if (rTG.m_pClip == pClip) bUsed = true;
-			for (const TGrain &rGrain : rTG.m_Grain) if (rGrain.pClip == pClip && rTG.IsPlayed ()) bUsed = true;
-		});
-	});
-	return bUsed;
-}
-
-void CToneGenerator::ClearClips (void)
-{
-	ForEach ([] (CToneGenerator &rTG)
-	{
-		rTG.SetVoiceParam (ParamSoundFile, 0);	// (first: a key that comes between has no clip that is to go)
-		rTG.ClearSound ();
-	});
+	if (m_pClip == pClip) return true;
+	for (const TGrain &rGrain : m_Grain) if (bPlayed && rGrain.pClip == pClip) return true;
+	return false;
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)

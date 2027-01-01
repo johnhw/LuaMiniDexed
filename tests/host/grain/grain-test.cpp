@@ -184,7 +184,7 @@ template <typename F> static Stereo Live (G *p, unsigned nFrames, F Source, size
 }
 static G *MakeLive (const std::string &rVoice)
 {
-	const unsigned nRing = CClip::OpenRing (Rate);
+	const unsigned nRing = CClip::OpenRing (Rate, 10);
 	while (CClip::Step (nRing, 0) < 1) { }
 	G *p = new G ({ G::MaxVoices, Rate, 1, 2 });
 	p->SetNumber (2);

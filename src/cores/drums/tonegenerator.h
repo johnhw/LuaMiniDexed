@@ -18,7 +18,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
-// A TG that is a drum kit: eight drums, each with keys of its own, a tone whose pitch falls and that a second sine may move, and noise,
+// A TG that is a drum kit: sixteen drums, each with keys of its own, a tone whose pitch falls and that a second sine may move, and noise,
 // white or of metal, through a filter. Or one of them over the whole keyboard, as a bass is played. src/cores/drums/README.md.
 //
 #ifndef _tonegenerator_h

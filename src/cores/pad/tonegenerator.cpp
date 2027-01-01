@@ -43,30 +43,14 @@ CToneGenerator::CToneGenerator (const TTGSetup &rSetup)
 	LoadVoiceParams (Any);
 }
 
-bool CToneGenerator::IsWaveUsed (const CWave *pWave)
+bool CToneGenerator::HasFile (const void *pWave, bool bPlayed) const
 {
-	bool bUsed = false;
-	ForEach ([&] (CToneGenerator &rTG)
+	if (m_pWave == pWave) return true;
+	for (unsigned i = 0; i < MaxVoices; i++)
 	{
-		rTG.Locked ([&]
-		{
-			if (rTG.m_pWave == pWave) bUsed = true;
-			for (unsigned i = 0; i < MaxVoices; i++)
-			{
-				if (rTG.IsPlayed () && rTG.IsOn (i) && (rTG.m_Pad[i].Source[0].pWave == pWave || rTG.m_Pad[i].Source[1].pWave == pWave)) bUsed = true;
-			}
-		});
-	});
-	return bUsed;
-}
-
-void CToneGenerator::ClearWaves (void)
-{
-	ForEach ([] (CToneGenerator &rTG)
-	{
-		rTG.SetVoiceParam (ParamWaveFile, 0);	// (first: a key that comes between has none that is to go)
-		rTG.ClearSound ();
-	});
+		if (bPlayed && IsOn (i) && (m_Pad[i].Source[0].pWave == pWave || m_Pad[i].Source[1].pWave == pWave)) return true;
+	}
+	return false;
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)

@@ -64,30 +64,11 @@ CToneGenerator::~CToneGenerator (void)
 	delete [] m_pVoice;
 }
 
-bool CToneGenerator::IsFontUsed (const CFont *pFont)
+bool CToneGenerator::HasFile (const void *pFont, bool bPlayed) const
 {
-	bool bUsed = false;
-	ForEach ([&] (CToneGenerator &rTG)
-	{
-		rTG.Locked ([&]
-		{
-			if (rTG.m_pFont == pFont) bUsed = true;
-			for (unsigned n = 0; n < SampleVoices; n++)
-			{
-				if (rTG.IsPlayed () && IsOn (rTG.m_pVoice[n]) && rTG.m_pVoice[n].pFont == pFont) bUsed = true;
-			}
-		});
-	});
-	return bUsed;
-}
-
-void CToneGenerator::ClearFonts (void)
-{
-	ForEach ([] (CToneGenerator &rTG)
-	{
-		rTG.SetVoiceParam (ParamFontFile, 0);	// (first: a key that comes between has none that is to go)
-		rTG.ClearSound ();
-	});
+	if (m_pFont == pFont) return true;
+	for (unsigned n = 0; n < SampleVoices; n++) if (bPlayed && IsOn (m_pVoice[n]) && m_pVoice[n].pFont == pFont) return true;
+	return false;
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)

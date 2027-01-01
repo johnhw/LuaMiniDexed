@@ -15,6 +15,7 @@ local files = samplefiles.of("grain", "sound")
 local M = {}
 
 M.StepBytes = 16384     -- of a file, in a pass of the main loop
+M.RingSeconds = 10      -- of another TG's sound, kept to make grains of (1 to 120): 1 MB at 48 kHz, for each TG that listens
 M.Keep = 30000          -- ms a sound that nobody plays is kept
 
 function M.key(file, get, tg)
@@ -42,7 +43,7 @@ M.lists = {
     names = function() return files.names end,
     open = function(key)
       local native = require "native"
-      if key:find "^/live_sound_" then return result(native.md_clip_ring()) end
+      if key:find "^/live_sound_" then return result(native.md_clip_ring(M.RingSeconds)) end
       if key:sub(1, 1) == "/" then return result(native.md_clip_shape(files.shape(key:sub(2)))) end
       local path = samplefiles.path(key)
       local w, why = require("wavhead").read(path)

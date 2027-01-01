@@ -407,11 +407,15 @@ private:
 		const bool bHeld = m_bHeld;
 		m_bHeld = false;
 		for (uint8_t i = 0; i < used_notes; i++) if (voices[i].live) return;
-		float fMost = bHeld ? 1 : 0;
-		for (unsigned i = 0; i < nFrames; i++) fMost = fmaxf (fMost, fabsf (pBuffer[i]));
-		if (fMost < 1e-5f) return;
-		for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= bHeld ? 0 : (float) (nFrames - 1 - i) / nFrames;
-		Dexed::clearSound ();
+		if (bHeld) memset (pBuffer, 0, nFrames * sizeof *pBuffer);
+		else
+		{
+			float fMost = 0;
+			for (unsigned i = 0; i < nFrames; i++) fMost = fmaxf (fMost, fabsf (pBuffer[i]));
+			if (fMost < 1e-5f) return;
+			for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= (float) (nFrames - 1 - i) / nFrames;
+		}
+		Dexed::clearSound ();			// (the filter would sing again)
 		m_bHeld = true;
 	}
 

@@ -801,7 +801,8 @@ extern "C"
 	/* Recording (core/recording.h, notes/recording.md). The memory: */ \
 	/* nSeconds at the output's rate and channels, leaving nReserveMB */ \
 	/* free; the seconds given (less if there is not the room; a */ \
-	/* block set aside before is used again if it is large enough) */ \
+	/* block set aside before is used again if it is large enough). Below */ \
+	/* 0: a third of what is free is left for others (a small Pi) */ \
 	X (double, md_record_alloc, (double nSeconds, int nReserveMB)) \
 	/* bLoop: keep the last nSeconds, or stop after them (0: all the */ \
 	/* memory); what was held is forgotten. 1, or 0 while recording */ \
@@ -974,11 +975,10 @@ extern "C"
 	/* The screen held for nMillis (at most 10000; 0: let go now) once */ \
 	/* all of it is drawn, as the frames draw it (within their budget; */ \
 	/* not drawn within 2 s: let go): what changes behind it shows when */ \
-	/* it ends (screen.splash). pChars, pAttrs: these cells held, row by */ \
+	/* it ends (screen.splash). pCodes, pAttrs: these cells held, row by */ \
 	/* row, nCells of them, all of the screen's (else what is on it) */ \
-	X (void, md_screen_freeze, (unsigned nMillis, const char *pChars, const uint16_t *pAttrs, unsigned nCells)) \
-	/* Variant of freeze with CP437 or fine tile codes. */ \
-	X (void, md_screen_freeze_codes, (unsigned nMillis, const uint16_t *pCodes, const uint16_t *pAttrs, unsigned nCells)) \
+	/* (a code: a character of code page 437, or a fine tile) */ \
+	X (void, md_screen_freeze, (unsigned nMillis, const uint16_t *pCodes, const uint16_t *pAttrs, unsigned nCells)) \
 	/* Text (UTF-8, nBytes) as the screen's cells (code page 437), nSize */ \
 	/* at most: how many. nMissing: the cell of a character it has not */ \
 	X (unsigned, md_cells, (const char *pText, unsigned nBytes, char *pCells, unsigned nSize, int nMissing)) \

@@ -276,10 +276,16 @@ int main (void)
 			Run (rE, 800, 0);
 			char Text[160];
 			const float fAfter = rE.GetTGPeak (0);
+			rE.SetTGControl (0, CTG::ControlPanic, 0);	// (a second one, as a sequencer's stop sends many: not the next note's)
+			Run (rE, 20, 0);
 			rE.KeyDown (60, 100, 0);
 			Run (rE, 100, 0);
 			snprintf (Text, sizeof Text, "%s x%u, chunks of %u, filter %u at resonance 99: %.3f, after a panic %g, and the next note %.3f", rE.GetTG (0)->GetInfo ()->pName, nTimes, Frames, nMode, fSung, fAfter, rE.GetTGPeak (0));
 			Check (fAfter < 1e-5f && rE.GetTGPeak (0) > 0.5f * fSung, Text);
+			rE.KeyUp (60, 0);
+			Run (rE, 1200, 0);
+			snprintf (Text, sizeof Text, "%s x%u, chunks of %u, filter %u: with no panic after it, it sings on: %.3f", rE.GetTG (0)->GetInfo ()->pName, nTimes, Frames, nMode, rE.GetTGPeak (0));
+			Check (rE.GetTGPeak (0) > 1e-3f || nCore == Square, Text);	// (its notes are too quiet to set the filter off)
 			rE.SetTGControl (0, CTG::ControlPanic, 0);
 			Run (rE, 10, 0);
 		}

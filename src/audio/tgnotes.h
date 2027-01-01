@@ -46,8 +46,10 @@
 //	void LegatoNote (unsigned i)			if more than its pitch is to change: it goes on at another key
 //	void StopNote (unsigned i)			the same: it is given up (below)
 //	void OnClear (void)				if it has more than its notes to forget, a filter
-//	void OnPanic (void)				if it sounds with no note: that ends too, without a click
 //							after them: every note has ended (ClearSound)
+//	void OnPanic (void)				if it sounds with no note: that ends too, without a click
+//	bool HasFile (const void *p, bool bPlayed)	if it plays files: whether it has this one, or, if the TG is played, a
+//							note that still sounds has (IsFileUsed, ClearFiles)
 //	bool IsSounding (void)				if it may sound with no note there: it does
 //
 // each called under the lock, and public. RenderBlock goes through the notes with IsOn (i),
@@ -111,6 +113,23 @@ public:
 		m_Tone.Process (pBuffer, TCore::Channels == 2 ? pBuffer + nFrames : 0, nFrames);
 		this->m_SpinLock.Release ();
 		return false;
+	}
+
+	// Core 0, for a core that plays files (HasFile): whether any TG has this one, or a note of it that still sounds; and
+	// every TG silent and with none, whose number is the voice's parameter nParam (Lua starts again)
+	static bool IsFileUsed (const void *pFile)
+	{
+		bool bUsed = false;
+		CBase::ForEach ([&] (TCore &rTG) { rTG.Locked ([&] { bUsed = bUsed || rTG.HasFile (pFile, rTG.IsPlayed ()); }); });
+		return bUsed;
+	}
+	static void ClearFiles (unsigned nParam)
+	{
+		CBase::ForEach ([&] (TCore &rTG)
+		{
+			rTG.SetVoiceParam (nParam, 0);		// (first: a key that comes between has none that is to go)
+			rTG.ClearSound ();
+		});
 	}
 
 	void SetGain (float fGain)			{ m_fGain = fGain; }

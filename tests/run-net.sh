@@ -8,8 +8,7 @@
 #
 #   static     static address, FTP, syslog, UDP MIDI; the link goes down,
 #              up, down and back (tests/cmd/net-link.cmd)
-#   dhcp       DHCP (QEMU's answer does not reach Circle: never ready; the
-#              link is not forced up: mDNS cannot publish without an address)
+#   dhcp       DHCP, which QEMU answers
 #   noaddr     neither DHCP nor an address: DHCP, as above
 #   minimal    static address, FTP off, syslog on without a server
 #   nodevice   ethernet, but no network device

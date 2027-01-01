@@ -332,11 +332,18 @@ const library = libraryDialog({ state, sound, voices: DX7.voices,
 
 // ---- files dropped on the page (drop.js): for the TG under them, or the one shown last
 
+// (which synths do)
+const takers = name => {
+	const who = cores.list.filter(c => c.takes?.(name)).map(c => c.Label);
+	return who.length ? ` (${who.join(', ')}: yes)` : '';
+};
 async function importDropped(files, t) {
 	const kinds = files.map(kindOf), all = k => files.filter((f, i) => kinds[i] === k);
 	const voices = [...all('dx7'), ...all('zip')], wrong = [];
 	for (const f of all('performance')) importPerf(f);
-	for (const f of all('tg')) await importTG(t, f);
+	const [one, ...more] = all('tg');
+	if (one) await importTG(t, one);
+	if (more.length) wrong.push(`one TG at a time: ${one.name} is there, not ${more.map(f => f.name).join(', ')}`);
 	if (voices.length === 1) await importTG(t, voices[0]);
 	else if (voices.length) {			// (many: into the library, for a TG that plays the DX7)
 		const to = [t, ...state.root.tg.keys()].find(k => coreOf(k) === DX7);
@@ -345,7 +352,7 @@ async function importDropped(files, t) {
 	}
 	for (const f of all('sound')) {
 		const c = coreOf(t), got = c?.takes?.(f.name);
-		if (!got) { wrong.push(`${f.name}: TG ${t + 1} plays ${c?.Label ?? 'a synth that is not here'}, which takes no such file (Sampler, Pad and Granular do)`); continue; }
+		if (!got) { wrong.push(`${f.name}: TG ${t + 1} plays ${c?.Label ?? 'a synth that is not here'}, which does not take it${takers(f.name)}`); continue; }
 		keepVoice(t);
 		state.begin(`file: TG ${t + 1}, ${f.name}`);
 		state.set(`tg.${t}.voice_data.${got.path}`, got.value);

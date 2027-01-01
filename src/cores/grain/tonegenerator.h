@@ -61,11 +61,24 @@ public:
 
 	// Core 0: whether any TG has the clip, or a grain that still sounds; and every TG silent, with the kernel's own (Lua
 	// starts again)
-	static bool IsClipUsed (const CClip *pClip);
-	static void ClearClips (void);
+	static bool IsClipUsed (const CClip *p)	{ return IsFileUsed (p); }
+	static void ClearClips (void)		{ ClearFiles (ParamSoundFile); }
+	bool HasFile (const void *p, bool bPlayed) const;
 	// A grain by itself: false if there are as many as there may be
 	bool Ask (const TAsked &rAsked);
 	unsigned GetGrains (void);
+
+	// The base's, and first the memory for what another TG plays, which is not taken under the lock
+	void SetVoiceParam (unsigned n, float fValue)
+	{
+		if (n == ParamSoundTg) Listen (fValue);
+		CTGNotes::SetVoiceParam (n, fValue);
+	}
+	void LoadVoiceParams (const float *pValues)
+	{
+		Listen (pValues[ParamSoundTg]);
+		CTGNotes::LoadVoiceParams (pValues);
+	}
 
 	// What the base calls, under the lock
 	void OnVoiceParam (unsigned n, float fValue);
@@ -102,6 +115,7 @@ private:
 	TGrain *FreeGrain (void);
 	void WriteRing (unsigned nFrames);
 	void Want (unsigned nSource);
+	void Listen (float fSource)		{ if (fSource >= 1 && CTap::Room ((unsigned) fSource - 1)) CTap::Room (m_nTG); }
 	void Cut (TGrain &rGrain, const CClip *pClip, float fPosition, float fFrames, float fStep, float fShape, float fGain, float fPan, float fWidth);
 	void StartGrains (unsigned i, const float *pParam, float fPitch, unsigned nFrames);
 	void Read (TGrain &rGrain, float fPitch, float *pL, float *pR, unsigned nFrames);

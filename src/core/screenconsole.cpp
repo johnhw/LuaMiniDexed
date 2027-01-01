@@ -830,7 +830,7 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 
 // The cells kept as they are now, or as given; the frames draw them, and once
 // they are sent out (Update), the hold begins
-void CScreenConsole::Freeze (unsigned nMillis, const char *pChars, const u16 *pAttrs, const u16 *pCodes)
+void CScreenConsole::Freeze (unsigned nMillis, const u16 *pCodes, const u16 *pAttrs)
 {
 	CancelFreeze ();
 	if (nMillis == 0 || IsBlank ())
@@ -838,10 +838,10 @@ void CScreenConsole::Freeze (unsigned nMillis, const char *pChars, const u16 *pA
 		return;
 	}
 	memcpy (m_FreezeCells, m_Cells, sizeof m_FreezeCells);
-	for (unsigned i = 0; pAttrs != 0 && (pChars != 0 || pCodes != 0) && i < Rows * Columns; i++)
+	for (unsigned i = 0; pAttrs != 0 && pCodes != 0 && i < Rows * Columns; i++)
 	{
 		TCell &rCell = m_FreezeCells[i / Columns][i % Columns];
-		rCell.Char = pCodes != 0 ? pCodes[i] : (u8) pChars[i];
+		rCell.Char = pCodes[i];
 		rCell.Attr = pAttrs[i];
 	}
 	m_nFreezeMillis = nMillis < MaxFreezeMillis ? nMillis : MaxFreezeMillis;

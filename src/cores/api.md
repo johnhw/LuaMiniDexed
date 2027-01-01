@@ -154,6 +154,8 @@ of `Render`, and all that the host asks about notes. The core has these, public,
 | `LegatoNote (i)` | if more than its pitch is to change as it goes on at another key (mono) |
 | `ReleaseNote (i)`, `StopNote (i)` | if it is to know that a note is let go, or given up |
 | `OnClear ()` | if it has more to forget than its notes, which have all ended: a filter after them |
+| `OnPanic ()` | if it sounds with no note: that is to end as well, without a click |
+| `HasFile (file, played)` | if it plays files: whether it has this one, or, while the TG is `played`, a note that still sounds has. `IsFileUsed (file)` and `ClearFiles (parameter)` are then there for its natives |
 | `IsSounding ()` | if it may sound with no note there (the sampler's voices that fade): that it does |
 
 As it renders it reads what a note is, `m_Note[i]`: `uchKey`, `uchVelocity`, `State` (`NoteReleased`: let go), and `fGain`, **to which it ramps the note over

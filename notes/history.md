@@ -38,6 +38,7 @@ The releases: `git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-
 |---|---|
 | 1 | **Stages 16 to 36 of [the plan for lua-1.8](plan-1.8.md),** then the docs and the oldest code read again |
 | 1 | **A bug hunt of everything,** before lua-1.8: five hunters, 57 faults, none that a hunter saw halt the Pi. The worst: a second finger on a slider of the patch editor ended saving without a word; a pack installed from a drive hid a performance of the user's that had the same number; a loop's save that a pulled drive cut short could not be made again whole. The reports are in `~/build/hunt-2027-01-01/`, not in the repository. The Pi then showed that a panic did not silence the analogue synth: the host's test had chunks of 256 frames only, and the Pi has 128 |
+| 1 | **A code review of all that is new since lua-1.7,** by four reviewers the same day: 55 findings. The worst: a System Reset during an Install from a drive ended it for good, which a mend of that day had brought in; a TG soloed and then muted left every TG silent. A reviewer's "nobody calls it" was wrong once: an example script does. The reports are in `~/build/review-2027-01-01/`, not in the repository |
 
 ## The code review of 23 December 2026
 

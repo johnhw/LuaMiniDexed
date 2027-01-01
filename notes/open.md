@@ -87,6 +87,22 @@ Found, minor, and not mended. The reports: `~/build/hunt-2027-01-01/`, on the us
 - **The sampler with Loop on, and a kit of WAVs:** a drum has a release of 100 s, so that it sounds to its end, and a loop goes round through that. Maybe meant.
 - **A USB drive swapped for another within half a second,** or while a file is written, keeps the first one's name and free space, so that `record.target` by name may mean the wrong drive. The driver would have to count connections.
 
+## From the review of 1 January 2027
+
+Of what is new since lua-1.7. The faults are mended. These make the code shorter and change nothing that a player meets, so they wait for the user's word:
+
+- **A synth's choices and defaults are typed again in C++.** A choice put in the middle of a Lua list would play another sound, and no check says so. `tools/generate.lua` could write them, as it does the parameters' names (30 lines fewer); then the names of the envelopes and LFOs in `notemod.h` and `dx7notes.h` (70).
+- **The same small sums** (decibels, tuning, random numbers, the vectors' types) are in up to seven synths: to `src/audio` (40 lines), the sound the same to the bit.
+- **The pad reads a WAV's head by itself,** with other limits than the sampler's and the granular synth's, so that an odd file plays in two of the three (55 lines).
+- **The menus' engine is handed to its parts in five ways:** one table, one `install (E)` (45 lines). *Program* and *Bank* up and down belong in `menu/sounds.lua` (15).
+- **Six synths' host tests have the same helpers** (75 lines). The editor's number texts are a copy of `kinds.lua`'s, and agree, but no test holds them together.
+- **For the example scripts:** `performance.playable (id)`, as `showcase.lua` reads a performance's file as text, and `tempo.beats ("1/4")`.
+
+To be heard or measured first:
+
+- ***Brighter* as a knob turns:** each step puts the voice back before it moves it again, which may tick (`coreasked.lua`, `feel_target`).
+- **A collection of all garbage** once Lua was refused memory: how long a pause that is on a Pi.
+
 ## For lua-1.9
 
 Put in by the user on 1 January 2027. Nothing here is begun before lua-1.8 is out.

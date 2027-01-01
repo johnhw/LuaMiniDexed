@@ -67,22 +67,12 @@ void md_screen_reset (void)
 	if (s_pScreenConsole != 0) s_pScreenConsole->Reset ();
 }
 
-void md_screen_freeze (unsigned nMillis, const char *pChars, const uint16_t *pAttrs, unsigned nCells)
+void md_screen_freeze (unsigned nMillis, const uint16_t *pCodes, const uint16_t *pAttrs, unsigned nCells)
 {
 	bool bCells = nCells == CScreenConsole::Rows * CScreenConsole::Columns;
 	if (s_pScreenConsole != 0)
 	{
-		s_pScreenConsole->Freeze (nMillis, bCells ? pChars : 0, bCells ? pAttrs : 0);
-	}
-}
-
-void md_screen_freeze_codes (unsigned nMillis, const uint16_t *pCodes, const uint16_t *pAttrs,
-			     unsigned nCells)
-{
-	bool bCells = nCells == CScreenConsole::Rows * CScreenConsole::Columns;
-	if (s_pScreenConsole != 0)
-	{
-		s_pScreenConsole->Freeze (nMillis, 0, bCells ? pAttrs : 0, bCells ? pCodes : 0);
+		s_pScreenConsole->Freeze (nMillis, bCells ? pCodes : 0, bCells ? pAttrs : 0);
 	}
 }
 

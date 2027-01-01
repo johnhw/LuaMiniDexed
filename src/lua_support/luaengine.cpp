@@ -216,6 +216,7 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 		(*s_pBaseAlloc) (pParam, pBlock, nOldSize, 0);
 	}
 	s_nLuaBytes += (long long) nNew - (long long) nOld;
+	if (s_nLuaBytes > s_nCeiling) s_nCeiling = s_nMemoryLimit;	// (more than was refused once: the heap was short for a while only)
 
 	return pResult;
 }

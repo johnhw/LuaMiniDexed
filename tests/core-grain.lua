@@ -48,7 +48,7 @@ function M.single()                     -- a script's own, and what it may not s
   print("WRONG2", S.grain(99, {}))
   local n = 0
   while S.grain(1, { size = 500 }) do n = n + 1 end
-  print("MOST", n + 2)
+  print("MOST", n + 2 == math.min(128, 8 * N.md_tg_voices(1)), n + 2)
 end
 function M.notes()                      -- every TG, as many notes as it has, dense
   for tg = 1, N.md_tg_count() do

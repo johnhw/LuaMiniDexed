@@ -45,8 +45,8 @@ public:
 	// Of a file: its samples' place, form (audio/wavsamples.h) and rate, and the key it was played at
 	static unsigned Open (const char *pPath, uint32_t nAt, uint32_t nFrames, unsigned nFormat, unsigned nChannels, float fRate, unsigned nRoot);
 	static unsigned Open (TShape Shape);
-	// A ring for the last ten seconds or so at fRate, for one TG alone: silence, until that TG writes
-	static unsigned OpenRing (float fRate);
+	// A ring for the last fSeconds at fRate, or somewhat more, for one TG alone: silence, until that TG writes
+	static unsigned OpenRing (float fRate, float fSeconds);
 	// About nBytes of the file, or as many samples computed: how much is done, 0 to 1 (1: ready); below 0: it failed, and why
 	static float Step (unsigned n, unsigned nBytes);
 	// Given up, ready or not. The caller knows that no TG has it (CToneGenerator::IsClipUsed)

@@ -145,7 +145,7 @@ async function bluetooth(_, { api = globalThis.navigator?.bluetooth } = {}) {
 async function serial(_, { api = globalThis.navigator?.serial, baudRate = 31250 } = {}) {
 	const cable = await api.requestPort();
 	await cable.open({ baudRate });
-	let reader = cable.readable.getReader(), ended = false;
+	let reader, ended = false;
 	const writer = cable.writable.getWriter();
 	const tried = async f => { try { await f(); } catch { /* (pulled out) */ } };
 	const { port, arrived, gone } = createPort('USB serial', m => { writer.write(m).catch(() => gone()); }, async () => {
@@ -162,7 +162,7 @@ async function serial(_, { api = globalThis.navigator?.serial, baudRate = 31250 
 		for (let was = null; !ended && cable.readable && cable.readable !== was;) {
 			was = cable.readable;
 			try {
-				if (was.locked === false) reader = was.getReader();
+				reader = was.getReader();
 				for (;;) {
 					const { value, done } = await reader.read();
 					if (done) { ended = true; break; }

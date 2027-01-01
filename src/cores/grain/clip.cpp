@@ -135,11 +135,10 @@ unsigned CClip::Open (TShape Shape)
 	return n;
 }
 
-unsigned CClip::OpenRing (float fRate)
+unsigned CClip::OpenRing (float fRate, float fSeconds)
 {
-	static const float Seconds = 10;
 	unsigned n, nFrames = 1 << 16;
-	while (nFrames < Seconds * fRate) nFrames *= 2;
+	while (nFrames < fSeconds * fRate) nFrames *= 2;
 	CClip *p = Free (n);
 	if (p == 0 || !p->Room (nFrames, 1, fRate)) return 0;
 	p->m_nMask = nFrames - 1;

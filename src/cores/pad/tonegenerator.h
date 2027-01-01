@@ -50,8 +50,9 @@ public:
 
 	// Core 0: whether any TG has the wave, or a note that still sounds has it; and every TG
 	// silent, with the kernel's own (Lua starts again)
-	static bool IsWaveUsed (const CWave *pWave);
-	static void ClearWaves (void);
+	static bool IsWaveUsed (const CWave *p)	{ return IsFileUsed (p); }
+	static void ClearWaves (void)		{ ClearFiles (ParamWaveFile); }
+	bool HasFile (const void *p, bool bPlayed) const;
 
 	// What the base calls, under the lock
 	void OnVoiceParam (unsigned n, float fValue);

@@ -1160,7 +1160,7 @@ function M.splash(art, ms, row)
                                under = { codes = ffi.new("uint16_t[?]", n), attrs = ffi.new("uint16_t[?]", n) } }, Pane)
   ok, err = pcall(alone, sheet, art, row)
   if not ok then return nil, err end
-  native.md_screen_freeze_codes(ms, sheet.under.codes, sheet.under.attrs, n)
+  native.md_screen_freeze(ms, sheet.under.codes, sheet.under.attrs, n)
   return true
 end
 

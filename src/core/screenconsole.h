@@ -158,14 +158,14 @@ public:
 	// a space. How many there are, nSize at most
 	static unsigned Cells (char *pTo, unsigned nSize, const char *pFrom, unsigned nBytes,
 			       char chMissing);
-	// The screen as it is now, or (pChars and pAttrs, not 0) these cells,
+	// The screen as it is now, or (pCodes and pAttrs, not 0) these cells,
 	// Rows * Columns of them, held for nMillis (at most MaxFreezeMillis;
 	// 0: let go now), once the frames have drawn it (within their budget;
 	// not drawn within MaxFreezeDrawMicros: let go) and sent it out: the
 	// cells, the log and layouts change as ever behind it, and show when
 	// it ends (a splash)
 	// (While blanked: no freeze; while being shown again, one may start.)
-	void Freeze (unsigned nMillis, const char *pChars, const u16 *pAttrs, const u16 *pCodes = 0);
+	void Freeze (unsigned nMillis, const u16 *pCodes, const u16 *pAttrs);
 	// The screen black (bBlank; burn-in on a stage TV or an OLED panel):
 	// the frames draw it black (within their budget), send that out, and
 	// then draw and send nothing; the cells, the log and layouts change as

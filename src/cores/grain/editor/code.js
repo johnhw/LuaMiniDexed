@@ -11,7 +11,7 @@ export const lists = {
 		dropped: name => (/\.wav$/i.test(name) ? { value: name, to: `samples/${name}` } : null),
 		key: (file, get, tg) => (get('tg') > 0 ? `/live_sound_${tg}` : file !== '' ? file : `/${get('shape')}`),
 		// place(name, v): where v is among the choices of a parameter of the group
-		open: (key, place) => key.startsWith('/live_sound_') ? ['md_clip_ring'] : ['md_clip_shape', Math.max(0, place('shape', key.slice(1)))],
+		open: (key, place) => key.startsWith('/live_sound_') ? ['md_clip_ring', 10] : ['md_clip_shape', Math.max(0, place('shape', key.slice(1)))],
 		step: 'md_clip_step',
 		close: 'md_clip_close',
 		error: 'md_clip_error',

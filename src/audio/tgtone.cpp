@@ -245,6 +245,7 @@ void CTGTone::Process (float *pLeft, float *pRight, unsigned nFrames)
 	const bool bNothing = (m_bCalm || m_bHeld) && IsSilent (pLeft, nFrames) && IsSilent (pRight, nFrames);
 	if (m_bHeld && bNothing)
 	{
+		m_bCalm = false;			// (a second panic has nothing more to end)
 		memset (pLeft, 0, nFrames * sizeof *pLeft);
 		if (pRight != 0) memset (pRight, 0, nFrames * sizeof *pRight);
 		return;

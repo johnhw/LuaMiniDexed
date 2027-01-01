@@ -34,20 +34,20 @@ class CTap
 public:
 	static const unsigned TGs = 64, MostFrames = 4096;	// (CConfig's; synthengine.cpp has it checked)
 
-	// Core 0: somebody wants TG nTG's (from 0), or does not any more. Memory for it stays. false: there is none
-	static bool Want (unsigned nTG, bool bWant)
+	// Core 0: memory for what TG nTG plays (from 0), which then stays. Not under a TG's lock. false: there is none
+	static bool Room (unsigned nTG)
 	{
 		if (nTG >= TGs) return false;
 		TTap &r = Tap (nTG);
-		if (!bWant)
-		{
-			if (r.nWanted > 0) __atomic_fetch_sub (&r.nWanted, 1, __ATOMIC_RELAXED);	// (one that there was no memory for was not counted)
-			return true;
-		}
-		if (r.pFrames == 0) r.pFrames = new (std::nothrow) float[2 * MostFrames];
-		if (r.pFrames == 0) return false;
-		__atomic_fetch_add (&r.nWanted, 1, __ATOMIC_RELEASE);
-		return true;
+		if (r.pFrames != 0) return true;
+		float *const p = new (std::nothrow) float[2 * MostFrames];
+		__atomic_store_n (&r.pFrames, p, __ATOMIC_RELEASE);
+		return p != 0;
+	}
+	// Somebody wants it, or does not any more
+	static void Want (unsigned nTG, bool bWant)
+	{
+		if (nTG < TGs) __atomic_fetch_add (&Tap (nTG).nWanted, bWant ? 1 : -1, __ATOMIC_RELEASE);
 	}
 
 	// The chunk's start, before any TG is rendered
@@ -55,7 +55,10 @@ public:
 	static uint32_t Chunk (void)	{ return Number (); }
 
 	// Whoever renders the TG: whether to give it, and nFrames of it from nFrom on (one side, or both), each the mean of nTimes samples
-	static bool IsWanted (unsigned nTG)	{ return nTG < TGs && __atomic_load_n (&Tap (nTG).nWanted, __ATOMIC_ACQUIRE) > 0; }
+	static bool IsWanted (unsigned nTG)
+	{
+		return nTG < TGs && __atomic_load_n (&Tap (nTG).nWanted, __ATOMIC_ACQUIRE) > 0 && __atomic_load_n (&Tap (nTG).pFrames, __ATOMIC_ACQUIRE) != 0;
+	}
 	static void Give (unsigned nTG, const float *pL, const float *pR, unsigned nFrom, unsigned nFrames, unsigned nTimes = 1)
 	{
 		TTap &r = Tap (nTG);
