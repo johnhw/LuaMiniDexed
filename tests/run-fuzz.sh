@@ -58,11 +58,21 @@ fi
 SEEDS=1
 [ -n "$HOST" ] && [ "$1" = --seeds ] && { SEEDS=$2; shift 2; }
 
+# What is left after the options and the name. (One out of its place, or a word that is no fuzz's, was taken for SECONDS,
+# and some fuzz ran)
+arguments() {
+	[ $# -le 4 ] && [[ $SEEDS =~ ^[1-9][0-9]*$ && ${1:-60} =~ ^[1-9][0-9]*$ && ${2:-1} =~ ^([0-9]+|random)$ && ${3:-nil} =~ ^([1-9][0-9]*|nil)$ && ${4:-nil} =~ ^([0-9]+|nil)$ ]] && return
+	sed -n '/^# Usage/,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"
+	echo "run-fuzz.sh: what is \"$*\"? (above: what it takes, and in which order)" >&2
+	exit 2
+}
+
 H=$(cd "$(dirname "$0")" && pwd)/hostkernel
-if [ -n "$HOST" ] && { [ "$1" = all ] || [ "$SEEDS" -gt 1 ]; }; then
+if [ -n "$HOST" ] && { [ "$1" = all ] || [ "$SEEDS" != 1 ]; }; then
 	WHAT=$1
 	[ "$WHAT" = all ] && WHAT="fuzz api ui notes"
 	shift
+	arguments "$@"
 	SEED=${2:-1}
 	[ "$SEED" = random ] && SEED=$RANDOM
 	echo "run-fuzz.sh: $WHAT at once in the host kernel${SAN:+ with the sanitizers}, ${1:-60} s each, seed $SEED${HOST_CARD_FAIL:+, the card failing ($HOST_CARD_FAIL)}$([ "$SEEDS" -gt 1 ] && echo " to $((SEED + SEEDS - 1))")"
@@ -113,12 +123,13 @@ case $1 in
 	fuzz) NAMES=(fuzz); shift ;;
 	*) NAMES=(fuzz) ;;
 esac
+arguments "$@"
 NAME=$(IFS=-; echo "${NAMES[*]}")
 if [ -n "$HOST" ]; then
 	export QOUT=$H/out/$NAME${FUZZ_TAG:+-$FUZZ_TAG} RUNNER=$H/run.sh HOSTCHECK=${SAN:+san}
 	mkdir -p "$QOUT"
 	# (one build at a time: all's four, or a suite's, in this clone)
-	flock "$H/out/build.lock" make -s -C "$H/../../src" -f ../tests/hostkernel/Makefile -j"$(nproc)" ${SAN:+SAN=1} > "$QOUT/build.log" 2>&1 ||
+	flock "$H/out/build.lock" make -s -C "$H/../../src" -f ../tests/hostkernel/Makefile -j"${JOBS:-$(nproc)}" ${SAN:+SAN=1} > "$QOUT/build.log" 2>&1 ||
 		{ grep -E "error|undefined" "$QOUT/build.log" | head >&2; echo "run-fuzz.sh: the host kernel does not build: $QOUT/build.log" >&2; exit 1; }
 	"$H/../../qemu/make-sd.sh" >/dev/null || { echo "run-fuzz.sh: qemu/make-sd.sh failed" >&2; exit 1; }
 fi

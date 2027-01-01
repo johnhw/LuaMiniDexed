@@ -9,6 +9,7 @@
 # ~/build/emsdk). built-from, beside this, says what the engine was built from.
 #
 # Usage: patch_editor/wasm/build.sh
+#   JOBS=N   N compilers at once (default: as many as there are processors)
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -40,10 +41,10 @@ for f in dexed dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitchenv porta 
 done
 
 OBJS=() PIDS=()
-compile() {	# FILE OBJECT [FLAG...]: in the background, a job for each processor
+compile() {	# FILE OBJECT [FLAG...]: in the background, JOBS at a time
 	local f=$1 o=$OUT/obj/$2.o
 	shift 2
-	[ ${#PIDS[@]} -ge "$(nproc)" ] && { wait -n || exit 1; }
+	[ ${#PIDS[@]} -ge "${JOBS:-$(nproc)}" ] && { wait -n || exit 1; }
 	# (EXTRA_FLAGS: of whoever builds, words)
 	# shellcheck disable=SC2086
 	case $f in
