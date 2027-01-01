@@ -17,12 +17,17 @@
 			"noise",
 			"drift",
 			{ "row": ["coarse", "fine"] },
-			"level" ] },
+			"level",
+			"width" ] },
+		{ "group": "sub", "part": "osc2", "items": [
+			{ "row": ["sub.wave", "sub.octaves"] },
+			"sub.level" ] },
 		{ "group": "filter", "part": "sound", "items": [
 			"filter.type",
 			"filter.cutoff",
 			"filter.resonance",
 			"filter.drive",
+			"filter.bass",
 			"filter.track",
 			"filter.velocity" ] },
 		{ "group": "env", "title": "Amplitude envelope", "part": "envelopes", "items": [

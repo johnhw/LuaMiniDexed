@@ -236,7 +236,7 @@ static void Oscillate (TOsc &r, V4 *pOut, const V4 *pPush, const V4 *pSync, V4 *
 }
 
 // The filter: four stages one after the other, and the last one's signal taken from what goes in. What goes in is bent, so
-// that it gets dense, not loud, and sings by itself at a steady level
+// that it gets dense, not loud, and sings by itself at a steady level; and once more half way, which makes it thick when it is driven
 struct TLadder
 {
 	V4 s[4];			// the stages' states
@@ -278,7 +278,7 @@ template <unsigned N, bool bLow> static void Ladders (TLadder *const *pLadder, c
 		EACH v[i] = (a[i] - s1[i]) * G[i];
 		EACH b[i] = s1[i] + v[i];
 		EACH s1[i] = b[i] + v[i];
-		EACH v[i] = (b[i] - s2[i]) * G[i];
+		EACH v[i] = (Bend (b[i]) - s2[i]) * G[i];
 		EACH c[i] = s2[i] + v[i];
 		EACH s2[i] = c[i] + v[i];
 		EACH v[i] = (c[i] - s3[i]) * G[i];

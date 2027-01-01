@@ -40,6 +40,7 @@ class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true,
 public:
 	static constexpr const char *const *VoiceParamName = ParamName;
 	static const unsigned MostStack = 7;
+	static const unsigned Channels = 2;
 
 	// (made at twice the rate at least)
 	CToneGenerator (const TTGSetup &rSetup);
@@ -57,10 +58,12 @@ private:
 	// What a note keeps from one block to the next, a number each, so that four notes' are a vector each
 	enum TState
 	{
-		Phase, Phases = Phase + 2 * MostStack,	// (osc 1's, then osc 2's)
-		Hold = Phases, Pushed = Hold + 2, Mean, Stage, Ramped = Stage + 4,
+		Phase, SubPhase = Phase + 2 * MostStack,	// (osc 1's, then osc 2's)
+		// (the left side's, or both; then the right's, if there is a width)
+		Hold, HoldRight = Hold + 3, Mean = HoldRight + 3, MeanRight, Stage, StageRight = Stage + 4,
+		Pushed = StageRight + 4, Ramped,
 		// ... and what goes to a new value over a block
-		Width = Ramped, Level1 = Width + 2, Level2, Ring, Noise, Push, Coeff, Back, Solve, In, Out, Gain, States
+		Width = Ramped, Level1 = Width + 2, Level2, SubLevel, Ring, Noise, Push, Coeff, Back, Solve, In, Out, Gain, States
 	};
 	struct TAnalog
 	{
@@ -74,12 +77,19 @@ private:
 
 	float Random (void);			// -1 to 1
 	void SetNote (unsigned i, unsigned nFrames, float fShared);
-	void Sound (TFour &rFour, unsigned nFrames);
+	void Place (void);
+	void Sound (TFour &rFour, unsigned nAt, unsigned nFrames);
 
 	TAnalog m_Analog[MaxVoices];
 	uint32_t m_nRandom;
 	U4 m_nNoise;
 	float m_fSpread[2][MostStack];		// what each of a stack's pitch is times
+	enum TPlace { InMiddle, AtLeft, AtRight, Places };
+	uint8_t m_uchPlace[2][MostStack];	// where it goes, if there is a width
+	float m_fSingle[2];			// ... and an oscillator that is no stack: -1 left, 1 right
+	float m_fWidthFrom = 0, m_fWidth = 0, m_fWidthStep = 0;	// the stereo width as this block begins, and ends, 0 to 1
+	bool m_bWide = false;			// it has one: two sides, two filters
+	unsigned m_nWideFor = 0;		// samples
 };
 
 }

@@ -13,17 +13,19 @@ enum TOscParam
 static const unsigned OscCount = 2;
 enum TVoiceParam
 {
-	ParamOsc1, ParamOsc2 = ParamOsc1 + OscParams, ParamMod = ParamOsc2 + OscParams, ParamSync, ParamRing,
-	ParamNoise, ParamKeySync, ParamDrift, ParamCoarse, ParamFine, ParamLevel, ParamFilterType, ParamFilterCutoff,
-	ParamFilterResonance, ParamFilterDrive, ParamFilterTrack, ParamFilterVelocity, ParamCount
+	ParamOsc1, ParamOsc2 = ParamOsc1 + OscParams, ParamMod = ParamOsc2 + OscParams, ParamSync, ParamSubWave,
+	ParamSubOctaves, ParamSubLevel, ParamRing, ParamNoise, ParamKeySync, ParamDrift, ParamCoarse, ParamFine,
+	ParamLevel, ParamWidth, ParamFilterType, ParamFilterCutoff, ParamFilterResonance, ParamFilterDrive,
+	ParamFilterBass, ParamFilterTrack, ParamFilterVelocity, ParamCount
 };
 
 static constexpr const char *const ParamName[ParamCount] =
 {
 	"osc1.wave", "osc1.width", "osc1.coarse", "osc1.fine", "osc1.track", "osc1.level", "osc1.stack", "osc1.spread",
 	"osc2.wave", "osc2.width", "osc2.coarse", "osc2.fine", "osc2.track", "osc2.level", "osc2.stack", "osc2.spread",
-	"mod", "sync", "ring", "noise", "key_sync", "drift", "coarse", "fine", "level", "filter.type", "filter.cutoff",
-	"filter.resonance", "filter.drive", "filter.track", "filter.velocity"
+	"mod", "sync", "sub.wave", "sub.octaves", "sub.level", "ring", "noise", "key_sync", "drift", "coarse", "fine",
+	"level", "width", "filter.type", "filter.cutoff", "filter.resonance", "filter.drive", "filter.bass",
+	"filter.track", "filter.velocity"
 };
 
 }

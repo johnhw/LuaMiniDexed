@@ -43,16 +43,19 @@ static G *Make (const std::string &rVoice, unsigned nTimes = 1)
 	p->SetVoices (G::MaxVoices);
 	return p;
 }
+static Sound Right;			// (Play's other side)
 static Sound Play (G *p, unsigned nFrames)
 {
 	Sound X;
+	Right.clear ();
 	while (X.size () < nFrames)
 	{
-		float B[Chunk];
+		float B[2 * Chunk];
 		p->Render (B, Chunk);
-		X.insert (X.end (), B, B + Chunk);
+		X.insert (X.end (), B, B + Chunk), Right.insert (Right.end (), B + Chunk, B + 2 * Chunk);
 	}
-	X.resize (nFrames);
+	X.resize (nFrames), Right.resize (nFrames);
+	for (float f : Right) if (!(fabsf (f) < 1000)) { Check (false, "a finite sample on the right", f); break; }
 	for (float f : X) if (!(fabsf (f) < 1000)) { Check (false, "a finite sample", f); break; }
 	return X;
 }
@@ -204,6 +207,61 @@ int main (int nArgs, char **)
 	{
 		const Sound A = Note ("osc1.wave=3 filter.type=2 filter.cutoff=90", 45), B = Note ("osc1.wave=3 filter.type=2 filter.cutoff=90 filter.drive=99", 45);
 		Check (Peak (B) < 2 * Peak (A) && Peak (B) > 0.3f * Peak (A), "driven: how loud against none", Peak (B) / Peak (A));
+	}
+
+	// The bass that the resonance takes: none of it is given back, or all; and the drive's bend makes it thick, with more of all the harmonics
+	{
+		auto First = [] (const char *pMore) { return At (Note (std::string ("osc1.wave=1 osc1.level=-24 filter.type=2 filter.cutoff=100 ") + pMore, 45), HzOf (45)); };
+		const double f = First (""), fNone = First ("filter.resonance=80"), fAll = First ("filter.resonance=80 filter.bass=100"), fHalf = First ("filter.resonance=80 filter.bass=50");
+		snprintf (Text, sizeof Text, "the bass under resonance: %.1f dB with none of it given back, %.1f with half, and with all", fNone - f, fHalf - f);
+		Check (fNone - f < -12 && fHalf - f > fNone - f + 4 && fabs (fAll - f) < 0.5, Text, fAll - f);
+		const Sound X = Note ("osc1.wave=1 filter.type=2 filter.cutoff=110 filter.drive=50", 45);
+		const double fThird = At (X, 3 * HzOf (45)) - At (X, HzOf (45));
+		Check (fThird > -16 && fThird < -6, "a sine driven: its third harmonic, dB", fThird);
+	}
+	// The sub: an octave or two below Osc 1, whatever Osc 1 is; a square or a sine
+	for (const char *pVoice : { "osc1.wave=0 sub.wave=2 sub.octaves=1", "osc1.wave=0 sub.wave=1 sub.octaves=2", "osc1.wave=0 sub.wave=2 sub.octaves=2 width=100" })
+	{
+		const int nDown = strstr (pVoice, "octaves=2") ? 24 : 12;
+		const Sound X = Note (pVoice, 69);
+		const double f = At (X, HzOf (69 - nDown)), fWant = 20 * log10 (strstr (pVoice, "wave=1") ? 0.12 : 0.12 * 4 / M_PI), fBeside = Beside (X, HzOf (69 - nDown), 8.0 * Rate / N);
+		snprintf (Text, sizeof Text, "%s: dB from as loud as it should be; %.0f dB beside it", pVoice, fBeside);
+		Check (fabs (f - fWant) < 0.2 && fBeside < -60, Text, f - fWant);
+	}
+	// Two sides: with no filter their mean is the sound in mono, with push, sync and ring; each side alike in loudness, and apart; and a width of 0 is both the same
+	for (const char *pVoice : { "osc1.stack=7 osc1.spread=30", "osc1.stack=4 osc2.wave=4 osc2.stack=3 osc2.coarse=7", "osc2.wave=3 osc2.fine=9", "osc1.stack=3 osc1.spread=12 osc2.wave=1 osc2.coarse=12 osc2.stack=2 osc2.spread=5 mod=60", "osc2.wave=3 osc2.fine=9 osc2.level=-9", "osc1.stack=2 osc1.width=30 osc1.spread=40 osc2.wave=3 osc2.stack=2 osc2.spread=10 sync=1 osc1.coarse=7" })
+	{
+		const Sound M = Note (pVoice, 50);
+		const bool bSame = M == Right;
+		const Sound L = Note (std::string (pVoice) + " width=100", 50), R = Right;
+		float fApart = 0;
+		double l = 0, r = 0, s = 0, m = 0;
+		for (unsigned i = 0; i < N; i++)
+		{
+			fApart = fmaxf (fApart, fabsf ((L[i] + R[i]) / 2 - M[i]));
+			l += L[i] * L[i], r += R[i] * R[i], s += (L[i] - R[i]) * (L[i] - R[i]) / 4, m += M[i] * M[i];
+		}
+		snprintf (Text, sizeof Text, "%s, wide: its mean against mono; the sides %.1f dB, the left %.1f dB louder", pVoice, 10 * log10 (s / m), 10 * log10 (l / r));
+		Check (bSame && fApart < (strstr (pVoice, "mod") ? 2e-3f : 2e-5f) && s > 0.03 * m && fabs (10 * log10 (l / r)) < 1.5, Text, fApart);
+	}
+	// The width turned up and down in a note: no jump
+	{
+		G *p = Make ("osc1.wave=1 osc2.wave=1 osc2.coarse=7 filter.type=2 filter.cutoff=90 filter.resonance=40");
+		p->keydown (45, 127);
+		Play (p, 9600);
+		float fMost = 0, fLast[2] = { 0, 0 }, fPlain = 0;
+		for (unsigned n = 0; n < 60; n++)
+		{
+			if (n >= 20) p->SetVoiceParam (ParamWidth, n % 4 < 2 ? 100 : 0);
+			const Sound L = Play (p, Chunk), R = Right;
+			for (unsigned i = 0; i < L.size (); i++)
+			{
+				if (n + i > 0) (n < 20 ? fPlain : fMost) = fmaxf (n < 20 ? fPlain : fMost, fmaxf (fabsf (L[i] - fLast[0]), fabsf (R[i] - fLast[1])));
+				fLast[0] = L[i], fLast[1] = R[i];
+			}
+		}
+		Check (fMost < 2.5f * fPlain, "the width moved: the steepest step against the sound's own", fMost / fPlain);
+		delete p;
 	}
 
 	// Each ends; an oscillator that is off is silent; the noise is there

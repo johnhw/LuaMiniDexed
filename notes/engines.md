@@ -252,18 +252,32 @@ most analogue synths have not is its own: one oscillator moves the other's phase
 
 Each wave is one or two phases that only jump (a saw) or turn (a parabola) where they wrap: a pulse is the difference of two saws, a triangle of two parabolas. So there is one place to round, polyBLEP or polyBLAMP, whatever moves the phase or the width.
 **The filter** is four one-pole stages solved without a delay in the loop, linear but for what goes in: that is bent (`x - 4/27 x^3`, held at 1.5), which limits the resonance, makes it sing at a steady level, and is the drive.
-A tanh in each stage would be nearer to a transistor ladder, at several times the cost. Two fours run side by side, so that one works while the other waits.
+A second bend of the same kind sits half way down the stages: since lua-1.8 a driven sound is thick and not only dense (a sine at Drive 50 has a third harmonic at -11 dB). A tanh in each stage would be nearer to a transistor ladder, at several times the cost. Two fours run side by side, so that one works while the other waits.
 
 **What it costs** on a Pi 4 at 1.5 GHz ([`chunkbench.lua`](../tests/hw/chunkbench.lua), 32 notes a TG, us a note a block of 64):
 
 | | |
 |---|---|
-| one or two oscillators and the filter (most voices) | 2.8 to 4.1 |
-| two sines, no filter (Two Operators) | 3.0 |
-| stacks: 3 and 2 waves; 5 and 1; 7 and 3 | 4.8 to 5.2; 6.3; 8.4 |
-| 32 TGs of 32 notes, a mixture of the voices | 3,179 us of the 2,666 there are: late. So some 800 notes, and 512 in 1.6 ms |
+| in mono: one or two oscillators and the filter; and a sub | 3.3 to 4.9; 5.4 |
+| two sines, no filter (Two Operators) | 3.3 |
+| with a width, so two filters: two saws; stacks of 3 and 1, 5 and 1 | 6.4; 8.6 to 8.9, 10.0 |
+| Seven Saws: 7 and 3, a sub, wide (as it was, mono: 9.4) | 14.0 |
+| 32 TGs of 32 notes, a mixture of the voices | 4,890 us of the 2,666 there are: late (3,607 before the widths) |
 
-**Not taken:** stereo in a voice (two TGs panned apart do it, and the filter would cost twice); a sub-oscillator (Osc 2 an octave down); an envelope of the filter's own (EG 1 by a route: one way for all). Not heard by the user yet.
+**Made thicker and brighter** on 1 January 2027, after the user had played it ("thin and slightly dull"). Measured first, with a phrase of each voice beside the DX7's first 32:
+
+| The middle voice: dB of all its sound | 2 to 5 kHz | 5 to 10 kHz | the sides |
+|---|---|---|---|
+| analogue, as it was | -30 | -51 | mono |
+| DX7; pad; retro | -14; -17; -12 | -30; -34; -17 | |
+| analogue, now | -17 | -32 | up to -3 where a voice is wide |
+
+- **It was the voices:** their filters were too low. Loudness was the DX7's already, and still is. What the rounding of the corners takes is a third of a dB at 10 kHz (twice the rate), so there is no lift after the mix.
+- **Two sides:** a stack's waves go left and right in turn, two single oscillators half the way apart, the louder nearer the middle. What both sides add up to is the sound in mono, to the last bit but one. Two filters, as it is before them that it is put apart. A stack's waves go whole to a side or to the middle: each at a place of its own took a pass for each wave, and 1 µs a note more. Turned to 0, both go on for half a second, till they are alike.
+- **The sub** is one more wave at a half or a quarter of Osc 1's step, drift and all.
+- **The bass under resonance:** half of it is made good before the filter, which bends it, and the rest after it. All before it, and the bend would leave nothing of the resonance.
+
+**Not taken:** each note at a place of its own (a chord would lean); an envelope of the filter's own (EG 1 by a route: one way for all). Not heard by the user since.
 
 ## The electric piano: `src/cores/epiano`
 
@@ -300,6 +314,7 @@ parameters, so Lua, the matrix and each note's own LFOs move them; and a script 
 - **A row at a pitch** needs each grain to begin between two frames: it is begun at the next, and so much further into the sound. Without that 440 Hz would be a mixture of 109 and 110 frames.
 - **Of another TG** (stage 27): each TG that is asked for leaves its last chunk in [`tap.h`](../src/audio/tap.h), before its volume, and the granular TG writes that into a ring of its own as its chunk begins. So no TG waits for another, nobody reads what is being written, and a TG nobody asks for costs a test of a number.
   The ring is the TG's (`clips.key` has its number), as two TGs with one source have their own feedback and freeze. Places count up and are made smaller every six hours, so that they never run out of bits. Its length is a power of two: 10.9 s at 48 kHz, 1 MB.
+  16 of them on a Pi 4, each playing the TG before it, take some 130 µs a chunk more than the same clouds of a computed sound (641 and 510 of the 2,667 there are).
 - **A source beside the others, not one more of File's or Shape's choices,** since it is a number that Take TGs must carry along (`of_tg` in the description).
 - **Left out:** grains from the live input (the kernel has none); the whole mix as a source, and another TG's sound in stereo; a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.
 
