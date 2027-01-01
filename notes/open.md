@@ -262,6 +262,8 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   "not working, and not said: Volume knob" (270). `run.sh -v SEED` gives each one's log.
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
+- **The sampler's WAV files** (1.8), left out: slicing a loop over the keys, layers by velocity (names such as `kick v1`), a list of old recordings to choose from
+  (only the last is offered), crossfaded loops, and folders with the samples on a drive in the lists (a name typed or scripted works).
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
 - **Notes wait while the main loop itself uses a file and the card pauses** ([`performance.md`](performance.md#latency-boot-and-memory)). The jobs' files go by a task ([`files.lua`](../src/lua/files.lua)). At once, still:
   a voice stored or kept, and its sidecar; a script stored over SysEx; a recording of `record.save = "stop"` (the sound is muted then); a bank's voices, a checkpoint and a script read for the first time; what a script opens

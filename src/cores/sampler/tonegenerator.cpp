@@ -37,6 +37,7 @@ static const float MostSeconds = 100;		// an envelope's longest part
 const char *const CToneGenerator::VoiceParamName[ParamCount] =
 {
 	"font.file", "font.bank", "font.program",
+	"sample.start", "sample.finish", "sample.loop", "sample.one_shot",
 	"level", "width", "coarse", "fine", "velocity",
 	"filter.cutoff", "filter.resonance",
 	"env.attack", "env.decay", "env.release",
@@ -45,6 +46,8 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 struct CToneGenerator::TVoice
 {
 	struct tsf_voice V;		// (its playingPreset: -1 for one that is free)
+	tsf_region *pRegion;		// the font's that it plays
+	tsf_region Trimmed;		// and V's, if the voice plays a part of it
 	CFont *pFont;			// whose region it plays: stays until it ends
 	int nNote;			// -1: its note is gone, and it fades
 	uint8_t uchKey;			// the key it started at
@@ -61,7 +64,7 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	CFont::SetSampleRate ((unsigned) m_fSampleRate);
 	m_pFont = CFont::Get (0);
 	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamWidth] = 100, Any[ParamVelocity] = 99;
+	Any[ParamWidth] = Any[ParamFinish] = 100, Any[ParamVelocity] = 99;
 	LoadVoiceParams (Any);
 }
 
@@ -169,6 +172,25 @@ static float Longer (float fSeconds, float fBy)
 	return fSeconds > MostSeconds ? MostSeconds : fSeconds;
 }
 
+// A region as the voice's Sample has it: from where to where of its sample, and whether that goes round
+void CToneGenerator::Trim (tsf_region &rRegion) const
+{
+	const unsigned nFrom = rRegion.offset, nFrames = rRegion.end > nFrom ? rRegion.end - nFrom : 0, Least = 8;
+	const unsigned nLoop = (unsigned) Param (ParamLoop, 0, 2);		// (as the file, on, off)
+	if (nFrames <= Least) return;
+	const unsigned nStart = (unsigned) (Param (ParamStart, 0, 99) * 0.01 * nFrames);
+	const unsigned nEnd = (unsigned) (Param (ParamFinish, 1, 100) * 0.01 * nFrames);
+	rRegion.offset = nFrom + (nStart < nFrames - Least ? nStart : nFrames - Least);
+	rRegion.end = nFrom + nEnd > rRegion.offset + Least ? nFrom + nEnd : rRegion.offset + Least;
+	if (nLoop == 1)
+	{
+		rRegion.loop_mode = TSF_LOOPMODE_CONTINUOUS;
+		rRegion.loop_start = rRegion.offset;
+		rRegion.loop_end = rRegion.end - 1;
+	}
+	else if (nLoop == 2 || rRegion.loop_end > rRegion.end) rRegion.loop_mode = TSF_LOOPMODE_NONE;
+}
+
 void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion, int nKey)
 {
 	tsf *pSynth = const_cast<tsf *> (m_pFont->GetSynth ());
@@ -177,6 +199,13 @@ void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion
 	rVoice.nNote = i;
 	rVoice.uchKey = m_Note[i].uchKey;
 	rVoice.nAge = m_nVoiceAge;
+	rVoice.pRegion = pRegion;
+	if (Param (ParamStart, 0, 99) > 0 || Param (ParamFinish, 1, 100) < 100 || Param (ParamLoop, 0, 2) >= 1)
+	{
+		rVoice.Trimmed = *pRegion;
+		Trim (rVoice.Trimmed);
+		pRegion = &rVoice.Trimmed;
+	}
 	tsf_voice_start (pSynth, &rVoice.V, pRegion, nKey, 1.0f, nVelocity);
 	rVoice.V.playingPreset = 0;
 
@@ -247,7 +276,7 @@ void CToneGenerator::LegatoNote (unsigned i)
 		for (unsigned n = 0; n < SampleVoices; n++)
 		{
 			const TVoice &rVoice = m_pVoice[n];
-			nSame += IsOn (rVoice) && rVoice.nNote == (int) i && rVoice.V.region == &rRegion;
+			nSame += IsOn (rVoice) && rVoice.nNote == (int) i && rVoice.pRegion == &rRegion;
 		}
 	}
 	if (nSame != nWanted || nSame != nSounding) StartNote (i, false);
@@ -255,11 +284,13 @@ void CToneGenerator::LegatoNote (unsigned i)
 
 void CToneGenerator::ReleaseNote (unsigned i)
 {
+	const bool bToEnd = Param (ParamOneShot, 0, 1) >= 0.5f;
 	for (unsigned n = 0; n < SampleVoices; n++)
 	{
 		TVoice &rVoice = m_pVoice[n];
 		if (IsOn (rVoice) && rVoice.nNote == (int) i && rVoice.V.ampenv.segment < TSF_SEGMENT_RELEASE)
 		{
+			if (bToEnd && rVoice.V.loopStart >= rVoice.V.loopEnd) continue;	// (one that goes round has no end)
 			tsf_voice_end (const_cast<tsf *> (rVoice.pFont->GetSynth ()), &rVoice.V);
 		}
 	}

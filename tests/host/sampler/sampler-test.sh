@@ -67,6 +67,10 @@ export ASAN_OPTIONS=detect_leaks=0           # (upstream's, which nobody frees: 
 python3 "$HERE/lastloop.py" "$OUT/bare.sf2"
 python3 "$HERE/lastloop.py" "$OUT/padded.sf2" 46
 "$OUT/sampler-test" loop "$OUT/padded.sf2" "$OUT/bare.sf2" || exit 1
+# WAV files, as they are played (lua/wavfont.lua)
+python3 -I "$HERE/waves.py" "$OUT/waves"
+"$LUAJIT" "$HERE/waves.lua" "$OUT/waves" || { echo "FAILED: wavfont.lua"; exit 1; }
+"$OUT/sampler-test" waves "$OUT/waves/" || exit 1
 # (a file cut short, that kept its size)
 python3 -c 'import sys
 with open(sys.argv[1], "wb") as f:

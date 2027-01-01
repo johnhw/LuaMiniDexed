@@ -324,7 +324,7 @@ Cut rather than boost: the output is already near full scale, and a boost may cl
 
 ### Other synths
 
-A TG is a DX7, but it can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`), soft pads made
+A TG is a DX7, but it can be another synth: the SID chip's (`sid`), a player of SoundFonts and WAV files (`sampler`), soft pads made
 from WAV files of your own (`pad`), the sounds of old home computers and consoles ([`retro`](../src/cores/retro/README.md)), an analogue synth on a DX7's frame ([`analog`](../src/cores/analog/README.md)), an electric piano ([`epiano`](../src/cores/epiano/README.md)) or a plain pulse wave (`square`). They are not in the releases yet: a kernel that has them
 is one to build, with those you name ([src/cores/README.md](../src/cores/README.md)).
 

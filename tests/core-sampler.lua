@@ -109,6 +109,49 @@ function M.record_save()
   record.stop()
   print("RECORDED", record.save("sampler"))
 end
+-- WAV files: a folder as a kit, one alone, one that is none; then backwards; then what was recorded
+local function bank_of(name)
+  for b = 1, 20 do if S.bank_valid(b) and S.bank_name(b) == name then return b end end
+end
+local function said(what)
+  for _, p in ipairs(fault.problems) do if p.text:find(what, 1, true) then return p.text end end
+end
+function M.waves()
+  local kits, samples = bank_of "Kits", bank_of "Samples"
+  print("WAVES", S.bank_voice_name(kits, 1), S.bank_voice_name(kits, 2), S.bank_voice_name(samples, 1), S.bank_voice_name(samples, 2))
+  for tg = 1, N.md_tg_count() do S.silence(tg) end
+  S.set(1, "pan", 64)
+  S.load_bank_voice(1, kits, 1)
+  S.load_bank_voice(3, samples, 1)
+  S.load_bank_voice(2, samples, 3)
+end
+function M.kit()
+  print("KIT", font(1) > 0 and font(3) > 0 and font(1) ~= font(3), (said "broken":gsub("^.*kit/", "")))
+  print("TEXT", font(2) == 0, said "text.wav")
+  S.note_on(1, 36, 120)
+  S.note_off(1, 36)
+  S.note_on(3, 60, 120)
+end
+function M.kit_heard()
+  print("KITHEARD", heard(1), heard(3))
+  M.before = font(3)
+  S.voice_set(3, "font.reverse", 1)
+end
+function M.turned() print("TURNED", font(3) ~= M.before, font(3) > 0) S.silence(3) end
+function M.take()
+  print("TAKE", menu.go("/TG3/Edit Voice/Soundfont/Last Take"), shown())
+  M.before = font(3)
+  menu.event("select")
+end
+function M.taken()
+  print("TAKEN", font(3) ~= M.before and font(3) > 0, S.get(3, "voice_data").font.file, free() < before)
+  S.note_on(3, 60, 120)
+end
+function M.take_heard()
+  local ok = heard(3)
+  menu.undo()
+  print("TAKEHEARD", ok, S.get(3, "voice_data").font.file)
+end
 function M.again() print("AGAIN", M.ready(), S.voice_name(1), font(1) > 0, S.bank_name(2)) end
 
 return M

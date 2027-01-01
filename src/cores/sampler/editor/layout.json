@@ -7,7 +7,11 @@
 			"velocity" ] },
 		{ "group": "font", "part": "sound", "items": [
 			"font.file",
-			{ "row": ["font.program", "font.bank"] } ] },
+			{ "row": ["font.program", "font.bank"] },
+			"font.reverse" ] },
+		{ "group": "sample", "part": "sound", "items": [
+			{ "row": ["sample.start", "sample.finish"] },
+			{ "row": ["sample.loop", "sample.one_shot"] } ] },
 		{ "group": "filter", "part": "sound" },
 		{ "group": "env", "title": "The font's envelope", "part": "envelopes" },
 		{ "group": "eg1", "part": "envelopes" },

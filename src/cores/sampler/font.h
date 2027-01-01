@@ -54,6 +54,23 @@ public:
 	// about nBytes of those. How much is there, 0 to 1 (1: ready); below 0: it failed, and why
 	// (NoMemory: it is memory that is missing)
 	static float Step (unsigned n, unsigned nBytes);
+	// Or one that is made, of WAV files: an empty one, its number as Open's; then the file that a soundfont of them would be,
+	// but for its samples' nHole bytes at nHoleAt; then each part of those, from a file: nFormat is the bytes of a sample, 5 for a
+	// float; nTo, nToRight: where its first goes, counted in samples (nToRight below 0: mono). Step reads it: 1 is the part's end. False: it
+	// failed, as in Step. Then it is ready
+	struct TPart
+	{
+		uint32_t nAt, nFrames;
+		unsigned nFormat, nChannels;
+		int32_t nTo, nToRight;
+		bool bReversed;
+	};
+	static unsigned New (void);
+	static bool Image (unsigned n, const uint8_t *pImage, uint32_t nSize, uint32_t nHoleAt, uint32_t nHole);
+	static bool Part (unsigned n, const char *pPath, const TPart &rPart);
+	static bool Made (unsigned n);
+	static const unsigned After = 46;		// zeros after a part, which the format asks for
+
 	// Given up, ready or not. The caller knows that no TG has it (CToneGenerator::IsFontUsed)
 	static void Close (unsigned n);
 	static bool IsOpen (unsigned n)	{ return n >= 1 && n <= MaxFonts && s_Font[n].m_bOpen; }
@@ -76,7 +93,9 @@ private:
 	static int Skip (void *pParam, unsigned nBytes);
 	static short *Samples (void *pParam, unsigned nBytes);
 
+	static CFont *Free (unsigned &rNumber);
 	bool Load (void);
+	float StepPart (unsigned nBytes);
 	void Clear (void);
 
 	static CFont s_Font[MaxFonts + 1];
@@ -104,6 +123,11 @@ private:
 
 	uint8_t *m_pSamples = 0;		// where they go
 	uint32_t m_nSamplesAt = 0, m_nSampleBytes = 0, m_nSamplesRead = 0;
+
+	bool m_bMade = false, m_bFile = false;	// it is made, of parts; m_File is open for one
+	uint32_t m_nHoleAt = 0, m_nHole = 0;	// (what m_pMemory leaves out)
+	TPart m_Part;
+	uint32_t m_nFramesRead = 0;
 };
 
 }

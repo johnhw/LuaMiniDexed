@@ -94,7 +94,8 @@ void *CFont::Allocate (size_t nBytes)
 int CFont::Read (void *pParam, void *pTo, unsigned nBytes)
 {
 	CFont *pThis = (CFont *) pParam;
-	if (nBytes > pThis->m_nSize - pThis->m_nPos)
+	const bool bHole = pThis->m_nPos < pThis->m_nHoleAt + pThis->m_nHole && pThis->m_nPos + nBytes > pThis->m_nHoleAt && pThis->m_nHole > 0;
+	if (nBytes > pThis->m_nSize - pThis->m_nPos || bHole)	// (past its end; or in what is not there)
 	{
 		memset (pTo, 0, nBytes);
 		pThis->m_nPos = pThis->m_nSize;
@@ -105,7 +106,7 @@ int CFont::Read (void *pParam, void *pTo, unsigned nBytes)
 	{
 		if (pThis->m_pMemory != 0)
 		{
-			memcpy (p, pThis->m_pMemory + pThis->m_nPos, n);
+			memcpy (p, pThis->m_pMemory + pThis->m_nPos - (pThis->m_nPos >= pThis->m_nHoleAt ? pThis->m_nHole : 0), n);
 			pThis->m_nPos += n;
 			break;
 		}
@@ -157,7 +158,7 @@ short *CFont::Samples (void *pParam, unsigned nBytes)
 	}
 	pThis->m_nSamplesAt = pThis->m_nPos;
 	pThis->m_nSampleBytes = nBytes & ~1u;
-	if (pThis->m_pMemory != 0) return (short *) (pThis->m_pMemory + pThis->m_nPos);
+	if (pThis->m_pMemory != 0 && !pThis->m_bMade) return (short *) (pThis->m_pMemory + pThis->m_nPos);
 	uint8_t *p = (uint8_t *) CArena::Large ().Allocate ((size_t) nBytes + 512);
 	if (p == 0)
 	{
@@ -167,7 +168,7 @@ short *CFont::Samples (void *pParam, unsigned nBytes)
 		return 0;
 	}
 	pThis->m_pSamples = p;
-	return (short *) (p + pThis->m_nPos % 512);
+	return (short *) (pThis->m_bMade ? p : p + pThis->m_nPos % 512);
 }
 
 bool CFont::Load (void)
@@ -195,25 +196,146 @@ CFont *CFont::Get (unsigned n)
 	return n >= 1 && n <= MaxFonts && s_Font[n].m_bReady ? &s_Font[n] : &rBuiltin;
 }
 
-unsigned CFont::Open (const char *pPath)
+// A place for one: 0, if there is none
+CFont *CFont::Free (unsigned &rNumber)
 {
 	s_pError = "";
 	s_bNoMemory = false;
-	unsigned n = 1;
-	while (n <= MaxFonts && s_Font[n].m_bOpen) n++;
-	if (n > MaxFonts)
-	{
-		s_pError = "too many soundfonts";
-		s_bNoMemory = true;		// (one not used can be given up for it)
-		return 0;
-	}
+	for (rNumber = 1; rNumber <= MaxFonts; rNumber++) if (!s_Font[rNumber].m_bOpen) return &s_Font[rNumber];
+	rNumber = 0;
+	s_pError = "too many soundfonts";
+	s_bNoMemory = true;			// (one not used can be given up for it)
+	return 0;
+}
+
+// One that is made
+
+unsigned CFont::New (void)
+{
+	unsigned n;
+	CFont *pFont = Free (n);
+	if (pFont != 0) pFont->m_bOpen = pFont->m_bMade = true;
+	return n;
+}
+
+bool CFont::Image (unsigned n, const uint8_t *pImage, uint32_t nSize, uint32_t nHoleAt, uint32_t nHole)
+{
+	s_pError = "";
+	s_bNoMemory = false;
+	if (!IsOpen (n) || !s_Font[n].m_bMade || s_Font[n].m_pSynth != 0 || nHoleAt > nSize || nHole > ~0u - nSize - 1024) return false;
 	CFont &rFont = s_Font[n];
+	rFont.m_pMemory = pImage;
+	rFont.m_nSize = nSize + nHole;
+	rFont.m_nHoleAt = nHoleAt;
+	rFont.m_nHole = nHole;
+	rFont.m_nPos = 0;
+	const bool bOK = rFont.Load () && rFont.m_pSamples != 0;
+	rFont.m_pMemory = 0;			// (it is the caller's)
+	if (!bOK) s_pError = s_bNoMemory ? "there is no memory for it" : "no soundfont can be made of it";
+	return bOK;
+}
+
+bool CFont::Part (unsigned n, const char *pPath, const TPart &rPart)
+{
+	s_pError = "";
+	s_bNoMemory = false;
+	if (!IsOpen (n) || !s_Font[n].m_bMade || s_Font[n].m_bReady || s_Font[n].m_pSamples == 0) return false;
+	CFont &rFont = s_Font[n];
+	if (rFont.m_bFile) f_close (&rFont.m_File);
+	rFont.m_bFile = false;
+	const uint32_t nMost = rFont.m_nSampleBytes / 2;
+	auto Fits = [&] (int32_t nTo) { return (uint32_t) nTo <= nMost && rPart.nFrames <= nMost - (uint32_t) nTo; };
+	if (   rPart.nFormat < 1 || rPart.nFormat > 5 || rPart.nChannels < 1 || rPart.nChannels > 64
+	    || rPart.nTo < 0 || !Fits (rPart.nTo) || (rPart.nToRight >= 0 && !Fits (rPart.nToRight)))
+	{
+		s_pError = "it is damaged";
+		return false;
+	}
+	if (f_open (&rFont.m_File, pPath, FA_READ) != FR_OK)
+	{
+		s_pError = "it is not on the card";
+		return false;
+	}
+	rFont.m_bFile = true;
+	rFont.m_Part = rPart;
+	rFont.m_nFramesRead = 0;
+	return true;
+}
+
+// Of the part, about nBytes of its file: from any form of sample to 16 bits
+float CFont::StepPart (unsigned nBytes)
+{
+	const TPart &r = m_Part;
+	const unsigned nSample = r.nFormat == 5 ? 4 : r.nFormat, nFrame = nSample * r.nChannels;
+	short *const pTo = m_pSynth->fontSamples;
+	auto Value = [&] (const uint8_t *p) -> short
+	{
+		switch (r.nFormat)
+		{
+		case 1:	return (short) ((p[0] - 128) * 256);	// (8 bits have no sign)
+		case 2:	return (short) (p[0] | p[1] << 8);
+		case 3:	return (short) (p[1] | p[2] << 8);
+		case 4:	return (short) (p[2] | p[3] << 8);
+		}
+		float f;
+		memcpy (&f, p, sizeof f);
+		return (short) (f > -1.0f ? (f < 1.0f ? f * 32767.0f : 32767.0f) : -32767.0f);	// (no number: -32767)
+	};
+	for (unsigned nDone = 0; nDone < nBytes && m_nFramesRead < r.nFrames;)
+	{
+		const uint32_t nAt = r.nAt + m_nFramesRead * nFrame, nLeft = r.nFrames - m_nFramesRead;
+		uint32_t nFrames = (sizeof s_Buffer - nAt % 512) / nFrame;
+		if (nFrames == 0) nFrames = sizeof s_Buffer / nFrame;
+		if (nFrames > nLeft) nFrames = nLeft;
+		UINT nRead = 0;
+		if (   (f_tell (&m_File) != nAt && f_lseek (&m_File, nAt) != FR_OK)
+		    || f_read (&m_File, s_Buffer, nFrames * nFrame, &nRead) != FR_OK || nRead != nFrames * nFrame)
+		{
+			s_pError = "it cannot be read";
+			return -1;
+		}
+		for (unsigned c = 0; c < (r.nToRight >= 0 ? 2u : 1u); c++)
+		{
+			short *p = pTo + (c == 0 ? r.nTo : r.nToRight) + (r.bReversed ? r.nFrames - 1 - m_nFramesRead : m_nFramesRead);
+			const uint8_t *pFrom = s_Buffer + (c < r.nChannels ? c * nSample : 0);
+			for (unsigned k = 0; k < nFrames; k++, pFrom += nFrame) *p = Value (pFrom), p += r.bReversed ? -1 : 1;
+		}
+		m_nFramesRead += nFrames;
+		nDone += nFrames * nFrame;
+	}
+	if (m_nFramesRead < r.nFrames) return (float) m_nFramesRead / r.nFrames * 0.999f;
+	const uint32_t nMost = m_nSampleBytes / 2;
+	for (unsigned c = 0; c < 2; c++)
+	{
+		const int32_t nEnd = c == 0 ? r.nTo : r.nToRight;
+		for (unsigned k = 0; nEnd >= 0 && k < After && nEnd + r.nFrames + k < nMost; k++) pTo[nEnd + r.nFrames + k] = 0;
+	}
+	f_close (&m_File);
+	m_bFile = false;
+	return 1;
+}
+
+bool CFont::Made (unsigned n)
+{
+	if (!IsOpen (n) || !s_Font[n].m_bMade || s_Font[n].m_bFile || s_Font[n].m_pSamples == 0) return false;
+	__atomic_store_n (&s_Font[n].m_bReady, true, __ATOMIC_RELEASE);
+	return true;
+}
+
+// One of the card's
+
+unsigned CFont::Open (const char *pPath)
+{
+	unsigned n;
+	CFont *pFont = Free (n);
+	if (pFont == 0) return 0;
+	CFont &rFont = *pFont;
 	if (f_open (&rFont.m_File, pPath, FA_READ) != FR_OK)
 	{
 		s_pError = "it is not on the card";
 		return 0;
 	}
-	rFont.m_bOpen = true;
+	rFont.m_bOpen = rFont.m_bFile = true;
 	rFont.m_nSize = f_size (&rFont.m_File) < 0xFFFFF000 ? (uint32_t) f_size (&rFont.m_File) : 0;
 	rFont.m_nTailAt = ~0u;
 	uint32_t Head[3];			// a chunk's name, its size and (a list's) what it is
@@ -259,6 +381,12 @@ float CFont::Step (unsigned n, unsigned nBytes)
 	if (rFont.m_bReady) return 1;
 	s_pError = "";
 	s_bNoMemory = false;
+	if (rFont.m_bMade)
+	{
+		if (rFont.m_bFile) return rFont.StepPart (nBytes);
+		s_pError = "it has no part";
+		return -1;
+	}
 	if (rFont.m_pSynth == 0)
 	{
 		const uint32_t nPos = f_tell (&rFont.m_Tail);
@@ -291,6 +419,7 @@ float CFont::Step (unsigned n, unsigned nBytes)
 	rFont.m_nSamplesRead += nNow;
 	if (rFont.m_nSamplesRead < rFont.m_nSampleBytes) return (float) rFont.m_nSamplesRead / rFont.m_nSampleBytes * 0.999f;
 	f_close (&rFont.m_File);
+	rFont.m_bFile = false;
 	__atomic_store_n (&rFont.m_bReady, true, __ATOMIC_RELEASE);
 	return 1;
 }
@@ -299,8 +428,9 @@ void CFont::Close (unsigned n)
 {
 	if (!IsOpen (n)) return;
 	CFont &rFont = s_Font[n];
-	if (!rFont.m_bReady) f_close (&rFont.m_File);
-	rFont.m_bReady = false;
+	if (rFont.m_bFile) f_close (&rFont.m_File);
+	rFont.m_bReady = rFont.m_bFile = rFont.m_bMade = false;
+	rFont.m_nHoleAt = rFont.m_nHole = 0;
 	if (rFont.m_pSynth != 0)
 	{
 		rFont.m_pSynth->fontSamples = 0;	// (its block starts before them)

@@ -240,8 +240,219 @@ static void Four (void)
 	Check (bSame && nEnded > 500, "one to four voices at once: the same samples as one after another", nEnded);
 }
 
+// Fonts made of WAV files: what waves.lua wrote down of wavfont.lua's calls, for waves.py's files
+static File Read (const std::string &rPath)
+{
+	File F;
+	if (FILE *f = fopen (rPath.c_str (), "rb"))
+	{
+		uint8_t B[65536];
+		for (size_t n; (n = fread (B, 1, sizeof B, f)) > 0;) F.insert (F.end (), B, B + n);
+		fclose (f);
+	}
+	return F;
+}
+static unsigned Make (const std::string &rName)
+{
+	static std::vector<File> Parts;			// (one is read while it is in ff_file)
+	const unsigned n = CFont::New ();
+	FILE *f = fopen ((rName + ".parts").c_str (), "r");
+	char Line[2000], Path[1500];
+	while (f != 0 && fgets (Line, sizeof Line, f))
+	{
+		unsigned nAt, nFrames, nFormat, nChannels, nHole;
+		int nTo, nToRight, nReversed;
+		if (sscanf (Line, "image %u %u", &nAt, &nHole) == 2)
+		{
+			const File Image = Read (rName + ".image");
+			if (!CFont::Image (n, Image.data (), Image.size (), nAt, nHole)) { Check (false, CFont::GetError ()); break; }
+		}
+		else if (sscanf (Line, "part %u %u %u %u %d %d %d %1400[^\n]", &nAt, &nFrames, &nFormat, &nChannels, &nTo, &nToRight, &nReversed, Path) == 8)
+		{
+			Parts.push_back (Read (Path));
+			ff_file = Parts.back ().data (), ff_size = Parts.back ().size ();
+			if (!CFont::Part (n, Path, { nAt, nFrames, nFormat, nChannels, nTo, nToRight, nReversed != 0 })) { Check (false, CFont::GetError ()); break; }
+			Check (!CFont::Made (n), "a font is not ready with a part to come");
+			for (float fDone = 0; fDone < 1;)
+			{
+				fDone = CFont::Step (n, 5000);
+				if (fDone < 0) { Check (false, CFont::GetError ()); break; }
+			}
+		}
+	}
+	if (f != 0) fclose (f);
+	Check (CFont::Made (n) && CFont::IsReady (n), rName.c_str ());
+	return n;
+}
+static int Waves (const std::string &rDir)
+{
+	const size_t nArena = 64 << 20;
+	CArena &rArena = CArena::Large ();
+	rArena.Setup (aligned_alloc (4096, nArena), nArena);
+	const size_t nFree = rArena.GetFree ();
+	CToneGenerator TG (32, 48000);
+	TPlaying ().Apply (&TG);
+	TG.SetGain (1);
+	// (a key's sound: a voice of the font, moved by what Set gives)
+	auto Key = [&] (unsigned nFont, int nKey, unsigned nFrames, std::vector<std::pair<unsigned, float>> Set = {}, unsigned nHeld = ~0u)
+	{
+		float V[CToneGenerator::VoiceParams] = { 0 };
+		V[ParamFont] = nFont, V[ParamWidth] = V[ParamFinish] = 100;
+		for (auto &r : Set) V[r.first] = r.second;
+		TG.ClearSound ();
+		TG.LoadVoiceParams (V);
+		TStereo X;
+		TG.Render (std::vector<float> (256).data (), 128);	// (the gain is there)
+		TG.keydown (nKey, 127);
+		if (nHeld < nFrames) { Play (TG, X, nHeld); TG.keyup (nKey); nFrames -= nHeld; }
+		Play (TG, X, nFrames);
+		return X;
+	};
+	auto Hz = [] (const Sound &X, unsigned nFrom, unsigned nTo)		// (rising zeros, each between two samples)
+	{
+		double fFirst = -1, fLast = -1;
+		int n = -1;
+		for (unsigned i = nFrom + 1; i < nTo; i++)
+		{
+			if (X[i - 1] >= 0 || X[i] < 0) continue;
+			fLast = i - X[i] / (double) (X[i] - X[i - 1]);
+			if (n++ < 0) fFirst = fLast;
+		}
+		return n > 0 ? 48000.0 * n / (fLast - fFirst) : 0;
+	};
+	const double C3 = 261.6255653, Level = 0.4 * 1.41421356 * 0.5 / sqrt (2);	// (a sine of 0.5, on a side: rms)
+	char Text[200];
+	for (const char *p : { "form8", "form16", "form24", "form32", "formfloat" })
+	{
+		const unsigned n = Make (rDir + p);
+		const TStereo X = Key (n, 60, 12000);
+		const double l = RMS (X.L, 1000, 11000) / Level, r = RMS (X.R, 1000, 11000) / Level, f = Hz (X.L, 1000, 11000);
+		snprintf (Text, sizeof Text, "%s: its sides %.3f and %.3f, at Hz", p, l, r);
+		Check (fabs (l - 1) < 0.02 && fabs (r - 0.5) < 0.02 && fabs (f - C3) < 0.1, Text, f);
+		Check (Residue (X.L, C3) < (p[4] == '8' ? -35 : -60), "and what is beside the sine, dB", Residue (X.L, C3));
+		CToneGenerator::ClearFonts ();
+		CFont::Close (n);
+	}
+	{
+		const unsigned n = Make (rDir + "mono"), nCut = Make (rDir + "cut"), nFast = Make (rDir + "fast");
+		TStereo X = Key (n, 72, 9000);
+		Check (fabs (Hz (X.L, 1000, 8000) - 2 * C3) < 0.2 && X.L == X.R, "mono, an octave up: Hz", Hz (X.L, 1000, 8000));
+		Check (fabs (RMS (X.L, 1000, 8000) / Level - 0.7071) < 0.02, "in the middle each side has 0.71 of it", RMS (X.L, 1000, 8000) / Level);
+		X = Key (n, 60, 30000);
+		Check (RMS (X.L, 23000, 23900) > 0.1 && RMS (X.L, 24200, 30000) == 0, "it ends with its file");
+		X = Key (n, 60, 24000, {}, 6400);
+		Check (RMS (X.L, 10000, 20000) < 1e-3, "and when its key goes up", RMS (X.L, 10000, 20000));
+		X = Key (n, 60, 24000, { { ParamOneShot, 1 } }, 6400);
+		Check (RMS (X.L, 10000, 20000) > 0.1, "but for To Its End", RMS (X.L, 10000, 20000));
+		X = Key (n, 60, 60000, { { ParamOneShot, 1 }, { ParamLoop, 1 } }, 48000);
+		Check (RMS (X.L, 40000, 47000) > 0.1 && RMS (X.L, 55000, 60000) < 1e-3, "a loop of all of it goes on till its key is up");
+		X = Key (nCut, 60, 24000);
+		Check (RMS (X.L, 10000, 11900) > 0.1 && RMS (X.L, 12100, 24000) == 0, "a file cut short has what there is");
+		X = Key (nFast, 60, 9000);
+		Check (fabs (Hz (X.L, 1000, 8000) - C3) < 0.1, "a file of 96 kHz: Hz", Hz (X.L, 1000, 8000));
+		CToneGenerator::ClearFonts ();
+		for (unsigned k : { n, nCut, nFast }) CFont::Close (k);
+	}
+	{
+		const unsigned n = Make (rDir + "looped");
+		TStereo X = Key (n, 83, 48000);
+		Check (fabs (Hz (X.L, 1000, 47000) - 1000) < 0.05 && Residue (X.L, 1000) < -50, "the file's own loop and key: Hz", Hz (X.L, 1000, 47000));
+		X = Key (n, 83, 24000, { { ParamLoop, 2 } });
+		Check (RMS (X.L, 5000, 24000) == 0, "and with Loop off");
+		CToneGenerator::ClearFonts ();
+		CFont::Close (n);
+	}
+	{
+		const unsigned n = Make (rDir + "steps"), nBack = Make (rDir + "backwards");
+		auto Steps = [&] (const TStereo &X, std::vector<int> Want, const char *pWhat)
+		{
+			bool bOK = true;
+			for (size_t i = 0; i < Want.size (); i++)
+			{
+				const int nIs = (int) lround (X.L[4800 * i + 2400] / (0.4 * 0.1));
+				if (nIs != Want[i]) bOK = false, printf ("step %zu: %d, not %d\n", i, nIs, Want[i]);
+			}
+			Check (bOK, pWhat);
+		};
+		Steps (Key (n, 60, 30000), { 1, 2, 3, 4, 5, 0 }, "a file in steps");
+		Steps (Key (nBack, 60, 30000), { 5, 4, 3, 2, 1, 0 }, "backwards");
+		Steps (Key (n, 60, 30000, { { ParamStart, 40 } }), { 3, 4, 5, 0 }, "from Start");
+		Steps (Key (n, 60, 30000, { { ParamStart, 20 }, { ParamFinish, 60 } }), { 2, 3, 0 }, "to End");
+		Steps (Key (n, 60, 36000, { { ParamStart, 20 }, { ParamFinish, 60 }, { ParamLoop, 1 } }), { 2, 3, 2, 3, 2, 3 }, "round and round");
+		Key (n, 60, 3000, { { ParamStart, 99 }, { ParamFinish, 1 }, { ParamLoop, 1 } });
+		Key (n, 127, 3000, { { ParamStart, NAN }, { ParamFinish, NAN }, { ParamLoop, 9 } });
+		Check (true, "an End before its Start");
+		CToneGenerator::ClearFonts ();
+		CFont::Close (n), CFont::Close (nBack);
+	}
+	{
+		const unsigned n = Make (rDir + "kit"), nTuned = Make (rDir + "tuned");
+		for (int k = 0; k < 5; k++)
+		{
+			const TStereo X = Key (n, 36 + k, 14000, {}, 640);
+			snprintf (Text, sizeof Text, "a kit's key %d, let go at once: to its end, Hz", 36 + k);
+			Check (fabs (Hz (X.L, 1000, 13000) - (200 + 100 * k)) < 0.5, Text, Hz (X.L, 1000, 13000));
+		}
+		Check (RMS (Key (n, 41, 3000).L) == 0 && RMS (Key (n, 35, 3000).L) == 0, "and the others are silent");
+		TStereo X = Key (n, 39, 1280);
+		TG.keydown (38, 127);
+		X = TStereo ();
+		Play (TG, X, 4800);
+		Check (fabs (Hz (X.L, 1500, 4500) - 400) < 1, "the closed hi-hat ends the open one: Hz", Hz (X.L, 1500, 4500));
+		for (int nKey : { 40, 48, 60, 61, 72 })
+		{
+			X = Key (nTuned, nKey, 7000);
+			const double fWant = C3 * exp2 ((nKey - 60) / 12.0), fLevel = RMS (X.L, 1000, 6000) / Level / 0.7071;
+			snprintf (Text, sizeof Text, "an instrument's key %d, from the nearer file (%.2f): Hz", nKey, fLevel);
+			Check (fabs (Hz (X.L, 1000, 6000) / fWant - 1) < 0.001 && fabs (fLevel - (nKey > 60 ? 0.5 : 1)) < 0.03, Text, Hz (X.L, 1000, 6000));
+		}
+		CToneGenerator::ClearFonts ();
+		CFont::Close (n), CFont::Close (nTuned);
+	}
+	// What cannot be: parts outside it, a card's error, one given up half way, no memory
+	{
+		const unsigned n = CFont::New ();
+		const File Image = Read (rDir + "mono.image"), Mono = Read (rDir + "mono.wav");
+		unsigned nAt = 0, nHole = 0;
+		if (FILE *f = fopen ((rDir + "mono.parts").c_str (), "r")) { if (fscanf (f, "image %u %u", &nAt, &nHole) != 2) nAt = 0; fclose (f); }
+		Check (!CFont::Part (n, "x", { 44, 10, 2, 1, 0, -1, false }) && !CFont::Made (n) && CFont::Step (n, 1000) < 0, "a part before its tables");
+		Check (CFont::Image (n, Image.data (), Image.size (), nAt, nHole) && !CFont::Image (n, Image.data (), Image.size (), nAt, nHole), "its tables, once");
+		ff_file = Mono.data (), ff_size = Mono.size ();
+		Check (   !CFont::Part (n, "x", { 44, 24047, 2, 1, 0, -1, false }) && !CFont::Part (n, "x", { 44, 10, 2, 1, 24040, -1, false })
+		       && !CFont::Part (n, "x", { 44, 10, 2, 2, 0, 24040, false }) && !CFont::Part (n, "x", { 44, 10, 2, 1, -5, -1, false })
+		       && !CFont::Part (n, "x", { 44, 10, 6, 1, 0, -1, false }) && !CFont::Part (n, "x", { 44, 10, 2, 0, 0, -1, false }), "parts outside it");
+		ff_fail_at = 20000;
+		Check (CFont::Part (n, "x", { 44, 24000, 2, 1, 0, -1, true }) && CFont::Step (n, 1000) >= 0, "a part begun");
+		float f = 0;
+		for (int i = 0; i < 100 && f >= 0; i++) f = CFont::Step (n, 1000);
+		ff_fail_at = ~0u;
+		Check (f < 0 && !CFont::NoMemory (), "a card error");
+		CFont::Close (n);
+		const unsigned m = CFont::New ();
+		File Large = Image;			// (200 MB, as its chunks say too)
+		const uint32_t nMore = (200 << 20) - nHole;
+		for (unsigned nSizeAt : { 4u, nAt - 16, nAt - 4 })
+		{
+			uint32_t nSize;
+			memcpy (&nSize, &Large[nSizeAt], 4);
+			nSize += nMore;
+			memcpy (&Large[nSizeAt], &nSize, 4);
+		}
+		Check (!CFont::Image (m, Large.data (), Large.size (), nAt, 200 << 20) && CFont::NoMemory (), "no memory");
+		CFont::Close (m);
+		const unsigned k = CFont::New ();
+		File Half = Image;
+		Half.resize (Half.size () / 2);
+		Check (!CFont::Image (k, Half.data (), Half.size (), nAt, nHole), "half its tables");
+		CFont::Close (k);
+	}
+	Check (rArena.GetFree () == nFree && rArena.IsSound () && ff_open_files == 0, "nothing is left of them", (double) nFree - rArena.GetFree ());
+	return s_nFailed != 0;
+}
+
 int main (int argc, char **argv)
 {
+	if (argc > 2 && !strcmp (argv[1], "waves")) return Waves (argv[2]);
 	if (argc > 1 && !strcmp (argv[1], "loop")) return Loops (argc - 2, argv + 2);
 	if (argc > 1 && !strcmp (argv[1], "names"))
 	{
@@ -264,7 +475,7 @@ int main (int argc, char **argv)
 	if (argc > 1 && strcmp (argv[1], "play")) Quick (), Four ();
 	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
 	float V[CToneGenerator::VoiceParams] = { 0 };
-	V[ParamWidth] = 100, V[ParamVelocity] = 99;
+	V[ParamWidth] = V[ParamFinish] = 100, V[ParamVelocity] = 99;
 
 	if (argc > 2 && !strcmp (argv[1], "play"))	// each line: a name and the parameters
 	{
@@ -519,7 +730,7 @@ int main (int argc, char **argv)
 			for (int bMoved = 0; bMoved < 2; bMoved++)
 			{
 				float W[CToneGenerator::VoiceParams] = { 0 };
-				W[ParamWidth] = 100, W[ParamProgram] = r.fProgram;
+				W[ParamWidth] = W[ParamFinish] = 100, W[ParamProgram] = r.fProgram;
 				if (bMoved)
 				{
 					W[ParamCutoff] = r.fCutoff, W[ParamResonance] = r.fQ;
@@ -542,7 +753,7 @@ int main (int argc, char **argv)
 	}
 
 	// More notes than it has voices, layered: all are heard of, none is lost; a hi-hat's group
-	V[ParamWidth] = 100, V[ParamVelocity] = 99;
+	V[ParamWidth] = V[ParamFinish] = 100, V[ParamVelocity] = 99;
 	rTG.LoadVoiceParams (V);
 	for (int n = 0; n < 500; n++) rTG.keydown (20 + n * 7 % 88, 60 + n % 60, 0), rTG.keyup (20 + n * 5 % 88, 0);
 	{

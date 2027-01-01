@@ -1,5 +1,5 @@
 # core-sampler.sh: what the core sampler is the first to have (src/cores/sampler): voice banks
-# from files on the card, voices that name one, and that file got ready in steps while the TG
+# from files on the card (soundfonts; WAV files: one, and a folder of them), voices that name one, and that file got ready in steps while the TG
 # plays on (lua/prepare.lua); stereo TGs. Run by tests/run-core.sh, with its kernel.
 #
 SF2=$REPO/src/cores/sampler/upstream/examples/florestan-subset.sf2
@@ -22,6 +22,11 @@ mcopy -o -i "$OUT/sd.img" "$D/half.sf2" "$D/text.sf2" ::/soundfonts/
 mcopy -o -i "$OUT/sd.img" "$D/performance.lua" ::/performance.lua
 mcopy -o -i "$OUT/sd.img" "$OUT/core-minidexed.lua" ::/minidexed.lua
 mmd -D s -i "$OUT/sd.img" ::/lua 2> /dev/null
+python3 -I "$TESTS/host/sampler/waves.py" "$D/waves"
+mmd -D s -i "$OUT/sd.img" ::/samples ::/samples/kit ::/samples/tuned 2> /dev/null
+mcopy -o -i "$OUT/sd.img" "$D/waves/form24.wav" "$D/waves/steps.wav" "$D/waves/text.wav" ::/samples/
+mcopy -o -i "$OUT/sd.img" "$D/waves/kit/"*.wav ::/samples/kit/
+mcopy -o -i "$OUT/sd.img" "$D/waves/tuned/"*.wav ::/samples/tuned/
 mcopy -o -i "$OUT/sd.img" "$TESTS/core-sampler.lua" ::/lua/samplertest.lua
 cat > "$D/own.cmd" <<'EOF2'
 wait until 9000 require("main").settled
@@ -59,6 +64,19 @@ lua T.pans(127, 1)
 wait 700
 lua T.record_save()
 wait until 9000 require("record").status().state == "saved"
+lua T.waves()
+wait until 9000 T.ready()
+lua T.kit()
+wait 300
+lua T.kit_heard()
+wait until 9000 T.ready()
+lua T.turned()
+wait until 9000 T.ready()
+lua T.take()
+wait until 9000 T.ready()
+lua T.taken()
+wait 200
+lua T.take_heard()
 reset
 wait 300
 lua T = require "samplertest"
@@ -68,7 +86,7 @@ quit 0
 EOF2
 "$TESTS/run-qemu.sh" -t 120 "$D/own.cmd" > "$D/own.out" 2>&1 || { STATUS=1; tail -5 "$D/own.out"; }
 L=$OUT/own.log
-check "sampler: the card's banks" "$L" "BANKS	Built-in|again|Small Set	Piano	true"
+check "sampler: the card's banks" "$L" "BANKS	Built-in|again|Small Set|Kits|Samples	Piano	true"
 check "sampler: half a file, said" "$L" "SAID	half.sf2: a part of it is missing"
 check "sampler: one that is no soundfont" "$L" "SAID	text.sf2: no soundfont"
 check "sampler: one that is not there" "$L" "SAID	not there.sf2: it is not on the card"
@@ -87,6 +105,14 @@ check "sampler: saved by name, the one gone too" "$L" "SAVED	more/again.sf2	not 
 check "sampler: one passed over is not read" "$L" "PASSED	true	1	true"
 check "sampler: every TG, all its notes" "$L" "NOTES	[0-9]*	16	true	true	0"
 check "sampler: silenced" "$L" "QUIET	0	0"
+check "sampler: WAV files: the kits and the samples" "$L" "WAVES	kit	tuned	form24	steps"
+check "sampler: a kit, of which a file is none: said" "$L" "KIT	true	0 broken.wav: a part of it is missing"
+check "sampler: its drum sounds, and a WAV file's voice" "$L" "KITHEARD	true	true"
+check "sampler: one that is no WAV file" "$L" "TEXT	true	samples/text.wav: it is no WAV file"
+check "sampler: backwards is another" "$L" "TURNED	true	true"
+check "sampler: what was just recorded" "$L" "TAKE	true	TG3|Last Take|Use sampler"
+check "sampler: plays, its name in the voice, and undone" "$L" "TAKEN	true	recordings/sampler.wav	true"
+check "sampler: and is heard" "$L" "TAKEHEARD	true	samples/form24.wav"
 check "sampler: after a full reset" "$L" "AGAIN	true	Mine	true	again"
 rm -f "$D/sampler.wav"
 mcopy -n -i "$OUT/sd.img" ::/recordings/sampler.wav "$D/sampler.wav" 2> /dev/null

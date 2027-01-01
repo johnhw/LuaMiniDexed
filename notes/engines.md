@@ -30,6 +30,9 @@ A trial with both engines in the DX7's kernel, 25 December 2026, on a Pi 4, one 
 - **reSID's own two ways of making samples:** `SAMPLE_FAST`, 9-10 µs a block, aliases; `SAMPLE_INTERPOLATE`, 76, is too dear for a chip a note. So the core uses neither, but a render of ours
   ([`resid-render.diff`](upstream_patches.md#resid-renderdiff-float-output-without-the-aliasing)).
 - **The samples stay 16-bit.** TinySoundFont makes floats of them, twice the memory; as they are, a voice costs 9% more (1.6-1.7 µs against 1.5). The sound differs by its rounding only (0.0001).
+- **WAV files are a soundfont made in memory** (1 January 2027), so the player, its filter, envelopes and tests are the same, and upstream's code is as it was. Lua
+  ([`wavfont.lua`](../src/cores/sampler/lua/wavfont.lua)) reads the heads and writes the tables, a few hundred bytes a file; C++ reads and converts the samples in steps. Start, End and Loop
+  are in a copy of the region for each note, so they take effect at the next note.
 - With each voice at a place of its own in 128 MB, where no cache helps, it is 4% more. A stereo piano takes two voices a note.
 
 ## The SID as built

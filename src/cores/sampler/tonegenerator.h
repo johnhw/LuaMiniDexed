@@ -40,6 +40,7 @@ class CFont;
 enum TSamplerParam
 {
 	ParamFont, ParamBank, ParamProgram,		// (the font's number: CFont)
+	ParamStart, ParamFinish, ParamLoop, ParamOneShot,
 	ParamLevel, ParamWidth, ParamCoarse, ParamFine, ParamVelocity,
 	ParamCutoff, ParamResonance,
 	ParamAttack, ParamDecay, ParamRelease,
@@ -80,6 +81,7 @@ private:
 	int PlayedKey (unsigned i) const;
 	struct TVoice;
 	const tsf_preset *Preset (void);
+	void Trim (tsf_region &rRegion) const;
 	void StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion, int nKey);
 	TVoice *FreeVoice (unsigned i);
 	static bool IsOn (const TVoice &rVoice);

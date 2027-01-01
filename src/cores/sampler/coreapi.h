@@ -32,6 +32,13 @@
 	/* how much of them is there, 0 to 1 (1: ready to play); -1: it cannot */ \
 	/* be (md_font_error), -2: there is no memory */ \
 	X (float, md_font_step, (int nFont, unsigned nBytes)) \
+	/* Or one made of WAV files (font.h, New): an empty one, its number as above; */ \
+	/* the soundfont's file without its samples: 1, or -1, -2; a part of them: */ \
+	/* 1, or -1, and then md_font_step, to 1 (the part's); and that it is ready */ \
+	X (int, md_font_new, (void)) \
+	X (int, md_font_image, (int nFont, const char *pImage, unsigned nSize, unsigned nHoleAt, unsigned nHole)) \
+	X (int, md_font_part, (int nFont, const char *pPath, unsigned nAt, unsigned nFrames, unsigned nFormat, unsigned nChannels, int nTo, int nToRight, int bReversed)) \
+	X (int, md_font_made, (int nFont)) \
 	/* Its memory given back: 1; 0: a TG has it, or a note still sounds with it */ \
 	X (int, md_font_close, (int nFont)) \
 	X (const char *, md_font_error, (void)) \

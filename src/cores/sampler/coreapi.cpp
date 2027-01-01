@@ -37,6 +37,28 @@ float md_font_step (int nFont, unsigned nBytes)
 	return f >= 0 ? f : CFont::NoMemory () ? -2 : -1;
 }
 
+int md_font_new (void)
+{
+	const unsigned n = CFont::New ();
+	return n > 0 ? (int) n : -2;
+}
+
+int md_font_image (int nFont, const char *pImage, unsigned nSize, unsigned nHoleAt, unsigned nHole)
+{
+	if (pImage != 0 && CFont::Image ((unsigned) nFont, (const uint8_t *) pImage, nSize, nHoleAt, nHole)) return 1;
+	return CFont::NoMemory () ? -2 : -1;
+}
+
+int md_font_part (int nFont, const char *pPath, unsigned nAt, unsigned nFrames, unsigned nFormat, unsigned nChannels, int nTo, int nToRight, int bReversed)
+{
+	return pPath != 0 && CFont::Part ((unsigned) nFont, pPath, { nAt, nFrames, nFormat, nChannels, nTo, nToRight, bReversed != 0 }) ? 1 : -1;
+}
+
+int md_font_made (int nFont)
+{
+	return CFont::Made ((unsigned) nFont) ? 1 : -1;
+}
+
 int md_font_close (int nFont)
 {
 	const unsigned n = (unsigned) nFont;

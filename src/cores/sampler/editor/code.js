@@ -6,7 +6,7 @@ export const lists = {
 		label: 'Soundfont',
 		keep: 60000,
 		names: () => [''],		// (the card's files are the Pi's alone)
-		without: 'the built-in font plays here',
+		without: 'the built-in font plays here',	// (for a WAV file too)
 		file: 'sampler.sf2',		// (files.txt: the font in the kernel, which is number 0 there)
 		open: name => ['md_font_open', name],
 		step: 'md_font_step',
@@ -16,6 +16,6 @@ export const lists = {
 };
 
 export const looks = {
-	'font.file': v => (v === '' ? 'Built-in' : v.replace(/^.*\//, '').replace(/\.[^.]*$/, '').replaceAll('_', ' ')),
+	'font.file': v => (v === '' ? 'Built-in' : v.replace(/\/$/, '').replace(/^.*\//, '').replace(/\.[^.]*$/, '').replaceAll('_', ' ')),
 	'font.program': v => `${v + 1}`,		// (as program changes are counted)
 };

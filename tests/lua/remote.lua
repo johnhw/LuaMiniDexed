@@ -324,6 +324,12 @@ function M.run(log)
   local asked, watching = number, a and a.watching
   check(watching and watching > 40, "watching", watching)
   local now, n = told(1500)
+  for _ = 1, 5 do               -- (a voice of many values, on a slow computer: until all have come)
+    if not watching or n >= watching then break end
+    local more, count = told(500)
+    for k, v in pairs(more) do now[k] = v end
+    n = n + count
+  end
   check(n == watching and now["tg1.volume"] == 100 and near(now["delay.level"], 0.25) and now["tg1.voice_name"]
         and now[first.path] ~= nil and now.number == asked, "the values now", n)
   now, n = told(300)

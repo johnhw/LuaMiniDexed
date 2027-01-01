@@ -7,7 +7,12 @@
 -- "Grand 8" (its variations of bank 8), "Grand Drums" (128). Voice n is program n - 1, so that
 -- a program change means what it does to any player of soundfonts; a number may have none.
 --
+-- And the WAV files of SD:/samples, which the pad reads too: each folder with some in it is a voice of the bank "Kits",
+-- "samples/808/" (an instrument, or a drum kit: wavfont.lua), and each file not in a folder one of the bank "Samples". A voice
+-- may name any other by its path on the card or a drive: a file in a folder, a recording.
+--
 --   fonts.Dir       where they are
+--   fonts.kits      { ["samples/808/"] = its files }
 --   fonts.files     { [name] = { [bank] = { [program] = its name } } }: what each file has
 --   fonts.presets(path) -> that of one file; or nil and why
 
@@ -15,8 +20,10 @@ local M = {}
 
 M.Dir = "SD:/soundfonts"
 M.StepBytes = 16384     -- of a file, read in one pass of the main loop, which has the notes to see to
-M.files = {}
+M.files, M.kits = {}, {}
+M.Samples = "samples"   -- (SD:/)
 
+local jobs = {}         -- [n] = step: the fonts being made of WAV files
 local names = { "" }    -- the files, in order; first the kernel's own
 
 local function u16(s, at) return s:byte(at) + s:byte(at + 1) * 256 end
@@ -64,7 +71,38 @@ function M.presets(path)
   return banks, err
 end
 
+-- What was recorded last: in the list of files from then on, and an item of the Soundfont menu puts it in the TG
+local function take()
+  local record = package.loaded.record
+  local path = record and record.status().file
+  path = path and path:gsub("^SD:/+", "")
+  return path and path:lower():find "%.wav$" and #path <= require("filelist").MaxPath and path or nil
+end
+local function take_item(menus)
+  if not menus["voice.font"] then return end    -- (another synth's)
+  local menu = require "menu"
+  menu.add(menus["voice.font"], { name = "Last Take", handler = { own = true, live = true,
+    get = function(r, _, _, tg)
+      local path = take()
+      r.title, r.text = "TG" .. tg, path and "Use " .. path:match("([^/]*)%.%w+$") or "None"
+      return r
+    end,
+    select = function(_, tg)
+      local path, at = take(), nil
+      if not path then return end
+      for i, name in ipairs(names) do if name == path then at = i end end
+      if not at then
+        at = #names + 1
+        names[at] = path
+      end
+      local ok, why = menu.put(("tg%d.voice.font.file"):format(tg), at - 1)
+      if not ok then menu.message("Take", "Not used", tostring(why)) end
+    end } })
+end
+
 function M.start()
+  require("hooks").on("menu.build", take_item)
+  jobs = {}
   require("native").md_font_clear()             -- (Lua starts again: what was loaded is not known)
   M.files = {}
   for i = #names, 1, -1 do names[i] = nil end
@@ -77,9 +115,23 @@ function M.start()
       require("fault").warn("Soundfonts", ("%s: %s"):format(path, err or "it has no presets"))
     end
   end
+  M.kits = {}
+  local alone = {}
+  for _, path in ipairs(require("filelist").read("SD:/" .. M.Samples, ".wav", "Samples")) do
+    path = M.Samples .. "/" .. path
+    local folder = path:match("^(.*/)")
+    if folder ~= M.Samples .. "/" then
+      if not M.kits[folder] then M.kits[folder], names[#names + 1] = {}, folder end
+      table.insert(M.kits[folder], path)
+    end
+    alone[#alone + 1] = path
+  end
+  for _, path in ipairs(alone) do names[#names + 1] = path end
 end
 
-local function title(path) return require("filelist").title(path) end
+local function is_font(name) return name:sub(-4):lower() == ".sf2" end
+local function title(path) return require("filelist").title(path:sub(-1) == "/" and path:sub(1, -2) .. ".x" or path) end
+local function on_card(path) return path:find(":", 1, true) and path or "SD:/" .. path end
 
 function M.banks()
   local out = {}
@@ -99,22 +151,68 @@ function M.banks()
       end
     end
   end
+  local most = require("corespec").MostVoices
+  local function bank(name, of)                 -- (more than a bank holds go on in another)
+    local voices = {}
+    for _, path in ipairs(names) do
+      if of(path) then
+        if #voices % most == 0 then
+          voices = {}
+          out[#out + 1] = { name = name, voices = voices }
+        end
+        voices[#voices + 1] = { name = title(path):sub(1, 20), font = { file = path } }
+      end
+    end
+  end
+  bank("Kits", function(path) return path:sub(-1) == "/" end)
+  bank("Samples", function(path) return path:lower():match("^" .. M.Samples .. "/[^/]*%.wav$") end)
   return out
+end
+
+-- The files that a voice's name stands for: a folder's, listed anew if it is not one of those found as Lua started
+local function files_of(name)
+  if name:sub(-1) ~= "/" then return { on_card(name) } end
+  local files = {}
+  for i, path in ipairs(M.kits[name] or {}) do files[i] = on_card(path) end
+  if #files == 0 then
+    for _, path in ipairs(require("filelist").read(on_card(name):sub(1, -2), ".wav", "Samples")) do
+      if not path:find("/", 1, true) then files[#files + 1] = on_card(name) .. path end
+    end
+  end
+  return files
+end
+
+-- What is prepared: a soundfont by its name; WAV files, and whether they are backwards
+function M.key(file, get)
+  if file == "" or is_font(file) or not get("reverse") then return file end
+  return file .. "\nreversed"
 end
 
 M.lists = {
   fonts = {
     label = "Soundfont",
     names = function() return names end,
-    open = function(name)
-      local native = require "native"
-      return require("prepare").result(native.md_font_open(M.Dir .. "/" .. name), native.md_font_error)
+    key = M.key,
+    open = function(key)
+      local native, result = require "native", require("prepare").result
+      if is_font(key) then return result(native.md_font_open(M.Dir .. "/" .. key), native.md_font_error) end
+      local files, wavfont = files_of(key:match("^[^\n]*")), require "wavfont"
+      if #files == 0 then return nil, "there is no WAV file in it" end
+      for i = #files, wavfont.MostFiles + 1, -1 do files[i] = nil end
+      local n, why, memory = result(native.md_font_new(), native.md_font_error)
+      if n then jobs[n] = wavfont.job(n, files, key:find("\n", 1, true) ~= nil) end
+      return n, why, memory
     end,
     step = function(n)
+      if jobs[n] then return jobs[n](M.StepBytes) end
       local native = require "native"
       return require("prepare").result(native.md_font_step(n, M.StepBytes), native.md_font_error)
     end,
-    close = function(n) return require("native").md_font_close(n) ~= 0 end,
+    close = function(n)
+      if require("native").md_font_close(n) == 0 then return false end
+      jobs[n] = nil
+      return true
+    end,
   },
 }
 
