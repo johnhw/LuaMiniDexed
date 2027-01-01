@@ -1,9 +1,23 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 are done, 16 and 17 not begun; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 are done; [what is left](#what-is-left-in-order) is not begun; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
+
+## What is left, in order
+
+The first five were put before the rest by the user on 1 January 2027: what was awkward in making stages 1 to 15, and makes the work after it quicker or safer. None is begun.
+
+| | What | Size |
+|---|---|---|
+| A | **Medium within its time:** this computer's rows take 26 minutes one after another, the Pi's 15 beside them. Some at once, the simulated Pi (7 minutes) beside the others, as far as they share no folder and no lock. And its message: it blames a busy computer, which was idle | small |
+| B | **The order of a synth's parameters is checked:** [`corecheck.lua`](../tools/corecheck.lua) looks only for names that one side lacks. It is to compare the order with the C++'s too, and name the first that differs | small |
+| C | **A parameter's name is written once:** the C++'s constants and its list of names made from the description in Lua. B then proves that they are right | medium |
+| D | **The DX7's speed before and after, by one command:** two versions built, [`synthbench`](../tests/hw/synthbench.sh) on each by turns on one Pi, and compared. Before stage 17, which touches the DX7's sound | small |
+| E | **The WAV files as voice banks in one module** for the pad and the granular synth, which have the same code each. Before stage 16, which is in the same place | small |
+| 16 | SFZ files, [below](#sfz-files) | medium |
+| 17 | Nine known faults ([`open.md`](open.md#for-lua-18-nine-known-faults)) | small each, but for the first |
 
 ## In order
 
