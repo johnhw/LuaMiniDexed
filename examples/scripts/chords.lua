@@ -47,6 +47,7 @@ local hooks = require "hooks"
 local menu = require "menu"
 local midi = require "midi"
 local performance = require "performance"
+local scales = require "scales"
 local sched = require "sched"
 
 -- The chords, in semitones above the root, low to high; the menu's order
@@ -66,15 +67,8 @@ local Chords = {
   { "Quartal", { 0, 5, 10, 15 } }, { "Power", { 0, 7, 12 } }, { "Octave", { 0, 12 } },
 }
 
--- The scales' seven notes, in semitones above the key
-local Scales = {
-  { "Major", { 0, 2, 4, 5, 7, 9, 11 } }, { "Minor", { 0, 2, 3, 5, 7, 8, 10 } },
-  { "Harm Minor", { 0, 2, 3, 5, 7, 8, 11 } }, { "Mel Minor", { 0, 2, 3, 5, 7, 9, 11 } },
-  { "Dorian", { 0, 2, 3, 5, 7, 9, 10 } }, { "Phrygian", { 0, 1, 3, 5, 7, 8, 10 } },
-  { "Lydian", { 0, 2, 4, 6, 7, 9, 11 } }, { "Mixolydian", { 0, 2, 4, 5, 7, 9, 10 } },
-}
-
-local Keys = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }
+local scale_names = {}          -- (those of seven notes: a chord is every second one)
+for i = 1, scales.Seven do scale_names[i] = scales.Names[i] end
 local Sizes = { Triad = 3, ["7th"] = 4, ["9th"] = 5 }                -- notes a chord
 local Inversions = { Root = 0, ["1st"] = 1, ["2nd"] = 2, ["3rd"] = 3 } -- (and Smooth)
 local Bass = { Off = nil, ["-1 Oct"] = -12, ["-2 Oct"] = -24 }
@@ -86,7 +80,6 @@ local function names(list)
   return t, by
 end
 local chord_names, chord_of = names(Chords)
-local scale_names, scale_of = names(Scales)
 
 local cfg                       -- the settings: below
 local down = {}                 -- [ch * 128 + key] = true: the keys down
@@ -105,7 +98,7 @@ local key_pc = 0                -- Key, in semitones above C
 -- thirds in the scale (if it is in it); else the Chord's
 local function intervals(note)
   if cfg.mode == "Diatonic" then
-    local scale = scale_of[cfg.scale]
+    local scale = scales.of[cfg.scale]
     local pc = (note - key_pc) % 12
     for d = 1, 7 do
       if scale[d] == pc then
@@ -225,12 +218,12 @@ end
 
 -- The settings, saved with the performance; the menu is made of them
 local function key_index()
-  for i, k in ipairs(Keys) do if k == cfg.key then key_pc = i - 1 end end
+  key_pc = scales.key(cfg.key)
 end
 cfg = performance.script_settings("chords", {
   { "mode", "choice", "Off", choices = { "Off", "Fixed", "Diatonic" } },
   { "chord", "choice", "Major", choices = chord_names },
-  { "key", "choice", "C", choices = Keys },
+  { "key", "choice", "C", choices = scales.Keys },
   { "scale", "choice", "Major", choices = scale_names },
   { "size", "choice", "Triad", choices = { "Triad", "7th", "9th" } },
   { "inversion", "choice", "Root", choices = { "Root", "1st", "2nd", "3rd", "Smooth" } },

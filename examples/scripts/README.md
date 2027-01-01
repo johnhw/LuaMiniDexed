@@ -88,6 +88,13 @@ The other examples:
 | [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev`; it keeps its place over a restart, and follows a program change (menu: Set List). Performance > Add to Set List puts what plays at the list's end (`song_add`) |
 | [`looper.lua`](looper.lua) | A phrase looper in time with the tempo, with four tracks: record, play, overdub, stop, clear, from one button; each track with a length of its own in beats, to drift apart; each note back to the TGs that heard it (their Device); saved with the performance (menu: Looper) |
 | [`chance.lua`](chance.lua) | Notes of a range at random, in time with the tempo; each piece has a number, and the number has it again; Keep saves the one that plays (menu: Chance) |
+| [`metronome.lua`](metronome.lua) | A click on the beat, the first of each bar higher, or a count-in of some bars. It is a beep of the output: no TG plays it, no recording has it (menu: Metronome) |
+| [`euclid.lua`](euclid.lua) | Euclidean rhythms: four lines of so many hits spread over so many steps, of unequal lengths if you like, turned by knobs as they play (menu: Euclid) |
+| [`scale.lua`](scale.lua) | No wrong notes: a key that is not in the scale plays the nearest note that is, or none (menu: Keys in Scale) |
+| [`roundrobin.lua`](roundrobin.lua) | The keys go to some TGs in turn, or at random; and each note is a little late, louder or softer, or off its pitch, by chance. With one TG, a humaniser (menu: Round Robin) |
+| [`phasing.lua`](phasing.lua) | One phrase played twice, by two TGs, that move apart and come together again, in steps or slowly; you play the phrase in (menu: Phasing) |
+| [`midimap.lua`](midimap.lua) | What comes in, changed by input and channel: another channel, transposed, softer or louder, a controller as another, or left out. For the box, not a performance (menu: MIDI Map) |
+| [`soundcue.lua`](soundcue.lua) | You hear which performance has loaded: its number in beeps, 23 as two low and three high (menu: Sound Cue) |
 | [`cues.lua`](cues.lua) | Phrases and MIDI files launched from a tablet over OSC, each on the next bar of the stage clock; it tells the tablet what plays, what waits and whose clock it follows ([A set from a tablet](../../docs/tablet_stage.md)) |
 | [`sensor.lua`](sensor.lua) | A sensor, a knob or a control voltage on an I2C converter (ADS1115) as a modulation source, smoothed: a start for your own |
 | [`feedback.lua`](feedback.lua) | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
@@ -99,4 +106,4 @@ The other examples:
 | [`hdmistatus.lua`](hdmistatus.lua) | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes; laid out again when the margins change (on a screen too small for it, it says why and stops) |
 | [`hdmilayout.lua`](hdmilayout.lua) | The default dashboard (`screen.dashboard`): the HDMI screen as panels ([`panels.lua`](../../src/lua/panels.lua)): audio (MIDI channels, inputs, meters, volume, outputs, effects), the OSC and MIDI messages, the synth (the performance, the tempo, the TGs in use of all, a table of the TGs paged with Ctrl+Page Up/Down), the menu, stats (with a heart that beats with the tempo), network, configuration, the Lua console (F12), the 88 keys (every TG's notes) and the log, coloured by each panel's role in a theme ([`lua/themes.lua`](../../src/lua/themes.lua)); sized by weights, so it fits any screen; copy and rearrange it to make your own |
 
-Most save their settings with the performance (the set list's place has a file of its own, `SD:/setlist-place.lua`).
+Most save their settings with the performance. Those of `metronome`, `midimap` and `soundcue` are the box's, in `SD:/scripts/`, and the set list's place has a file of its own, `SD:/setlist-place.lua`.

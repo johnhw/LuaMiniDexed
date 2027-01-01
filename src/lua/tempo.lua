@@ -33,6 +33,9 @@
 --                                fn returning false stops it
 --   tempo.at(beat, fn, ...)      fn(beat, ...) once, at that position
 --   tempo.after(beats, fn, ...)  fn(beat, ...) once, beats from now
+--   task:early(ms)               one of these called so long before its time, with how long that still is, in
+--                                ms: fn(beat, delay, ...), for midi.note_on's delay: exact, whatever the
+--                                main loop does. Returns the task
 --   tempo.cancel(task)           or task:cancel(); true if it was pending
 --   tempo.ms(beats)              how long beats last at the tempo now, in ms
 --   tempo.steady()               the tempo for what must not waver with a MIDI clock's jitter
@@ -133,6 +136,11 @@ Task.__index = Task
 
 function Task:cancel()
   return self.tempo:cancel(self)
+end
+
+function Task:early(ms)
+  self.ahead = ms
+  return self
 end
 
 local function clamp_bpm(bpm)
@@ -562,9 +570,10 @@ function Tempo:run()
   local tasks = self.tasks
   if #tasks == 0 then return end
   local due
+  local moves = self:moving(now)        -- (while the beat stands nothing is called before it)
   for _, t in ipairs(tasks) do
     t.due_ = self:due(t)
-    if t.due_ <= pos + 1e-9 then
+    if t.due_ <= pos + 1e-9 + (t.ahead and moves and t.ahead / self:ms(1) or 0) then
       due = due or {}
       due[#due + 1] = t
     end
@@ -574,8 +583,12 @@ function Tempo:run()
 
   for _, t in ipairs(due) do
     if not t.cancelled then
-      local ok, result = run_task(self, t, describe, t.next,
-                unpack(t.args, 1, t.args.n))
+      local ok, result
+      if t.ahead then
+        ok, result = run_task(self, t, describe, t.next, math.max(self:ms(t.due_ - pos), 0), unpack(t.args, 1, t.args.n))
+      else
+        ok, result = run_task(self, t, describe, t.next, unpack(t.args, 1, t.args.n))
+      end
       if ok and t.period and result ~= false and not t.cancelled then
         t.next = t.next + t.period
         -- more than a step behind: on from the grid's next

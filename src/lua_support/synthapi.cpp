@@ -242,6 +242,11 @@ void md_venue_eq_set (unsigned nParam, float fValue)
 	if (s_pSynth != 0) s_pSynth->GetVenueEQ ()->SetParameter (nParam, fValue);
 }
 
+int md_click (float fHz, float fLevel, float fMs, unsigned nDelayUs)
+{
+	return s_pSynth != 0 && s_pSynth->GetClick ()->Add (fHz, fLevel, fMs, nDelayUs) ? 1 : 0;
+}
+
 void md_fx_tempo (float fBPM)
 {
 	if (s_pSynth != 0) s_pEngine->GetEffects ()->SetTempo (fBPM);

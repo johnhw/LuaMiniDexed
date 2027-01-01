@@ -161,6 +161,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_fMuteGain (1.0f),
 	m_bRecordAbortOnPanic (false),
 	m_VenueEQ (pConfig->GetSampleRate ()),
+	m_Click (pConfig->GetSampleRate ()),
 	m_bRecordDry (false)
 {
 	assert (m_pConfig);
@@ -629,6 +630,7 @@ void CMiniDexed::ProcessSound (void)
 	}
 	RecordAndMute (bDry ? m_Dry : m_Mix, m_Mix, m_nOutChannels, nFrames, bMix && m_bChannelsSwapped);
 	m_VenueEQ.Process (m_Mix, m_nOutChannels, nFrames);	// (not on 8 channels)
+	m_Click.Process (m_Mix, m_nOutChannels, nFrames);
 	WriteOutput (m_Mix, m_nOutChannels, nFrames);
 	if (bMix && m_pHDMISound != 0)			// (after the device's: these wait for nothing)
 	{

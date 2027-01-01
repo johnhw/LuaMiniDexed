@@ -87,7 +87,7 @@ local function when_saved(go)
   end
   -- (a recording that is written as it is made ends here: it would go on for ever. And what is saved
   -- a while after its last change is so now)
-  finish { "record", "venue", "asleft" }
+  finish { "record", "venue", "scriptdata", "asleft" }
   local what = not waiting and look()
   if waiting then sched.cancel(waiting) waiting = nil end
   if not what then goodbye() go() return end
@@ -111,7 +111,7 @@ function M.reboot_asked() when_saved(native.md_reboot) end
 -- A full reset comes (kernel.cpp): what waits to be written is written first, at once, for M.ResetWait at most
 function M.reset_asked()
   local fault, jobs = require "fault", require "jobs"
-  finish { "venue", "asleft" }
+  finish { "venue", "scriptdata", "asleft" }
   local latest = native.md_clock_us() + M.ResetWait * 1e6
   while jobs.busy() and native.md_clock_us() < latest do
     native.md_watchdog_kick()

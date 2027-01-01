@@ -517,6 +517,9 @@ extern "C"
 	/* The venue EQ (audio/venue_eq.h): a parameter of the eq's, by its */ \
 	/* number there */ \
 	X (void, md_venue_eq_set, (unsigned nParam, float fValue)) \
+	/* A beep in the output that no recording has (audio/click.h): 0 if it */ \
+	/* cannot be, or there are too many */ \
+	X (int, md_click, (float fHz, float fLevel, float fMs, unsigned nDelayUs)) \
 	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
 	X (void, md_fx_clear, (void)) \
 	/* The chunks in which an effect, or a TG's filter, was cleared, given */ \

@@ -25,9 +25,15 @@ local datafile = require "datafile"
 local fault = require "fault"
 local hooks = require "hooks"
 local kinds = require "kinds"
+local lfs = require "lfs"
+local ownfile = require "ownfile"
+local sched = require "sched"
 local util = require "util"
 
 local M = {}
+
+M.Folder = "SD:/scripts"        -- the box's: NAME.lua
+M.SaveMs = 2000
 
 local data = {}
 
@@ -58,6 +64,9 @@ function M.get() return data end
 -- learn, OSC, set:PATH). It runs as the script's own (one that fails is not run again).
 -- It goes when the script is unloaded. A modulation route may move a number ("script.NAME.KEY"): cfg then has it as it
 -- is moved, and changed runs each time it is another (at most every 5 ms).
+--
+-- box = true beside the rows ({ box = true, { "click", "bool", false }, ... }): the settings are the box's and no
+-- performance's, as a metronome's are: kept in SD:/scripts/NAME.lua, which is written M.SaveMs after the last change.
 --
 -- { copies = { 0, 0, 63 }, hold = { false } } is read too, as scripts up to lua-1.6 have it: a default,
 -- min and max (whole: whole numbers only), or a switch; and in a performance a switch may be 0 or 1, as
@@ -126,6 +135,11 @@ end
 local function read_settings(s)
   s.moved = nil
   local saved = type(data[s.name]) == "table" and data[s.name] or {}
+  if s.box then
+    local t, why = ownfile.load(s.box)
+    if why then fault.warn(s.name, s.box .. ": " .. tostring(why)) end
+    saved = t or {}
+  end
   s.unread = {}                         -- (of a later version of the script, say: a save has it again, while its default stands)
   for _, row in ipairs(s.rows) do
     local v = valid(row, saved[row[1]])
@@ -139,13 +153,43 @@ end
 
 function M.apply()
   local list = {}
-  for i, s in ipairs(settings) do list[i] = s end       -- (an apply may load a script)
+  for _, s in ipairs(settings) do       -- (an apply may load a script)
+    if not s.box then list[#list + 1] = s end
+  end
   for _, s in ipairs(list) do read_settings(s) end
   for _, s in ipairs(list) do
     if s.apply and not hooks.call(s, "settings of " .. s.name, s.apply, s.cfg) then
       s.apply = nil                     -- (failed: not run again)
     end
   end
+end
+
+-- What a save has of one's settings, over the table out: those that are not their defaults
+local function written(s, out)
+  for _, row in ipairs(s.rows) do
+    local v = M.value(s.cfg, row[1])
+    out[row[1]] = nil
+    if util.same(v, row[3]) then v = s.unread[row[1]] end
+    if v ~= nil then out[row[1]] = util.copy(v) end
+  end
+  return out
+end
+
+local function save_box(s)
+  if s.saving then s.saving:cancel() end
+  s.saving = nil
+  lfs.mkdir(M.Folder)
+  ownfile.save(s.box, ("-- The settings of the script %s, for every performance\nreturn %s\n")
+    :format(s.name, datafile.serialize(written(s, {}), "")))
+end
+-- (the box's own task, not the script's: that may be gone by then)
+local function save_soon(s)
+  if s.saving then s.saving:cancel() end
+  s.saving = select(2, hooks.as(false, sched.after, M.SaveMs, save_box, s))
+end
+-- What waits to be saved is so now (a reboot: card.lua)
+function M.finish()
+  for _, s in ipairs(settings) do if s.saving then save_box(s) end end
 end
 
 function M.settings(name, spec, apply, changed)
@@ -161,7 +205,8 @@ function M.settings(name, spec, apply, changed)
     assert(row.cc == nil or kind ~= "data" and kind ~= "string" and type(row.cc) == "number" and row.cc % 1 == 0
       and row.cc >= 0 and row.cc <= 119, "script_settings: " .. row[1] .. ": cc: 0 to 119, and not for a string or data")
   end
-  local s = { name = name, rows = rows, cfg = {}, apply = apply, changed = changed, owner = hooks.owner_now(), timed = false }
+  local s = { name = name, rows = rows, cfg = {}, apply = apply, changed = changed, owner = hooks.owner_now(), timed = false,
+    box = spec.box and ("%s/%s.lua"):format(M.Folder, name) or nil }
   local ccs = has_ccs(s)
   for i = #settings, 1, -1 do           -- (set again: the new ones)
     if settings[i].name == name and settings[i].owner == s.owner then
@@ -215,6 +260,7 @@ function M.put(cfg, key, v)
   local s = of[cfg]
   if s.moved then s.moved[key] = nil end
   cfg[key] = value
+  if s.box then save_soon(s) end
   tell(s, key)
   return true
 end
@@ -255,7 +301,10 @@ end
 hooks.on_release("scriptdata", function(owner)
   local ccs = false
   for i = #settings, 1, -1 do
-    if settings[i].owner == owner then ccs = has_ccs(table.remove(settings, i)) or ccs end
+    if settings[i].owner == owner then
+      if settings[i].saving then save_box(settings[i]) end
+      ccs = has_ccs(table.remove(settings, i)) or ccs
+    end
   end
   if ccs then M.on_ccs() end
 end)
@@ -289,16 +338,13 @@ function M.gather(p)
     if extra[name] == nil and not speaks[name] and writable(name, t) then extra[name] = t end
   end
   for _, s in ipairs(settings) do       -- (over what else there is, not into the script's own table)
-    local own, out = extra[s.name], {}
-    for k, v in pairs(type(own) == "table" and own or {}) do out[k] = v end
-    for _, row in ipairs(s.rows) do
-      local v = M.value(s.cfg, row[1])
-      out[row[1]] = nil
-      if util.same(v, row[3]) then v = s.unread[row[1]] end
-      if v ~= nil then out[row[1]] = util.copy(v) end
+    if not s.box then
+      local own, out = extra[s.name], {}
+      for k, v in pairs(type(own) == "table" and own or {}) do out[k] = v end
+      written(s, out)
+      if next(out) ~= nil then extra[s.name] = out
+      elseif type(own) == "table" and next(own) ~= nil then extra[s.name] = nil end
     end
-    if next(out) ~= nil then extra[s.name] = out
-    elseif type(own) == "table" and next(own) ~= nil then extra[s.name] = nil end
   end
   for name, why in pairs(problems) do   -- (once each)
     if said[name] ~= why then

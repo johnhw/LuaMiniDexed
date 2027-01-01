@@ -21,7 +21,7 @@ PIDS=()
 N=0
 for f in "$HERE/races-test.cpp" "${Engine[@]}" "$SRC/core/secondoutput.cpp" "$SRC"/cores/{dexed,square,pad,retro,sampler,analog}/tonegenerator.cpp \
 	 "$SRC/cores/pad/wave.cpp" "$SRC/cores/retro/chiposc.cpp" "$SRC"/cores/sampler/{font.cpp,builtin.S} "$SRC/support/arena.cpp" "$DEXED"/*.cpp \
-	 "$SRC"/audio/{recorder,venue_eq,eventlog,usbsound,usbaudioformat}.cpp; do
+	 "$SRC"/audio/{recorder,venue_eq,click,eventlog,usbsound,usbaudioformat}.cpp; do
 	N=$((N + 1))
 	MORE=()
 	case $f in

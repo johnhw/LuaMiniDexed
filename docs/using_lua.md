@@ -219,6 +219,9 @@ Some details:
   without its data bytes, or an undefined status such as `0xF5`) is undone: the message
   plays as it came, and the fault is reported (`faults`). To drop a message, return
   `true`.
+- **Which TGs, and when:** a `midi.note_on` or `midi.note_off` handler may set `msg.skip = { [2] = true }` (TG 2 does not
+  get this note) and `msg.delay = 12` (it sounds 12 ms later). Give a key's note off the same as its note on had.
+  [`roundrobin.lua`](../examples/scripts/roundrobin.lua) has both.
 - **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others. The
   default order is 0.
 - **After a script that changed the note,** `note` is still as it came: read `msg.data[1]`
@@ -424,6 +427,7 @@ end)
 |---|---|
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats`; `false` stops it |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | once |
+| `task:early(ms)` | what one of these gave, called so long before its time: `fn(beat, delay, ...)`, with how long that still is |
 | `tempo.beat()` | the position in beats since Start (with a fraction) |
 | `tempo.bpm()`, `tempo.set_bpm(bpm)` | the tempo now; the internal tempo |
 | `tempo.bar()`, `tempo.time_signature()`, `tempo.set_time_signature("3/4")` | the beats in a bar (4; 6/8 has 3); its text; another |
@@ -440,8 +444,19 @@ A task made with `tempo.at` waits for its beat through a Stop, and a Start puts 
 script has queued from before then plays when that beat comes round, unless it cancels it on `tempo.start`. `tempo.swing` (50-75) delays every second step of a task that
 runs on eighths, sixteenths or thirty-seconds. A performance can keep its own tempo.
 Tasks run from the main loop, like `sched`'s; unloading the script, or a MIDI System
-Reset, cancels them. For phrases, and notes that must be exactly on the beat, there is
-[`sequence`](#phrases-and-midi-files-on-the-beat). [`examples/scripts/arpeggio.lua`](../examples/scripts/arpeggio.lua) steps on the beat.
+Reset, cancels them. A note that must be exactly on the beat is handed over a little early, with its delay:
+
+```lua
+local tempo = require "tempo"
+local midi = require "midi"
+
+tempo.every(1/4, function(beat, delay)
+  midi.note_on(10, 42, 100, delay)
+  midi.note_off(10, 42, delay + tempo.ms(1/8))
+end):early(30)
+```
+
+For phrases there is [`sequence`](#phrases-and-midi-files-on-the-beat). [`examples/scripts/arpeggio.lua`](../examples/scripts/arpeggio.lua) steps on the beat.
 
 ## Changing the sound
 
@@ -1788,10 +1803,12 @@ reloading the sound), or in `lua/scripts/`, where it is always on.
   setting is: `midi.cc[20] = "script.echo.repeats"` in `minidexed.lua`, MIDI learn, OSC and the action `set:script.echo.repeats=4` move it,
   over its range, as its menu item does, and the second function runs. A CC map read before the script loads works
   once it is loaded. Once the start-up is over (the performance's scripts loaded too), a name in `midi.cc`, `midi.nrpn`
-  or a `set:` action that no script has, spelt wrong say, is a problem in the menu's Problems. No modulation route moves one.
+  or a `set:` action that no script has, spelt wrong say, is a problem in the menu's Problems.
 - **A knob of your script's own:** `{ "repeats", "number", 3, min = 0, max = 8, cc = 20 }` puts CC 20 on it, with nothing in `minidexed.lua`, while the
   script is loaded. It counts on every channel that a TG listens to. What the settings file or MIDI learn has for that CC goes first,
   and of two scripts the one loaded last.
+- **Settings of the box, not of a performance:** `{ box = true, { "repeats", ... }, ... }` keeps them in `SD:/scripts/echo.lua`, written 2 seconds after
+  the last change. No performance has them or changes them: for what is about your keyboards or your ears, as `midimap.lua`'s and `metronome.lua`'s.
 - **A choice is one of its choices,** never its place in the list: with `choices = { 1, 2, 4, 8 }`, 3 is not a value.
 - `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), from the script's own code.
 - The older form, `{ repeats = { 0, 0, 8 }, dotted = { false } }` (default, least, most), works as before.

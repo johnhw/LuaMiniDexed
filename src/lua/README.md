@@ -96,6 +96,8 @@ edit).
 | [`sched`](sched.lua) **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | [`mutesolo`](mutesolo.lua) **S** | A TG muted or soloed while playing: no setting, never saved |
 | [`tempo`](tempo.lua) **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
+| [`click`](click.lua) **S** | Short beeps in the output that take no TG and that no recording has: a metronome, a signal |
+| [`scales`](scales.lua) **S** | Keys and scales by name, and the note of one nearest to a note |
 | [`signature`](signature.lua) | The time signatures there are, and a bar's length in beats |
 | [`sequence`](sequence.lua) **S** | Notes and other events at beats, from a MIDI file or a script's, played exactly on the beat and changed as they play |
 | [`learn`](learn.lua) | MIDI learn: a CC moves the parameter the menus show |

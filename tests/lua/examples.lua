@@ -100,7 +100,8 @@ local function left(name)
   end
   for _, a in ipairs(actions.list()) do
     if a:match("^knob_") or a:match("^morph") or a == "vary" or a:match("^scene")
-       or a:match("^song") or a:match("^loop") or a == "chance" or a:match("^slide") then n = n + 1 end
+       or a:match("^song") or a:match("^loop") or a == "chance" or a:match("^slide")
+       or a == "metronome" or a == "euclid" or a == "phasing" then n = n + 1 end
   end
   return n
 end
@@ -1869,6 +1870,290 @@ function M.run(log)
     check("chance: stopped, a player's key stays", down(), "60")
     inject(0x80, 60, 0)
   end)
+
+  -- The scripts that play in time, at 300 bpm: what they struck, by the beat it is due
+  local scriptdata = require "scriptdata"
+  local function put(name, t)
+    local cfg = scriptdata.find(name)
+    for key, v in pairs(t) do check(name .. ": " .. key, scriptdata.put(cfg, key, v), true) end
+    return cfg
+  end
+  local struck = {}
+  local function listening(body)
+    local on = midi.note_on
+    midi.note_on = function(ch, note, vel, delay)
+      struck[#struck + 1] = { beat = tempo.beat() + (delay or 0) / tempo.ms(1), ch = ch, note = note, vel = vel }
+      return on(ch, note, vel, delay)
+    end
+    struck = {}
+    tempo.set_bpm(300)
+    local ok, err = pcall(body)
+    midi.note_on = on
+    tempo.stop()
+    tempo.set_bpm(120)
+    if not ok then error(err, 0) end
+  end
+  -- (on the grid, to 2 ms: the two clocks looked at are not one)
+  local function on_grid(step, from)
+    for i = from or 1, #struck do
+      local k = struck[i].beat / step
+      if math.abs(k - math.floor(k + 0.5)) * tempo.ms(step) > 2 then return ("%d: %.4f"):format(i, struck[i].beat) end
+    end
+    return true
+  end
+
+  local click = require "click"
+  each("metronome", function()
+    local play, clicks = click.play, {}
+    click.play = function(hz, db, ms, delay)
+      clicks[#clicks + 1] = { beat = tempo.beat() + delay / tempo.ms(1), hz = hz, db = db }
+      return play(hz, db, ms, delay)
+    end
+    local ok, err = pcall(function()
+      tempo.set_bpm(300)
+      put("metronome", { count_in = 2, clicks = 2, level = -12 })
+      tempo.start()
+      pump(300)                         -- (into the first bar: it begins with the next)
+      actions.run("metronome")
+      check("metronome: the menu", go("/Metronome/Play"), true)
+      check("metronome: on", select(3, menu.shown_text()), "Press: stop")
+      native.md_audio_peak(1, 1)
+      pump(4000, nil, function() return tempo.beat() > 13 end)
+      check("metronome: heard, with no TG", native.md_audio_peak(1, 1) > 0.1, true)
+      check("metronome: two bars, then off", #clicks, 16)
+      go("/Metronome/Play")
+      check("metronome: off", select(3, menu.shown_text()), "Press: start")
+      local good = true
+      for i, c in ipairs(clicks) do
+        good = good and math.abs(c.beat - (4 + (i - 1) / 2)) < 0.02 and c.hz == ((i % 8 == 1) and 2000 or 1200)
+          and c.db == (i % 2 == 1 and -12 or -21)
+      end
+      check("metronome: on the beat, the bar's first higher", good, true)
+    end)
+    click.play = play
+    tempo.stop()
+    tempo.set_bpm(120)
+    if not ok then error(err, 0) end
+    put("metronome", { count_in = 0, clicks = 1, level = -18 })
+  end)
+  check("click: refused", click.play(5) == nil and click.play(1000, 0, 0) == nil and click.play(0 / 0) == nil, true)
+  do
+    local n = 0
+    while click.play(3000, -60, 20, 200) and n < 100 do n = n + 1 end
+    check("click: 16 at once", n, 16)
+    pump(500)
+    check("click: and free again", click.play(3000, -60, 1), true)
+  end
+
+  each("euclid", function() listening(function()
+    put("euclid", { step = "1/4", hits2 = 2, steps2 = 5, note2 = 50, channel2 = 1, rotate2 = 1 })
+    actions.run("euclid")
+    tempo.start()
+    struck = {}
+    pump(5000, nil, function() return tempo.beat() > 8 end)
+    actions.run("euclid")
+    local line = { {}, {} }
+    for _, e in ipairs(struck) do
+      local k = math.floor(e.beat * 4 + 0.5)
+      if k < 24 then table.insert(line[e.note == 48 and 1 or 2], k) end
+    end
+    check("euclid: 3 over 8", table.concat(line[1], " "), "0 3 6 8 11 14 16 19 22")
+    check("euclid: 2 over 5, rotated", table.concat(line[2], " "), "1 4 6 9 11 14 16 19 21")
+    check("euclid: in time", on_grid(0.25, 3), true)
+    pump(200)
+    check("euclid: stopped, silent", down(), "")
+    put("euclid", { hits1 = 32, steps1 = 4, hits2 = 0 })
+    struck = {}
+    actions.run("euclid")
+    pump(300)
+    check("euclid: more hits than steps", #struck >= 4, true)
+    actions.run("euclid")
+    pump(200)
+  end) end)
+
+  each("phasing", function() listening(function()
+    synth.set(1, "channel", 1)
+    put("phasing", { turns = 1, step = "1/4", channel2 = 3 })
+    go("/Phasing/Enter") menu.event("select")
+    for _, note in ipairs { 60, 62 } do inject(0x90, note, 100) inject(0x80, note, 0) end
+    inject(0xB0, 64, 127) inject(0xB0, 64, 0)           -- a rest
+    menu.event("select")
+    check("phasing: the phrase", #scriptdata.find("phasing").phrase, 3)
+    local function parts()
+      local a = { {}, {} }
+      for _, e in ipairs(struck) do
+        local p = a[e.ch == 1 and 1 or 2]
+        p[#p + 1] = ("%.0f:%d"):format(e.beat * 4, e.note)
+      end
+      return table.concat(a[1], " ", 1, 6), table.concat(a[2], " ", 1, 6)
+    end
+    struck = {}
+    actions.run("phasing")
+    tempo.start()
+    struck = {}
+    pump(5000, nil, function() return tempo.beat() > 3.5 end)
+    local a, b = parts()
+    check("phasing: the first", a, "0:60 1:62 3:60 4:62 6:60 7:62")
+    check("phasing: the second, a step on each turn", b, "0:60 1:62 3:62 5:60 7:60 8:62")
+    actions.run("phasing")
+    put("phasing", { mode = "Drift", drift = 10 })
+    actions.run("phasing")
+    tempo.start()
+    struck = {}
+    pump(5000, nil, function() return tempo.beat() > 6 end)
+    local n, last = 0, nil
+    for _, e in ipairs(struck) do if e.ch == 3 then n, last = n + 1, e.beat end end
+    -- (the n-th struck is step i: two of each three)
+    local i = math.floor((n - 1) / 2) * 3 + (n - 1) % 2
+    check("phasing: drifts by a tenth", math.abs(last - i * 0.25 / 1.1) * tempo.ms(1) < 3, true)
+    actions.run("phasing")
+    pump(200)
+    check("phasing: stopped, silent", down(), "")
+  end) end)
+
+  each("scale", function()
+    local function key(note, vel) inject(vel and 0x90 or 0x80, note, vel or 0) end
+    key(61, 100)
+    check("scale: C# is C", down(), "60")
+    key(60, 100) key(61)
+    check("scale: the other key holds it", down(), "60")
+    key(60)
+    check("scale: let go", down(), "")
+    put("scale", { key = "D", scale = "Min Penta" })
+    key(64, 100)
+    check("scale: E is F in D minor pentatonic", down(), "65")
+    put("scale", { key = "C", scale = "Major" })
+    key(64)
+    check("scale: turned meanwhile, let go", down(), "")
+    put("scale", { others = "Silent" })
+    key(61, 100)
+    check("scale: silent", down(), "")
+    key(61) key(62, 100)
+    check("scale: its own", down(), "62")
+    key(62)
+    local scales, good = require "scales", true
+    for _, name in ipairs(scales.Names) do
+      for note = 0, 127 do
+        local to = scales.nearest(note, scales.of[name], 5)
+        local own = false
+        for _, s in ipairs(scales.of[name]) do own = own or (to - 5) % 12 == s end
+        good = good and own and math.abs(to - note) <= 2
+      end
+    end
+    check("scale: nearest, of every scale", good, true)
+  end)
+
+  each("roundrobin", function()
+    local expression = require "expression"
+    local function of(tg)
+      local list, i = {}, 1
+      while synth.voice_info(tg, i) do
+        local v = synth.voice_info(tg, i)
+        if v.down then list[#list + 1] = v.note end
+        i = i + 1
+      end
+      table.sort(list)
+      return table.concat(list, " ")
+    end
+    local function all() return of(1) .. "|" .. of(2) .. "|" .. of(3) .. "|" .. of(4) end
+    if synth.tg_count() < 4 then return end
+    for tg = 2, 4 do synth.set(tg, "channel", 1) end
+    put("roundrobin", { tgs = 3 })
+    for _, note in ipairs { 60, 62, 64, 65 } do inject(0x90, note, 100) end
+    check("roundrobin: in turn, and the fourth TG has all", all(), "60 65|62|64|60 62 64 65")
+    inject(0x80, 62, 0)
+    check("roundrobin: let go", all(), "60 65||64|60 64 65")
+    synth.set(2, "channel", 2)
+    inject(0x90, 67, 100) inject(0x90, 69, 100)
+    check("roundrobin: one on another channel is passed over", all(), "60 65 69||64 67|60 64 65 67 69")
+    inject(0x90, 60, 100)
+    check("roundrobin: struck again with no note off", of(3), "60 64 67")
+    for _, note in ipairs { 60, 64, 65, 67, 69 } do inject(0x80, note, 0) end
+    check("roundrobin: all let go", all(), "|||")
+    put("roundrobin", { order = "Random", time = 40, loudness = 50, pitch = 50, tgs = 4 })
+    local pitched, own = 0, expression.note_pitch
+    expression.note_pitch = function(tg, note, s) pitched = math.max(pitched, math.abs(s)) return own(tg, note, s) end
+    local good, n, before = true, 0, nil
+    for i = 1, 12 do
+      inject(0x90, 48 + i, 100)
+      pump(60)
+      local who
+      for tg = 1, 4 do if of(tg) ~= "" then who, n = tg, n + 1 end end
+      good = good and who ~= nil and who ~= before
+      before = who
+      inject(0x80, 48 + i, 0)
+      pump(60)
+    end
+    expression.note_pitch = own
+    check("roundrobin: at random, one each, never the same twice", good and n == 12, true)
+    check("roundrobin: a pitch of its own", pitched > 0 and pitched <= 0.5, true)
+    inject(0x90, 60, 100) inject(0x80, 60, 0)           -- (let go before it sounds)
+    pump(100)
+    check("roundrobin: late, and let go", all(), "|||")
+    for tg = 2, 4 do synth.set(tg, "channel", "off") end
+  end)
+
+  do
+    local folder = scriptdata.Folder
+    scriptdata.Folder = "SD:/test-scripts"       -- (the metronome's above is as it was: its defaults)
+    each("midimap", function()
+      put("midimap", { from1 = 5, to1 = 1, transpose1 = 12, velocity1 = 50 })
+      inject(0x94, 48, 100)
+      check("midimap: channel 5, an octave up", down(), "60")
+      check("midimap: half as hard", voice_of(60) and voice_of(60).velocity or 50, 50)
+      put("midimap", { transpose1 = 0 })
+      inject(0x84, 48, 0)
+      check("midimap: turned meanwhile, let go", down(), "")
+      inject(0x90, 50, 100)
+      check("midimap: channel 1 as it is", down(), "50")
+      inject(0x90, 50, 0)
+      put("midimap", { from2 = 1, cc2 = 20, to_cc2 = 7, input3 = "ttyS1", to3 = 17 })
+      local seen = {}
+      local function see(_, cc, v) seen[#seen + 1] = cc .. "=" .. v end
+      hooks.on("midi.cc", see)
+      inject(0xB0, 20, 33) inject(0xB0, 21, 34)
+      put("midimap", { to_cc2 = -1 })
+      inject(0xB0, 20, 35)
+      hooks.off("midi.cc", see)
+      check("midimap: a CC as another, and as none", table.concat(seen, " "), "7=33 21=34")
+      put("midimap", { input3 = "umidi1" })
+      inject(0x90, 52, 100)
+      check("midimap: an input left out", down(), "")
+      inject(0x80, 52, 0)
+      -- the box's: no performance has it, and it is there as the script loads again
+      check("midimap: not in a performance", scriptdata.gather({}).midimap, nil)
+      scriptdata.set({ midimap = { from1 = 9 } })
+      scriptdata.apply()
+      check("midimap: nor changed by one", scriptdata.find("midimap").from1, 5)
+      scriptdata.set({})
+      scripts.unload("midimap")
+      pump(200)
+      load("midimap")
+      check("midimap: kept on the card", scriptdata.find("midimap").from1 .. " " .. scriptdata.find("midimap").input3, "5 umidi1")
+    end)
+    pump(200)
+    os.remove("SD:/test-scripts/midimap.lua")
+    each("soundcue", function()
+      local play, beeps = click.play, {}
+      click.play = function(hz) beeps[#beeps + 1] = hz return true end
+      local current = performance.current
+      performance.current = function() return 23 end
+      hooks.run("performance.applied", {})
+      pump(1500)
+      performance.current = current
+      check("soundcue: 23", table.concat(beeps, " "), "600 600 1200 1200 1200")
+      beeps = {}
+      put("soundcue", { cue = "Beep" })
+      go("/Sound Cue/Try") menu.event("select")
+      pump(300)
+      check("soundcue: one beep", table.concat(beeps, " "), "1000")
+      click.play = play
+    end)
+    pump(200)
+    os.remove("SD:/test-scripts/soundcue.lua")
+    os.remove("SD:/test-scripts")
+    scriptdata.Folder = folder
+  end
 
   -- cues: a tablet's cues on the bar of a sequencer's clock (docs/tablet_stage.md)
   local osc = require "osc"

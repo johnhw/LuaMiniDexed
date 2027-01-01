@@ -37,7 +37,7 @@ MODEL = $(shell sed -n 's/^RASPPI = //p' $(CIRCLE_STDLIB_DIR)/libs/circle/Config
 OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effects.o core/config.o \
        core/secondoutput.o core/userinterface.o core/encoder.o core/screenconsole.o core/consolefont.o \
        $(patsubst %.cpp,%.o,$(shell sh audio/sources.sh engine)) audio/nullsoundbasedevice.o audio/usbsound.o audio/usbaudioformat.o \
-       $(patsubst %.cpp,%.o,$(wildcard audio/effect_*.cpp)) audio/venue_eq.o \
+       $(patsubst %.cpp,%.o,$(wildcard audio/effect_*.cpp)) audio/venue_eq.o audio/click.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o lua_support/synthapi.o \
        lua_support/sysapi.o lua_support/netapi.o lua_support/screenapi.o lua_support/recordapi.o \
        lua_support/fileapi.o lua_support/luatest.o \

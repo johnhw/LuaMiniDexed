@@ -69,6 +69,31 @@ function M.run(log)
     check(bpm == nil and type(n) == "string" and p.set == 120, "a MIDI clock drives: refused, and why")
   end
 
+  -- early: called so long before, and told how long it still is; nothing is called early while the beat stands
+  do
+    local at, calls = 0, {}
+    local p = tempo.new(function() return at end, function() end)
+    local function go(ms) at = ms * 1000 p:run() end
+    local function called()
+      local r = table.concat(calls, " ")
+      calls = {}
+      h:add(r)
+      return r
+    end
+    local task = p:every(1, function(beat, delay, more) calls[#calls + 1] = ("%g:%.0f%s"):format(beat, delay, more) end, "x"):early(30)
+    p:at(2.5, function(beat, delay) calls[#calls + 1] = ("at %g:%.0f"):format(beat, delay) end):early(30)
+    go(0) go(469) go(471) go(480) go(975) go(1225) go(1550)
+    check(called() == "0:0x 1:29x 2:25x at 2.5:25 3:0x", "early, each once")
+    p.swing = 75
+    task:cancel()
+    p:every(0.5, function(beat, delay) calls[#calls + 1] = ("%g:%.0f"):format(beat, delay) end):early(30)
+    go(1850) go(1975) go(2340) go(2350)
+    check(called() == "3.5:25 4:25 4.5:25", "early, and swung")
+    p:midi(0xF8, at, 0, 0, "a") p:midi(0xFC, at, 0, 0, "a")         -- (a clock that has stopped)
+    go(2480)
+    check(called() == "", "the beat stands: nothing early")
+  end
+
   -- internal: 120 bpm, half a second a beat
   check(t:bpm() == 120 and t:source() == "internal", "120 internal")
   check(near(t:beat(), 0), "beat 0 at the start")

@@ -490,10 +490,11 @@ end
 -- A channel message for one TG (a note's key: add_key). Returns "system"
 -- for a CC that is not a TG's: it may be one for any channel (M.cc_any).
 local note_gains, velocity_gains = S.note_gains, S.velocity_gains       -- (which notes, and how loud: synth.lua)
+local skipped = nil            -- (a hook's msg.skip: the TGs that do not get the note at hand)
 local function tg_message(tg, tgch, kind, ch, data, n)
   local d1, d2 = data[1], data[2]
   if kind == NoteOn or kind == NoteOff then
-    if n < 3 then return end
+    if n < 3 or skipped and skipped[tg] then return end
     if kind == NoteOff or d2 == 0 then  -- (every key up: the engine knows
       add_key(tg, d1, 0, 1)             -- if it is down)
     elseif d2 <= 127 then
@@ -757,6 +758,7 @@ local function typed(device, data, n, cable)
     msgs[msg_depth] = msg
   end
   msg.device, msg.data, msg.n, msg.cable, msg.from = device, data, n, cable, origin
+  msg.skip, msg.delay = nil, nil
   local r
   if status >= 0xF0 then
     r = run(point, msg)
@@ -771,7 +773,17 @@ local function typed(device, data, n, cable)
     end
   end
   msg_depth = msg_depth - 1             -- (run does not throw: hooks.lua catches)
-  return r and true or point
+  return r and true or point, msg
+end
+
+-- base, for a note of which a hook has said which TGs are not to have it (msg.skip), or how much later it
+-- is to sound (msg.delay)
+local function base_as(msg, device, data, n, cable)
+  local outer_skip, outer_delay = skipped, play_delay
+  skipped, play_delay = msg.skip, math.max(tonumber(msg.delay) or 0, 0) * 1000
+  local ok, err = pcall(base, device, data, n, cable)
+  skipped, play_delay = outer_skip, outer_delay
+  if not ok then error(err, 0) end
 end
 
 -- The demo stopped (debug.demo), by any panic
@@ -948,7 +960,7 @@ local function repair(point, data, n, o0, o1, o2, failed, list)
 end
 
 local function message(device, data, n, cable)
-  local status = n >= 1 and data[0] or 0
+  local status, msg = n >= 1 and data[0] or 0, nil
   if status == SystemReset or (n >= 3 and rshift(status, 4) == ControlChange
              and PanicCC[data[1]]) then
     return panic(device, data, n)
@@ -965,14 +977,15 @@ local function message(device, data, n, cable)
       if repair("midi.in", data, n, o0, o1, o2, hooks.errors ~= errors, in_list) then return end
     end
     local list = hook_lists[TypePoints[rshift(data[0], 4)]]     -- (as midi.in left it: typed's)
-    local point = typed(device, data, n, cable)
+    local point
+    point, msg = typed(device, data, n, cable)
     if point == true then return end
     if point and repair(point, data, n, o0, o1, o2, hooks.errors ~= errors, list) then return end
   else
     if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
     if n >= 1 and typed(device, data, n, cable) == true then return end
   end
-  base(device, data, n, cable)
+  if msg and (msg.skip or msg.delay) then base_as(msg, device, data, n, cable) else base(device, data, n, cable) end
   if hook_lists["midi.after"] then run("midi.after", device, data, n, cable) end
 end
 
@@ -1050,7 +1063,7 @@ end
 -- After the watchdog stopped a pass (main.interrupted): what play and the
 -- hooks put back as they end
 function M.recover()
-  play_delay, depth, msg_depth, panicking, origin = 0, 0, 0, false, nil
+  play_delay, depth, msg_depth, panicking, origin, skipped = 0, 0, 0, false, nil, nil
 end
 
 -- midi.play's messages by channel (1-16), as everywhere in Lua: n the note or the

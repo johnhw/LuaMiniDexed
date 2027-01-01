@@ -22,6 +22,7 @@
 #include "notemod.h"
 #include "recorder.h"
 #include "venue_eq.h"
+#include "click.h"
 #include "eventlog.h"
 #include "usbsound.h"
 #include "../../../src/cores/dexed/tonegenerator.h"
@@ -52,6 +53,7 @@ struct TRandom				// (a thread's own)
 
 static CSynthEngine *s_pEngine;
 static CVenueEQ s_VenueEQ (Rate);
+static CClick s_Click (Rate);
 // (a chunk takes ten times as long here: so does what CRecorder::Stop waits for one)
 static CRecorder s_Recorder ([] { return CTimer::GetClockTicks () / 100; });
 static const size_t RecorderFrames = 3 * 4096 + 1000;	// (a loop has room for what CRecorder::MostWrite says)
@@ -106,6 +108,7 @@ static void Core1 (void)
 		s_Recorder.Write (Count, 2, Frames, false);
 		s_Recorder.Stamp (CTimer::GetClockTicks (), Frames);
 		s_VenueEQ.Process (Mix, 2, Frames);
+		s_Click.Process (Mix, 2, Frames);
 		s_pUSB->Write (Mix, Frames, false);
 		s_nChunks = s_nChunks + 1;
 	}
@@ -210,7 +213,7 @@ static void Effects (TRandom &r)
 		if (r (2)) p->SetDefaultRoute (); else p->SetRoute (Steps, r (4));
 		} break;
 	case 3: p->GetApplied (e, n);						break;
-	case 4: s_VenueEQ.SetParameter (r (CEqualizer::ParameterUnknown), r.Part ());	break;
+	case 4: s_VenueEQ.SetParameter (r (CEqualizer::ParameterUnknown), r.Part ());	s_Click.Add (1000, 0.5f, 30, r (20000));	break;
 	default: {
 		const TEffectParameter *pInfo = p->GetParameterInfo (e, n);
 		p->SetParameter (e, n, pInfo->fMin + r.Part () * (pInfo->fMax - pInfo->fMin));

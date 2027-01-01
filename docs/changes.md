@@ -22,6 +22,10 @@ if you are moving from the original MiniDexed.
 - **A second USB drive** can be recorded to: `record.target = "USB2:"` (or `"USB3:"`). `"auto"` takes the first that is plugged in, whichever port or order it came in.
 - **A recording's drive by its name:** `record.target = "MYTAKES"`, or Record → Drive, records to the USB drive of that name, whichever port it is in.
 - **An exFAT drive's free space** is known, so a recording says how long there is room for, as on FAT32.
+- **Seven scripts** in Performance → Scripts ([the list](../examples/scripts/README.md)): a *metronome* with a count-in, *Euclidean* rhythms on four lines, a *scale* that lets no wrong note through, a *round robin* that gives
+  the keys to some TGs in turn and makes each note a little different, a phrase *phasing* against itself, a *MIDI map* (an input's channel, notes, loudness and controllers changed, or left out), and a *sound cue* that beeps the number of the performance that has loaded.
+- **For scripts:** `click.play` beeps in the output and in no recording; a task in beats can be called `early` and told the delay, so that its note is exact; a note's hook can say which TGs do not get it, and how much later it sounds (`msg.skip`, `msg.delay`);
+  a script's settings can be the box's and not a performance's (`box = true`).
 - **Scripts:** `os.remove` refuses a file over 256 MB, as it would hold the notes for seconds. `require("jobs").remove_file(path, done)` deletes it while MiniDexed plays.
 - **Fixed:** a save could be refused ("not enough memory") just after a script had taken all the memory. A script that changed a table it had given to `config.set` changed the setting, unchecked.
 

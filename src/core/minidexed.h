@@ -29,6 +29,7 @@
 #include "gamepad.h"
 #include "serialmididevice.h"
 #include "venue_eq.h"
+#include "click.h"
 #include "recording.h"
 #include <circle/timer.h>
 #include <stdint.h>
@@ -80,6 +81,7 @@ public:
 	// curves and mixing
 	CSynthEngine *GetEngine (void) { return &m_Engine; }
 	CVenueEQ *GetVenueEQ (void) { return &m_VenueEQ; }
+	CClick *GetClick (void) { return &m_Click; }
 
 	void SetMIDIChannel (uint8_t uchChannel, unsigned nTG);
 
@@ -275,6 +277,7 @@ private:
 	float m_fMuteGain;			// core 1's: the gain at the last chunk's end
 	volatile bool m_bRecordAbortOnPanic;	// SHARED: core 0 sets it, its interrupts read it (Panic); guard: atomic
 	CVenueEQ m_VenueEQ;			// (after the recorder: audio/venue_eq.h)
+	CClick m_Click;				// (after that: audio/click.h)
 	volatile bool m_bRecordDry;		// SHARED: core 0 sets it, core 1 reads it; guard: atomic
 	float m_Dry[CConfig::MaxChunkSize];	// the dry mix, when recorded
 };

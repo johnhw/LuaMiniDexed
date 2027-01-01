@@ -73,6 +73,9 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `sched.work(fn, done)` | Long work in the background: `fn(step)` calls `step()` every so often, `done(ok, result)` comes at its end. `work:cancel()` drops it |
 | `sched.cancel(task)` | Cancels one (or `task:cancel()`) |
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
+| `task:early(ms)` | That task, or one of `tempo.at` or `after`, called so long before its time: `fn(beat, delay, ...)`, the delay for `midi.note_on` |
+| `click.play(hz [, db [, ms [, delay_ms]]])` | A beep in the output, of no TG, which no recording has: -18 dB and 40 ms if not said |
+| `scales.Keys`, `scales.Names`, `scales.of[name]`, `scales.nearest(note, steps, key)` | Keys and scales by name, and the nearest note of one |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
 | `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo (`set_bpm` gives the tempo set, held to the range) |
 | `tempo.tap()` | A tap in time: from the second on the tempo is that of the last ones. Gives the tempo and how many taps it is from, or `nil` and why (a MIDI clock drives) |
