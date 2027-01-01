@@ -133,6 +133,23 @@ The last two of these were tried in QEMU only. `blackbox last` said "a power cut
 **Not explained for certain:** on the test Pi the FAT32 stick dropped out, finished files read back as garbage, and the Pi restarted. The same files were whole on the other Pi, so they had been written right: most likely the
 test Pi's weak supply ("power dip" in its log). To be sure: the same stick there, with a better supply.
 
+## For lua-1.8: what the made-up users met
+
+Stage 31 of the [plan](plan-1.8.md): a light persona review of 1 January 2027, eight people on the simulated Pi, in QEMU and in the editor; no real Pi, nothing heard. 1, 3, 5, 6 and 7 were looked up in the code as well. The four answers are the user's.
+
+1. **Installing a pack leaves out its WAV files,** and performances saved as `.json`, and says "Installed". [`stick.lua`](../src/lua/stick.lua)'s `Folders` has no `samples`, and banks are copied by `%.lua$`. Both in, what is left out counted, and a test with a WAV in the pack.
+   A file is in memory as it is copied, 8 MB at the most, which is 80 s of a WAV: in pieces, or said.
+2. **A pack's samples play from the stick too** (the user: yes), as its performances do: looked for on the drive that the performance came from, then on the card. Now only on the card, and Problems says that there is no WAV file.
+3. **Memory is left for the synths:** the recorder takes all it can get (900 s are 345 MB), and on a Pi with 512 MB the pad and the granular synth then had none, in the simulator. The user: a third stays free on Pis with little memory; one with 4 GB has enough anyway. So at least a third of the memory for large blocks,
+   if the kernel has more than the DX7; `record.reserve_mb` changes it. To be tried on a Zero 2 W or a 3A+. And a synth with no memory for its sound says so on the display ([the user interface](#for-lua-18-the-user-interface), 9: the review would have it before 6 to 8).
+4. **An update says that old copies of examples go on** (the user: yes). lua-1.7's docs had `setlist.lua` copied to `lua/scripts/`: that copy runs, the menu says Off, and Add to Setlist is not there. A part "Before you update" in the docs, and `At start` in the Scripts menu for a script loaded from there. Nothing is deleted.
+5. **Record > Drive offers ports with no drive,** and keeps one chosen by a detent too many, over a restart too. Only what is plugged in, and the one that is set.
+6. **Send Bank looks for nothing that a DX7 would lose,** as Send Voice does. With the question of the user interface's 1, one for both.
+7. **`menu` on the console answers** with what the display shows (the user: yes): `menu goto` and `menu up` say nothing now, and `trace lcd on`, which does, is in no doc. One answer, the item and its value. Then `synths 1 drums` says what it did, `script load` looks in the library too, and a text needs no quotes.
+8. **Last Take gives no answer:** `Taken`, the voice named after the file, and a word if the take is on a stick, which the saved performance then needs.
+9. **Docs:** [`configuring.md`](../docs/configuring.md) says that an exFAT drive does not know its free space (it does now); [`patch_editor.md`](../docs/patch_editor.md) does not name the new synths; the update steps in [`quickstart.md`](../docs/quickstart.md) leave out the showcase bank;
+   and a showcase performance in a set list begins again 40 s after the last key (its script's Again can be Off).
+
 ## For lua-1.9
 
 Put in by the user on 1 January 2027. Nothing here is begun before lua-1.8 is out.

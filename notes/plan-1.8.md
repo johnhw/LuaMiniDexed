@@ -31,6 +31,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 28 | **What the user heard** on 1 January 2027, [below](#what-the-user-heard): the piano out of builds, the showcase, the grains no draft. The piano with stage 18, the rest after 25 and 29 | small to medium |
 | 29 | **The analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
 | 30 | **The user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. 1 to 5 first; 12 before any synth stops being a draft | medium, most parts small |
+| 31 | **What the made-up users met** in the review of 1 January 2027 ([`open.md`](open.md#for-lua-18-what-the-made-up-users-met)): packs with their samples, the set list after an update, memory left for the synths, the console's `menu`; and smaller ones | medium, most parts small |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
