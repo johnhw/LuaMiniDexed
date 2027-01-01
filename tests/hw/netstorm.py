@@ -29,6 +29,8 @@ IP = os.environ.get("MINIDEXED_IP") or sys.exit("netstorm.py: set MINIDEXED_IP")
 args = [a for a in sys.argv[1:] if a != "--no-telnet"]
 TELNET = "--no-telnet" not in sys.argv
 SECONDS = float(args[0]) if args else 90
+User = os.environ.get("MINIDEXED_FTP_USER", "admin")	# (as tools/deploy.py)
+Password = os.environ.get("MINIDEXED_FTP_PASSWORD", "admin")
 R = random.Random(int(args[1]) if len(args) > 1 else 1)
 UDP_PORTS = [8000, 1999, 5353, 5004, 5005, 137, 7]
 
@@ -53,8 +55,8 @@ def ftp():
 	s = socket.create_connection((IP, 21), 5)
 	s.settimeout(6)
 	s.recv(500)
-	command(s, "USER admin")
-	reply = command(s, "PASS admin")
+	command(s, "USER " + User)
+	reply = command(s, "PASS " + Password)
 	if not reply.startswith("230"):
 		raise OSError(reply)
 	return s

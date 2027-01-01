@@ -18,6 +18,7 @@ for d in "$CORES/../lua" "$CORES"/*/lua; do
 	[ ! -e "$d/$NAME.lua" ] || { echo "$NAME: a Lua module has that name ($d)" >&2; exit 1; }
 done
 
+command -v g++ > /dev/null || { echo "new-core.sh needs g++ (to see that the name is free in C++)" >&2; exit 1; }
 # (a library of LuaJIT's, which require would give; a name that C++'s own headers have)
 case " string table math os io bit debug package coroutine jit ffi native " in *" $NAME "*) taken=1 ;; esac
 if [ -n "$taken" ] || ! echo "namespace $NAME {}" |

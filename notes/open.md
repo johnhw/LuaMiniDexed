@@ -44,9 +44,7 @@ Put in by the user on 1 January 2027; not begun. No feature goes, and nothing th
   stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).
 - **Copies of modules without a mark:** done (1 January 2027). `BUILD`, `MANIFEST` and what read them are out; the log warns of the first such file used, and [the upgrade steps](../docs/quickstart.md#upgrading-from-lua-16-or-before) say what to delete.
 
-- **The tools,** what their review of 1 January 2027 left (read, not reproduced): `tests/hw/record.sh` leaves the Pi's recorder, reverb and a held note as they are if it is cut short; the budget of `full` is 120 minutes, its rows add up to some 176, and three texts say 2 hours or 2 and a half;
-  `tools/fetch_toolchain` checks no sum, and a damaged archive is never fetched again; `tests/hw/netstorm.py` has FTP's user and password fixed, where `deploy.py` reads them; `osc.py`'s `/ping` with no answer ends with 0; `new-core.sh` blames the name when there is no `g++`.
-  And a lock in the repository that keeps two agents from using one Pi at once, as the one on the user's computer does.
+- **The tools,** what their review of 1 January 2027 left: done (1 January 2027). One Pi, one job: [`pilock.sh`](../tests/hw/pilock.sh), for what goes by `test.sh` or `tests/hw/lib.sh`; `netstorm.py`, `midifuzz.py` and `endurance.py` run by hand do not ask it.
 
 ## For lua-1.8: the user interface
 

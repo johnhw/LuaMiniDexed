@@ -15,6 +15,7 @@ reachable, which are binding.
 | [`chunkbench.lua`](chunkbench.lua), [`filterbench.lua`](filterbench.lua), [`screenbench.lua`](screenbench.lua), [`notelag.lua`](notelag.lua) | on the Pi: copied to the card and started from the console, as each header says |
 | [`midibridge.py`](midibridge.py) | a serial MIDI cable for programs on this computer |
 | [`lib.sh`](lib.sh) | for the scripts that change the card: fetches its own files, and stops if a test's are still there |
+| [`pilock.sh`](pilock.sh) | one job at a time on one Pi, from whatever clone |
 
 - **Put back what you change.** A script that changes the card's files uses `lib.sh`, and marks its settings with the line that `lib.sh` looks for.
 - **Compare speeds in one session,** old and new kernel by turns: a Pi differs from day to day. Results go in [`notes/performance.md`](../../notes/performance.md).

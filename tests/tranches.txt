@@ -2,7 +2,7 @@
 #
 # budget light 5
 # budget medium 15
-# budget full 120
+# budget full 150
 # budget endurance 1440
 # budget ui 150
 #

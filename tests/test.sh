@@ -5,7 +5,7 @@
 #   light    after every commit (5 minutes): what runs quickly on this computer
 #   medium   when asked for, after a run of commits that belong together, or a merge (15 minutes): the longer
 #            host tests, and on the Pi 4 what only a Pi can show
-#   full     for a tagged release (2 hours): all the rest, the whole QEMU suite among it
+#   full     for a tagged release (2 hours and a half): all the rest, the whole QEMU suite among it
 #   endurance  for a tagged release too, after full (24 hours): the Pi 4 played and loaded for hours, long fuzz runs
 #   ui       only when asked for (2 hours and a half): the menus as a graph, and the people it is for played and read by
 #            agents (Claude Code's: many tokens). By itself: none of the others runs first. Full, whose fuzz finds the UI's plain
@@ -194,6 +194,10 @@ slower() {
 # One lane's rows, one after another. A row "NAME!" is one that the rest of its lane needs
 lane() {
 	local tranche=$1 lane=$2 row t l minutes name command status begun watch off=""
+	if [ "$lane" = pi ]; then
+		. tests/hw/pilock.sh
+		pi_lock "test-$tranche" || off="another job has the Pi"
+	fi
 	for row in "${ROWS[@]}"; do
 		IFS='|' read -r t l minutes name command <<< "$row"
 		[ "$t" = "$tranche" ] && [ "$l" = "$lane" ] || continue

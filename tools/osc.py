@@ -15,6 +15,7 @@
 # whole), true or false, or else a string. "," separates messages, sent
 # --delay seconds apart (default 0.1). Answers come to the port the
 # messages are sent from, unless network.osc_reply_port says otherwise.
+# Status 1 if a /ping or a /get had no answer.
 # IP: --ip, else $MINIDEXED_IP.
 
 import argparse
@@ -108,6 +109,8 @@ def main():
 			time.sleep(a.delay)
 	s.settimeout(0.1)
 	end = time.monotonic() + a.wait
+	asked = sum(m[0] == "/ping" or m[0].startswith("/get/") for m in msgs)
+	answers = 0
 	while time.monotonic() < end:
 		try:
 			p, _ = s.recvfrom(2048)
@@ -115,6 +118,9 @@ def main():
 			continue
 		address, args = parse(p)
 		print(address, *args)
+		answers += 1
+	if asked and not answers:
+		sys.exit("osc: no answer")
 
 
 if __name__ == "__main__":

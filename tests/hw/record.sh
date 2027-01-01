@@ -8,7 +8,7 @@
 # save (how soon it is taken, no file left), and the sound device's
 # underruns, which recording must not add to; dry against the mix (a
 # reverb's tail in one, not the other). The record settings are put
-# back and the files removed at the end.
+# back and the files removed at the end, and if it is cut short too.
 #
 # Usage: MINIDEXED_IP=... tests/hw/record.sh [SECONDS] [NOTE]
 #   SECONDS  the once recording's length (default 30)
@@ -22,8 +22,10 @@ SECONDS_=${1:-30}
 NOTE=${2:-69}
 OUT=$REPO/qemu/out/hw/record
 mkdir -p "$OUT"
+. "$HERE/pilock.sh"
+pi_lock record.sh || exit 1
 exec python3 - "$REPO" "$MINIDEXED_IP" "$SECONDS_" "$NOTE" "$OUT" <<'PY'
-import re, struct, subprocess, sys, time, math, array
+import atexit, re, signal, struct, subprocess, sys, time, math, array
 repo, ip, seconds, note, out = sys.argv[1], sys.argv[2], float(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 failed = 0
 
@@ -133,6 +135,20 @@ def pitch(x, rate):
             best, best_lag = c, lag
     return rate / best_lag if best_lag else 0
 
+@atexit.register
+def put_back():
+    """The Pi as it was, however this ends: the note let go, the reverb, the recorder's settings; and the files gone"""
+    lua('require("midi").note_off(1, %d) local s, fx, b = require("synth"), require("fx"), _G.RB _G.RB = nil '
+        'if b then s.param(1, "reverb_send", b[1]) fx.set("reverb", "size", b[2]) fx.set("reverb", "level", b[3]) '
+        'fx.set("reverb", "enabled", b[4]) end print("RB=".."2")' % note, 3, "RB=")
+    lua(R + 'if r.status().state == "recording" then r.stop() end r.configure(require("config").current) print("BACK=".."1")', 3, "BACK=")
+    lua('local lfs=require("lfs") if lfs.attributes("SD:/rectest") then for n in lfs.dir("SD:/rectest") do '
+        'if n:match("%.wav$") or n:match("%.mid$") or n:match("%.lua$") then os.remove("SD:/rectest/"..n) end end '
+        'lfs.rmdir("SD:/rectest") end print("CLEAN=".."1")', 10, "CLEAN=")
+
+for s in (signal.SIGTERM, signal.SIGHUP):       # (test.sh ends a row that hangs so)
+    signal.signal(s, lambda *_: sys.exit(1))
+
 print("record.sh: %s s, note %d" % (seconds, note))
 console(["demo off"], 2)       # (a card with debug.demo plays a scale after the boot)
 state0, _, _, under0 = status()
@@ -230,13 +246,6 @@ for source in ("mix", "dry"):
         tails[source] = tail / max(head, 1e-30)
         print("  %s: tail/head energy %.3g" % (source, tails[source]))
 check(len(tails) == 2 and tails["mix"] > 4 * tails["dry"], "dry: much less tail than the mix")
-lua('local s, fx = require("synth"), require("fx") local b = _G.RB s.param(1, "reverb_send", b[1]) '
-    'fx.set("reverb", "size", b[2]) fx.set("reverb", "level", b[3]) fx.set("reverb", "enabled", b[4]) print("RB=".."2")', 3, "RB=")
-
-# Put back
-lua(R + 'r.configure(require("config").current) print("BACK=".."1")', 3, "BACK=")
-lua('local lfs=require("lfs") for n in lfs.dir("SD:/rectest") do if n:match("%.wav$") or n:match("%.mid$") or n:match("%.lua$") then os.remove("SD:/rectest/"..n) end end '
-    'lfs.rmdir("SD:/rectest") print("CLEAN=".."1")', 10, "CLEAN=")
 print("record.sh: %d failed" % failed)
 sys.exit(1 if failed else 0)
 PY

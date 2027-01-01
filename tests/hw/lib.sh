@@ -20,6 +20,8 @@ DEPLOY=${DEPLOY:-python3 $REPO/tools/deploy.py}
 Me=$(basename "$0")
 Mark="-- a hardware test's settings (tests/hw): the card's own are in qemu/out/hw/card-minidexed.lua"
 [ -n "$MINIDEXED_IP" ] || { echo "$Me: set MINIDEXED_IP" >&2; exit 1; }
+. "$REPO/tests/hw/pilock.sh"
+pi_lock "$Me" || exit 1
 mkdir -p "$OUT"
 
 card_get() {
