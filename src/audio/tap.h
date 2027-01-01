@@ -51,8 +51,8 @@ public:
 	}
 
 	// The chunk's start, before any TG is rendered
-	static void Begin (void)	{ Number ()++; }
-	static uint32_t Chunk (void)	{ return Number (); }
+	static void Begin (void)	{ __atomic_store_n (&Number (), Number () + 1, __ATOMIC_RELAXED); }
+	static uint32_t Chunk (void)	{ return __atomic_load_n (&Number (), __ATOMIC_RELAXED); }	// (core 0 too: it may be one behind)
 
 	// Whoever renders the TG: whether to give it, and nFrames of it from nFrom on (one side, or both), each the mean of nTimes samples
 	static bool IsWanted (unsigned nTG)
@@ -95,7 +95,7 @@ private:
 		unsigned nFrames[2];
 	};
 	static TTap &Tap (unsigned nTG)		{ static TTap s_Tap[TGs]; return s_Tap[nTG]; }
-	// SHARED: core 1 counts before the others are given the chunk; guard: flag m_CoreStatus
+	// SHARED: core 1 counts before the others are given the chunk, core 0 reads it (one atomic word) when it likes; guard: flag m_CoreStatus
 	static uint32_t &Number (void)		{ static uint32_t s_nNumber = 1; return s_nNumber; }
 };
 
