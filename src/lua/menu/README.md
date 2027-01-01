@@ -10,6 +10,8 @@
   function, `install (H, E)`, which adds its items to `H`, by the names that `layout.lua` uses: each a table that says what the
   item shows and does (`menu.lua`, "What an item is"). `E` is the engine, as far
   as they may use it. The list of them is in `menu.lua`.
+- **Four are the engine itself in parts,** installed one by one in `menu.lua` with `install (M, H, E)`: [`items.lua`](items.lua) (what scripts make),
+  [`sounds.lua`](sounds.lua) (voices, banks, performances), [`box.lua`](box.lua) (devices, problems, the card) and [`values.lua`](values.lua) (what a view of a whole list shows).
 - **[`programs.lua`](programs.lua) has the program changes that come in over MIDI for the TGs:** a step to undo, and said on the display.
 - **[`welcome.lua`](welcome.lua) is what shows as the power comes on,** over the menus: the welcome, the network's address, the boot's problems.
 

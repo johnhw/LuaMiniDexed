@@ -146,6 +146,10 @@ edit).
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | [`menu/screen`](menu/screen.lua) | The menus' Screen: the HDMI screen's dashboard, theme, blanking and margins |
 | [`menu/learn`](menu/learn.lua) | MIDI learn in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File, and what the display says of it |
+| [`menu/items`](menu/items.lua) | The items that scripts make (`menu.value_item`, `settings`, `add` ...), and Undo, Panic, Lock, Scripts |
+| [`menu/sounds`](menu/sounds.lua) | The voices, banks and performances in the menus: turned, chosen by name, stored, saved, deleted, random |
+| [`menu/box`](menu/box.lua) | The MIDI devices, thru, tuning, response, mute and solo, the problems, the SD card in the menus |
+| [`menu/values`](menu/values.lua) | The values behind the items: for a view that shows a whole list, set from outside, and chosen by name |
 | [`menu/undo`](menu/undo.lua) | Undo and redo of what the menus change |
 | [`menu/find`](menu/find.lua) | A search of all the menus, and of the settings of the file (Ctrl+F on the HDMI screen) |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
