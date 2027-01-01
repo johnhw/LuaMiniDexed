@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 and A to E are done; [what is left](#what-is-left-in-order), 16 to 31, is not begun; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 15 and A to E are done; [what is left](#what-is-left-in-order), 16 to 32, is begun (1 January 2027), 30's first five mends first; what is heard and decided by the user is in [`open.md`](open.md). No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -32,6 +32,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 29 | **The analogue synth thicker and brighter** ([below](#the-analogue-synth-thicker-and-brighter)) | medium |
 | 30 | **The user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. 1 to 5 first; 12 before any synth stops being a draft | medium, most parts small |
 | 31 | **What the made-up users met** in the review of 1 January 2027 ([`open.md`](open.md#for-lua-18-what-the-made-up-users-met)): packs with their samples, the set list after an update, memory left for the synths, the console's `menu`; and smaller ones | medium, most parts small |
+| 32 | **The live page reaches a Pi without a MIDI port of the computer's:** over the network, Bluetooth and a USB serial cable ([below](#the-live-pages-ways-to-a-pi)). The user's wish of 1 January 2027 | medium to large |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
@@ -115,6 +116,18 @@ Voices and banks both ways, as a basic function (the user, 31 December 2026):
 Not in it: finding out by itself what is plugged in, and edits that go both ways as they are made. They are not necessary.
 
 **Untried with a real one,** as there is none to try it on: the docs say so. Tried with the test Pi's serial MIDI and a computer that answers as a DX7 would, both ways. Which models answer a request: the TX7's manual describes it; of the first DX7 Yamaha's papers do not say so, so "send it now" is as good a way as the request.
+
+## The live page's ways to a Pi
+
+Now: Web MIDI alone, so a port that the computer knows (a cable, or the Pi as a USB MIDI device, `usb.gadget`, which works). What a page in a browser may do, read up on 1 January 2027, not tried:
+
+| Way | What it takes | In doubt |
+|---|---|---|
+| **Network** | a WebSocket server on the Pi that carries MIDI bytes; the page tries `minidexed.local` and those it knew, or an address is typed. **No page can search a network.** Chrome lets a page from https to `ws://` of a local name or address, and asks the user first | other browsers from https (from a file, or served by the Pi itself, it is allowed); any web page that a person on that network opens could ask for the same: so off until it is set, the page's `Origin` looked at, a password if `network.ftp_password`'s is to hold |
+| **Bluetooth** | Web Bluetooth (Chrome, Edge; not Safari or Firefox) to our MIDI service; the browser shows its own list of what is near, which is the search | that the service is not on Chrome's blocklist; long SysEx through packets of 20 bytes and more; one central at a time |
+| **USB serial** | Web Serial (Chrome, Edge, on a computer): a USB cable to the Pi's serial MIDI pins, as the real thing at 31250 baud, or faster if the Pi is set so | which adapters take 31250 |
+
+One link for all in the page: what [`topi.js`](../patch_editor/site/js/topi.js) and [`midiin.js`](../patch_editor/site/js/midiin.js) have of Web MIDI behind an interface of two functions, send and received, and the three beside it. First each tried by itself in a page of ten lines, as the doubts decide.
 
 ## SFZ files
 
