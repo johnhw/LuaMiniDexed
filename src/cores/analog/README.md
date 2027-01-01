@@ -2,7 +2,7 @@
 
 <!-- In the lists: two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do -->
 Two oscillators and a filter for each note, as analogue synths have them, on a DX7's frame: its envelopes of four rates and levels, its scaling by key and velocity, its LFO,
-and one oscillator that can move the other as its operators do. All of it is our own code. It is a draft.
+and one oscillator that can move the other as its operators do. All of it is our own code.
 
 ```
 SYNTH_CORE="dexed analog" qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh

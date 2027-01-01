@@ -2,7 +2,7 @@
 -- envelopes, scaling and LFO, and the DX7's way of one oscillator moving the other. Data only: what each field is for is in
 -- src/cores/api.md; the sounds, in this core's README.md.
 return {
-  name = "analog", label = "Analogue", draft = true, name_size = 20,
+  name = "analog", label = "Analogue", name_size = 20,
   envelopes = "dx7",                            -- (what else a voice has: src/lua/notemod.lua)
   controllers = { pitch = "Pitch", amplitude = "Level", eg_bias = "Cutoff" },
   voice = {

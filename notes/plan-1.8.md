@@ -77,7 +77,7 @@ This is an instrument with a DX7 at its root, and what we build ourselves should
 
 Not where it would harm: a soundfont brings its own envelopes, and a synth of somebody else's keeps what makes its sound.
 
-**Stage 6, the analogue synth,** is [`analog`](../src/cores/analog/README.md), a draft until the user has heard it: why it is made so, and its cost, in [`engines.md`](engines.md#the-analogue-synth-srccoresanalog).
+**Stage 6, the analogue synth,** is [`analog`](../src/cores/analog/README.md), no draft since the user heard it on 1 January 2027: why it is made so, and its cost, in [`engines.md`](engines.md#the-analogue-synth-srccoresanalog).
 
 **Stage 7, the scripts,** are seven of the [examples](../examples/scripts/README.md). The metronome and the cue beep by themselves ([`click.lua`](../src/lua/click.lua)), so that they take no TG and no recording has them. Left out: Riley's way in `phasing`
 (short cells, each repeated at will), and the humaniser on a sequence, which could make notes earlier too.
@@ -186,7 +186,7 @@ On 1 January 2027, from recordings, and the grains and the analogue synth played
 
 The user, who has played it: "still a bit disappointing ... feels thin and slightly dull". Made on 1 January 2027: it was mostly the voices, whose filters were closed; and it has a sub, two sides, its bass back under resonance, and a thicker drive ([what was measured](engines.md#the-analogue-synth-srccoresanalog)).
 
-**Still to do:** the user hears old and new. It is a draft, so its voices and names may change.
+**Heard on 1 January 2027:** "sounds *a lot* better now", and off draft, the user says: its names, ranges and voices are promises from here on.
 
 ## The kernels
 
