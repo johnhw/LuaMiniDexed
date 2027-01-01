@@ -7,11 +7,15 @@ Syslog server to receive and display syslog messages from MiniDexed.
 Usage: tools/syslogserver.py [--port PORT]
   PORT: the UDP port to listen on (default 8514: the setting
   network.syslog_port's default; MiniDexed sends to network.syslog_server)
-Enter (or Ctrl-C) ends it.
+Enter (or Ctrl-C) ends it. With no terminal to type at (in the background, its output in a
+file) it goes on until it is stopped.
 """
 
 import argparse
+import os
+import re
 import socket
+import sys
 import time
 import threading
 
@@ -26,11 +30,13 @@ class SyslogServer:
         self.running = True
 
     def start(self):
-        ip_address = socket.gethostbyname(socket.gethostname())
-        print(f"Syslog server listening on {ip_address}:{self.port}")
-        input_thread = threading.Thread(target=self.wait_for_input)
-        input_thread.daemon = True
-        input_thread.start()
+        try:
+            ip_address = socket.gethostbyname(socket.gethostname())
+        except OSError:         # (a computer that does not know its own name)
+            ip_address = self.host
+        print(f"Syslog server listening on {ip_address}:{self.port}", flush=True)
+        if sys.stdin and sys.stdin.isatty():
+            threading.Thread(target=self.wait_for_input, daemon=True).start()
         while self.running:
             try:
                 data, address = self.server.recvfrom(1024)
@@ -41,7 +47,8 @@ class SyslogServer:
                 self.running = False
 
     def handle_message(self, data):
-        message = data[2:].decode('utf-8').strip()
+        # (without its priority and version, "<30>1 "; a byte that is not UTF-8 is no error)
+        message = re.sub(r"^<\d+>\d* ?", "", data.decode("utf-8", "replace")).strip()
 
         if "Time exceeded (0)" in message:
             return
@@ -57,13 +64,11 @@ class SyslogServer:
             milliseconds = int((elapsed_time % 1) * 1000)
             relative_time = f"{hours:02d}:{minutes:02d}:{seconds:02d}.{milliseconds:03d}"
 
-        print(f"{relative_time} {message}")
+        print(f"{relative_time} {message}", flush=True)
 
     def wait_for_input(self):
-        try:
-            input("Press Enter to exit...")
-        except EOFError:
-            pass
+        print("Press Enter to exit...", flush=True)
+        os.read(sys.stdin.fileno(), 1)      # (not input(): its lock, held as this ends, aborted Python)
         self.running = False
 
 if __name__ == "__main__":
