@@ -34,6 +34,7 @@ edit).
 |---|---|
 | [`main`](main.lua) | The main program: the boot steps, and what each main-loop pass runs |
 | [`config`](config.lua) | Reads and checks the settings (`SD:/minidexed.lua`) |
+| [`configpins`](configpins.lua) | The settings' GPIO pins: who has each, and what is left out for it |
 | [`configschema`](configschema.lua) | The settings as data: sections, kinds, defaults, ranges, comments |
 | [`bootmodes`](bootmodes.lua) | The boot's modes (`boot.mode`) as data: what each has, and the settings it holds |
 | [`sdram`](sdram.lua) **S** | The card's files read into RAM, and synced to it (`boot.sdram`) |
@@ -73,6 +74,7 @@ edit).
 | [`send`](send.lua) **S** | A MIDI or OSC message to the synth, in one line |
 | [`channels`](channels.lua) | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
 | [`synthcore`](synthcore.lua) | One synth core, for the rest: its description made into what the host asks of any core |
+| [`corevoice`](corevoice.lua), [`corestore`](corestore.lua), [`coreasked`](coreasked.lua) | Of it: the TGs' voices and banks; what a voice and a bank are; what the menus and the targets ask |
 | [`cores`](cores.lua) | The synth cores in the kernel, which of them each TG plays, and their functions put together |
 | [`notemod`](notemod.lua) | The rows of a voice that move each note by itself: envelopes, LFOs, routes |
 | [`tone`](tone.lua) | A TG's filter and compressor: the rows and menus, for every synth core |
@@ -144,6 +146,7 @@ edit).
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | [`menu/screen`](menu/screen.lua) | The menus' Screen: the HDMI screen's dashboard, theme, blanking and margins |
 | [`menu/learn`](menu/learn.lua) | MIDI learn in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File, and what the display says of it |
+| [`menu/undo`](menu/undo.lua) | Undo and redo of what the menus change |
 | [`menu/find`](menu/find.lua) | A search of all the menus, and of the settings of the file (Ctrl+F on the HDMI screen) |
 | [`menu/take`](menu/take.lua) | The menus' Take TGs: TGs of another performance into TGs here |
 | [`menu/stick`](menu/stick.lua) | The menus' USB Drive: Install, and whether its scripts may run |

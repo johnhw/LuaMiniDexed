@@ -86,7 +86,7 @@ gather("src/lua/menu/layout.lua", "\n  main = { wrap = true,", "\n}\n")
 gather("src/cores/dexed/lua/dx7menus.lua", "\n  M.insert(Menus.tg,", "\n  -- An operator's TX81Z items")
 for _, x in ipairs { { "src/lua/record.lua", "submenu_item%(\"([^\"]+)\"" }, { "src/lua/record.lua", "command_item { name = \"([^\"]+)\"" },
                      { "src/lua/tempo.lua", "target_item%(\"([^\"]+)\"" }, { "src/lua/tempo.lua", "value_item {%s+name = \"([^\"]+)\"" },
-                     { "src/lua/synthcore.lua", "{ \"(Library)\", menu" } } do
+                     { "src/lua/coreasked.lua", "{ \"(Library)\", menu" } } do
   local n = 0
   for name in read(x[1]):gmatch(x[2]) do items[name], n = x[1], n + 1 end
   if n == 0 then no(x[1] .. ": no menu item found") end
