@@ -138,6 +138,9 @@ class File:
 
 
 def files(paths):
+	for p in paths:
+		if p.startswith("-") or not os.path.exists(os.path.join(REPO, p)):
+			sys.exit(f"shared.py: no such {'option' if p.startswith('-') else 'path'}: {p}\n\n{__doc__[__doc__.index('usage:'):].rstrip()}")
 	out = subprocess.run(["git", "-C", REPO, "ls-files", "-co", "--exclude-standard", "--"] + (paths or FOLDERS), capture_output=True, text=True, check=True).stdout
 	keep = [p for p in out.split("\n") if re.search(r"\.(?:h|hpp|cpp|lua|py)$", p) and p.startswith(tuple(FOLDERS)) and not OTHERS.search(p)]
 	return [File(p) for p in keep if os.path.exists(os.path.join(REPO, p))]
@@ -150,7 +153,9 @@ def show(marks):
 
 def changed(all_files, ref):
 	"""The marks whose lines a change touches, or whose names its lines have"""
-	base = subprocess.run(["git", "-C", REPO, "merge-base", ref, "HEAD"], capture_output=True, text=True).stdout.strip() or ref
+	base = subprocess.run(["git", "-C", REPO, "merge-base", ref, "HEAD"], capture_output=True, text=True).stdout.strip()
+	if not base:
+		sys.exit(f"shared.py: git has no {ref} that this branch comes from")
 	diff = subprocess.run(["git", "-C", REPO, "diff", "-U0", base, "--", "src"], capture_output=True, text=True, check=True).stdout
 	touched, words, path = {}, {}, ""
 	for line in diff.split("\n"):

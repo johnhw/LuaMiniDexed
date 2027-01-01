@@ -21,11 +21,14 @@
 synths=dexed
 args=()
 while [ $# -gt 0 ]; do
-	if [ "$1" = -s ]; then synths=$2; shift; else args+=("$1"); fi
+	if [ "$1" = -s ]; then synths=${2:?uigraph.sh: -s: which synths (src/cores), or all}; shift; else args+=("$1"); fi
 	shift
 done
 set -- "${args[@]}"
 [ "$synths" != all ] || synths=$(echo dexed $(printf '%s\n' $Cores | grep -vx dexed) | tr ' ' ,)
+for s in ${synths//,/ }; do
+	[[ " $(echo $Cores) " == *" $s "* ]] || { echo "uigraph.sh: no synth \"$s\": $(echo $Cores), or all" >&2; exit 2; }
+done
 need_cores ${synths//,/ }
 set -- "$@" -s "$synths"
 make_api
