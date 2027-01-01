@@ -346,4 +346,4 @@ The user heard Brighter as "subtle if present at all" on some voices. Measured o
 - **What holds the level must be slower than a wave.** A cap on each block of 1.3 ms bent the basses. A mean of 150 ms, begun again with each attack, does not, and has no burst at a note out of silence.
 - **Now** three of 135 are, whose sound is all top (the analogue Wind, the grains' Wind, Music Box); a sine with nothing above it (Sub Bass, Analogue Kick) moves by 0.15 to 0.2. Loudness within 4 dB, most within 1.5.
 
-The DX7 is as it was, bit for bit: its modulators do it.
+On a Pi 4 with it on all 32 TGs the cost is lost in the noise: under 40 us of the 2,667 that a chunk has. The DX7 is as it was, bit for bit: its modulators do it.

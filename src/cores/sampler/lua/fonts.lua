@@ -191,6 +191,11 @@ end
 
 -- What is prepared: a soundfont by its name; WAV files, and whether they are backwards
 function M.key(file, get)
+  if file ~= "" then                            -- (with its drive in front, if it is read from one)
+    local path = is_font(file) and M.Dir .. "/" .. file or on_card(file)
+    local there = require("stick").where(path)
+    if there ~= path then file = there end
+  end
   if file == "" or is_font(file) or is_sfz(file) or not get("reverse") then return file end
   return file .. "\nreversed"
 end
@@ -202,7 +207,7 @@ M.lists = {
     key = M.key,
     open = function(key)
       local native, result = require "native", require("prepare").result
-      if is_font(key) then return result(native.md_font_open(M.Dir .. "/" .. key), native.md_font_error) end
+      if is_font(key) then return result(native.md_font_open(key:find(":", 1, true) and key or M.Dir .. "/" .. key), native.md_font_error) end
       local files, wavfont = files_of(key:match("^[^\n]*")), require "wavfont"
       if is_sfz(files[1] or "") then
         local n, why, memory = result(native.md_font_new(), native.md_font_error)

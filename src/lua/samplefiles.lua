@@ -5,16 +5,20 @@
 -- default. A folder of more than 128 goes on in the next bank. The files are listed once, as Lua starts.
 --
 --   samplefiles.Dir           where they are
+--   samplefiles.path(key)     the path of what .key gave
 --   samplefiles.of(core, group)   for a core whose voices name one as GROUP.file, and a computed sound, if it is empty, as GROUP.shape:
 --     .names                  the files, in order; first none (""): a list's names (cores/api.md)
 --     .read()                 lists them (the core's start)
 --     .banks()                the voice banks of them
+--     .key(file)              what is prepared for it: the file, with its drive in front if it is read from one (stick.lua)
 --     .shape(name)            the number of a shape, from 0
 --     .looks(no_root)         how its file and its root show; no_root: what a root of 0 is
 
 local M = {}
 
 M.Dir = "SD:/samples"
+
+function M.path(key) return key:find(":", 1, true) and key or M.Dir .. "/" .. key end
 
 local function title(path) return require("filelist").title(path) end
 
@@ -40,6 +44,12 @@ function M.of(core, group)
       bank.voices[#bank.voices + 1] = { name = title(names[i]):sub(1, 20), [group] = { file = names[i] } }
     end
     return banks
+  end
+
+  function L.key(file)
+    local path = M.Dir .. "/" .. file
+    local there = require("stick").where(path)
+    return there == path and file or there
   end
 
   function L.shape(name)

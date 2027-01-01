@@ -913,6 +913,7 @@ local function load_file(path)
   local root, err = perf.run(text, path)
   yield("run")
   if not root then return nil, err end
+  require("stick").came_from(path)      -- (its samples are there too)
   local p = prepare(root, path:match("[^/]*$"))
   yield("settings")
   return p

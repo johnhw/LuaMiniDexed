@@ -19,7 +19,7 @@ M.Keep = 30000          -- ms a sound that nobody plays is kept
 
 function M.key(file, get, tg)
   if get("tg") > 0 then return "/live_sound_" .. tg end
-  return file ~= "" and file or "/" .. get("shape")
+  return file ~= "" and files.key(file) or "/" .. get("shape")
 end
 
 function M.start()
@@ -44,7 +44,7 @@ M.lists = {
       local native = require "native"
       if key:find "^/live_sound_" then return result(native.md_clip_ring()) end
       if key:sub(1, 1) == "/" then return result(native.md_clip_shape(files.shape(key:sub(2)))) end
-      local path = samplefiles.Dir .. "/" .. key
+      local path = samplefiles.path(key)
       local w, why = require("wavhead").read(path)
       if not w then return nil, why end
       return result(native.md_clip_open(path, w.at, w.frames, w.format, w.channels, w.rate, w.root or 60))

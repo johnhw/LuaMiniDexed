@@ -34,6 +34,7 @@ package.loaded.native = {
 package.loaded.fault = { clock = function() return clock end, warn = function() warned = warned + 1 end,
   call = function(_, f, ...) return pcall(f, ...) end }
 package.loaded.trace = { write = function() end }
+package.loaded.stick = { where = function(path) return path end }
 package.loaded.filelist = { read = function() return {} end, title = function(s) return s end }
 package.loaded.ownvoices = { open = function() return { name = "", voices = {} } end }       -- (no card)
 

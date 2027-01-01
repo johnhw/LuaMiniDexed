@@ -171,7 +171,7 @@ return function(repo, out, files, cores, task)
 
   -- the same for the jobs (support/filework.cpp), a step each time its result is asked for
   if task then
-    local works = { "write", "read", "list", "stat", "mkdir", "remove", "replace" }
+    local works = { "write", "read", "list", "stat", "mkdir", "remove", "replace", "copy", "space" }
     local now                           -- { step = coroutine, result = , data = }
     local steps = {}
     local function part() coroutine.yield() end
@@ -186,6 +186,11 @@ return function(repo, out, files, cores, task)
       local r = ok and N.md_fs_replace(other, path) or -1
       if r ~= 1 then N.md_fs_unlink(other) end
       return r
+    end
+    function steps.copy(path, other, from)
+      local text = world.read(from)
+      if not text then return -4 end
+      return steps.write(path, other, text)
     end
     function steps.read(path, _, _, most)
       if not look("open", path) then return -1 end

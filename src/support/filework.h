@@ -46,6 +46,8 @@ public:
 		WorkMakeDir,
 		WorkRemove,
 		WorkReplace,		// pOther in the place of pPath (f_replace)
+		WorkCopy,		// the file whose name is the data into pOther, and that in the place of pPath: of any size, a
+					// piece in memory at a time
 		WorkSpace,		// what the volume pPath has free is counted, if that is not known
 		WorkUnknown
 	};
@@ -99,9 +101,9 @@ private:
 	char *m_pData;			// what is written, or read
 	size_t m_nSize, m_nRoom, m_nAt;
 	size_t m_nMost;
-	bool m_bBegun;
+	bool m_bBegun, m_bRead, m_bClosed;	// (the source is at its end; the new file is whole)
 	int m_nResult;
-	FIL m_File;
+	FIL m_File, m_From;		// (m_From: WorkCopy's)
 	DIR m_Dir;
 
 	const size_t m_nEntrySize;

@@ -270,7 +270,7 @@ Recording: the output kept in memory as it plays, saved as a WAV file when it st
 | `record.patch` | `true` | `true` or `false` | with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was); if it was changed by the time of the save, that beside it too (0001-end.lua) |
 | `record.save_on_stop` | `true` | `true` or `false` | once: a stop saves at once |
 | `record.abort_on_panic` | `true` | `true` or `false` | a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept |
-| `record.reserve_mb` | `0` | 0 to 4096 | MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside |
+| `record.reserve_mb` | `-1` | -1 to 4096 | MB left for others of the memory for large blocks (the sounds of the sampler, the pad and the granular synth), when the recording's is set aside; -1: a third of it, if the kernel has another synth than the DX7 |
 
 ## display
 

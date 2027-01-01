@@ -123,6 +123,13 @@ function M.run(log)
   local info = ffi.new("md_record_info")
   native.md_record_status(info)
   local ch, rate = info.channels, info.rate
+  -- of the memory for large blocks, a third stays for the synths' sounds (record.reserve_mb = -1)
+  do
+    local all = native.md_record_alloc(1e6, 0)
+    local some = native.md_record_alloc(1e6, -1)
+    check("a third left for others", some < 0.7 * all and some > 0.3 * all, true)
+    native.md_record_alloc(0, 0)
+  end
   -- (from empty: anything left in the folders, by an earlier run that
   -- stopped or by tests/hw/record.sh, would move the numbers on)
   for _, d in ipairs({ Dir .. "/m", Dir .. "/n", Dir }) do

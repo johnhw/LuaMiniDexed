@@ -26,7 +26,7 @@ function M.key(file, get)
     if file ~= "" and name == "shape" or file == "" and (name == "place" or name == "root") then v = "-" end
     t[i] = tostring(v)
   end
-  return (file ~= "" and file or "/" .. get("shape")) .. "\n" .. table.concat(t, " ")
+  return (file ~= "" and files.key(file) or "/" .. get("shape")) .. "\n" .. table.concat(t, " ")
 end
 
 function M.start()
@@ -50,7 +50,7 @@ M.lists = {
         spec[n - 1] = n == 1 and files.shape(word) or (tonumber(word) or 0) * (Fields[n][2] or 1)
       end
       local native = require "native"
-      return require("prepare").result(native.md_wave_open(file:sub(1, 1) ~= "/" and samplefiles.Dir .. "/" .. file or nil, spec, n),
+      return require("prepare").result(native.md_wave_open(file:sub(1, 1) ~= "/" and samplefiles.path(file) or nil, spec, n),
         native.md_wave_error)
     end,
     step = function(n)

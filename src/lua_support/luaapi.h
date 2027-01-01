@@ -402,7 +402,7 @@ extern "C"
 	X (int, md_fs_replace, (const char *pTemp, const char *pPath))	\
 	/* The same, and whole files, by a task beside the main loop (fileapi.cpp; lua/files.lua, whose alone they are). */ \
 	/* md_file_ask: nWork (native.constants.files) to pPath; write: the nSize bytes at pData, by way of the file */ \
-	/* pOther; replace: pOther in its place; read: no more than nSize bytes. All is copied. 1: begun; 0: the one */ \
+	/* pOther; copy: the file named there, of any size, the same way; replace: pOther in its place; read: no more than nSize bytes. All is copied. 1: begun; 0: the one */ \
 	/* before is still under way; or an error. md_file_result: 0 as it goes on, then 1, or -FRESULT, or the names' */ \
 	/* Full and Large, negated; and with it md_file_data, md_file_size: what was read, or the entries */ \
 	/* (md_fileinfo), there until md_file_drop or the next ask. md_file_finish: the rest of it now, waited for. */ \
@@ -802,7 +802,7 @@ extern "C"
 	/* nSeconds at the output's rate and channels, leaving nReserveMB */ \
 	/* free; the seconds given (less if there is not the room; a */ \
 	/* block set aside before is used again if it is large enough) */ \
-	X (double, md_record_alloc, (double nSeconds, unsigned nReserveMB)) \
+	X (double, md_record_alloc, (double nSeconds, int nReserveMB)) \
 	/* bLoop: keep the last nSeconds, or stop after them (0: all the */ \
 	/* memory); what was held is forgotten. 1, or 0 while recording */ \
 	X (int, md_record_configure, (int bLoop, double nSeconds)) \
@@ -1132,6 +1132,7 @@ extern "C"
 	X (mkdir, CFileWork::WorkMakeDir) \
 	X (remove, CFileWork::WorkRemove) \
 	X (replace, CFileWork::WorkReplace) \
+	X (copy, CFileWork::WorkCopy) \
 	X (space, CFileWork::WorkSpace) \
 	X (Full, -CFileWork::ErrorFull) \
 	X (Large, -CFileWork::ErrorLarge)

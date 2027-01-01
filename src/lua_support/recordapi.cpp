@@ -48,14 +48,14 @@ static size_t RecordFrames (double fSeconds)
 	return fFrames > 4e9 ? (size_t) 4e9 : (size_t) fFrames;
 }
 
-double md_record_alloc (double fSeconds, unsigned nReserveMB)
+double md_record_alloc (double fSeconds, int nReserveMB)
 {
 	if (Recording () == 0)
 	{
 		return 0.0;
 	}
 	size_t nFrames = Recording ()->Allocate (Synth ()->GetOutChannels (), RecordFrames (fSeconds),
-						 (size_t) nReserveMB << 20);
+						 nReserveMB < 0 ? CRecording::ThirdForOthers : (size_t) nReserveMB << 20);
 	return (double) nFrames / Synth ()->GetSampleRate ();
 }
 

@@ -12,12 +12,13 @@
 local M = {}
 
 M.Reasons = {
-  -- a drive, the card
+  -- a drive, the card (%1: what the brackets have; it is no longer than that by itself)
   { "USB drive it is from is not here", "Drive not here" }, { "it was taken out", "Drive taken out" },
   { "plug in a USB drive", "Needs USB drive" },
   { "^no USB drive called (%S+)", "No %1" }, { "not on the card", "Not on the card" }, { "is not on SD:", "Not on the card" },
   { "^read%-only", "Read-only card" }, { "boot%.mode", "Read-only card" }, { "card is too slow", "Card too slow" },
   { "a write failed", "Write failed" }, { "not written", "Write failed" }, { "no[t enough]* room", "Card full" }, { "no space", "Card full" },
+  { "^(%d+ new, %d+ kept)", "%1" }, { "every bank of the card", "No free bank" },
   -- banks
   { "every bank", "No free bank" }, { "the bank is full", "Bank full" }, { "is full", "Bank full" }, { "not in this bank", "Not in the bank" },
   { "has its number now", "Number is taken" }, { "has the number %d+ now", "Number is taken" }, { "no such voice", "Voice is gone" },

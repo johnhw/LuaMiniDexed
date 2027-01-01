@@ -66,7 +66,9 @@ public:
 	// The memory for nFrames frames of nChannels, out of that for large
 	// blocks (CArena::Large), leaving nReserveBytes of it for others; less
 	// if there is not that much. 0 frames: what it had is given back. Only
-	// while not recording or saving. The frames given (0: none).
+	// while not recording or saving. The frames given (0: none). ThirdForOthers: a third of it all
+	// stays for them, what they have by now counted.
+	static const size_t ThirdForOthers = (size_t) -1;
 	size_t Allocate (unsigned nChannels, size_t nFrames, size_t nReserveBytes);
 
 	// Begins writing what the recorder holds (it is stopped first) to

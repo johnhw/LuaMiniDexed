@@ -82,6 +82,12 @@ size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserve
 		m_Recorder.SetBuffer (0, 0, 0);
 		rArena.Free (m_pBuffer);
 		m_nBufferBytes = 0;
+		// (a third for others: less what they have by now)
+		if (nReserveBytes == ThirdForOthers)
+		{
+			const size_t nThird = rArena.GetSize () / 3, nTheirs = rArena.GetSize () - rArena.GetFree ();
+			nReserveBytes = nThird > nTheirs ? nThird - nTheirs : 0;
+		}
 		const size_t nLargest = rArena.GetLargest ();
 		const size_t nRoom = nLargest > nReserveBytes ? nLargest - nReserveBytes : 0;
 		if (nWant > nRoom)

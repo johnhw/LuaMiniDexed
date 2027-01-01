@@ -319,6 +319,13 @@ local function unsaved(i)
   return not saved and i.frames > 0
 end
 
+-- What is left for others (-1: a third of it all, what they have by now counted): a kernel with synths beside the DX7
+-- has sounds that need it. On a Pi with 512 MB a loop of 15 minutes left them none
+local function reserve_mb()
+  if settings.reserve_mb >= 0 then return settings.reserve_mb end
+  return #require("cores").list > 1 and -1 or 0
+end
+
 function M.configure(cfg)
   settings = util.copy(cfg.record)
   native.md_record_abort_on_panic(settings.abort_on_panic and 1 or 0)
@@ -354,7 +361,7 @@ function M.configure(cfg)
     local i = status_now()
     local extra = M.BackgroundMB * 1048576 / 4 / i.channels / math.max(i.rate, 1)
     local want = settings.mode == "loop" and settings.seconds or 0
-    local got = native.md_record_alloc(want + extra, settings.reserve_mb)
+    local got = native.md_record_alloc(want + extra, reserve_mb())
     held_seconds = math.max(math.min(got - extra, want), 0)
     if got < extra or want > 0 and held_seconds == 0 then
       fault.warn("record", "no memory for recording (record.reserve_mb)")
@@ -370,7 +377,7 @@ function M.configure(cfg)
     changed(state_of(status_now()))
     return
   end
-  local got = native.md_record_alloc(settings.seconds, settings.reserve_mb)
+  local got = native.md_record_alloc(settings.seconds, reserve_mb())
   if got <= 0 then
     fault.warn("record", "no memory for recording (record.reserve_mb)")
   elseif got + 0.5 < settings.seconds then

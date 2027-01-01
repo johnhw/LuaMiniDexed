@@ -1784,7 +1784,7 @@ record.midi = "both"          -- the MIDI file: in (what came in), out (what eac
 record.patch = true           -- the performance at the start, beside each WAV
 record.save_on_stop = true    -- once: a stop saves at once
 record.abort_on_panic = true  -- a MIDI panic stops a save
-record.reserve_mb = 0         -- MB of the memory for large blocks left for others
+record.reserve_mb = -1        -- MB of the memory for large blocks left for others: the other synths' sounds (-1: a third)
 ```
 
 - **once** records from a start until a stop, then saves (or until the memory is full).

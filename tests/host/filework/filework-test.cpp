@@ -144,6 +144,10 @@ static string Pattern (size_t nSize, unsigned nSeed)
 	return Text;
 }
 
+static const string Old = Pattern (9000, 1), New = Pattern (40000, 2);
+static bool s_bCopy = false;			// what is saved is copied from another file
+static string Source (const string &Text)	{ return "SD:d/from" + to_string (Text.size ()); }
+
 static void Format (void)
 {
 	static BYTE Work[65536];
@@ -153,6 +157,7 @@ static void Format (void)
 	Check (f_mkfs ("SD:", &P, Work, sizeof Work) == FR_OK, "f_mkfs");
 	Mount ();
 	f_mkdir ("SD:d");
+	if (s_bCopy) Put (Source (Old), Old), Put (Source (New), New);
 }
 
 struct TEntry { uint32_t nSize; char Name[256]; };
@@ -170,12 +175,21 @@ static int Do (CFileWork::TWork Work, const char *pPath, const char *pOther, con
 	while (s_Work.Step ()) {}
 	return s_Work.GetResult ();
 }
-static int Save (const string &Text)	{ return Do (CFileWork::WorkWrite, "SD:d/a file.lua", "SD:d/a file.lua.md-tmp", Text, Text.size ()); }
+static int Copy (const string &From, const char *pTo)
+{
+	const int r = s_Work.Ask (CFileWork::WorkCopy, pTo, "SD:d/a file.lua.md-tmp", From.data (), From.size ());
+	if (r != 1) return r;
+	while (s_Work.Step ()) {}
+	return s_Work.GetResult ();
+}
+static int Save (const string &Text)
+{
+	if (s_bCopy) return Copy (Source (Text), "SD:d/a file.lua");
+	return Do (CFileWork::WorkWrite, "SD:d/a file.lua", "SD:d/a file.lua.md-tmp", Text, Text.size ());
+}
 static string Data (void)		{ return string ((const char *) s_Work.GetData (), s_Work.GetSize ()); }
 
 // ---- The tests
-
-static const string Old = Pattern (9000, 1), New = Pattern (21000, 2);
 
 static void TestFailures (void)
 {
@@ -331,6 +345,14 @@ static void TestRest (void)
 		Check (Do (CFileWork::WorkRead, "SD:d/a file.lua", 0, "", n) == 1 && Data () == Text, Name + ": read");
 		if (n > 0) Check (Do (CFileWork::WorkRead, "SD:d/a file.lua", 0, "", n - 1) == CFileWork::ErrorLarge, Name + ": too large");
 	}
+	for (size_t n : { 0, 1, 8192, 32767, 32768, 32769, 65536, 300000 })
+	{
+		const string Text = Pattern (n, 4), Name = to_string (n) + " bytes";
+		Put ("SD:d/source", Text);
+		Check (Copy ("SD:d/source", "SD:d/copy") == 1 && Get ("SD:d/copy") == Text && Get ("SD:d/source") == Text, Name + ": copied");
+		Check (s_Work.GetSize () == 0, Name + ": nothing of it is left");
+	}
+	Check (Copy ("SD:d/none", "SD:d/copy") == -(int) FR_NO_FILE && Get ("SD:d/copy").size () == 300000, "a copy of none: what was there stays");
 	Check (Do (CFileWork::WorkRead, "SD:d/none", 0, "", 9) == -(int) FR_NO_FILE, "a file that is not there");
 	Check (Do (CFileWork::WorkList, "SD:none", 0, "", 0) == -(int) FR_NO_PATH, "nor a folder");
 
@@ -387,8 +409,13 @@ int main (void)
 {
 	TestRest ();
 	TestSpace ();
-	TestFailures ();
-	TestPower ();
+	for (int i = 0; i < 2; i++)		// (a text written; then a file copied, all the same of it)
+	{
+		s_bCopy = i != 0;
+		TestFailures ();
+		TestPower ();
+	}
+	s_bCopy = false;
 	TestPauses ();
 	printf (s_nFailed == 0 ? "filework: passed\n" : "filework: %u FAILED\n", s_nFailed);
 	return s_nFailed != 0;

@@ -66,6 +66,10 @@ function M.run(log)
     put(Root .. "/performance/007_ZZ Gig/000002_Two.lua", 'return { name = "Two", tg = { { channel = 1, volume = 44 } } }')
     put(Root .. "/controllers/zzstick.lua", 'return { usb = "7777:0001", controls = { knob1 = { cc = 20 } } }')
     put(Root .. "/lua/library/zzstick.lua", 'return {}')
+    put(Root .. "/performance/007_ZZ Gig/000003_Three.json", '{ "name": "Three" }')
+    put(Root .. "/samples/zzstick/Clap.WAV", ("RIFF"):rep(20000))
+    put(Root .. "/soundfonts/zzstick.sfz", "<region> sample=x.wav")
+    put(Root .. "/samples/zzstick/read me.txt", "by me")
 
     plugged(true)
     local n = perf.Banks + 1
@@ -74,6 +78,11 @@ function M.run(log)
     performance.select(1, nil, nil, n)
     settle()
     check("a performance of it", performance.name() .. " " .. synth.get(1, "volume"), "One 33")
+    -- what its voices name: on the drive that the performance came from, then on the card
+    local clap = "samples/zzstick/Clap.WAV"
+    check("its samples", stick.where("SD:/" .. clap), Root .. "/" .. clap)
+    check("a folder of them", stick.where("SD:/samples/zzstick/"), Root .. "/samples/zzstick/")
+    check("one that is nowhere", stick.where("SD:/samples/zznone.wav"), "SD:/samples/zznone.wav")
     check("its script has not run", scripts.is_loaded("zzstick"), false)
     check("why", (select(2, stick.script("zzstick")) or ""):find("may not run", 1, true) ~= nil, true)
     stick.allow(Root, true)
@@ -88,15 +97,21 @@ function M.run(log)
       settle()
       return said
     end
-    check("installed", install(), "true 4 copied, 0 there")
+    check("installed", install(), "true 7 new, 0 kept, 1 left out")
     local dir
     lfs.each(perf.Dir, function(name) if name:find("ZZ Gig", 1, true) then dir = perf.Dir .. "/" .. name end end)
     made[#made + 1] = dir
     made[#made + 1] = "SD:/controllers/zzstick.lua"
     made[#made + 1] = "SD:/lua/library/zzstick.lua"
+    made[#made + 1] = "SD:/samples/zzstick"
+    made[#made + 1] = "SD:/soundfonts/zzstick.sfz"
+    check("its samples on the card", datafile.read("SD:/" .. clap) == ("RIFF"):rep(20000), true)
+    check("a performance as JSON", dir and lfs.attributes(dir .. "/000003_Three.json", "mode"), "file")
+    check("no other file", lfs.attributes("SD:/samples/zzstick/read me.txt", "mode"), nil)
+    check("the drive's own are played still", stick.where("SD:/" .. clap), Root .. "/" .. clap)
     check("its bank on the card", dir and lfs.attributes(dir .. "/000002_Two.lua", "mode"), "file")
     assert(datafile.write(dir .. "/000002_Two.lua", "return { mine = true }"))
-    check("again", install(), "true 0 copied, 4 there")
+    check("again", install(), "true 0 new, 7 kept, 1 left out")
     check("nothing written over", datafile.read(dir .. "/000002_Two.lua"), "return { mine = true }")
 
     -- the menu
@@ -109,6 +124,9 @@ function M.run(log)
     check("gone: its bank", performance.bank_valid(n), false)
     check("a bank of the card is listed", performance.bank() <= perf.Banks, true)
     check("what plays, plays on", synth.get(1, "volume"), 33)
+    check("its samples too", stick.where("SD:/" .. clap), Root .. "/" .. clap)
+    stick.came_from("SD:/performance/001_Main/000001_x.lua")
+    check("and then the card's", stick.where("SD:/" .. clap), "SD:/" .. clap)
     local saved
     performance.save_as(false, function(done) saved = done end)
     settle()

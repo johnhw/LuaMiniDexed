@@ -18,6 +18,7 @@
 -- lfs.error_text(code) a FatFs error code's (FRESULT's) text;
 -- lfs.count_free(volume) has the free room of an exFAT drive counted (md_fs_free_kb then knows it), in a job;
 -- lfs.read(path [, most]) and lfs.write(path, tmp, text): a whole file, within files.beside (datafile.lua's are for all).
+-- lfs.copy(from, path, tmp): a file of any size, which is never whole in memory; there too.
 --
 -- Within files.beside (a job's), all of this but io's goes by a task, and the job yields meanwhile: files.lua.
 --
@@ -362,6 +363,12 @@ function M.write(path, tmp, text)
   local why = card.refusal(path, true)
   if why then return nil, why, 10 end
   return beside("write", path, tmp, text)
+end
+
+function M.copy(from, path, tmp)
+  local why = card.refusal(path, true)
+  if why then return nil, why, 10 end
+  return beside("copy", path, tmp, from)
 end
 
 -- lfs.mkdirs(path): path and the directories above it that are missing

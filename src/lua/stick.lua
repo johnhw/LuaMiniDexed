@@ -7,7 +7,9 @@
 --   controllers/            its controller files, after the card's for the same device (controllers.lua)
 --   lua/library/            its scripts, for the performances that name them: only once somebody has said yes (a script can do
 --                           anything here). Asked for each drive each time it is plugged in
---   soundfonts/, tuning/    by Install alone
+--   samples/, soundfonts/   what the voices of its performances name is played from it (M.where). In the lists of files and
+--                           banks only once it is installed
+--   tuning/                 by Install alone
 --
 --   stick.drives()          those plugged in that have any of it: { { root = "USB:", title = "GIG" }, ... }
 --   stick.dirs(folder)      { { path = "USB:/controllers", title = }, ... }: that folder of each that has it
@@ -17,26 +19,31 @@
 --                           folder, if it is another
 --   stick.allow(root, yes)  its scripts may run; stick.allowed(root)
 --   stick.script(name)      a script of that name on one: its path and source; nil and why, if it may not run; nil
+--   stick.where(path)       a file of the card's ("SD:/samples/clap.wav"), or a folder, as it is to be read: on the drive that the
+--                           performance came from, if it is there; else on the card; else on another drive; else as given. The
+--                           same answer till the next performance: a drive taken out does not change what plays
+--   stick.came_from(path)   a performance is being loaded from there
 --   stick.install(root [, done])   copies it to the card, in the background, over nothing that is there. done(ok, why, said):
---                           "12 copied, 3 there"
+--                           "12 new, 3 kept, 1 left out" (of no kind that is used here: in the log)
 --
 -- Install: a performance bank goes into the card's of the same name, or in its own number, or the first that is free; sysex
--- goes to sysex/library/DRIVE; scripts only if they may run. A file above M.Largest is left out, and said.
+-- goes to sysex/library/DRIVE; scripts only if they may run.
 
-local fault = require "fault"
 local files = require "files"
 local hooks = require "hooks"
 local jobs = require "jobs"
 local lfs = require "lfs"
+local log = require("util").logger("stick")
 local storage = require "storage"
 
 local M = {}
 
-M.Largest = 8000000             -- bytes: a file is in memory while it is copied
-M.Folders = { "performance", "sysex", "controllers", "lua/library", "soundfonts", "tuning" }
+M.Folders = { "performance", "sysex", "controllers", "lua/library", "samples", "soundfonts", "tuning" }
 
 local allowed = {}              -- [root] = true
 local found                     -- drives(), until a drive comes or goes
+local from                      -- the performance's drive, or nil: the card
+local places = {}               -- [path] = where() of it, until the next performance
 
 -- (the tests' is a folder of the card)
 function M.roots()
@@ -90,6 +97,29 @@ function M.changed(root)
   found, allowed[root] = nil, nil
 end
 
+function M.came_from(path)
+  from, places = nil, {}
+  for _, d in ipairs(M.drives()) do
+    if path:sub(1, #d.root + 1) == d.root .. "/" then from = d.root end
+  end
+end
+
+function M.where(path)
+  if places[path] then return places[path] end
+  local rest = path:match("^SD:(/.+)$")
+  if not rest then return path end
+  local roots = { "SD:" }
+  for _, d in ipairs(M.drives()) do table.insert(roots, d.root == from and 1 or #roots + 1, d.root) end
+  if #roots == 1 then return path end
+  for _, root in ipairs(roots) do
+    if lfs.attributes(root .. rest:gsub("/$", ""), "mode") then
+      places[path] = root .. rest
+      return places[path]
+    end
+  end
+  return path
+end
+
 function M.allow(root, yes) allowed[root] = yes and true or nil end
 function M.allowed(root) return allowed[root] == true end
 
@@ -110,16 +140,15 @@ end
 
 local beside = files.beside
 
-local function copy(from, to, size, count)
+local function one_of(name, ends)
+  for e in ends:gmatch("%S+") do if name:sub(-#e):lower() == e then return true end end
+end
+
+local function copy(source, to, count)
   if not beside(lfs.absent, to) then
     count.there = count.there + 1
-  elseif size > M.Largest then
-    count.large = count.large + 1
-    fault.warn("install", ("%s: too large to copy here (%d MB): copy it on a computer"):format(from, size / 1e6))
   else
-    local text, why = beside(lfs.read, from)
-    local ok
-    if text then ok, why = beside(lfs.write, to, to .. ".md-tmp", text) end
+    local ok, why = beside(lfs.copy, source, to, to .. ".md-tmp")
     if not ok then return nil, tostring(why) end
     count.copied = count.copied + 1
   end
@@ -127,28 +156,31 @@ local function copy(from, to, size, count)
   return true
 end
 
--- A folder and those in it: every file whose name fits ("%.lua$")
-local function copy_dir(from, to, fits, count, depth)
+-- A folder and those in it: every file whose name ends in one of fits (".lua .json")
+local function copy_dir(source, to, fits, count, depth)
   local list = {}
-  local ok, why = beside(lfs.each, from, function(name, a)
-    if name:sub(1, 1) ~= "." and (a.attrib or 0) % 8 < 2 then list[#list + 1] = { name, a.mode, a.size or 0 } end
+  local ok, why = beside(lfs.each, source, function(name, a)
+    if name:sub(1, 1) ~= "." and (a.attrib or 0) % 8 < 2 then list[#list + 1] = { name, a.mode } end
   end)
   if not ok then return nil, why end
   local made = false
   for _, x in ipairs(list) do
-    local name, mode, size = unpack(x)
+    local name, mode = unpack(x)
     if mode == "directory" then
       if depth < 8 then
-        ok, why = copy_dir(from .. "/" .. name, to .. "/" .. name, fits, count, depth + 1)
+        ok, why = copy_dir(source .. "/" .. name, to .. "/" .. name, fits, count, depth + 1)
         if not ok then return nil, why end
       end
-    elseif name:lower():match(fits) then
+    elseif not one_of(name, fits) then
+      count.out = count.out + 1
+      log("left out: %s/%s", source, name)
+    else
       if not made then
         ok, why = beside(lfs.mkdirs, to)
         if not ok and beside(lfs.absent, to) then return nil, why end
         made = true
       end
-      ok, why = copy(from .. "/" .. name, to .. "/" .. name, size, count)
+      ok, why = copy(source .. "/" .. name, to .. "/" .. name, count)
       if not ok then return nil, why end
     end
   end
@@ -171,13 +203,13 @@ local function bank_for(banks, number, title)
 end
 
 local function install(d)
-  local count, perf = { copied = 0, there = 0, large = 0 }, require "perffile"
+  local count, perf = { copied = 0, there = 0, out = 0 }, require "perffile"
   local ok, why = true, nil
-  local from = d.root .. "/performance"
-  if lfs.attributes(from, "mode") == "directory" then
+  local source = d.root .. "/performance"
+  if lfs.attributes(source, "mode") == "directory" then
     local banks = beside(perf.list_banks, function() end) or { names = {}, dirs = {} }
     local list = {}
-    ok, why = beside(lfs.each, from, function(name, a)
+    ok, why = beside(lfs.each, source, function(name, a)
       local number, title = name:match("^(%d+)_(.+)$")
       if a.mode == "directory" and number then list[#list + 1] = { name, tonumber(number), title } end
     end)
@@ -187,21 +219,21 @@ local function install(d)
       local dir
       dir, why = bank_for(banks, b[2], b[3])
       if not dir then return nil, why end
-      ok, why = copy_dir(from .. "/" .. b[1], perf.Dir .. "/" .. dir, "%.lua$", count, 7)
+      ok, why = copy_dir(source .. "/" .. b[1], perf.Dir .. "/" .. dir, ".lua .json", count, 7)
       if not ok then return nil, why end
     end
   end
   local safe = d.title:gsub("[^%w%-_ ]", "_")
-  for _, x in ipairs { { "sysex", "SD:/sysex/library/" .. safe, "%.[sz][yi][xp]$" }, { "sysex", "SD:/sysex/library/" .. safe, "%.ops%.lua$" },
-                       { "controllers", "SD:/controllers", "%.lua$" }, { "soundfonts", "SD:/soundfonts", "%.sf2$" },
-                       { "tuning", "SD:/tuning", "%.[sk][cb][lm]$" },
-                       allowed[d.root] and { "lua/library", "SD:/lua/library", "%.lua$" } or nil } do
+  for _, x in ipairs { { "sysex", "SD:/sysex/library/" .. safe, ".syx .zip .ops.lua" }, { "controllers", "SD:/controllers", ".lua" },
+                       { "samples", "SD:/samples", ".wav .sfz" }, { "soundfonts", "SD:/soundfonts", ".sf2 .sfz .wav" },
+                       { "tuning", "SD:/tuning", ".scl .kbm" },
+                       allowed[d.root] and { "lua/library", "SD:/lua/library", ".lua" } or nil } do
     if lfs.attributes(d.root .. "/" .. x[1], "mode") == "directory" then
       ok, why = copy_dir(d.root .. "/" .. x[1], x[2], x[3], count, 1)
       if not ok then return nil, why end
     end
   end
-  return true, ("%d copied, %d there"):format(count.copied, count.there) .. (count.large > 0 and (", %d too large"):format(count.large) or "")
+  return true, ("%d new, %d kept"):format(count.copied, count.there) .. (count.out > 0 and (", %d left out"):format(count.out) or "")
 end
 
 function M.install(root, done)

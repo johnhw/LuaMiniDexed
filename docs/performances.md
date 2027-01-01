@@ -154,6 +154,8 @@ Leave out what you do not need. Pass it on however you like.
   program changes still reach the banks that they did.
 - Its voices are in the [Library](configuring.md#the-library), in a folder with the drive's name.
 - Its controller files are used, unless the card has one for the same keyboard.
+- The WAV files and soundfonts that its performances name are played from the
+  drive (`samples`, `soundfonts`); the card's are used for what is not there.
 - Its scripts do **not** run until you say so: Performance → USB Drive →
   Scripts, each time it is plugged in. A script can do anything on the box,
   so say yes only to those you trust. A performance that needs one plays
@@ -163,8 +165,9 @@ Take the drive out and they are gone again. What plays, plays on.
 
 **To keep it,** choose Performance → USB Drive → Install, and leave the drive in until
 it says Installed. Nothing on the card is written over: a file that is there
-already stays as it is. SoundFonts and scales can be used once installed; a file larger than 8 MB is left
-out, and Problems says so (copy that one on a computer). Scripts are copied only if you have allowed them.
+already stays as it is. Its WAV files, soundfonts and scales are then in the
+menus' lists too, after the next start. Large files take their
+time. Scripts are copied only if you have allowed them.
 
 To install a pack without a USB drive, copy its folders to the card on a
 computer, or [over the network](configuring.md#network).

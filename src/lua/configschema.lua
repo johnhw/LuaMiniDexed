@@ -440,7 +440,7 @@ M.schema = {
   { "record.patch",                     "bool",   true,         "with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was); if it was changed by the time of the save, that beside it too (0001-end.lua)" },
   { "record.save_on_stop",              "bool",   true,         "once: a stop saves at once" },
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
-  { "record.reserve_mb",                "number", 0,            "MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside", min = 0, max = 4096 },
+  { "record.reserve_mb",                "number", -1,           "MB left for others of the memory for large blocks (the sounds of the sampler, the pad and the granular synth), when the recording's is set aside; -1: a third of it, if the kernel has another synth than the DX7", min = -1, max = 4096 },
 
   { "display.segments",                 "segments", nil,        "auxiliary HT16K33 displays in reading order (docs/segments.md), e.g. { { address = 0x70, digits = 4 } }", needs = "display" },
   { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" },
