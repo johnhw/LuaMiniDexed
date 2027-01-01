@@ -125,7 +125,7 @@ that one longer for all that comes after.
 1. **Forget CCs and Learnt CCs ask too:** done, 30 December 2026.
 2. **What cannot be, not in the menus** ([for lua-1.8](plan-1.8.md#what-is-left-in-order), stage 24)**:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses. And since lua-1.8: *USB Drive* with no drive, *Save as File* with nothing learnt, *Learn CC* with nothing edited, *DX7 Exchange* with no MIDI device, a synth's *File* and *Last Take* with no file there.
 3. **A save before the restart that unlocks the card** (the same stage)**:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
-4. **Edit Voice near the top of a TG's menu** (1 January 2027, not decided): it is the 24th of 29 items, and 7 in 10 of all items are behind it. Right after Voice, Bank, Library and Synth, as tried with `-c`:
+4. **Edit Voice near the top of a TG's menu, and the routes in one of their own** ([for lua-1.8](plan-1.8.md#what-is-left-in-order), stage 26): it is the 24th of 29 items, and 7 in 10 of all items are behind it. Right after Voice, Bank, Library and Synth, as tried with `-c`:
 
    | Actions to an item | as it is | Edit Voice moved | and the routes in a menu of their own |
    |---|---|---|---|
