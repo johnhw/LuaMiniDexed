@@ -457,7 +457,7 @@ function M.run(log)
   -- (cores.on_change is what a TG's change of synth runs)
   do
     local step_us, stale = sched.StepUs, remote.look_again
-    local everything = { watch = { "tg1.", "tg2." }, seconds = 2 }
+    local everything = { watch = { "tg1.", "tg2." }, seconds = 20 }
     local function rebuilding()           -- asked for, told, and being looked up again
       remote.reset()
       sched.StepUs = 1e6
@@ -491,9 +491,12 @@ function M.run(log)
     check(#sent == 0, "renewed as it is looked up again: not answered yet", #sent)
     local got, n = answers()
     check(n == 1 and got[first] and got[first].watching, "... then once", n)
-    told(1500)
+    told(500)
+    for _ = 1, 60 do if select(2, told(200)) == 0 then break end end    -- (all of their values: a kit's are many)
     synth.set(1, "volume", 61)
-    check(told(200)["tg1.volume"] == 61, "... and it goes on for its seconds")
+    local volume
+    for _ = 1, 15 do volume = volume or told(200)["tg1.volume"] end     -- (they are looked at in turn)
+    check(volume == 61, "... and it goes on for its seconds", volume)
     stale()
     got, n = answers()
     check(n == 0, "looked up again with nothing asked: no answer", n)

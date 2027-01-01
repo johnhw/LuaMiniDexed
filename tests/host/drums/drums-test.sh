@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# The core drums (src/cores/drums): which drum a key plays, its pitch at any rate, its bend, how fast tone and noise die away, the noise's filter,
-# chokes, claps, pans, one drum over the keyboard, any numbers at all; under the address and undefined behaviour sanitisers. Its
+# The core drums (src/cores/drums): which drum a key plays and its layers, its pitch at any rate, its bend, how fast and by which curve it dies away,
+# the filter and its sweep, chokes, claps, pans, one drum over the keyboard, any numbers at all; under the address and undefined behaviour sanitisers. Its
 # description's names are its C++'s.
 #	RENDER=FILE.wav		only the factory kits, each drum and then a beat, to listen to; and each drum's peak / loudness
 # Needs g++ and a host LuaJIT.

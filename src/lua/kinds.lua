@@ -193,6 +193,11 @@ end
 -- A number's text with its unit, as every menu writes it: "12 ms", "50%", "1 cent", "-3 semitones" (a row's unit is
 -- short: "ct", "st", "deg")
 local Units = { ct = { "cent", "cents" }, st = { "semitone", "semitones" } }
+function M.time_text(v)         -- (a description's scale = "time": 0 to 99 is 1 ms to 10 s)
+  local ms = 10 ^ (v * 4 / 99)
+  if ms < 9.95 then return ("%.1f ms"):format(ms) end
+  return ms < 999.5 and ("%.0f ms"):format(ms) or ("%.1f s"):format(ms / 1000)
+end
 function M.with_unit(text, unit)
   if not unit or unit == "" then return text end
   if unit == "%" then return text .. "%" end

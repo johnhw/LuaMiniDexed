@@ -129,7 +129,7 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | `drums` | oversampling | 2x at the least | its square wave, its drive and its second sine make partials that would fold back |
 | `drums` | microtuning | in a kit none, with one drum over the keyboard as every synth | in a kit a key says which drum, not how high: a scale would detune the drums by where they lie |
 | `drums` | a key let go | nothing, unless the kit has *Keys End It* | so drums are; the pedals do nothing then either |
-| `drums` | envelopes, LFOs and routes for each note | none | each drum has its own envelopes, and eight drums of 23 values make enough menus. The matrix and curves move all that is a number |
+| `drums` | envelopes, LFOs and routes for each note | none | each drum has three decays of its own, and sixteen drums of 28 values make enough menus. The matrix and curves move all that is a number |
 | `drums` | controllers: amplitude, EG bias | none | a tremolo of a drum is hardly heard; the decay and the noise of all drums are targets |
 | `pad` | `phase` | notes always start anywhere, as the DX7's do by default, with no setting for it | not recorded |
 | `retro` | microtuning, glides | with an oscillator's Key Track off it plays middle C whatever the key, in equal temperament. The bend, detune and a note's own pitch still work | the voice asks for it, for a noise in a drum ([`README.md`](retro/README.md)) |

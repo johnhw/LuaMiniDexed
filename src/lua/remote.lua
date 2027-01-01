@@ -92,7 +92,7 @@ local util = require "util"
 local M = {}
 
 M.MostPaths = 16                -- names in a get or a set
-M.MostWatched = 4000            -- values in a watch
+M.MostWatched = 12000           -- values in a watch (16 TGs of the synth with the most, the drums, have some 8500)
 M.Rate = 12000                  -- bytes a second of what is watched, to a link
 M.Rates = { ttyS1 = 2400 }      -- and to a slow one (a 5-pin cable: 3125 in all)
 M.MessageBytes = 400            -- about the most of it in a message

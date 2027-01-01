@@ -41,7 +41,7 @@ function M.run(log)
   local function walk(list, n)
     for _, x in ipairs(list) do
       local it = type(x) == "table" and x or { nil, x }
-      if it.menu then walk(layout.Menus[it.menu], it.param)
+      if it.menu then walk(layout.Menus[it.menu], it.same and n or it.param)       -- (a page of a part: the same one)
       elseif it[2] and not it[2]:match("^@") then
         paths[#paths + 1] = (list.prefix .. it[2]):gsub("{(%w+)}", function(k) return k == "tg" and 1 or n end)
       end

@@ -1,5 +1,5 @@
-// drums-test.cpp: the core drums: which drum a key plays, its pitch and its fall, how fast tone and noise die away, the noise's filter, chokes,
-// claps, pans, one drum over the keyboard, any numbers at all. drums-test.sh runs it.
+// drums-test.cpp: the core drums: which drum a key plays, its layers, its pitch and its fall, how fast it dies away and by which curve, the filter and
+// its sweep, chokes, claps, pans, one drum over the keyboard, any numbers at all. drums-test.sh runs it.
 //	drums-test names		the parameters' names
 //	drums-test play < voices	each kit: its drums one by one, then a beat, as 16 bits stereo
 #include "tonegenerator.h"
@@ -25,11 +25,12 @@ static void Check (bool bOK, const std::string &rWhat, double fGot = 0)
 static std::vector<float> Values (const std::string &rVoice)
 {
 	std::vector<float> V (G::VoiceParams, 0);
-	// (eight plain drums, a key each from 40 on)
+	// (sixteen plain drums, a key each from 40 on)
 	for (unsigned d = 0; d < Drums; d++)
 	{
 		float *p = V.data () + ParamDrum1 + d * DrumParams;
-		p[DrumKey] = p[DrumLast] = 40 + d, p[DrumPitch] = 60, p[DrumToneRate] = p[DrumNoiseRate] = 40, p[DrumClaps] = 1, p[DrumCutoff] = 100, p[DrumRatio] = 1;
+		p[DrumKey] = p[DrumLast] = 40 + d, p[DrumPitch] = 60, p[DrumTime] = 75, p[DrumBendTime] = p[DrumSweepTime] = 50, p[DrumCurve] = p[DrumBendCurve] = p[DrumSweepCurve] = 70;
+		p[DrumClaps] = 1, p[DrumCutoff] = 100, p[DrumRatio] = 1;
 	}
 	for (size_t n = 0; n < rVoice.size ();)
 	{
@@ -50,6 +51,8 @@ static G *Make (const std::string &rVoice, unsigned nRate = Rate)
 	G *p = new G ({ G::MaxVoices, nRate });
 	p->LoadVoiceParams (Values (rVoice).data ());
 	p->SetVoices (G::MaxVoices);
+	float B[2 * Block];				// (a new TG's volume comes up in its first block)
+	p->Render (B, Block);
 	return p;
 }
 static Stereo Play (G *p, unsigned nFrames)
@@ -163,7 +166,7 @@ int main (int argc, char **argv)
 	auto Which = [&] (const std::string &rKeys, int nKey)	// (each of another pitch)
 	{
 		std::string V = rKeys;
-		for (unsigned d = 0; d < Drums; d++) V += " drum" + std::to_string (d + 1) + ".tone=99 drum" + std::to_string (d + 1) + ".pitch=" + std::to_string (50 + 4 * d);
+		for (unsigned d = 0; d < 8; d++) V += " drum" + std::to_string (d + 1) + ".tone=99 drum" + std::to_string (d + 1) + ".pitch=" + std::to_string (50 + 4 * d);
 		const Stereo X = One (V, nKey, Rate / 2);
 		return Level (X.L) < -100 ? 0 : (int) lround ((Key (Hz (X.L, Rate / 10, Rate / 2)) - 50) / 4) + 1;
 	};
@@ -185,23 +188,40 @@ int main (int argc, char **argv)
 	Check (fabs (f - 57) < 0.02, "one drum over the keyboard", f);
 	// The bend: from above down to its pitch
 	{
-		const Stereo X = One ("drum1.tone=99 drum1.pitch=57 drum1.bend=24 drum1.strike_rate=50 drum1.tone_rate=20", 40, Rate);
+		const Stereo X = One ("drum1.tone=99 drum1.pitch=57 drum1.bend=24 drum1.bend_time=61 drum1.time=99", 40, Rate);
 		const double a = Key (Hz (X.L, 0, Rate / 50)), b = Key (Hz (X.L, Rate * 3 / 4, Rate));
 		sprintf (Text, "a bend: from %.1f to %.2f", a, b);
 		Check (a > 75 && a < 81 && fabs (b - 57) < 0.1, Text);
 	}
-	// How fast they die away: 60 dB in the rate's time
-	for (int r : { 20, 40, 60, 80 })
+	// How fast they die away: 60 dB in the time
+	for (int r : { 45, 60, 75 })
 	{
-		const double fTime = 0.004 * exp2 ((99 - r) / 7.7);
+		const double fTime = 0.001 * pow (10, r * 4 / 99.0);
 		for (const char *pWhat : { "tone", "noise" })
 		{
-			const Stereo X = One ("drum1." + std::string (pWhat) + "=99 drum1." + pWhat + "_rate=" + std::to_string (r), 40, (unsigned) (Rate * fTime) + Block);
+			const Stereo X = One ("drum1." + std::string (pWhat) + "=99 drum1.time=" + std::to_string (r), 40, (unsigned) (Rate * fTime) + Block);
 			const size_t n = (size_t) (fTime * Rate), w = n / 5;
 			const double fFall = Level (X.L, 0, w) - Level (X.L, 3 * w, 4 * w);
-			sprintf (Text, "%s at rate %d: so many dB down in three fifths of its %.3f s", pWhat, r, fTime);
-			Check (fabs (fFall - 36) < (r == 80 ? 6 : 4), Text, fFall);
+			sprintf (Text, "%s, time %d: so many dB down in three fifths of its %.3f s", pWhat, r, fTime);
+			Check (fabs (fFall - 36) < (r == 45 ? 6 : 4), Text, fFall);
 		}
+	}
+	// The curves: how much of it is left a quarter and a half of the way, by its loudest there
+	for (int c : { -70, 0, 35, 70, 99 })
+	{
+		const double e = c == 0 ? 0.001 : c * 0.1;
+		const std::vector<float> X = One ("drum1.tone=99 drum1.pitch=93 drum1.time=75 drum1.curve=" + std::to_string (c), 40, Rate * 1.1).L;
+		auto Peak = [&] (double t) { float m = 0; for (size_t i = (size_t) (t * 1.0723 * Rate), n = i + 60; i < n; i++) m = fmaxf (m, fabsf (X[i])); return m; };
+		const double fMost = Peak (0.0005);
+		bool bIs = true;
+		for (double t : { 0.25, 0.5 }) bIs = bIs && fabs (Peak (t) / fMost - (exp (-e * t) - exp (-e)) / (1 - exp (-e))) < 0.02;
+		sprintf (Text, "curve %d: what is left half way", c);
+		Check (bIs && Peak (0.999) < 0.02 * fMost, Text, Peak (0.5) / fMost);
+	}
+	// The stroke: whole within a millisecond
+	{
+		const std::vector<float> X = One ("drum1.noise=99 drum1.time=50", 40, Rate / 10).L;
+		Check (Level (X, 0, 48) > Level (X, 48, 480) - 1.5, "its first millisecond is as loud as what comes after", Level (X, 0, 48) - Level (X, 48, 480));
 	}
 	// A second sine: sidebands where a DX7 has them: the tone's own goes, the others come
 	{
@@ -215,16 +235,16 @@ int main (int argc, char **argv)
 			}
 			return 20 * log10 (sqrt (c * c + s * s) + 1e-9);
 		};
-		const std::vector<float> X = One ("drum1.tone=99 drum1.pitch=81 drum1.mod=80 drum1.ratio=0.5 drum1.strike_rate=0 drum1.tone_rate=0", 40, Rate / 2).L;
+		const std::vector<float> X = One ("drum1.tone=99 drum1.pitch=81 drum1.mod=80 drum1.ratio=0.5 drum1.bend_time=99 drum1.time=99 drum1.bend_curve=0", 40, Rate / 2).L;
 		// (index 13.07 rad * 2^(-19/8) = 2.52, a little less as it falls: J0 -0.06, J1 0.49, J2 0.45)
 		const double a = Part (X, 880), b = Part (X, 1320), c = Part (X, 1760);
 		sprintf (Text, "moved by a second sine: %.1f dB, beside it %.1f and %.1f", a, b, c);
 		Check (b > a + 8 && fabs (b - c) < 4, Text);
 	}
 	// The noise's filter, white and metal
-	for (const char *pKind : { "0", "1" })
+	for (const char *pKind : { "0", "1", "2" })
 	{
-		auto Of = [&] (const char *pFilter, const char *pCutoff) { const std::vector<float> X = One (std::string ("drum1.noise=99 drum1.noise_rate=20 drum1.source=") + pKind + " drum1.filter=" + pFilter + " drum1.cutoff=" + pCutoff, 40, Rate / 2).L;
+		auto Of = [&] (const char *pFilter, const char *pCutoff) { const std::vector<float> X = One (std::string ("drum1.noise=99 drum1.time=99 drum1.source=") + pKind + " drum1.filter=" + pFilter + " drum1.cutoff=" + pCutoff, 40, Rate / 2).L;
 			double d = 0; for (size_t i = 1; i < X.size (); i++) d += pow (X[i] - X[i - 1], 2); return 10 * log10 (d / X.size ()) - Level (X); };	// (how high it is: its slope against itself)
 		const double l = Of ("1", "70"), b = Of ("2", "95"), h = Of ("3", "120"), o = Of ("0", "0");
 		sprintf (Text, "noise %s, low, band, high, without: %.1f, %.1f, %.1f, %.1f", pKind, l, b, h, o);
@@ -232,11 +252,44 @@ int main (int argc, char **argv)
 	}
 	f = Level (One ("drum1.noise=99 drum1.filter=1 drum1.cutoff=100", 40, 8820, 44100).L) - Level (One ("drum1.noise=99 drum1.filter=1 drum1.cutoff=100", 40, 35280, 176400).L);
 	Check (fabs (f) < 1.5, "white noise is as loud at any rate", f);
+	// The filter moves, and has the tone too
+	{
+		const std::string Low = "drum1.tone=99 drum1.pitch=84 drum1.time=99 drum1.curve=0 drum1.filter=1 drum1.cutoff=48";
+		const std::vector<float> A = One (Low, 40, Rate).L, B = One (Low + " drum1.sweep=60 drum1.sweep_time=67", 40, Rate).L;
+		Check (Level (B, 0, 2400) > Level (A, 0, 2400) + 20 && fabs (Level (B, Rate * 3 / 4) - Level (A, Rate * 3 / 4)) < 0.5,
+			"a filter that moves, on the tone: open as it is struck, then where it was", Level (B, 0, 2400) - Level (A, 0, 2400));
+	}
+	// Layers: struck with their drum, whatever their own keys; not by their own; choked with it; one note of them all
+	{
+		const std::string Two = "drum1.tone=99 drum1.pitch=45 drum9.tone=99 drum9.pitch=81 drum9.layer=1 drum9.key=100 drum9.last=100 ";
+		const Stereo A = One (Two, 40, 9600), B = One ("drum1.tone=99 drum1.pitch=45", 40, 9600), C = One ("drum1.tone=99 drum1.pitch=81", 40, 9600);
+		float e = 0;
+		for (size_t i = 0; i < A.L.size (); i++) e = fmaxf (e, fabsf (A.L[i] - B.L[i] - C.L[i]));
+		Check (e < 1e-4, "a layer: both, and nothing else", e);
+		const Stereo D = One (Two, 100, 9600);		// (100 is 40 again, five octaves up)
+		e = 0;
+		for (size_t i = 0; i < A.L.size (); i++) e = fmaxf (e, fabsf (A.L[i] - D.L[i]));
+		Check (e < 1e-4, "a layer's own key plays none of it by itself", e);
+		G *p = Make (Two + "drum1.choke=2 drum2.choke=2 drum2.noise=99 drum2.time=10 drum9.time=99 drum1.time=99");
+		p->keydown (40, 100), Play (p, 4800);
+		const unsigned nOne = Notes (p);
+		p->keydown (41, 100), Play (p, 4800);
+		Check (nOne == 1 && Notes (p) == 0, "its layers are one note, and are choked with it", nOne);
+		delete p;
+		// Every drum a layer, struck faster than there is room for: the loudest stay, and it ends
+		std::string All = "drum1.tone=99 drum1.last=70";
+		for (unsigned d = 2; d <= Drums; d++) All += " drum" + std::to_string (d) + ".tone=80 drum" + std::to_string (d) + ".layer=1";
+		p = Make (All);
+		for (int k = 40; k < 70; k++) p->keydown (k, 100), Play (p, Block);
+		Play (p, Rate * 2);
+		Check (Notes (p) == 0, "sixteen layers, thirty strokes: it ends");
+		delete p;
+	}
 	// Choked: by its group, by itself, and by no other
 	{
 		auto After = [&] (const std::string &rVoice, int nFirst, int nThen)
 		{
-			G *p = Make ("drum1.noise=99 drum1.noise_rate=10 drum2.noise=99 drum2.noise_rate=99 " + rVoice);
+			G *p = Make ("drum1.noise=99 drum1.time=95 drum2.noise=99 drum2.time=5 " + rVoice);
 			p->keydown (nFirst, 127);
 			Play (p, 4800);
 			if (nThen > 0) p->keydown (nThen, 127);
@@ -250,7 +303,7 @@ int main (int argc, char **argv)
 	}
 	// Claps
 	{
-		const std::vector<float> X = One ("drum1.noise=99 drum1.claps=4 drum1.noise_rate=70", 40, Rate / 4).L;
+		const std::vector<float> X = One ("drum1.noise=99 drum1.claps=4 drum1.time=40", 40, Rate / 4).L;
 		unsigned n = 0;
 		bool bUp = false;
 		for (size_t i = 0; i + 96 < X.size (); i += 96)
@@ -274,7 +327,7 @@ int main (int argc, char **argv)
 	}
 	// A key let go: nothing, or its end
 	{
-		auto After = [&] (const char *pVoice) { G *p = Make (std::string ("drum1.tone=99 drum1.tone_rate=10 ") + pVoice); p->keydown (40, 100); Play (p, 4800); p->keyup (40); Play (p, Rate / 2); const unsigned n = Notes (p); delete p; return n; };
+		auto After = [&] (const char *pVoice) { G *p = Make (std::string ("drum1.tone=99 drum1.time=95 ") + pVoice); p->keydown (40, 100); Play (p, 4800); p->keyup (40); Play (p, Rate / 2); const unsigned n = Notes (p); delete p; return n; };
 		Check (After ("") == 1 && After ("gate=1") == 0, "a key let go ends it if the kit says so");
 	}
 	// Any numbers
@@ -291,7 +344,7 @@ int main (int argc, char **argv)
 	}
 	Check (true, "300 kits of any numbers");
 	// What every core does, by one drum over the keyboard whose notes hold
-	auto Any = [] { return Make ("play=1 gate=1 drum1.tone=99 drum1.tone_rate=0 drum1.velocity=3"); };
+	auto Any = [] { return Make ("play=1 gate=1 drum1.tone=99 drum1.time=99 drum1.curve=-99 drum1.velocity=3"); };
 	GivenUp (Any, false, Check);
 	Obeys (Any, Check);
 	Keys (Any, Check);

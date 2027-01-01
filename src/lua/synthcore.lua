@@ -273,6 +273,7 @@ function Core.new(name, number_of)
     if row[2] == "bool" then return v and "On" or "Off" end
     if row[2] == "choice" and type(v) == "string" then return kinds.label(v) end   -- ("tri_saw": "Tri saw")
     if row[2] == "string" then return v == "" and "-" or tostring(v) end
+    if row.scale and type(v) == "number" then return kinds.time_text(v) end
     if type(v) == "number" then v = util.number_text(math.floor(v * 1000 + 0.5) / 1000) end
     return kinds.with_unit(tostring(v), row.unit)
   end

@@ -79,6 +79,8 @@ A path is small letters, with dots for groups. `name`, `v`, `core`, `bank`, `voi
 | `made` | `true`, of one that is no string and has `move = "no"`: the engine does not have it. What a string of its group names is made with it (the pad's wave: `key`, below), again when it is set |
 | `after` | a TG's setting of a `bare` core: the host's row that it and those next to it come after, in a file |
 | `label`, `unit`, `step`, `doc` | how it is shown and stepped |
+| `scale` | `"time"`, of a number from 0 to 99: shown as the time that it stands for, 1 ms at 0 to 10 s at 99 (ten times as long every 24.75). The engine gets the number |
+| `page` | in a group with a count: the menu in the group's menu that has it (`"Filter"`). Press and turn goes to the same item of the next one there too. Names in files do not have it |
 
 A user has their own way with the parameters in `minidexed.lua`, `synth.params`: `label`, `hide`,
 `init`, `step`, and how far the knobs go, `min` and `max`. A copy of the description in `SD:/lua/` (`SD:/lua/pad.lua`)

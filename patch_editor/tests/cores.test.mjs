@@ -267,7 +267,7 @@ test('the volumes that match, with a DX7 beside them', async () => {
 // ---- the edit
 
 test('undo and redo at random: the edit is as it was at each step', () => {
-	const roll = dice(11), state = createState(demo());
+	const roll = dice(11), state = createState(demo(), { limit: 1e6 });		// (a kit is some 450 steps here)
 	const now = () => plain(state.root), was = [now()];
 	let place = 0;
 	for (let n = 0; n < 600; n++) {

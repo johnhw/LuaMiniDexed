@@ -148,7 +148,7 @@ private:
 		TCore *pCore = static_cast<TCore *> (this);
 		WriteShared (m_fParam[n], isnan (m_fMoved[n]) ? m_fSet[n] : m_fMoved[n]);	// (GetVoiceParam has no lock)
 		if (n < TCore::OwnParams) pCore->OnVoiceParam (n, m_fParam[n]);
-		else pCore->OnNoteMod (n - TCore::OwnParams, m_fParam[n]);
+		else if (nVoiceParams > TCore::OwnParams) pCore->OnNoteMod (n - TCore::OwnParams, m_fParam[n]);
 	}
 
 	float m_fSet[Room] = { 0 }, m_fMoved[Room];

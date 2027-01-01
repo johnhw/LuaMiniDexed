@@ -10,7 +10,7 @@ return {
     { synth = "analog", core = { analog = { voice_data = { name = "Night Bass", level = 4, osc2 = { wave = "pulse", coarse = -12, level = -3 }, coarse = -12, filter = { cutoff = 46, resonance = 35, drive = 25, track = 40, velocity = 25 }, key_sync = true,
       env = { rate2 = 50, rate4 = 72, level2 = 90, level3 = 80 }, eg1 = { rate2 = 68, rate3 = 55, level2 = 20, level3 = 0 }, route1 = { source = "eg1", target = "filter.cutoff", depth = 34 } } } }, channel = 2, volume = 100 },
     { synth = "analog", core = { analog = { voice_data = { name = "Night Air", level = -6, osc2 = { wave = "saw", fine = -8 }, osc1 = { stack = 3, spread = 25 }, filter = { type = "low12", cutoff = 70, track = 40 }, env = { rate1 = 48, rate4 = 44 } } } }, channel = 3, volume = 78, reverb_send = 60 },
-    { synth = "drums", channel = 10, volume = 104, reverb_send = 10 },
+    { synth = "drums", core = { drums = { voice_data = { name = "Night Kit", drum1 = { drive = 35 }, drum2 = { drive = 25, pitch = 52 }, drum10 = { time = 64, level = 4 } } } }, channel = 10, volume = 112, reverb_send = 10 },
   },
   effects = {
     reverb = { type = "dattorro", size = 0.75, level = 0.4 },

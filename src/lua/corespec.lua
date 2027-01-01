@@ -62,7 +62,7 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
   detune_cents = "number", editor = "boolean", tone = "boolean", envelopes = "string",
   feel = "table", struck = "boolean" }
 local Planned = { settings = 1 }
-local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
+local RowFields = { min = 1, max = 1, step = 1, unit = 1, scale = 1, page = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1, was = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
 local GroupFields = { group = 1, count = 1, label = 1, short = 1, menu = 1, titled = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
@@ -195,7 +195,9 @@ local function check_row(row, count, bad)
   if row.affects ~= nil and not (row.affects == true and count) then
     bad(path, "affects: true, in a group with a count")
   end
-  for _, k in ipairs { "label", "unit", "doc" } do
+  if row.scale ~= nil and not (row.scale == "time" and number and not row.unit) then bad(path, 'scale: "time", of a number with no unit') end
+  if row.page ~= nil and not count then bad(path, "page: in a group with a count") end
+  for _, k in ipairs { "label", "unit", "doc", "page" } do
     if row[k] ~= nil and type(row[k]) ~= "string" then bad(path, k .. ": a text") end
   end
   if row.step ~= nil and not (number and finite(row.step) and row.step > 0) then bad(path, "step: a number above 0") end

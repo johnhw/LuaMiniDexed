@@ -1,5 +1,5 @@
 {
-	"parts": [["kit", "Kit"], ["drum1", "Drum 1"], ["drum2", "Drum 2"], ["drum3", "Drum 3"], ["drum4", "Drum 4"], ["drum5", "Drum 5"], ["drum6", "Drum 6"], ["drum7", "Drum 7"], ["drum8", "Drum 8"]],
+	"parts": [["kit", "Kit"], ["drum1", "Drum 1"], ["drum2", "Drum 2"], ["drum3", "Drum 3"], ["drum4", "Drum 4"], ["drum5", "Drum 5"], ["drum6", "Drum 6"], ["drum7", "Drum 7"], ["drum8", "Drum 8"], ["drum9", "Drum 9"], ["drum10", "Drum 10"], ["drum11", "Drum 11"], ["drum12", "Drum 12"], ["drum13", "Drum 13"], ["drum14", "Drum 14"], ["drum15", "Drum 15"], ["drum16", "Drum 16"]],
 	"groups": [
 		{ "group": "", "title": "The kit", "part": "kit", "items": [
 			"play",
@@ -10,18 +10,21 @@
 			"level" ] },
 		{ "group": "drum", "part": "drum{n}", "items": [
 			{ "row": ["drum{n}.key", "drum{n}.last"] },
-			{ "row": ["drum{n}.choke", "drum{n}.claps"] },
+			{ "row": ["drum{n}.layer", "drum{n}.choke"] },
+			{ "row": ["drum{n}.level", "drum{n}.pan"] },
+			{ "row": ["drum{n}.time", "drum{n}.curve"] },
+			{ "row": ["drum{n}.drive", "drum{n}.velocity"] },
 			"drum{n}.wave",
-			{ "row": ["drum{n}.tone", "drum{n}.tone_rate"] },
-			{ "row": ["drum{n}.pitch", "drum{n}.track"] },
-			{ "row": ["drum{n}.bend", "drum{n}.strike_rate"] },
+			{ "row": ["drum{n}.tone", "drum{n}.pitch"] },
+			"drum{n}.track",
+			"drum{n}.bend",
+			{ "row": ["drum{n}.bend_time", "drum{n}.bend_curve"] },
 			{ "row": ["drum{n}.ratio", "drum{n}.mod"] },
 			"drum{n}.source",
-			{ "row": ["drum{n}.noise", "drum{n}.noise_rate"] },
+			{ "row": ["drum{n}.noise", "drum{n}.claps"] },
 			"drum{n}.filter",
 			{ "row": ["drum{n}.cutoff", "drum{n}.resonance"] },
-			"drum{n}.drive",
-			"drum{n}.velocity",
-			{ "row": ["drum{n}.level", "drum{n}.pan"] } ] }
+			"drum{n}.sweep",
+			{ "row": ["drum{n}.sweep_time", "drum{n}.sweep_curve"] } ] }
 	]
 }

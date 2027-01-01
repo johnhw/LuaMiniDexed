@@ -19,6 +19,10 @@ export const Formats = {
 	pan: v => v === 64 ? 'C' : v < 64 ? `L ${64 - v}` : `R ${v - 64}`,
 	breakpoint: v => DX7Notes[v] ?? String(v),
 	transpose: v => DX7Notes[v + DX7C3] ?? String(v),		// (-24..24: 0 is C3)
+	time: v => {		// (kinds.lua's: 0 to 99 is 1 ms to 10 s)
+		const ms = 10 ** (v * 4 / 99);
+		return ms < 9.95 ? `${ms.toFixed(1)} ms` : ms < 999.5 ? `${ms.toFixed(0)} ms` : `${(ms / 1000).toFixed(1)} s`;
+	},
 	note: v => MIDINotes[v % 12] + (Math.floor(v / 12) - 2),
 	polyphony: v => v === 0 ? 'default' : String(v),
 	tempo: v => v === 0 ? 'not set' : `${(+v).toFixed(1)} bpm`,	// (0: the Pi's own tempo is kept)

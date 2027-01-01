@@ -292,13 +292,20 @@ An experiment of [the plan](plan-1.8.md)'s, built on 1 January 2027 from the com
 Our own, made on 1 January 2027 by [the plan](plan-1.8.md) ([its README](../src/cores/grain/README.md) has what it does). C++ starts and mixes the grains, as Lua cannot be exact to the sample; the ranges that chance draws from are the voice's
 parameters, so Lua, the matrix and each note's own LFOs move them; and a script may ask for single grains, as `sequence` asks for notes with a delay.
 
-- **What it costs** on a Pi 4 (`chunkbench`, 16 notes a TG, a note a block of 64): 1.3 µs for a few grains, 4 to 5.4 for dense clouds (the limit, 8 grains a note), so about 0.6 µs a grain. 32 TGs of 16 notes, a mixture of the voices: 1,977 µs of the 2,666
-  there are, none late. Limits: 128 grains a TG, by the notes it may play, so that the CPU guard, which takes notes away, takes grains too.
-- **The loop** does eight samples at a time, step by step ([performance.md](performance.md)); before that it was a third dearer. Whether a place is past an end is asked once a block, not for each sample.
-- **The loudness** goes by how many there are at once, n: each is (1 + n²)^-1/4, so that few are as loud as they are, and many, which have nothing in common, add up to the same. Within 3 dB from 1 to 60.
-- **By chance means exponential waits.** The first version cut the long ones off where the rate had gone up, and 13 % too many came; now the wait that is left is scaled with the rate. The host test counts ten minutes of them.
-- **A row at a pitch** needs each grain to begin between two frames: it is begun at the next, and so much further into the sound. Without that 440 Hz would be a mixture of 109 and 110 frames.
-- **Left out:** grains from the live input (the kernel has none), or from what the TGs play ([for lua-1.8](plan-1.8.md#grains-of-another-tg), as a source of the synth's, not an effect); a filter for each note (the TG's does); lists of grains in a voice (`synth.grain` in a script). Not heard by the user yet.
+Made anew the same day, after it was heard: the kits lacked punch, and the hats and cymbals were thin.
+
+- **What it costs** on a Pi 4 (`chunkbench`, 16 keys struck on each TG, a note a block of 64, in the quarter second after): 6.6 to 8.7 µs in most kits, 10 to 12 where the second sine is on, 3.8 for one drum over the keyboard. It was 2.4 to 3.1, and 6.5 to 7: a stroke is mostly two sounds
+  now, each through a filter that moves. A beat with six drums at a time is 4 % of one core. All 16 notes of 32 TGs struck at once do not fit: 3,303 µs of the 2,666 there are (1,998 before). A plain loop, sample by sample, at twice the rate: there is room to make it quicker, if anybody plays that many kits
+- **Up to sixteen of one group:** 28 values a drum, 454 in all, the most of any synth here. The description says each row once (`count = 16`, and `each` for what differs); in C++ the names are made of one list too (`GetParamName`).
+- **Three decays, each `(exp(-c t) - exp(-c)) / (1 - exp(-c))`,** t from 0 to 1: a multiply and an add, every 16 frames at the doubled rate (0.17 ms), with straight lines between. Time and shape have a number each, so times are in ms (`scale = "time"` in the description), and no longer a DX7's rates, whose curve is always the same.
+- **The modulator goes with the bend's decay,** and tone and noise with one volume: a layer has its own of all three.
+- **A layer names its drum** (*Layer Of*). The plan's way, that every drum having the key plays, was not taken: a second sound on keys 42 to 46 or 41 to 50 would have needed the same keys as the first, and the drum made for a few keys within another's range (a closed hi-hat among the toms) would have sounded with it.
+- **The hats were thin** since six squares through a high-pass at 9 kHz leave only the top. The cutoff is lower, there are twelve squares and some white noise, and a stick of band-passed noise. What was compared, old and new, was loudness as the ear weighs it (kicks and snares 5 to 8 dB more, hats 6 to 10) and the share of each band; **not by ear**.
+- **No room:** of 64 sounds at once, the quietest goes.
+- **No envelopes, LFOs and routes for each note:** a drum has its own decays. Written down with the other exceptions in [`common.md`](../src/cores/common.md#the-exceptions-there-are).
+- **A scale does not reach a kit:** a key says which drum. With one drum over the keyboard it does.
+- **Middle C plays:** keys that no drum has play the kit an octave or more away, else a keyboard of 25 or 49 keys would be silent where a player tries it first.
+- **Left out:** a send and a filter for each drum of the TG's kind (the same kit on two TGs, with a range of keys each, does it); samples in the same kit (the sampler has kits of files); the curves drawn in the editor.
 
 ## The drums: `src/cores/drums`
 

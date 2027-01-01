@@ -331,7 +331,7 @@ A TG is a DX7, but it can be another synth:
 |---|---|
 | [`dexed`](../src/cores/dexed/README.md) | the DX7's engine (Synth_Dexed), with all that was added to it |
 | [`analog`](../src/cores/analog/README.md) | two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do |
-| [`drums`](../src/cores/drums/README.md) | a drum kit on one TG: eight computed drums, each on its own keys; or one of them over the whole keyboard |
+| [`drums`](../src/cores/drums/README.md) | a drum kit on one TG: up to sixteen computed drums, each on its own keys or struck with another; or one of them over the whole keyboard |
 | [`epiano`](../src/cores/epiano/README.md) | an electric piano, by a physical model of its tines and pickups (after Frodhes). A kernel with it is under the GPL version 3 only |
 | [`grain`](../src/cores/grain/README.md) | clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains |
 | [`pad`](../src/cores/pad/README.md) | long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them |

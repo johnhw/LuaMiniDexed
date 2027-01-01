@@ -63,6 +63,18 @@ function Module.install(c)
     end
     local items = { prefix = "tg{tg}.voice." }
     local function add(list, rows)
+      local pages = {}                          -- (a group's items on pages of their own, each a menu of the same part)
+      local function page_of(row)
+        if not row.page then return list end
+        local page = pages[row.page]
+        if not page then
+          local name = ("voice.%s.%s"):format(rows.group, row.page)
+          page = { prefix = list.prefix, part = list.part, short = list.short }
+          pages[row.page], layout.Menus[name] = page, page
+          list[#list + 1] = { row.page, menu = name, same = true, inside = true }
+        end
+        return page
+      end
       for _, row in ipairs(rows) do
         if row.group then
           local name = row.menu or "voice." .. row.group
@@ -82,7 +94,8 @@ function Module.install(c)
             end
           end
         elseif not spec_of.own(row, "hide") then
-          list[#list + 1] = row.was and { false, row[1], was = row.was } or row[1]
+          local to = page_of(row)
+          to[#to + 1] = row.was and { false, row[1], was = row.was } or row[1]
         end
       end
     end

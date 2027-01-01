@@ -53,27 +53,42 @@ public:
 
 private:
 	static const unsigned Part = 16;	// frames: so often an envelope has a new slope
+	static const unsigned Hits = 64;	// sounds at once: a note has one, and its layers
 	struct THit
 	{
-		uint8_t uchDrum;		// Drums: none has its key
-		uint8_t uchKey;			// the key that the kit has for it
+		bool bOn;
 		bool bNew;			// not rendered yet
-		bool bChoked;			// another takes its place: gone in a moment
+		uint8_t uchNote;		// whose it is
+		uint8_t uchDrum;
 		uint8_t nClaps;			// bursts yet to come
 		float fToClap;			// frames to the next
-		float fTone, fNoise, fStrike;	// its envelopes, 1 to 0
+		float fTime, fBendTime, fSweepTime;	// how far its decays are, 0 to 1
+		float fBurst;			// what a clap's burst leaves
+		float fEnv, fStrike;		// as last rendered: the volume's decay, and the pitch's
 		float fCut;			// what a choke, or a key let go, leaves of it
-		float fVelocity;
+		float fLevel;			// how loud it is
 		float fGain[2];			// as last rendered
-		uint32_t nPhase, nMod, nMetal[6];
+		uint32_t nPhase, nMod, nMetal[12];
 		float fStep;			// of nPhase, as last rendered: cycles a frame
 		float z1, z2;			// the filter's
 	};
+	struct TStroke				// what a note struck
+	{
+		uint8_t uchDrum;		// Drums: none has its key
+		uint8_t uchKey;			// the key that the kit has for it
+		uint8_t uchFirst;		// the first key of its drum
+		bool bChoked;			// another takes its place: gone in a moment
+		float fVelocity;
+	};
+	bool IsThere (unsigned nDrum) const;
+	unsigned LayerOf (unsigned nDrum) const;
 	unsigned Find (unsigned nKey, uint8_t &rKey) const;
+	void Strike (unsigned i, unsigned nDrum);
 	float Of (unsigned nDrum, unsigned n, float fMin, float fMax) const	{ return Param (ParamDrum1 + nDrum * DrumParams + n, fMin, fMax); }
-	void RenderHit (unsigned i, float *pL, float *pR, unsigned nFrames, float fShared);
+	void RenderHit (THit &r, float *pL, float *pR, unsigned nFrames, float fKey);
 
-	THit m_Hit[MaxVoices];
+	THit m_Hit[Hits];
+	TStroke m_Stroke[MaxVoices];
 	uint32_t m_nRandom;
 };
 

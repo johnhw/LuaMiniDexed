@@ -75,7 +75,7 @@ most (OP1, EG Rate 4); 98% of the states get back to the start by turning and cl
 
 **On 1 January 2027,** lua-1.8 so far: 5,371 states (647), no trap, 13.9 actions to an item on average (1.7: 13.5), 29 at the most, a wrong move 5.9 (5.8). Eleven items more: DX7 Exchange, Mute/Solo, Echoes Go On, USB Drive, Save as File.
 With every synth in the kernel only the two *Synth* items come to it. With 32 TGs 14.4, with one 12.7.
-**The other synths, walked for the first time** (`-s NAME -t 1`; one TG of the DX7's is 12.7): square 9.3, sid 13.1, sampler 13.3, retro 13.4, piano 13.5, epiano 13.6, pad 14.3, analog 15.8, drums 18.2. No trap in any.
+**The other synths, walked for the first time** (`-s NAME -t 1`; one TG of the DX7's is 12.7): square 9.3, sid 13.1, sampler 13.3, retro 13.4, piano 13.5, epiano 13.6, pad 14.3, analog 15.8, drums 18.2. No trap in any. (The drums since stage 25, with sixteen of 28 items, each drum's in four pages: 22.3, and no trap. *Drum by Key*, which goes to the drum struck, is not in that: the walk has no keys.)
 Edit Voice has 24 to 31 items in most of them, eight of which are the routes. Grain's menus are not walked: its message that a sound is loading never ends in the stand-in for a Pi. The report says of their *Venue EQ* that nothing takes it back: not so, it is the walk's own preparation.
 
 **The dodgy places, worst first, as they are now:**

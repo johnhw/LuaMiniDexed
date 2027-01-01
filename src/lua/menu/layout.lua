@@ -392,6 +392,7 @@ end
 --                               with fill = "fx_fill"
 --   inside = true               a menu whose items were in this one up to lua-1.6: "goto:/MIDI/Learn CC"
 --                               still finds them
+--   same = true                 a menu of the same part as the list that it is in (a page of it): the param is that one's
 --   locked = true               only if the SD card is read-only (boot.mode) or goes to RAM (boot.sdram)
 --   screen = true               only if there is an HDMI screen
 --   writes = true               it writes to the SD card: refused, and marked, in its list while that is

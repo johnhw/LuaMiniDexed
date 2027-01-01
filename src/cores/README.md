@@ -9,7 +9,7 @@ the same for every core. **A core is a folder here:** a class in C++ that makes 
 |---|---|---|
 | [`dexed`](dexed/README.md) | the DX7's engine (Synth_Dexed), with all that was added to it | 64 |
 | [`analog`](analog/README.md) | two oscillators and a filter for each note, as analogue synths have them, with a DX7's envelopes, and one oscillator that moves the other as its operators do | 32 |
-| [`drums`](drums/README.md) | a drum kit on one TG: eight computed drums, each on its own keys; or one of them over the whole keyboard | 16 |
+| [`drums`](drums/README.md) | a drum kit on one TG: up to sixteen computed drums, each on its own keys or struck with another; or one of them over the whole keyboard | 16 |
 | [`epiano`](epiano/README.md) | an electric piano, by a physical model of its tines and pickups (after Frodhes). A kernel with it is under the GPL version 3 only | 64 |
 | [`grain`](grain/README.md) | clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains | 16 |
 | [`pad`](pad/README.md) | long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them | 32 |

@@ -25,7 +25,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 22 | Done: **a search through all menus** (Ctrl+F in a list on the HDMI screen: [`menu/find.lua`](../src/lua/menu/find.lua)), by words in any order of an item, its menu or what it sets; Enter highlights it there. A setting that is only in the file is found too: Enter says its value, and that it is in `minidexed.lua` | medium |
 | 23 | Done: **tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |
 | 24 | Done: **two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (but an empty bank is, to be saved in); and changes are saved on a USB drive, or asked about, before the restart that unlocks the card | small each |
-| 25 | **Drums that hit:** up to 16 sounds, layered on a key, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
+| 25 | Done, to be heard: **drums that hit:** up to 16 sounds, layered, with decays of their own for pitch, filter and volume, and their curves ([below](#drums-that-hit)) | medium to large |
 | 26 | **Edit Voice near the top of a TG's menu,** right after Voice, Bank, Library and Synth; and a synth's eight routes behind one item, *Routes* ([what it saves](ui-graph.md#recommendations)) | small |
 | 27 | **Grains of what another TG plays,** live, with feedback and a freeze ([below](#grains-of-another-tg)); and **Drone,** a switch of any TG's, whatever its synth. After the drums | medium |
 | 28 | **What the user heard** on 1 January 2027, [below](#what-the-user-heard): the piano out of builds, the showcase, the grains no draft. The piano with stage 18, the rest after 25 and 29 | small to medium |
@@ -143,25 +143,7 @@ Done on 1 January 2027 ([what is played](../src/cores/sampler/README.md#sfz-file
 
 ## Drums that hit
 
-Asked for by the user on 1 January 2027, after hearing the kits: they lack punch, and the hats and cymbals are thin and metallic. Not begun. [`drums`](../src/cores/drums/README.md) is a draft, so its names may change for it.
-
-**What it has now:** eight drums, and where two have a key only one plays; one rate (*Strike Rate*) for the pitch and the modulator together; a filter for the noise alone, which stands still; and every decay of one shape, a plain exponential.
-
-- **Up to 16 sounds, and layers:** every sound that has the key plays, so a kick is a sub and a click, a snare its noise and the skin below. What the eight are now, a kit may be made of twice over.
-  A hi-hat's open and closed still end each other (*Choke Group*), and a layer's sounds are struck and choked as one.
-- **Three decays for each sound,** of pitch, filter and volume; no attack, sustain or release. The modulator's: with the pitch's as now, or a fourth, to be settled by ear. Tone and noise keep a volume decay each, unless layers make that needless: then a sound is simpler, and there are more of them.
-- **The filter** moves with its decay (*Filter Depth*, down or up), and is for the whole sound, not the noise alone. Cheap: the one there is, its numbers new every 16 frames or fewer.
-- **A curve for each decay,** and a fine one: from one that holds and then drops, through a straight line, to one that falls at once and has a long tail. The transient is made there, so its steps are to be small where it matters, and the time and the shape independent of each other.
-  One way: `(exp(-c t) - exp(-c)) / (1 - exp(-c))`, t from 0 to 1, is a multiply and an add a step; c = 0 is the straight line.
-- **The first millisecond:** an envelope has a new slope every 16 frames (0.33 ms) now. If a click needs it finer, then finer for the first few only.
-- **The kits made anew** with these, and heard: the hats and cymbals fuller (more partials, or two layers), the kicks and snares with weight. Showcase 5, *Night Drive*, after them.
-
-**To settle first:**
-
-- **The cost.** A sound is 2.4 to 3.1 µs a block on a Pi 4, 6.5 to 7 with the modulator; layers are two or three a stroke. Measured with a beat and with every key at once, and what gives way when there is no room (the quietest layer first).
-- **The menus.** The drums are the farthest of any synth already: 23 items a drum, 18.2 actions to one on average ([`ui-graph.md`](ui-graph.md#what-it-found)). Sixteen with some 28 need a better way in: a sound chosen by playing its key, its items in Pitch, Filter, Volume and Noise. In the editor, the curves drawn.
-- **How many numbers:** some 450 a TG, from 190. What that does to a performance's file (only what is not the default is written), the matrix's list of targets, and the time to load.
-- **Whether the DX7's rates stay** for the decays, or milliseconds: times are plainer where a curve has its own number.
+Asked for by the user on 1 January 2027, after hearing the kits: they lacked punch, and the hats and cymbals were thin and metallic. Done the same day: [what it is](../src/cores/drums/README.md), [why, and what it costs](engines.md#the-drums-srccoresdrums). Left: to be heard.
 
 ## Grains of another TG
 
@@ -197,7 +179,7 @@ On 1 January 2027, from recordings, and the grains and the analogue synth played
   | 1 Two Hands, 2 Four Knobs | thicker unison to show it off; the strings of 1 are a bit thin |
   | 3 Beyond FM | thicker, and its heavy vibrato gone. Most likely the mod wheel's, by reading: the phrase takes it to 127 to open the waves, and it is the DX7's vibrato too. `mod_wheel = { pitch = false }` in its TGs, then listen, and only then touch the detuning. 5, 6 and 8 may have the same |
   | 4 Falling Steps | more bass under the lead, and soft chords |
-  | 5 Night Drive | the new drums |
+  | 5 Night Drive | the new drums: done, to be heard |
   | 6 Frozen Voices | more reverb |
 
 - **Not heard yet:** the packs, and the seven new scripts.

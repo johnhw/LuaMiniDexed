@@ -317,13 +317,15 @@ local function shortcut(event)
   local by = event == PressAndStepDown and -1 or 1
   local part = part_menu()
   if part then
-    local d = s.depth - 1
+    local last = s.depth - 1
+    local d = last
+    while d > 0 and at(s.stack[d].parent, s.stack[d].item).same do d = d - 1 end       -- (from a page of it to its own list)
     local n = s.stack[d].parameter + by
-    local i = index_of(s.stack[d].parent, part, n)
+    local i = index_of(s.stack[d].parent, s.stack[d].menu, n)
     if i then
       s.stack[d - 1].selection = i
       s.stack[d].item = i
-      s.stack[d].parameter = n
+      for k = d, last do s.stack[k].parameter = n end
       handle(Update)
     end
     return
@@ -731,7 +733,7 @@ function H.menu(event)
     s.depth = d + 1
     s.parent = s.current
     local it = at(s.current, s.selection)
-    s.parameter = it.param or 0
+    if not it.same then s.parameter = it.param or 0 end         -- (a page of a part: it is the same one)
     s.current = it.menu and it.menu.of_tg and tg_menu(it.param) or it.menu
     s.item = s.selection
     s.selection = 1

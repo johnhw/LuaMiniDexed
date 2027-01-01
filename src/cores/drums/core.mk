@@ -1,5 +1,5 @@
 #
-# The core drums: a kit of eight computed drums (included by ../../Makefile)
+# The core drums: a kit of up to sixteen computed drums (included by ../../Makefile)
 #
 
 OBJS += cores/drums/tonegenerator.o
