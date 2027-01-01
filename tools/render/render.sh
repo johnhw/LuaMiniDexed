@@ -40,7 +40,7 @@ done
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export MTOOLS_SKIP_CHECK=1
-make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"${JOBS:-$(nproc)}" > "$WORK/log" 2>&1 || { tail -20 "$WORK/log" >&2; exit 1; }
+HOSTCHECK= "$REPO/tests/hostkernel/build.sh" > "$WORK/log" 2>&1 || { tail -20 "$WORK/log" >&2; exit 1; }
 
 CARD=$WORK/card
 "$REPO/tools/stage-card.sh" -p settings,boards,library,performances "$REPO" "$CARD" > "$WORK/log" 2>&1 || { tail -20 "$WORK/log" >&2; exit 1; }

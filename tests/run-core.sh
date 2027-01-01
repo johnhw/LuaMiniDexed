@@ -36,7 +36,7 @@ exec 8> "$LOCK"
 flock -n 8 || { echo "run-core.sh: another test has this clone's kernel (its lock: $LOCK): wait for it" >&2; exit 1; }
 if [ -n "$HOST" ]; then
 	OBJECTS=$H/$KIND
-	build() { SYNTH_CORE=$1 make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"${JOBS:-$(nproc)}" $([ $KIND = san ] && echo SAN=1) > "$OUT/core-build.log" 2>&1; }
+	build() { SYNTH_CORE=$1 "$HERE/hostkernel/build.sh" > "$OUT/core-build.log" 2>&1; }
 else
 	OBJECTS=$REPO/src
 	build() { SYNTH_CORE=$1 "$REPO/qemu/build.sh" > "$OUT/core-build.log" 2>&1; }

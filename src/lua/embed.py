@@ -47,8 +47,9 @@ import zlib
 
 
 def module_name(path):
-    # (a synth core's, cores/NAME/lua/voices.lua, is "voices"; and so an optional part's, NAME/lua/)
-    name = re.sub(r"^(cores/)?\w+/(?=lua/)", "", path)
+    # (a synth core's, cores/NAME/lua/voices.lua, is "voices"; an optional part's, NAME/lua/, and the host kernel's
+    # own buildinfo, .../out/san/lua/, likewise)
+    name = re.sub(r"^.*/(?=lua/)", "", path)
     for prefix in ("lua/3rdparty/", "lua/"):
         if name.startswith(prefix):
             name = name[len(prefix):]

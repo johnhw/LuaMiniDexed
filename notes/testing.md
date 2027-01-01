@@ -46,7 +46,9 @@ each, with its time (`tests/test.sh --list`). No test is in two.
   Its rows leave reports to weigh, not a verdict. A later test of the UI of that kind gets a row there; one that passes or fails goes into light or medium.
 - **What has passed is not run again** while no file has changed (`--again` does). After a mend, all of light runs again.
 - **A new test** goes into light by itself, or, on the Pi, into full. One that takes over some 10 seconds of a processor goes into medium: name it there in `tranches.txt`.
-  A tranche that takes longer than its budget says so: move something.
+  A tranche that takes longer than its budget says so, and which rows took longer than the table has for them.
+- **Medium's rows run in four lanes at once:** the host tests; the host kernel's long runs; the simulated Pi, which mostly waits; the Pi 4. A new row goes into a lane whose folders and locks it shares
+  ([`tranches.txt`](../tests/tranches.txt) says which those are), or it waits for them, or spoils them. The lanes of this computer are to end at about the same time.
 - **Where a test can run in several places** (an in-kernel test: here, in QEMU, on a Pi), light has it here.
 - **On the Pi, medium runs every in-kernel test in one boot** (`run-hw.sh --one-boot`: Lua starts again before each, in a second); full restarts the Pi before each (30 s), so that
   C++ and the drivers are new too. One that fails in medium only: look at what ran before it.

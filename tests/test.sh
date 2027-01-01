@@ -40,9 +40,9 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 cd "$REPO" || exit 1
 die() { echo "test.sh: $*" >&2; exit 1; }
 
-# Ctrl-C (or TERM): the row that runs ends, with all it started, and the Pi's lane; the run ends INTERRUPTED
+# Ctrl-C (or TERM): the row that runs ends, with all it started, and the lanes beside it; the run ends INTERRUPTED
 ROW=
-PI=
+BESIDE=()
 stop_tree() {
 	local c
 	for c in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$c"; done
@@ -51,7 +51,8 @@ stop_tree() {
 interrupted() {
 	trap - INT TERM
 	[ -n "$ROW" ] && stop_tree "$ROW"
-	[ -n "$PI" ] && stop_tree "$PI"
+	local p
+	for p in "${BESIDE[@]}"; do stop_tree "$p"; done
 	wait 2>/dev/null
 	echo "test.sh: INTERRUPTED (nothing after the row that ran is marked passed)" >&2
 	exit 130
@@ -107,7 +108,7 @@ if [ -n "$LIST" ]; then
 	# (what --list says the rows run, for @rest: refused if a script cannot say)
 	for row in "${ROWS[@]}"; do
 		IFS='|' read -r tranche lane minutes name command <<< "$row"
-		printf '%-7s %-5s %4s min  %-10s %s\n' "$tranche" "$lane" "$minutes" "$name" "$(command_of "$command")"
+		printf '%-9s %-10s %4s min  %-10s %s\n' "$tranche" "$lane" "$minutes" "$name" "$(command_of "$command")"
 	done
 	exit 0
 fi
@@ -181,6 +182,15 @@ weigh() {
 	done
 }
 
+# Why a tranche went over its budget, as far as its rows can say: those that took longer than the table has for them
+slower() {
+	if [ -s "$OUT/slow" ]; then
+		echo "longer than tests/tranches.txt says: $(paste -sd, "$OUT/slow" | sed 's/,/, /g') (others busy on this computer, or the table is old)"
+	else
+		echo "each row within its time, so they are too many: move something (tests/tranches.txt)"
+	fi
+}
+
 # One lane's rows, one after another. A row "NAME!" is one that the rest of its lane needs
 lane() {
 	local tranche=$1 lane=$2 row t l minutes name command status begun watch off=""
@@ -220,6 +230,7 @@ lane() {
 		[ $status = 0 ] && grep -aq "^skipped: \|: skipped (" "$OUT/$id.log" && status=77 &&
 			echo "skipped: $(sed -n 's/^skipped: //p; s/^.*: skipped (\(.*\))$/\1/p' "$OUT/$id.log" | sort -u | head -3 | paste -sd';')" >> "$OUT/$id.log"
 		local took; took=$(printf '%d:%02d' $(((SECONDS - begun) / 60)) $(((SECONDS - begun) % 60)))
+		[ $((SECONDS - begun)) -gt "$(awk -v m="$minutes" 'BEGIN { print int(m * 60) + 30 }')" ] && echo "$id $took, not $minutes" >> "$OUT/slow"
 		case $status in
 		0)
 			echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed"
@@ -249,21 +260,29 @@ for tranche in $TRANCHES; do
 	budget=$(sed -n "s/^# budget $tranche //p" tests/tranches.txt)
 	echo "*** test-$tranche (at most $budget minutes)"
 	begun=$SECONDS
-	# (the Pi's at the same time as this computer's: they do not disturb each other. QEMU's have this computer to themselves)
-	PI=
+	: > "$OUT/slow"
+	# (the Pi's at the same time as this computer's: they do not disturb each other. Nor do the host's own lanes, which
+	# share no folder. QEMU's have this computer to themselves)
+	BESIDE=()
 	if [ -z "$HOSTONLY" ]; then
 		if [ -n "${MINIDEXED_IP:-}" ] && grep -Eq "^$tranche +pi " tests/tranches.txt && ! pi_up 30; then
 			echo "the Pi's: NOT TESTED (no answer at ${MINIDEXED_SERIAL:-$MINIDEXED_IP} in 30 s: is it on, and on the network?)"
 			echo "the Pi's" >> "$OUT/untested"
 		elif [ -n "${MINIDEXED_IP:-}" ]; then
-			lane $tranche pi & PI=$!
+			lane $tranche pi & BESIDE+=($!)
 		elif grep -Eq "^$tranche +pi " tests/tranches.txt; then
 			echo "the Pi's: NOT TESTED (MINIDEXED_IP is not set)"; echo "the Pi's" >> "$OUT/untested"
 		fi
 	fi
+	HOSTS=()
+	for l in hostkernel sim; do
+		grep -Eq "^$tranche +$l " tests/tranches.txt || continue
+		lane $tranche $l & HOSTS+=($!) BESIDE+=($!)
+	done
 	lane $tranche host
+	for p in "${HOSTS[@]}"; do wait "$p"; done
 	[ -z "$HOSTONLY" ] && lane $tranche qemu
-	[ -n "$PI" ] && wait "$PI"
+	for p in "${BESIDE[@]}"; do wait "$p"; done
 	took=$((SECONDS - begun))
 	if [ -s "$OUT/failed" ]; then
 		echo "test-$tranche FAILED: $(sort "$OUT/failed" | paste -sd' ')" >&2
@@ -275,7 +294,7 @@ for tranche in $TRANCHES; do
 		echo "test-$tranche FAILED: not run, as something is missing (above): $(echo $own)" >&2
 		exit 1
 	fi
-	echo "test-$tranche passed, in $((took / 60)):$(printf %02d $((took % 60)))$([ $took -gt $((budget * 60)) ] && echo ", OVER its $budget minutes: this computer is busy (its load: $(cut -d' ' -f1 /proc/loadavg)), or move something (tests/tranches.txt)")"
+	echo "test-$tranche passed, in $((took / 60)):$(printf %02d $((took % 60)))$([ $took -gt $((budget * 60)) ] && echo ", OVER its $budget minutes: $(slower)")"
 	[ $tranche = "$WANT" ] && break
 done
 if [ -s "$OUT/untested" ]; then

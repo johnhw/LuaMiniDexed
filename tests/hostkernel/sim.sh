@@ -48,7 +48,7 @@ mkdir -p "$DIR"
 export MTOOLS_SKIP_CHECK=1
 
 echo "sim: the host kernel (the first time: half a minute)" >&2
-make -s -C "$REPO/src" -f ../tests/hostkernel/Makefile -j"${JOBS:-$(nproc)}" $([ "${HOSTCHECK:-}" = san ] && echo SAN=1) > "$DIR/build.log" 2>&1 ||
+"$HERE/build.sh" > "$DIR/build.log" 2>&1 ||
 	{ tail -20 "$DIR/build.log" >&2; exit 1; }
 
 if [ -n "$CARD" ]; then

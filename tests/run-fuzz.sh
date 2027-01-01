@@ -128,8 +128,7 @@ NAME=$(IFS=-; echo "${NAMES[*]}")
 if [ -n "$HOST" ]; then
 	export QOUT=$H/out/$NAME${FUZZ_TAG:+-$FUZZ_TAG} RUNNER=$H/run.sh HOSTCHECK=${SAN:+san}
 	mkdir -p "$QOUT"
-	# (one build at a time: all's four, or a suite's, in this clone)
-	flock "$H/out/build.lock" make -s -C "$H/../../src" -f ../tests/hostkernel/Makefile -j"${JOBS:-$(nproc)}" ${SAN:+SAN=1} > "$QOUT/build.log" 2>&1 ||
+	"$H/build.sh" > "$QOUT/build.log" 2>&1 ||
 		{ grep -E "error|undefined" "$QOUT/build.log" | head >&2; echo "run-fuzz.sh: the host kernel does not build: $QOUT/build.log" >&2; exit 1; }
 	"$H/../../qemu/make-sd.sh" >/dev/null || { echo "run-fuzz.sh: qemu/make-sd.sh failed" >&2; exit 1; }
 fi

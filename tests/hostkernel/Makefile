@@ -3,7 +3,7 @@
 # drivers, and the built-in Lua modules, as one Linux program (README.md here). Run in src/, whose core.mk
 # files and folders say what there is to compile:
 #
-#   make -C src -f ../tests/hostkernel/Makefile -j8 [SAN=1] [SYNTH_CORE=...]
+#   make -C src -f ../tests/hostkernel/Makefile -j8 [SAN=1] [SYNTH_CORE=...]     (build.sh: that, one at a time)
 #
 # SAN=1: with the address and undefined-behaviour sanitizers, beside the plain one (out/san).
 # It needs g++, git, python3 and the submodules; no Arm toolchain, no QEMU, no built Circle.
@@ -92,9 +92,11 @@ $(O)/circle/%.o: $(CIRCLE)/addon/fatfs/%.c
 $(foreach f,$(Circle),$(eval $(CIRCLE)/$(f).cpp: $(CIRCLE)/.done))
 $(CIRCLE)/addon/fatfs/ff.c $(CIRCLE)/addon/fatfs/ffunicode.c: $(CIRCLE)/.done
 
-# The Lua modules, as LuaJIT.mk makes them for a 64-bit Pi
-$(shell python3 ../tools/buildinfo.py lua/buildinfo.lua $(CORES) $(FEATURES))
-Modules := $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
+# The Lua modules, as LuaJIT.mk makes them for a 64-bit Pi. (Its buildinfo is its own, not src/lua/'s, which a Pi's kernel
+# built at the same time reads: each says which synths it has)
+BuildInfo := $(O)/lua/buildinfo.lua
+$(shell mkdir -p $(O)/lua; python3 ../tools/buildinfo.py $(BuildInfo) $(CORES) $(FEATURES))
+Modules := $(BuildInfo) $(sort $(filter-out lua/buildinfo.lua,$(wildcard lua/*.lua lua/*/*.lua))) $(foreach c,$(CORES),$(sort $(wildcard cores/$(c)/lua/*.lua)))
 # (cores.h: other cores have other modules, none of them newer)
 $(O)/luamodules.S: $(Modules) $(O)/cores/cores.h $(LUAJIT_HOST) lua/embed.py
 	@mkdir -p $(@D); python3 lua/embed.py $@ $(O)/luaz --bytecode $(LUAJIT_HOST) X $(Modules) && touch $@   # (one that does not compile fails the build: the old kernel passed the tests)

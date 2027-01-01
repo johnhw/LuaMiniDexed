@@ -30,6 +30,7 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | [`usbpad.cpp`](usbpad.cpp) | a wired Xbox 360 game pad: Circle's driver for it, given its reports; the console command `pad` |
 | [`hostnet.cpp`](hostnet.cpp) | the network: Circle's sockets on this computer's, its tasks on ucontexts |
 | [`host.h`](host.h) | what `host.cpp`, `panel.cpp`, `usbpad.cpp` and `hostnet.cpp` share |
+| [`build.sh`](build.sh) | builds it, one build at a time in a clone: what every script here and in `tests/` calls |
 | [`sim.sh`](sim.sh) | a Pi to use with no Pi: the release's card, with the panel and the network |
 | [`valgrind.supp`](valgrind.supp) | what valgrind says that is harmless |
 | [`util.h`](inc/circle/util.h), [`synchronize.h`](inc/circle/synchronize.h) (in `inc/circle/`) | in place of Circle's: C's string functions, and no barriers |
