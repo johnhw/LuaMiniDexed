@@ -125,6 +125,7 @@ check "sampler: one that is no WAV file" "$L" "TEXT	true	samples/text.wav: it is
 check "sampler: backwards is another" "$L" "TURNED	true	true"
 check "sampler: what was just recorded" "$L" "TAKE	true	TG3[|]Last Take[|]Use sampler"
 check "sampler: plays, its name in the voice, and undone" "$L" "TAKEN	true	recordings/sampler.wav	true"
+check "sampler: the voice is named after it, and the display says so" "$L" "TAKENAME	Take sampler	Taken"
 check "sampler: and is heard" "$L" "TAKEHEARD	true	samples/form24.wav"
 check "sampler: after a full reset" "$L" "AGAIN	true	Mine	true	again"
 rm -f "$D/sampler.wav"

@@ -44,18 +44,20 @@ end
 -- ("Lose 9:40?"; "What an item is", above).
 -- or, for one of a list, choices = { 1, 2, 4, 8 } in place of min, max and step: get
 -- gives, and set and format take, one of them (a value get gives that is not one shows as
--- the first).
+-- the first). choices may be a function that gives them: what there is changes (drives).
 -- get, set and format run as the script that made the item
 -- (hooks.current), so the tasks and curves set starts are the script's,
 -- and go when it is unloaded, and an error is the script's.
 local function choice_item(spec)
-  local choices, get, set, format = spec.choices, spec.get, spec.set, spec.format or tostring
+  local of, get, set, format = spec.choices, spec.get, spec.set, spec.format or tostring
+  local choices = type(of) == "function" and of() or of
   local function place(v)
     for i, c in ipairs(choices) do if c == v then return i end end
     return 1
   end
   return { name = spec.name, was = spec.was, min = 1, max = #choices,
            default = spec.default ~= nil and place(spec.default) or nil,
+           count = type(of) == "function" and function() choices = of() return #choices end,
            get = function() return place(get()) end,
            set = function(i) set(choices[i]) end,
            path = spec.path, title = spec.title, ask = spec.ask and function(i) return spec.ask(choices[i]) end, kept = spec.kept,
@@ -70,6 +72,7 @@ function M.value_item(spec)
   local function set(v) as_owner(owner, spec.set, v) end
   history.set_owner[set] = owner
   local function read()
+    if spec.count then p.max = spec.count() end
     local v = spec.get()
     return v, tostring(format(v))
   end
@@ -142,15 +145,24 @@ local function without(names, one)
   for name in names:gmatch("%S+") do if name ~= one then list[#list + 1] = name end end
   return list
 end
+-- One loaded from SD:/lua/scripts, as Lua starts, whatever is set here: often a copy of an example that an older version's
+-- docs asked for, which goes on in the place of the library's newer one
+local StartP = { min = 0, max = 0, step = 1, format = function() return "At start" end }
+local function at_start(name)
+  local s = scripts.loaded[name]
+  return s and s.from and s.from:sub(1, #scripts.Dir + 1) == scripts.Dir .. "/"
+end
 H.script = {
   get = function(r, it)
     local function has(names) return (" " .. names .. " "):find(" " .. it.param .. " ", 1, true) end
     r.p, r.value = ScriptP, has(config.get("lua.always_load")) and 2 or has(perfs.load_scripts) and 1 or 0
     r.text = ScriptP.format(r.value)
+    if at_start(it.param) then r.p, r.value, r.text = StartP, 0, "At start" end
     return r
   end,
   set = function(it)
     return function(v)
+      if at_start(it.param) then return end
       local always, names = without(config.get("lua.always_load"), it.param), without(perfs.load_scripts, it.param)
       if v == 2 then always[#always + 1] = it.param elseif v == 1 then names[#names + 1] = it.param end
       local function performance()
@@ -180,6 +192,7 @@ function H.scripts_fill(m)
   local dashboard = require("menu.screen").Dashboard
   for _, name in ipairs(scripts.library()) do if not name:find(dashboard) then add(name) end end
   for name in perfs.load_scripts:gmatch("%S+") do add(name) end
+  for _, name in ipairs(scripts.list()) do if at_start(name) and not name:find(dashboard) then add(name) end end
   if #m == 0 then m[1] = M.command_item { name = "None", run = function() end, format = function() return "in SD:/lua/library" end } end
 end
 

@@ -1819,7 +1819,7 @@ record.reserve_mb = -1        -- MB of the memory for large blocks left for othe
   folder. (They are counted in the background just after the start, or as a drive is plugged in. With thousands of sessions a recording
   started at once may take a number that another session has.)
 - **How long there is room for:** a recording started with less than an hour's room says so ("Room: 6 min"), if the
-  card or drive knows what it has free (one formatted as exFAT does not). If it ends for want of room, **Rec/Stop** says
+  card or drive knows what it has free. If it ends for want of room, **Rec/Stop** says
   where ("Full at 6:29") until the next start, and Problems has it. Scripts: `room` and `cut` in `record.status()`.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at

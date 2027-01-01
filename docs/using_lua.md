@@ -1981,8 +1981,8 @@ a separate Lua console for entering Lua code directly.
 | `lua CODE` | Runs Lua and prints the result: `lua require("synth").get(1, "volume")` |
 | `script` | Lists the scripts. Also `script load NAME`, `unload`, `delete`, `reload`. |
 | `hooks` | Lists the handlers on each hook point |
-| `set PATH VALUE` | Changes a setting while running; `set` alone lists those changed. `set script.chance.piece 668`: a script's own, saved with the performance |
-| `menu goto /TG1/Note Limits/Low` | Goes to a menu item by name, as the buttons would; `menu up`, `menu select` send one event |
+| `set PATH VALUE` | Changes a setting while running; `set` alone lists those changed. `set script.chance.piece 668`: a script's own, saved with the performance. A text needs no quotes |
+| `menu goto /TG1/Note Limits/Low` | Goes to a menu item by name, as the buttons would; `menu up`, `menu select` send one event. The answer is what the display shows: where, the item, its value. `menu` alone says it again |
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
 | `tempo [BPM\|start\|stop\|continue]` | The tempo and the beat; sets the bpm, starts, stops or goes on |
 | `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 0.3 1`, `mod lfo 1 sine 2`, `mod clear` |

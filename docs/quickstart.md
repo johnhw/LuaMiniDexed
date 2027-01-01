@@ -307,10 +307,13 @@ new release's `MiniDexed-VERSION-files.zip`:
    new release's README for any extra update steps.
 2. Copy `kernel*.img` from the new ZIP's `sdcard/` folder to the card.
 3. Update the bundled scripts and presets from `lua/library/` and
-   `boards/`. Keep copies of anything you customised in those folders.
+   `boards/`, and the showcase, `performance/126_Showcase/`. Keep copies of anything you customised in those folders.
 4. Keep your settings, performances, voices, recordings, scripts and Wi-Fi
    file. Boot the new version and check that the usual startup sound,
    controls and output still work.
+5. Look in **Performance → Scripts**: one that says *At start* is loaded from
+   `lua/scripts/` at every start. If it is an old copy of an example, delete it
+   there and set the script to *On* or *Always*, for the newer one in `lua/library/`.
 
 [What changed](changes.md) says what is new.
 

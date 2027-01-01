@@ -79,6 +79,9 @@ function M.send_voice(tg)
   return sent(out, voices.VoiceDumpSize)
 end
 
+-- Whether a voice of the TG's bank has what a DX7 has not (its operators' extension)
+function M.bank_lacks(tg) return select(2, synth.bank_dump(tg)) ~= nil end
+
 function M.send_bank(tg)
   local _, channel = where()
   local dump = synth.bank_dump(tg)

@@ -158,7 +158,9 @@ return function(M)
       if #lacks > 0 then return ("Lose %s%s?"):format(lacks[1], #lacks > 1 and " +" .. #lacks - 1 or "") end       -- (16 columns)
     end)
     m[2] = get("Get Voice", "voice")
-    m[3] = send("Send Bank", "bank", function() return "Replace all 32?" end)    -- (its bank goes, unseen)
+    m[3] = send("Send Bank", "bank", function()      -- (its bank goes, unseen; and what ours has more)
+      return swap.bank_lacks(menu.tg()) and "Lose 32 +waves?" or "Replace all 32?"
+    end)
     m[4] = get("Get Bank", "bank")
     local ports, at = {}, config.get "midi.voice_dump_device"
     for _, name in ipairs(events.devices()) do

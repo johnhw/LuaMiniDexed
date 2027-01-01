@@ -3,7 +3,7 @@
 Eight performances that show what the instrument can do, each about one thing: for a friend, a shop, a film, or your own first day. On the release card they are bank 126, **Showcase**.
 
 **To begin:** *Performance → Load*, the bank *Showcase*, the first one. After a second it plays a short phrase by itself, and the display says what to try. Strike a key, and the tune is yours; what accompanies it goes on.
-Forty seconds after your last key it takes the tune up again. *Showcase → Next*, at the end of the main menu, or the action `showcase_next` on a button, goes on to the next. Nothing begins by itself unless you load one of these.
+Forty seconds after your last key it takes the tune up again. *Showcase → Next*, at the end of the main menu, or the action `showcase_next` on a button, goes on to the next. In a set list, where a pause between songs is no reason to begin again, set *Showcase → Again* to Off and save. Nothing begins by itself unless you load one of these.
 
 | | Performance | It shows | Try, and say | Synths |
 |---|---|---|---|---|

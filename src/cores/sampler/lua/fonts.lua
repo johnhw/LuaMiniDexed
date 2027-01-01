@@ -80,6 +80,7 @@ local function take()
   path = path and path:gsub("^SD:/+", "")
   return path and path:lower():find "%.wav$" and #path <= require("filelist").MaxPath and path or nil
 end
+local title
 local function take_item(menus)
   if not menus["voice.font"] then return end    -- (another synth's)
   local menu = require "menu"
@@ -97,8 +98,15 @@ local function take_item(menus)
         at = #names + 1
         names[at] = path
       end
-      local ok, why = menu.put(("tg%d.voice.font.file"):format(tg), at - 1)
-      if not ok then menu.message("Take", "Not used", tostring(why)) end
+      local S, name = require "synth", title(path)
+      local ok, why
+      menu.sound_step(tg, function()            -- (one step to undo, its name with it)
+        ok, why = S.voice_put(tg, "font.file", at - 1)
+        if ok then S.set_voice_name(tg, "Take " .. name) end
+      end)
+      if not ok then menu.message("", "Not used", tostring(why)) return end
+      -- (a performance saved with it needs that drive then)
+      menu.message("", "Taken", path:find(":", 1, true) and "Keep its drive" or name)
     end } })
 end
 
@@ -136,7 +144,7 @@ end
 
 local function is_font(name) return name:sub(-4):lower() == ".sf2" end
 local function is_sfz(name) return name:sub(-4):lower() == ".sfz" end
-local function title(path) return require("filelist").title(path:sub(-1) == "/" and path:sub(1, -2) .. ".x" or path) end
+function title(path) return require("filelist").title(path:sub(-1) == "/" and path:sub(1, -2) .. ".x" or path) end
 local function on_card(path) return path:find(":", 1, true) and path or "SD:/" .. path end
 
 function M.banks()

@@ -586,6 +586,9 @@ local function load_named(name)
   return path
 end
 
+-- One of the library, for who asks for it by hand (the console)
+M.load_named = load_named
+
 -- True if a slot holds the script loaded from that file
 local function held_by_any(name, from)
   for _, names in pairs(held) do

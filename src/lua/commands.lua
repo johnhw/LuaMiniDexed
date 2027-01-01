@@ -353,10 +353,23 @@ commands.packet = { function(args)
   return inject(native.md_midi_inject_packet, device, bytes, n, cable, "packet input on device")
 end, "DEVICE CABLE HEX...", "inject a USB MIDI packet's bytes (umidi1)" }
 
+-- What the display shows, all of it: where, the item, its value (with no display, the only way to the menus)
+local function say_menu()
+  local lines = {}
+  for _, text in ipairs { menu.shown_text() } do
+    text = tostring(text):gsub("%s+$", "")
+    if text ~= "" then lines[#lines + 1] = text end
+  end
+  log("menu: %s", table.concat(lines, " | "))
+end
+
 commands.menu = { function(args, rest)
   if args[1] == "goto" then
-    return menu.go(rest:match("^goto%s+(.-)%s*$") or "")
+    local ok, why = menu.go(rest:match("^goto%s+(.-)%s*$") or "")
+    if ok then say_menu() end
+    return ok, why
   end
+  if not args[1] then return say_menu() end
   local e = menu.Events[args[1] or ""]
   if not e then
     local names = {}
@@ -372,7 +385,8 @@ commands.menu = { function(args, rest)
     native.md_watchdog_kick()   -- each event timed on its own (a bank
     menu.event(e)                       -- is read when first shown)
   end
-end, "EVENT [COUNT] | goto PATH", "send a menu event (select, up, ...), or go to an item by name" }
+  if count > 0 then say_menu() end
+end, "[EVENT [COUNT] | goto PATH]", "send a menu event (select, up, ...), or go to an item by name; then, or by itself, what the display shows" }
 
 -- The levels (clock * 2 + data) a detent passes through, from rest (3)
 local Detents = { cw = { 1, 0, 2, 3 }, ccw = { 2, 0, 1, 3 } }
@@ -569,7 +583,8 @@ local function script_set(path, text)
     local value = targets.script_row(path)[3]
     if text ~= "default" then
       value, why = lua_value(text, "value")
-      if value == nil then return nil, why or text .. " is not a value (a string needs quotes; default: the script's)" end
+      if value == nil and text ~= "nil" then value = text end           -- (a word as it is: ... mode Up)
+      if value == nil then return nil, why or text .. " is not a value (default: the script's)" end
     end
     local ok
     ok, why = target.set(nil, value)
@@ -606,7 +621,8 @@ commands.set = { function(args, rest)
   local value
   if text ~= "default" then
     local v, err = lua_value(text, "value")
-    if v == nil then return nil, err or text .. " is not a value (a string needs quotes; default: the file's)" end
+    if v == nil and text:find("^[%w_:./ -]+$") and text ~= "nil" then v = text end         -- (a text needs no quotes)
+    if v == nil then return nil, err or text .. " is not a value (default: the file's)" end
     value = v
   end
   local how, err = config.set(path, value)
@@ -639,7 +655,9 @@ commands.script = { function(args)
     return
   elseif what == "load" and name then
     local ok, err = scripts.load_file(name)
+    if not ok and require("lfs").absent(scripts.Dir .. "/" .. name .. ".lua") then ok, err = scripts.load_named(name) end    -- (else the library's)
     if not ok then return nil, err end
+    log("script %s: loaded", name)
   elseif what == "unload" and name then
     local ok, err = scripts.unload(name)
     if not ok then return nil, err end
@@ -717,7 +735,12 @@ commands.ins = { function(args)
 end, "[PATH]", "write the banks, voices and performances as an instrument list for a DAW (.ins)" }
 
 commands.synths = { function(args)
-  if args[2] then return synth.play_synth(tonumber(args[1]), args[2]) end
+  if args[2] then
+    local tg = tonumber(args[1])
+    local ok, why = synth.play_synth(tg, args[2])
+    if ok then log("TG%d plays %s", tg, synth.synth(tg)) end
+    return ok, why
+  end
   for _, x in ipairs(synth.synths()) do
     local tgs = {}
     for tg = 1, synth.tg_count() do if synth.synth(tg) == x.name then tgs[#tgs + 1] = "TG" .. tg end end

@@ -156,6 +156,7 @@ function M.take()
 end
 function M.taken()
   print("TAKEN", font(3) ~= M.before and font(3) > 0, S.get(3, "voice_data").font.file, free() < before)
+  print("TAKENAME", S.voice_name(3), select(2, menu.message_text()))
   S.note_on(3, 60, 120)
 end
 function M.take_heard()

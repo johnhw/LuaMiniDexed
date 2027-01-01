@@ -119,7 +119,7 @@ Phone for a phone or a window as narrow, Wide where all of it fits (about
 ### Other synths
 
 **Synth**, at the top of a TG's tab, chooses what the TG plays: the DX7, **Pulse wave (square)**, a plain pulse wave with one
-envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64's sound chip, a whole one for each note, **Retro**, the sounds of old home computers and consoles, or **Sampler**, a player of SoundFonts. Each TG has its own, so one performance can have several.
+envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64's sound chip, a whole one for each note, **Retro**, the sounds of old home computers and consoles, **Sampler**, a player of soundfonts and WAV files, **Analogue**, an old analogue synth, **Electric Piano**, **Granular**, clouds of grains, or **Drums**, a kit on one TG. Each TG has its own, so one performance can have several.
 
 - The voice you leave stays with the TG: choose the DX7 again, and it is back with its edits. Undo takes the choice back too.
 - The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those
