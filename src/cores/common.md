@@ -68,7 +68,7 @@ A new core need not have these, and writes nothing about it.
 |---|---|
 | voices over SysEx, voice edits by its SysEx, `.syx` banks, the library | it has forty years of files. The others' voices go by [`remote.md`](../../notes/remote.md) and with the performance. A core with files of its own may have `library` and `sysex` ([`api.md`](api.md#code-what-is-not-data)) |
 | `engine.type`, the operators' waves, algorithms of a script's own | they are FM's |
-| `phase`: notes started at zero, for a unison | the square's, `retro`'s, the SID's and the sampler's notes always begin at the wave's beginning (for the pad see below) |
+| `phase`: notes started at zero, for a unison | the square's, `retro`'s, the SID's and the sampler's notes always begin at the wave's beginning (for the pad see below); `analog` has Osc Key Sync in the voice |
 | blending two voices ([`morph.lua`](../../examples/scripts/morph.lua)) | it knows the DX7's bytes only; for all synths it is not done ([`open.md`](../../notes/open.md#synth-cores)) |
 
 ## How an exception is written
@@ -115,8 +115,10 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | `sampler` | microtuning, glides | they move a sample as far as the font has its keys tuned: a drum, not at all. The bend, detune and a note's own pitch move every sample | the font says so (`pitch_keytrack`, [`tonegenerator.cpp`](sampler/tonegenerator.cpp)) |
 | `sampler` | mono, legato | the sample goes on at the next key's pitch only if it is that key's too. Else (the font's next zone, another drum) the key's own start, from their beginning | a sample is right for its own keys only (`LegatoNote`, [`tonegenerator.cpp`](sampler/tonegenerator.cpp)) |
 | `pad` | oversampling | 2x at the least | its tables are made for twice the rate ([`README.md`](pad/README.md)) |
+| `analog` | oversampling | 2x at the least | its waves are cut for twice the rate ([`README.md`](analog/README.md)) |
+| `analog` | microtuning, glides | with an oscillator's Key Track off, as `retro` | the voice asks for it |
 | `pad` | `phase` | notes always start anywhere, as the DX7's do by default, with no setting for it | not recorded |
 | `retro` | microtuning, glides | with an oscillator's Key Track off it plays middle C whatever the key, in equal temperament. The bend, detune and a note's own pitch still work | the voice asks for it, for a noise in a drum ([`README.md`](retro/README.md)) |
 | `retro` | controllers | with Frames above 0 they take effect only so many times a second | a game did it so ([`README.md`](retro/README.md)) |
 
-The most notes of a TG (`MaxVoices`) are 64 for the DX7 and the square, 32 for the pad, the sampler and `retro`, and 16 for the SID, by what a note costs ([`engines.md`](../../notes/engines.md)).
+The most notes of a TG (`MaxVoices`) are 64 for the DX7 and the square, 32 for the pad, the sampler, `retro` and `analog`, and 16 for the SID, by what a note costs ([`engines.md`](../../notes/engines.md)).

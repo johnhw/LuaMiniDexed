@@ -325,7 +325,7 @@ Cut rather than boost: the output is already near full scale, and a boost may cl
 ### Other synths
 
 A TG is a DX7, but it can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`), soft pads made
-from WAV files of your own (`pad`), the sounds of old home computers and consoles ([`retro`](../src/cores/retro/README.md)) or a plain pulse wave (`square`). They are not in the releases yet: a kernel that has them
+from WAV files of your own (`pad`), the sounds of old home computers and consoles ([`retro`](../src/cores/retro/README.md)), an analogue synth on a DX7's frame ([`analog`](../src/cores/analog/README.md)) or a plain pulse wave (`square`). They are not in the releases yet: a kernel that has them
 is one to build, with those you name ([src/cores/README.md](../src/cores/README.md)).
 
 With such a kernel **each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
@@ -338,7 +338,7 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
 - **Every synth's TG has the DX7's filter and compressor** (`cutoff`, `resonance`, `filter`, `compressor`), for all its notes together, after them and after its overdrive and volume. They are the same on each, in the menus and for a CC, a route or a script,
   and a TG that you change from one synth to another keeps them; only the compressor's switch, if you have not turned it, goes to what the new synth has: on for the DX7, off for the others. (The `square` alone has none.) In a file they are in the synth's own table: `core = { pad = { voice = 3, cutoff = 60, filter = { mode = "ladder" } } }`. They are off unless the file says otherwise,
   the compressor too (`compressor = { enabled = true }`), which on a DX7 is on. The overdrive is not in that table: it is beside `volume`, on every synth.
-- **The pad, the SID and the sampler have a second filter, in the voice:** each note's own, which follows its key, envelopes and routes. In the voice editor it is the Note Filter, or the SID's Chip Filter. Its names begin with `voice.`:
+- **The pad, the SID, the sampler and the analogue synth have a second filter, in the voice:** each note's own, which follows its key, envelopes and routes. In the voice editor it is the Note Filter, or the SID's Chip Filter. Its names begin with `voice.`:
 
   | | Of the TG, all notes together | Of the voice, each note by itself |
   |---|---|---|
@@ -359,7 +359,7 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
 
 #### What moves each note
 
-The [modulation matrix](#modulation) moves a sound of a TG: every note of it alike. In a voice of the pad, the SID, the sampler and `retro` **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. The words
+The [modulation matrix](#modulation) moves a sound of a TG: every note of it alike. In a voice of the pad, the SID, the sampler, `analog` and `retro` **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. The words
 are the matrix's:
 
 ```lua

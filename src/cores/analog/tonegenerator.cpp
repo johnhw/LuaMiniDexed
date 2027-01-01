@@ -78,7 +78,7 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	}
 }
 
-static inline float Decibels (float f)	{ return exp2f (f * (1 / 6.0206f)); }
+static inline float Decibels (float f)	{ return f == 0 ? 1 : exp2f (f * (1 / 6.0206f)); }	// (0 is usual)
 
 // Where note i is to be at the end of this block. fShared: the semitones that all have
 void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
@@ -106,20 +106,24 @@ void CToneGenerator::SetNote (unsigned i, unsigned nFrames, float fShared)
 	To[Push] = fPush < 1 ? fPush * 0.00041f : 2 * exp2f ((fPush - 99) * (1 / 8.0f));
 
 	// The filter
-	const float fPitch = fKey + fAll;
-	const float fCutoff =   Limit (p[ParamCutoff], -136, 272) + (fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f
-			      + (r.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff;
-	const float g = tanf (3.1415927f * fminf (Hz (Limit (fCutoff, 0, 136)) / m_fSampleRate, 0.45f));
-	const float G = g / (1 + g);
-	const float fBack = Limit (p[ParamResonance], 0, 99) * (4.6f / 99.0f);
 	const unsigned nType = (unsigned) Param (ParamFilterType, 0, Filters - 1);
-	const float fDrive = Decibels (Limit (p[ParamDrive], 0, 99) * (36.0f / 99.0f));
-	To[Coeff] = G;
-	To[Back] = fBack;
-	To[Solve] = 1 / (1 + fBack * G * G * G * G);
-	// (what comes back takes from the lows: half of that is made good)
-	To[In] = FilterLevel * fDrive * (nType == FilterLow12 || nType == FilterLow24 ? 1 + 0.5f * fBack : 1);
-	To[Out] = nType == FilterOff ? 1 : 1 / FilterLevel * powf (fDrive, -0.25f);
+	if (nType == FilterOff) To[Out] = 1;		// (the rest as it was)
+	else
+	{
+		const float fPitch = fKey + fAll;
+		const float fCutoff =   Limit (p[ParamCutoff], -136, 272) + (fPitch - 60) * Limit (p[ParamTrack], 0, 100) * 0.01f
+				      + (r.fVelocity - 1) * Limit (p[ParamFilterVelocity], 0, 99) * (72.0f / 99.0f) + Sourced (SourceEGBias) * WheelCutoff;
+		const float g = tanf (3.1415927f * fminf (Hz (Limit (fCutoff, 0, 136)) / m_fSampleRate, 0.45f));
+		const float G = g / (1 + g);
+		const float fBack = Limit (p[ParamResonance], 0, 99) * (4.6f / 99.0f);
+		const float fDrive = Limit (p[ParamDrive], 0, 99) * (36.0f / 99.0f);
+		To[Coeff] = G;
+		To[Back] = fBack;
+		To[Solve] = 1 / (1 + fBack * G * G * G * G);
+		// (what comes back takes from the lows: half of that is made good)
+		To[In] = FilterLevel * Decibels (fDrive) * (nType == FilterLow12 || nType == FilterLow24 ? 1 + 0.5f * fBack : 1);
+		To[Out] = 1 / FilterLevel * Decibels (-0.25f * fDrive);
+	}
 
 	To[Gain] = NoteLevel * EnvelopeLevel (i) * Decibels (Limit (p[ParamLevel], -96, 24)) * rNote.fGain;
 	if (r.bFresh)

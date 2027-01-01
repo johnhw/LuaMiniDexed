@@ -1,16 +1,18 @@
 {
-	"parts": [["sound", "Sound"], ["envelopes", "Envelopes"], ["movement", "LFOs, routes"]],
+	"parts": [["osc1", "Osc 1"], ["osc2", "Osc 2"], ["sound", "Sound"], ["envelopes", "Envelopes"], ["movement", "LFOs, routes"]],
 	"groups": [
-		{ "group": "osc", "part": "sound", "items": [
-			"wave",
-			"width",
-			{ "row": ["coarse", "fine"] },
-			"level",
-			{ "row": ["stack", "spread"] },
-			"track" ] },
+		{ "group": "osc", "part": "osc{n}", "items": [
+			"osc{n}.wave",
+			"osc{n}.width",
+			{ "row": ["osc{n}.coarse", "osc{n}.fine"] },
+			"osc{n}.level",
+			{ "row": ["osc{n}.stack", "osc{n}.spread"] },
+			{ "path": "osc{n}.track", "label": "Key Track", "toggle": true } ] },
 		{ "group": "", "title": "Together", "part": "sound", "items": [
 			"mod",
-			{ "row": ["sync", "key_sync"] },
+			{ "row": [
+				{ "path": "sync", "label": "Sync", "toggle": true },
+				{ "path": "key_sync", "label": "Key Sync", "toggle": true } ] },
 			"ring",
 			"noise",
 			"drift",

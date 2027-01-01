@@ -1,7 +1,7 @@
 # The engines: a SID, a sampler, pads and old chips
 
 > **Read it** before you change the core `sid`, `sampler`, `pad` or `retro`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
-> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) is built, timed on a PC alone, not heard yet.
+> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) and `analog` (1 January 2027) are built, not heard yet by the user.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
 > A DX7 note takes 1.2 us a block, a sampler's voice 1.1, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
 
@@ -230,3 +230,26 @@ samples, a line between). The square's polyBLEP is the same with 2 samples. As i
 | `pad`; `sid`; `sampler` | 1.0; 3.2; 0.4 to 0.8 | 1.0; 3.2; 0.8 to 1.6 |
 
 It goes by the events: a low note has few. A noise may have several steps a sample, so it has a loop of its own (three times as quick), and 128,000 steps a second at the most, whatever the rate: metal goes an octave down above B5. By the other cores' times on a Pi 4, a usual note should take some 0.3 to 1 us there: reckoned, not measured.
+
+## The analogue synth: `src/cores/analog`
+
+Made on 1 January 2027. The user: "a DX7 rooted synthesizer, even if that makes for a slightly unconventional VA". So the envelopes, the scaling and LFO 1 are the DX7's (`dx7notes.h`, as the pad has them), and the one thing that
+most analogue synths have not is its own: one oscillator moves the other's phase, on the scale of an operator's output level. Its sidebands are within 0.3 dB of the Bessel functions.
+
+**The oscillator is a third kind.** The two there were to choose from:
+
+| | For | Against |
+|---|---|---|
+| `retro`'s (`chiposc`) | 90 dB clean at the plain rate | it goes by events, one note at a time: its lines cannot bend at each sample, as they must when a sine moves them |
+| Plaits' variable shape oscillator | made for this | a note at a time too; no phase modulation with its shapes |
+| **ours** (`voices.h`) | four notes in a vector, no branch in the loop, the same code for a saw, a pulse, a triangle, forwards and backwards, in sync | 53 to 60 dB on the top keys, at twice the rate; at 4x less |
+
+Each wave is one or two phases that only jump (a saw) or turn (a parabola) where they wrap: a pulse is the difference of two saws, a triangle of two parabolas. So there is one place to round, polyBLEP or polyBLAMP, whatever moves the phase or the width.
+**The filter** is four one-pole stages solved without a delay in the loop, linear but for what goes in: that is bent (`x - 4/27 x^3`, held at 1.5), which limits the resonance, makes it sing at a steady level, and is the drive.
+A tanh in each stage would be nearer to a transistor ladder, at several times the cost. Two fours run side by side, so that one works while the other waits.
+
+**What it costs** on a Pi 4 at 1.5 GHz ([`chunkbench.lua`](../tests/hw/chunkbench.lua), 32 notes a TG, us a note a block of 64):
+
+ANALOGCOSTS
+
+**Not taken:** stereo in a voice (two TGs panned apart do it, and the filter would cost twice); a sub-oscillator (Osc 2 an octave down); an envelope of the filter's own (EG 1 by a route: one way for all). Not heard by the user yet.
