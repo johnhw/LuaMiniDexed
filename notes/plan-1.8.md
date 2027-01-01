@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 (the mends), 2 (the small features), 3 (sharing), 4 (real DX7s) and 5 (modulation) are done. No date: it is done when it is done.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 (the mends), 2 (the small features), 3 (sharing), 4 (real DX7s), 5 (modulation), 6 (analogue) and 7 (scripts) are done. No date: it is done when it is done.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -39,6 +39,11 @@ This is an instrument with a DX7 at its root, and what we build ourselves should
 - its names and its ranges (0 to 99) for what is the same thing, as [`ui-design.md`](ui-design.md) says, and its order of menus.
 
 Not where it would harm: a soundfont brings its own envelopes, and a synth of somebody else's keeps what makes its sound.
+
+**Stage 6, the analogue synth,** is [`analog`](../src/cores/analog/README.md), a draft until the user has heard it: why it is made so, and its cost, in [`engines.md`](engines.md#the-analogue-synth-srccoresanalog).
+
+**Stage 7, the scripts,** are seven of the [examples](../examples/scripts/README.md). The metronome and the cue beep by themselves ([`click.lua`](../src/lua/click.lua)), so that they take no TG and no recording has them. Left out: Riley's way in `phasing`
+(short cells, each repeated at will), and the humaniser on a sequence, which could make notes earlier too.
 
 ## A drive by its name
 
