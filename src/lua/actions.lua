@@ -84,9 +84,9 @@
 --                                (its .mid) into the TGs as they are now,
 --                                or stop it (smfplay.lua)
 --   save_log                     the recent log to the card
---   sync                         the card in RAM (boot.sdram): what has changed written to the card
 --                                (logging.File, SD:/minidexed.log), to
 --                                read on a computer
+--   sync                         the card in RAM (boot.sdram): what has changed written to the card
 --   goto:PATH                    show a menu item: PATH by its names, as
 --                                menu.go takes it ("goto:/TG1/Voice";
 --                                spaces are fine: "/TG1/Note Limits")
@@ -170,6 +170,13 @@ function M.list()
   return names
 end
 
+-- set:'s argument: PATH, its = + or -, and the text after that; nil: it is none
+function M.set_parts(arg)
+  local path, op, text = arg:match("^(script%.[%w_-]+%.[%w_]+)([=+-])(.+)$")     -- (a script's name may have a -)
+  if path then return path, op, text end
+  return arg:match("^([%w_.]+)([=+-])(.+)$")
+end
+
 -- What the settings cfg bind to an action that is not there, or to a script's setting
 -- ("script.NAME.KEY", by a CC, an NRPN or set:PATH) that no script has, each a problem: once the
 -- start-up performance plays, whose scripts add some (without scripts, not looked at)
@@ -185,7 +192,7 @@ function M.check(cfg)
       if not (name and list[name]) then
         warn(("%s: no action \"%s\" (yet: a script may add it)"):format(where, tostring(one)))
       elseif name == "set" and arg then
-        setting(where, arg:match("^([%w_.]+)[=+%-]") or arg)
+        setting(where, M.set_parts(arg) or arg)
       end
     end
   end
@@ -291,7 +298,7 @@ end
 
 -- set:PATH=V, set:PATH+N, set:PATH-N (above)
 local function set_value(_, steps, arg)
-  local path, op, text = (arg or ""):match("^([%w_.]+)([=+%-])(.+)$")
+  local path, op, text = M.set_parts(arg or "")
   if not path then
     warn(("set: %q is not PATH=V, PATH+N or PATH-N"):format(tostring(arg)))
     return

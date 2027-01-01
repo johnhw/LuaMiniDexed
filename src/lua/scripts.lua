@@ -448,6 +448,7 @@ function M.keep_good(name, source) sched.own.after(M.Probation * 1000, write_goo
 
 function M.load_file(name, source)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+  name = M.known(name)                  -- (loaded as "arp", asked for as "Arp": one file to FAT, one script)
   local path = path_of(name)
   local ok, err
   if source then

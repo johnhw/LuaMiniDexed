@@ -1,7 +1,7 @@
 -- ui.lua: the controls: buttons and rotary encoders, each bound to actions
 -- (actions.lua) by the controls settings (minidexed.lua):
 --   * controls.encoders: rotary encoders (CControlEncoder, up to
---     config.MaxEncoders). Each
+--     config.platform.MaxEncoders). Each
 --     detent runs the turn action with its steps (+1 clockwise, -1); while
 --     the switch is held, the press_turn action instead (and the switch's
 --     own triggers do not fire for that press). The switch is a button.
@@ -109,10 +109,12 @@ function M.unlock()
   if menus and menus.unlocked then menus.unlocked() end
   say("Unlocked", "")
 end
+local function has_pin()
+  for _, b in ipairs(list) do if b.pin then return true end end
+  return false
+end
 function M.lock()
-  local pin = false
-  for _, b in ipairs(list) do pin = pin or b.pin ~= nil end
-  if not pin then return nil, "no button to unlock it" end
+  if not has_pin() then return nil, "no button to unlock it" end
   locked = true
   log("locked: held for %g s, a knob or a button unlocks it", M.UnlockMs / 1000)
   say("Locked", M.how_to_unlock())
@@ -310,6 +312,7 @@ function M.configure(cfg)
       end
     end
   end
+  if locked and not has_pin() then M.unlock() end       -- (the last button that could do it is gone)
 end
 
 -- A GPIO pin's level as the buttons see it, whatever the pin reads (0

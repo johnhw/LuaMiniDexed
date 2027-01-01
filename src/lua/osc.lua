@@ -509,7 +509,7 @@ end
 -- A number that came for target t, as t.set takes it: over its range (0-1), if that is asked for (norm) or
 -- it came as a float (a fader's) for a switch or a choice
 local function given(t, v, norm, float)
-  if type(v) ~= "number" then return v end
+  if type(v) ~= "number" or v ~= v then return v end    -- (NaN: refused by the setting)
   if norm or float and t.choice and (v <= 1 or not t.numbers) then
     local x = targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v)
     if x ~= nil then return x end               -- (it has a range)

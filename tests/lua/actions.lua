@@ -138,6 +138,9 @@ function M.run(log)
 
   -- set: a TG setting (one TG, every TG, stepped) and an effect's
   check("parse arg", select(3, actions.parse("set:tg2.cutoff+5")), "tg2.cutoff+5")
+  check("set: a script's name with a -", table.concat({ actions.set_parts("script.my-arp.gate-7") }, " "), "script.my-arp.gate - 7")
+  check("set: a step down", table.concat({ actions.set_parts("tg2.cutoff-7") }, " "), "tg2.cutoff - 7")
+  check("set: a step alone", actions.set_parts("tg2.cutoff"), nil)
   local cut1, cut2 = S.get(1, "cutoff"), S.get(2, "cutoff")
   local res = {}
   for tg = 1, N.md_tg_count() do res[tg] = S.get(tg, "resonance") end

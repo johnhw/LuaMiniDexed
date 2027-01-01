@@ -35,8 +35,6 @@
 	/* Its memory given back: 1; 0: a TG has it, or a note still sounds with it */ \
 	X (int, md_wave_close, (int nWave)) \
 	X (const char *, md_wave_error, (void)) \
-	/* The pitch found in its file, Hz (0: it has none) */ \
-	X (float, md_wave_pitch, (int nWave)) \
 	/* Every TG silent and with the kernel's own, and every other closed */ \
 	X (void, md_wave_clear, (void))
 

@@ -595,6 +595,15 @@ function M.run(log)
   wait(100)
   check(up == 1 and after == 1 and modmatrix.value("eg1") == 1, "an envelope edited, the key down: it stays")
   check(math.abs(swings - swung) < 0.05, "an LFO that starts with the key: set again, it goes on")
+  modmatrix.set_part("lfo", 1, { shape = "random", rate = 0.1, key_sync = true })
+  local drawn = {}
+  for i = 1, 4 do
+    midi.input("virtual", 0x90, 61, 100)
+    midi.input("virtual", 0x80, 61, 0)
+    run()
+    drawn[i] = modmatrix.value("lfo1")
+  end
+  check(drawn[1] ~= drawn[2] or drawn[2] ~= drawn[3] or drawn[3] ~= drawn[4], "a random LFO that starts with the key: a new value for each")
   -- (a script's over it, the key let go meanwhile: the performance's is not left open)
   hooks.as("t_eg", modmatrix.eg, 1, eg)
   midi.input("virtual", 0x80, 60, 0)
@@ -642,6 +651,17 @@ function M.run(log)
   end
   modmatrix.clear()
   check(#modmatrix.routes() == 0 and modmatrix.get() == nil, "clear: none")
+  modmatrix.set_macro(1, 0.5)
+  local moved = #modmatrix.routes()
+  modmatrix.clear()
+  modmatrix.set_macro(1, 0.5)
+  check(moved > 0 and #modmatrix.routes() == moved, "clear: a macro moved after it has its routes again")
+  modmatrix.clear()
+  modmatrix.set { routes = { { source = "mod_wheel", target = "pan", tg = 2 }, { source = "lfo1", target = "mod.route3.depth" },
+                             { source = "mod_wheel", target = "cutoff", tg = 2 } } }
+  modmatrix.set_part("route", 1, false)
+  check(modmatrix.get().routes[1].target == "mod.route2.depth", "a route taken out: what moves another's depth goes with it")
+  modmatrix.clear()
   check(free_curves() == curves.Slots, "every curve stopped")
 
   log(("hash %s"):format(h:hex()))

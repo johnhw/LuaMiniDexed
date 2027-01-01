@@ -366,7 +366,7 @@ p, _ = tried("a copy that is never whole: said, with no reboot", "NOT whole.*Do 
 check("try: ... and the trial kernel runs on", S.reboots == 0 and p.build == "new-2")
 p, text = tried("another synth core's kernel in config.txt: tried and installed, and config.txt's starts",
 		"on the card, whole, but was not seen to start: pad-3 started", installed=True, config=Config.replace(b"rpi4", b"rpi4-pad"))
-check("try: ... with a word", "choose the DX7" in text)
+check("try: ... with a word", "a kernel of another name" in text)
 tried("a config.txt that names none: no trial", "names no kernel8-rpi4.img", config=b"arm_64bit=1\n", sent=False)
 tried("an image that does not say its build: no trial", "does not say which build", img=image("kernel7.img", b"x" * 100), sent=False)
 tried("the build that runs already: no trial", "already running", build="new-2", sent=False)

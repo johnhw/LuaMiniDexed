@@ -18,7 +18,8 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // A small decoder for raw deflate data (RFC 1951), for the Lua modules that
-// are built into the kernel compressed (lua/embed.py). It favours size and
+// are built into the kernel compressed (lua/embed.py), and for users' zips
+// (md_inflate). It favours size and
 // simplicity over speed: Huffman codes are decoded bit by bit, as in Mark
 // Adler's "puff". Corrupt or truncated input gives an error, never a read or
 // write outside the buffers. Tested on the host by tests/host/inflate.

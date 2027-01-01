@@ -520,7 +520,7 @@ extern "C"
 	/* A beep in the output that no recording has (audio/click.h): 0 if it */ \
 	/* cannot be, or there are too many */ \
 	X (int, md_click, (float fHz, float fLevel, float fMs, unsigned nDelayUs)) \
-	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
+	/* Silence the effects' tails: the reverb's and the delay's; with the output faded out, every effect's */ \
 	X (void, md_fx_clear, (void)) \
 	/* The chunks in which an effect, or a TG's filter, was cleared, given */ \
 	/* a sound that is not a number (since power on; lua/fx.lua says so) */ \

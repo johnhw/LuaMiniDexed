@@ -56,7 +56,8 @@ extern "C"
 LOGMODULE ("luaapi");
 
 // The event queue's devices, and its ring for long messages (SysEx)
-static const unsigned MaxDevices = 16;
+// (a Pi 4 or 5 has 14 before the network's four: USB's keyboards, PC keyboards and pads, the serial port, the panel)
+static const unsigned MaxDevices = 24;
 static const unsigned LongBufferSize = CLuaAPI::LongBufferSize;
 
 // ---------------------------------------------------------------------------
@@ -884,17 +885,17 @@ int md_fs_changed (char *pPath, unsigned nSize)
 
 // USB drives' volumes (FatFs's "USB:", "USB2:", "USB3:": diskio's umsd1-3)
 static FATFS s_USBVolume[3];
+static const char *const s_USBNames[] = { "USB:", "USB2:", "USB3:" };
 
 int md_fs_mount (const char *pVolume, int bMount)
 {
-	static const char *Names[] = { "USB:", "USB2:", "USB3:" };
 	if (pVolume == 0)
 	{
 		return -FR_INVALID_DRIVE;
 	}
 	for (unsigned i = 0; i < 3; i++)
 	{
-		if (strcmp (pVolume, Names[i]) == 0)
+		if (strcmp (pVolume, s_USBNames[i]) == 0)
 		{
 			// Mounted already, its drive still in (Lua has started again):
 			// left as it is, as a recording may be being saved there
@@ -903,8 +904,8 @@ int md_fs_mount (const char *pVolume, int bMount)
 			{
 				return 1;
 			}
-			return FSResult (bMount ? f_mount (&s_USBVolume[i], Names[i], 1)
-						: f_mount (0, Names[i], 0));
+			return FSResult (bMount ? f_mount (&s_USBVolume[i], s_USBNames[i], 1)
+						: f_mount (0, s_USBNames[i], 0));
 		}
 	}
 
@@ -940,10 +941,9 @@ double md_fs_free_kb (const char *pVolume)
 	}
 	else
 	{
-		static const char *Names[] = { "USB:", "USB2:", "USB3:" };
 		for (unsigned i = 0; i < 3; i++)
 		{
-			if (strcmp (pVolume, Names[i]) == 0) pFS = &s_USBVolume[i];
+			if (strcmp (pVolume, s_USBNames[i]) == 0) pFS = &s_USBVolume[i];
 		}
 	}
 

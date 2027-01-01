@@ -373,16 +373,17 @@ async function matchLevels(button) {
 	const without = left.length ? ` (left out, as only the Pi plays ${left.length > 1 ? 'them' : 'it'}: TG ${left.map(t => t + 1).join(', ')})` : '';
 	if (on.length < 2) return say(`Match levels: two TGs that play, at least${without}`);
 	button.disabled = true;
+	const before = on.map(t => plain(state.get(`tg.${t}`)));
 	try {
 		const m = await measured();
-		const got = await m.match(on.map(t => plain(state.get(`tg.${t}`))), (done, of) => say(`Measuring… ${Math.round(100 * done / of)}%`));
+		const got = await m.match(before, (done, of) => say(`Measuring… ${Math.round(100 * done / of)}%`));
 		const moved = on.flatMap((t, i) => (got[i] && got[i].volume !== got[i].was ? [[t, got[i]]] : []));
+		if (!on.every((t, i) => equal(plain(state.get(`tg.${t}`)), before[i]))) return say('Not matched: the TGs were changed meanwhile');
 		state.begin('match levels');
 		for (const [t, { volume }] of moved) state.set(`tg.${t}.volume`, volume);
 		state.end();
 		say((moved.length ? `Volumes: ${moved.map(([t, g]) => `TG ${t + 1} ${g.was} → ${g.volume}`).join(', ')}` : 'The TGs are as loud as each other') + without);
-	} catch (e) { say(`Not measured: ${e.message}`); }
-	button.disabled = false;
+	} catch (e) { say(`Not measured: ${e.message}`); } finally { button.disabled = false; }
 }
 
 // A TG's voice as it was when it came (picked, imported, pasted, with a performance), or was marked
@@ -415,6 +416,7 @@ async function compare(t) {
 		await m.ready([tg, { ...tg, voice_data: voice }]);
 		lufs = m.tg(tg);
 	} catch (e) { return say(`Not compared: ${e.message}`); }
+	if (!equal(plain(state.get(`tg.${t}`)), tg)) return say('Not compared: the voice was changed meanwhile');
 	const volume = Number.isFinite(lufs) ? m.volume({ ...tg, voice_data: voice }, lufs).volume : tg.volume;
 	compared.set(t, { voice_data: voice, volume });
 	compareButtons.get(t)?.classList.add('lit');
@@ -555,7 +557,7 @@ function synthPick(t) {
 		other.textContent = `${s} (on the Pi alone)`;
 		if (s) pick.append(other); else other.remove();
 		pick.value = s ? '-' : core.Name;
-		note.textContent = core && core !== DX7 ? 'On a Pi, it needs a kernel with this synth: the releases have the DX7 alone.' : '';
+		note.textContent = core && core !== DX7 ? 'On a Pi, it needs lua-1.8 or later, and not its kernel with the DX7 alone.' : '';
 	};
 	pick.addEventListener('change', () => {
 		const core = cores.list.find(c => c.Name === pick.value);

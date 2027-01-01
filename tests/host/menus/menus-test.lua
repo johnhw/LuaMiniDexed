@@ -155,6 +155,17 @@ world.settle()
 check("undone", performance.current(), 2)
 
 ---------------------------------------------------------------------------
+-- A script's own screen, whose item has a function for a handler: a pass of the main loop goes by it
+
+hooks.as("screen", hooks.on, "menu.build", function(menus)
+  menu.add(menus.main, { name = "Mine", handler = function(event) require("display").write("Mine", "", tostring(event)) end })
+end)
+go "/Mine"
+check("its screen ticks", pcall(world.wait, 3000), true)
+go "/"
+hooks.release "screen"
+
+---------------------------------------------------------------------------
 -- A script that adds items leaves the menus where they are
 
 local function add(menus) table.insert(menus.main, 1, menu.command_item { name = "Added", run = function() end }) end

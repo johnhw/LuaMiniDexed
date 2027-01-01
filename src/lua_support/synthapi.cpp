@@ -145,7 +145,8 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 
 // The keys need no guard against a panic from a MIDI IRQ (CMiniDexed::
 // Panic): the TG's event queue masks IRQs itself (CTGEvents::Event),
-// and the keys' pitches (CSynthEngine::m_nKeyPitch) are the main loop's.
+// and a panic that clears the keys' pitches (CSynthEngine::m_nKeyPitch) in
+// the middle of a key down comes to Lua too, which silences that note.
 void md_tg_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
 	if (ToIndex (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);

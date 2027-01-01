@@ -258,7 +258,6 @@ function M.find(x)
   return M.ByName[x]
 end
 
--- The highest id there is
 -- The same, or the one that had this id or name and went with its script (nothing plays it: a
 -- sine is heard), so that a voice on it is written with its name, and plays once it is back
 local gone = {}                 -- [id] = it, until the id is another's
@@ -268,16 +267,11 @@ function M.known(x)
   for _, g in pairs(gone) do if g.name == x then return g end end
 end
 
+-- The highest id there is
 function M.max_id()
   local hi = 0
   for _, w in ipairs(M.List) do if w.id > hi then hi = w.id end end
   return hi
-end
-
--- A wave's place in M.List (the menus step through it), and back
-function M.index_of(id)
-  for i, w in ipairs(M.List) do if w.id == id then return i end end
-  return nil
 end
 
 -- A wave's parameter in slot 1 or 2, or nil

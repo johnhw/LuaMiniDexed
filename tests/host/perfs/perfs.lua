@@ -691,6 +691,27 @@ else
   end
 end
 
+-- A performance whose file has its own name is not edited as it is loaded; Save New on a card with no folder for its bank keeps
+-- the drives' banks; and full everywhere, leaves the bank that was listed
+if part == "" then
+  local function edited()
+    local is
+    perf.ask_edited(function(_, _, e) is = e end)
+    settle()
+    return is
+  end
+  perf.bank_select(1)
+  settle()
+  perf.save_new("A/B")
+  settle()
+  check("a name that a file cannot have: kept", perf.name(), "A/B")
+  check("not edited just after the save", edited(), false)
+  S.set(1, "volume", 11)
+  check("edited once something is", edited(), true)
+  perf.delete(perf.current())
+  settle()
+end
+
 -- The SD card in another task's hands (FTP, in a write that the card pauses): a load keeps off it,
 -- 3 s at most, as the main loop would wait there, and the notes with it
 if part == "" then

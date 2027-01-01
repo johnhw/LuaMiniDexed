@@ -134,6 +134,12 @@ function M.run(log)
   send("/tg/1/cutoff", 70)
   check("a TG setting", cutoff.get(1), 70)
   send("/tg/1/cutoff/norm", 0.5)
+  do
+    local priority = targets.find("tg1.mono_priority")
+    local was = priority.get(1)
+    send("/tg/1/mono_priority", osc.float(0 / 0))
+    check("NaN: no choice", priority.get(1), was)
+  end
   check("0-1 over its range", cutoff.get(1), 50)
   send("/tg/1/cutoff", 33.3)            -- (a fader in the setting's own units)
   check("a float, to a whole number", cutoff.get(1), 33)

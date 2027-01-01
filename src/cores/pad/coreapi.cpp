@@ -68,11 +68,6 @@ const char *md_wave_error (void)
 	return CWave::GetError ();
 }
 
-float md_wave_pitch (int nWave)
-{
-	return CWave::IsReady ((unsigned) nWave) ? CWave::Get ((unsigned) nWave)->GetPitch () : 0;
-}
-
 void md_wave_clear (void)
 {
 	// The kernel's own made now, as Lua starts: 11 ms, which notes would wait for if a TG's first pad did it

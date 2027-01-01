@@ -432,10 +432,10 @@ def try_kernel(a):
 		close(ftp)
 		sys.exit(1)
 	config = (fetch(ftp, remote("config.txt")) or b"").decode("latin-1")
-	# (the menus' Synth may have named another core's: lua/cores.lua. The one installed is the DX7's)
+	# (a kernel of another name, from when each synth had its own)
 	tryboot = re.sub(r"(?m)^kernel=kernel8-rpi4(-\w+)?\.img", "kernel=kernel8-try.img", config)
 	if re.search(r"(?m)^kernel=kernel8-rpi4-\w+\.img", config):
-		print("deploy: this Pi starts with another synth core: after the trial choose the DX7 (console: core dexed)")
+		print("deploy: config.txt names a kernel of another name, from an old release: after the trial name kernel8-rpi4.img there")
 	if tryboot == config:
 		close(ftp)
 		sys.exit("deploy: config.txt names no kernel8-rpi4.img: no trial")

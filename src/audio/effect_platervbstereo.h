@@ -49,11 +49,10 @@
 
 /***
  * Loop delay modulation: comment/uncomment to switch sin/cos 
- * modulation for the 1st or 2nd tap, 3rd tap is always modulated
+ * modulation for the 1st tap; the others are always modulated
  * more modulation means more chorus type sounding reverb tail
  */
 //#define TAP1_MODULATED
-#define TAP2_MODULATED
 
 class AudioEffectPlateReverb
 {

@@ -135,7 +135,7 @@ export function envelope(spec, state, root) {
 		const hold = `M${(x[2] + w[2]).toFixed(1)},${yOf(segs[2].to).toFixed(1)}H${x[3].toFixed(1)}`;
 		curve.setAttribute('d', d.slice(0, pts.length).join(''));
 		held.setAttribute('d', hold + `M${x[3].toFixed(1)},${Pad.top}V${height - Pad.bottom}`);
-		const base = yOf(kind.signed ? 0 : 0).toFixed(1);
+		const base = yOf(0).toFixed(1);
 		// the curve and the hold, closed down to 0 (amp) or the centre (pitch)
 		const before = pts.filter(([px]) => px <= x[2] + w[2] + 0.01);
 		const after = pts.filter(([px]) => px >= x[3] - 0.01);

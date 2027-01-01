@@ -72,6 +72,7 @@ function M.set_way(tg, way)
 end
 
 display.mark = M.mark
+for tg = 1, native.md_tg_count() do native.md_tg_silent(tg, 0) end      -- (Lua started again: the engine still has the mutes of before)
 hooks.on_release("mutesolo", nil, M.clear)      -- (a System Reset)
 
 return M

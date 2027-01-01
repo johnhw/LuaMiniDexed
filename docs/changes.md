@@ -92,6 +92,11 @@ Follow the [update steps](quickstart.md#updating-to-a-newer-release). A TG that 
 - The plate reverb was up to twice as long at sample rates below 44.1 kHz.
 - Two live pages open on one MIDI port took each other's values.
 - A save could be refused ("not enough memory") just after a script had taken all the memory. A script that hung just as LuaJIT compiled something could be stopped late. A script that changed a table it had given to `config.set` changed the setting, unchecked.
+- A modulation LFO with the shape random or smooth that starts with the key took the same value for every note. A route that moves another's depth goes with it when a route before that one is taken out.
+- A performance whose file has a name of its own counted as edited as soon as it was loaded, so the menus asked about changes that there were not.
+- While a script's own screen was open, an error was logged each second. `set:` in an action reaches the settings of a script with a hyphen in its name.
+- A locked panel whose last button is taken out of the settings is unlocked, as nothing could do it any more.
+- In the patch editor, *Compare* and *Match levels* could put the old values on another voice, if that was chosen while they measured; and Tab went on to sliders of a TG that was not shown.
 
 ## lua-1.7 (since lua-1.6)
 

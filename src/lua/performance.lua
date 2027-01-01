@@ -309,8 +309,6 @@ end
 
 local ensure_playable
 
--- What a load, or an undo of one, that failed part way leaves: heard again (the start-up's:
--- every TG was still off)
 -- (what M.watch_load gave, told once: also by a load that an error ended)
 local watching
 local function watch(id) watching = M.watch_load and M.watch_load(id) end
@@ -320,6 +318,8 @@ local function watched(ok)
   if ended then ended(ok) end
 end
 
+-- What a load, or an undo of one, that failed part way leaves: heard again (the start-up's:
+-- every TG was still off)
 local function failed()
   startup = false
   watched(false)
@@ -448,12 +448,7 @@ end
 
 -- The bank last chosen: the one listed, once it is
 function M.chosen_bank()
-  for i = #jobs.waiting, 1, -1 do
-    local job = jobs.waiting[i]
-    local bank = job.kind == "bank" and job.arg or job.kind == "select" and job.arg.bank
-    if bank then return bank end
-  end
-  return st.bank
+  return M.bank_asked() or st.bank
 end
 
 function M.bank_msb(v)
@@ -1261,12 +1256,17 @@ local function do_save(default)
   return ok, why
 end
 
+-- The banks' folders, those of the drives too; as they were if the card cannot be read
+local function list_banks()
+  st.banks = beside(perf.list_banks, nil, require("stick").dirs("performance")) or st.banks
+  yield("list banks")
+end
+
 -- A folder for bank b, listed: true, or nil and why
 local function make_bank(b, name)
   local ok, why = beside(lfs.mkdir, ("%s/%03d_%s"):format(perf.Dir, b, name))
   if not ok then return nil, why end
-  st.banks = beside(perf.list_banks) or st.banks
-  yield("list banks")
+  list_banks()
   return true
 end
 
@@ -1274,7 +1274,8 @@ end
 -- (nothing is loaded: what is to be saved plays on): true and what it says,
 -- or nil and why
 local function bank_with_room()
-  local from, listed, found, empty = math.min(st.bank, perf.Banks), st.perfs, nil, nil
+  local was, listed, found, empty = st.bank, st.perfs, nil, nil
+  local from = math.min(was, perf.Banks)        -- (a drive's: the card's first)
   for i = 1, perf.Banks - 1 do
     local b = (from - 1 + i) % perf.Banks + 1
     if st.banks.names[b] then
@@ -1285,7 +1286,7 @@ local function bank_with_room()
     end
   end
   if not found then
-    st.bank, st.perfs = from, listed
+    st.bank, st.perfs = was, listed
     if not empty then return nil, "every bank is full" end
     local ok, why = make_bank(empty, "User")
     if not ok then return nil, why end
@@ -1301,8 +1302,7 @@ end
 local function do_save_new(name)
   if not st.banks then return nil, NoBanks end
   if not st.banks.names[st.bank] then   -- (no folder for bank 1: files beside the folders are not listed)
-    st.banks = beside(perf.list_banks) or st.banks    -- (there now, or missed in a card error?)
-    yield("list banks")
+    list_banks()                        -- (there now, or missed in a card error?)
     if st.banks.unread then return nil, st.banks.unread end
     if not st.banks.names[st.bank] then
       local ok, why = make_bank(st.bank, "Bank")
@@ -1392,7 +1392,7 @@ local function edited()
     yield("compare TG")
   end
   now.tg, saved.tg = {}, {}
-  if st.now.path ~= perf.DefaultFile then saved.name = "" end    -- (as reload has it)
+  if st.now.path ~= perf.DefaultFile and safe_name(saved.name or "") ~= st.now.name then saved.name = "" end    -- (as reload has it)
   return not util.same(perf.table(now, 0, extra), perf.table(saved, 0, root.scripts))
 end
 

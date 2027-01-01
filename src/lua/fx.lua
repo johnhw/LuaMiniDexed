@@ -464,13 +464,13 @@ on_change("sound.effects_route", function(cfg) apply_route(cfg) end)
 
 M.Labels, M.label = kinds.Labels, kinds.label
 
--- A value as the display shows it: a choice's name, else the number (as
--- many places as the step has; log steps: 3 figures) and the unit
 -- Whether v shows in per cent: an amount, 1 = 100% (the files have the number)
 function M.percent(param)
   return not param.switch and not param.choices and not param.log and param.unit == "" and param.step < 1
 end
 
+-- A value as the display shows it: a choice's name, else the number (as
+-- many places as the step has; log steps: 3 figures) and the unit
 function M.text(param, v)
   if param.switch then return v >= 0.5 and "On" or "Off" end
   if param.choices then return M.label(param.choices[v + 1] or tostring(v)) end

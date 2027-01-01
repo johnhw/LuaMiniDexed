@@ -420,7 +420,7 @@ export function slider(spec, state, path) {
 			input.remove();
 			el.classList.remove('editing');
 			if (next === 1 || next === -1) {
-				const all = [...document.querySelectorAll('.slider:not(.choice)')];
+				const all = [...document.querySelectorAll('.slider:not(.choice)')].filter(s => s.getClientRects().length);	// (those shown)
 				const other = all[all.indexOf(el) + next];
 				if (other) { other.focus(); other.dispatchEvent(new CustomEvent('edit')); }
 			} else if (next !== 'blur') {

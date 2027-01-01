@@ -50,8 +50,8 @@
 #define LFO_FRAC_BITS       (16 - LFO_AMPL_BITS)            // fractional part used for linear interpolation
 #define LFO_FRAC_MASK       ((1<<LFO_FRAC_BITS)-1)          // mask for the above
 
-#define LFO1_FREQ_HZ        (1.37f)                          // LFO1 frequency in Hz
-#define LFO2_FREQ_HZ        (1.52f)                          // LFO2 frequency in Hz
+#define LFO1_PERIOD_S       (1.37f)                          // LFO1 period in s (0.73 Hz)
+#define LFO2_PERIOD_S       (1.52f)                          // LFO2 period in s (0.66 Hz)
 
 #define RV_MASTER_LOWPASS_F (0.6f)                           // master lowpass scaled frequency coeff. 
 
@@ -150,9 +150,9 @@ AudioEffectPlateReverb::AudioEffectPlateReverb(float samplerate)
     master_lowpass_r = 0.0f;
 
     lfo1_phase_acc = 0;
-    lfo1_adder = (uint32_t) (4294967296.0f/(samplerate * LFO1_FREQ_HZ));
+    lfo1_adder = (uint32_t) (4294967296.0f/(samplerate * LFO1_PERIOD_S));
     lfo2_phase_acc = 0;
-    lfo2_adder = (uint32_t) (4294967296.0f/(samplerate * LFO2_FREQ_HZ));  
+    lfo2_adder = (uint32_t) (4294967296.0f/(samplerate * LFO2_PERIOD_S));  
 
     reverb_level = 0.0f;
 }
@@ -347,17 +347,12 @@ void AudioEffectPlateReverb::doReverb(const float* inblockL, const float* inbloc
 #endif
 
 
-#ifdef TAP2_MODULATED
         temp16 = (lp_dly2_idx + lp_dly2_offset_L + (lfo1_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly2_buf)/sizeof(float));
         temp1 = lp_dly2_buf[temp16++];
         if (temp16  >= sizeof(lp_dly2_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly2_buf[temp16]; 
         input = (float)(lfo1_out_sin & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.7f;
-#else
-        temp16 = (lp_dly2_idx + lp_dly2_offset_L) % (sizeof(lp_dly2_buf)/sizeof(float));
-        acc += (temp1*(1.0f-input) + temp2*input)* 0.6f;
-#endif
 
         temp16 = (lp_dly3_idx + lp_dly3_offset_L + (lfo2_out_cos>>LFO_FRAC_BITS)) % (sizeof(lp_dly3_buf)/sizeof(float));
         temp1 = lp_dly3_buf[temp16++];
@@ -392,17 +387,12 @@ void AudioEffectPlateReverb::doReverb(const float* inblockL, const float* inbloc
         temp16 = (lp_dly1_idx + lp_dly1_offset_R) %  (sizeof(lp_dly1_buf)/sizeof(float));
         acc = lp_dly1_buf[temp16] * 0.8f;
         #endif
-#ifdef TAP2_MODULATED
         temp16 = (lp_dly2_idx + lp_dly2_offset_R + (lfo1_out_cos>>LFO_FRAC_BITS)) % (sizeof(lp_dly2_buf)/sizeof(float));
         temp1 = lp_dly2_buf[temp16++];
         if (temp16  >= sizeof(lp_dly2_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly2_buf[temp16]; 
         input = (float)(lfo1_out_cos & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.7f;
-#else
-        temp16 = (lp_dly2_idx + lp_dly2_offset_R) % (sizeof(lp_dly2_buf)/sizeof(float));
-        acc += (temp1*(1.0f-input) + temp2*input)* 0.7f;
-#endif
         temp16 = (lp_dly3_idx + lp_dly3_offset_R + (lfo2_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly3_buf)/sizeof(float));
         temp1 = lp_dly3_buf[temp16++];
         if (temp16  >= sizeof(lp_dly3_buf)/sizeof(float)) temp16 = 0;

@@ -675,7 +675,7 @@ local function move(e, v)
   e.move(v)
   targets.moved(e.t, e.t.tg)
   e.left = position(e)
-  synth.parameter_changed()   -- (synth requires this module)
+  synth.parameter_changed()
 end
 
 function M.no_knob(ch)

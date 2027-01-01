@@ -210,7 +210,7 @@ local function place(list, v)
 end
 
 local handle                    -- M.event, forward
-local flush                     -- the redraws C++ asked for, forward
+local flush                     -- the redraws asked for (synth.lua notes them), forward
 
 -- A change that asks for a redraw (synth.lua notes it) is redrawn at once,
 -- before the rest of the handler
@@ -1385,7 +1385,7 @@ function M.tick()
   if sched.now() - live_at >= 1e6 and not M.message_text() and not s.current then
     live_at = sched.now()
     local it = shown_where()
-    if it and it.handler and it.handler.live then S.parameter_changed() end
+    if it and type(it.handler) == "table" and it.handler.live then S.parameter_changed() end
   end
 
   flush()

@@ -534,6 +534,7 @@ local function lfo_note_on(ch)
     if l.key_sync and (not l.channel or l.channel == ch) then
       if l.beats then l.beat0 = tempo.beat() end
       l.t0 = now_us()
+      l.cycle = nil             -- (random, smooth: a new value, in its first cycle again)
     end
   end
 end
@@ -1093,8 +1094,12 @@ end
 function M.get()
   local m, list = copy(perf), {}
   if m and type(m.routes) == "table" then       -- (without the free numbers)
-    local kept = {}
-    for _, r in ipairs(m.routes) do if r then kept[#kept + 1] = r end end
+    local kept, now = {}, {}                    -- now[a route's number] = the one it gets
+    for i, r in ipairs(m.routes) do if r then kept[#kept + 1] = r now[i] = #kept end end
+    for _, r in ipairs(kept) do                 -- (what moves a route's depth goes with it; one that is gone: a free number)
+      local of = type(r.target) == "string" and tonumber(r.target:match("^mod%.route(%d+)%.depth$"))
+      if of then r.target = ("mod.route%d.depth"):format(now[of] or math.min(#kept + 1, M.Routes)) end
+    end
     m.routes = kept
   end
   local last_one = 0
@@ -1168,6 +1173,7 @@ end
 
 function M.clear()
   routes, perf, sources = {}, nil, {}
+  standard = false              -- (no macros of its own: M.Standard's again, as one is moved)
   set_macros()
   lfo_slots.clear()
   eg_slots.clear()

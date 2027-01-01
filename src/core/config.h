@@ -115,7 +115,7 @@ public:
 
 	// Loads the settings with lua/config.lua. If that fails (a broken
 	// SD:/lua/config.lua, say), tries the built-in config.lua; if that
-	// fails too, every setting has its default. Returns false then.
+	// fails too, every setting has its default. Returns false if the first failed.
 	bool Load (CLuaEngine *pLua);
 	// The same with the built-in Lua modules only (not those on the SD card)
 	bool LoadBuiltIn (CLuaEngine *pLua);

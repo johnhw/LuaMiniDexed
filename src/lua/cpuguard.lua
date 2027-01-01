@@ -28,7 +28,7 @@
 --
 -- Never fewer than M.Least. Each change is logged, with its reason. The
 -- notes given up fade out over a block (no click): those released and
--- quietest first, keys held last (md_voices_set, the adapter's SetVoices).
+-- quietest first, keys held last (md_voices_set, CSynthEngine::SetVoices).
 --
 --   cpuguard.configure(cfg)   starts or stops it, as engine.cpu_guard
 --                             says (main.lua's boot; again when it changes)
