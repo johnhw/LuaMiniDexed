@@ -874,7 +874,10 @@ void Dexed::setOpPitch(uint8_t op, float semitones)
   if (op_pitch[5 - op] == pitch)
     return;
   op_pitch[5 - op] = pitch;
-  controllers.opPitchChanged();
+  bool any = false;
+  for (int32_t p : op_pitch)
+    any = any || p != 0;
+  controllers.opPitchChanged(any);
 }
 
 void Dexed::setOpAmountOffset(uint8_t op, int offset)

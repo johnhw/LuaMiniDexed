@@ -140,8 +140,8 @@ class Controllers {
     const int32_t *tuning;
 
     uint8_t opSwitch;
-    // MiniDexed: what a note's frequencies were set for (Dx7Note::freq_switch_): the operators on, and above them a
-    // count of the changes to Dexed::op_pitch. One word, so that a note asks no more than it did
+    // MiniDexed: what a note's frequencies were set for (Dx7Note::freq_switch_): the operators on, above them a
+    // count of the changes to Dexed::op_pitch, and the top bit: one of those is not 0. One word, so that a note asks no more than it did
     // SHARED: a curve (core 1) and core 0 set it, the rendering core reads; guard: lock m_SpinLock; the lock is CToneGenerator's
     uint16_t freqs_for;
 
@@ -149,7 +149,8 @@ class Controllers {
       opSwitch = ops;
       freqs_for = (freqs_for & 0xff00) | ops;
     }
-    void opPitchChanged() { freqs_for += 0x100; }
+    void opPitchChanged(bool any) { freqs_for = (any ? 0x8000 : 0) | ((freqs_for + 0x100) & 0x7f00) | opSwitch; }
+    bool opPitchMoved() const { return freqs_for & 0x8000; }
 
     FmMod wheel;
     FmMod foot;

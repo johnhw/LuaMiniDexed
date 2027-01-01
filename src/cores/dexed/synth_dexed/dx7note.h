@@ -234,7 +234,8 @@ class Dx7Note {
     void planShape(Unit &unit, FastUnitBase::Note &note, unsigned sounding, FastShapes &shapes, bool mix, int32_t *fb_buf);
     unsigned planLevels(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
 #endif
-    void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
+    // (Moved: an operator's pitch is, setOpPitch)
+    template <bool Moved> void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
     Env env_[6];
     FmOpParams params_[6];
     PitchEnv pitchenv_;
