@@ -62,7 +62,7 @@ A fuzz is random and slow, and may change the card: run [`qemu/make-sd.sh`](../q
 
 **In the host kernel:** `tests/run-fuzz.sh --host [--san] [--cardfail "R W"] [NAME|all] [SECONDS [SEED]]` runs the same fuzz in [`hostkernel`](hostkernel/README.md), some
 15 to 40 times as fast (SECONDS are its own clock's), on a card of its own (`tests/hostkernel/out/NAME/`); `--san` with the sanitizers, whose reports fail it;
-`all` the four at once. The medium tranche has `all 120 7` (half a minute: a regression of what the seeds found), full `--seeds 3 all 3000 random` (three seeds of each at once:
+`all` the four at once. The medium tranche has `all 120 7` (half a minute: a regression of what the seeds found), full `--seeds 3 all 1100 random` (three seeds of each at once:
 a seed of its own each time, said first), beside QEMU's 60 s. `--cardfail "R W"` (after `--san`) has the card fail one read in R
 and one write in W after the boot, so that what follows a failure is fuzzed: medium has `"50 10" all 120 11`, full `"20 5" all 1200 random`. `--seeds K` runs K seeds at once (SEED to SEED+K-1), each on a card of its own: full's long row has three.
 `--coverage` (not with `--san`) measures instead: the JIT off, each Lua function the fuzz calls noted, and

@@ -3,6 +3,7 @@
 # budget light 5
 # budget medium 15
 # budget full 120
+# budget endurance 1440
 # budget ui 150
 #
 # A row: tranche, lane, minutes, name, command. Lanes: "host" is this computer; "pi" the Pi 4, at the same time as the

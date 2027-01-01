@@ -224,7 +224,7 @@ lane() {
 		0)
 			echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed"
 			# (what a row says to do while it passes: the editor's engine older than its sources, say)
-			grep -a "^engine: OLDER\|^report: " "$OUT/$id.log" | sed 's/^/  /' ;;
+			grep -a "^engine: OLDER\|^report: \|^audiopath: THAT KERNEL" "$OUT/$id.log" | sed 's/^/  /' ;;
 		77) echo "$id: NOT TESTED ($(tail -1 "$OUT/$id.log"))"; echo "$id" >> "$OUT/untested" ;;
 		*)
 			echo "$id: FAILED ($took): $OUT/$id.log"
