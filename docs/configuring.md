@@ -1434,7 +1434,7 @@ With `bluetooth.midi = true` a tablet, a phone or a computer finds the Pi by its
 Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clock as any other.
 
 1. **The kernel,** built with `BLE=1` ([how](../src/ble/README.md)).
-2. **`enable_uart=1` in `config.txt`,** under `[all]`. It holds a clock still by which the Pi talks to its Bluetooth chip. That this is enough on a Pi 4 is not seen yet.
+2. **`enable_uart=1` in `config.txt`,** under `[all]`. It holds a clock still by which the Pi talks to its Bluetooth chip.
    Serial MIDI stays on its pins.
 3. **The chip's firmware** in `firmware/` on the card, under the chip's name: `BCM4345C0.hcd` for a Pi 3 A+, 3 B+ and 4, `BCM4345C5.hcd` for a Pi 400, `BCM43430A1.hcd` for a Pi 3 B. They are in Raspberry Pi's
    [bluez-firmware](https://github.com/RPi-Distro/bluez-firmware/tree/master/debian/firmware/broadcom), under Cypress's licence, which is beside them: you may use them with that chip. (A Zero 2 W: `SYN43430A1.hcd` or `SYN43430B0.hcd` from
@@ -1446,7 +1446,7 @@ Bluetooth Low Energy). To it, it is the device `ble`, with thru, hooks and a clo
 - It is off in a safe boot and the lockdowns. After a fault it stays off until the next start, with the reason in the menu's Problems; the sound goes on.
 - On the console, `bluetooth` shows all there is to know about it: **please send these lines with a report.** `bluetooth on` and `off` switch it at once, `bluetooth ask` only asks the chip what it is.
 
-Not known yet: whether Wi-Fi beside it suffers (the two share an antenna), whether every host connects without pairing, and what it costs the notes from elsewhere.
+Tried on a Pi 4 with an iPhone or iPad: it connects without pairing, and Wi-Fi beside it is as fast as before. Not tried yet: a Mac, Android, Windows, and other Pis.
 
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
 voice or operator parameter, an effect's parameter. MIDI → Learn has:

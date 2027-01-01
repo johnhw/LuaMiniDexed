@@ -200,7 +200,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 
 ## Not tried on real hardware
 
-- **MIDI over Bluetooth** (`bluetooth.midi`, built on 27 December 2026): on no real chip and no real phone. [The trial](ble.md#the-trial-on-a-real-pi) waits for the user's word, as Wi-Fi is the same chip's.
+- **MIDI over Bluetooth** (`bluetooth.midi`): works on a Pi 4 with an iPhone or iPad, both ways, since 1 January 2027. [Not tried](ble.md#the-trial-on-a-real-pi): a Mac, Android, Windows, other Pis, and the setting on from the boot.
 - **Sound to a USB audio interface** (`sound.also_usb`, built on 27 December 2026): on no real controller and no real interface. A C-Media dongle first, then a class 2.0 interface, then one
   with MIDI; the steps, in order, are in [`usb-audio.md`](usb-audio.md#the-day-that-one-is-plugged-in). What decides is what its interrupts take from the notes under load.
 - **Recordings in the background** (`record.save = "background"`; why and how: [`background-saving.md`](background-saving.md)): on no Pi yet. On the Pi 4, in this order:

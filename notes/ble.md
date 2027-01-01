@@ -3,7 +3,7 @@
 > **Read it** before you change MIDI over Bluetooth ([`src/ble/`](../src/ble/README.md)), try it on a Pi, or put it in a release.
 > **State:** built, an experiment, off by default, and only in a kernel made with `BLE=1` for a Pi 3 or 4. It has met no real chip or phone.
 > **In short:** a tablet, phone or computer connects to the Pi and plays it. NimBLE's host runs in one task, and the mini UART reaches the chip, so serial MIDI keeps its own. A fault ends Bluetooth, never the synth, and is not tried again by itself.
-> A console over it was weighed and left out. Next: [the trial on a real Pi](#the-trial-on-a-real-pi).
+> A console over it was weighed and left out. Tried on a Pi 4: [the trial on a real Pi](#the-trial-on-a-real-pi).
 
 ## The chip
 
@@ -68,7 +68,15 @@ network nor cable; telnet, the serial port and scripts over MIDI do more.
 
 ## The trial on a real Pi
 
-**It waits for the user's word,** and for a day when somebody can pull the plug: Wi-Fi is the same chip's. The mini UART and GPIO 30 to 33 are used, never the chip's power lines.
+**Done on 1 January 2027,** on a Pi 4, all but step 6's `notelag.lua`. It works, both ways:
+
+- **The chip answered only once the line's handshake was turned round** (`CNTL_HANDSHAKE`, [`btuart.cpp`](../src/ble/btuart.cpp)): low is ready, for both sides. `enable_uart=1` is enough. Its firmware takes 6.2 s.
+- **An iPhone or iPad** found it in GarageBand and in MIDI Wrench, with no pairing: an interval of 15 ms. 120 notes and 470 other messages came, no byte was lost on the line, no chunk was late; a note waited 0.08 ms on the Pi, 0.29 at the most. A scale from the Pi was heard in GarageBand, and all that came was echoed. (GarageBand itself sent no notes.)
+- **Wi-Fi beside it:** 2 MB up in 4.7 to 6.7 s and down in 0.6 to 0.8 s, as without it, and whole.
+- **Mended by it too:** the chip is left at the rate that the next start begins with (`on` after `load` had no answer), and its name is asked by the right command. The made-up chip had the same mistake in it.
+- **Not tried:** a Mac, Android, Windows; a real phone that goes with a note held (the made-up one does); a Pi 3 or Zero 2 W; `bluetooth.midi = true` from the boot.
+
+**To do it again,** on a day when somebody can pull the plug: Wi-Fi is the same chip's. The mini UART and GPIO 30 to 33 are used, never the chip's power lines.
 
 1. Build with `BLE=1` from a commit. Copy the image as `kernel8-try.img`, and a `tryboot.txt`: the card's `config.txt` with that kernel and `enable_uart=1`. The setting stays off. `lua require("native").md_tryboot()` starts it once. **Not `deploy.py try`,** which installs it: this way any restart brings the old kernel and clock back.
    (The setting's check reads `config.txt`, so for this one start: `lua require("bluetooth").ConfigTxt = "SD:/tryboot.txt"`.)
