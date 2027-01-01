@@ -794,8 +794,18 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	}
 	if (nControl == CTG::ControlPanic && nValue == 0)
 		for (unsigned i = CTG::ControlSustain; i <= CTG::ControlHold; i++) m_uchControl[nTG][i] = 0;
-	// (a drone outlives all notes off: a visitor's keyboard sends one. All its keys are the drone's)
-	if (nControl == CTG::ControlNotesOff && nValue == 0 && m_nTGParam[nTG][TGParamDrone] != 0) return;
+	// (a drone outlives all notes off: a visitor's keyboard sends one. A key that was down before Drone was turned on is none
+	// of its, and is let go)
+	if (nControl == CTG::ControlNotesOff && nValue == 0 && m_nTGParam[nTG][TGParamDrone] != 0)
+	{
+		for (int nKey = 0; nKey < 128; nKey++)
+		{
+			if (m_nKeyPitch[nTG][nKey] < 0 || IsDroned (nTG, nKey)) continue;
+			TGKeyUp (nTG, m_nKeyPitch[nTG][nKey], 0);
+			m_nKeyPitch[nTG][nKey] = -1;
+		}
+		return;
+	}
 	// (their notes have ended: a key still held has none, and its key up must not end another key's
 	// that is at the same pitch by now)
 	if ((nControl == CTG::ControlPanic || nControl == CTG::ControlNotesOff) && nValue == 0)

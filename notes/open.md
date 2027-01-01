@@ -76,6 +76,13 @@ Stage 31 of the [plan](plan-1.8.md), from a light persona review of 1 January 20
 - **A pack on a real drive:** its samples copied and played in place are tried in the kernel on this computer, with a folder for the drive.
 - **Samples of the same name** on a drive and on the card: the drive that the performance came from wins, until another performance is loaded.
 
+## Left by the hunt of 1 January 2027
+
+Found, minor, and not mended. The reports: `~/build/hunt-2027-01-01/`, on the user's computer.
+
+- **A droned note whose voice was taken** by another needs its key twice to sound again: the first press ends a drone that nobody hears. The engine does not know which keys have a voice still.
+- **A USB drive swapped for another within half a second,** or while a file is written, keeps the first one's name and free space, so that `record.target` by name may mean the wrong drive. The driver would have to count connections.
+
 ## For lua-1.9
 
 Put in by the user on 1 January 2027. Nothing here is begun before lua-1.8 is out.

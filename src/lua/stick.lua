@@ -246,9 +246,9 @@ function M.install(root, done)
         hooks.run("file.changed", "SD:/controllers/x.lua", "write")
         if done then done(ok, why) end
       end, fn = function()
-        storage.hold(root, true)
+        storage.hold(root, true, "install")
         local ran, ok, why = pcall(install, d)
-        storage.hold(root, false)
+        storage.hold(root, false, "install")
         if not ran then return nil, tostring(ok) end
         return ok, why
       end }

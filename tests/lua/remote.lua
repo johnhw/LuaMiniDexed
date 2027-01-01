@@ -384,6 +384,20 @@ function M.run(log)
   synth.set(2, "volume", 70)
   now, n = told(200, "other", 3)
   check(now["tg2.volume"] == 70 and now.number == number, "has its own")
+  do    -- two links that read at once: each is answered, with its own text
+    sent = {}
+    message("one", 0, Header, { C.get, upload.Texts.description })
+    message("two", 0, Header, { C.get, upload.Texts.performance })
+    local from = N.md_clock_us()
+    while #sent < 2 and N.md_clock_us() - from < 5e6 do sched.run() end
+    local first = {}
+    for _, device in ipairs { "one", "two" } do
+      sent = {}
+      message(device, 0, Header, { C.read, 0, 0 })
+      first[device] = sent[1] and sent[1].bytes:byte(5) == C.send and sent[1].bytes
+    end
+    check(first.one and first.two and first.one ~= first.two, "two links: each its own text")
+  end
   -- two pages on one link: each its own, and neither begins again as the other goes on
   ask { watch = {} }
   ask { watch = { "tg1.volume" }, page = 1 }

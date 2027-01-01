@@ -235,7 +235,8 @@ local function performance_received(t, text, device, cable)
     local seq
     if saved then
       local at = performance.where()
-      seq = (at.bank - 1) * 128 + at.id - 1
+      -- (14 bits: a drive's bank, 129 and up, has no place in them. 0: none is said)
+      seq = at.bank <= 128 and (at.bank - 1) * 128 + at.id - 1 or 0
     end
     answer(device, cable, End, saved and St.ok or St.store_failed, seq)
   end) then return St.store_failed end
@@ -276,7 +277,8 @@ local function unload(data, n)
 end
 
 -- Sending the performance, or another text (GET, then READ for each piece)
-local outgoing = nil            -- the text GET made
+local outgoing = {}             -- [link] = the text GET made, each link's its own: two pages may read at once
+local function link_of(device, cable) return tostring(device) .. ":" .. tostring(cable or 0) end
 local send_buf = ffi.new("uint8_t[?]", math.max(15, 12 + math.ceil(M.SendChunk * 8 / 7)))       -- (GET's answer: 15)
 
 local function put_number(buf, i, v, k)
@@ -315,11 +317,11 @@ function make.bank(data, more)
   return require("json").encode(bank)
 end
 
-local making = nil              -- the work that makes GET's text
+local making = {}               -- [link] = the work that makes GET's text
 
 -- text made, and said how long it is
 local function announce(what, device, cable, text)
-  outgoing = text
+  outgoing[link_of(device, cable)] = text
   local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
   if hash < 0 then hash = hash + 4294967296 end
   local i = send_head(Get)
@@ -334,12 +336,13 @@ local function get(device, cable, data, n)
   local what
   for name, k in pairs(M.Texts) do if k == data[5] then what = name end end
   if not what or n < 7 then return St.bad_message end
-  if making then making:cancel() end
-  outgoing = nil
+  local link = link_of(device, cable)
+  if making[link] then making[link]:cancel() end
+  outgoing[link] = nil
   local later, status = false, St.ok            -- (later: the answer to this message has gone)
   local performance = what == "performance" and require "performance"
   local gone = false                            -- (another performance: the text would be of two)
-  making = select(2, hooks.as(false, sched.work, function(step)
+  making[link] = select(2, hooks.as(false, sched.work, function(step)
     -- (data is gone after the first pass: only a bank's number is in it, and is read at once)
     return make[what](data, n - 7, function()
       step()
@@ -347,7 +350,7 @@ local function get(device, cable, data, n)
       if gone then error("busy", 0) end
     end)
   end, function(ok, text, why)
-    making = nil
+    making[link] = nil
     if ok and text then
       announce(what, device, cable, text)
       return
@@ -356,7 +359,7 @@ local function get(device, cable, data, n)
     status = gone and St.busy or ok and why or St.bad_message
     if later then answer(device, cable, Get, status) end
   end))
-  making:go()
+  making[link]:go()
   later = true
   return status
 end
@@ -364,7 +367,7 @@ end
 local function read(device, cable, data, n)
   if n ~= 8 then return St.bad_message end
   local seq = number(data, 5, 2)
-  local text = outgoing
+  local text = outgoing[link_of(device, cable)]
   local from = seq * M.SendChunk
   if not text or from >= #text then return St.no_transfer, seq end
   local i = send_head(Read)
@@ -446,8 +449,8 @@ end
 config.on_change({ "lua.script_sysex", "lua.script_sysex_network" }, M.configure)
 
 function M.reset()
-  if making then making:cancel() end
-  outgoing, transfer, making = nil, nil, nil
+  for _, work in pairs(making) do work:cancel() end
+  outgoing, transfer, making = {}, nil, {}
 end
 
 return M

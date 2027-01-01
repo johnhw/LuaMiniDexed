@@ -6,8 +6,8 @@
 --   storage.label(volume)      a mounted drive's name, "MYTAKES", as a computer shows it; nil: it has none
 --   storage.named(name)        the mounted drive of that name (capitals or not): its volume; the first, if two have it; or nil
 --   storage.first()            the first drive that is mounted: its volume, or nil
---   storage.hold(volume, on)   a file is being written there (record.lua's
---                              save): it is not let go meanwhile
+--   storage.hold(volume, on [, who])   a file is being written there (record.lua's save; who: another's,
+--                              each for itself): it is not let go meanwhile
 --   storage.writing(volume)    true while one is (held)
 --   storage.poll()             (the boot starts it every M.PollMs; tests)
 --
@@ -39,7 +39,7 @@ local InUse = -16
 local state = {}                -- volume = true (mounted), false (not mountable)
 local why = {}                  -- volume = why it was not mountable
 local label = {}                -- volume = its name
-local held = {}                 -- volume = true while a file is written there
+local held = {}                 -- [volume] = { [who] = true } while files are written there
 
 function M.mounted(volume)
   local s = state[volume]
@@ -61,10 +61,12 @@ function M.named(name)
   end
 end
 
-function M.hold(volume, on)
-  held[volume] = on or nil
+function M.hold(volume, on, who)
+  local by = held[volume] or {}
+  by[who or "recorder"] = on or nil
+  held[volume] = next(by) and by or nil
 end
-function M.writing(volume) return held[volume] == true end
+function M.writing(volume) return held[volume] ~= nil end
 
 local function changed(volume)
   if package.loaded.stick then require("stick").changed(volume) end
