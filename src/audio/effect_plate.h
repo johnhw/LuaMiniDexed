@@ -18,8 +18,9 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // The plate reverb at any sample rate. Its delay lines and filters are in samples, for 44.1 or 48 kHz:
-// at 96 kHz its tail was half as long and brighter. So at a higher rate it runs at a half or a quarter
-// of it, between a half-band filter down and one up. At 44.1 and 48 kHz it is the plate alone.
+// at 96 kHz its tail was half as long and brighter, and at 22.05 kHz twice as long. So at a higher rate it runs
+// at a half or a quarter of it, between a half-band filter down and one up, and at a lower one at twice it, between
+// one up and one down. At 44.1 and 48 kHz it is the plate alone.
 //
 #ifndef _effect_plate_h
 #define _effect_plate_h
@@ -31,8 +32,9 @@ class CPlateReverb : public AudioEffectPlateReverb
 {
 public:
 	CPlateReverb (float fSampleRate)
-	:	AudioEffectPlateReverb (fSampleRate / (1 << Halvings (fSampleRate))),
-		m_nHalvings (Halvings (fSampleRate))
+	:	AudioEffectPlateReverb (Doubled (fSampleRate) ? 2 * fSampleRate : fSampleRate / (1 << Halvings (fSampleRate))),
+		m_nHalvings (Halvings (fSampleRate)),
+		m_bDoubled (Doubled (fSampleRate))
 	{
 	}
 
@@ -41,12 +43,28 @@ public:
 	{
 		return fSampleRate > 135000.0f ? 2 : fSampleRate > 68000.0f ? 1 : 0;
 	}
+	static bool Doubled (float fSampleRate)	{ return fSampleRate < 34000.0f; }
 
 	// Writes the wet signal for the send's input; nFrames is a multiple of 4 (a chunk is of whole
 	// blocks: config.lua, sound.chunk_size), at most MaxFrames
 	static const unsigned MaxFrames = 4096;
 	void Process (const float *pInL, const float *pInR, float *pOutL, float *pOutR, unsigned nFrames)
 	{
+		if (m_bDoubled)
+		{
+			const unsigned Most = MaxFrames / 4;
+			for (; nFrames > 0; pInL += Most, pInR += Most, pOutL += Most, pOutR += Most)
+			{
+				const unsigned n = nFrames < Most ? nFrames : Most;
+				m_Up[0][0].Up (pInL, m_Low[0], n);
+				m_Up[1][0].Up (pInR, m_Low[1], n);
+				doReverb (m_Low[0], m_Low[1], m_Low[0], m_Low[1], 2 * n);
+				m_Down[0][0].Process (m_Low[0], pOutL, n);
+				m_Down[1][0].Process (m_Low[1], pOutR, n);
+				nFrames -= n;
+			}
+			return;
+		}
 		if (m_nHalvings == 0)
 		{
 			doReverb (pInL, pInR, pOutL, pOutR, nFrames);
@@ -85,6 +103,7 @@ public:
 
 private:
 	const unsigned m_nHalvings;
+	const bool m_bDoubled;
 	CHalfBand m_Down[2][2], m_Up[2][2];		// each channel's, the outer and the inner
 	float m_Low[2][MaxFrames / 2];
 	float m_Middle[MaxFrames / 2];

@@ -424,7 +424,7 @@ How it goes:
     held is cleared once it is no longer heard, so nothing clicks. A panic clears the reverb and the delay, and they hear nothing for
     15 ms, in which the stopped notes end; the inserts are left alone, as another TG may be playing through them.
 14. **The plate reverb runs at 44.1 or 48 kHz whatever the sample rate** ([`effect_plate.h`](../src/audio/effect_plate.h)): its lines are in samples, and it was half as
-    long at 96 kHz. Below 44.1 kHz it is still longer than it should be.
+    long at 96 kHz and twice as long at 22.05. At 32 kHz it runs at 64, a quarter shorter than at 48: no halving or doubling comes nearer.
 15. **The local network is trusted, and the Internet not reached** (`network.local_only`): one check, in the IP
     layer, and none in the services ([`src/net/README.md`](../src/net/README.md)).
 16. **The box starts at the volume it was left at** (the user, 29 December 2026: "Remember volume"), and with what the menus set for the box (PCCH, Clock, the recorder's Mode and

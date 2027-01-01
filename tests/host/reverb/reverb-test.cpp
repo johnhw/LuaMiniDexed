@@ -464,7 +464,7 @@ static int Bench (void)
 // The plate at a rate: its tail from a burst of noise that is the same sound at each rate (below 12
 // kHz), as the time to -60 dB, and its energy and its share above 3 kHz
 struct TTail { double fSeconds, fEnergy, fHigh; };
-static TTail Tail (float fRate)
+static TTail Tail (float fRate, unsigned nHalvings)		// (halved so often, it is measured)
 {
 	CPlateReverb *p = new CPlateReverb (fRate);
 	Defaults (*p);
@@ -472,7 +472,6 @@ static TTail Tail (float fRate)
 	std::vector<double> Energy;
 	double fAll = 0, fHigh = 0;
 	float fLow = 0;
-	const unsigned nHalvings = CPlateReverb::Halvings (fRate);	// (all is measured at the same rate)
 	CHalfBand Down[2];
 	const float k = 1.0f - expf (-2.0f * (float) M_PI * 3000.0f / (fRate / (1 << nHalvings)));
 	for (unsigned n = 0; n < nFrames; n += Block)
@@ -505,9 +504,11 @@ static TTail Tail (float fRate)
 
 static int Rates (void)
 {
-	for (float fRate : { 88200.0f, 96000.0f, 176400.0f, 192000.0f })
+	for (float fRate : { 22050.0f, 24000.0f, 88200.0f, 96000.0f, 176400.0f, 192000.0f })
 	{
-		const TTail t = Tail (fRate), At48 = Tail (fmodf (fRate, 48000.0f) == 0 ? 48000.0f : 44100.0f);
+		// (both measured at the same rate: below 44.1 kHz at the lower one's)
+		const bool bLow = fRate < 44100.0f;
+		const TTail t = Tail (fRate, CPlateReverb::Halvings (fRate)), At48 = Tail (fmodf (fRate, 24000.0f) == 0 ? 48000.0f : 44100.0f, bLow);
 		printf ("the plate at %.0f Hz: %.2f s to -60 dB, energy %.2f dB, %.3f of it high\n", fRate, t.fSeconds,
 			10 * log10 (t.fEnergy / At48.fEnergy), t.fHigh);
 		Check (fabs (t.fSeconds / At48.fSeconds - 1) < 0.02 && fabs (10 * log10 (t.fEnergy / At48.fEnergy)) < 0.1
