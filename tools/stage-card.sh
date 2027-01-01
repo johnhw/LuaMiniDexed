@@ -57,10 +57,24 @@ c7ef88436750a443456256b3565341032969dfc985e141def01c87db3821beea  fixup4.dat
 b9c512d0dd89c294a019e648ae9d6c7651177de151e0a72be5ffb157a6cbdcd7  start4.elf
 ed0b743954a5379de9b34383a762830396183814c385c46e7c109242400e30cb  start4cd.elf"
 part() { [[ ",$PARTS," == *",$1,"* ]]; }
+# all_there DIR NAME...: each of these is there, and not empty. (Circle's makefiles fetch with wget -O, which leaves an
+# empty file where it failed, and the one for boot/ then goes on and ends well)
+all_there() {
+	local dir=$1 f
+	shift
+	[ $# -gt 0 ] || return 1
+	for f in "$@"; do [ -s "$dir/$f" ] || return 1; done
+}
 
 if part boot; then
 	BOOT=$CIRCLE/boot
-	[ -f "$BOOT/start4.elf" ] || (cd "$BOOT" && make)
+	# (the names that its makefile fetches)
+	FILES=$(make -s --no-print-directory -C "$BOOT" --eval='names: ; @echo $(FILES) $(OVERLAYS)' names)
+	# shellcheck disable=SC2086
+	if ! all_there "$BOOT" $FILES; then
+		make -C "$BOOT" && all_there "$BOOT" $FILES ||
+			{ rm -f "$BOOT/start4.elf"; echo "stage-card.sh: the boot files did not all download ($BOOT): run it again" >&2; exit 1; }
+	fi
 	if [ ! -f "$BOOT/armstub8-rpi4.bin" ]; then
 		. "$CLONE/tools/toolchain.sh"
 		(use_toolchain aarch64-none-elf || { echo "stage-card.sh: no aarch64-none-elf toolchain, for the armstub" >&2; exit 1; }
@@ -160,8 +174,10 @@ if part firmware; then
 	FW=${HW_CACHE:+$HW_CACHE/firmware}
 	FW=${FW:-$DEST/firmware}
 	mkdir -p "$FW" "$DEST/firmware"
-	[ -f "$FW/brcmfmac43455-sdio.bin" ] ||
-		(cd "$FW" && make -f "$CIRCLE/addon/wlan/firmware/Makefile")
+	# (its makefile stops at the first that fails: with the last one there, all are)
+	LAST="brcmfmac43455-sdio.raspberrypi,5-model-b.clm_blob"
+	all_there "$FW" brcmfmac43455-sdio.bin "$LAST" || make -C "$FW" -f "$CIRCLE/addon/wlan/firmware/Makefile" ||
+		{ rm -f "$FW/$LAST"; echo "stage-card.sh: the Wi-Fi firmware did not all download ($FW): run it again" >&2; exit 1; }
 	[ "$FW" = "$DEST/firmware" ] || cp "$FW"/* "$DEST/firmware/"
 fi
 if part wifi; then
