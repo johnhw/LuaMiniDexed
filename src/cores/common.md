@@ -121,8 +121,11 @@ As the code has it on 30 December 2026. "Not recorded" means that neither the co
 | `epiano` | the voice's parameters | all but the pitch and the level are heard from the next note on, moved by a route or a knob | a strike works the sound out from them, as the instrument does ([`README.md`](epiano/README.md)) |
 | `epiano` | controllers: amplitude | as `sid`, `sampler`, `retro`: a tremolo is a route | the same |
 | `epiano` | mono, legato | the tine goes on, bent to the next key | it was struck once |
+| `piano` | oversampling | none | should not: nothing in it makes partials that could fold back, so twice the rate would give the same sound at twice the price |
+| `piano` | the voice's parameters | as `epiano`: all but the pitch and the level from the next note on | the same |
+| `piano` | controllers: amplitude | as `sid`, `sampler`, `retro`: a tremolo is a route | the same |
 | `pad` | `phase` | notes always start anywhere, as the DX7's do by default, with no setting for it | not recorded |
 | `retro` | microtuning, glides | with an oscillator's Key Track off it plays middle C whatever the key, in equal temperament. The bend, detune and a note's own pitch still work | the voice asks for it, for a noise in a drum ([`README.md`](retro/README.md)) |
 | `retro` | controllers | with Frames above 0 they take effect only so many times a second | a game did it so ([`README.md`](retro/README.md)) |
 
-The most notes of a TG (`MaxVoices`) are 64 for the DX7, `epiano` and the square, 32 for the pad, the sampler, `retro` and `analog`, and 16 for the SID, by what a note costs ([`engines.md`](../../notes/engines.md)).
+The most notes of a TG (`MaxVoices`) are 64 for the DX7, `epiano` and the square, 32 for the pad, the sampler, `retro`, `analog` and `piano`, and 16 for the SID, by what a note costs ([`engines.md`](../../notes/engines.md)).

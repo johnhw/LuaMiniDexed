@@ -1,0 +1,21 @@
+{
+	"parts": [["sound", "Sound"], ["movement", "EGs, LFOs, routes"]],
+	"groups": [
+		{ "group": "", "title": "The piano", "part": "sound", "items": [
+			"hammer",
+			"touch",
+			"board",
+			"ring",
+			"detune",
+			"stiffness",
+			"decay",
+			"release",
+			{ "row": ["coarse", "fine"] },
+			"level" ] },
+		{ "group": "eg1", "part": "movement" },
+		{ "group": "eg2", "part": "movement" },
+		{ "group": "lfo1", "part": "movement" },
+		{ "group": "lfo2", "part": "movement" },
+		{ "group": "route", "part": "movement" }
+	]
+}

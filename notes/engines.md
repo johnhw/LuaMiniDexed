@@ -1,7 +1,7 @@
 # The engines: a SID, a sampler, pads and old chips
 
 > **Read it** before you change a core but `dexed`, or pick an engine. How they are used: [their READMEs](../src/cores/README.md).
-> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026) `analog` and `epiano` (1 January 2027) are built, not yet heard.
+> **State:** the first three are built, measured on a Pi 4 and heard; `retro` (29 December 2026), `analog`, `epiano` and `piano` (1 January 2027) are built, not yet heard.
 > **In short:** `sid` is reSID 0.16, a whole chip for each note; `sampler` is TinySoundFont, with 16-bit samples and its files checked before use, as it believed them; `pad` is our own PADsynth; `retro` is our own too, lines with rounded steps.
 > A DX7 note takes 1.2 us a block, a sampler's voice 1.1, a pad's note 3, a SID's 3 to 5. Files are read 16 KB a pass, since notes wait for the main loop.
 
@@ -272,3 +272,14 @@ Made on 1 January 2027, after Frodhes: why it, and how it was brought in, is in 
 | 32 TGs of 32 notes | 1,291 us of the 2,666 there are: none late |
 
 A note's four modes are one vector, so a mode left out saves nothing; the pickup's curve is worked out for the whole sub-block after them, four samples at a time.
+
+## The piano: `src/cores/piano`
+
+An experiment of [the plan](plan-1.8.md)'s, built on 1 January 2027 from the commuted piano in Faust's copy of the Synthesis ToolKit ([its README](../src/cores/piano/README.md) has how it works and what was changed).
+
+- **What it costs:** 4.75 µs a note a block on a Pi 4 (5.1 with an LFO on the pitch): three times the electric piano, half the limit set for it. 32 TGs of 32 notes are too many (3,741 µs of 2,666); some 700 notes fit.
+  Nearly all of it is a loop that goes sample by sample, two strings side by side. Four strings of two notes at once would be some 2.5 to 3, if it is wanted.
+- **Measured on a computer, not heard yet:** in tune to 2 cents from 44.1 to 192 kHz; from C2 to C6 a note falls at 10 to 32 dB a second at first, and at 4 to 8 after the first second; the keys within 1 dB of where they are to be.
+- **The noise makes the note.** A string takes from the knock only what is at its partials, so chance decides which are loud: with one noise for all, the fundamentals of nine keys from A0 to C5 differed by 24 dB. The best of 200 noises for each key are in `voicing.h`.
+- **A moved delay feeds its string:** with the pitch thrown 200 cents up and down hundreds of times a second and hardly any loss, a note grew without end. Above 8 (18 dB over full scale) the string now loses half in each block.
+- **What would make it a better piano,** in the order of what it would give: strings that sound along with the pedal down, a third string, a body of more than noise, half a pedal. If it is heard and not liked, take it out.
