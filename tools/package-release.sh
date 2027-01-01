@@ -11,6 +11,9 @@
 #   MiniDexed-VERSION-editor.zip the patch editor alone (patch_editor/:
 #                                site/, serve.py, README.txt, and the pages in
 #                                one file each, tools/editor-single.py)
+#   MiniDexed-VERSION-dx7-kernels.zip   the kernels with the DX7 alone, to copy
+#                                over the card's (which have every synth of
+#                                tools/synths.sh), with a README.txt
 #   minidexed-editor.html, minidexed-live.html   those pages again, to download
 #                                and open: what the README tells users
 #   SHA256SUMS.txt
@@ -88,22 +91,25 @@ step() { echo "== $*"; }
 step "sync to $CLONE, version $VERSION"
 sync
 
-# 3. The kernels
+# 3. The kernels: each model's with all the synths, for the card, and with the DX7 alone
+SYNTHS=$("$CLONE/tools/synths.sh")
 mkdir -p "$CLONE/sdcard"
 if [ -z "$KEEP" ]; then
-	rm -f "$CLONE"/sdcard/kernel*.img
+	rm -f "$CLONE"/sdcard/kernel*.img "$CLONE"/sdcard/dx7/kernel*.img
 	step "kernels for every model (log: $CLONE/build-hw-all.log)"
-	SYNTH_CORE=dexed bash "$CLONE/tools/build-hw-all.sh" "$CLONE" > "$CLONE/build-hw-all.log" 2>&1 ||
+	SYNTH_CORE=$SYNTHS DX7_TOO=1 bash "$CLONE/tools/build-hw-all.sh" "$CLONE" > "$CLONE/build-hw-all.log" 2>&1 ||
 		{ echo "package-release.sh: build failed: $CLONE/build-hw-all.log" >&2; exit 1; }
 fi
 KERNELS=$(cd "$CLONE/sdcard" && ls kernel*.img)
 [ "$(echo "$KERNELS" | wc -l)" -ge 5 ] || { echo "package-release.sh: kernels missing in $CLONE/sdcard: $KERNELS" >&2; exit 1; }
 # (each image says which build it is: tools/buildinfo.py's describe, and its synth cores)
-BUILD="$(git -C "$REPO" describe --tags --dirty --always) (dexed)"
+BUILD=$(git -C "$REPO" describe --tags --dirty --always)
 for k in $KERNELS; do
-	is=$(python3 -B "$CLONE/tools/deploy.py" build "$CLONE/sdcard/$k" || true)
-	[ "$is" = "$CLONE/sdcard/$k: $BUILD" ] ||
-		{ echo "package-release.sh: not a kernel of $BUILD: $is" >&2; exit 1; }
+	for kind in "$k: $BUILD ($SYNTHS)" "dx7/$k: $BUILD (dexed)"; do
+		is=$(python3 -B "$CLONE/tools/deploy.py" build "$CLONE/sdcard/${kind%%: *}" || true)
+		[ "$is" = "$CLONE/sdcard/$kind" ] ||
+			{ echo "package-release.sh: not the kernel $kind: $is" >&2; exit 1; }
+	done
 done
 
 # 4. The card's files (tools/stage-card.sh, as CI's), with the release's
@@ -113,7 +119,7 @@ step "card files"
 rm -rf "$OUT" && mkdir -p "$OUT"
 STAGE=$OUT/stage
 CARD=$STAGE/sdcard
-HW_CACHE=$CACHE SOUNDPLANTAGE=$SOUNDPLANTAGE CMDLINE_EXTRA= \
+SYNTH_CORE=$SYNTHS HW_CACHE=$CACHE SOUNDPLANTAGE=$SOUNDPLANTAGE CMDLINE_EXTRA= \
 	bash "$CLONE/tools/stage-card.sh" -b luaminidexed "$CLONE" "$CARD"
 cp "$CLONE"/sdcard/kernel*.img "$CARD/"
 grep -q '^network.enabled = true ' "$CARD/minidexed.lua" &&
@@ -155,18 +161,23 @@ IMG=$STAGE/$NAME.img
 MT=$(bash "$CLONE/tools/make-image.sh" -p -c 32 "$IMG" 7G)
 mcopy -s -i "$MT" "$CARD"/* ::/
 
-# 7. The readme
-TITLE="MiniDexed $VERSION (Lua edition)"
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$COMMIT/g" -e "s/@DATE@/$(date +%F)/g" \
-	-e "s/@UNDERLINE@/$(printf '%*s' ${#TITLE} '' | tr ' ' =)/" \
-	"$CLONE/tools/release-readme.txt" > "$STAGE/README.txt"
+# 7. The readmes
+readme() {	# TEMPLATE TITLE
+	sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$COMMIT/g" -e "s/@DATE@/$(date +%F)/g" \
+		-e "s/@UNDERLINE@/$(printf '%*s' ${#2} '' | tr ' ' =)/" "$CLONE/tools/$1"
+}
+readme release-readme.txt "MiniDexed $VERSION (Lua edition)" > "$STAGE/README.txt"
+mkdir -p "$STAGE/dx7-kernels"
+cp "$CLONE"/sdcard/dx7/kernel*.img "$STAGE/dx7-kernels/"
+readme dx7-kernels-readme.txt "MiniDexed $VERSION: kernels with the DX7 alone" > "$STAGE/dx7-kernels/README.txt"
 
 # 8. The zips
 step "zips in $OUT"
 (cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt docs lua-modules examples tools)
 (cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs lua-modules examples tools patch_editor)
 (cd "$STAGE" && zip -qr "$OUT/$NAME-editor.zip" patch_editor)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-dx7-kernels.zip" dx7-kernels)
 cp "$STAGE"/patch_editor/minidexed-*.html "$OUT/"	# (downloads of their own: the way that users are told)
-(cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" "$NAME-editor.zip" minidexed-*.html > SHA256SUMS.txt)
+(cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" "$NAME-editor.zip" "$NAME-dx7-kernels.zip" minidexed-*.html > SHA256SUMS.txt)
 ls -la "$OUT"
 echo "Kernels: $(echo $KERNELS)"

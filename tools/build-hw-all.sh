@@ -10,6 +10,8 @@
 # With SYNTH_CORE="dexed pad", these synth cores (src/cores/). Without the DX7's the
 # kernels are <clone>/sdcard/kernel*-NAME.img, by the first: they are not to take the usual ones' place.
 #
+# With DX7_TOO=1, each model's kernel with the DX7 alone as well, in <clone>/sdcard/dx7/ (a release has both).
+#
 # JOBS=N: N compilers at once (default: as many as there are processors).
 #
 # With BLE=1, MIDI over Bluetooth LE in the kernels for a Pi 3 and 4 (after BLE=1 tools/submod.sh: src/ble/README.md).
@@ -23,7 +25,7 @@ MODELS=${2:-5 4 3 2 1}
 "$(dirname "$0")/sync-to-build-clone.sh" "$CLONE"
 
 cd "$CLONE"
-mkdir -p sdcard
+mkdir -p sdcard ${DX7_TOO:+sdcard/dx7}
 for RPI in $MODELS; do
 	if [ "$RPI" -gt 2 ]; then T=aarch64-none-elf; else T=arm-none-eabi; fi
 	(use_toolchain $T || { echo "no $T toolchain (notes/build.md)" >&2; exit 1; }
@@ -35,5 +37,9 @@ for RPI in $MODELS; do
 		*)		cp "src/$k" "sdcard/${k%.img}-${SYNTH_CORE%% *}.img" ;;
 		esac
 	done
+	[ -z "${DX7_TOO:-}" ] || {
+		(use_toolchain $T && SYNTH_CORE=dexed RPI=$RPI bash -ex tools/build.sh)
+		cp src/kernel*.img sdcard/dx7/
+	}
 done
 ls -la sdcard

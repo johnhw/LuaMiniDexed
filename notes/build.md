@@ -120,7 +120,7 @@ The builds put our diffs on the submodules, which then show as modified: that's 
    place, read back, and seen to start; if any of that fails it says what runs and what is on the card.
    A card that is read-only (`boot.mode`) refuses the copy: `tools/deploy.py reboot normal`
    first, which opens it for one boot (`try` keeps it open through its trial).
-   With other synths beside the DX7: `SYNTH_CORE="dexed pad sid" tools/build-hw-all.sh "$PWD" 4`, and the same `SYNTH_CORE` for `deploy.py`, which compares
+   With other synths beside the DX7: `SYNTH_CORE="$(tools/synths.sh)"` for all that a release has, or `SYNTH_CORE="dexed pad sid" tools/build-hw-all.sh "$PWD" 4`, and the same `SYNTH_CORE` for `deploy.py`, which compares
    the Lua modules. The kernel has the usual name ([`src/cores/README.md`](../src/cores/README.md)).
 3. After a change to the Lua modules only, `tools/deploy.py lua FILE...` puts them on the card
    and resets Lua, with no kernel build.

@@ -335,16 +335,16 @@ A TG is a DX7, but it can be another synth:
 | [`epiano`](../src/cores/epiano/README.md) | an electric piano, by a physical model of its tines and pickups (after Frodhes). A kernel with it is under the GPL version 3 only |
 | [`grain`](../src/cores/grain/README.md) | clouds of grains: short pieces of a WAV file or of a computed sound, each from a place, at a pitch and to a side left to chance; slow motion, freezing, pulse trains |
 | [`pad`](../src/cores/pad/README.md) | long, soft waves made from the harmonics of a WAV file or of a computed sound, as PADsynth makes them |
-| [`piano`](../src/cores/piano/README.md) | a piano, by a model of its strings, as an experiment |
 | [`retro`](../src/cores/retro/README.md) | what the old sound chips had in common: pulse, triangle and saw with a width, shift-register noise, coarse steps |
 | [`sampler`](../src/cores/sampler/README.md) | soundfonts, SFZ and WAV files from the card, in stereo (TinySoundFont) |
 | [`sid`](../src/cores/sid/README.md) | the C64's sound chip (reSID), a whole one for each note |
 | [`square`](../src/cores/square/README.md) | a pulse wave with one envelope: the least that is a whole synth |
 <!-- end -->
 
-The releases have the DX7 alone so far: a kernel that has others is one to build, with those you name ([src/cores/README.md](../src/cores/README.md)).
+The release's card has them all. The kernels in `MiniDexed-VERSION-dx7-kernels.zip` have the DX7 alone, and one that you build has those you name ([src/cores/README.md](../src/cores/README.md)).
+A kernel with the electric piano is under the GPL version 3 only, one without it under version 3 or later.
 
-With such a kernel **each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
+**Each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
 
 - **In the menus** a TG has **Synth**, after Bank. The items after it are that synth's: its settings, its library, and its voices under Edit Voice.
   Turn back, and the voice you left is there with its edits, until you load another performance.

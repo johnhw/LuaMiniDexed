@@ -182,7 +182,7 @@ Files dropped on the page (sampler, pad). A library of voices for the described 
 
 ## What could go wrong
 
-- **The kernel may not have the synth:** releases have the DX7 alone. The page asks the Pi what it has before it sends, says which TGs will be silent, and sends nothing without a yes. A page opened with no Pi says once, at the choice, that the synth needs a kernel with it.
+- **The kernel may not have the synth:** lua-1.7 and before, and the DX7's own kernels, have the DX7 alone. The page asks the Pi what it has before it sends, says which TGs will be silent, and sends nothing without a yes. A page opened with no Pi says once, at the choice, that the synth needs a kernel with it.
 - **Stage 3 touches the heart of the editor.** That is why it is done first with one core, and the DX7's vectors decide.
 - **The engine's size and speed** are guesses until stage 2: a fifth core in a page on a phone may be too much. Then an engine for each core is loaded when it is needed, at the price of performances that mix them.
 - **Automatic panels are plain.** They are to be complete and right; a layout file is what makes one good.

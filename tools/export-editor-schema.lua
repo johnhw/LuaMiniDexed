@@ -54,8 +54,8 @@ package.preload.lfs = function() return {} end          -- (unused here)
 -- The synths but the DX7, which is all the rest of this file
 local synths, synth_names = {}, {}
 do
-  local corespec, list = require "corespec", io.popen(("ls -1 '%s/src/cores'"):format(repo))
-  for name in list:lines() do
+  local corespec, list = require "corespec", io.popen(("'%s/tools/synths.sh'"):format(repo))
+  for name in list:read("*a"):gmatch("%S+") do
     local path = ("%s/src/cores/%s/lua/%s.lua"):format(repo, name, name)
     local f = io.open(path)
     if f then

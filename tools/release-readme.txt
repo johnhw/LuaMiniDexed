@@ -3,18 +3,23 @@ MiniDexed @VERSION@ (Lua edition)
 
 MiniDexed turns a Raspberry Pi into an FM synthesizer of DX7-like tone
 generators: 1 to 64 (8 by default on a Pi 2 or 3, 16 on a Pi 4 as this card
-is set up, 32 on a Pi 5; more than 32 is experimental). In this edition, everything apart from the sound engine (the menus,
+is set up, 32 on a Pi 5; more than 32 is experimental). Each can play another
+synth in the DX7's place: a sampler, an electric piano, drums and more (TG
+menu, Synth; docs/configuring.md, Other synths). In this edition, everything apart from the sound engine (the menus,
 MIDI handling, settings, performances) is written in Lua. You can change it, or
 add to it, by putting Lua files on the SD card. No rebuilding is needed.
 
 Built from commit @COMMIT@ on @DATE@.
 
-There are three zips:
+There are four zips:
 
   MiniDexed-@VERSION@-image.zip   an SD card image: all you need to play
   MiniDexed-@VERSION@-files.zip   the same card's files, for tinkering, and
                                   the patch editor
   MiniDexed-@VERSION@-editor.zip  the patch editor alone
+  MiniDexed-@VERSION@-dx7-kernels.zip
+                                  kernels with the DX7 and no other synth, to
+                                  copy over the card's: its README says what for
 
 The image is complete. Write it to a card, put the card in the Pi and play:
 the program, settings and performances are on it, and the Lua code is built
@@ -174,7 +179,13 @@ Documentation (docs/ in the zip; plain text, any text editor reads it):
 3. Licences
 -----------
 
-MiniDexed is GPL-3.0. It uses Circle, circle-stdlib, Synth_Dexed and LuaJIT,
-which are under their own licences. The Raspberry Pi firmware files are covered
+MiniDexed is free software under the GNU GPL, version 3 or any later version,
+but for its electric piano (src/cores/epiano/engine, after Frodhes), which is
+under version 3 only. So the kernels on this card, which have it, are under
+version 3 only, and so is the patch editor's sound engine; the kernels with the
+DX7 alone are under version 3 or later, and so is one you build without it
+(notes/build.md in the source: https://github.com/johnhw/MiniDexed, the tag
+@VERSION@). MiniDexed uses Circle, circle-stdlib and LuaJIT, reSID (the SID) and
+TinySoundFont (the sampler), which are under their own licences. The Raspberry Pi firmware files are covered
 by LICENCE.broadcom. The performances in performance/ are from Soundplantage
 (https://github.com/Banana71/Soundplantage).

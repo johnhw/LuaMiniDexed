@@ -35,7 +35,19 @@ SYNTH_CORE="dexed pad sid" qemu/build.sh      # or tools/build.sh, make: the def
 ```
 
 A TG that says nothing plays the DX7, or the first if that is not there. With more than one, each TG chooses (`synth = "pad"`, the TG menu's Synth). With one there is nothing to choose,
-and nothing of the others in the kernel, its menus or its files. [`cores.sh`](cores.sh) writes the list for the C++ (`cores.h`, made by the build).
+and nothing of the others in the kernel, its menus or its files.
+
+**A release's card has all but those "by name only"** (a line in `core.mk`; now the piano, an experiment that is not good enough to keep), and its second set of kernels the DX7 alone. [`tools/synths.sh`](../../tools/synths.sh) gives the list, as a build takes it:
+
+```
+SYNTH_CORE="$(tools/synths.sh)" tools/build-hw-all.sh "$PWD" 4        # the release's
+SYNTH_CORE="$(tools/synths.sh -o)" tools/build-hw-all.sh "$PWD" 4     # without the electric piano: GPL version 3 or later
+```
+
+The electric piano's `engine/` is under the GPL version 3 only (the line `# GPL-3.0-only:` in its `core.mk`), and so are a kernel with it and the patch editor that we ship. All else is "version 3 or later". An editor without it, for yourself:
+`SYNTH_CORE="$(tools/synths.sh -o)" patch_editor/wasm/build.sh DIR`. The host test `licence` watches over it.
+
+[`cores.sh`](cores.sh) writes the list for the C++ (`cores.h`, made by the build).
 
 ## To write one
 

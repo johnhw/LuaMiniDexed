@@ -23,7 +23,8 @@ Each script's header says how to use it.
 | [`stage-extras.sh`](stage-extras.sh) | what a release has beside the card's files: the Lua modules, examples, documentation, and the tools for users |
 | [`make-image.sh`](make-image.sh) | an empty SD card image |
 | [`make-hw-sd.sh`](make-hw-sd.sh) | a Pi 4 development card's image |
-| [`package-release.sh`](package-release.sh) | a release's zips ([`notes/releasing.md`](../notes/releasing.md)); [`release-readme.txt`](release-readme.txt) and [`editor-readme.txt`](editor-readme.txt) go in them |
+| [`synths.sh`](synths.sh) | the synths of a release's kernel, as `SYNTH_CORE` takes them; `-o`: without the one under the GPL version 3 only |
+| [`package-release.sh`](package-release.sh) | a release's zips ([`notes/releasing.md`](../notes/releasing.md)); [`release-readme.txt`](release-readme.txt), [`dx7-kernels-readme.txt`](dx7-kernels-readme.txt) and [`editor-readme.txt`](editor-readme.txt) go in them |
 | [`getsysex.sh`](getsysex.sh) | fetches voice banks into `sysex/voice/`; it ships on the card |
 
 QEMU's scripts are in [`qemu/`](../qemu/), and the tests' in [`tests/`](../tests/).

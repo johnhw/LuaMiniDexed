@@ -2,7 +2,7 @@
 
 > **Read it** when the user asks for a release, and follow it from top to bottom.
 > **State:** the checklist in force. Only here are the tranches `full` and `endurance` run.
-> **In short:** all tests pass on the very commit, on the Pi 4 too; then what no script does (a cold boot under 1 s, the screen, the per-voice cost); the docs; the tag `lua-MAJOR.MINOR` on `main`; three zips by
+> **In short:** all tests pass on the very commit, on the Pi 4 too; then what no script does (a cold boot under 1 s, the screen, the per-voice cost); the docs; the tag `lua-MAJOR.MINOR` on `main`; four zips by
 > [`tools/package-release.sh`](../tools/package-release.sh); a look into them.
 > **Who does what:** Claude always tags and packages (2 to 4), once the user has said that the release is ready to be made. Pushing and publishing (5) are the user's.
 
@@ -129,7 +129,7 @@ name then gets the commit's hash, for test builds. It works in this order:
    buildinfo's `stamp` ([`tools/buildinfo.py`](../tools/buildinfo.py), run by every build): the tag, as the tree is
    clean and at it.
 3. **Kernels:** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) builds them for every Pi model in the clone, as
-   `.github/workflows/build.yml` does. This takes about 20 minutes. With `-k` the
+   `.github/workflows/build.yml` does: two of each, with every synth of [`tools/synths.sh`](../tools/synths.sh) for the card, and with the DX7 alone in `sdcard/dx7/`. This takes about half an hour. With `-k` the
    kernels already in `CLONE/sdcard/` are kept. Either way the script reads from each image which
    build it is (`tools/deploy.py build`), and stops at one of another.
 4. **Card files:** `tools/stage-card.sh -b luaminidexed` stages the SD card's files, as
@@ -182,6 +182,8 @@ name then gets the commit's hash, for test builds. It works in this order:
      committed [`patch_editor/site`](../patch_editor/site/) (as `site/`), [`serve.py`](../patch_editor/serve.py) (opens it in the browser) and a
      `README.txt` ([`tools/editor-readme.txt`](../tools/editor-readme.txt)). Before the zips, the script checks that
      [`help.html`](../patch_editor/site/help.html) is up to date and the site's files are all there.
+   - `MiniDexed-VERSION-dx7-kernels.zip`: the kernels with the DX7 alone, and what they are for ([`tools/dx7-kernels-readme.txt`](../tools/dx7-kernels-readme.txt)).
+     The readmes say each kernel's licence: with the electric piano the GPL version 3 only, without it version 3 or later. Say so in the release's notes too.
    - `minidexed-editor.html` and `minidexed-live.html`: the editor and its live page in one file each ([`tools/editor-single.py`](../tools/editor-single.py)), out of
      the zips, as the README and the docs send users to them. Their names have no version: each links to the other.
    - `SHA256SUMS.txt`.
@@ -202,7 +204,7 @@ name then gets the commit's hash, for test builds. It works in this order:
 ## 5. Publish (when wanted)
 
 1. Run `git push origin main VERSION`.
-2. Make a GitHub release from the tag, with the three zips, the two `.html` files and `SHA256SUMS.txt` attached and
+2. Make a GitHub release from the tag, with the four zips, the two `.html` files and `SHA256SUMS.txt` attached and
    the first section of [`docs/changes.md`](../docs/changes.md) as its text.
 
 ## 6. After it

@@ -143,7 +143,7 @@ envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64
   when you export it, unless you change the voice.
 - Eight Pads or SIDs with many notes each are hard work for a computer. If it is too much for the browser, a line at the foot of the page says so: play fewer notes, or fewer TGs.
 - Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The library, **Export voice…** and **DX7 bank…** are for DX7 voices.
-- **On a Pi it needs a kernel that has the synth,** and the releases have the DX7 alone ([Other synths](configuring.md#other-synths)). The editor
+- **On a Pi it needs a kernel that has the synth,** as the release's card has ([Other synths](configuring.md#other-synths)). The editor
   plays it whatever your Pi has.
 
 ### The Performance tab

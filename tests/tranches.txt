@@ -46,7 +46,7 @@ full   qemu  40   qemu        tests/run-all.sh
 full   qemu  6    fuzz        qemu/make-sd.sh && for f in "" api ui notes; do tests/run-fuzz.sh $f 60 || exit 1; done
 # (each alone: with all of them in one the kernel is past KERNEL_MAX_SIZE, and none such is released. Medium has them together, in the host kernel)
 full   qemu  12   cores       set -- $(ls src/cores/*/core.mk | cut -d/ -f3); s=0; for c in "$@"; do SYNTH_CORE=$c tests/run-core.sh || s=1; done; exit $s
-full   qemu  5    all-synths  exec 9> qemu/out/build.lock; flock 9; SYNTH_CORE="dexed $(ls src/cores/*/core.mk | cut -d/ -f3 | grep -vx dexed | tr "\n" " ")" tools/build-hw-all.sh "$PWD" 4 && python3 tools/audiopath.py; s=$?; tools/build-hw-all.sh "$PWD" 4 || s=1; exit $s
+full   qemu  5    all-synths  exec 9> qemu/out/build.lock; flock 9; SYNTH_CORE="$(tools/synths.sh)" tools/build-hw-all.sh "$PWD" 4 && python3 tools/audiopath.py; s=$?; tools/build-hw-all.sh "$PWD" 4 || s=1; exit $s
 full   qemu  16   kernels     tools/build-hw-all.sh "$PWD" "5 3 2 1"
 full   qemu  12   bluetooth   { [ -z "$(BLE=1 tools/submodules.sh --missing)" ] || git submodule update --init --checkout src/ble/upstream; } && tests/run-bluetooth.sh
 full   qemu  8    kernels-ble BLE=1 tools/build-hw-all.sh "$PWD" "4 3"

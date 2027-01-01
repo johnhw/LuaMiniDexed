@@ -139,11 +139,11 @@ end)
 
 -- The synths there are: what each README says of its own in one line, and the most notes of a TG in its C++. The DX7
 -- first, the square last, as it is an example
-local function synths(link, notes)
+local function synths(link, notes)          -- (the users' list: without those that no release has, tools/synths.sh)
   return function()
     local out = { notes and "| Synth | What | Notes of a TG, at most |" or "| Synth | What |", notes and "|---|---|---|" or "|---|---|" }
     local names = {}
-    for path in lib.output("ls src/cores/*/core.mk"):gmatch("%S+") do names[#names + 1] = path:match("cores/(.-)/") end
+    for name in lib.output(notes and "ls src/cores/*/core.mk | cut -d/ -f3" or "tools/synths.sh"):gmatch("%S+") do names[#names + 1] = name end
     local function place(name) return name == "dexed" and "0" or name == "square" and "2" or "1" .. name end
     table.sort(names, function(a, b) return place(a) < place(b) end)
     for _, name in ipairs(names) do

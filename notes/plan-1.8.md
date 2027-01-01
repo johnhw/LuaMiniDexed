@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 17, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 19, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -18,8 +18,8 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | E | Done: **the WAV files as voice banks in one module,** [`samplefiles.lua`](../src/lua/samplefiles.lua) | |
 | 16 | Done: SFZ files, [below](#sfz-files) | medium |
 | 17 | Nine known faults ([`open.md`](open.md#for-lua-18-nine-known-faults)): **done** | small each, but for the first |
-| 18 | **The release's two kernels:** one with all the synths, one with the DX7 alone ([below](#the-licence-of-a-kernel)), by [`package-release.sh`](../tools/package-release.sh), and the card's showcase to suit | small |
-| 19 | **A kernel without the electric piano is under "version 3 or later"** again ([below](#the-licence-of-a-kernel)) | small to medium |
+| 18 | Done, but for a release's run of the script: **the release's two kernels:** one with all the synths, one with the DX7 alone ([below](#the-licence-of-a-kernel)), by [`package-release.sh`](../tools/package-release.sh), and the card's showcase to suit | small |
+| 19 | Done: **a kernel without the electric piano is under "version 3 or later"** again ([below](#the-licence-of-a-kernel)) | small to medium |
 | 20 | **The HDMI screen's fonts from the card,** beside the built-in ones | small |
 | 21 | **The patch editor:** files dropped on the page are imported, whatever it can import (SysEx, performances, voices; a WAV, a font); a bank of 32 made there, and what is lost in it said; more sounds to try in the page that is online; a performance that is sent keeps its name, and the page says its bank and number | medium |
 | 22 | **A search through all menus** (Ctrl+F). To settle: what it shows for a setting that is only in the file | medium |
@@ -100,8 +100,8 @@ Not where it would harm: a soundfont brings its own envelopes, and a synth of so
 
 Decided by the user on 1 January 2027. The kernel with all the synths has the electric piano, whose engine is under the GPL version 3 only, and so is that kernel: that is well. But who wants "version 3 or later" must be able to have it, with nothing of `epiano` in it:
 
-- **The kernel:** `SYNTH_CORE` without `epiano` leaves it out now. To be proved by a test (no file and no symbol of it), and to be said where one builds.
-- **The patch editor too:** its engine (`engine.wasm`) has every synth in it, so the one we ship is under version 3 only. Its build is to take the same list.
+- **The kernel:** `SYNTH_CORE="$(tools/synths.sh -o)"` leaves it out; the host test `licence` proves it.
+- **The patch editor too:** its engine (`engine.wasm`) has every synth in it, so the one we ship is under version 3 only. `patch_editor/wasm/build.sh DIR` makes one with the synths of `SYNTH_CORE`.
 - **The DX7-only kernel of the release** has nothing of it. Each kernel's licence is said in the release's notes and on the card.
 
 ## Real DX7s
@@ -186,8 +186,7 @@ On 1 January 2027, from recordings, and the grains and the analogue synth played
 - **`retro` ("fantastic"), `epiano` ("great"), Longer:** nothing to the sound. **Brighter** is "subtle if present at all" on some voices: stage 30.
 - **`grain`: "sounds good live, I think it's ready".** So no draft, once its names, ranges and defaults are looked at once more: they are promises then. Before that, whether [live grains](#grains-of-another-tg) change any of them.
 - **`drums`:** [Drums that hit](#drums-that-hit). **`analog`:** [the next part](#the-analogue-synth-thicker-and-brighter).
-- **`piano`: "probably not good enough to keep as a regular kernel".** It stays in the repository, marked experimental, and is in no build that is not asked for by name. Several places take every folder of `src/cores/` for a synth to build (the `all-synths` row, the docs' lists, the editor's engine):
-  one mark that they all read. Its own tests go on, so that it does not rot.
+- **`piano`: "probably not good enough to keep as a regular kernel".** Done: it stays in the repository, marked experimental ("by name only" in its `core.mk`), and is in no build that does not ask for it by name, nor in the editor or the users' lists. Its own tests go on, so that it does not rot.
 - **The showcase:**
 
   | | To do |

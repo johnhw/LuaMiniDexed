@@ -9,6 +9,10 @@
 # ~/build/emsdk). built-from, beside this, says what the engine was built from.
 #
 # Usage: patch_editor/wasm/build.sh
+#        SYNTH_CORE="$(tools/synths.sh -o)" patch_editor/wasm/build.sh DIR
+#             an editor with these synths and no others, for yourself, in the new folder DIR: its site/, and its
+#             pages in one file each. This one is under the GPL version 3 or later; the committed one, with the
+#             electric piano, is under version 3 only. Nothing that is committed changes
 #   JOBS=N   N compilers at once (default: as many as there are processors)
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -20,10 +24,31 @@ command -v emcc >/dev/null || { echo "build.sh: no Emscripten (no emcc on the PA
 	"tools/check-setup.sh --fetch release gets it, or notes/build.md (Emscripten)" >&2; exit 1; }
 OUT=$HERE/out			# objects (not committed)
 SITE=$HERE/../site		# what is served (committed)
+OWN=
+if [ $# -gt 0 ]; then
+	[ ! -e "$1" ] && mkdir -p "$1" || { echo "build.sh: $1 is there already" >&2; exit 1; }
+	OWN=$(cd "$1" && pwd)
+	cp -r "$SITE" "$OWN/site"
+	rm "$OWN"/site/engine.*
+	SITE=$OWN/site OUT=$OWN/obj
+fi
 mkdir -p "$OUT/obj" "$OUT/cores" "$SITE"
 # (the other synths that the editor has: src/cores/, by their descriptions)
 . "$REPO/tests/host/luajit.sh"
 CORES=$("$LUAJIT" "$REPO/tools/export-editor-schema.lua" "$REPO" cores)
+if [ -n "$OWN" ]; then
+	for c in ${SYNTH_CORE:-}; do [ -d "$SRC/cores/$c" ] || { echo "build.sh: no synth $c" >&2; exit 1; }; done
+	CORES=$(for c in $CORES; do case " ${SYNTH_CORE:-} " in *" $c "*) echo "$c" ;; *) rm -f "$SITE/cores/$c".* ;; esac; done)
+	# shellcheck disable=SC2086
+	python3 - "$SITE/schema.json" $CORES <<'PY'
+import json, re, sys
+path, names = sys.argv[1], sys.argv[2:]
+text = open(path, encoding="utf-8").read()
+text, n = re.subn(r'("cores": )\[[^\]]*\]', lambda m: m.group(1) + json.dumps(names), text)
+assert n == 1 and json.loads(text)["cores"] == names
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+fi
 # shellcheck disable=SC2086
 sh "$SRC/cores/cores.sh" "$SRC/cores" dexed $CORES > "$OUT/cores/cores.h"
 
@@ -68,6 +93,11 @@ em++ -O3 -o "$SITE/engine.mjs" "${OBJS[@]}" \
 	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString \
 	-sEXPORTED_FUNCTIONS=_malloc,_free
 ls -la "$SITE"/engine.*
+if [ -n "$OWN" ]; then
+	python3 "$REPO/tools/editor-single.py" "$SITE" "$OWN"
+	echo "the editor with dexed $(echo $CORES): $OWN"
+	exit
+fi
 
 # What it was built from, for tests/engine-built-from.sh: the SHA-256 of each file of ours that was
 # compiled or included (the compiler's own list; not config.h, which shim/config_wasm.h keeps from being compiled)
