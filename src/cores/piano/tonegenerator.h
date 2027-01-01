@@ -32,7 +32,7 @@ namespace piano
 // The voice, in the order of VoiceParamName
 enum TPianoParam
 {
-	ParamHammer, ParamTouch, ParamDetune, ParamStiffness, ParamBoard, ParamRing, ParamDecay, ParamRelease,
+	ParamHammer, ParamTouch, ParamBoard, ParamRing, ParamDetune, ParamStiffness, ParamDecay, ParamRelease,
 	ParamCoarse, ParamFine, ParamLevel,
 	ParamCount
 };

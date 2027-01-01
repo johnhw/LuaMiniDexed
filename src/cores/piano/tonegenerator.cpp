@@ -39,7 +39,7 @@ typedef float TPair __attribute__ ((vector_size (8)));	// (the two strings side 
 
 const char *const CToneGenerator::VoiceParamName[ParamCount] =
 {
-	"hammer", "touch", "detune", "stiffness", "board", "ring", "decay", "release",
+	"hammer", "touch", "board", "ring", "detune", "stiffness", "decay", "release",
 	"coarse", "fine", "level",
 };
 

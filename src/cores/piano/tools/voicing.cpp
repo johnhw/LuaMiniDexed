@@ -1,4 +1,4 @@
-// Makes voicing.h (voicing.sh): for each key a soundboard's noise whose partials come out evenly, and the level that makes the keys as loud as their neighbours
+// Makes voicing.h (tools/voicing.sh): for each key a soundboard's noise whose partials come out evenly, and the level that makes the keys as loud as their neighbours
 #include "tonegenerator.h"
 #include <math.h>
 #include <stdio.h>
