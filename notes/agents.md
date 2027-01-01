@@ -230,7 +230,7 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
   and Circle's own code has no `snprintf`.
 - **Large static arrays** count against `KERNEL_MAX_SIZE` (the build says what is left). Use the
   heap, or the arena ([`memory.md`](memory.md)).
-- **`sound.chunk_size` counts both channels:** 256 is 128 frames, 2.7 ms at 48 kHz. Timings came out
+- **`sound.chunk_size` counts both channels:** 256 is 128 frames, 2.7 ms at 48 kHz. A host test of the engine runs chunks of 64, 128 and 256 frames: one with 256 alone passed a fault that the Pi has. Timings came out
   at half their cost because of it.
 - **Compile for the others.** A Pi 5 lacks some I2C calls and a Pi 1 and 2 are 32-bit
   (`std::min (int, long)`). After a change to such code build every model before the merge (`tools/build-hw-all.sh "$PWD"`, 20 minutes): the tranches do it only for a release.

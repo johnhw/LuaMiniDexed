@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 34, 36 and A to E are done; [what is left](#what-is-left-in-order), 35 and then 37, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 36 and A to E are done; [what is left](#what-is-left-in-order), 37, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -35,7 +35,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 32 | Done: **the live page reaches a Pi without a MIDI port of the computer's:** over the network, Bluetooth and a USB serial cable ([below](#the-live-pages-ways-to-a-pi)). The user's wish of 1 January 2027 | medium to large |
 | 33 | Done: **a review of the users' docs** (the user, 1 January 2027), after all the others: can a user find and use each feature that there is? Are the documents clear, complete, consistent and literate? | medium |
 | 34 | Done: **a code review of the oldest parts** (the user, 1 January 2027): the oldest fifth of our lines, by git (before 18 December 2026; not the upstream code). Fifteen faults mended, most where newer work had met an old assumption; not read: `ini2lua.py` | medium to large |
-| 35 | **A full bug hunt** (the user, 1 January 2027), last, over all of it | large |
+| 35 | Done: **a full bug hunt** (the user, 1 January 2027), over all of it: 57 faults, 53 mended (three in part), the others in [`open.md`](open.md#left-by-the-hunt-of-1-january-2027). One more was found as the mends were tried on the Pi | large |
 | 36 | Done, before 33: **sixteen drums, grouped** (the user, 1 January 2027): *Drums 1-4* to *13-16* in the menus, and an array of four by four in the patch editor and the live page, all of them shown (not pads to pick one by: tried, and not what was meant). Each is called by what it is. Each has an **on/off**, and a **fixed frequency** in Hz. For any synth's group of so many: `by` and `called` in [the description](../src/cores/api.md) | medium |
 | 37 | **A code review of all that is new since lua-1.7** (the user, 1 January 2027), after every other stage: by `git diff lua-1.7`, all but the upstream code | large |
 

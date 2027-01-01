@@ -32,6 +32,13 @@ The releases: `git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-
 | 27 | **A review for complexity** and what followed: tests in a kernel that runs on the computer ([`tests/hostkernel`](../tests/hostkernel/README.md)), every made file by one generator, the settings, the TGs' state and the menus each in one form ([`open.md`](open.md#under-way-fewer-ideas-the-same-features-from-27-december-2026) has what is left). The DX7's engine our own code; Circle 51.1.1 ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)). The tests in four tranches |
 | 27 | **The card in RAM** (`boot.sdram`: [`design.md`](design.md#the-card-in-ram)) |
 
+## January 2027
+
+| When | What |
+|---|---|
+| 1 | **Stages 16 to 36 of [the plan for lua-1.8](plan-1.8.md),** then the docs and the oldest code read again |
+| 1 | **A bug hunt of everything,** before lua-1.8: five hunters, 57 faults, none that a hunter saw halt the Pi. The worst: a second finger on a slider of the patch editor ended saving without a word; a pack installed from a drive hid a performance of the user's that had the same number; a loop's save that a pulled drive cut short could not be made again whole. The reports are in `~/build/hunt-2027-01-01/`, not in the repository. The Pi then showed that a panic did not silence the analogue synth: the host's test had chunks of 256 frames only, and the Pi has 128 |
+
 ## The code review of 23 December 2026
 
 Of 21cffd1, by eleven reviewers, one an area; about 140 findings, nearly all fixed, by ten
