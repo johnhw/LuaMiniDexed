@@ -321,7 +321,7 @@ new release's `MiniDexed-VERSION-files.zip`:
 | `kernel*.img`, `config.txt`, `cmdline.txt`, boot files | The program and the Pi's boot files |
 | `minidexed.lua` | The settings |
 | `performance.lua` | The start-up performance |
-| `performance/` | More performances, in banks (Soundplantage's), and their PDF list. Bank 127 has First Light, the one that a new card starts with |
+| `performance/` | More performances, in banks (Soundplantage's), and their PDF list. Bank 127 has First Light, the one that a new card starts with, and bank 126 the [showcase](../examples/performances/README.md) |
 | `boards/` | Presets for known boards (`luaminidexed.lua`: the card's own hardware) |
 | `lua/library/` | The example scripts, which performances and settings can load (the HDMI dashboard among them) |
 | `lua/scripts/`, `tuning/` | Yours: scripts loaded at every start; Scala files, for a [scale](playing_together.md) |

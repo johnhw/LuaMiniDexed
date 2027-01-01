@@ -5,7 +5,7 @@ is a part that plays a voice, with its own volume and MIDI input.
 A **performance** is the whole setup, including the parts and effects.
 You can play it from one keyboard, or give each part its own MIDI track.
 
-[Keep a favourite](#keep-a-favourite-or-an-edit) · [Layer or split](#layer-or-split-one-keyboard) · [DAW setup](#set-up-parts-for-a-daw) · [MIDI recall](#recall-with-midi) · [Prepare for the stage or classroom](#prepare-for-the-stage-or-classroom) · [Use the text console](#use-the-console-without-a-display)
+[Keep a favourite](#keep-a-favourite-or-an-edit) · [Show what it can do](#show-what-it-can-do) · [Layer or split](#layer-or-split-one-keyboard) · [DAW setup](#set-up-parts-for-a-daw) · [MIDI recall](#recall-with-midi) · [Prepare for the stage or classroom](#prepare-for-the-stage-or-classroom) · [Use the text console](#use-the-console-without-a-display)
 
 ## Keep a favourite or an edit
 
@@ -24,6 +24,10 @@ bank 127 if you want it again.
 For a first check, load another performance and return to the one you
 saved. If you chose **Use at start**, check it after a power cycle when
 you have finished saving.
+
+## Show what it can do
+
+Bank 126, **Showcase**, has performances that each show one thing and play by themselves until you strike a key; the display says what to try. [What each shows](../examples/performances/README.md)
 
 ## Layer or split one keyboard
 

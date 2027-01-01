@@ -22,7 +22,8 @@
 #                   lua/scripts/, tuning/, sysex/voice/ and sysex/library/, the user's
 #     performances  performance/ (Soundplantage's, from $SOUNDPLANTAGE,
 #                   default ~/build/Soundplantage, cloned there if missing;
-#                   converted to Lua) and its PDFs; and First Light, the start-up one
+#                   converted to Lua) and its PDFs; First Light, the start-up one; and the showcase
+#                   (examples/performances): those whose synths the kernels have, $SYNTH_CORE (default dexed)
 #     firmware      firmware/ (the Wi-Fi firmware: downloaded once into
 #                   $HW_CACHE/firmware if HW_CACHE is set, else into DEST)
 #     wifi          wpa_supplicant.conf: the template, to fill in
@@ -148,6 +149,12 @@ if part performances; then
 	# (the start-up performance, to have again once another is used at the start)
 	mkdir -p "$DEST/performance/127_LuaMiniDexed"
 	cp "$CLONE/src/config/performance.lua" "$DEST/performance/127_LuaMiniDexed/000001_First Light.lua"
+	mkdir -p "$DEST/performance/126_Showcase"
+	for f in "$CLONE"/examples/performances/126_Showcase/*.lua; do
+		HAS=1
+		for s in $(sed -n 's/.*synth = "\([a-z0-9_]*\)".*/\1/p' "$f"); do [[ " ${SYNTH_CORE:-dexed} " == *" $s "* ]] || HAS=; done
+		[ -z "$HAS" ] || cp "$f" "$DEST/performance/126_Showcase/"
+	done
 fi
 if part firmware; then
 	FW=${HW_CACHE:+$HW_CACHE/firmware}

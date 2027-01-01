@@ -148,6 +148,7 @@ EOF
 	check "$ALL: after a full reset the first" "$OUT/synths.log" "FIRST	$CORE"
 	check "$ALL: which plays" "$OUT/synths.log" "SOUNDS	1	true	true"
 	check "$ALL: and the other again" "$OUT/synths.log" "AGAIN	$OTHER	1"
+	. "$TESTS/core-showcase.sh"
 	card
 	exit $STATUS
 fi
