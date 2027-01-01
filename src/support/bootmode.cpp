@@ -79,6 +79,7 @@ bool CBootMode::CanLock (void)
 }
 
 // STEPS: 1 (not known yet whether RAM lives) the trial written down, 2 a reboot, 3 what came of it written, 4 the card locked; cut after 1: the next boot tries once more, then never; retry: twice in all
+// CRITICAL (transaction): a locked card that only a PC opens, or an open one that was to be locked; held by: locked only once RAM is known to last over a restart, which is how it is opened
 void CBootMode::Settle (TMode Configured, unsigned nResetPin, bool bLetGo)
 {
 	if (s_Mode != Unknown)

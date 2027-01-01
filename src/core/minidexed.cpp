@@ -568,6 +568,7 @@ void CMiniDexed::KickCores (void)
 #endif
 }
 
+// CRITICAL (stall): a core that does not come back ends the sound: the wait has no limit; held by: CKernel::CheckAudio, which restarts the Pi; barriers on both sides of m_CoreStatus
 void CMiniDexed::WaitCores (void)
 {
 #ifdef OTHER_CORES
@@ -650,6 +651,7 @@ void CMiniDexed::ProcessSound (void)
 	m_bDeviceStuck = false;
 }
 
+// CRITICAL (hardware): the DMA goes on with its last two chunks, loud, while core 0 is stuck; held by: a time limit, once a stall, and both devices' buffers silenced
 void CMiniDexed::CheckDevice (void)
 {
 	if (   m_nDeviceStuckTicks != 0 && !m_bDeviceStuck

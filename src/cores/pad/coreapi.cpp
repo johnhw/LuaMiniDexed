@@ -59,10 +59,7 @@ float md_wave_step (int nWave, unsigned nMicros)
 
 int md_wave_close (int nWave)
 {
-	const unsigned n = (unsigned) nWave;
-	if (CWave::IsReady (n) && CToneGenerator::IsWaveUsed (CWave::Get (n))) return 0;
-	CWave::Close (n);
-	return 1;
+	return CToneGenerator::CloseFile<CWave> ((unsigned) nWave) ? 1 : 0;
 }
 
 const char *md_wave_error (void)
@@ -75,8 +72,7 @@ void md_wave_clear (void)
 	// The kernel's own made now, as Lua starts: 11 ms, which notes would wait for if a TG's first pad did it
 	CWave::SetRate (2.0f * CLuaAPI::GetSynthesizer ()->GetEngine ()->GetSampleRate ());
 	CWave::Get (0);
-	CToneGenerator::ClearWaves ();
-	for (unsigned n = 1; n <= CWave::MaxWaves; n++) CWave::Close (n);
+	CToneGenerator::CloseFiles<CWave> (ParamWaveFile, CWave::MaxWaves);
 }
 
 double md_test_wave_memory (void)

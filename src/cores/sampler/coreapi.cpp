@@ -61,10 +61,7 @@ int md_font_made (int nFont)
 
 int md_font_close (int nFont)
 {
-	const unsigned n = (unsigned) nFont;
-	if (CFont::IsReady (n) && CToneGenerator::IsFontUsed (CFont::Get (n))) return 0;
-	CFont::Close (n);
-	return 1;
+	return CToneGenerator::CloseFile<CFont> ((unsigned) nFont) ? 1 : 0;
 }
 
 const char *md_font_error (void)
@@ -74,8 +71,7 @@ const char *md_font_error (void)
 
 void md_font_clear (void)
 {
-	CToneGenerator::ClearFonts ();
-	for (unsigned n = 1; n <= CFont::MaxFonts; n++) CFont::Close (n);
+	CToneGenerator::CloseFiles<CFont> (ParamFontFile, CFont::MaxFonts);
 }
 
 double md_test_font_memory (void)

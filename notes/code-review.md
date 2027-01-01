@@ -119,7 +119,7 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
 
    **A reviewer for the gaps** takes what the others say they did not reach. **A tester** plays the top findings in QEMU, twenty minutes at most: that settles which are real for a player.
    At the end of each report: what was read and found sound, and what was not reached.
-   **What a change shares** has a reader of its own: `tools/shared.py --changed REF` lists the marks it touches ([`coding.md`](coding.md#concurrency)); for each, look at all of its other side, not at the changed lines alone.
+   **What a change shares** has a reader of its own: `tools/shared.py --changed REF` lists the marks it touches ([`coding.md`](coding.md#concurrency)); for each, look at all of its other side, not at the changed lines alone. A `CRITICAL` one among them: every caller and every early return.
 4. **Summarise for the user:** the counts, then the important findings in plain words,
    grouped. The user decides what to fix. The usual answer is "fix all", sometimes "fix all
    but N". Questions go in one table, each with the answer you propose, so that the work can go on without them. A [bug hunt](bug-hunt.md) after the review and one round of fixes

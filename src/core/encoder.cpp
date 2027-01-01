@@ -19,6 +19,7 @@
 //
 //
 #include "encoder.h"
+#include "gpio.h"
 #include "luaapi.h"
 #include "trace.h"
 #include <circle/synchronize.h>
@@ -65,7 +66,7 @@ bool CControlEncoder::Set (unsigned nIndex, unsigned nClock, unsigned nData, uns
 	{
 		return true;
 	}
-	if (   s_pManager == 0 || nClock >= GPIO_PINS || nData >= GPIO_PINS || nClock == nData
+	if (   s_pManager == 0 || !CGPIO::IsPin (nClock) || !CGPIO::IsPin (nData) || nClock == nData
 	    || (nTransitions != 1 && nTransitions != 2 && nTransitions != 4))
 	{
 		return false;
@@ -162,6 +163,7 @@ void CControlEncoder::SwitchOff (void)
 }
 
 // Each interrupt (the handler): too many in a while, and it is switched off
+// CRITICAL (stall): a pin that floats stops the main loop with its interrupts; held by: too many edges switch it off; a slot is emptied, interrupts off, before its delete
 void CControlEncoder::CountEdge (void)
 {
 	unsigned nNow = CTimer::GetClockTicks ();

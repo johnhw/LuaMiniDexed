@@ -55,7 +55,8 @@ static bool Operation (void)
 
 extern "C"
 {
-static bool s_bLocked[FF_VOLUMES + 1];
+static unsigned s_nLocked[FF_VOLUMES + 1];	// (how often, by whom: a task may take one again, as Circle's)
+static bool s_bLockedByTask[FF_VOLUMES + 1];
 DSTATUS disk_initialize (BYTE)		{ return 0; }
 DSTATUS disk_status (BYTE)		{ return 0; }
 DWORD get_fattime (void)		{ return 0x5A210000; }
@@ -63,18 +64,15 @@ void *ff_memalloc (UINT n)		{ return malloc (n); }
 void ff_memfree (void *p)		{ free (p); }
 int ff_mutex_create (int)		{ return 1; }
 void ff_mutex_delete (int)		{}
-int ff_mutex_busy (int n)		{ return s_bLocked[n]; }
+int ff_mutex_busy (int n)		{ return s_nLocked[n] != 0; }
 int ff_mutex_take (int n)
 {
-	while (s_bLocked[n])
-	{
-		if (!s_bTasks) { printf ("FAILED: a lock taken twice\n"); exit (1); }
-		Yield ();
-	}
-	s_bLocked[n] = true;
+	while (s_nLocked[n] != 0 && s_bLockedByTask[n] != s_bInTask) Yield ();
+	s_nLocked[n]++;
+	s_bLockedByTask[n] = s_bInTask;
 	return 1;
 }
-void ff_mutex_give (int n)		{ s_bLocked[n] = false; }
+void ff_mutex_give (int n)		{ if (--s_nLocked[n] == 0 && s_bInTask) Yield (); }	// (Release gives way)
 void ff_mutex_let (int n)		{ ff_mutex_give (n); Yield (); ff_mutex_take (n); }
 
 DRESULT disk_read (BYTE, BYTE *p, LBA_t nSector, UINT nCount)
@@ -312,6 +310,23 @@ static void TestPauses (void)
 		}
 		Check (s_Work.GetResult () == 1 && Get ("SD:d/a file.lua") == New, "written beside the main loop");
 		Check (nPasses > 20 && nOwn > 2, "the main loop went on: " + to_string (nPasses));
+		Unmount ();
+	}
+
+	// A listing meanwhile, which removes what a cut left: one that is being written is open, and then it is in its place
+	for (unsigned nEach = 1; nEach < 40; nEach++)
+	{
+		Format ();
+		Put ("SD:d/a file.lua", Old);
+		s_nPause = 3;
+		s_Work.Ask (CFileWork::WorkWrite, "SD:d/a file.lua", "SD:d/tmp", New.data (), New.size ());
+		for (unsigned i = 0; s_Work.GetResult () == 0; i++)
+		{
+			if (i % nEach == 0) (void) f_unlink ("SD:d/tmp");
+			Yield ();
+		}
+		Check (s_Work.GetResult () == 1 && Get ("SD:d/a file.lua") == New, "a listing that tidies up meanwhile, every " + to_string (nEach));
+		s_Work.Drop ();
 		Unmount ();
 	}
 

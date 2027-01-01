@@ -86,6 +86,7 @@ function M.loading()
   return false
 end
 
+-- CRITICAL (stall): saves that wait for ever, or a main loop that waits for the card; held by: 3 s for a card in use, and on regardless; a step a pass
 function M.tick(at_once)
   if not M.busy() then return end
   if not at_once and native.md_card_busy() ~= 0 then

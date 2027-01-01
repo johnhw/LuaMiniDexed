@@ -117,11 +117,24 @@ public:
 
 	// Core 0, for a core that plays files (HasFile): whether any TG has this one, or a note of it that still sounds; and
 	// every TG silent and with none, whose number is the voice's parameter nParam (Lua starts again)
+	// CRITICAL (race): the file's memory given back under a note that plays it; held by: every TG asked under its lock, a synth just come to counted as played (ClearSound); CloseFile asks here first
 	static bool IsFileUsed (const void *pFile)
 	{
 		bool bUsed = false;
 		CBase::ForEach ([&] (TCore &rTG) { rTG.Locked ([&] { bUsed = bUsed || rTG.HasFile (pFile, rTG.IsPlayed ()); }); });
 		return bUsed;
+	}
+	// (TFile: what the core has of a file, by number: IsReady, Get, Close)
+	template <class TFile> static bool CloseFile (unsigned n)	// false: one is used
+	{
+		if (TFile::IsReady (n) && IsFileUsed (TFile::Get (n))) return false;
+		TFile::Close (n);
+		return true;
+	}
+	template <class TFile> static void CloseFiles (unsigned nParam, unsigned nMost)
+	{
+		ClearFiles (nParam);
+		for (unsigned n = 1; n <= nMost; n++) TFile::Close (n);
 	}
 	static void ClearFiles (unsigned nParam)
 	{
@@ -221,6 +234,7 @@ public:
 	{
 		this->Locked ([&]
 		{
+			m_nPlayed = CTap::Chunk ();	// (a TG that has just come to it is played from now on, before its first chunk)
 			for (unsigned i = 0; i < nMaxNotes; i++) End (i);
 			for (CDownsample &rDown : m_Down) rDown.Clear ();
 			for (COverdrive &rDrive : m_Drive) rDrive.stop ();

@@ -52,6 +52,7 @@ int CSaveWriter::Begin (const char *pPath, const float *pPiece0, size_t nFrames0
 }
 
 // STEPS: 1 the note and the room, 2 a header of 0 frames and the first sound, 3 the folder has the file's size, 4 sound, and now and then the header, 5 the header with all of it, closed, 6 the note goes; cut after 3: Mend at the next start, before: an empty file; retry: a new save, what was recorded is kept
+// CRITICAL (transaction): a save said done with a write missing; held by: each write and the close looked at; the note goes last
 int CSaveWriter::Step (void)
 {
 	int r;

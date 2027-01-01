@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "luaengine.h"
+#include "gpio.h"
 #include "execmem.h"
 #include "luaapi.h"
 #include "bootguard.h"
@@ -142,6 +143,7 @@ static void Refused (long long nMore)
 	if (s_nLuaBytes + nMore < s_nCeiling) s_nCeiling = s_nLuaBytes + nMore;
 }
 
+// CRITICAL (hardware): Lua takes the last of the heap, and the next new in C++ stops the Pi; held by: a limit and a reserve; what was refused is remembered, and a reset is then a restart
 static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t nNewSize)
 {
 	size_t nOld = pBlock != 0 ? BlockSize (nOldSize) : 0;
@@ -722,7 +724,7 @@ static void WatchdogHandler (TKernelTimerHandle hTimer, void *pParam, void *pCon
 void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 				unsigned nResetPin, unsigned nResetHoldMs, unsigned nUnlockHoldMs)
 {
-	if (nResetPin >= GPIO_PINS)	// (Circle asserts a pin out of range)
+	if (!CGPIO::IsPin (nResetPin))
 	{
 		nResetPin = 0;
 	}
@@ -763,6 +765,7 @@ void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRe
 }
 
 // IRQ context, core 0: the main loop (and Lua) is interrupted here
+// CRITICAL (race): the hook and LuaJIT's own table disagree: a script that hangs is never stopped; held by: interrupts off around both (SetHookSafely)
 void CLuaEngine::Watchdog (void)
 {
 	CBootGuard::Look ();

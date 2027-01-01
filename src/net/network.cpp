@@ -58,6 +58,7 @@ static CString FormatIP (u32 nIP)
 	return String;
 }
 
+// CRITICAL (stall): a Wi-Fi driver that failed hangs as it is deleted; held by: it is left as it is, and tried no more
 bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
 		      u32 nGateway, u32 nDNS, bool bLocalOnly, const char *pFirmwarePath,
 		      const char *pWPAConfig)

@@ -261,6 +261,7 @@ bool CBulkFile::NextRun (uint64_t *pSector, uint64_t *pSectors)
 	return true;
 }
 
+// CRITICAL (hardware): a wrong sector is another file's; held by: sectors of the file's own runs only (NextRun)
 bool CBulkFile::WriteSectors (uint64_t nSector, const void *pData, unsigned nCount)
 {
 	// (through diskio's sector cache, which takes the new contents; under the

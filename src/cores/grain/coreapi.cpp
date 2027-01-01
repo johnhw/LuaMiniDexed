@@ -59,10 +59,7 @@ float md_clip_step (int nClip, unsigned nBytes)
 
 int md_clip_close (int nClip)
 {
-	const unsigned n = (unsigned) nClip;
-	if (CClip::IsReady (n) && CToneGenerator::IsClipUsed (CClip::Get (n))) return 0;
-	CClip::Close (n);
-	return 1;
+	return CToneGenerator::CloseFile<CClip> ((unsigned) nClip) ? 1 : 0;
 }
 
 const char *md_clip_error (void)
@@ -72,8 +69,7 @@ const char *md_clip_error (void)
 
 void md_clip_clear (void)
 {
-	CToneGenerator::ClearClips ();
-	for (unsigned n = 1; n <= CClip::MaxClips; n++) CClip::Close (n);
+	CToneGenerator::CloseFiles<CClip> (ParamSoundFile, CClip::MaxClips);
 }
 
 int md_grain_play (unsigned nTG, const float *p)

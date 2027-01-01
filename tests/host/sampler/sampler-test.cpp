@@ -661,6 +661,13 @@ int main (int argc, char **argv)
 		{
 			Check (CToneGenerator::IsFontUsed (CFont::Get (nFont)), "a font in use is known");
 			CToneGenerator::ClearFonts ();
+			// A TG that has just come to this synth, a note, and then a voice with another font, all before its next chunk
+			for (int i = 0; i < 9; i++) CTap::Begin ();
+			rTG.ClearSound ();
+			rTG.SetVoiceParam (ParamFontFile, nFont), rTG.keydown (60, 100, 0), rTG.SetVoiceParam (ParamFontFile, 0);
+			Check (rTG.HasFile (CFont::Get (nFont), true) == CToneGenerator::IsFontUsed (CFont::Get (nFont)) && CToneGenerator::IsFontUsed (CFont::Get (nFont)),
+			       "and one that a note has before the synth's first chunk");
+			CToneGenerator::ClearFonts ();
 			Check (!CToneGenerator::IsFontUsed (CFont::Get (nFont)), "and one that is not");
 			CFont::Close (nFont);
 			Check (rArena.GetFree () == nFree && ff_open_files == 0, "all its memory given back", (double) nFree - rArena.GetFree ());

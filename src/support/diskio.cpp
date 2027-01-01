@@ -184,6 +184,7 @@ static u8 *Aligned (TVolume &Volume, const BYTE *pData, UINT nCount)
 
 // A few sectors: from the cache; or, if the one before them is in it (a folder, a file read in order), read
 // with those after them. False: to be read as asked for
+// CRITICAL (race): an old sector written over a new one: the card's files are lost; held by: the volume's lock; an entry looked for again after each transfer
 static bool CacheRead (BYTE nDrive, BYTE *pData, LBA_t nSector, UINT nCount)
 {
 	UINT n = 0;
@@ -225,6 +226,7 @@ static bool CacheRead (BYTE nDrive, BYTE *pData, LBA_t nSector, UINT nCount)
 // the FAT and the folders as they were, and the next save write those over the new ones. The cache has what
 // was read or written last: if a sector of it is not as the card has it, FatFs is to mount the volume again
 // (what is open fails). After an error only, all goes on as it was. (The volume is locked)
+// CRITICAL (transaction): another card written with this one's folders; held by: one that came back changed is refused until it is mounted
 static bool CardChanged (void)
 {
 	if (!s_bCardFailed)
@@ -345,6 +347,7 @@ DRESULT disk_read (BYTE nDrive, BYTE *pData, LBA_t nSector, UINT nCount)
 	return RES_OK;
 }
 
+// CRITICAL (transaction): what a locked card was to keep is written to it, or a write said done that is not; held by: the card in RAM and bProtected looked at first; the cache has only what the device took
 DRESULT disk_write (BYTE nDrive, const BYTE *pData, LBA_t nSector, UINT nCount)
 {
 	if (nDrive >= FF_VOLUMES)

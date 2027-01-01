@@ -42,6 +42,7 @@ extern void (*g_pHaltHook) (void);
 static void (*g_pPanicHook) (void) __attribute__ ((unused));
 struct CSoundBaseDevice { static void SilenceAll (void) {} };
 static inline bool ff_mutex_busy (int) { return false; }
+static const int FF_VOLUMES = 7;
 extern char g_LastPanic[160];
 #define LEAVE_QEMU_ON_HALT		// (no watchdog registers)
 

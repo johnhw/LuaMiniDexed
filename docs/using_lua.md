@@ -1921,6 +1921,7 @@ A broken script can't take the instrument down:
   `SD:/lua/startup.lua` (or `modules = { scripts = { Compile = true } }` in the settings).
   Code that catches the error and goes on, or that waits in a loop for a file, is ended
   once the main loop's pass has taken 10 s, and its script is unloaded.
+  One thing it cannot stop: a clean-up function (`ffi.gc`, `__gc`) that never ends. The Pi then restarts, after 15 s.
 - **Files, input, exit:** close the files you open (`f:close()`): one left open may keep it from
   being saved over. A file over 256 MB (a long recording) is not deleted by `os.remove`, as the
   notes would wait for seconds: `require("jobs").remove_file(path, done)` does it while

@@ -481,6 +481,7 @@ int md_core_tone (unsigned nCore)
 	return pCore != 0 && pCore->bTone;
 }
 
+// CRITICAL (hardware): no memory for the new synth restarts the Pi in a performance; held by: refused with less than 4 MB of heap free
 int md_tg_core_set (unsigned nTG, unsigned nCore)
 {
 	if (!ToIndex (nTG)) return 0;

@@ -20,6 +20,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "filework.h"
+#include "placefile.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,7 +36,7 @@ CFileWork::CFileWork (size_t nEntrySize, TEntry *pEntry)
 	m_pData (0),
 	m_nSize (0), m_nRoom (0), m_nAt (0),
 	m_nMost (0),
-	m_bBegun (false), m_bRead (false), m_bClosed (false),
+	m_bBegun (false), m_bRead (false),
 	m_nResult (0),
 	m_nEntrySize (nEntrySize),
 	m_pEntry (pEntry)
@@ -100,7 +101,7 @@ int CFileWork::Ask (TWork Work, const char *pPath, const char *pOther, const voi
 	m_Work = Work;
 	m_nMost = nSize;
 	m_nAt = 0;
-	m_bBegun = m_bRead = m_bClosed = false;
+	m_bBegun = m_bRead = false;
 	m_State = StateRunning;
 	return 1;
 }
@@ -257,7 +258,8 @@ int CFileWork::Begin (void)
 	}
 }
 
-// STEPS: 1 (WorkWrite, WorkCopy) all of it to m_Other, 2 closed, 3 m_Other in the place of m_Path (f_replace, in one); cut after 1: the old one is whole, datafile.lua's recover_dir removes the rest; retry: from 1
+// STEPS: 1 (WorkWrite, WorkCopy) all of it to m_Other, 2 that in the place of m_Path (PlaceFile); cut after 1: the old one is whole, datafile.lua's recover_dir removes the rest; retry: from 1
+// CRITICAL (race): the text freed under the task, or a write said done that is not; held by: one piece at a time, with its own copy; the result last
 int CFileWork::DoStep (void)
 {
 	if (!m_bBegun)
@@ -299,20 +301,12 @@ int CFileWork::DoStep (void)
 			m_nAt += n;
 			return 0;
 		}
-		if (!m_bClosed)
+		if (m_Work == WorkCopy)
 		{
-			m_bClosed = true;		// (its name is what is left)
-			const int nResult = End (1);
-			return nResult == 1 ? 0 : nResult;
+			f_close (&m_From);
+			m_nSize = 0;			// (the last piece is no result)
 		}
-		{
-			const int nResult = Result (f_replace (m_Other, m_Path));
-			if (nResult != 1)
-			{
-				(void) f_unlink (m_Other);
-			}
-			return nResult;
-		}
+		return Result (PlaceFile (&m_File, true, m_Other, m_Path));
 
 	case WorkRead:
 	{

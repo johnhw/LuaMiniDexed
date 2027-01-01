@@ -595,6 +595,7 @@ static uint64_t CheckOf (const TJournal &J)
 // nothing is written, and it stays: an earlier try may have written a part
 enum TReplay { Replayed, CardFailed, Damaged };
 // STEPS: 1 the journal read whole, 2 its data where it belongs, 3 its name off; cut after 1: the same again, from 1; retry: only while it is whole (Damaged: never)
+// CRITICAL (transaction): half a sync on the card: folders of two times; held by: all of it read and its hash right before any of it is written; its name off last
 static TReplay Replay (LBA_t nSector, uint8_t *pBuffer)
 {
 	const TJournal &J = s_Journal;

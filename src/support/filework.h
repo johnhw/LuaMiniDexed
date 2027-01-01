@@ -101,7 +101,7 @@ private:
 	char *m_pData;			// what is written, or read
 	size_t m_nSize, m_nRoom, m_nAt;
 	size_t m_nMost;
-	bool m_bBegun, m_bRead, m_bClosed;	// (the source is at its end; the new file is whole)
+	bool m_bBegun, m_bRead;		// (the source is at its end)
 	int m_nResult;
 	FIL m_File, m_From;		// (m_From: WorkCopy's)
 	DIR m_Dir;

@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "bootguard.h"
+#include "gpio.h"
 #include "bootmode.h"
 #include "keptram.h"
 #include <circle/startup.h>
@@ -128,6 +129,7 @@ void CBootGuard::Install (void)
 	SetWatchdog (WatchdogSeconds);
 }
 
+// CRITICAL (stall): a Pi that is well restarts, or one that hangs never does; held by: 5 to 15 s, and off while it is changed
 void CBootGuard::SetWatchdog (unsigned nSeconds)
 {
 	s_nWatchdogS = 0;			// (Look: not between the two)
@@ -196,6 +198,7 @@ void CBootGuard::Failed (const char *pReason)
 
 // A halt, on each core that halts: the Pi restarts HaltRebootSeconds later,
 // whatever the cores do meanwhile; core 0 writes why to the boot record
+// CRITICAL (hardware): a crash hangs with its last note, or writes over somebody's file; held by: silence, the watchdog, the tasks stopped, then one sector, and only if it still has the record's magic
 void CBootGuard::HaltHook (void)
 {
 	// (first: the sound's DMA goes round its last two chunks, loud, till the
@@ -361,7 +364,7 @@ static void FindSector (const FIL &rFile)
 // (0: no pin)
 static bool PinIsLow (unsigned nPin)
 {
-	if (nPin == 0 || nPin >= GPIO_PINS)
+	if (!CGPIO::IsPin (nPin))
 	{
 		return false;
 	}
@@ -505,6 +508,7 @@ unsigned CBootGuard::Begin (bool bLevels)
 	return s_nLevel;
 }
 
+// CRITICAL (transaction): a boot that failed is taken for good (a loop), or a good one for bad; held by: RAM sealed, then one sector in its place, before any other task runs
 bool CBootGuard::Commit (bool bCleared)
 {
 	if (CBootMode::IsLocked ())
@@ -648,6 +652,7 @@ void CBootGuard::Clean (void)
 	CKeptRAM::Close ();
 }
 
+// CRITICAL (transaction): a save or an upload cut as by a power cut; held by: every volume waited for, 3 s at most, and no task runs between the last look and the restart
 void CBootGuard::Reboot (const char *pReason)
 {
 	if (pReason == 0)
@@ -669,8 +674,8 @@ void CBootGuard::Reboot (const char *pReason)
 		// What another task does with a volume (FTP's) done first: cut
 		// part way, it is as a power cut. (No task gives way between a
 		// look and the next one, nor from here to the reboot)
-		while (   (ff_mutex_busy (0) || ff_mutex_busy (1) || ff_mutex_busy (2) || ff_mutex_busy (3))
-		       && pTimer->GetTicks () - nStart < HZ * 3)
+		auto Busy = [] { for (int n = 0; n < FF_VOLUMES; n++) if (ff_mutex_busy (n)) return true; return false; };
+		while (Busy () && pTimer->GetTicks () - nStart < HZ * 3)
 		{
 			CScheduler::Get ()->Yield ();
 		}

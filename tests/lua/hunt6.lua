@@ -268,6 +268,33 @@ function M.run(log)
     if card.reset_asked then card.reset_asked() end
     check(datafile.read(path) == "return {}", "a full reset: what waited is written first")
     os.remove(path)
+    -- (and while an upload waits for the card, which goes no further until the reset)
+    local N = require "native"
+    local busy = N.md_card_busy
+    N.md_card_busy = function() return 1 end
+    require("ownfile").save(path, "return {}")
+    card.reset_asked()
+    N.md_card_busy = busy
+    check(datafile.read(path) == "return {}", "a full reset in an upload: written too")
+    os.remove(path)
+
+    -- an empty settings file: what is added to it would be all that there is, and the last good one's next
+    local config = require "config"
+    local file = config.File
+    config.File = path
+    datafile.write(path, "")
+    local added, why = config.append({ ["midi.program_change"] = false }, "a test")
+    config.File = file
+    check(not added and tostring(why):find "is empty", "an empty settings file is not added to")
+
+    -- what a cut upload left in a folder of samples
+    local lfs = require "lfs"
+    lfs.mkdir "SD:/test-left6"
+    datafile.write("SD:/test-left6/a.wav", "x")
+    datafile.write("SD:/test-left6/big.wav" .. datafile.Tmp, "x")
+    local list = require("filelist").read("SD:/test-left6", ".wav", "Samples")
+    check(#list == 1 and not lfs.attributes("SD:/test-left6/big.wav" .. datafile.Tmp), "what a cut upload left is removed at a listing")
+    os.remove "SD:/test-left6/a.wav" os.remove "SD:/test-left6" os.remove(path)
   end
 
   -- a script that the watchdog stops as it loads, in the place of one that ran: that one is back

@@ -37,6 +37,7 @@
 #include <cstring>
 
 #include "ftpworker.h"
+#include "placefile.h"
 #include "luaapi.h"
 #include "luaengine.h"
 #include "bootmode.h"
@@ -772,6 +773,7 @@ void CFTPWorker::Retrieve(const char* pArgs)
 }
 
 // STEPS: 1 all of it to NAME.md-tmp, 2 its place taken (f_replace); cut after 1: the old file is whole, and the rest is removed at a listing; retry: a new upload
+// CRITICAL (transaction): half an upload in the place of a file, or of the kernel; held by: a file of its own beside it, put in place only if all of it came
 void CFTPWorker::Store(const char* pArgs)
 {
 	CString Path;
@@ -922,19 +924,10 @@ void CFTPWorker::Store(const char* pArgs)
 	delete pDataSocket;
 	{
 		CWithCard Card;
-		if (f_close(&File) != FR_OK)
-		{
-			LOGERR("Close FAILED");
-			bSuccess = false;
-		}
-
-		if (bSuccess && f_replace(PartPath, Path) != FR_OK)
-		{
-			LOGERR("Could not replace %s", static_cast<const char*>(Path));
-			bSuccess = false;
-		}
-		if (!bSuccess)
-			(void) f_unlink(PartPath);
+		const FRESULT Result = PlaceFile(&File, bSuccess, PartPath, Path);
+		if (bSuccess && Result != FR_OK)
+			LOGERR("Could not replace %s (%d)", static_cast<const char*>(Path), Result);
+		bSuccess = Result == FR_OK;
 	}
 
 	if (bSuccess)

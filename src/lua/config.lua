@@ -758,6 +758,7 @@ local function cycle(v, path, open)
   return nil
 end
 
+-- CRITICAL (transaction): settings that do not start the Pi kept as the last good ones; held by: only once the boot has lasted, and never from an empty or a wrong file
 function M.keep()
   booted = true
   local text, board = unkept, board_text
@@ -1087,9 +1088,12 @@ end
 -- old one had not: true, or nil and why not
 M.Before = "SD:/minidexed.before.lua"
 -- STEPS: 1 the file as it is kept beside it, 2 the new one written, 3 what is loaded changed; cut after 1: the old one; retry: from 1
+-- CRITICAL (transaction): the settings file ruined by a tool of ours; held by: run and checked before it is written, never to an empty one, the old one kept beside it
 function M.append(changes, comment)
   local text, why = datafile.read(M.File)
   if not text then return nil, why or M.File .. " is not there" end
+  -- (what runs is the last good one: these lines alone would take its place)
+  if text == "" then return nil, M.File .. " is empty: put the last good settings (" .. M.LastGood .. ") in its place first" end
   local paths, lines = {}, { "", "-- " .. comment }
   for path in pairs(changes) do paths[#paths + 1] = path end
   table.sort(paths)

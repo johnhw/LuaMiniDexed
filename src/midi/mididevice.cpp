@@ -133,6 +133,7 @@ static u8 Command (const u8 *pMessage, size_t nLength)
 	       ? pMessage[4] : 0;
 }
 
+// CRITICAL (race): a Lua that is stuck cannot be reset or silenced over MIDI; held by: reset and panic act here, before Lua's queue
 void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
 	// The packet contents are just normal MIDI data - see
@@ -311,6 +312,7 @@ bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 	return true;
 }
 
+// CRITICAL (race): a broken ring: nonsense sent for ever; held by: m_SendLock for the ring
 void CMIDIDevice::Send (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
 	if (m_pSendRing == nullptr)

@@ -170,6 +170,7 @@ protected:
 
 	// Never one within another: the lock knows no owner, and the Pi hangs. What a core's Apply does is
 	// under it already, so there it calls its engine's own, not its method of that name that locks
+	// CRITICAL (stall): taken twice by one core it waits for itself with its interrupts off; held by: nothing inside Do locks; a TG's lock is the last one taken
 	template <typename F> void Locked (F Do)
 	{
 		m_SpinLock.Acquire ();
@@ -254,6 +255,7 @@ private:
 
 	// Core 0 (thread or IRQ): at once, or queued (bAt: nTime is the frame
 	// it is due, always queued)
+	// CRITICAL (race): a key up lost hangs a note; the audio core reads half an event; held by: interrupts off: one writer; the event, a barrier, then m_nTail; the last places are for what ends sound
 	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt = false,
 		    float fGain = 1.0f)
 	{
@@ -311,6 +313,7 @@ protected:
 #endif
 	// The rendering core, under the lock: the queue's events to the pending list, each due
 	// its delay after the start of this chunk
+	// CRITICAL (race): a slot written again while it is read; held by: m_nHead and m_nDone move only once the event is copied
 	void Take (void)
 	{
 		unsigned nHead = m_nHead;

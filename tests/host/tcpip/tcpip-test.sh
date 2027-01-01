@@ -22,9 +22,10 @@ for h in circle/{types,string,util,timer,logger,device,debug,spinlock,synchroniz
 	 circle/sched/{task,scheduler}.h circle/net/phytask.h fatfs/ff.h luaapi.h luaengine.h bootmode.h ramcard.h; do
 	echo '#include "circle-host.h"' > "$OUT/inc/$h"
 done
+mkdir "$OUT/own"; cp "$SRC/support/placefile.h" "$OUT/own/"		# (the rest of support/ is made up)
 
 Flags=(-O1 -g -std=c++17 -w -DRASPPI=3 -DARM_ALLOW_MULTI_CORE -fsanitize=address -fno-omit-frame-pointer
-	-I"$OUT/inc" -I"$HERE" -I"$OUT/circle/include" -I"$SRC/net" -I"$SRC/midi" -I"$SRC")
+	-I"$OUT/inc" -I"$HERE" -I"$OUT/circle/include" -I"$SRC/net" -I"$SRC/midi" -I"$SRC" -I"$OUT/own")
 L=$OUT/circle/lib
 {
 	ls "$L"/net/{arphandler,checksumcalculator,icmphandler,igmphandler,ipaddress,linklayer,netconfig,netdevlayer}.cpp

@@ -277,6 +277,7 @@ local function bank_for(banks, number, title, used)
   return dir
 end
 
+-- CRITICAL (transaction): half a pack, or files of the player's own lost; held by: each file whole by itself, none that is there replaced but a pack's own
 local function install(d)
   local count, perf = { copied = 0, there = 0, out = 0, moved = 0, kits = 0 }, require "perffile"
   local ok, why = true, nil

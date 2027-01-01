@@ -141,6 +141,7 @@ CTG *CSynthEngine::GetSynth (unsigned nTG, unsigned nCore)
 }
 
 // STEPS: 1 the old one's notes and curves end, 2 the new one is made and set, 3 core 1 is shown it; cut: no; retry: with no memory nothing has changed
+// CRITICAL (race): the audio core renders a synth that is half set up; held by: the curves stopped first; m_pTG, the settings, then m_pNext; the old one has a last chunk, and no synth is ever freed
 bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 {
 	if (nTG >= m_nToneGenerators || GetCoreInfo (nCore) == 0) return false;
@@ -269,6 +270,7 @@ static float Peak (const float *pSamples, unsigned n)
 	return f;
 }
 
+// CRITICAL (race): a sample that is no number silences every TG for good; a flag not set stops core 1; held by: each TG's peak looked at; the flag after its samples, on every path
 void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bFinish)
 {
 	if (bFinish && nCount == 4)
@@ -545,6 +547,7 @@ void CSynthEngine::TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, uns
 	}
 }
 
+// CRITICAL (stall): its lock and a TG's in the other order: both cores wait for ever; held by: the keys' lock, then the TG's; core 1 has the keys' for a copy only
 void CSynthEngine::KeysTogether (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
 {
 	if (nCount > 1)

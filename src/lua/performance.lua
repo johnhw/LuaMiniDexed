@@ -1222,6 +1222,7 @@ local function save_to(path, name)
   return ok, why
 end
 
+-- CRITICAL (transaction): defaults written over a performance that did not load; held by: unread and is_another refuse; the start-up file is put aside first, and back if the write fails
 local function do_save(default)
   local path = default and perf.DefaultFile or st.now.path
   if not path then return nil, "no file to save it to" end
@@ -1438,6 +1439,7 @@ end
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
 -- STEPS: 1 its .md-old, 2 the file, 3 the lists, 4 another loaded; cut after 1: it is there, whole; retry: from 1
+-- CRITICAL (transaction): another file deleted than the one meant; held by: bank, number and file asked for are still so
 local function do_delete(arg)
   if not st.banks then return nil, NoBanks end
   if arg.bank ~= st.bank then

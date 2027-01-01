@@ -93,6 +93,10 @@ Follow the [update steps](quickstart.md#updating-to-a-newer-release). A TG that 
 - Two live pages open on one MIDI port took each other's values.
 - A save could be refused ("not enough memory") just after a script had taken all the memory. A script that hung just as LuaJIT compiled something could be stopped late. A script that changed a table it had given to `config.set` changed the setting, unchecked.
 - A panic left a filter that sings by itself (resonance 97 to 99) singing, in every synth.
+- A full reset during an upload could lose what was waiting to be saved, and a restart could cut a write to a third USB drive.
+- Settings found by the walkthrough and kept in a `minidexed.lua` of 0 bytes took the place of the last good settings. Now it says that the file is empty.
+- What a cut upload left in `samples/`, `soundfonts/` or `sysex/library/` stayed for good. It goes when the folder is next read.
+- The pad reads the same WAV files as the sampler and the granular synth.
 - With Drone on, a key whose note another had taken, or a drum that had died away, needed two presses to sound again.
 - The electric piano's Bell type gave no sound at 192 kHz with the highest oversampling.
 - **The patch editor:** a second finger on a slider or an envelope's handle ended saving and Undo until the page was closed, and nothing said so. A TG pasted or imported took the place of the voices that the TG had on other synths: they stay now. Compare after an undo played the voice that was undone. Letters typed in a choice's menu played notes.
@@ -243,7 +247,7 @@ new card in a session.
   learnt CCs say that a change lasts till the power goes, where they said nothing, or "Done".
 - **A performance bank chosen over MIDI** is where the menus' next step goes from, also when it is the one they were on before: that step did nothing.
 - **Recording in the background** (`record.save = "background"`, or Saving in the Record menu): a recording is written to the card or a USB drive while you play, with no mute and as long as there is room, and a loop is saved while it goes on. If the power goes, all but the last ten seconds are there. The way it was, `"stop"`, stays the default. Not on a Pi 1 or Zero; on a Pi 3 or Zero 2 nobody has tried it yet ([configuring.md](configuring.md#recording-in-the-background)).
-- **MIDI over Bluetooth, for who builds a kernel with it** (`bluetooth.midi`): an experiment that is in no release and has met no real chip yet ([configuring.md](configuring.md#midi-over-bluetooth)).
+- **MIDI over Bluetooth, for who builds a kernel with it** (`bluetooth.midi`): an experiment that is in no release. It has been played from one phone ([configuring.md](configuring.md#midi-over-bluetooth)).
 - **On a Pi 3 and Zero 2** the notes no longer wait for the SD card while a file is copied over FTP: its driver gives way now, as the other Pis' does.
 - **Sound to a USB audio interface, as an experiment** (`sound.also_usb = true`, on a Pi 4 or 5): a class-compliant one plays beside the DAC or the headphone jack, or alone. It has been tried on no real interface yet: if you have one, please try it and tell us ([configuring.md](configuring.md#a-usb-audio-interface)). Off by default, and then nothing is different.
 - **An interface or synth is no longer refused with its MIDI** because one of its settings for sound has longer endpoint descriptors (an Allen & Heath Xone:23C, by its published descriptors).

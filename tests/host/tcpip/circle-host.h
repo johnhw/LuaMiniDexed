@@ -171,7 +171,7 @@ public:
 
 // FatFs, as much as the FTP worker uses
 typedef unsigned UINT;
-enum FRESULT { FR_OK, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST };
+enum FRESULT { FR_OK, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INT_ERR };
 #define FF_VOLUME_STRS "SD", "USB"
 #define FF_MAX_LFN 255
 #define FA_READ 1
@@ -180,7 +180,8 @@ enum FRESULT { FR_OK, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST };
 #define AM_DIR 16
 extern std::map<std::string, std::string> g_Disk;
 extern std::string g_BadFile;			// (a listing fails at this one)
-struct FIL { std::string Name; size_t nAt; };
+struct FATFS { int ldrv; };
+struct FIL { std::string Name; size_t nAt; struct { FATFS *fs; } obj; };
 struct DIR { std::string Path, After; };		// (a folder is where files are)
 struct FILINFO { u8 fattrib; unsigned fsize; u16 fdate, ftime; char fname[256]; };
 FRESULT f_open (FIL *, const char *, int);
@@ -191,6 +192,8 @@ FRESULT f_unlink (const char *);
 FRESULT f_rename (const char *, const char *);
 FRESULT f_replace (const char *, const char *);
 static inline FRESULT f_close (FIL *) { return FR_OK; }
+static inline int ff_mutex_take (int) { return 1; }
+static inline void ff_mutex_give (int) {}
 static inline FRESULT f_mkdir (const char *) { return FR_OK; }
 static inline FRESULT f_opendir (DIR *, const char *) { return FR_OK; }
 static inline FRESULT f_closedir (DIR *) { return FR_OK; }

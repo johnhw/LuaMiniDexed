@@ -98,6 +98,18 @@ To be heard or measured first:
 - ***Brighter* as a knob turns:** each step puts the voice back before it moves it again, which may tick (`coreasked.lua`, `feel_target`).
 - **A collection of all garbage** once Lua was refused memory: how long a pause that is on a Pi.
 
+## From the critical points' review of 1 January 2027
+
+Sixty places looked at line by line with all their callers; the map is in the code (`tools/shared.py --critical`, [coding.md](coding.md#concurrency)). Mended: a restart
+that cut a third drive's write, a full reset in an upload that lost what waited, settings added to an empty file, a leftover removed just before it was put in place, a font freed under a
+note, a performance stored that had not loaded, pins 28 and up. Left, as none of it can be tried here or it takes three things at once:
+
+- **The Pi 3's and Zero 2 W's card driver** waits for a transfer with no limit of its own (`mmchost.cpp` `RequestSync`, its timer is commented out in `sdhost.cpp`): a controller that
+  is stuck ends at the watchdog, 15 s later. And `sdhost.cpp` `send_command` gives no error for a command that it never sent. To be mended with such a Pi at hand: the request is on the stack, so a plain return is worse.
+- **Five or more USB devices that hang as they are set up,** on hubs, pass the watchdog's 15 s: a restart at each boot, until the boot guard leaves USB out. A kick for each port of `usbstandardhub.cpp` would do.
+- **A sync to a locked card cut by the power, and the card then changed on a computer** before the next start: the journal's old folders go over the computer's (`ramcard.cpp` `Replay`).
+- **An upload of the very file that is being saved,** in the same half second: the save wins, and nothing says so.
+
 ## For lua-1.9
 
 Put in by the user on 1 January 2027. Nothing here is begun before lua-1.8 is out.

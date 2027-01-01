@@ -103,6 +103,7 @@ has "the page's port opens" "WEB	1"
 ed live open live
 ed live set "Connected by" Network
 ed live set "The Pi's address" "127.0.0.1:1"		# (Enter in it connects)
+shows live "" "Not connected: no answer"		# (a busy browser takes its time)
 has "the live page: no Pi at that address" "Not connected: no answer from 127\.0\.0\.1:1"
 ed live set "The Pi's address" "127.0.0.1:$WEB"
 shows live OP2 "^  Output Level 33 "

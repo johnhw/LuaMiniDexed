@@ -132,6 +132,7 @@ CCurves::TState CCurves::GetState (unsigned nSlot, float *pValue, float *pTime)
 	return State;
 }
 
+// CRITICAL (stall): called from an interrupt, or with a TG's lock held, it waits for ever; held by: its own lock, then a TG's; a panic uses no curve
 void CCurves::Process (unsigned nFrames, unsigned nSampleRate)
 {
 	double fStep = nFrames * 1000.0 / nSampleRate;

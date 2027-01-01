@@ -335,6 +335,7 @@ bool CTakeWriter::Finish (int nError)
 
 // What there is of it stays, if anything does: the header says how much. (The note stays too, for a mend: the
 // tail may be there still)
+// CRITICAL (transaction): a take lost as the card fills; held by: shortened to what was written, and its head put right
 bool CTakeWriter::Fail (int nError)
 {
 	if (m_File.IsOpen ())
@@ -392,6 +393,7 @@ bool CTakeWriter::EndMend (int r, TState State)
 // Cut at any point, or failed, it does the same again: the note goes last. The header's data size is the one that
 // counts (its sector is written after the first's, and both after the sound); the others are made to agree with it
 // STEPS: 1 the header's three sizes made one, 2 the file cut to that, 3 the note goes; cut after 1 or 2: again from 1, with the same length; retry: an error keeps the note, for the next start or the next recording there
+// CRITICAL (transaction): a good take cut short at the next start; held by: only a file that a note names, its length held against the file's
 bool CTakeWriter::Mend (void)
 {
 	FIL File;

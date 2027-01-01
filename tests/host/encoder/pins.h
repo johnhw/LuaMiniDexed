@@ -18,6 +18,7 @@ typedef bool boolean;
 #define FALSE false
 
 #define GPIO_PINS 54
+struct CGPIO { static bool IsPin (unsigned nPin) { return nPin >= 1 && nPin < 28; } };	// (support/gpio.h)
 #define ARM_GPIO_GPEDS0 0x40
 #define ARM_IRQ_GPIO3 52
 #define PeripheralEntry() ((void) 0)

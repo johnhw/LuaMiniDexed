@@ -87,6 +87,7 @@ function M.write(path, text)
 end
 
 -- STEPS: 1 (one with a mistake) put aside as PATH.bad, 2 the new one written; cut after 1: none, and PATH.bad has it all; retry: from 2
+-- CRITICAL (transaction): what was learnt is lost behind a mistake in its file; held by: put aside as .bad first; a write that failed is asked for again
 function M.save(path, text)
   local asked, last = waiting[path], failed[path]
   waiting[path], failed[path] = text, nil

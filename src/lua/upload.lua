@@ -235,10 +235,12 @@ local function performance_received(t, text, device, cable)
   -- file, or be taken for it)
   if performance.busy() then return St.busy end
   root.name = name_of(t, root)
-  performance.apply_table(root)
   log("performance %s received (%d bytes)", t.name, t.size)
-  if not t.store then return St.ok end
-  if not performance.save_new(t.name, function(saved)
+  if not t.store then
+    performance.apply_table(root)
+    return St.ok
+  end
+  local function stored(saved)
     local seq
     if saved then
       local at = performance.where()
@@ -246,7 +248,11 @@ local function performance_received(t, text, device, cable)
       seq = at.bank <= 128 and (at.bank - 1) * 128 + at.id - 1 or 0
     end
     answer(device, cable, End, saved and St.ok or St.store_failed, seq)
-  end) then return St.store_failed end
+  end
+  -- (saved once it plays: one that did not load would give its name to what played before)
+  performance.apply_table(root, nil, function(ok)
+    if not (ok and performance.save_new(t.name, stored)) then stored(false) end
+  end)
 end
 
 local function finish(link, data, n, device, cable)

@@ -165,6 +165,7 @@ end
 -- tmp (written whole) in place of path; true, or nil and an error (path
 -- is then as it was, and tmp removed)
 -- STEPS: 1 the new one in the place of the old (f_replace, in one), 2 tmp removed if that failed; cut: the old one or the new; retry: write it again
+-- CRITICAL (transaction): every settings file, voice and performance: both the old one and the new lost; held by: f_replace, in one; the new one is whole before
 function M.replace(tmp, path)
   local lfs = package.loaded.lfs                -- (not in the host's tools: rename replaces there)
   local ok, err = (lfs and lfs.replace or os.rename)(tmp, path)

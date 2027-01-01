@@ -252,6 +252,7 @@ static bool EndsSound (unsigned nKind, const uint8_t *pMessage, size_t nLength)
 	}
 }
 
+// CRITICAL (race): notes lost, or stuck; held by: interrupts off; the last places are for what ends sound; one that was lost says so (MD_EV_LOST)
 bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 		    size_t nLength, unsigned nCable)
 {

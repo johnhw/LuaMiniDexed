@@ -66,7 +66,7 @@ void CUserInterface::CloseDisplay (void)
 
 static const int DisplayNotFound = -1, DisplayNoSPI = -2, DisplayWrong = -3, DisplayTaken = -4;
 
-static bool IsPin (unsigned nPin)	{ return nPin < GPIO_PINS; }	// (Circle asserts)
+static bool IsPin (unsigned nPin)	{ return nPin == 0 || CGPIO::IsPin (nPin); }	// (0: it has none)
 
 // The reset button's and the fault LED's pins are C++'s from the boot on: a display
 // on the button's held it down (a full reset 3 s later)

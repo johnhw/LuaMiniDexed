@@ -62,6 +62,7 @@ int CGPIO::Read (unsigned nPin)
 	return s_pPins[nPin]->Read () ? 1 : 0;
 }
 
+// CRITICAL (hardware): two outputs drive one wire; a pin past 27 takes the card or Wi-Fi away; held by: MaxPins, and none that is shorted
 bool CGPIO::Write (unsigned nPin, bool bHigh)
 {
 	if (nPin >= MaxPins || (nPin < 32 && (s_nShorted >> nPin & 1)))
@@ -140,6 +141,7 @@ bool CGPIO::Pull (unsigned nPin, int nPull)
 }
 
 // SHARED: the pin is driven for a moment, with no interrupt in it; guard: irq off
+// CRITICAL (hardware): a pin left driving what it must not; held by: 20 us at the most, interrupts off, and let go again
 bool CGPIO::Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels)
 {
 	CGPIOPin *pPin = TestPin (nPin);

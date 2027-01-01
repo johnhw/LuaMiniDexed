@@ -141,6 +141,7 @@ void md_control_storm (unsigned nEdges, unsigned nMs)
 
 // Only tags that ask and change nothing (others set clocks, allocate memory
 // or run code on the GPU)
+// CRITICAL (hardware): a tag of the firmware's that switches something off, or an answer past the buffer; held by: a list of the tags allowed, and the lengths checked
 int md_firmware_get (unsigned nTag, uint32_t *pWords, unsigned nRequest, unsigned nWords)
 {
 	static const u32 Known[] =

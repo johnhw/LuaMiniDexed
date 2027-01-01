@@ -922,6 +922,7 @@ end
 -- says).
 -- STEPS: 1 the new bank to .md-tmp, 2 the old voice's part out of the sidecar, 3 the bank in place, 4 the new voice's part in; cut after 2: the voice there has no extension; retry: if 3 fails 2 is put back, if 4 does it is said
 local numbers_there
+-- CRITICAL (transaction): a voice gets another one's operators; held by: two files, in an order whose cut leaves a voice without its own, never with another's
 function M.store(banks, bank, n, voice, ops, algorithm)
   if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
     return nil, "no such bank or voice"

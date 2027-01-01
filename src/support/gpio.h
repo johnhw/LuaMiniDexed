@@ -36,6 +36,9 @@ public:
 	// Wi-Fi, the headphones, the LED: which, by the model), and even a read makes a
 	// pin an input: it took the card from the Pi
 	static const unsigned MaxPins = 28;
+	// One that may be given to something (GPIO 0 is none: 0 is a setting's "no pin"). Asked before any pin of a setting's or a
+	// script's is set up: Circle asserts one that there is not, and has the board's own
+	static bool IsPin (unsigned nPin)	{ return nPin >= 1 && nPin < MaxPins; }
 
 	// An input with pull-up (set up on the first read); an output pin
 	// gives the level last written. Returns 0 or 1, -1 for an invalid pin.

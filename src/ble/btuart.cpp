@@ -164,6 +164,7 @@ void CBTUART::WriteNow (const u8 *pData, unsigned nLength)
 	PeripheralExit ();
 }
 
+// CRITICAL (stall): a dead radio holds the task for ever; held by: 500 ms
 bool CBTUART::Write (const u8 *pData, unsigned nLength)
 {
 	unsigned nSince = CTimer::GetClockTicks ();

@@ -402,6 +402,7 @@ def runs_now(ip):
 	return f"{now[0]} is running, for {now[1]} s" if now else "the Pi does not answer"
 
 
+# CRITICAL (transaction): half a kernel on the card; held by: read back and compared
 def put_whole(ftp, local, rpath):
 	"""put, then the file read back: False if the card's is not the same, after a few tries"""
 	with open(local, "rb") as f:
@@ -415,6 +416,7 @@ def put_whole(ftp, local, rpath):
 
 
 # STEPS: 1 the kernel beside the old one, 2 tryboot.txt, 3 a boot of it, once, 4 it answers: it takes the old one's place, 5 a boot; cut after 3: the next boot is the old one's; retry: 4 is read back, and not whole it is said
+# CRITICAL (transaction): a card whose only kernel does not start; held by: tryboot first, and its own answer awaited, before it is installed
 def try_kernel(a):
 	new = image_build(a.file)
 	if not new:

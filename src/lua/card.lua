@@ -79,6 +79,7 @@ end
 -- go() once nothing is being saved. (Sched, fault and the display are required
 -- where used: they load after this module.)
 local waiting                   -- the task that waits
+-- CRITICAL (transaction): a restart cuts a save, or never comes; held by: jobs and recordings ended first, for M.RebootWait at most
 local function when_saved(go)
   local fault, sched = require "fault", require("sched").own
   local function look()
@@ -109,13 +110,14 @@ end
 function M.reboot_asked() when_saved(native.md_reboot) end
 
 -- A full reset comes (kernel.cpp): what waits to be written is written first, at once, for M.ResetWait at most
+-- CRITICAL (transaction): what waits to be written is lost with a reset; held by: written at once, whoever has the card, for M.ResetWait at most
 function M.reset_asked()
   local fault, jobs = require "fault", require "jobs"
   finish { "venue", "scriptdata", "asleft" }
   local latest = native.md_clock_us() + M.ResetWait * 1e6
   while jobs.busy() and native.md_clock_us() < latest do
     native.md_watchdog_kick()
-    fault.call("card", jobs.tick)
+    fault.call("card", jobs.tick, true)         -- (an upload in the middle of a write stays there: nobody yields here)
   end
 end
 

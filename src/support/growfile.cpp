@@ -137,6 +137,7 @@ FRESULT CGrowFile::Sync (void)
 	return r;
 }
 
+// CRITICAL (hardware): a wrong sector is another file's; held by: sectors of the file's own chain only, reserved before
 bool CGrowFile::Write (const void *pData, size_t nBytes)
 {
 	const uint64_t nRoom = m_nSynced == 0 ? m_nGrown - m_nWritten : GetRoom ();

@@ -258,7 +258,7 @@ bool CKernel::Initialize (void)
 	unsigned nUSBGadgetPin = m_Config.GetUSBGadgetPin ();
 	if (m_Config.GetUSBGadget ())
 	{
-		bUSBGadgetMode = nUSBGadgetPin == 0 || nUSBGadgetPin >= GPIO_PINS	// (Circle asserts)
+		bUSBGadgetMode = !CGPIO::IsPin (nUSBGadgetPin)
 			      || CGPIOPin (nUSBGadgetPin, GPIOModeInputPullUp).Read () == 0;
 	}
 #if RASPPI==5
@@ -330,6 +330,7 @@ void CKernel::StartWatchdog (void)
 // performance). In safe mode, only the built-in Lua modules: no scripts,
 // startup.lua or modules from the SD card (minidexed.lua is read: it holds
 // the settings). The hardware settings stay as read at boot.
+// CRITICAL (stall): notes that sound on for ever, or reset after reset; held by: silence before what may wait; then safe mode, then a restart that is counted
 void CKernel::Reset (bool bSafe)
 {
 	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");
@@ -419,6 +420,7 @@ void CKernel::LuaStopped (void)
 	Reset (bRecent);
 }
 
+// CRITICAL (stall): a second watchdog kick in here hides a hang; held by: one kick a pass, and the audio's deadline armed only once it has run
 void CKernel::Run (void)
 {
 	assert (m_pDexed);
@@ -710,6 +712,7 @@ boolean CKernel::USBWanted (u16 usVendor, u16 usProduct)
 	return TRUE;
 }
 
+// CRITICAL (stall): a panic that waits for a lock never restarts; held by: core 0 halted first, no lock taken, the watchdog armed by HaltHook
 void CKernel::PanicHandler (void)
 {
 	EnableIRQs ();

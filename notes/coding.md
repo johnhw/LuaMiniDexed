@@ -218,6 +218,16 @@ change to one follows the code around it.
   The guards are few: `lock NAME`, `flag NAME`, `atomic`, `irq off`, `volume lock`, `no yield`, `one context: WHICH` ([`tools/shared.py`](../tools/shared.py)
   says what each promises). It lists the marks, `--changed` those that a change touches: read these, both sides of each. The host
   test `marks` finds a `volatile`, a lock or an atomic without one. Nothing else has a mark.
+- **The few places where a mistake stops, hangs or silences the Pi, spoils the card or loses somebody's work** have a mark of their own above the
+  function, in C++, Lua and `deploy.py`:
+  ```cpp
+  // CRITICAL (transaction): a file lost, both the old one and the new; held by: f_replace, one step on the card
+  ```
+  `tools/shared.py --critical` prints the map, by kind (`race`, `transaction`, `stall`, `hardware`): under 2 % of the code. A change there is read twice,
+  every caller too, and gets a test that fails without it. At most 70 may have one, so a new one is weighed against the least of them; better is to
+  send the risk through a place that is there (a file through `placefile.h` or `datafile.lua`, a pin through `CGPIO::IsPin`). In Circle, whose sources
+  have no marks of ours, these are: `ff.c` `f_replace`; `emmc.cpp` `EnsureDataMode` and `DoDataCommand`; `mmchost.cpp` `RequestSync`; the waits of
+  `i2cmaster.cpp`; the cancelled transfers of `xhciendpoint.cpp`, `xhcicommandmanager.cpp` and `dwhcidevice.cpp`; `usbmassdevice.cpp` `SetGone`.
 - A spin lock is held for a copy, never for DSP or for clearing buffers. (The one exception is a TG's,
   held for its whole render, on purpose: [`tgevents.h`](../src/audio/tgevents.h).)
   Changes for the audio core go into a mailbox under the lock; the audio

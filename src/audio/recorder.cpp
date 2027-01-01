@@ -102,6 +102,7 @@ bool CRecorder::Start (void)
 	return true;
 }
 
+// CRITICAL (race): the audio core writes into memory that was given back; held by: m_bRun off, then its answer waited for, 50 ms; SetBuffer refuses while it runs
 void CRecorder::Stop (void)
 {
 	if (!m_bRun)

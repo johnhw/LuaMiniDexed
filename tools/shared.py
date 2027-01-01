@@ -4,7 +4,9 @@
   // SHARED: core 0 sets, core 1 reads; guard: lock m_SpinLock
   // STEPS: 1 data, 2 name; cut after 1: nothing is seen of it; retry: from 1
 
-In Lua the same after "--". SHARED stands above the declarations that it is about, up to the next empty line, or at the end of
+  // CRITICAL (KIND): what goes wrong; held by: what keeps it from that
+In Lua the same after "--". CRITICAL stands above the few functions where a mistake stops, hangs or silences the Pi, spoils the card or
+loses somebody's work (KIND: race, transaction, stall, hardware): the map of what to read twice, and to change with care. SHARED stands above the declarations that it is about, up to the next empty line, or at the end of
 one's line, or in or above a function; STEPS above the function that does the work. Guards, several with "+":
   lock NAME       a spin lock or a mutex; NAME: the member, variable or function that takes it
   flag NAME       written, a DataMemBarrier, then NAME (volatile, or atomic with release and acquire); and NAME, a barrier, then read
@@ -15,6 +17,7 @@ one's line, or in or above a function; STEPS above the function that does the wo
   one context: WHICH   it looks shared, and is not
 
 usage: shared.py [PATH...]            every mark: file, line, kind, guard, and the rest (PATH: only below there)
+       shared.py --critical [KIND]    the map of the critical places, by kind, and how much of the code they are
        shared.py --changed [REF]      those that the changes since REF (main) touch: their place, or a name that they are about
        shared.py --check              mistakes: a mark's form, a guard that is not there, something shared without a mark
 """
@@ -27,8 +30,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDERS = ["src/audio", "src/core", "src/midi", "src/net", "src/support", "src/lua_support", "src/ble", "src/cores", "src/lua", "tools/deploy.py"]
 # (others' code, kept as it is; and shared.h, which is a guard itself)
 OTHERS = re.compile(r"/upstream/|/3rdparty/|/dsp/compat/|src/core/circle_stdlib_app\.h|src/cores/cores\.h|/synth_dexed\.h$|/audio/shared\.h$")
-MARK = re.compile(r"(?://|--|#)\s*(SHARED|STEPS):\s*(.*?)\s*$")
-LOOSE = re.compile(r"(?://|--|/\*|^#)\s*(?:shared|steps|SHARED|STEPS)\s*(?:\(.*?\))?\s*:")
+MARK = re.compile(r"(?://|--|#)\s*(SHARED|STEPS|CRITICAL(?= \()):?\s*(.*?)\s*$")
+CRITICAL = re.compile(r"\((race|transaction|stall|hardware)\): (.+); held by: (.+)")
+MostCritical = 70       # (a map of everything is none)
+LOOSE = re.compile(r"(?://|--|/\*|^#)\s*(?:shared|steps|critical|SHARED|STEPS|CRITICAL)\s*(?:\(.*?\))?\s*:")
 NAME = re.compile(r"\b(?:[mspg]_\w+|[A-Za-z_]\w{3,})\b")
 GUARDS = [r"lock ([\w:]+)", r"flag ([\w:]+)", "atomic", "irq off", "volume lock", "no yield", r"one context: [^;+]+"]
 # What has to have a mark: where it is declared, and where it is used
@@ -54,12 +59,13 @@ class File:
 			self.lines = f.read().split("\n")
 		self.lua = not re.search(r"\.(?:h|hpp|cpp)$", path)	# (or Python: only the marks are looked at)
 		self.code = self.strip()
-		self.marks = []
+		self.marks, self.critical = [], []
 		self.units = [] if self.lua else self.find_units()
 		for i, line in enumerate(self.lines):
 			m = MARK.search(line)
 			if m:
-				self.marks.append(self.place(Mark(path, i + 1, m.group(1), m.group(2)), i))
+				to = self.critical if m.group(1) == "CRITICAL" else self.marks
+				to.append(self.place(Mark(path, i + 1, m.group(1), m.group(2)), i))
 
 	def strip(self):
 		"""The lines without comments and strings"""
@@ -168,7 +174,7 @@ def changed(all_files, ref):
 		elif line[:1] in "+-":
 			stem = os.path.splitext(path)[0]
 			words.setdefault(stem, set()).update(NAME.findall(line))
-	marks = [m for f in all_files for m in f.marks]
+	marks = [m for f in all_files for m in f.marks + f.critical]
 	owners = {}
 	for m in marks:
 		for n in m.names:
@@ -199,10 +205,13 @@ def check(all_files):
 					marked_classes[u[2]] = True
 	marked_names = {n for f in all_files for m in f.marks for n in m.names}
 	for f in all_files:
-		at = {m.line for m in f.marks}
+		at = {m.line for m in f.marks + f.critical}
+		for m in f.critical:
+			if not CRITICAL.fullmatch(m.text):
+				bad(f.path, m.line, "CRITICAL (race, transaction, stall or hardware): what goes wrong; held by: ...")
 		for i, line in enumerate(f.lines):
 			if LOOSE.search(line) and i + 1 not in at:
-				bad(f.path, i + 1, "a mark is SHARED: or STEPS:, in capitals, and nothing between")
+				bad(f.path, i + 1, "a mark is SHARED:, STEPS: or CRITICAL (KIND):, in capitals, and nothing between")
 		for m in f.marks:
 			if m.kind == "STEPS":
 				if not re.match(r"1 .*\b2 ", m.text) or not re.search(r"; cut", m.text) or "; retry: " not in m.text:
@@ -244,7 +253,27 @@ def check(all_files):
 				words = set(NAME.findall(text))
 				if not {n for n in words if re.match(r"[sg]_", n)} & marked and not words & of_file:
 					bad(f.path, i + 1, "used, and nothing here has a mark: " + line.strip()[:80])
+	count = sum(len(f.critical) for f in all_files)
+	if count > MostCritical:
+		bad("tools/shared.py", 1, f"{count} critical places: more than {MostCritical}, which is a map of everything. Which are the worst?")
 	return problems
+
+
+def critical(all_files, kinds):
+	"""The map: by kind, each place with what goes wrong and what holds it"""
+	lines = sum(len(f.lines) for f in all_files)
+	own, most = 0, 0
+	for kind in kinds or ["race", "transaction", "stall", "hardware"]:
+		print(f"{kind}:")
+		for f in all_files:
+			for m in f.critical:
+				hit = CRITICAL.fullmatch(m.text)
+				if hit and hit.group(1) == kind:
+					end = next((i for i in range(m.line, len(f.lines)) if re.match(r"(?:\t| *)?(?:end|\})\s*$", f.lines[i])
+						and len(f.lines[i]) - len(f.lines[i].lstrip()) <= len(f.lines[m.line - 1]) - len(f.lines[m.line - 1].lstrip())), m.line)
+					own, most = own + end - m.line + 1, most + 1
+					print(f"  {f.path}:{m.line + 1}: {f.lines[m.line].strip()}\n    {hit.group(2)}\n    held by: {hit.group(3)}")
+	print(f"{most} places, {own} lines of {lines}: {100 * own / lines:.1f} %")
 
 
 def main():
@@ -255,8 +284,11 @@ def main():
 	if args[:1] == ["--check"]:
 		all_files = files([])
 		problems = check(all_files)
-		print("\n".join(problems + [f"{sum(len(f.marks) for f in all_files)} marks, {len(problems)} mistakes"]))
+		print("\n".join(problems + [f"{sum(len(f.marks) + len(f.critical) for f in all_files)} marks, {len(problems)} mistakes"]))
 		return 1 if problems else 0
+	if args[:1] == ["--critical"]:
+		critical(files([]), args[1:])
+		return 0
 	if args[:1] == ["--changed"]:
 		show(changed(files([]), args[1] if len(args) > 1 else "main"))
 		return 0
