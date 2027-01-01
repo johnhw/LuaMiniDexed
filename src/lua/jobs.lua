@@ -15,7 +15,6 @@
 --                                asks. fn() runs as a coroutine: coroutine.yield(name) ends a step;
 --                                it returns true (or what was asked for), a word on it and what
 --                                more it gives; or nil, why, and true if why was said already
---   jobs.drop(i, why)            takes the i'th waiting off the list, not done
 --   jobs.tell(job, ok, why, more)  runs its done, if it has not been
 --   jobs.asked(kind)             the last one of a kind that waits, or nil
 --   jobs.loading()               one with load = true runs or waits
@@ -67,10 +66,6 @@ function M.add(job, first)
   job.owner = hooks.owner_now()
   table.insert(M.waiting, first and 1 or #M.waiting + 1, job)
   return true
-end
-
-function M.drop(i, why)
-  M.tell(table.remove(M.waiting, i), nil, why)
 end
 
 function M.asked(kind)

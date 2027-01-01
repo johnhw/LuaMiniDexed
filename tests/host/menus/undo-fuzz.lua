@@ -115,7 +115,8 @@ local Changes = {
   end,
   function()
     local item, v = pick(AllItems), random(16)
-    set("/All TGs/" .. item, v)
+    if not menu.go("/All TGs/" .. item) then return "no synth has " .. item end
+    menu.set_value(v)
     return ("every %s %d"):format(item, v)
   end,
   function()

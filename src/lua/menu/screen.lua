@@ -29,12 +29,6 @@ end
 M.Minutes = { 0, 1, 2, 5, 10, 15, 30, 60 }
 M.MostSide, M.MostTop = 16, 6
 
--- (the menus can be seen: on a display, or by a panel of the screen's)
-local function menus_seen()
-  local view = package.loaded.menuview
-  return config.get("display.type") ~= "none" or type(view) == "table" and view.views > 0
-end
-
 function M.install(H, E)
   -- The card's dashboards, as the menu was opened ("": none, the log); and the one in use, whatever its name
   local dashboards
@@ -55,7 +49,7 @@ function M.install(H, E)
   local function set_dashboard(name)
     local loaded, seen
     local ok, why = asleft.set("screen.dashboard", name, function()
-      loaded, seen = name == "" or scripts.is_loaded(name), menus_seen()
+      loaded, seen = name == "" or scripts.is_loaded(name), require("menu.welcome").menus_seen()
       return loaded and seen
     end)
     if not ok then return E.refused(why) end

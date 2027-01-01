@@ -1366,7 +1366,7 @@ end
 
 -- Whether what plays differs from the current performance's file: what a save would write of each is
 -- compared, a TG a step. (Asked only when a program change picks the performance that plays, so a
--- load costs nothing more, nor a change.) A file that cannot be read: false (a load says why)
+-- load costs nothing more, nor a change.)
 -- (true too if it cannot be read, as of a drive that is out, or is in no file: nothing says that it is as it was saved)
 local function edited()
   local text = st.now.path and read_file(st.now.path)

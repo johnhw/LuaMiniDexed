@@ -10,8 +10,7 @@
 -- An item says once what it is: its handler is a table, with functions for what it
 -- shows and what each event does ("What an item is", below). The LCD's lines and
 -- the HDMI screen's outline (menuview.lua) are both made from that.
--- The text entry, the library, note limits, unison and Take TGs are modules of their
--- own (lua/menu/).
+-- What it is in parts, and the items that need code, are modules of their own: menu/README.md has them all.
 -- Scripts add items with the menu.build hook (hooks.lua): M.value_item, M.command_item
 -- (below), or an item whose handler is a function, which gets the menu events
 -- (M.Events) and writes the display itself.
@@ -105,6 +104,7 @@ local card = require "card"
 local cores = require "cores"
 local trace = require "trace"
 local perfs = require "performance"
+local kinds = require "kinds"
 local hooks = require "hooks"
 local learn = require "learn"
 local targets = require "targets"
@@ -653,6 +653,7 @@ local function where_of(e)
   local t = e.t
   if t.kind == "effect" then return fx.label(t.effect) end
   if t.kind == "venue" then return "Venue EQ" end
+  if t.kind == "script" then return kinds.title(t.name:match("^script%.([^.]+)")) end
   if t.tg == "all" then return "All" end
   return (e.tg and "TG" .. e.tg or "") .. (t.part and " " .. t.part.label or "")
 end
@@ -797,6 +798,15 @@ function H.fx_fill(m, n)
       shown = shown and fx.value(it.when[1], choice) == value
     end
     if shown then m[#m + 1] = it end
+  end
+end
+
+-- All TGs: what no TG's synth has is not there
+function H.all_fill(m)
+  m.all = m.all or { unpack(m) }
+  for i = #m, 1, -1 do m[i] = nil end
+  for _, it in ipairs(m.all) do
+    if not it.path or Target.get({}, it) then m[#m + 1] = it end
   end
 end
 

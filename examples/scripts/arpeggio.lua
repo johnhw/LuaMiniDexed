@@ -207,11 +207,11 @@ hooks.on("tempo.continue", function() stopped = false chord() end)
 -- The settings, saved with the performance; the menu is made of them
 cfg = performance.script_settings("arpeggio", {
   { "mode", "choice", "Up", choices = Modes },
-  { "channel", "number", 0, min = 0, max = 16, format = function(v) return v == 0 and "All" or tostring(v) end },
-  { "chord_channel", "number", 0, min = 0, max = 16, label = "Chord Channel", format = function(v) return v == 0 and "Off" or tostring(v) end },
+  { "channel", "number", 0, min = 0, max = 16, least = "All" },
+  { "chord_channel", "number", 0, min = 0, max = 16, label = "Chord Channel", least = "Off" },
   { "steps", "number", 2, min = 1, max = 4 },
   { "octaves", "number", 1, min = 1, max = 4 },
-  { "gate", "number", 50, min = 5, max = 100, format = function(v) return v .. "%" end },
+  { "gate", "number", 50, min = 5, max = 100, unit = "%" },
   { "hold", "bool", false },
 }, function()                   -- a performance is loaded
   held = {}

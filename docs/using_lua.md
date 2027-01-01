@@ -1778,8 +1778,9 @@ reloading the sound), or in `lua/scripts/`, where it is always on.
 
 - **The kinds** are the settings file's: `number` (whole), `real`, `bool`, `choice`, `string`, `channel`; and `data`, any
   table (a pattern, a scene). A `string` and `data` have no menu item.
-- **For the menu** a row may have a `label` (else it is the name: `gate_time` is Gate time), a `step`, and a
-  `format = function(value)` that gives the text shown.
+- **For the menu** a row may have a `label` (else it is the name: `gate_time` is Gate time), a `step`, and words for a number:
+  `unit = "ms"` (or `"%"`, `"dB"`, `"s"`, `"Hz"`, `"bar"`; `"ct"` for cents, `"st"` for semitones), `least = "Off"` and `most = "All"` (shown for its least
+  and its most), `scale = "note"` (a key's name, `C3`). For anything else, `format = function(value)` gives the text shown.
 - `menu.setting_item(cfg, "repeats")` is one item, to put among others of your own.
 - **Items of your own in the same menu:** `menu.settings("Echo", cfg, { tap_item, "repeats", clear_item })` puts those
   first, in that order (a row's name is its item), and the settings not named after them.

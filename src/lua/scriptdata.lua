@@ -50,7 +50,9 @@ function M.get() return data end
 --   }, apply, changed)
 --
 -- A row: { name, kind, default, min = , max = , choices = }, and for the menu its label (else
--- the name), step and format(value). cc = 20: that CC moves it while the script is loaded, on any channel that a TG
+-- the name), its step, and how a number is written: unit = "ms" ("%", "dB", "s", "Hz", "bar", ...; "ct" and "st" are cents
+-- and semitones), least = "Off" and most = "All" (words for its min and max), scale = "note" (a key's name), or format(value)
+-- for anything else. cc = 20: that CC moves it while the script is loaded, on any channel that a TG
 -- listens to, unless midi.cc in minidexed.lua or a learnt CC has another use for it; of two scripts, the one loaded
 -- last has it. cfg.copies, cfg.mode: their values, for the script to
 -- read and set. When a performance is applied, each is what the performance

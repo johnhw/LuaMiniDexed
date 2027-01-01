@@ -66,6 +66,6 @@ check "its bank, after the card's" "$LOG" "BANK	Gig Night"
 check "its controller file" "$LOG" "KEYS	true"
 check "a performance of it, and no script of it" "$LOG" "LOADED	true	Opener	61	false"
 check "its voices in the library" "$LOG" "VOICES	.*GIGSTICK"
-check "Install" "$LOG" "INSTALLED	true 3 copied, 0 there	4104	nil"
+check "Install" "$LOG" "INSTALLED	true 3 new, 0 kept	4104	nil"
 check "taken out: its bank gone, what plays plays on" "$LOG" "GONE	false	61	nil"
 exit $STATUS

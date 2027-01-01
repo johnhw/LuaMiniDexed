@@ -18,7 +18,7 @@ local sched = require "sched"
 
 local cfg = performance.script_settings("soundcue", { box = true,
   { "cue", "choice", "Number", choices = { "Number", "Beep" } },
-  { "level", "number", -24, min = -48, max = 0, format = function(v) return v .. " dB" end },
+  { "level", "number", -24, min = -48, max = 0, unit = "dB" },
 })
 
 local Every, Pause = 170, 130   -- ms from one beep to the next, and more where the pitch changes

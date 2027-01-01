@@ -398,6 +398,18 @@ function M.run(log)
     end
     check(first.one and first.two and first.one ~= first.two, "two links: each its own text")
   end
+  do    -- two links that send at once: each has its own transfer
+    local function begun(device, name)
+      message(device, 0, Header, { C.begin, 0, 1, 0, 0 }, name)
+      return sent[#sent].bytes:byte(7)
+    end
+    sent = {}
+    check(begun("one", "t_a") == 0 and begun("two", "t_b") == 0, "two links: both begin")
+    message("one", 0, Header, { C.data, 0, 0, 0, 0x41 })
+    message("two", 0, Header, { C.data, 0, 0, 0, 0x42 })
+    check(sent[3].bytes:byte(7) == 0 and sent[4].bytes:byte(7) == 0, "two links: both are sent to")
+    upload.reset()
+  end
   -- two pages on one link: each its own, and neither begins again as the other goes on
   ask { watch = {} }
   ask { watch = { "tg1.volume" }, page = 1 }

@@ -15,7 +15,7 @@
 --                                  from the voice's, -99 to 99), the master
 --                                  volume (0-127)
 --   "brighter", "longer"           what every synth has, by whichever of its parameters (0-99, added
---                                  to the voice's own, never saved: synthcore.lua's feel)
+--                                  to the voice's own, never saved: coreasked.lua's feel)
 --   "macro1" ... "macro8"          a macro (0-127: modmatrix.lua's; its name is not one)
 --   "tg3.cutoff", "all.cutoff"     TG 3's, every TG's (any of the above)
 --   "mod.lfo1.rate"                the matrix's LFO 1's rate (Hz; not of one that goes by the beat, but for a route)

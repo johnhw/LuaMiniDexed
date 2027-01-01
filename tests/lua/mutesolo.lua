@@ -111,6 +111,12 @@ function M.run(log)
   check(heard() == "-2", "tg_solo:2")
   actions.run("solo_off")
   check(heard() == "12", "solo_off")
+  mutesolo.solo(2, true)
+  actions.run("tg_mute:2")
+  check(heard() == "1-", "a mute ends that TG's solo: the others are not left silent")
+  mutesolo.solo(2, true)
+  check(heard() == "-2", "a solo ends its mute")
+  mutesolo.clear()
   check(actions.run("tg_mute:99") == true and not mutesolo.muted(99), "tg_mute:99: no such TG")
 
   -- nothing of it in a save; gone with a performance, and with a System Reset

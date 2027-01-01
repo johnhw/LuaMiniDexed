@@ -96,7 +96,7 @@ D.banks = {
   keep = function(v, kept) return voices.keep(banks, v.bytes, ops_of(v, kept), algorithm_of(v, kept)) end,
 }
 
--- "brighter" and "longer" (synthcore.lua's feel). Brighter: the operators that modulate, louder; where none does,
+-- "brighter" and "longer" (coreasked.lua's feel). Brighter: the operators that modulate, louder; where none does,
 -- the carriers above the lowest. Longer: every operator's release
 local Carriers = {}             -- [algorithm, 1-32] = the operators that are heard
 for a in ("13 13 14 14 135 135 13 13 13 14 14 13 13 13 13 1 1 1 145 124 1245 1345 1245 12345 12345 124 124 136 1235 1236 12345 123456")
@@ -108,7 +108,10 @@ function D.feel(v, name)
     for op = 1, 6 do moves[("op%d.rate4"):format(op)] = -35 end
     return moves
   end
-  local heard, lowest = Carriers[v.bytes[voices.Algorithm] + 1] or "1", 99
+  local n = v.bytes[voices.Algorithm] + 1
+  local own = n > 32 and require("algorithms").defined[n]       -- (a script's own says it: an operator, or a list)
+  local out = own and own.def.out
+  local heard, lowest = out and (type(out) == "table" and table.concat(out) or tostring(out)) or Carriers[n] or "1", 99
   for op = 1, 6 do
     if raw(op, "level") > 0 then
       if not heard:find(op, 1, true) then moves[("op%d.level"):format(op)] = 9

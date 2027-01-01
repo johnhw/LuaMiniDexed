@@ -145,4 +145,5 @@ return {
   Any = Any, Align = Align, Border = Border, Lines = Lines, Char = Char, Loop = Loop,
   Tgs = Tgs, ColourList = ColourList, Levels = Levels, Recolour = Recolour, options = options, Ms = Ms,
   Named = Named, Text = Text, Fn = Fn, Bool = Bool, PanelColours = PanelColours,
+  MenuLeast = 4,                -- (a menu's columns at least: 3 and its scroll marks)
 }

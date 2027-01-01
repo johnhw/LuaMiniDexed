@@ -2,7 +2,7 @@
 -- (click.lua): it takes no TG, and no recording of the sound has it.
 --
 -- Menu: Metronome (at the end of the main menu)
---   Play      Press: start or stop
+--   Play      Press: play or stop
 --   Count In  0: it goes on until it is stopped. Else it begins on the next bar line and stops by itself after
 --             so many bars: a looper told to record meanwhile begins right there
 --   Clicks    how many to a beat
@@ -22,9 +22,9 @@ local tempo = require "tempo"
 local Ahead = 30                -- ms that a click is handed over early: exact, whatever the main loop does
 
 local cfg = performance.script_settings("metronome", { box = true,
-  { "count_in", "number", 0, min = 0, max = 8, format = function(v) return v == 0 and "Off" or v == 1 and "1 bar" or v .. " bars" end },
+  { "count_in", "number", 0, min = 0, max = 8, unit = "bar", least = "Off" },
   { "clicks", "choice", 1, choices = { 1, 2, 3, 4 } },          -- (from the next start)
-  { "level", "number", -18, min = -48, max = 0, format = function(v) return v .. " dB" end },
+  { "level", "number", -18, min = -48, max = 0, unit = "dB" },
 })
 
 local task                      -- while it clicks
@@ -63,7 +63,7 @@ hooks.on("tempo.start", function() count(0) end)
 actions.register("metronome", toggle)
 hooks.on("menu.build", function(menus)
   menu.add(menus.main, menu.settings("Metronome", cfg, {
-    menu.command_item { name = "Play", run = toggle, live = true, format = function() return task and "Press: stop" or "Press: start" end },
+    menu.command_item { name = "Play", run = toggle, live = true, format = function() return task and "Press: stop" or "Press: play" end },
   }))
 end)
 

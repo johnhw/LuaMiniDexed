@@ -493,6 +493,7 @@ function M.start()
   start_wanted = false
   if waiting and not background and rectake.busy() then        -- (the take of before a reset is being finished: then)
     start_wanted = true
+    say("Record", "Waits", "A take ends")
     return true
   end
   if background then
@@ -519,6 +520,10 @@ function M.start()
 end
 
 function M.stop(save)
+  if start_wanted then                  -- (one that waits: not now)
+    start_wanted = false
+    return true
+  end
   local i = status_now()
   if background and settings.mode ~= "loop" then
     if not rectake.recording() then return nil, "not recording" end
@@ -539,6 +544,7 @@ function M.finish()
 end
 
 function M.toggle()
+  if start_wanted then return M.stop() end
   if background and settings.mode ~= "loop" then
     if rectake.recording() then return M.stop() end
   else

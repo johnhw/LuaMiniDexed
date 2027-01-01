@@ -30,12 +30,13 @@
 -- goes to sysex/library/DRIVE; scripts only if they may run.
 
 local datafile = require "datafile"
+local fault = require "fault"
 local files = require "files"
 local hooks = require "hooks"
 local jobs = require "jobs"
 local lfs = require "lfs"
 local log = require("util").logger("stick")
-local sched = require "sched"
+local sched = require("sched").own      -- (an Install goes on through a System Reset)
 local storage = require "storage"
 
 local M = {}
@@ -170,6 +171,7 @@ local function copy_performance(source, to, name, count)
     elseif number and of and of:lower() == title:lower() then same[#same + 1] = other end
   end)
   if not ok then return nil, why end
+  if to:match("/0*1_[^/]*$") then taken[1] = true end   -- (bank 1's first is performance.lua)
   number = tonumber(number)
   if there or not number or not taken[number] then return copy(source, to .. "/" .. name, count) end
   local text = beside(datafile.read, source)
@@ -179,7 +181,7 @@ local function copy_performance(source, to, name, count)
       return true
     end
   end
-  for n = to:match("/0*1_[^/]*$") and 2 or 1, 128 do    -- (bank 1's first is performance.lua)
+  for n = 1, 128 do
     if not taken[n] then
       log("%s: its number is another's: now %d", source, n)
       count.moved = count.moved + 1
@@ -192,7 +194,7 @@ local function copy_performance(source, to, name, count)
 end
 
 -- The card's folder of samples has WAVs of its own that the pack's has not: the pack's others would move the keys of that
--- kit, which go by the order of the names (wavfont.lua)
+-- kit, which go by the order of the names (wavfont.lua). Or nil and why
 local function is_own_kit(to, list)
   local theirs, own, new = {}, false, false
   for _, x in ipairs(list) do if one_of(x[1], ".wav") then theirs[x[1]:lower()] = true end end
@@ -214,10 +216,14 @@ local function copy_dir(source, to, fits, count, depth)
   end)
   if not ok then return nil, why end
   table.sort(list, function(a, b) return a[1] < b[1] end)
-  if to:sub(1, 12) == "SD:/samples/" and is_own_kit(to, list) then
-    log.warn("left out: %s: %s has other sounds of its own", source, to)
+  local own_kit = false
+  if to:sub(1, 12) == "SD:/samples/" then
+    own_kit, why = is_own_kit(to, list)
+    if own_kit == nil then return nil, why end
+  end
+  if own_kit then                       -- (its folders may be other kits)
+    fault.warn(to:match("[^/]*$"), "the drive's kit of this name was left out: the card's has sounds of its own")
     count.kits = count.kits + 1
-    return true
   end
   local made = false
   for _, x in ipairs(list) do
@@ -227,6 +233,8 @@ local function copy_dir(source, to, fits, count, depth)
         ok, why = copy_dir(source .. "/" .. name, to .. "/" .. name, fits, count, depth + 1)
         if not ok then return nil, why end
       end
+    elseif own_kit and one_of(name, ".wav") then
+      log("left out: %s/%s", source, name)
     elseif not one_of(name, fits) then
       count.out = count.out + 1
       log("left out: %s/%s", source, name)
@@ -348,7 +356,7 @@ function M.install(root, done)
       return true
     end
   end
-  return nil, "no such drive"
+  return nil, "it was taken out"
 end
 
 return M

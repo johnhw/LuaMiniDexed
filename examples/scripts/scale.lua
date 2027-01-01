@@ -20,7 +20,7 @@ local cfg = performance.script_settings("scale", {
   { "key", "choice", "C", choices = scales.Keys },
   { "scale", "choice", "Major", choices = scales.Names },
   { "others", "choice", "Nearest", choices = { "Nearest", "Silent" } },
-  { "channel", "number", 0, min = 0, max = 16, format = function(v) return v == 0 and "All" or tostring(v) end },
+  { "channel", "number", 0, min = 0, max = 16, least = "All" },
 })
 
 -- Two keyboards on one channel may play different TGs: so a key is its keyboard's too, and the keys of a note are counted

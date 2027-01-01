@@ -21,20 +21,21 @@ local midi = require "midi"
 local performance = require "performance"
 
 local Rules, Nothing = 4, 17
-local Inputs = { "Any", "umidi1", "umidi2", "umidi3", "umidi4", "ttyS1", "ttyS2", "rtp", "udp", "ble" }
+local Inputs = { "Any", "umidi1", "umidi2", "umidi3", "umidi4", "ttyS1", "ttyS2", "rtp", "udp", "ble", "web",
+                 "ukbd1", "upad1" }       -- (the browser's page, a PC keyboard, a game pad)
 local Keys = { "input", "from", "to", "transpose", "velocity", "cc", "to_cc" }
 
 local rows = { box = true }
 for n = 1, Rules do
   for _, row in ipairs {
     { "input", "choice", "Any", choices = Inputs, format = function(v) return v == "Any" and v or inputnames.label(v) end },
-    { "from", "number", 0, min = 0, max = 16, label = "From Ch", format = function(v) return v == 0 and "All" or tostring(v) end },
+    { "from", "number", 0, min = 0, max = 16, label = "From Ch", least = "All" },
     { "to", "number", 0, min = 0, max = Nothing, label = "To Ch",
-      format = function(v) return v == 0 and "Same" or v == Nothing and "Nothing" or tostring(v) end },
-    { "transpose", "number", 0, min = -48, max = 48, format = function(v) return require("kinds").number_text({ min = -48, max = 48, unit = "st" }, v) end },
-    { "velocity", "number", 100, min = 10, max = 300, step = 5, format = function(v) return v .. "%" end },
-    { "cc", "number", -1, min = -1, max = 119, label = "From CC", format = function(v) return v < 0 and "None" or tostring(v) end },
-    { "to_cc", "number", -1, min = -1, max = 119, label = "To CC", format = function(v) return v < 0 and "Nothing" or tostring(v) end },
+      least = "Same", most = "Nothing" },
+    { "transpose", "number", 0, min = -48, max = 48, unit = "st" },
+    { "velocity", "number", 100, min = 10, max = 300, step = 5, unit = "%" },
+    { "cc", "number", -1, min = -1, max = 119, label = "From CC", least = "None" },
+    { "to_cc", "number", -1, min = -1, max = 119, label = "To CC", least = "Nothing" },
   } do
     row.label = row.label or row[1]:gsub("^%l", string.upper)
     row[1] = row[1] .. n

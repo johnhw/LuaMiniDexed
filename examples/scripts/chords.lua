@@ -229,7 +229,7 @@ cfg = performance.script_settings("chords", {
   { "inversion", "choice", "Root", choices = { "Root", "1st", "2nd", "3rd", "Smooth" } },
   { "voicing", "choice", "Close", choices = { "Close", "Drop 2", "Drop 3", "Open" } },
   { "bass", "choice", "Off", choices = { "Off", "-1 Oct", "-2 Oct" } },
-  { "strum", "number", 0, min = 0, max = 200, step = 5, format = function(v) return v .. " ms" end },
+  { "strum", "number", 0, min = 0, max = 200, step = 5, unit = "ms" },
   { "strum_dir", "choice", "Up", choices = { "Up", "Down", "Alternate" }, label = "Strum Dir" },
   { "hold", "bool", false },
 }, function()                   -- a performance is loaded

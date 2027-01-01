@@ -2,7 +2,7 @@
 -- time with the tempo; each piece has a number, and the same number plays the same notes in the same order.
 --
 -- Menu: Chance (at the end of the main menu)
---   Play      Press: start (from the piece's first note), or stop; the line shows the piece's number
+--   Play      Press: play (from the piece's first note), or stop; the line shows the piece's number
 --   Keep      Press: the piece that plays, or was the last to, goes into Piece: it plays again from now on, and
 --             is saved with the performance
 --   Piece     0, New: another each time it starts; else its number, 1 to 999999 (the one played is said as it starts)
@@ -27,11 +27,11 @@ local sched = require "sched"
 local tempo = require "tempo"
 
 local cfg = performance.script_settings("chance", {
-  { "piece", "number", 0, min = 0, max = rng.MostSeed, format = function(v) return v == 0 and "New" or tostring(v) end },
+  { "piece", "number", 0, min = 0, max = rng.MostSeed, least = "New" },
   { "density", "number", 50, min = 1, max = 100 },
   { "step", "choice", "1/2", choices = { "1/4", "1/2", "1", "2", "4" } },
-  { "low", "number", 48, min = 0, max = 127, format = require("util").note_name },
-  { "high", "number", 72, min = 0, max = 127, format = require("util").note_name },
+  { "low", "number", 48, min = 0, max = 127, scale = "note" },
+  { "high", "number", 72, min = 0, max = 127, scale = "note" },
   { "channel", "number", 1, min = 1, max = 16 },
 })
 local Beats = { ["1/4"] = 0.25, ["1/2"] = 0.5, ["1"] = 1, ["2"] = 2, ["4"] = 4 }

@@ -23,9 +23,9 @@ local cfg = performance.script_settings("roundrobin", {
   { "first", "number", 1, min = 1, max = 32, label = "First TG" },
   { "tgs", "number", 2, min = 1, max = 16, label = "TGs" },
   { "order", "choice", "Turns", choices = { "Turns", "Random" } },
-  { "time", "number", 0, min = 0, max = 50, format = function(v) return v .. " ms" end },
-  { "loudness", "number", 0, min = 0, max = 50, format = function(v) return v .. "%" end },
-  { "pitch", "number", 0, min = 0, max = 50, format = function(v) return require("kinds").with_unit(tostring(v), "ct") end },
+  { "time", "number", 0, min = 0, max = 50, unit = "ms" },
+  { "loudness", "number", 0, min = 0, max = 50, unit = "%" },
+  { "pitch", "number", 0, min = 0, max = 50, unit = "ct" },
 })
 
 local down = {}                 -- [channel * 128 + note] = { tgs = { [tg] = true: struck it }, skip =, delay = }
@@ -37,7 +37,7 @@ local function hearing(ch, note, msg)
   local list = {}
   for _, tg in ipairs(midi.hearing(ch, msg)) do
     local gains = synth.note_gains[tg]
-    if tg >= cfg.first and tg < cfg.first + cfg.tgs and not (gains and gains[note] == 0) then
+    if tg >= cfg.first and tg < cfg.first + cfg.tgs and not (gains and gains[note] == 0) and not (msg.skip and msg.skip[tg]) then
       list[#list + 1] = tg
     end
   end
@@ -64,7 +64,7 @@ hooks.on("midi.note_on", function(ch, _, _, msg)
   local d = down[k] or { tgs = {}, delay = 0 }          -- (struck again with no note off: that ends both)
   down[k] = d
   d.tgs[last], d.skip = true, {}
-  msg.skip, msg.delay = {}, math.random() * cfg.time
+  msg.skip, msg.delay = msg.skip or {}, (msg.delay or 0) + math.random() * cfg.time     -- (beside what a script before this one says)
   d.delay = math.max(d.delay, msg.delay)
   for _, tg in ipairs(list) do
     if tg ~= last then msg.skip[tg] = true end

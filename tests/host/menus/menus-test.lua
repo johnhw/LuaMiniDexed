@@ -807,6 +807,27 @@ menu.event "down"
 menu.event "up"
 check("and set there", synth.get(2, "phase") ~= phase or synth.get(3, "phase") ~= phase, true)
 
+-- ... and what no TG's has is not there
+for tg = 1, synth.tg_count() do synth.play_synth(tg, "sid") end
+check("All TGs, of no synth that is there", menu.go "/All TGs/Phase" and true or false, false)
+check("and the others", menu.go "/All TGs/Volume" ~= nil and menu.go "/All TGs/Pan" ~= nil, true)
+for tg = 1, synth.tg_count() do synth.play_synth(tg, "dexed") end
+
+-- A script's setting moved by a knob is named and written as in its menu
+require("scripts").load("t_look", [[
+  local performance, menu, hooks = require "performance", require "menu", require "hooks"
+  local cfg = performance.script_settings("t_look", { { "level", "number", -18, min = -48, max = 0, unit = "dB" },
+    { "to", "number", 0, min = 0, max = 17, label = "To Ch", least = "Same", most = "Nothing" }, { "key", "number", 60, min = 0, max = 127, scale = "note" } })
+  hooks.on("menu.build", function(menus) menu.add(menus.main, menu.settings("Look", cfg)) end)]])
+for _, x in ipairs { { "level", "Level", "-18 dB" }, { "to", "To Ch", "Same" }, { "key", "Key", "C3" } } do
+  local r = menu.target_value("script.t_look." .. x[1])
+  check("a script's " .. x[1] .. ", named", r and r.label, x[2])
+  check("a script's " .. x[1] .. ", written", r and r.text, x[3])
+  go("/Look/" .. x[2])
+  check("a script's " .. x[1] .. ", in its menu", ({ menu.shown_text() })[3]:match("^%s*(.-)%s*$"), x[3])
+end
+require("scripts").unload("t_look")
+
 -- A name longer than the display is wide: the part with the cursor
 synth.play_synth(1, "pad")
 go "/TG1/Edit Voice/Name"

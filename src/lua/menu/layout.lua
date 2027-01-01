@@ -249,6 +249,11 @@ local function make_range(L, t, name)
     -- none here: "off" would silence it)
     if t.kind == "config" then p.default = config.default(t.path)
     elseif t.name ~= "channel" then p.default = t.row[3] end
+    if t.kind == "script" then          -- (named and written as its menu item is: items.lua, setting_item)
+      local row = t.row
+      p.name = row.label or title(row[1])
+      p.format = function(n) return kinds.row_text(row, perf.from_number(row, n)) end
+    end
   elseif t.kind == "effect" or t.kind == "venue" then
     local param = fx.by_name[t.effect or "eq"].by[t.param]
     -- (a log step is a ratio, not a step of the grid)
@@ -511,7 +516,7 @@ M.Menus = {
     { "Export JSON", "@save", "export" },
   },
   -- (set on every TG at once; named as in the TG's menu)
-  all_tgs = { prefix = "all.",
+  all_tgs = { prefix = "all.", fill = "all_fill",
     { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" },
     { "Synth", "synth", several = true }, "volume", "pan",
     { false, "reverb_send", was = "Reverb-Send" }, { false, "delay_send", was = "Delay-Send" }, { false, "detune", uses = "detune" },

@@ -185,7 +185,7 @@ local function off(v) return v == 0 and "Off" or tostring(v) end
 cfg = performance.script_settings("morph", {
   { "tg", "number", 1, min = 1, max = synth.tg_count(), label = "TG" },
   { "morph", "number", 0, min = 0, max = 100 },
-  { "vary", "number", 0, min = 0, max = 100, format = function(v) return v .. "%" end },
+  { "vary", "number", 0, min = 0, max = 100, unit = "%" },
   { "seed", "number", 1, min = 1, max = 999 },
   { "cc", "number", 0, min = 0, max = 119, label = "CC", format = off },
   { "a", "data" }, { "b", "data" },

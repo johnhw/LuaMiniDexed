@@ -175,7 +175,7 @@ function Module.install(c)
   -- code.feel(voice, name), such a table for that voice). Only moved, never saved: 0 is the voice as it is
   local feel = {}                       -- [name] = { [tg] = { v =, voice =, moves = } }
   function M.feel_target(name)
-    if name ~= "brighter" and name ~= "longer" or not (code.feel or spec.feel and spec.feel[name]) then return nil end
+    if not spec_of.Feels[name] or not (code.feel or spec.feel and spec.feel[name]) then return nil end
     local S, now = c.all, feel[name] or {}
     -- (the DX7 has enough by its modulators, and sounds as it always did)
     local lifts = name == "brighter" and tone.has(spec) and not spec.bare

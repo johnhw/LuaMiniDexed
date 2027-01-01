@@ -10,6 +10,6 @@
 . "$REPO/tests/host/luajit.sh"
 need_cores dexed
 make_api
-for part in "" broken few two small kept; do
+for part in "" broken few two small kept drive; do
 	"$LUAJIT" "$HERE/perfs.lua" "$REPO" "$OUT" $part
 done

@@ -21,7 +21,10 @@ function M.install(H, E)
     local list = { menu.command_item { name = "Install", format = function() return "to the card" end, run = function()
       E.handle("update")
       menu.message("", "Installing", "Keep it in", 600000, true)      -- (till it is done)
-      E.show_done("Install", "Installed", nil, function(done) return stick.install(d.root, done) and d.title, "it was taken out" end)
+      E.show_done("Install", "Installed", nil, function(done)
+        local ok, why = stick.install(d.root, done)
+        return ok and d.title, why
+      end)
     end } }
     for _, x in ipairs(stick.dirs("lua/library")) do
       if x.root == d.root then

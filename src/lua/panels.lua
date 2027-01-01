@@ -162,7 +162,7 @@ M.VuColours = {
 }
 
 local Least = 3                 -- a part's cells at least: its frame and one inside
-local MenuLeast = 4             -- a menu's columns at least: 3 and its scroll marks
+local MenuLeast = require("panels.checks").MenuLeast
 local MaxStepMs = 1000          -- the time a frame's work is given at most (after a stall)
 
 local shown     -- the panels on the screen: { list, by_name, panes, tree, owner,

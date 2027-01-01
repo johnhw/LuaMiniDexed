@@ -628,7 +628,7 @@ commands.set = { function(args, rest)
   local how, err = config.set(path, value)
   if not how then return nil, err end
   log("%s = %s (%s)", path, datafile.serialize(config.get(path)),
-      -- (it said "from the next boot", but nothing keeps it: DOC-D2)
+      -- (it said "from the next boot", but nothing keeps it)
       how == "live" and (path == "sound.master_volume" and "applied"           -- (kept as it is left: asleft.lua)
       or "applied, till power off: to keep it, set it in SD:/minidexed.lua")
       or "not applied: read only at boot; set it in SD:/minidexed.lua")

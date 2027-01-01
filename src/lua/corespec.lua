@@ -123,6 +123,8 @@ function M.called(group, n, get)
   return best or kinds.note_text(get(c.from))
 end
 
+M.Feels = { brighter = true, longer = true }     -- (what a description's feel may have)
+
 function M.params(rows)
   local list, by = {}, {}
   local function add(row, path, n, group)     -- (n: nil in a group with no count, "filter.cutoff")
@@ -144,16 +146,24 @@ function M.params(rows)
   return list, by
 end
 
-local completed = setmetatable({}, { __mode = "k" })
+local completed = setmetatable({}, { __mode = "k" })    -- [spec] = its voice's parameters, as params gives them: for each voice read
 function M.complete(spec)
   if completed[spec] then return spec end
-  completed[spec] = true
   local moved = {}
-  for _, p in ipairs((M.params(spec.voice))) do if p.row.move == "note" then moved[#moved + 1] = p end end
+  local params = { M.params(spec.voice) }
+  for _, p in ipairs(params[1]) do if p.row.move == "note" then moved[#moved + 1] = p end end
   if #moved > 0 then
     for _, group in ipairs(notemod.rows(moved, spec.envelopes)) do spec.voice[#spec.voice + 1] = group end
+    params = { M.params(spec.voice) }
   end
+  completed[spec] = params
   return spec
+end
+
+local function voice_params(spec)
+  local kept = completed[spec]
+  if kept then return kept[1], kept[2] end
+  return M.params(spec.voice)
 end
 
 function M.to_engine(row, v, number)
@@ -369,7 +379,7 @@ function M.check(spec)
   end
 
   for name, moves in pairs(spec.feel or {}) do
-    if name ~= "brighter" and name ~= "longer" then bad("feel", tostring(name) .. ": brighter or longer") end
+    if not M.Feels[name] then bad("feel", tostring(name) .. ": brighter or longer") end
     for path, by in pairs(type(moves) == "table" and moves or {}) do
       if not seen[path] then bad("feel", tostring(path) .. ": no parameter of the voice") end
       if type(by) ~= "number" and not (type(by) == "table" and type(by[1]) == "number" and (by[2] == nil or type(by[2]) == "number")) then
@@ -509,7 +519,7 @@ end
 
 function M.read_voice(spec, t, warnings)
   if t.core ~= nil and t.core ~= spec.name then return nil end
-  local list, by = M.params(spec.voice)
+  local list, by = voice_params(spec)
   local rest = copy(t)
   local voice = { name = tostring(t.name or ""), values = {}, rest = rest }
   rest.name, rest.core = nil, nil
@@ -535,7 +545,7 @@ end
 
 function M.write_voice(spec, voice)
   local out = copy(voice.rest)
-  for _, p in ipairs((M.params(spec.voice))) do
+  for _, p in ipairs((voice_params(spec))) do
     if lookup(out, p.path) == nil and not same(voice.values[p.path], p.default) then
       put(out, p.path, voice.values[p.path])
     end
@@ -551,7 +561,7 @@ end
 
 function M.new_voice(spec)
   local voice = { name = "Init", values = {}, rest = {} }
-  for _, p in ipairs((M.params(spec.voice))) do
+  for _, p in ipairs((voice_params(spec))) do
     local init = M.own(p.row, "init")
     if init == nil then init = p.default end
     voice.values[p.path] = init

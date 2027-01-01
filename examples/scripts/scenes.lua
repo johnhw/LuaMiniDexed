@@ -43,8 +43,8 @@ end
 
 -- The settings and the scenes, saved with the performance
 local cfg = performance.script_settings("scenes", {
-  { "glide", "number", 2000, min = 0, max = 10000, step = 100, format = function(v) return v .. " ms" end },
-  { "cc", "number", 0, min = 0, max = 119, label = "CC", format = function(v) return v == 0 and "Off" or tostring(v) end },
+  { "glide", "number", 2000, min = 0, max = 10000, step = 100, unit = "ms" },
+  { "cc", "number", 0, min = 0, max = 119, label = "CC", least = "Off" },
   { "scenes", "data", {} },     -- ["1"] = a scene (below), ...
 }, function() stop() crossfade = nil end)
 local scene = 1                 -- the scene Store and Go use

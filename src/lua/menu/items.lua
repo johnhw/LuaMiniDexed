@@ -41,7 +41,7 @@ end
 -- kept = true: what it sets stays on the card (a read-only one: the menus say that it does not).
 -- path = "script.NAME.KEY": the target it is (targets.lua), for MIDI learn.
 -- ask = fn(v) -> text or nil: asked before v is set, if what is lost by it cannot be had back
--- ("Lose 9:40?"; "What an item is", above).
+-- ("Lose 9:40?"; menu.lua, "What an item is").
 -- or, for one of a list, choices = { 1, 2, 4, 8 } in place of min, max and step: get
 -- gives, and set and format take, one of them (a value get gives that is not one shows as
 -- the first). choices may be a function that gives them: what there is changes (drives).
@@ -212,11 +212,7 @@ function M.setting_item(cfg, key)
   return M.value_item {
     name = row.label or kinds.title(key), was = not row.label and (key:gsub("_", " "):gsub("^%l", string.upper)) or nil, path = scriptdata.path(cfg, key),
     choices = choices, min = row.min, max = row.max, step = row.step, default = row[3],
-    format = function(v)
-      if row.format then return row.format(v) end
-      if kind == "bool" then return v and "On" or "Off" end
-      return tostring(v)
-    end,
+    format = function(v) return kinds.row_text(row, v) end,
     get = function() return scriptdata.value(cfg, key) end,
     set = function(v) assert(scriptdata.put(cfg, key, v)) end,
   }

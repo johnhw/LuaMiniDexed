@@ -141,7 +141,14 @@ M.NetworkDevices = { rtp = true, udp = true, osc = true, ble = true, web = true 
 -- they may play. Not load or store
 M.LookDevices = { ble = true, web = true }
 -- STEPS: 1 begin, 2 data by number, 3 end: all there and its sum right, then loaded and stored; cut before 3: nothing has changed; retry: a new begin drops the old
-local transfer = nil    -- { name, size, store, performance, buf, got, seq }
+-- What each link (a device and its cable) has under way, so that two do not disturb each other: { transfer = { name, size, store,
+-- library, performance, buf, got, seq }: what comes; text =: what a GET made; making =: the work that makes it }
+local links = {}
+local function link_of(device, cable)
+  local key = tostring(device) .. " " .. tostring(cable or 0)
+  links[key] = links[key] or {}
+  return links[key]
+end
 
 local fnv1a = util.fnv1a         -- (as tools/lua-sysex.py computes it)
 -- A number of k 7-bit bytes from data[i]
@@ -168,7 +175,7 @@ local function answer(device, cable, command, status, seq)
   return status
 end
 
-local function begin(data, n, performance)
+local function begin(link, data, n, performance)
   if n < 11 then return St.bad_message end
   local flags, size = data[5], number(data, 6, 3)
   local name = text(data, 9, n - 2)
@@ -179,15 +186,15 @@ local function begin(data, n, performance)
     if not scripts.valid_name(name) then return St.bad_name end
     if size > M.MaxSize then return St.too_big end
   end
-  transfer = { name = name, size = size, store = band(flags, 1) ~= 0, library = band(flags, 2) ~= 0,
+  link.transfer = { name = name, size = size, store = band(flags, 1) ~= 0, library = band(flags, 2) ~= 0,
          performance = performance,
          buf = ffi.new("uint8_t[?]", size + 1), got = 0, seq = 0 }
   return St.ok
 end
 
 -- Unpacks 7-in-8 data into the transfer buffer
-local function data_message(data, n)
-  local t = transfer
+local function data_message(link, data, n)
+  local t = link.transfer
   if not t then return St.no_transfer end
   if n < 8 then return St.bad_message end
   local seq = number(data, 5, 2)
@@ -198,7 +205,7 @@ local function data_message(data, n)
     i = i + 1
     for k = 0, 6 do
       if i > last then break end
-      if t.got >= t.size then transfer = nil return St.too_big, seq end
+      if t.got >= t.size then link.transfer = nil return St.too_big, seq end
       t.buf[t.got] = bor(band(data[i], 0x7F), lshift(band(rshift(high, k), 1), 7))
       t.got = t.got + 1
       i = i + 1
@@ -242,9 +249,9 @@ local function performance_received(t, text, device, cable)
   end) then return St.store_failed end
 end
 
-local function finish(data, n, device, cable)
-  local t = transfer
-  transfer = nil
+local function finish(link, data, n, device, cable)
+  local t = link.transfer
+  link.transfer = nil
   if not t then return St.no_transfer end
   if n < 11 then return St.bad_message end
   local hash = bit.tobit(number(data, 5, 5) % 4294967296)
@@ -277,8 +284,6 @@ local function unload(data, n)
 end
 
 -- Sending the performance, or another text (GET, then READ for each piece)
-local outgoing = {}             -- [link] = the text GET made, each link's its own: two pages may read at once
-local function link_of(device, cable) return tostring(device) .. ":" .. tostring(cable or 0) end
 local send_buf = ffi.new("uint8_t[?]", math.max(15, 12 + math.ceil(M.SendChunk * 8 / 7)))       -- (GET's answer: 15)
 
 local function put_number(buf, i, v, k)
@@ -317,11 +322,9 @@ function make.bank(data, more)
   return require("json").encode(bank)
 end
 
-local making = {}               -- [link] = the work that makes GET's text
-
 -- text made, and said how long it is
-local function announce(what, device, cable, text)
-  outgoing[link_of(device, cable)] = text
+local function announce(link, what, device, cable, text)
+  link.text = text
   local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
   if hash < 0 then hash = hash + 4294967296 end
   local i = send_head(Get)
@@ -332,17 +335,16 @@ local function announce(what, device, cable, text)
   log("%s sent (%d bytes)", what, #text)
 end
 
-local function get(device, cable, data, n)
+local function get(link, device, cable, data, n)
   local what
   for name, k in pairs(M.Texts) do if k == data[5] then what = name end end
   if not what or n < 7 then return St.bad_message end
-  local link = link_of(device, cable)
-  if making[link] then making[link]:cancel() end
-  outgoing[link] = nil
+  if link.making then link.making:cancel() end
+  link.text = nil
   local later, status = false, St.ok            -- (later: the answer to this message has gone)
   local performance = what == "performance" and require "performance"
   local gone = false                            -- (another performance: the text would be of two)
-  making[link] = select(2, hooks.as(false, sched.work, function(step)
+  link.making = select(2, hooks.as(false, sched.work, function(step)
     -- (data is gone after the first pass: only a bank's number is in it, and is read at once)
     return make[what](data, n - 7, function()
       step()
@@ -350,24 +352,24 @@ local function get(device, cable, data, n)
       if gone then error("busy", 0) end
     end)
   end, function(ok, text, why)
-    making[link] = nil
+    link.making = nil
     if ok and text then
-      announce(what, device, cable, text)
+      announce(link, what, device, cable, text)
       return
     end
     if not ok and not gone then fault.report("GET", text) end
     status = gone and St.busy or ok and why or St.bad_message
     if later then answer(device, cable, Get, status) end
   end))
-  making[link]:go()
+  link.making:go()
   later = true
   return status
 end
 
-local function read(device, cable, data, n)
+local function read(link, device, cable, data, n)
   if n ~= 8 then return St.bad_message end
   local seq = number(data, 5, 2)
-  local text = outgoing[link_of(device, cable)]
+  local text = link.text
   local from = seq * M.SendChunk
   if not text or from >= #text then return St.no_transfer, seq end
   local i = send_head(Read)
@@ -389,7 +391,7 @@ local function read(device, cable, data, n)
   return St.ok, seq
 end
 
-local function ask(device, cable, data, n)
+local function ask(_, device, cable, data, n)
   if n < 9 then return St.bad_message end
   local seq = number(data, 5, 2)
   local why = require("remote").ask(device, cable, seq, text(data, 7, n - 2))
@@ -421,18 +423,18 @@ function M.sysex(device, data, n, cable)
   if not M.sysex_enabled then
     return answer(device, cable, command, St.disabled)
   end
-  local status, seq
+  local link, status, seq = link_of(device, cable), nil, nil
   if command == Begin or command == Perf then
-    status = begin(data, n, command == Perf)
+    status = begin(link, data, n, command == Perf)
   elseif command == Data then
-    status, seq = data_message(data, n)
+    status, seq = data_message(link, data, n)
   elseif command == End then
-    status = finish(data, n, device, cable)
+    status = finish(link, data, n, device, cable)
     if not status then return nil end           -- (answered later)
   elseif command == Unload then
     status = unload(data, n)
   elseif command == Get or command == Read or command == Ask then
-    status, seq = (command == Get and get or command == Read and read or ask)(device, cable, data, n)
+    status, seq = (command == Get and get or command == Read and read or ask)(link, device, cable, data, n)
     if status == St.ok then return status end   -- (answered with the data)
   else
     status = St.bad_message
@@ -449,8 +451,8 @@ end
 config.on_change({ "lua.script_sysex", "lua.script_sysex_network" }, M.configure)
 
 function M.reset()
-  for _, work in pairs(making) do work:cancel() end
-  outgoing, transfer, making = {}, nil, {}
+  for _, link in pairs(links) do if link.making then link.making:cancel() end end
+  links = {}
 end
 
 return M

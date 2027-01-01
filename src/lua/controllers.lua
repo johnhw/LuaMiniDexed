@@ -24,6 +24,7 @@
 --
 --   controllers.start(cfg)             reads the files
 --   controllers.entry(ch, cc, device)  what learn.lua moves for that CC (its bind), or nil
+--   controllers.of_usb(ch, cc, usb)    the same, by a USB device's "VID:PID"
 --   controllers.file(device)           the file in use for a device: { file =, usb =, about = }, or nil
 --   controllers.look()                 looks which devices are there that want their values back (M.LookMs)
 --   controllers.make(usb [, done])     writes the file of a device, from what was learnt of it: its name, or nil and why.

@@ -1649,6 +1649,22 @@ function M.run(log)
     idle()
     check("setlist: goes on from there", performance.current(), there[2])
     idle()
+    actions.run("song_prev") idle()
+    actions.run("song_prev") idle()
+    go("/Set List")
+    menu.event "up" menu.event "up"     -- (two clicks at once: the second is not the message's)
+    idle()
+    check("setlist: two clicks, two songs on", performance.current(), there[2])
+    -- a list that is there and cannot be read is not written over
+    local datafile = require "datafile"
+    local before, read_file = datafile.read(SetList), datafile.read
+    datafile.read = function(path) if path == SetList then return nil, "made up" end return read_file(path) end
+    actions.run("song_prev") idle()
+    actions.run("song_add")
+    pump(300)
+    datafile.read = read_file
+    check("setlist: one that cannot be read is left alone", datafile.read(SetList), before)
+    actions.run("song_next") idle()
   end)
   performance.select(current)
   idle()
@@ -1963,7 +1979,7 @@ function M.run(log)
       check("metronome: heard, with no TG", native.md_audio_peak(1, 1) > 0.1, true)
       check("metronome: two bars, then off", #clicks, 16)
       go("/Metronome/Play")
-      check("metronome: off", select(3, menu.shown_text()), "Press: start")
+      check("metronome: off", select(3, menu.shown_text()), "Press: play")
       local good = true
       for i, c in ipairs(clicks) do
         good = good and math.abs(c.beat - (4 + (i - 1) / 2)) < 0.02 and c.hz == ((i % 8 == 1) and 2000 or 1200)
@@ -2172,6 +2188,14 @@ function M.run(log)
     check("roundrobin: struck again with no note off", of(3), "60 64 67")
     for _, note in ipairs { 60, 64, 65, 67, 69 } do inject(0x80, note, 0) end
     check("roundrobin: all let go", all(), "|||")
+    synth.set(2, "channel", 1)
+    local function skip(_, _, _, msg) msg.skip = { [3] = true, [4] = true } end
+    hooks.on("midi.note_on", skip) hooks.on("midi.note_off", skip)
+    for _, note in ipairs { 60, 62, 64 } do inject(0x90, note, 100) end
+    check("roundrobin: what a script before it leaves out stays out", of(3) .. of(4) .. "|" .. #(of(1) .. of(2)), "|" .. #"60 6264")
+    for _, note in ipairs { 60, 62, 64 } do inject(0x80, note, 0) end
+    check("roundrobin: and no note hangs", all(), "|||")
+    hooks.off("midi.note_on", skip) hooks.off("midi.note_off", skip)
     put("roundrobin", { order = "Random", time = 40, loudness = 50, pitch = 50, tgs = 4 })
     local pitched, own = 0, expression.note_pitch
     expression.note_pitch = function(tg, note, s) pitched = math.max(pitched, math.abs(s)) return own(tg, note, s) end

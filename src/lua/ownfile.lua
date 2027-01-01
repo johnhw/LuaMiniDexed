@@ -1,7 +1,7 @@
 -- ownfile.lua: the files that MiniDexed writes as it is played and that people edit too: what MIDI learn
 -- learnt (learn.lua), the venue EQ (venue.lua), the box as it was left (asleft.lua).
 --
---   ownfile.load(path [, again])   the table in it; nil if there is no such file; nil and why if there is one
+--   ownfile.load(path [, again])   the table in it, or in what save has still to write; nil if there is no such file; nil and why if there is one
 --                              that cannot be read, or is not Lua. again(): what loads it anew, as one comes over FTP
 --   ownfile.keep(path)         something in it was left out (an entry that is wrong)
 --   ownfile.save(path, text)   writes it whole, in steps (jobs.lua: 20 ms at once held up notes that
@@ -32,9 +32,13 @@ local loaded = {}               -- [path] = its again, or false
 
 function M.keep(path) aside[path] = "it had a mistake" end
 
-local unwritten
+local waiting = {}              -- [path] = the text to be written, once its job begins
+local failed = {}               -- [path] = { text, wait (ms), at (us: when it is due again) }
+local writing = {}              -- [path] = the text that a job writes now
+
 function M.load(path, again)
-  local later = unwritten(path)
+  -- (what is given to save and is not on the card yet: a script that is loaded again at once has its settings)
+  local later = waiting[path] or writing[path] or failed[path] and failed[path].text
   if later then
     loaded[path] = again or false
     return (datafile.run(later, path, {}))
@@ -52,9 +56,6 @@ function M.load(path, again)
   return nil, why or "cannot be read"
 end
 
-local waiting = {}              -- [path] = the text to be written, once its job begins
-local failed = {}               -- [path] = { text, wait (ms), at (us: when it is due again) }
-
 -- The name that a file is to be put aside by, one that no other has: PATH.bad, PATH.bad2 ...; or nil and why
 function M.bad_name(path)
   local to, n = path .. ".bad", 1
@@ -65,12 +66,6 @@ function M.bad_name(path)
     n = n + 1
     to = path .. ".bad" .. n
   end
-end
-
--- What is given to it and is not on the card yet is what load gives: a script that is loaded again at once has its settings
-local writing = {}              -- [path] = the text that a job writes now
-function unwritten(path)
-  return waiting[path] or writing[path] or failed[path] and failed[path].text
 end
 
 local function put_aside(path)
@@ -120,7 +115,7 @@ hooks.on("file.changed", function(path, op)
   if op ~= "write" then return end
   for own, again in pairs(loaded) do
     if own:lower() == path:lower() then         -- (FAT's names)
-      failed[own] = nil
+      failed[own], writing[own] = nil, nil
       aside[own] = "another was sent"           -- (a save that waits puts it aside too)
       if again and not waiting[own] then again() end
       return

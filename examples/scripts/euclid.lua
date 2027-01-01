@@ -2,7 +2,7 @@
 -- a tresillo, 5 over 8 a cinquillo. Lines of unequal lengths go round against each other.
 --
 -- Menu: Euclid (at the end of the main menu)
---   Play      Press: start or stop
+--   Play      Press: play or stop
 --   Step      a step's length, in beats
 --   Line 1 to 4:
 --     Hits, Steps   how many over how many; Hits 0: the line is silent
@@ -31,7 +31,7 @@ for n = 1, Lines do
     { "hits", "number", first and 3 or 0, min = 0, max = 32 },
     { "steps", "number", first and 8 or 16, min = 1, max = 32 },
     { "rotate", "number", 0, min = 0, max = 31 },
-    { "note", "number", ({ 48, 55, 60, 67 })[n], min = 0, max = 127, format = require("util").note_name },
+    { "note", "number", ({ 48, 55, 60, 67 })[n], min = 0, max = 127, scale = "note" },
     { "channel", "number", 1, min = 1, max = 16 },
     { "velocity", "number", 100, min = 1, max = 127 },
   } do
@@ -79,7 +79,7 @@ actions.register("euclid", toggle)
 hooks.on("midi.panic", function(ch) if ch == nil then stop() end end)
 hooks.on("menu.build", function(menus)
   local items = {
-    menu.command_item { name = "Play", run = toggle, live = true, format = function() return task and "Press: stop" or "Press: start" end },
+    menu.command_item { name = "Play", run = toggle, live = true, format = function() return task and "Press: stop" or "Press: play" end },
     menu.setting_item(cfg, "step"),
   }
   for n = 1, Lines do

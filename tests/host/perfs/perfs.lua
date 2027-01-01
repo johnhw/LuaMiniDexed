@@ -1,5 +1,5 @@
 -- perfs.lua: performances loaded, saved, undone and taken from, over world.lua. Usage: luajit
--- perfs.lua REPO OUT [broken|few|two|small|kept]: the most of it; a card whose performance.lua cannot
+-- perfs.lua REPO OUT [broken|few|two|small|kept|drive]: the most of it; a card whose performance.lua cannot
 -- be read; a Pi that plays one TG; two synths in the kernel; and smaller things.
 
 local repo, out, part = arg[1], arg[2], arg[3] or ""
@@ -45,7 +45,7 @@ if part == "two" then
   files[Bank .. "000010_Pad.lua"] = [[return { tg = { { channel = 1 },
     { channel = 2, synth = "pad", volume = 66, core = { pad = { voice_data = { name = "My Pad", cutoff = 55 } } } } } }]]
 end
-local world = new_world(repo, out, files, part == "two" and { "dexed", "pad", "sid" } or nil)
+local world = new_world(repo, out, files, part == "two" and { "dexed", "pad", "sid" } or nil, part == "drive")
 if part == "few" then world.tgs = 1 end
 
 local S = require "synth"
@@ -70,6 +70,34 @@ local function key(...) for _, e in ipairs { ... } do menu.event(e) end end
 local function whole()
   local w = perf.where()
   return ("%s%d:%d %s %s"):format(perf.text(), w.bank, w.id, w.name, tostring(w.path))
+end
+
+if part == "drive" then
+  -- an Install from a drive goes on through a System Reset; and a pack's performance 1 is listed in the card's bank 1
+  local stick, Drive = require "stick", "SD:/drive"
+  stick.roots = function() return { { root = Drive, title = "GIG" } } end
+  for n = 1, 4 do world.write(("%s/performance/001_Main/%06d_Gig%d.lua"):format(Drive, n, n), tgs(60 + n)) end
+  stick.changed(Drive)
+  local installed
+  assert(stick.install(Drive, function(ok, why) installed = tostring(ok) .. " " .. tostring(why) end))
+  for _ = 1, 400 do
+    if installed then break end
+    require("sched").reset()
+    world.wait(1)
+  end
+  settle()
+  check("an Install through resets", installed, "true 4 new, 0 kept, 4 renumbered")
+  perf.bank_select(1)
+  settle()
+  local listed = {}
+  for n = 1, 128 do
+    local name = perf.valid(n) and perf.name(n)
+    if name and name:find("^Gig") then listed[#listed + 1] = name end
+  end
+  check("a pack's performances are all listed", table.concat(listed, " "), "Gig1 Gig2 Gig3 Gig4")
+  os.exit = exit
+  print(("%d checks, %d failed (drive)"):format(count, failed))
+  exit(failed == 0 and 0 or 1)
 end
 
 if part == "broken" then                -- the start-up performance, with a bracket missing

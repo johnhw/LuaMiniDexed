@@ -22,7 +22,7 @@ local sequence = require "sequence"
 
 local cfg = performance.script_settings("showcase", { box = true,
   { "by_itself", "bool", true, label = "By Itself" },
-  { "again", "number", 40, min = 0, max = 300, step = 10, label = "Again", format = function(v) return v == 0 and "Off" or v .. " s" end },
+  { "again", "number", 40, min = 0, max = 300, step = 10, label = "Again", unit = "s", least = "Off" },
 })
 
 local Tune = 1                  -- the channel of what stops as you play

@@ -194,7 +194,7 @@ end
 
 -- A number's text with its unit, as every menu writes it: "12 ms", "50%", "1 cent", "-3 semitones" (a row's unit is
 -- short: "ct", "st", "deg")
-local Units = { ct = { "cent", "cents" }, st = { "semitone", "semitones" } }
+local Units = { ct = { "cent", "cents" }, st = { "semitone", "semitones" }, bar = { "bar", "bars" } }
 function M.time_text(v)         -- (a description's scale = "time": 0 to 99 is 1 ms to 10 s)
   local ms = 10 ^ (v * 4 / 99)
   if ms < 9.95 then return ("%.1f ms"):format(ms) end
@@ -226,6 +226,13 @@ function M.number_text(row, v)
   local text = util.number_text(math.floor(v * 1000 + 0.5) / 1000)
   if v > 0 and Signed[row.unit] and (row.signed or row.min and row.min < 0 and row.max > 0) then text = "+" .. text end
   return M.with_unit(text, row.unit)
+end
+-- Any row's value as the menus write it: as the row's own format has it, else by its kind
+function M.row_text(row, v)
+  if row.format then return row.format(v) end
+  if row[2] == "bool" then return v and "On" or "Off" end
+  if type(v) == "number" and (row[2] == "number" or row[2] == "real") then return M.number_text(row, v) end
+  return tostring(v)
 end
 -- What a distance in a row's values counts in: of a pitch semitones, however that is shown
 function M.distance(row)

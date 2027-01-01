@@ -141,7 +141,7 @@ edit).
 | [`buttons`](buttons.lua) | The button state machine: click, double click, long press, hold |
 | [`menu`](menu.lua) **S** | The menus' engine |
 | [`menu/layout`](menu/layout.lua) | The menus' data: items, order, names, how values show (replace it on the card) |
-| [`menu/notes`](menu/notes.lua) | The menus' note limits, shift and filter |
+| [`menu/notes`](menu/notes.lua) | The menus' note limits and split |
 | [`menu/text`](menu/text.lua) | The menus' text entry |
 | [`menu/library`](menu/library.lua) | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | [`menu/screen`](menu/screen.lua) | The menus' Screen: the HDMI screen's dashboard, theme, blanking and margins |

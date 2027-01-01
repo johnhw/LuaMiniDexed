@@ -56,7 +56,7 @@ local Early = 0.125             -- beats before the start that count as on it
 local loaded                    -- (below)
 local cfg = performance.script_settings("looper", {
   { "bars", "choice", 2, choices = { 1, 2, 4, 8 } },
-  { "beats", "number", 0, min = 0, max = 64, format = function(v) return v == 0 and "As Bars" or tostring(v) end },
+  { "beats", "number", 0, min = 0, max = 64, least = "As Bars" },
   { "track", "number", 1, min = 1, max = Tracks },
   { "free", "bool", false },
   { "loops", "data" },          -- [track] = { length, { t, note, vel, ch, from } ..., from = { device, ... } }: vel 0: let go;

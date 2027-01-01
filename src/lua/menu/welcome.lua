@@ -15,18 +15,17 @@ local sched = require("sched").own
 
 local W = {}
 
+-- Someone sees the menus: on the display, or in a view of them on the HDMI screen (menuview.views; looked at only if it is
+-- loaded: the menus do not load the screen's code)
+function W.menus_seen()
+  local view = package.loaded.menuview
+  return config.get("display.type") ~= "none" or type(view) == "table" and view.views > 0
+end
+
 function W.install(M, own, shown_again)
   -- The welcome (M.welcome). The input hook stays until an input comes
   -- M.WelcomeQuiet ms after the last one it used up.
   local quiet_until = 0           -- (sched.now's time)
-
-  -- Someone sees the welcome: on the display, or in a view of the menus on
-  -- the HDMI screen (menuview.views; looked at only if it is loaded: the
-  -- menus do not load the screen's code)
-  local function welcome_seen()
-    local view = package.loaded.menuview
-    return config.get("display.type") ~= "none" or (type(view) == "table" and view.views > 0)
-  end
 
   local function end_welcome()
     display.welcome(nil)
@@ -45,7 +44,7 @@ function W.install(M, own, shown_again)
     end
     local now = sched.now()
     if display.welcome_lines() then
-      local seen = welcome_seen()
+      local seen = W.menus_seen()
       end_welcome()
       if not seen then
         hooks.off("ui.input", welcome_input)
