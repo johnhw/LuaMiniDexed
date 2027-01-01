@@ -3,6 +3,7 @@
 # No test. Three minutes. Needs g++.
 . "$(dirname "$0")/../lib.sh"
 cd "$SRC" || exit 1
+need_cores piano
 g++ -O3 -march=native -std=c++17 -w -DMAKE_VOICING -Icores/piano "${TGNotes[@]}" -I"$REPO/tests/host" -pthread -o "$OUT/voicing" \
 	"$HERE/voicing.cpp" cores/piano/tonegenerator.cpp &&
 "$OUT/voicing" > "$OUT/voicing.h" &&
