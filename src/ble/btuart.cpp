@@ -26,7 +26,8 @@
 #define LSR_TX_ROOM	(1 << 5)
 #define LSR_TX_IDLE	(1 << 6)
 #define CNTL_ON		0x03			// both ways
-#define CNTL_HANDSHAKE	0x0C			// RTS and CTS done by the hardware
+#define CNTL_HANDSHAKE	0xCC			// RTS and CTS done by the hardware, and low for "ready", as the chip has them (without
+						// the upper two bits high is ready: each side waited for the other, seen on a Pi 4)
 
 #ifndef ARM_IRQ_AUX
 #define ARM_IRQ_AUX	GIC_SPI (93)		// (a Pi 4: 64 more than the older ones', as all of these)
