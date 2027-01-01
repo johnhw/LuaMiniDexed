@@ -1,7 +1,7 @@
 # The plan for lua-1.8
 
 > **Read it** before you begin anything for lua-1.8.
-> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 22, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 32, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
+> **State:** a plan, agreed with the user on 31 December 2026. **Begun the same day, one numbered stage after the other.** Stages 1 to 22, A to E and 30's first five mends are done; [what is left](#what-is-left-in-order), to 35, goes on. What the user hears and decides is in [`open.md`](open.md). No date.
 > **In short:** features and new synths both. Sharing comes first among the features. The new synths follow the DX7's pattern. One kernel with everything is the default if a Pi 4 starts in 1.5 s with it; the DX7-only kernel is
 > released as well. Every synth but the DX7 is marked experimental. The mends that wait are in [`open.md`](open.md).
 
@@ -33,6 +33,9 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 30 | **The user interface, by its guide** ([`open.md`](open.md#for-lua-18-the-user-interface)): fifteen mends, the small slips, and the guide's own text. 1 to 5 first; 12 before any synth stops being a draft | medium, most parts small |
 | 31 | **What the made-up users met** in the review of 1 January 2027 ([`open.md`](open.md#for-lua-18-what-the-made-up-users-met)): packs with their samples, the set list after an update, memory left for the synths, the console's `menu`; and smaller ones | medium, most parts small |
 | 32 | **The live page reaches a Pi without a MIDI port of the computer's:** over the network, Bluetooth and a USB serial cable ([below](#the-live-pages-ways-to-a-pi)). The user's wish of 1 January 2027 | medium to large |
+| 33 | **A review of the users' docs** (the user, 1 January 2027), after all the others: can a user find and use each feature that there is? Are the documents clear, complete, consistent and literate? | medium |
+| 34 | **A code review of the oldest parts** (the user, 1 January 2027): the oldest fifth or so of our code, by the age of its lines in git (not the upstream code: Circle, LuaJIT, the cores' own) | medium to large |
+| 35 | **A full bug hunt** (the user, 1 January 2027), last, over all of it | large |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 
