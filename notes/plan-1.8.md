@@ -24,6 +24,7 @@ The first five were put before the rest by the user on 1 January 2027: what was 
 | 21 | **The patch editor:** files dropped on the page are imported, whatever it can import (SysEx, performances, voices; a WAV, a font); a bank of 32 made there, and what is lost in it said; more sounds to try in the page that is online; a performance that is sent keeps its name, and the page says its bank and number | medium |
 | 22 | **A search through all menus** (Ctrl+F). To settle: what it shows for a setting that is only in the file | medium |
 | 23 | **Tidying** ([`open.md`](open.md#for-lua-18-tidying)), and `BUILD` and `MANIFEST` taken out | medium to large |
+| 24 | **Two things from the menus' graph** ([`ui-graph.md`](ui-graph.md#recommendations)): what can do nothing now is not in the menus (Filter Pos and Found when empty, banks with no performance, Delete on the first performance); and a save is offered before the restart that unlocks the card | small each |
 
 Not in it: `ini2lua.py` converting pan and sends (the user: "ignore for now"). `full` is run when the rest is done, not before.
 

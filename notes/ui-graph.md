@@ -118,8 +118,8 @@ that one longer for all that comes after.
 | the pitch EG and the LFO as menus of their own in Edit Voice | 21.1 | 11.0 | 0% |
 
 1. **Forget CCs and Learnt CCs ask too:** done, 30 December 2026.
-2. **What cannot be, not in the menus:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
-3. **A save before the restart that unlocks the card:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
+2. **What cannot be, not in the menus** ([for lua-1.8](plan-1.8.md#what-is-left-in-order), stage 24)**:** Filter Pos and Found only when there is something in them, as an effect's items have `when`; banks with no performance passed over; Delete not asking about the first performance, which it then refuses.
+3. **A save before the restart that unlocks the card** (the same stage)**:** Unlock could keep the performance over it (a USB drive, or the memory that a restart leaves), or say first that it is lost.
 4. **Home that remembers:** a second double click back to where one was would make the dearest mistake cost 1.
 5. **Edit Voice in groups** saves little by itself. It is worth it for reading.
 
