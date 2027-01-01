@@ -172,6 +172,13 @@ static float Longer (float fSeconds, float fBy)
 	return fSeconds > MostSeconds ? MostSeconds : fSeconds;
 }
 
+// Where a sample ends, in per cent. (0: nobody has said, and it is whole)
+float CToneGenerator::Finish (void) const
+{
+	const float f = Param (ParamFinish, 0, 100);
+	return f == 0 ? 100 : f < 1 ? 1 : f;
+}
+
 // A region as the voice's Sample has it: from where to where of its sample, and whether that goes round
 void CToneGenerator::Trim (tsf_region &rRegion) const
 {
@@ -179,7 +186,7 @@ void CToneGenerator::Trim (tsf_region &rRegion) const
 	const unsigned nLoop = (unsigned) Param (ParamLoop, 0, 2);		// (as the file, on, off)
 	if (nFrames <= Least) return;
 	const unsigned nStart = (unsigned) (Param (ParamStart, 0, 99) * 0.01 * nFrames);
-	const unsigned nEnd = (unsigned) (Param (ParamFinish, 1, 100) * 0.01 * nFrames);
+	const unsigned nEnd = (unsigned) (Finish () * 0.01 * nFrames);
 	rRegion.offset = nFrom + (nStart < nFrames - Least ? nStart : nFrames - Least);
 	rRegion.end = nFrom + nEnd > rRegion.offset + Least ? nFrom + nEnd : rRegion.offset + Least;
 	if (nLoop == 1)
@@ -200,7 +207,7 @@ void CToneGenerator::StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion
 	rVoice.uchKey = m_Note[i].uchKey;
 	rVoice.nAge = m_nVoiceAge;
 	rVoice.pRegion = pRegion;
-	if (Param (ParamStart, 0, 99) > 0 || Param (ParamFinish, 1, 100) < 100 || Param (ParamLoop, 0, 2) >= 1)
+	if (Param (ParamStart, 0, 99) > 0 || Finish () < 100 || Param (ParamLoop, 0, 2) >= 1)
 	{
 		rVoice.Trimmed = *pRegion;
 		Trim (rVoice.Trimmed);

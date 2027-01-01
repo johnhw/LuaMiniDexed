@@ -81,6 +81,7 @@ private:
 	int PlayedKey (unsigned i) const;
 	struct TVoice;
 	const tsf_preset *Preset (void);
+	float Finish (void) const;
 	void Trim (tsf_region &rRegion) const;
 	void StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion, int nKey);
 	TVoice *FreeVoice (unsigned i);
