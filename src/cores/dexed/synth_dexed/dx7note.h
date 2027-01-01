@@ -200,8 +200,9 @@ class Dx7Note {
     // 8-aligned, 6 used, OP1 first, 0.75 dB steps), read at each block as
     // one word; NULL: none
     void setOpGain(const int8_t *gain) { op_gain_ = gain != NULL ? gain : no_gain_; }
-    // MiniDexed: the TG's operator pitches (Dexed::setOpPitch: octaves << 24, op 0 is OP6); NULL: none
-    void setOpPitch(const int32_t *pitch) { op_pitch_ = pitch != NULL ? pitch : no_pitch_; }
+    // MiniDexed: the TG's operator pitches (Dexed::setOpPitch: octaves << 24, op 0 is OP6), NULL: none is
+    // moved. Given again at each change: the frequencies are then worked out again
+    void setOpPitch(const int32_t *pitch) { op_pitch_ = pitch; freq_switch_ = 0xffff; }
     // MiniDexed: the TG's operators' tables (Dexed::setOpTables; OP1
     // first): an operator on a table wave with 2 or more morphs
     void setOpTables(const FmTableSeq *seq) { op_seq_ = seq; }
@@ -220,7 +221,6 @@ class Dx7Note {
 
   private:
     static const int8_t no_gain_[8];
-    static const int32_t no_pitch_[6];
     void applyOpGains(const Controllers *ctrls);
     void preparePitch(BlockMod &mod, const Controllers *ctrls);
     void prepareLevels(BlockMod &mod, const Controllers *ctrls);
@@ -234,8 +234,8 @@ class Dx7Note {
     void planShape(Unit &unit, FastUnitBase::Note &note, unsigned sounding, FastShapes &shapes, bool mix, int32_t *fb_buf);
     unsigned planLevels(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
 #endif
-    // (Moved: an operator's pitch is, setOpPitch)
-    template <bool Moved> void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
+    void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
+    void moveFreqs();
     Env env_[6];
     FmOpParams params_[6];
     PitchEnv pitchenv_;

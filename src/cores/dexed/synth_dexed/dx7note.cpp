@@ -222,7 +222,7 @@ Dx7Note::Dx7Note() {
   op_ext_ = NULL;
   amount_offset_ = NULL;
   op_gain_ = no_gain_;
-  op_pitch_ = no_pitch_;
+  op_pitch_ = NULL;
   op_table_ = NULL;
   op_seq_ = NULL;
   ext_serial_ = NULL;
@@ -382,8 +382,6 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
 // raised, a finished note would never be silent
 const int8_t Dx7Note::no_gain_[8] __attribute__((aligned(8))) = { 0 };
 
-const int32_t Dx7Note::no_pitch_[6] = { 0 };
-
 void Dx7Note::applyOpGains(const Controllers *ctrls) {
   for (int op = 0; op < 6; op++) {
     int gain = op_gain_[5 - op];
@@ -471,17 +469,16 @@ void Dx7Note::refreshExt() {
 }
 
 // The operators' frequencies, at the note's pitch modulation and the TG's
-template <bool Moved>
 void Dx7Note::setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls) {
   freq_mod_ = pitch_mod;
   freq_base_ = pitch_base;
-  freq_switch_ = ctrls->freqs_for;
+  freq_switch_ = ctrls->opSwitch;
   for (int op = 0; op < 6; op++) {
     if (!(ctrls->opSwitch & (1 << op)))
       continue;
     int32_t basepitch = basepitch_[op];
     if (opMode[op]) {
-      params_[op].freq = Freqlut::lookup(basepitch + pitch_base + (Moved ? op_pitch_[op] : 0));
+      params_[op].freq = Freqlut::lookup(basepitch + pitch_base);
     } else {
       // If portamento is enabled but there is no transition, use basepitch_
       if (porta_rateindex_ >= 0) {
@@ -499,8 +496,20 @@ void Dx7Note::setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers 
         }
         // else: no transition, use basepitch_ as is
       }
-      params_[op].freq = Freqlut::lookup(basepitch + pitch_mod + (Moved ? op_pitch_[op] : 0));
+      params_[op].freq = Freqlut::lookup(basepitch + pitch_mod);
     }
+  }
+  if (__builtin_expect(op_pitch_ != NULL, 0))
+    moveFreqs();
+}
+
+// MiniDexed: the operators whose pitch is moved (setOpPitch): their frequencies times that
+void Dx7Note::moveFreqs() {
+  for (int op = 0; op < 6; op++) {
+    if (op_pitch_[op] == 0)
+      continue;
+    const double freq = params_[op].freq * exp2(op_pitch_[op] * (1.0 / (1 << 24)));
+    params_[op].freq = freq < 0x7fffffff ? (int32_t) freq : 0x7fffffff;
   }
 }
 
@@ -531,13 +540,9 @@ inline void Dx7Note::preparePitch(BlockMod &m, const Controllers *ctrls) {
   pitch_mod += m.pitch_base;
   // MiniDexed: the frequencies again only for another pitch (or operators
   // switched on), or while it may glide
-  if (pitch_mod != freq_mod_ || m.pitch_base != freq_base_ || ctrls->freqs_for != freq_switch_
-      || porta_rateindex_ >= 0) {
-    if (__builtin_expect(ctrls->opPitchMoved(), 0))
-      setFreqs<true>(pitch_mod, m.pitch_base, ctrls);
-    else
-      setFreqs<false>(pitch_mod, m.pitch_base, ctrls);
-  }
+  if (pitch_mod != freq_mod_ || m.pitch_base != freq_base_ || ctrls->opSwitch != freq_switch_
+      || porta_rateindex_ >= 0)
+    setFreqs(pitch_mod, m.pitch_base, ctrls);
 }
 
 // The amplitude modulation: by the note's depth and the controllers', how
