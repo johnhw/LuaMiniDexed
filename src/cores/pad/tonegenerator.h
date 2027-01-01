@@ -93,7 +93,8 @@ private:
 	void ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned nFrames);
 	void SetFilter (TPad &rPad, TRun &rRun, unsigned nFrames, unsigned nType, float fCutoff, float fResonance);
 	void ReadNote (unsigned i, TRun &rRun, unsigned nFrames, unsigned nType, float fShared);
-	template <unsigned N> void RenderNotes (const uint8_t *pNote, V2 *pWork, V2 (*Sound)[MaxFrames + 64], unsigned nFrames, float fShared);
+	static const unsigned Apart = MaxFrames / 2 + 64;	// two notes' sounds
+	template <unsigned N> void RenderNotes (const uint8_t *pNote, V2 *pWork, V2 *pSound, unsigned nFrames, float fShared);
 
 	const CWave *m_pWave;
 	TPad m_Pad[MaxVoices];

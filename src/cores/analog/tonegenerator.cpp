@@ -169,16 +169,16 @@ struct CToneGenerator::TFour
 	}
 };
 
-typedef void TOscillate (TOsc &, V4 *, const V4 *, const V4 *, V4 *, unsigned);
-template <bool bPush, bool bSync, bool bTell> static TOscillate *ChooseWave (unsigned nWave)
+// (called by name, not through a pointer, which tools/audiopath.py could not follow)
+template <bool bPush, bool bSync, bool bTell> static void DoWave (unsigned nWave, TOsc &r, V4 *pOut, const V4 *pPush, V4 *pWraps, unsigned nFrames)
 {
-	static TOscillate *const p[Waves] =
+	switch (nWave)
 	{
-		Oscillate<WaveSaw, bPush, bSync, bTell>,	// (off: its wraps alone are wanted)
-		Oscillate<WaveSine, bPush, bSync, bTell>, Oscillate<WaveTriangle, bPush, bSync, bTell>,
-		Oscillate<WaveSaw, bPush, bSync, bTell>, Oscillate<WavePulse, bPush, bSync, bTell>,
-	};
-	return p[nWave];
+	case WaveSine:		Oscillate<WaveSine, bPush, bSync, bTell> (r, pOut, pPush, pWraps, pWraps, nFrames); break;
+	case WaveTriangle:	Oscillate<WaveTriangle, bPush, bSync, bTell> (r, pOut, pPush, pWraps, pWraps, nFrames); break;
+	case WavePulse:		Oscillate<WavePulse, bPush, bSync, bTell> (r, pOut, pPush, pWraps, pWraps, nFrames); break;
+	default:		Oscillate<WaveSaw, bPush, bSync, bTell> (r, pOut, pPush, pWraps, pWraps, nFrames);	// (off too: its wraps alone are wanted)
+	}
 }
 
 // A slice of four notes, as it goes into the filter
@@ -203,10 +203,11 @@ void CToneGenerator::Sound (TFour &r, unsigned nFrames)
 		for (unsigned k = 0; k < nStack; k++)
 		{
 			TOsc Osc = { r.Is[Phase + n * MostStack + k], analog::Least (r.fStep[n] * m_fSpread[n][k], All (0.45f)), fWidth, fWidthStep, All (0) };
-			TOscillate *const pDo = n == 1 ? (bSync && k == 0 ? ChooseWave<false, false, true> (nWave) : ChooseWave<false, false, false> (nWave))
-						: bPush ? (bSync ? ChooseWave<true, true, false> (nWave) : ChooseWave<true, false, false> (nWave))
-						: (bSync ? ChooseWave<false, true, false> (nWave) : ChooseWave<false, false, false> (nWave));
-			pDo (Osc, Made[n], PushBy, Wraps, Wraps, nFrames);
+			if (n == 1 && bSync && k == 0) DoWave<false, false, true> (nWave, Osc, Made[n], PushBy, Wraps, nFrames);
+			else if (n == 1 || (!bPush && !bSync)) DoWave<false, false, false> (nWave, Osc, Made[n], PushBy, Wraps, nFrames);
+			else if (bPush && bSync) DoWave<true, true, false> (nWave, Osc, Made[n], PushBy, Wraps, nFrames);
+			else if (bPush) DoWave<true, false, false> (nWave, Osc, Made[n], PushBy, Wraps, nFrames);
+			else DoWave<false, true, false> (nWave, Osc, Made[n], PushBy, Wraps, nFrames);
 			r.Is[Phase + n * MostStack + k] = Osc.fPhase;
 			fHold += Osc.fHold;
 		}
@@ -295,8 +296,11 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrame
 			for (unsigned i = 0; i < nFours; i++) Sound (*pFour[i], n);
 			if (nType != FilterOff)
 			{
-				(nFours == 2 ? (nType == FilterLow24 ? Ladders<2, true> : Ladders<2, false>)
-					     : (nType == FilterLow24 ? Ladders<1, true> : Ladders<1, false>)) (pLadder, Taps[nType], n);
+				const bool bLow = nType == FilterLow24;
+				if (nFours == 2 && bLow) Ladders<2, true> (pLadder, Taps[nType], n);
+				else if (nFours == 2) Ladders<2, false> (pLadder, Taps[nType], n);
+				else if (bLow) Ladders<1, true> (pLadder, Taps[nType], n);
+				else Ladders<1, false> (pLadder, Taps[nType], n);
 			}
 			for (unsigned i = 0; i < nFours; i++)
 			{

@@ -251,13 +251,17 @@ void CToneGenerator::ReadNote (unsigned i, TRun &rRun, unsigned nFrames, unsigne
 }
 
 // One note, or two side by side, added to pWork
-template <unsigned N> void CToneGenerator::RenderNotes (const uint8_t *pNote, V2 *pWork, V2 (*Sound)[MaxFrames + 64],
+template <unsigned N> void CToneGenerator::RenderNotes (const uint8_t *pNote, V2 *pWork, V2 *pSound,
 							unsigned nFrames, float fShared)
 {
 	TRun Run[N];
 	const unsigned nType = (unsigned) (Param (ParamFilterType, 0, FilterTypes - 1) + 0.5f);
-	for (unsigned i = 0; i < N; i++) Run[i].pSound = Sound[i], ReadNote (pNote[i], Run[i], nFrames, nType, fShared);
-	if (nType == FilterLow24) (Run[0].bMoves || Run[N - 1].bMoves ? Low24<N, true> : Low24<N, false>) (Run, nFrames);
+	for (unsigned i = 0; i < N; i++) Run[i].pSound = pSound + i * Apart, ReadNote (pNote[i], Run[i], nFrames, nType, fShared);
+	if (nType == FilterLow24)
+	{
+		if (Run[0].bMoves || Run[N - 1].bMoves) Low24<N, true> (Run, nFrames);
+		else Low24<N, false> (Run, nFrames);
+	}
 	else if (nType != FilterOff)
 	{
 		bool bTwo = false;
@@ -272,13 +276,14 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 {
 	const float fShared = SharedPitch ();
 	// (512 bytes apart by the last 12 bits of the address, by which the processor takes a read for one of what was just written)
-	V2 Buffer[3][MaxFrames + 64], *const Work = Buffer[0];
+	V2 Buffer[MaxFrames + 64 + 2 * Apart], *const Work = Buffer, *const Sound = Buffer + MaxFrames + 64;
 	memset (Work, 0, n * sizeof *Work);
 	uint8_t uchOn[MaxVoices];
 	unsigned nOn = 0, k = 0;
 	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) uchOn[nOn++] = i;
-	for (; k + 2 <= nOn; k += 2) RenderNotes<2> (uchOn + k, Work, Buffer + 1, n, fShared);
-	if (k < nOn) RenderNotes<1> (uchOn + k, Work, Buffer + 1, n, fShared);
+	// (the longest blocks, of the most oversampling, one by one: two would take too much of the stack)
+	for (; n <= MaxFrames / 2 && k + 2 <= nOn; k += 2) RenderNotes<2> (uchOn + k, Work, Sound, n, fShared);
+	for (; k < nOn; k++) RenderNotes<1> (uchOn + k, Work, Sound, n, fShared);
 
 	// The width. The sides have nothing in common: as loud, whatever it is
 	const float fWidth = Param (ParamWidth, 0, 100) * 0.01f;
