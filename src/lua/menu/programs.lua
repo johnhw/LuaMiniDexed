@@ -2,11 +2,11 @@
 -- to undo, those less than menu.UndoRun after one another as one (a layer's TGs, a DAW's sixteen
 -- channels), and said on the display.
 --
---   programs.install(M, steps, say)   takes midi.program (midi.lua), and adds to the menus M.programs(),
---                            which M.tick runs. steps (menu.lua's undo): .top() the last step, .busy() whether a
+--   programs.install(E)   takes midi.program (midi.lua), and adds to the menus M.programs(),
+--                            which M.tick runs. Of E: history (undo.lua's): .top() the last step, .busy() whether a
 --                            performance is loading, .joined() what could be redone is gone, .keep(kind, n) the
---                            last n - 1 of a kind stay, .changed(before, kind, capture, apply, path), .sounds(list) puts sounds back;
---                            say(menu, param, value): a message that waits for whoever is at the keys
+--                            last n - 1 of a kind stay, .sounds(list) puts sounds back;
+--                            E.edit_message: a message that waits for whoever is at the keys
 --
 -- As one comes, only the sound before it is kept (some 20 us on a Pi 4); the rest is done in the tick. Of these steps
 -- the last M.ProgramSteps are kept: a song may send them all night.
@@ -26,7 +26,8 @@ local function sounds_of(list)
   end
 end
 
-function P.install(M, steps, say)
+function P.install(E)
+  local M, steps, say = E.menu, E.history, E.edit_message
   M.ProgramSteps = 20
   local came = {}                       -- { tg, synth.sound(tg) } each, a TG's first
 
@@ -57,7 +58,7 @@ function P.install(M, steps, say)
       steps.joined()
     else
       steps.keep("programs", M.ProgramSteps)
-      steps.changed(list, "programs", sounds_of(list), steps.sounds, ("tg%d.voice"):format(first[1]))
+      E.changed(list, "programs", sounds_of(list), steps.sounds, ("tg%d.voice"):format(first[1]))
     end
     for _, x in ipairs(list) do
       local name = S.voice_name(x[1])

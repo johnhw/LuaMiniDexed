@@ -1,7 +1,7 @@
 -- menu/box.lua: the menus' items of the box itself: the MIDI devices, thru, a TG's tuning and response, mute and solo, the
 -- problems, the SD card.
 --
---   box.install(M, H, E)   into menu.lua's M and H (the items by name); E: what it asks of the engine
+--   box.install(E)   adds to menu.lua's M and to E.items, the items by name (E: the menu engine, menu.lua)
 
 local D = require "menu.layout"
 local S = require "synth"
@@ -24,7 +24,8 @@ local util = require "util"
 
 local Module = {}
 
-function Module.install(M, H, E)
+function Module.install(E)
+local M, H = E.menu, E.items
 local ask, is_open, names_item, redraw =
   E.ask, E.is_open, E.names_item, E.redraw
 

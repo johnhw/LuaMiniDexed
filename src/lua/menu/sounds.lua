@@ -1,11 +1,12 @@
 -- menu/sounds.lua: the menus' voices, banks and performances: turned, chosen by name, stored, saved, deleted, random.
 --
---   sounds.install(M, H, E)   into menu.lua's M and H (the items by name); E: what it asks of the engine. What the
---                             engine needs of it: the functions in the table that it returns
+--   sounds.install(E)   adds to menu.lua's M, to E.items, the items by name, and to E what its end says (E: the menu engine,
+--                       menu.lua): E.pgm_up_down(event) and E.bank_up_down(event), the buttons', among them
 
 local D = require "menu.layout"
 local S = require "synth"
 local card = require "card"
+local channels = require "channels"
 local config = require "config"
 local cores = require "cores"
 local midi = require "midi"
@@ -15,13 +16,13 @@ local log = util.logger("menu")
 
 local Module = {}
 
-function Module.install(M, H, E)
+function Module.install(E)
+local M, H = E.menu, E.items
 local Back, Update, ask, changing, flush, handle, is_open =
   E.Back, E.Update, E.ask, E.changing, E.flush, E.handle, E.is_open
 local load_step, place, redraw, refused, s, tg_set, this_tg =
   E.load_step, E.place, E.redraw, E.refused, E.s, E.tg_set, E.this_tg
-local voices_undo =
-  E.voices_undo
+local list_tg, voices_undo = E.list_tg, E.voices_undo
 
 local function pad3(n) return ("%03d"):format(n) end
 
@@ -453,9 +454,48 @@ H.randomize = { own = true,
   end,
 }
 
-return { pad3 = pad3, pick_banks = pick_banks, valid_to = valid_to, set_bank = set_bank, step_program = step_program,
-  show_done = show_done, next_valid = next_valid, perf_bank = perf_bank, change_perf_bank = change_perf_bank,
-  load_perf = load_perf }
+---------------------------------------------------------------------------
+-- Program, performance (the next and its name, whatever is shown) and bank up/down (buttons)
+
+local function perf_select_channel_on()
+  return perfs.select_channel() ~= channels.Disabled
+end
+
+local function pgm_up_down(event)
+  local perf = event == "perf_up" or event == "perf_down"
+  if perf or perf_select_channel_on() then
+    local value = perfs.wanted()
+    if s.broken and s.broken.from == value then value = s.broken.id end
+    value = next_valid(value, value, perfs.last(), event == "program_up" or event == "perf_up", perfs.valid)
+    s.selected_perf = value
+    if perf then M.message("Performance", pad3(value), perfs.name(value), nil, true) end
+    load_perf(value)
+  else
+    local tg = list_tg() or 1
+    if tg <= s.tgs then
+      changing(function()
+        step_program(tg, event == "program_up")
+        midi.send_program(tg)
+      end, voices_undo(tg))
+    end
+  end
+end
+
+local function bank_up_down(event)
+  if perf_select_channel_on() then
+    local bank = perf_bank()
+    bank = next_valid(bank, bank, perfs.last_bank(), event == "bank_up", perfs.bank_valid)
+    change_perf_bank(bank)
+  else
+    local tg = list_tg() or 1
+    if tg <= s.tgs then
+      changing(function() set_bank(tg, S.bank_next(S.get(tg, "bank"), event == "bank_up", tg)) end, voices_undo(tg))
+    end
+  end
+end
+
+E.pgm_up_down, E.bank_up_down, E.set_bank, E.show_done = pgm_up_down, bank_up_down, set_bank, show_done
+E.pick_banks, E.valid_to, E.next_valid = pick_banks, valid_to, next_valid
 end
 
 return Module

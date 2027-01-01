@@ -1,7 +1,7 @@
 -- menu/items.lua: the items that scripts make (menu.value_item, target_item, command_item, setting_item, settings,
 -- submenu_item, add), and the menus' own that do something: Undo, Panic, Lock, Performance > Scripts.
 --
---   items.install(M, H, E)   into menu.lua's M and H (the items by name); E: what it asks of the engine
+--   items.install(E)   adds to menu.lua's M and to E.items, the items by name (E: the menu engine, menu.lua)
 
 local kinds = require "kinds"
 local actions = require "actions"
@@ -19,7 +19,8 @@ local log = util.logger("menu")
 
 local Module = {}
 
-function Module.install(M, H, E)
+function Module.install(E)
+local M, H = E.menu, E.items
 local Back, Update, as_owner, ask, at, handle, history =
   E.Back, E.Update, E.as_owner, E.ask, E.at, E.handle, E.history
 local parent_name, redraw, s, turned_back =

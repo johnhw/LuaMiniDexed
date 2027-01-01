@@ -1,7 +1,7 @@
 -- menu/learn.lua: MIDI learn (learn.lua) in the menus: Learn CC, Learn Mode, Learnt CCs, Forget CCs, Save as File (H.learn),
 -- and what the display says of it: a CC learnt, or why none was, and a knob that waits (midi.learn_pickup).
 --
---   learn.install(H, E)      adds H.learn (E: the menu engine, menu.lua), takes learn.lua's hook points, and adds to the menus
+--   learn.install(E)      adds H.learn (E: the menu engine, menu.lua), takes learn.lua's hook points, and adds to the menus
 --                            M.knob_waits(t, tg, v), for learn.waits, and M.show_waits(), which M.tick runs (a
 --                            knob sends many a second: one screen a pass)
 
@@ -16,7 +16,8 @@ local L = {}
 
 local function kept(text) return card.mode() ~= "normal" and "Till power off" or text end
 
-function L.install(H, E)
+function L.install(E)
+  local H = E.items
   local M = E.menu
   local ModeP = { min = 0, max = 1, step = 1, format = layout.Format.on_off }
   local index = 1                       -- (of the list's)

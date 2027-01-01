@@ -1,9 +1,8 @@
 -- menu/welcome.lua: what the display shows as the power comes on, over the menus: the welcome
 -- (menu.welcome, the display.welcome setting), the network's address, the boot's problems.
 --
---   welcome.install(M, own, shown)   adds M.welcome and M.show_problems to the menus (menu.lua, which says
---                            what they do); own: the menu events that a message uses up; shown(): what
---                            the display shows has changed
+--   welcome.install(E)   adds M.welcome and M.show_problems to the menus (menu.lua, which says what they do). Of E:
+--                            Dismiss, the menu events that a message uses up; shown_again(): what the display shows has changed
 --   welcome.start(text)      the setting's welcome, and the address from now on
 
 local actions = require "actions"
@@ -22,7 +21,8 @@ function W.menus_seen()
   return config.get("display.type") ~= "none" or type(view) == "table" and view.views > 0
 end
 
-function W.install(M, own, shown_again)
+function W.install(E)
+  local M, own, shown_again = E.menu, E.Dismiss, E.shown_again
   -- The welcome (M.welcome). The input hook stays until an input comes
   -- M.WelcomeQuiet ms after the last one it used up.
   local quiet_until = 0           -- (sched.now's time)

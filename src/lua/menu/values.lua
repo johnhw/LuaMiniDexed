@@ -1,8 +1,7 @@
 -- menu/values.lua: the values behind the menus' items, for a view that shows a whole list (the HDMI screen's: menuview.lua),
 -- for what sets them from outside the menus (remote.lua), and to choose from by name.
 --
---   values.install(M, H, E)   into menu.lua's M; E: what it asks of the engine. What the engine needs of it:
---                             { items_to_choose }
+--   values.install(E)   adds to menu.lua's M, and E.items_to_choose (E: the menu engine, menu.lua)
 
 local D = require "menu.layout"
 local S = require "synth"
@@ -14,7 +13,8 @@ local util = require "util"
 
 local Module = {}
 
-function Module.install(M, H, E)
+function Module.install(E)
+local M, H = E.menu, E.items
 local Update, as_owner, at, bind, changing, described, flush =
   E.Update, E.as_owner, E.at, E.bind, E.changing, E.described, E.flush
 local goes_round, highlight, list_tg, look, on_back, place, read =
@@ -301,7 +301,7 @@ function M.choices()
            choose = function(k) M.set_value(p.min + (k - 1) * p.step) end }
 end
 
-return { items_to_choose = items_to_choose }
+E.items_to_choose = items_to_choose
 end
 
 return Module

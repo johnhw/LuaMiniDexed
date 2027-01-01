@@ -5,7 +5,7 @@
 --   unison.Skip         the TG settings the other TGs do not copy of the
 --                       first: [path] = true (the voice is copied whole;
 --                       detune and pan are the unison's)
---   unison.install(H, E)   adds H.unison (E: the menu engine, menu.lua)
+--   unison.install(E)   adds H.unison (E: the menu engine, menu.lua)
 
 local hooks = require "hooks"
 local perffile = require "perffile"
@@ -18,7 +18,8 @@ M.Voices = 8
 M.Skip = { synth = true, bank = true, voice = true, detune = true, pan = true }
 for _, core in ipairs(cores.list) do for name in pairs(core.VoiceKeys) do M.Skip[name] = true end end
 
-function M.install(H, E)
+function M.install(E)
+  local H = E.items
   local TGRows = perffile.by_path
   local s, flush = E.s, E.flush
   -- Unison: the TG and the next ones (voices in all) play its voice, each
@@ -121,7 +122,7 @@ function M.install(H, E)
       local p = ps[it]
       if not p then
         p = { step = 1, undo = function()
-          local first, whole = E.tg(), it.param == "voices"
+          local first, whole = E.this_tg(), it.param == "voices"
           return "unison", function() return capture(first, whole) end, restore
         end }
         ps[it] = p

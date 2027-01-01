@@ -111,12 +111,10 @@ local targets = require "targets"
 local sched = require "sched"           -- (its clock)
 local S = require "synth"
 local fx = require "fx"
-local midi = require "midi"
 local ui = require "ui"
 local actions = require "actions"
 local asleft = require "asleft"
 local display = require "display"
-local channels = require "channels"
 local util = require "util"
 local config = require "config"
 local fault = require "fault"
@@ -136,7 +134,6 @@ M.NetWait = 500                         -- ms after which the network's address 
 M.WelcomeQuiet = 0                      -- ms with no input after which input acts again (M.welcome); 0: the next acts
 
 local PendingUpdate, PendingParameter = S.Redraw, S.RedrawParameter
-local Disabled = channels.Disabled
 
 -- The menu events, by name (the actions of the same names, actions.lua,
 -- send them): update and update_parameter redraw
@@ -366,15 +363,16 @@ end
 ---------------------------------------------------------------------------
 -- Undo and redo (menu/undo.lua)
 
-local history = require("menu.undo").install(M, {
-  flush = function() return flush() end, refused = function(why) return refused(why) end,
-  item_shown = function() local it = at(s.parent, s.item) return it and it.name or "" end,
-  -- what the step at path is called: the item shown, if it is that one's
-  name_of = function(path) return not s.current and path == M.path() and item_name() or path:match("[^/.]*$") end,
-})
-local applying, changing, changed = history.applying, history.changing, history.changed
-local voices_undo, load_step, turned_back = history.voices, history.load_step, history.turned_back
-local set_sound = history.set_sound
+-- What the parts (lua/menu/) have of the engine and of each other, by name: each is installed with it alone, and puts there what
+-- it gives. The rest of it is put in below, once it is all there ("The parts")
+local E = { menu = M, items = {}, s = s, refused = refused }
+function E.handle(event) return handle(event) end
+function E.flush() return flush() end
+function E.item_shown() local it = at(s.parent, s.item) return it and it.name or "" end
+-- what the step at path is called: the item shown, if it is that one's
+function E.name_of(path) return not s.current and path == M.path() and item_name() or path:match("[^/.]*$") end
+require("menu.undo").install(E)
+local changing, changed, voices_undo, turned_back = E.changing, E.changed, E.voices_undo, E.turned_back
 
 ---------------------------------------------------------------------------
 -- What an item is: its handler, a table (H has the menus' by name: menu/layout.lua's
@@ -674,7 +672,7 @@ Target = {
 ---------------------------------------------------------------------------
 -- What the menus' items are, by name (menu/layout.lua)
 
-local H = {}
+local H = E.items
 M.handlers = H
 
 -- An item passed over: a TG's menu, for a TG not in use, or a group of
@@ -844,22 +842,6 @@ local function owned(ok, ...)
 end
 local function as_owner(owner, fn, ...) return owned(hooks.as(owner, fn, ...)) end
 
--- The items that scripts make, and those that do something (menu/items.lua)
-require("menu.items").install(M, H, { Back = Back, Update = Update, as_owner = as_owner, ask = ask, at = at,
-  handle = function(event) return handle(event) end, history = history, parent_name = parent_name, redraw = redraw,
-  s = s, turned_back = turned_back })
-
--- The voices, banks and performances (menu/sounds.lua)
-local sounds = require("menu.sounds").install(M, H, { Back = Back, Update = Update, ask = ask, changing = changing,
-  flush = function() return flush() end, handle = function(event) return handle(event) end, is_open = is_open,
-  load_step = load_step, place = place, redraw = redraw, refused = refused, s = s, tg_set = tg_set,
-  this_tg = this_tg, voices_undo = voices_undo })
-local pad3, pick_banks, valid_to, set_bank, step_program =
-  sounds.pad3, sounds.pick_banks, sounds.valid_to, sounds.set_bank, sounds.step_program
-local show_done, next_valid, perf_bank, change_perf_bank =
-  sounds.show_done, sounds.next_valid, sounds.perf_bank, sounds.change_perf_bank
-local load_perf = sounds.load_perf
-
 -- A short message over the menus for ms (default M.MessageTime): they go on
 -- underneath, and show as they are then
 function M.message(menu, param, value, ms, passive)
@@ -875,7 +857,7 @@ local keys_until = 0
 -- (it ends the welcome: a set begun by program changes from a DAW would show none of its songs. A voice or a value does not)
 function M.other_loading(id)
   if display.welcome_lines() then M.welcome(nil) end
-  if sched.now() >= keys_until then M.message("Performance", pad3(id), perfs.name(id), nil, true) end
+  if sched.now() >= keys_until then M.message("Performance", ("%03d"):format(id), perfs.name(id), nil, true) end
 end
 local function edit_message(menu, param, value, record, ms, part)
   if sched.now() < keys_until then return end
@@ -983,33 +965,8 @@ local function names_item(names_of, get, set, label, not_tg)
   }
 end
 
-local items_to_choose           -- (below)
--- The library, text entry, note limits, unison, another performance's TGs, the HDMI screen: modules of their own (lua/menu/)
-do
-  local E = {
-    s = s, tg = this_tg, ask = ask, is_open = is_open, step_value = step_value,
-    handle = function(event) return handle(event) end,
-    flush = function() return flush() end,
-    changing = changing, changed = changed, refused = refused, applying = applying,
-    voices_undo = voices_undo, item = function() return (shown_where()) end,
-    items_to_choose = function() return items_to_choose() end,
-    show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
-    names_item = names_item, next_valid = next_valid, redraw = redraw, set_sound = set_sound,
-    say = say_edit, hush = function(ms) keys_until = math.max(keys_until, sched.now() + ms * 1000) end,
-    menu = M,
-  }
-  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take", "menu.stick", "menu.learn",
-                         "menu.screen" } do
-    require(name).install(H, E)
-  end
-end
-
--- The box's own: devices, tuning, problems, the card (menu/box.lua)
-require("menu.box").install(M, H, { ask = ask, is_open = is_open,
-  names_item = names_item, redraw = redraw })
-
 ---------------------------------------------------------------------------
--- Program, performance (the next and its name, whatever is shown), bank and TG up/down (buttons)
+-- TG up/down (buttons; program, performance and bank: menu/sounds.lua)
 
 -- The TG whose menus are open (at any depth: a TG's list shown too), or nil
 local function list_tg()
@@ -1018,43 +975,6 @@ local function list_tg()
 end
 
 function M.tg() return list_tg() or 1 end
-
-local function perf_select_channel_on()
-  return perfs.select_channel() ~= Disabled
-end
-
-local function pgm_up_down(event)
-  local perf = event == "perf_up" or event == "perf_down"
-  if perf or perf_select_channel_on() then
-    local value = perfs.wanted()
-    if s.broken and s.broken.from == value then value = s.broken.id end
-    value = next_valid(value, value, perfs.last(), event == PgmUp or event == "perf_up", perfs.valid)
-    s.selected_perf = value
-    if perf then M.message("Performance", pad3(value), perfs.name(value), nil, true) end
-    load_perf(value)
-  else
-    local tg = list_tg() or 1
-    if tg <= s.tgs then
-      changing(function()
-        step_program(tg, event == PgmUp)
-        midi.send_program(tg)
-      end, voices_undo(tg))
-    end
-  end
-end
-
-local function bank_up_down(event)
-  if perf_select_channel_on() then
-    local bank = perf_bank()
-    bank = next_valid(bank, bank, perfs.last_bank(), event == BankUp, perfs.bank_valid)
-    change_perf_bank(bank)
-  else
-    local tg = list_tg() or 1
-    if tg <= s.tgs then
-      changing(function() set_bank(tg, S.bank_next(S.get(tg, "bank"), event == BankUp, tg)) end, voices_undo(tg))
-    end
-  end
-end
 
 -- Opens TG tg's menu (wherever it is: tg_path); false if it is nowhere
 local function open_tg_menu(tg)
@@ -1160,9 +1080,9 @@ function handle(event)
     home()
     handle(Update)
   elseif event == PgmUp or event == PgmDown or event == "perf_up" or event == "perf_down" then
-    pgm_up_down(event)
+    E.pgm_up_down(event)
   elseif event == BankUp or event == BankDown then
-    bank_up_down(event)
+    E.bank_up_down(event)
   elseif event == TGUp or event == TGDown then
     tg_up_down(event)
   else
@@ -1186,8 +1106,6 @@ end
 local Dismiss = { [Select] = true, [Back] = true, [StepDown] = true, [StepUp] = true,
       [PressAndStepDown] = true, [PressAndStepUp] = true }
 local welcome = require "menu.welcome"
-welcome.install(M, Dismiss, shown_again)
-require("menu.programs").install(M, history, edit_message)
 
 function M.event(event)
   if not Redraw[event] then
@@ -1338,13 +1256,20 @@ function M.path()
 end
 
 ---------------------------------------------------------------------------
--- The values behind the items, and to choose from by name (menu/values.lua)
-items_to_choose = require("menu.values").install(M, H, { Update = Update, as_owner = as_owner, at = at, bind = bind,
-  changing = changing, described = described, flush = function() return flush() end, goes_round = goes_round,
-  highlight = highlight, list_tg = list_tg, look = look, on_back = on_back, place = place, read = read,
-  redraw = redraw, s = s, set_bank = set_bank, set_number = set_number, shown_where = shown_where,
-  stack_names = stack_names, this_tg = this_tg, unused = unused, voices_undo = voices_undo,
-  value_line = function() return value_line end }).items_to_choose
+-- The parts (menu/README.md says what each has). sounds before values, which takes some of it
+for name, value in pairs {
+  Back = Back, Dismiss = Dismiss, Update = Update, as_owner = as_owner, ask = ask, at = at, bind = bind, described = described,
+  edit_message = edit_message, goes_round = goes_round, highlight = highlight, is_open = is_open, list_tg = list_tg, look = look,
+  names_item = names_item, on_back = on_back, parent_name = parent_name, place = place, read = read, redraw = redraw,
+  say = say_edit, set_number = set_number, shown_again = shown_again, shown_where = shown_where, stack_names = stack_names,
+  step_value = step_value, tg_set = tg_set, this_tg = this_tg, unused = unused,
+  hush = function(ms) keys_until = math.max(keys_until, sched.now() + ms * 1000) end,
+  item = function() return (shown_where()) end, value_line = function() return value_line end,
+} do E[name] = value end
+for _, part in ipairs { "sounds", "items", "box", "values", "library", "text", "notes", "unison", "take", "stick", "learn", "screen",
+                        "programs", "welcome" } do
+  require("menu." .. part).install(E)
+end
 
 -- Sets up the menus at the start
 function M.reset()
@@ -1439,7 +1364,7 @@ do
     handle(Update)
     -- a performance put in otherwise (the patch editor's, a script's table): what could be undone is gone
     hooks.on("performance.applied", function()
-      if not history.own_load() then M.undo_clear() end
+      if not E.history.own_load() then M.undo_clear() end
     end, { name = "menu.undo", owner = false })
     -- A script added or removed a menu.build hook
     hooks.watch("menu.build", rebuild)

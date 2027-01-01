@@ -12,13 +12,12 @@
 -- the target's, and so are program changes (midi.program); CCs, OSC and scripts are not. Undo and redo wait while a
 -- performance the menus asked for is loading.
 --
---   local history = undo.install(M, E)     M: menu.lua, which gets M.undo, M.redo, M.undo_count, M.undo_name,
---                                 M.undo_clear and M.sound_step; E: what it asks of it
---   history.changing(change, kind, capture, apply, at), .changed, .applying, .load_step, .voices(first, last)
---   history.turned_back(again)    press and turn in a list
---   history.own_load()            a performance the menus (or a step) asked for is being applied
+--   undo.install(E)               adds M.undo, M.redo, M.undo_count, M.undo_name, M.undo_clear and M.sound_step to menu.lua, and to E:
+--   E.changing(change, kind, capture, apply, at), .changed, .applying, .load_step, .voices_undo(first, last)
+--   E.turned_back(again)          press and turn in a list
+--   E.set_sound(tg, sound)        a TG's sound put back
+--   history.own_load()            (E.history) a performance the menus (or a step) asked for is being applied
 --   history.set_owner             [a setter] = the script that it is of
---   history.set_sound(tg, sound)  a TG's sound put back
 --   history.top(), .busy(), .joined(), .sounds(list), .keep(kind, n)    for menu/programs.lua
 
 local fault = require "fault"
@@ -32,7 +31,8 @@ local util = require "util"
 
 local Module = {}
 
-function Module.install(M, E)
+function Module.install(E)
+local M = E.menu
 
 M.UndoSteps = 200
 M.UndoRun = 700                 -- ms
@@ -280,10 +280,11 @@ local function keep(kind, n)            -- (the n-th of a kind from the newest, 
   end
 end
 
-return { changing = changing, changed = changed, applying = applying, load_step = load_step, voices = voices_undo,
-         turned_back = turned_back, set_owner = set_owner, set_sound = set_sound, sounds = set_sounds, joined = clear_redo, keep = keep,
-         top = function() return undo[#undo] end, busy = function() return loads > 0 end,
-         own_load = function() return mine end }
+E.changing, E.changed, E.applying, E.load_step = changing, changed, applying, load_step
+E.voices_undo, E.turned_back, E.set_sound = voices_undo, turned_back, set_sound
+E.history = { set_owner = set_owner, sounds = set_sounds, joined = clear_redo, keep = keep,
+              top = function() return undo[#undo] end, busy = function() return loads > 0 end,
+              own_load = function() return mine end }
 end
 
 return Module

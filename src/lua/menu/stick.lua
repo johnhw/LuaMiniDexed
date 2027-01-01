@@ -6,7 +6,7 @@
 --
 -- With several drives, each has these in a menu of its name.
 --
---   stick.install(H, E)   adds H.stick_fill (E: the menu engine, menu.lua)
+--   stick.install(E)   adds H.stick_fill (E: the menu engine, menu.lua)
 
 local hooks = require "hooks"
 local perfs = require "performance"
@@ -14,7 +14,8 @@ local stick = require "stick"
 
 local M = {}
 
-function M.install(H, E)
+function M.install(E)
+  local H = E.items
   local menu = E.menu
 
   local function items(d)

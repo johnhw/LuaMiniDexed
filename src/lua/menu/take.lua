@@ -6,7 +6,7 @@
 --   To      the TG here
 --   Take    does it, as one step to undo
 --
---   take.install(H, E)   adds H.take (E: the menu engine, menu.lua)
+--   take.install(E)   adds H.take (E: the menu engine, menu.lua)
 
 local perffile = require "perffile"
 local perfs = require "performance"
@@ -15,7 +15,8 @@ local util = require "util"
 
 local M = {}
 
-function M.install(H, E)
+function M.install(E)
+  local H = E.items
   local s = E.s
   local chosen = { id = nil, bank = nil, tg = 1, to = 1 }       -- (tg 0: all)
   local peek                    -- the performance chosen, once it is read; false: it cannot be

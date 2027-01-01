@@ -10,7 +10,7 @@
 -- Select on a voice keeps it. On the screen, Ctrl+F searches the whole library from anywhere in it:
 -- the arrows play what they go to, Enter closes the list.
 --
---   library.install(H, E)    adds H.library_fill, H.library_voice, H.keep (E: the menu engine,
+--   library.install(E)    adds H.library_fill, H.library_voice, H.keep (E: the menu engine,
 --                            menu.lua), and E.find_text (what is typed in Text: menu/text.lua)
 
 local actions = require "actions"
@@ -22,7 +22,8 @@ local M = {}
 M.ProgressMs = 300              -- how often the menu says how much is read
 M.TextSize = 16                 -- the longest text looked for with an encoder
 
-function M.install(H, E)
+function M.install(E)
+  local H = E.items
   local s, menu = E.s, E.menu
   local found, found_text, found_in = {}, "", 0         -- the last search's voices; of which generation
   local function lib() return S.library and S.library() end
@@ -80,7 +81,7 @@ function M.install(H, E)
         names[i] = ("%s  %s, %s"):format(L.name(id), f.name, L.folder(f.folder).name)
       else names[i] = name(id) end
     end
-    local tg = E.tg()
+    local tg = E.this_tg()
     local function play(k)
       hear(tg, ids[k])
       E.flush()

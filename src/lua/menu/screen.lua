@@ -4,7 +4,7 @@
 --   screen.Minutes          the times to choose from for Blank After (0: never)
 --   screen.MostSide, .MostTop   the widest margins the menus set, columns and rows (the settings take more:
 --                           the dashboard has no room for its panels then)
---   screen.install(H, E)    adds H.screen and H.screen_fill (E: the menu engine, menu.lua)
+--   screen.install(E)    adds H.screen and H.screen_fill (E: the menu engine, menu.lua)
 --
 -- What would take the menus from whoever chose it is not kept: a dashboard that shows no menus, where there is no
 -- display either, is there until power off. One that did not load, or margins that the layout has no room for, are not.
@@ -29,7 +29,8 @@ end
 M.Minutes = { 0, 1, 2, 5, 10, 15, 30, 60 }
 M.MostSide, M.MostTop = 16, 6
 
-function M.install(H, E)
+function M.install(E)
+  local H = E.items
   -- The card's dashboards, as the menu was opened ("": none, the log); and the one in use, whatever its name
   local dashboards
   local function find_dashboards()

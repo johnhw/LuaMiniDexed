@@ -9,7 +9,7 @@
 --           the cursor, and redraws: true, or nil and why. A voice name is
 --           written at once, and undone as other changes.
 
---   text.install(H, E)   adds H.text (E: the menu engine, menu.lua)
+--   text.install(E)   adds H.text (E: the menu engine, menu.lua)
 
 local perfs = require "performance"
 local S = require "synth"
@@ -19,8 +19,9 @@ local cores = require "cores"
 local M = {}
 
 -- Adds the item to H; E: the menu engine (menu.lua, "What an item is")
-function M.install(H, E)
-  local s, this_tg, handle = E.s, E.tg, E.handle
+function M.install(E)
+  local H = E.items
+  local s, this_tg, handle = E.s, E.this_tg, E.handle
   local voice_name = S.voice_name
   -- the characters a name may not have: [byte] = true (a performance's:
   -- those FAT forbids in a file name, performance.Forbidden)

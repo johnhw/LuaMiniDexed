@@ -1,7 +1,7 @@
 -- menu/notes.lua: the menus' note limits of a TG set from a key played: Low
 -- and High (H.note_key: items with a path, stepped as any), Split.
 --
---   notes.install(H, E)   adds H.note_key, H.split (E: the menu engine,
+--   notes.install(E)   adds H.note_key, H.split (E: the menu engine,
 --                         menu.lua)
 
 local hooks = require "hooks"
@@ -12,9 +12,10 @@ local util = require "util"
 local M = {}
 
 -- Adds the items to H; E: the menu engine (menu.lua, "What an item is")
-function M.install(H, E)
+function M.install(E)
+  local H = E.items
   local Omni, Disabled = channels.Omni, channels.Disabled
-  local s, this_tg = E.s, E.tg
+  local s, this_tg = E.s, E.this_tg
   local handle, flush = E.handle, E.flush
 
   -- Note limits from a key: Select on Low, High or Split waits for the next
