@@ -27,8 +27,9 @@ static void Check (bool bOK, const char *pWhat)
 static uint32_t s_nSeed = 1;
 static unsigned Random (unsigned n) { s_nSeed = s_nSeed * 1103515245 + 12345; return (s_nSeed >> 8) % n; }
 
-static const unsigned Frames = 256, Rate = 48000;
-enum { Dexed_, Square, Pad, Sampler };		// (as synths-test.sh has them)
+static const unsigned Most = 256, Rate = 48000;
+static unsigned Frames = Most;
+enum { Dexed_, Square, Pad, Sampler, Analog };		// (as synths-test.sh has them)
 
 // Every parameter of TG nTG's voice at something that sounds
 static void Voice (CSynthEngine &rE, unsigned nTG)
@@ -51,7 +52,7 @@ static void Voice (CSynthEngine &rE, unsigned nTG)
 
 static std::vector<float> Run (CSynthEngine &rE, unsigned nChunks, unsigned nTG, float *pPeak = 0)
 {
-	static float Out[2 * Frames];
+	static float Out[2 * Most];
 	std::vector<float> Sound;
 	for (unsigned c = 0; c < nChunks; c++)
 	{
@@ -62,7 +63,7 @@ static std::vector<float> Run (CSynthEngine &rE, unsigned nChunks, unsigned nTG,
 		rE.FinishStereo (Out, Frames, false);
 		const unsigned n = rE.GetTG (nTG)->GetInfo ()->nChannels * Frames;
 		Sound.insert (Sound.end (), rE.m_OutputLevel[nTG], rE.m_OutputLevel[nTG] + n);
-		for (float f : Out) if (!isfinite (f)) { Check (false, "a sample that is no number"); exit (1); }
+		for (unsigned i = 0; i < 2 * Frames; i++) if (!isfinite (Out[i])) { Check (false, "a sample that is no number"); exit (1); }
 		if (pPeak) for (unsigned t = 0; t < rE.GetToneGenerators (); t++) pPeak[t] = rE.GetTGPeak (t);
 	}
 	return Sound;
@@ -120,7 +121,7 @@ static std::vector<float> Watched (bool bOthers, unsigned nCore)
 int main (void)
 {
 	Check (!strcmp (CSynthEngine::GetCoreInfo (0)->pName, "dexed") && !strcmp (CSynthEngine::GetCoreInfo (2)->pName, "pad")
-	       && !strcmp (CSynthEngine::GetCoreInfo (3)->pName, "sampler") && CSynthEngine::GetCoreInfo (4) == 0, "the cores there are");
+	       && !strcmp (CSynthEngine::GetCoreInfo (3)->pName, "sampler") && !strcmp (CSynthEngine::GetCoreInfo (4)->pName, "analog") && CSynthEngine::GetCoreInfo (5) == 0, "the cores there are");
 
 	for (unsigned nCore : { (unsigned) Square, (unsigned) Pad })
 	{
@@ -255,10 +256,13 @@ int main (void)
 	}
 
 	// A filter that sings by itself, and a panic: it ends, in every synth, and the next note is as it was
+	// (oversampled too: what the way down still has, far below hearing, must not set it off again)
+	for (unsigned nTimes : { 1, 2, 4 }) for (unsigned nFrames : { 64u, 128u, Most })
 	{
-		CSynthEngine &rE = *new CSynthEngine (1, 16, Rate, Frames, 0);
+		Frames = nFrames;
+		CSynthEngine &rE = *new CSynthEngine (1, 16, Rate, Frames, 0, nTimes);
 		rE.SetMasterVolume (1.0f);
-		for (unsigned nCore : { Dexed_, Square, Pad, Sampler }) for (unsigned nMode : { 1, 2 })
+		for (unsigned nCore : { Dexed_, Square, Pad, Sampler, Analog }) for (unsigned nMode : { 1, 2 })
 		{
 			rE.SetCore (0, nCore);
 			Voice (rE, 0);
@@ -269,12 +273,19 @@ int main (void)
 			Run (rE, 100, 0);
 			const float fSung = rE.GetTGPeak (0);
 			rE.SetTGControl (0, CTG::ControlPanic, 0);
-			Run (rE, 20, 0);
-			char Text[100];
-			snprintf (Text, sizeof Text, "%s, filter %u at resonance 99: %.3f, after a panic %g", rE.GetTG (0)->GetInfo ()->pName, nMode, fSung, rE.GetTGPeak (0));
-			Check (rE.GetTGPeak (0) < 1e-5f, Text);
+			Run (rE, 800, 0);
+			char Text[160];
+			const float fAfter = rE.GetTGPeak (0);
+			rE.KeyDown (60, 100, 0);
+			Run (rE, 100, 0);
+			snprintf (Text, sizeof Text, "%s x%u, chunks of %u, filter %u at resonance 99: %.3f, after a panic %g, and the next note %.3f", rE.GetTG (0)->GetInfo ()->pName, nTimes, Frames, nMode, fSung, fAfter, rE.GetTGPeak (0));
+			Check (fAfter < 1e-5f && rE.GetTGPeak (0) > 0.5f * fSung, Text);
+			rE.SetTGControl (0, CTG::ControlPanic, 0);
+			Run (rE, 10, 0);
 		}
 	}
+
+	Frames = Most;
 
 	// Drone: a key whose note another took sounds again at its next press
 	{

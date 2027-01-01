@@ -63,17 +63,10 @@ bool CTGTone::ApplyParam (unsigned nParam, float f)
 
 void CTGTone::Clear (void)
 {
-	for (unsigned c = 0; c < 2; c++)
-	{
-		for (TFilter &rFilter : m_Filter)
-		{
-			rFilter.Fx[c].clearAll ();
-			rFilter.NL[c].reset ();
-		}
-	}
+	ClearFilters ();
 	m_Left.resetStates ();
 	m_Right.resetStates ();
-	m_nFade = 0;
+	m_bHeld = false;
 	m_bLift = false;
 	m_fCompressed = 0;
 	m_bCalm = false;
@@ -222,15 +215,8 @@ static bool IsSilent (const float *p, unsigned n)
 	return true;
 }
 
-// What the filters still give, out in this chunk, and they have nothing left
-void CTGTone::EndFilters (float *pLeft, float *pRight, unsigned nFrames)
+void CTGTone::ClearFilters (void)
 {
-	for (unsigned i = 0; i < nFrames; i++)
-	{
-		const float f = (float) (nFrames - 1 - i) / nFrames;
-		pLeft[i] *= f;
-		if (pRight != 0) pRight[i] *= f;
-	}
 	for (unsigned c = 0; c < 2; c++)
 	{
 		for (TFilter &rFilter : m_Filter)
@@ -256,7 +242,14 @@ void CTGTone::Process (float *pLeft, float *pRight, unsigned nFrames)
 	auto Right = [&] (unsigned n) { return pRight == 0 ? 0 : pRight + n; };
 	const float fStep = (float) Block / FadeFrames;
 
-	const bool bEnds = m_bCalm && IsSilent (pLeft, nFrames) && IsSilent (pRight, nFrames);
+	const bool bNothing = (m_bCalm || m_bHeld) && IsSilent (pLeft, nFrames) && IsSilent (pRight, nFrames);
+	if (m_bHeld && bNothing)
+	{
+		memset (pLeft, 0, nFrames * sizeof *pLeft);
+		if (pRight != 0) memset (pRight, 0, nFrames * sizeof *pRight);
+		return;
+	}
+	m_bHeld = false;
 	TakeFilter ();
 	unsigned i = 0;
 	for (; m_nFade > 0 && i + Block <= nFrames; i += Block)
@@ -278,7 +271,20 @@ void CTGTone::Process (float *pLeft, float *pRight, unsigned nFrames)
 		m_Left.resetStates ();
 		m_Right.resetStates ();
 	}
-	else if (bEnds) EndFilters (pLeft, pRight, nFrames);
+	else if (bNothing)				// (what the filters give by themselves: out in this chunk)
+	{
+		const float f = 1.0f / nFrames;
+		for (i = 0; i < nFrames; i++)
+		{
+			pLeft[i] *= (nFrames - 1 - i) * f;
+			if (pRight != 0) pRight[i] *= (nFrames - 1 - i) * f;
+		}
+		ClearFilters ();
+		m_Left.resetStates ();
+		m_Right.resetStates ();
+		m_bCalm = false;
+		m_bHeld = true;
+	}
 	const float fTo = m_Set.fCompressor >= 0.5f ? 1 : 0;
 	if (fTo > 0 || m_fCompressed > 0)
 	{

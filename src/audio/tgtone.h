@@ -61,7 +61,8 @@ public:
 	// From silence, between two chunks
 	void Clear (void);
 	// A panic: the compressor as after a silence, once there is one (what played before does not hold down what comes); and
-	// a filter that sings by itself ends, once nothing goes into it
+	// a filter that sings by itself ends, once nothing goes into it, and has silence until something does again (the last of
+	// the notes, far below hearing, set it off anew)
 	void Calm (void)	{ m_bCalm = true; }
 
 private:
@@ -76,7 +77,7 @@ private:
 	};
 	void Filter (TFilter &rFilter, float *pLeft, float *pRight, unsigned nFrames);
 	void Lift (float *pLeft, float *pRight, unsigned nFrames);
-	void EndFilters (float *pLeft, float *pRight, unsigned nFrames);
+	void ClearFilters (void);
 	void Compress (float *pLeft, float *pRight, unsigned nFrames);
 	void TakeFilter (void);
 	void TakeCompressor (void);
@@ -107,6 +108,7 @@ private:
 	Compressor m_Left, m_Right;		// (the right side's high pass; all else is the left's)
 	float m_fCompressed = 0;		// how much of it is heard: 0 off, 1 all
 	bool m_bCalm = false;
+	bool m_bHeld = false;			// silent after a panic, till something is played
 	bool m_bNew = true;			// nothing has sounded yet: the settings are there at once
 };
 

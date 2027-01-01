@@ -8,7 +8,7 @@
 # Usage: tests/host/synths/synths-test.sh
 #
 . "$(dirname "$0")/../lib.sh"
-need_cores dexed square pad sampler
+need_cores dexed square pad sampler analog
 need_upstream sampler
 python3 "$SRC/cores/sampler/builtin.py" "$OUT/builtin.sf2"
 
@@ -18,7 +18,7 @@ FLAGS=(-O1 -g -std=c++17 -w -D__circle__ -fsanitize=address,undefined -fno-sanit
 	-I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC" -DBUILTIN_FONT="\"$OUT/builtin.sf2\"")
 PIDS=()
 N=0
-for f in "$HERE/synths-test.cpp" "${Engine[@]}" "$SRC"/cores/{dexed,square,pad,sampler}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
+for f in "$HERE/synths-test.cpp" "${Engine[@]}" "$SRC"/cores/{dexed,square,pad,sampler,analog}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
 	 "$SRC"/cores/sampler/{font.cpp,builtin.S} \
 	 "$SRC/support/arena.cpp" "$DEXED"/*.cpp; do
 	N=$((N + 1))

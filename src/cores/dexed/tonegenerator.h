@@ -291,7 +291,7 @@ public:
 		});
 		defer_compressor = false;
 		if (bFade) FadeCompressor (pBuffer, nFrames, fTo);
-		if (m_nCalm > 0 && --m_nCalm == 0) EndFilters (pBuffer, nFrames);
+		if (m_bHeld || (m_nCalm > 0 && --m_nCalm == 0)) EndFilters (pBuffer, nFrames);
 
 		if (bShrink)
 		{
@@ -398,16 +398,21 @@ private:
 	}
 	float m_fCompressed = 0;		// how much of the compressor is heard: 0 off, 1 all
 
-	// After a panic, once every voice has ended: a filter that sings by itself is out in this chunk, and silent then
+	// After a panic, once every voice has ended: a filter that sings by itself is out in this chunk, and silent till a
+	// note is played
 	unsigned m_nCalm = 0;
+	bool m_bHeld = false;
 	void EndFilters (float *pBuffer, unsigned nFrames)
 	{
+		const bool bHeld = m_bHeld;
+		m_bHeld = false;
 		for (uint8_t i = 0; i < used_notes; i++) if (voices[i].live) return;
-		float fMost = 0;
+		float fMost = bHeld ? 1 : 0;
 		for (unsigned i = 0; i < nFrames; i++) fMost = fmaxf (fMost, fabsf (pBuffer[i]));
 		if (fMost < 1e-5f) return;
-		for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= (float) (nFrames - 1 - i) / nFrames;
+		for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= bHeld ? 0 : (float) (nFrames - 1 - i) / nFrames;
 		Dexed::clearSound ();
+		m_bHeld = true;
 	}
 
 	// The events, as they fall due (CTGEvents)
