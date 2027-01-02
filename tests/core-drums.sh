@@ -10,7 +10,13 @@ mcopy -o -i "$OUT/sd.img" "$TESTS/core-drums.lua" ::/lua/drumtest.lua
 cat > "$D/own.cmd" <<'E2'
 wait until 9000 require("main").settled
 lua T = require "drumtest"
-lua T.keys()
+lua T.keys(1, 0, 31, 1)
+lua T.keys(1, 32, 63, 1)
+lua T.keys(1, 64, 95, 1)
+lua T.keys(1, 96, 127, 1)
+lua T.keys(5, 0, 127, 7)
+lua T.keys(10, 0, 127, 7)
+lua T.keys_said()
 lua T.menus()
 midi 90 2a 50
 wait 200

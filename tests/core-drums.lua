@@ -17,21 +17,24 @@ local function engine()
   end
 end
 
--- The menu's idea of a key's drum is the engine's, over the keyboard, in several kits
-function M.keys()
-  local wrong, seen = {}, 0
-  for _, kit in ipairs { 1, 5, 10 } do
-    S.load_bank_voice(1, 1, kit)
-    for key = 0, 127, kit == 1 and 1 or 7 do
-      N.md_tg_control(1, S.Control.panic, 0)
-      pump.wait(12)
-      S.note_on(1, key, 100)
-      pump.wait(6)
-      local drum, heard = drumkeys.find(1, key), engine()
-      if drum then seen = seen + 1 end
-      if not (heard .. " "):find(" " .. tostring(drum) .. " ", 1, true) then wrong[#wrong + 1] = kit .. ":" .. key .. " " .. tostring(drum) .. " heard" .. heard end
+-- The menu's idea of a key's drum is the engine's, over the keyboard, in several kits. In parts, each a command of
+-- its own: all at once they were more than the 10 s the watchdog leaves one pass of Lua, in QEMU
+local wrong, seen = {}, 0
+function M.keys(kit, from, to, step)
+  S.load_bank_voice(1, 1, kit)
+  for key = from, to, step do
+    N.md_tg_control(1, S.Control.panic, 0)
+    pump.wait(12)
+    S.note_on(1, key, 100)
+    pump.wait(6)
+    local drum, heard = drumkeys.find(1, key), engine()
+    if drum then seen = seen + 1 end
+    if not (heard .. " "):find(" " .. tostring(drum) .. " ", 1, true) then
+      wrong[#wrong + 1] = kit .. ":" .. key .. " " .. tostring(drum) .. " heard" .. heard
     end
   end
+end
+function M.keys_said()
   print("KEYS", #wrong, seen, wrong[1])
 end
 

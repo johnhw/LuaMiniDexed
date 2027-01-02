@@ -218,7 +218,9 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 		(*s_pBaseAlloc) (pParam, pBlock, nOldSize, 0);
 	}
 	s_nLuaBytes += (long long) nNew - (long long) nOld;
-	if (s_nLuaBytes > s_nCeiling) s_nCeiling = s_nMemoryLimit;	// (more than was refused once: the heap was short for a while only)
+	// (well past what was refused once: the heap was short for a while only. A little past it is small blocks that
+	// still fitted after the refusal: forgotten then, a save was refused, as its job did not collect first)
+	if (s_nLuaBytes > s_nCeiling / 8 * 9) s_nCeiling = s_nMemoryLimit;
 
 	return pResult;
 }

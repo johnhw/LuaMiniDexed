@@ -117,6 +117,7 @@ $DEPLOY put "$OUT/load-startup.lua" lua/startup.lua >/dev/null || exit 1
 $DEPLOY reboot >/dev/null 2>&1
 
 rm -f "$OUT/loadtest.txt"
+begun=$SECONDS
 deadline=$((SECONDS + 180 + ${SOAK:-0} * 60))
 traffic=
 if [ -n "$SOAK" ] && [ -z "$QUIET" ]; then
@@ -135,6 +136,8 @@ until $DEPLOY get loadtest.txt "$OUT/loadtest.txt" >/dev/null 2>&1 && grep -q '^
 		cat "$OUT/loadtest.txt" 2>/dev/null
 		exit 1
 	fi
+	# (the soak is over: its traffic ends, which holds the Pi's one FTP connection: the result was not got in time)
+	[ -z "$traffic" ] || [ $SECONDS -lt $((begun + 80 + SOAK * 60)) ] || { kill "$traffic" 2>/dev/null; traffic=; }
 	sleep 3
 done
 cat "$OUT/loadtest.txt"

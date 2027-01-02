@@ -89,7 +89,7 @@ const gone = await connectSynth(Pi, sender, 'Pi', { renew: 60000 });
 await gone.watch(['tg1.', 'reverb.'], () => {});
 const reloaded = await connectSynth(Pi, sender, 'Pi'), told = {};
 await reloaded.watch(['tg1.', 'reverb.'], a => Object.assign(told, a.values));
-await wait(() => mine.every(name => name in told), 'every value, after a reload', 3000);
+await wait(() => mine.every(name => name in told), 'every value, after a reload', 9000);	// (before the old watch ends; the two share the link: the DX7's 289 take 5 s in QEMU)
 await reloaded.close();
 udp.close();
 console.log('live: PASS');
