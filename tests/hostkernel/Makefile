@@ -111,7 +111,8 @@ $(O)/hostkernel: $(Objects) $(HERE)/stubs.lua
 	@echo "  LINK  $(notdir $(O))/hostkernel"
 	@$(LUAJIT_HOST) $(HERE)/stubs.lua $(O)/stubs.S $(LUAJIT)/src/libluajit.a $(Objects)
 	@gcc -c -o $(O)/stubs.o $(O)/stubs.S
-	@g++ $(Sanitize) -no-pie -Wl,-Ttext-segment=0x20000000 -rdynamic -o $@ $(Objects) $(O)/stubs.o $(LUAJIT)/src/libluajit.a -ldl -lm -lpthread $(Wrap)
+	@g++ $(Sanitize) -no-pie -Wl,-Ttext-segment=0x20000000 -rdynamic -o $@.new $(Objects) $(O)/stubs.o $(LUAJIT)/src/libluajit.a -ldl -lm -lpthread $(Wrap)
+	@mv $@.new $@		# (at once: another row of the tranche may be running the one before)
 
 FORCE:
 .PHONY: all FORCE generated
