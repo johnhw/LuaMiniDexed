@@ -22,6 +22,7 @@ end
 local wrong, seen = {}, 0
 function M.keys(kit, from, to, step)
   S.load_bank_voice(1, 1, kit)
+  S.voice_set(1, "decay", 45)           -- (64 times as long: the dump takes QEMU 50 ms, and the shortest drums were over)
   for key = from, to, step do
     N.md_tg_control(1, S.Control.panic, 0)
     pump.wait(12)
