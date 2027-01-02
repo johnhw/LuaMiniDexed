@@ -73,6 +73,8 @@ public:
 	static bool MemoryRanOut (void);
 	// Memory was refused, and Lua is as full again: who begins something large frees the garbage first (jobs.lua)
 	static bool NeedsCollecting (void);
+	// While a job's step runs (jobs.lua: saves) Lua may go 16 MB nearer the heap's end
+	static void SetJob (bool bJob);
 
 	// The watchdog: a kernel timer every 10 ms, while Lua runs (main.tick,
 	// and with ten times the limits the start and any call from C++

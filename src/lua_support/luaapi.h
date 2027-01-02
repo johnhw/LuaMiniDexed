@@ -798,6 +798,8 @@ extern "C"
 	X (unsigned, md_heap_free, (void)) \
 	/* 1: Lua was refused memory since it started, and is nearly as full now (a script's garbage, say) */ \
 	X (int, md_lua_needs_collecting, (void)) \
+	/* 1: one of Lua's jobs (a save) is running, and may have 16 MB of the heap that is kept for C++; 0: no longer */ \
+	X (void, md_lua_job, (int bJob)) \
 	/* Recording (core/recording.h, notes/recording.md). The memory: */ \
 	/* nSeconds at the output's rate and channels, leaving nReserveMB */ \
 	/* free; the seconds given (less if there is not the room; a */ \

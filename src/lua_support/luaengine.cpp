@@ -99,6 +99,7 @@ CLuaEngine *CLuaEngine::s_pThis = 0;
 // heap's largest size is refused too: freed, it would be lost for good
 // (Circle's heap; tools/circle-build.sh sets the sizes).
 static const size_t MemoryReserve = 64 * 1024 * 1024;	// the heap kept for C++
+static const size_t JobReserve = MemoryReserve / 4;	// and while one of Lua's jobs runs (a save)
 static const size_t MinMemoryLimit = 32 * 1024 * 1024;
 static const size_t s_BlockSizes[] = { HEAP_BLOCK_BUCKET_SIZES };
 static const unsigned NumBlockSizes = sizeof s_BlockSizes / sizeof s_BlockSizes[0];
@@ -109,6 +110,7 @@ static size_t s_nMemoryLimit = 0;
 static unsigned s_nRefused = 0;	// refused at the limit or the reserve
 static long long s_nCeiling = 0;	// what Lua had when it was refused a block, with that: the limit, or less when
 					//  the heap had no more. Near it the garbage is freed
+static bool s_bJob = false;	// a job's step is running: it may have some of what is kept for C++
 static unsigned s_nCollectedAt = 0;	// CollectAll's last end, in us
 static unsigned s_nCollectWait = 0;	// and how long till the next, near the limit
 
@@ -205,7 +207,9 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 		return 0;
 	}
 	size_t nFree = HeapFree ();
-	if (nFree < nFreeBefore && nFree < MemoryReserve / 2)
+	// (a job may go further: after a script that took all there was, the lists hold its sizes alone, and a save
+	// wants others, collected garbage or not)
+	if (nFree < nFreeBefore && nFree < (s_bJob ? JobReserve : MemoryReserve / 2))
 	{
 		(*s_pBaseAlloc) (pParam, pResult, nNewSize, 0);
 		Refused ((long long) nNew - (long long) nOld);
@@ -233,6 +237,11 @@ static bool NearCeiling (void)
 bool CLuaEngine::NeedsCollecting (void)
 {
 	return s_nRefused != 0 && NearCeiling ();
+}
+
+void CLuaEngine::SetJob (bool bJob)
+{
+	s_bJob = bJob;
 }
 
 bool CLuaEngine::MemoryRanOut (void)
@@ -377,6 +386,7 @@ bool CLuaEngine::Initialize (void)
 	}
 	lua_setallocf (m_pState, LimitedAlloc, pParam);
 	s_nRefused = 0;
+	s_bJob = false;
 	s_nCollectWait = 0;
 
 	lua_atpanic (m_pState, Panic);

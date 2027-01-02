@@ -77,12 +77,16 @@ quit 0
 EOF2
 check "20 MB left: a note plays" "$OUT/memory-20000.log" "PLAYS	1"
 
-# (within some seconds: whatever C++ makes next)
-left 0 <<'EOF2' > /dev/null
+# (within some seconds: whatever C++ makes next. Now and then the heap's lists hold all that it asks for in
+# that time, and nothing stops: tried again then)
+for _ in 1 2 3; do
+	left 0 <<'EOF2' > /dev/null
 wait 4000
 lua print("NOT STOPPED")
 quit 0
 EOF2
+	grep -aq "lua: NOT STOPPED" "$OUT/memory-0.log" || break
+done
 check "nothing left: the reason is logged" "$OUT/memory-0.log" "main: C\+\+ terminate \(out of memory\?\)"
 card
 exit $STATUS

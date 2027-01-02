@@ -104,7 +104,10 @@ function M.tick(at_once)
   end
   local job = M.doing
   local t0 = native.md_clock_us()
+  -- (it may have a little of what is kept for C++: after a script that took all the memory, a save must still go)
+  native.md_lua_job(1)
   local ok, step, why, more = coroutine.resume(co)
+  native.md_lua_job(0)
   if not ok then
     co, M.doing = nil, nil
     if job.failed then job.failed() end
