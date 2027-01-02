@@ -1164,6 +1164,7 @@ end
 -- stay: the last is only highlighted in its list, not opened (nothing is set off)
 function M.go(path, stay)
   local rest = path
+  local whole = false           -- a TG's name has been made the whole way to it
   M.dismiss()                   -- (it would use up the first event)
   if rest:sub(1, 1) == "/" then
     M.event(Home)
@@ -1187,11 +1188,13 @@ function M.go(path, stay)
       rest = rest:match("/(.*)")
       target, length = item_for(menu, rest)
     end
-    local word = not target and menu == menus.main and rest:match("^(TG%d+)/?")
+    -- (once: where Select does not open the group, a press that only ended a message say, it would be for ever)
+    local word = not target and not whole and menu == menus.main and rest:match("^(TG%d+)/?")
     local tg = word and (rest == word or rest:sub(#word + 1, #word + 1) == "/")
                and tonumber(word:sub(3))
     local path = tg and tg_path(tg)
     if path and #path > 1 then          -- (the names on the way to it, then the rest)
+      whole = true
       local names, m = {}, menu
       for _, i in ipairs(path) do names[#names + 1] = m[i].name m = m[i].menu end
       rest = table.concat(names, "/") .. rest:sub(#word + 1)

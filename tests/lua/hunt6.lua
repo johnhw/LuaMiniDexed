@@ -11,6 +11,8 @@
 --   tempo, checkpoint, script settings, reset   what is the performance's own, or waits to be written, is not lost
 --   scripts, .ini files   a script stopped as it loads gives way to the one before; only what was not converted is said
 --   files known by their content, voices sent twice, the EQ, a load's error, a bank not there, a lost clock: the hunt of the same day
+--   menu.go        a press that opens nothing on the way to a TG, whose group it goes through: an end, not a second of
+--                  the same again until the watchdog (the fuzz of 2 January 2027)
 --
 -- Leaves TG 1 as the performance had it.
 
@@ -744,6 +746,23 @@ function M.run(log)
     lfs.each(dir, function(name) if name:match("^0*1_.*%.syx$") then first[#first + 1] = name end end)
     check(#first == 0 or ok == nil and not table.concat(first, " "):find("_user", 1, true), "no other bank 1 beside one that is there: " .. table.concat(first, " ") .. " " .. tostring(why))
     if ok then os.remove(dir .. "/000001_user.syx") end
+  end
+
+  -- menu.go
+  do
+    local menu = require "menu"
+    menu.go("/")
+    local pressed, event = 0, menu.event
+    menu.event = function(what)           -- (a Select that is taken by something else: a question, a message)
+      if what ~= "select" then return event(what) end
+      pressed = pressed + 1
+      if pressed > 50 then error("for ever", 0) end
+    end
+    local _, went, why = pcall(menu.go, "/TG1/Volume")
+    menu.event = event
+    check(not went and why ~= nil and pressed <= 50, "menu.go: a press that opens nothing: " .. tostring(went) .. ", " .. tostring(why))
+    check(menu.go("/TG1/Volume") == true, "... and after it, it goes there")
+    menu.go("/")
   end
 
   return checks.done()
