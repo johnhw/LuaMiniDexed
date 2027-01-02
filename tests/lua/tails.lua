@@ -42,7 +42,7 @@ function M.run(log)
   local was, tails, fade = performance.capture(), performance.tails, performance.fade_ms
   performance.fade_ms = 20
 
-  -- a chord, and the next one loaded: the output's peak before, just after the load, and a second later
+  -- a chord, and the next one loaded: the output's peak before, just after the load, and two seconds later
   local function change(on, level, echoes)
     performance.tails = on
     check("loaded", performance.apply_table(one(echoes and 0 or 0.6, echoes or 0)) and passes(10000, function() return not performance.busy() end), true)
@@ -53,7 +53,7 @@ function M.run(log)
     passes(30)
     local after = dB(peak(100))
     check("no note goes on", S.voice_count(1), 0)
-    passes(700)
+    passes(1500)                -- (a big reverb: 1 dB in 0.8 s was a near thing, once missed on a Pi)
     local later = dB(peak(100))
     N.md_fx_clear()             -- (the note alone: what rings on may be as loud as it is)
     S.note_on(1, 60, 110)
