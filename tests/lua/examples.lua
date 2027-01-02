@@ -2374,7 +2374,7 @@ function M.run(log)
     send("/cue/go/chords", 1)
     local bar = tempo.next(4)
     to_beat(bar - 0.01)
-    pump(1000, clock, function() return down() ~= "72" and down() ~= "" end)
+    pump(1000, clock, function() return down() == "60 63 67" end)
     struck = {}
     send("/cue/go/bass", 1)
     check("cues: one begun just now plays on", state() .. " " .. down(), "chords, bass 60 63 67")

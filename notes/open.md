@@ -159,6 +159,12 @@ Put in by the user on 1 January 2027, **as more types of `epiano`, not a synth o
 - **Licence:** GPL-3.0-only, as the rest of `epiano`: a kernel without that core has none of them, with nothing more to do.
 - **Not known:** what a note costs on a Pi.
 
+### The scripts' test in QEMU, while the computer does other things
+
+`tests/lua/examples.lua` checks what scripts play in time, to some milliseconds. QEMU takes 3.4 processors, and Windows beside it held one up for 2 to 10 ms
+at a time (2 January 2027): one check in some hundreds then fails, another each time (chiptune's 20 ms steps, metronome, roundrobin, euclid, cues). On the Pi and in the host kernel they pass.
+To do: give the test its own clock, or repeat a part that failed once, and say so. Until then look at which failed: the same one twice is worth reading.
+
 ## For the user to decide: tests between releases (28 December 2026)
 
 Of what lua-1.7's `full` found, four were days old: the made-up users broken by a rename (184a40ab), two tests never run in QEMU, and the
